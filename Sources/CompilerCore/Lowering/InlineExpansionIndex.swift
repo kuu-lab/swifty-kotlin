@@ -386,7 +386,7 @@ final class InlineExpansionIndex {
 }
 
 struct InlineCalleeFacts {
-    var reboundParamSymbols: Set<SymbolID> = []
+    let reboundParamSymbols: Set<SymbolID>
     var bodyOwnsNonLocalReturn = false
     var inlineReturnCount = 0
     var hasReturnIfEqual = false
@@ -398,63 +398,9 @@ struct InlineCalleeFacts {
     var bodyLabelIDs: [Int32] = []
 
     init(function: KIRFunction, sema: SemaModule?) {
-        var storageSymbols: [KIRExprID: SymbolID] = [:]
-        for instruction in function.body {
-            guard case let .constValue(expr, .symbolRef(symbol)) = instruction else { continue }
-            storageSymbols[expr] = symbol
-        }
-        var rebound: Set<SymbolID> = []
+        reboundParamSymbols = requireLeanResult(LeanParser.inlineReboundSymbols(in: function.body))
         var mergeWriteCounts: [KIRExprID: Int] = [:]
-        var copyProvenance: [KIRExprID: KIRExprID] = [:]
-        func ultimateCopySource(of expr: KIRExprID) -> KIRExprID {
-            var current = expr
-            var hops = 0
-            while let source = copyProvenance[current], source != current, hops < 16 {
-                current = source
-                hops += 1
-            }
-            return current
-        }
         for instruction in function.body {
-            if case .label = instruction {
-                copyProvenance.removeAll(keepingCapacity: true)
-            }
-            let reboundWritten: [KIRExprID]
-            switch instruction {
-            case let .copy(from, to):
-                // Tailrec simultaneous assignment first copies parameters into
-                // temporaries and then copies the unchanged callable parameter
-                // back. Treating that copy-back as a rebound parameter blocks
-                // lambda devirtualization even though the callable is invariant
-                // across the loop (KUU-2463).
-                let ultimateSource = ultimateCopySource(of: from)
-                copyProvenance[to] = ultimateSource
-                reboundWritten = ultimateSource == to ? [] : [to]
-            case let .constValue(result, value):
-                if case let .symbolRef(bound) = value, storageSymbols[result] == bound {
-                    reboundWritten = []
-                } else {
-                    reboundWritten = [result]
-                }
-            case let .call(_, _, _, result, _, thrownResult, _, _),
-                 let .virtualCall(_, _, _, _, result, _, thrownResult, _):
-                reboundWritten = [result, thrownResult].compactMap { $0 }
-            case let .beginNonLocalReturnScope(value, _, function):
-                reboundWritten = function != nil ? [value] : []
-            default:
-                reboundWritten = InlineExprAliasing.definedResult(in: instruction).map { [$0] } ?? []
-            }
-            if case .copy = instruction {} else {
-                for expr in reboundWritten {
-                    copyProvenance.removeValue(forKey: expr)
-                }
-            }
-            for expr in reboundWritten {
-                if let symbol = storageSymbols[expr] {
-                    rebound.insert(symbol)
-                }
-            }
-
             let mergeWritten: KIRExprID? = switch instruction {
             case let .copy(_, to): to
             case let .call(_, _, _, result, _, _, _, _): result
@@ -489,7 +435,6 @@ struct InlineCalleeFacts {
                 break
             }
         }
-        reboundParamSymbols = rebound
         mergeSlotExprs = Set(mergeWriteCounts.filter { $0.value > 1 }.keys)
 
         guard let sema else { return }
