@@ -1,0 +1,553 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct OverloadResolutionByLambdaReturnTypeTests {
+
+    @Test func testOverloadResolutionByLambdaReturnTypeSema() throws {
+        let sources: [String] = [
+            // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous
+            """
+            package sample0
+                    fun foo(block: () -> Int): Int = 1
+                    fun foo(block: () -> String): String = "s"
+
+                    fun test(): Int = foo { 42 }
+
+            """,
+
+            // testAnnotatedLambdaReturnTypeOverloadSelectsMatchingTopLevelOverload
+            """
+            package sample1
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(block: () -> Int): Int = 1
+                    fun foo(block: () -> String): String = "s"
+
+                    fun test(): Int = foo { 42 }
+
+            """,
+
+            // testAnnotatedLambdaReturnTypeOverloadCanSelectNonAnnotatedCandidate
+            """
+            package sample2
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(block: () -> Int): Int = 1
+                    fun foo(block: () -> String): String = "s"
+
+                    fun test(): String = foo { "x" }
+
+            """,
+
+            // testDifferentLambdaInputShapesRemainAmbiguous
+            """
+            package sample3
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(block: (Int) -> Int): Int = 1
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(block: (String) -> Int): String = "s"
+
+                    fun test() = foo { 42 }
+
+            """,
+
+            // testMultipleLambdaArgumentsRemainAmbiguous
+            """
+            package sample4
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(a: () -> Int, b: () -> String): Int = 1
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(a: () -> Int, b: () -> Int): String = "s"
+
+                    fun test() = foo({ 42 }, { "x" })
+
+            """,
+
+            // testImplicitItParameterOverloadAmbiguityIsDetected
+            """
+            package sample5
+                    fun process(block: (Int) -> String) = block(1)
+                    fun process(block: (String) -> Int) = block("a")
+
+                    val result = process { it }
+
+            """,
+
+            // testExplicitlyTypedLambdaParameterResolvesDespiteDifferingCandidateShapes
+            """
+            package sample6
+                    fun process(block: (Int) -> String) = block(1)
+                    fun process(block: (String) -> Int) = block("a")
+
+                    val result: String = process { x: Int -> x.toString() }
+
+            """,
+
+            // testCallableReferenceStillResolvesNormally
+            """
+            package sample7
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    fun provideInt(): Int = 1
+
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun foo(block: () -> Int): Int = 1
+                    fun foo(block: () -> String): String = "s"
+
+                    fun test(): Int = foo(::provideInt)
+
+            """,
+
+            // testMemberCallRefinesByLambdaReturnType
+            """
+            package sample8
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    class Host {
+                        @OptIn(ExperimentalTypeInference::class)
+                        @OverloadResolutionByLambdaReturnType
+                        fun foo(block: () -> Int): Int = 1
+
+                        fun foo(block: () -> String): String = "s"
+                    }
+
+                    fun test(host: Host): Int = host.foo { 42 }
+
+            """,
+
+            // testSafeMemberCallRefinesByLambdaReturnType
+            """
+            package sample9
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    class Host {
+                        @OptIn(ExperimentalTypeInference::class)
+                        @OverloadResolutionByLambdaReturnType
+                        fun foo(block: () -> Int): Int = 1
+
+                        fun foo(block: () -> String): String = "s"
+                    }
+
+                    fun test(host: Host?): Int? = host?.foo { 42 }
+
+            """,
+
+            // testExtensionCallRefinesByLambdaReturnType
+            """
+            package sample10
+                    import kotlin.OptIn
+                    import kotlin.OverloadResolutionByLambdaReturnType
+                    import kotlin.experimental.ExperimentalTypeInference
+
+                    class Host
+
+                    @OptIn(ExperimentalTypeInference::class)
+                    @OverloadResolutionByLambdaReturnType
+                    fun Host.foo(block: () -> Int): Int = 1
+
+                    fun Host.foo(block: () -> String): String = "s"
+
+                    fun test(host: Host): Int = host.foo { 42 }
+
+            """,
+
+            // testParenthesizedLambdaConstructorOverloadRemainsAmbiguous
+            """
+            package sample11
+                    class Foo(vararg val strings: () -> String, var result: String = "primary") {
+                        constructor(unit: () -> Unit) : this() { result = "secondary" }
+                    }
+
+                    fun test() {
+                        Foo { "" }
+                        Foo { Unit }
+                        Foo({ "" })
+                        Foo({ Unit })
+                    }
+
+            """
+        ]
+
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+
+        // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous
+        do {
+            let samplePath = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected ambiguous overload resolution without annotation, got: \(sampleDiags)"
+            )
+        }
+        // testAnnotatedLambdaReturnTypeOverloadSelectsMatchingTopLevelOverload
+        do {
+            let samplePath = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected annotated overload to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testAnnotatedLambdaReturnTypeOverloadCanSelectNonAnnotatedCandidate
+        do {
+            let samplePath = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected refinement to keep the matching non-annotated overload, got: \(sampleDiags)")
+        }
+        // testDifferentLambdaInputShapesRemainAmbiguous
+        do {
+            let samplePath = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected ambiguity when lambda parameter shapes differ, got: \(sampleDiags)"
+            )
+        }
+        // testMultipleLambdaArgumentsRemainAmbiguous
+        do {
+            let samplePath = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected ambiguity when multiple lambda return types participate, got: \(sampleDiags)"
+            )
+        }
+        // testImplicitItParameterOverloadAmbiguityIsDetected
+        do {
+            let samplePath = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1,
+                "Expected a clean ambiguity diagnostic (DEBT-SEMA-004), got: \(sampleDiags)"
+            )
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0022" }.count == 1,
+                "Expected the unresolved 'it' reference cascade, got: \(sampleDiags)"
+            )
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0002" }.isEmpty,
+                "Expected no additional no-viable-overload cascade once ambiguity is detected directly, got: \(sampleDiags)"
+            )
+        }
+        // testExplicitlyTypedLambdaParameterResolvesDespiteDifferingCandidateShapes
+        do {
+            let samplePath = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(
+                sampleDiags.isEmpty,
+                "Expected an explicitly-typed lambda parameter to disambiguate normally, got: \(sampleDiags)"
+            )
+        }
+        // testCallableReferenceStillResolvesNormally
+        do {
+            let samplePath = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected callable reference overload resolution to keep working, got: \(sampleDiags)")
+        }
+        // testMemberCallRefinesByLambdaReturnType
+        do {
+            let samplePath = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected member-call refinement to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testSafeMemberCallRefinesByLambdaReturnType
+        do {
+            let samplePath = ctx.inputPath(9)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected safe member-call refinement to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testExtensionCallRefinesByLambdaReturnType
+        do {
+            let samplePath = ctx.inputPath(10)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected extension-call refinement to resolve cleanly, got: \(sampleDiags)")
+        }
+        // testParenthesizedLambdaConstructorOverloadRemainsAmbiguous
+        do {
+            let samplePath = ctx.inputPath(11)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            // The trailing-lambda calls resolve to the `() -> Unit`
+            // secondary constructor, matching kotlinc; only the two
+            // parenthesized lambda calls are ambiguous.
+            #expect(
+                sampleDiags.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 2,
+                "Expected ambiguity on both parenthesized lambda calls, got: \(sampleDiags)"
+            )
+            #expect(
+                sampleDiags.filter { $0.severity == .error }.count == 2,
+                "Expected no diagnostics beyond the two ambiguity errors, got: \(sampleDiags)"
+            )
+        }
+    }
+
+
+
+    // Fixed (DEBT-SEMA-004, migrated from Scripts/diff_cases/error_type_inference.kt / DEBT-DIFF-006):
+    // Neither candidate is annotated with @OverloadResolutionByLambdaReturnType, and the lambda body
+    // only reads the implicit `it` parameter, so its shape can't be fixed before an overload is picked.
+    // kotlinc 2.4.0 rejects this with:
+    //   error: overload resolution ambiguity between candidates:
+    //   fun process(block: (Int) -> String): String
+    //   fun process(block: (String) -> Int): Int
+    //   error: unresolved reference 'it'.
+    // kswiftc now detects the ambiguity directly (KSWIFTK-SEMA-0003) instead of only cascading a
+    // "no viable overload" from the unresolved `it` reference. The unresolved-`it` diagnostic itself
+    // still fires -- the lambda body is checked before an overload can be chosen, exactly like
+    // kotlinc's own second error line above -- but resolution stops there rather than additionally
+    // reporting "no viable overload" once every candidate's arity mismatches the resulting `() -> _`
+    // fallback type.
+
+
+
+
+    // Companion case for DEBT-SEMA-004: an explicitly-typed lambda parameter carries its own
+    // type regardless of what the surviving candidates expect, so there is no implicit-`it`
+    // ambiguity to detect -- normal argument-type matching picks the one candidate whose
+    // parameter type accepts it, exactly like kotlinc.
+
+
+    // KUU-3834 (false positive): the JetBrains box test
+    // `codegen/box/inference/varargInConstructor.kt` enables
+    // `// LANGUAGE: +EagerLambdaAnalysis, +UnitConversionsOnArbitraryExpressions, ...`, under
+    // which `Foo({ "" })`/`Foo({ Unit })` resolve to distinct constructor overloads. Default
+    // kotlinc 2.4.20 (no experimental flags) instead reports `overload resolution ambiguity`
+    // on both parenthesized calls -- identical to kswiftc's two KSWIFTK-SEMA-0003 diagnostics.
+    // The trailing-lambda calls bind only to the last parameter, so `result: String` keeps the
+    // primary constructor inapplicable and `() -> Unit` resolves both `Foo { ... }` forms.
+
+
+
+
+}
+
+extension OverloadResolverTests {
+    @Test func testLowPriorityCandidateYieldsToLessSpecificRegularCandidate() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let anyType = types.anyType
+        let stringType = types.stringType
+
+        let lowPriority = defineSymbol(
+            kind: .function,
+            name: "priority",
+            suffix: "lowPrioritySpecific",
+            symbols: symbols,
+            interner: interner
+        )
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [intType], returnType: stringType),
+            for: lowPriority
+        )
+        symbols.setAnnotations(
+            [MetadataAnnotationRecord(annotationFQName: "kotlin.internal.LowPriorityInOverloadResolution")],
+            for: lowPriority
+        )
+
+        let regularPriority = defineSymbol(
+            kind: .function,
+            name: "priority",
+            suffix: "regularPriorityGeneral",
+            symbols: symbols,
+            interner: interner
+        )
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [anyType], returnType: stringType),
+            for: regularPriority
+        )
+
+        let resolved = resolver.resolveCall(
+            candidates: [lowPriority, regularPriority],
+            call: CallExpr(
+                range: makeRange(start: 700, end: 710),
+                calleeName: interner.intern("priority"),
+                args: [CallArg(type: intType)]
+            ),
+            expectedType: nil,
+            ctx: ctx
+        )
+
+        #expect(resolved.chosenCallee == regularPriority)
+        #expect(resolved.diagnostic == nil)
+    }
+
+    @Test func testSamePriorityCandidatesRemainAmbiguousAfterLowerPriorityCandidateIsRemoved() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let anyType = types.anyType
+
+        func makeCandidate(_ suffix: String, parameterType: TypeID) -> SymbolID {
+            let candidate = defineSymbol(
+                kind: .function,
+                name: "ambiguousPriority",
+                suffix: suffix,
+                symbols: symbols,
+                interner: interner
+            )
+            symbols.setFunctionSignature(
+                FunctionSignature(parameterTypes: [parameterType], returnType: intType),
+                for: candidate
+            )
+            return candidate
+        }
+
+        let firstRegular = makeCandidate("firstRegular", parameterType: intType)
+        let secondRegular = makeCandidate("secondRegular", parameterType: intType)
+        let lowPriority = makeCandidate("lowPriority", parameterType: anyType)
+        symbols.setAnnotations(
+            [MetadataAnnotationRecord(annotationFQName: "kotlin.internal.LowPriorityInOverloadResolution")],
+            for: lowPriority
+        )
+
+        let resolved = resolver.resolveCall(
+            candidates: [firstRegular, secondRegular, lowPriority],
+            call: CallExpr(
+                range: makeRange(start: 711, end: 724),
+                calleeName: interner.intern("ambiguousPriority"),
+                args: [CallArg(type: intType)]
+            ),
+            expectedType: nil,
+            ctx: ctx
+        )
+
+        #expect(resolved.chosenCallee == nil)
+        #expect(resolved.diagnostic?.code == "KSWIFTK-SEMA-0003")
+    }
+
+    @Test func testInapplicableLowPriorityCandidateDoesNotAffectRegularCandidate() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let booleanType = types.make(.primitive(.boolean, .nonNull))
+        let anyType = types.anyType
+
+        let lowPriority = defineSymbol(
+            kind: .function,
+            name: "inapplicableLowPriority",
+            suffix: "lowPriorityBoolean",
+            symbols: symbols,
+            interner: interner
+        )
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [booleanType], returnType: intType),
+            for: lowPriority
+        )
+        symbols.setAnnotations(
+            [MetadataAnnotationRecord(annotationFQName: "kotlin.internal.LowPriorityInOverloadResolution")],
+            for: lowPriority
+        )
+
+        let regularPriority = defineSymbol(
+            kind: .function,
+            name: "inapplicableLowPriority",
+            suffix: "regularPriorityAny",
+            symbols: symbols,
+            interner: interner
+        )
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [anyType], returnType: intType),
+            for: regularPriority
+        )
+
+        let resolved = resolver.resolveCall(
+            candidates: [lowPriority, regularPriority],
+            call: CallExpr(
+                range: makeRange(start: 725, end: 742),
+                calleeName: interner.intern("inapplicableLowPriority"),
+                args: [CallArg(type: intType)]
+            ),
+            expectedType: nil,
+            ctx: ctx
+        )
+
+        #expect(resolved.chosenCallee == regularPriority)
+        #expect(resolved.diagnostic == nil)
+    }
+
+    @Test func testLowPriorityCandidateRemainsWhenRegularPriorityCandidatesAreInapplicable() {
+        let (resolver, types, symbols, interner, ctx) = makeEnv()
+        let intType = types.make(.primitive(.int, .nonNull))
+        let booleanType = types.make(.primitive(.boolean, .nonNull))
+
+        let lowPriority = defineSymbol(
+            kind: .function,
+            name: "onlyApplicablePriority",
+            suffix: "lowPriorityInt",
+            symbols: symbols,
+            interner: interner
+        )
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [intType], returnType: intType),
+            for: lowPriority
+        )
+        symbols.setAnnotations(
+            [MetadataAnnotationRecord(annotationFQName: "kotlin.internal.LowPriorityInOverloadResolution")],
+            for: lowPriority
+        )
+
+        let regularPriority = defineSymbol(
+            kind: .function,
+            name: "onlyApplicablePriority",
+            suffix: "regularPriorityBoolean",
+            symbols: symbols,
+            interner: interner
+        )
+        symbols.setFunctionSignature(
+            FunctionSignature(parameterTypes: [booleanType], returnType: intType),
+            for: regularPriority
+        )
+
+        let resolved = resolver.resolveCall(
+            candidates: [lowPriority, regularPriority],
+            call: CallExpr(
+                range: makeRange(start: 743, end: 761),
+                calleeName: interner.intern("onlyApplicablePriority"),
+                args: [CallArg(type: intType)]
+            ),
+            expectedType: nil,
+            ctx: ctx
+        )
+
+        #expect(resolved.chosenCallee == lowPriority)
+        #expect(resolved.diagnostic == nil)
+    }
+}
+#endif
