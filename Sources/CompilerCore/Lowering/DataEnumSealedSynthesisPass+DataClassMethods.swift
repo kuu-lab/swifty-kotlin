@@ -1669,12 +1669,6 @@ extension DataEnumSealedSynthesisPass {
         )
     }
 
-    /// JVM `AnnotationInvocationHandler` member order for a proxy-rendered
-    /// annotation `toString`: `memberValues` is a `LinkedHashMap` seeded from
-    /// `AnnotationType.memberDefaults` (a `java.util.HashMap` holding only the
-    /// members that declare defaults), then explicit elements overwrite or
-    /// append. Defaulted members therefore keep the memberDefaults hash
-    /// iteration order and required members append in declaration order.
     private func jvmAnnotationProxyMemberOrder(
         properties: [SemanticSymbol],
         owner: SemanticSymbol,
@@ -1686,100 +1680,17 @@ extension DataEnumSealedSynthesisPass {
         else {
             return properties
         }
-        var hasDefaultByName: [String: Bool] = [:]
+
+        var hasDefaultByName: [InternedString: Bool] = [:]
         for (index, paramSymbol) in signature.valueParameterSymbols.enumerated() {
             guard let param = sema.symbols.symbol(paramSymbol) else { continue }
-            let hasDefault = index < signature.valueParameterHasDefaultValues.count
-                ? signature.valueParameterHasDefaultValues[index]
-                : false
-            hasDefaultByName[interner.resolve(param.name)] = hasDefault
+            hasDefaultByName[param.name] = index < signature.valueParameterHasDefaultValues.count
+                && signature.valueParameterHasDefaultValues[index]
         }
-        var defaulted: [SemanticSymbol] = []
-        var required: [SemanticSymbol] = []
-        for property in properties {
-            if hasDefaultByName[interner.resolve(property.name)] == true {
-                defaulted.append(property)
-            } else {
-                required.append(property)
-            }
+        let defaultedNames = properties.map { property in
+            hasDefaultByName[property.name] == true ? interner.resolve(property.name) : nil
         }
-        guard !defaulted.isEmpty else { return properties }
-        let orderedNames = jvmHashMapZeroIterationOrder(defaulted.map { interner.resolve($0.name) })
-        let defaultedByName = Dictionary(
-            uniqueKeysWithValues: defaulted.map { (interner.resolve($0.name), $0) }
-        )
-        return orderedNames.compactMap { defaultedByName[$0] } + required
+        let order = requireLeanResult(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: defaultedNames))
+        return order.map { properties[$0] }
     }
-
-    /// Iteration order of `java.util.HashMap` built with initial capacity 0
-    /// and the default 0.75 load factor — the structure behind
-    /// `AnnotationType.memberDefaults`. Faithfully reproduces the JDK resize
-    /// sequence (`tableSizeFor(0) == 1` threshold, power-of-two doubling with
-    /// `(int)(capacity * 0.75)` thresholds) and `String.hashCode` spread
-    /// `h ^ (h >>> 16)` bucketing. Insertion order is declaration order; JVM
-    /// `getDeclaredMethods` order can differ only for same-bucket collisions.
-    private func jvmHashMapZeroIterationOrder(_ keys: [String]) -> [String] {
-        guard !keys.isEmpty else { return [] }
-        var table: [[String]] = []
-        var capacity = 0
-        var threshold = 1
-        var size = 0
-
-        func jvmHash(_ string: String) -> Int32 {
-            var hash: Int32 = 0
-            for unit in string.utf16 {
-                hash = hash &* 31 &+ Int32(unit)
-            }
-            return hash
-        }
-        func spread(_ hash: Int32) -> Int32 {
-            let bits = UInt32(bitPattern: hash)
-            return Int32(bitPattern: bits ^ (bits >> 16))
-        }
-        func bucketIndex(_ key: String, capacity: Int) -> Int {
-            Int(spread(jvmHash(key)) & Int32(capacity - 1))
-        }
-        func resize() {
-            let oldCapacity = capacity
-            let oldThreshold = threshold
-            var newCapacity: Int
-            var newThreshold = 0
-            if oldCapacity > 0 {
-                newCapacity = oldCapacity << 1
-                if oldCapacity >= 16 {
-                    newThreshold = oldThreshold << 1
-                }
-            } else if oldThreshold > 0 {
-                newCapacity = oldThreshold
-            } else {
-                newCapacity = 16
-                newThreshold = 12
-            }
-            if newThreshold == 0 {
-                newThreshold = Int(Double(newCapacity) * 0.75)
-            }
-            threshold = newThreshold
-            capacity = newCapacity
-            var newTable = [[String]](repeating: [], count: newCapacity)
-            for bucket in table {
-                for key in bucket {
-                    newTable[bucketIndex(key, capacity: newCapacity)].append(key)
-                }
-            }
-            table = newTable
-        }
-
-        for key in keys {
-            if table.isEmpty {
-                resize()
-            }
-            table[bucketIndex(key, capacity: capacity)].append(key)
-            size += 1
-            if size > threshold {
-                resize()
-            }
-        }
-        return table.flatMap { $0 }
-    }
-
 }
