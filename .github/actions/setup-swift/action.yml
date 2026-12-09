@@ -15,6 +15,7 @@ runs:
       uses: SwiftyLab/setup-swift@d60245579ea3836a3f2fa65ebbe1e8891d577c76 # v1.14.2
       with:
         swift-version: ${{ inputs.swift-version }}
+        skip-linux-install-dependencies: true
 
     - name: Shim libxml2.so.2 on newer Ubuntu runners
       if: runner.os == 'Linux'
