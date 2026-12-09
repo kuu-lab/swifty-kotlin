@@ -113,60 +113,39 @@ extension LocalDeclTypeChecker {
     ) -> [SymbolID] {
         let sema = ctx.sema
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-        func matches(_ candidate: SymbolID) -> Bool {
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  symbol.flags.contains(.operatorFunction),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType,
-                  driver.helpers.declaresExtensionReceiver(candidate, sema: sema, interner: ctx.interner),
-                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
-                  ctx.visibilityChecker.isAccessible(
-                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
-                  ),
-                  !(symbol.flags.contains(.expectDeclaration) && sema.symbols.actualSymbol(for: candidate) != nil),
-                  driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                      callSiteReceiver: nonNullReceiver, declaredReceiver: declaredReceiver, sema: sema
-                  )
-            else { return false }
-            guard let call else { return true }
-            return !ctx.resolver.probeCall(
-                candidates: [candidate], call: call, expectedType: nil,
-                implicitReceiverType: receiverType, ctx: sema
-            ).viableCandidates.isEmpty
+        func matches(_ candidate: SymbolID, mode: LeanParser.IndexedExtensionMode) -> Bool {
+            matchesIndexedOperatorExtension(
+                candidate, mode: mode, receiverType: receiverType,
+                nonNullReceiver: nonNullReceiver, call: call, ctx: ctx
+            )
         }
 
-        let localCandidates = driver.exprChecker.collectLocalOperatorExtensionCandidates(
-            names: [name], receiverType: receiverType, call: call, locals: locals, ctx: ctx
-        )
-        if !localCandidates.isEmpty { return localCandidates }
-
-        let memberExtensionCandidates = collectIndexedOperatorMemberExtensionCandidates(
-            named: name, receiverType: receiverType, call: call, ctx: ctx
-        )
-        if !memberExtensionCandidates.isEmpty { return memberExtensionCandidates }
-
-        let scoped = ctx.scope.lookup(name, matching: matches)
-        if !scoped.isEmpty { return scoped }
-
-        let synthetic = sema.symbols.lookupByShortName(name).filter { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.flags.contains(.synthetic),
-                  !symbol.flags.contains(.importedLibrary)
-            else { return false }
-            if let parent = sema.symbols.parentSymbol(for: candidate),
-               sema.symbols.symbol(parent)?.kind == .property
-            {
-                return false
+        var candidates: [SymbolID] = []
+        let found = LeanParser.indexedOperatorExtension(
+            .tiers, diagnostics: sema.diagnostics, range: call?.range
+        ) { tier in
+            switch LeanParser.IndexedExtensionTier(rawValue: tier)! {
+            case .local:
+                candidates = driver.exprChecker.collectLocalOperatorExtensionCandidates(
+                    names: [name], receiverType: receiverType, call: call, locals: locals, ctx: ctx
+                )
+            case .member:
+                candidates = collectIndexedOperatorMemberExtensionCandidates(
+                    named: name, receiverType: receiverType, call: call, ctx: ctx
+                )
+            case .scoped:
+                candidates = ctx.scope.lookup(name, matching: { matches($0, mode: .ordinaryCandidate) })
+            case .synthetic:
+                candidates = sema.symbols.lookupByShortName(name).filter { matches($0, mode: .syntheticCandidate) }
+            case .bundled:
+                candidates = driver.callChecker.collectBundledStdlibExtensionCandidates(
+                    named: name, receiverType: receiverType, requireOperator: true,
+                    sourceFile: ctx.currentASTFile, sema: sema, interner: ctx.interner
+                ).filter { matches($0, mode: .ordinaryCandidate) }
             }
-            return matches(candidate)
+            return !candidates.isEmpty
         }
-        if !synthetic.isEmpty { return synthetic }
-
-        return driver.callChecker.collectBundledStdlibExtensionCandidates(
-            named: name, receiverType: receiverType, requireOperator: true,
-            sourceFile: ctx.currentASTFile, sema: sema, interner: ctx.interner
-        ).filter(matches)
+        return found ? candidates : []
     }
 
     func collectIndexedOperatorMemberExtensionCandidates(
@@ -176,52 +155,86 @@ extension LocalDeclTypeChecker {
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
         let sema = ctx.sema
+        let dispatchReceivers = ctx.implicitReceiverMemberLookupEntries()
+        guard !dispatchReceivers.isEmpty else { return [] }
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
-
-        func matches(_ candidate: SymbolID) -> Bool {
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  symbol.flags.contains(.operatorFunction),
-                  sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType,
-                  driver.helpers.declaresExtensionReceiver(candidate, sema: sema, interner: ctx.interner),
-                  !isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols),
-                  ctx.visibilityChecker.isAccessible(
-                      symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
-                  ),
-                  !(symbol.flags.contains(.expectDeclaration) && sema.symbols.actualSymbol(for: candidate) != nil),
-                  driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                      callSiteReceiver: nonNullReceiver, declaredReceiver: declaredReceiver, sema: sema
-                  ),
-                  !ctx.isCandidateBlockedByDslMarker(candidate)
-            else {
-                return false
+        var candidates: [SymbolID] = []
+        let found = LeanParser.indexedOperatorExtension(
+            .memberGroups, argument: dispatchReceivers.count,
+            diagnostics: sema.diagnostics, range: call?.range
+        ) { index in
+            candidates = driver.helpers.collectMemberFunctionCandidates(
+                named: name, receiverType: dispatchReceivers[index].type, sema: sema, interner: ctx.interner
+            ).filter { candidate in
+                matchesIndexedOperatorExtension(
+                    candidate, mode: .memberCandidate, receiverType: receiverType,
+                    nonNullReceiver: nonNullReceiver, call: call, ctx: ctx
+                )
             }
-
-            guard let call else { return true }
-            return !ctx.resolver.probeCall(
-                candidates: [candidate], call: call, expectedType: nil,
-                implicitReceiverType: receiverType, ctx: sema
-            ).viableCandidates.isEmpty
-        }
-
-        for dispatchReceiver in ctx.implicitReceiverMemberLookupEntries() {
-            let candidates = driver.helpers.collectMemberFunctionCandidates(
-                named: name, receiverType: dispatchReceiver.type, sema: sema, interner: ctx.interner
-            ).filter(matches)
-            guard !candidates.isEmpty else { continue }
-            if let call {
-                let viable = ctx.resolver.probeCall(
+            if let call, !candidates.isEmpty {
+                candidates = ctx.resolver.probeCall(
                     candidates: candidates, call: call, expectedType: nil,
                     implicitReceiverType: receiverType, ctx: sema
                 ).viableCandidates.map(\.symbol)
-                if !viable.isEmpty { return viable }
-            } else {
-                return candidates
+            }
+            return !candidates.isEmpty
+        }
+        return found ? candidates : []
+    }
+
+    private func matchesIndexedOperatorExtension(
+        _ candidate: SymbolID,
+        mode: LeanParser.IndexedExtensionMode,
+        receiverType: TypeID,
+        nonNullReceiver: TypeID,
+        call: CallExpr?,
+        ctx: TypeInferenceContext
+    ) -> Bool {
+        let sema = ctx.sema
+        guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+        var declaredReceiver: TypeID?
+        return LeanParser.indexedOperatorExtension(
+            mode, argument: call == nil ? 0 : 1, diagnostics: sema.diagnostics, range: call?.range
+        ) { fact in
+            switch LeanParser.IndexedExtensionFact(rawValue: fact)! {
+            case .isOperatorFunction:
+                return symbol.kind == .function && symbol.flags.contains(.operatorFunction)
+            case .hasMemberOwner:
+                return sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
+            case .isSynthetic:
+                return symbol.flags.contains(.synthetic)
+            case .isImported:
+                return symbol.flags.contains(.importedLibrary)
+            case .hasPropertyParent:
+                guard let parent = sema.symbols.parentSymbol(for: candidate) else { return false }
+                return sema.symbols.symbol(parent)?.kind == .property
+            case .declaresReceiver:
+                declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
+                return declaredReceiver != nil
+                    && driver.helpers.declaresExtensionReceiver(candidate, sema: sema, interner: ctx.interner)
+            case .isHidden:
+                return isHiddenByDeprecationOrVersionAnnotation(candidate, symbols: sema.symbols)
+            case .isAccessible:
+                return ctx.visibilityChecker.isAccessible(
+                    symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
+                )
+            case .isReplacedExpect:
+                return symbol.flags.contains(.expectDeclaration) && sema.symbols.actualSymbol(for: candidate) != nil
+            case .receiverMatches:
+                guard let declaredReceiver else { return false }
+                return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: nonNullReceiver, declaredReceiver: declaredReceiver, sema: sema
+                )
+            case .isDslBlocked:
+                return ctx.isCandidateBlockedByDslMarker(candidate)
+            case .isViable:
+                guard let call else { return false }
+                return !ctx.resolver.probeCall(
+                    candidates: [candidate], call: call, expectedType: nil,
+                    implicitReceiverType: receiverType, ctx: sema
+                ).viableCandidates.isEmpty
             }
         }
-        return []
     }
 
     func indexedOperatorDispatchReceiverSymbol(
