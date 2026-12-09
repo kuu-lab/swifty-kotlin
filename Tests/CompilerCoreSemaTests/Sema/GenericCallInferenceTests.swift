@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -238,6 +239,267 @@ struct GenericCallContextConstraintTests {
         }
         #expect(calls.count == 1)
         return try #require(calls.first)
+    }
+}
+
+@Suite
+struct GenericCallCommonIntersectionInferenceTests {
+    @Test
+    func upstreamNonGenericIntersectionDelegationIsAccepted() throws {
+        try assertGenericCallInfersIntersection(
+            fixture: "delegationToIntersectionType.kt",
+            functionName: "select",
+            expectedParts: ["A", "B"]
+        )
+    }
+
+    @Test
+    func upstreamGenericIntersectionDelegationIsAccepted() throws {
+        try assertGenericCallInfersIntersection(
+            fixture: "delegationToIntersectionType3.kt",
+            functionName: "select",
+            expectedParts: ["A", "BBB"]
+        )
+    }
+
+    @Test
+    func inferredIntersectionSupportsDelegationAndItsControls() throws {
+        let fixture = try runFixture("genericCallCommonIntersection.kt")
+        let errors = fixtureErrors(fixture)
+        #expect(errors.isEmpty, "Unexpected fixture diagnostics: \(diagnosticSummaries(errors))")
+
+        let context = fixture.context
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let chooseCalls = ast.arena.exprs.indices.compactMap { index -> TypeID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(exprID),
+                  context.sourceManager.path(of: range.start.file) == fixture.path,
+                  let binding = sema.bindings.callBinding(for: exprID),
+                  let function = sema.symbols.symbol(binding.chosenCallee),
+                  context.interner.resolve(function.name) == "choose"
+            else {
+                return nil
+            }
+            return binding.substitutedTypeArguments.first
+        }
+        #expect(chooseCalls.count == 3)
+
+        let intersections = chooseCalls.filter {
+            if case .intersection = sema.types.kind(of: $0) { return true }
+            return false
+        }
+        #expect(intersections.count == 2)
+        for inferred in intersections {
+            #expect(try intersectionPartNames(inferred, in: context) == ["Marker", "Render"])
+        }
+
+        let explicitArguments = chooseCalls.filter {
+            guard case let .classType(classType) = sema.types.kind(of: $0),
+                  let symbol = sema.symbols.symbol(classType.classSymbol)
+            else {
+                return false
+            }
+            return context.interner.resolve(symbol.name) == "Render"
+        }
+        #expect(explicitArguments.count == 1)
+    }
+
+    @Test
+    func incompatibleGenericIntersectionBoundIsRejected() throws {
+        let fixture = try runFixture("incompatibleGenericIntersectionBounds.kt")
+        let errors = fixtureErrors(fixture)
+        #expect(!errors.isEmpty, "Expected incompatible Container arguments to be rejected")
+        #expect(
+            errors.contains { $0.code == "KSWIFTK-SEMA-0469" },
+            "Unexpected fixture diagnostics: \(diagnosticSummaries(errors))"
+        )
+    }
+
+    private func assertGenericCallInfersIntersection(
+        fixture: String,
+        functionName: String,
+        expectedParts: Set<String>
+    ) throws {
+        let loaded = try runFixture(fixture)
+        let errors = fixtureErrors(loaded)
+        #expect(errors.isEmpty, "Unexpected fixture diagnostics: \(diagnosticSummaries(errors))")
+        let context = loaded.context
+        let ast = try #require(context.ast)
+        let sema = try #require(context.sema)
+        let inferredArguments = ast.arena.exprs.indices.compactMap { index -> TypeID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(exprID),
+                  context.sourceManager.path(of: range.start.file) == loaded.path,
+                  let binding = sema.bindings.callBinding(for: exprID),
+                  let function = sema.symbols.symbol(binding.chosenCallee),
+                  context.interner.resolve(function.name) == functionName
+            else {
+                return nil
+            }
+            return binding.substitutedTypeArguments.first
+        }
+        #expect(inferredArguments.count == 1)
+        guard let inferred = inferredArguments.first else { return }
+        #expect(try intersectionPartNames(inferred, in: context) == expectedParts)
+    }
+
+    private struct LoadedFixture {
+        let context: CompilationContext
+        let path: String
+    }
+
+    private func runFixture(_ name: String) throws -> LoadedFixture {
+        let source = try repositoryFileSource("Tests/CompilerCoreTests/Fixtures/KUU-2210/\(name)")
+        var context: CompilationContext?
+        var inputPath: String?
+        try withTemporaryFile(contents: source) { path in
+            inputPath = path
+            let compilationContext = makeCompilationContext(inputs: [path])
+            try runSema(compilationContext)
+            context = compilationContext
+        }
+        return LoadedFixture(context: try #require(context), path: try #require(inputPath))
+    }
+
+    private func fixtureErrors(_ fixture: LoadedFixture) -> [Diagnostic] {
+        fixture.context.diagnostics.diagnostics.filter { diagnostic in
+            guard diagnostic.severity == .error,
+                  let range = diagnostic.primaryRange
+            else {
+                return false
+            }
+            return fixture.context.sourceManager.path(of: range.start.file) == fixture.path
+        }
+    }
+
+    private func diagnosticSummaries(_ diagnostics: [Diagnostic]) -> [String] {
+        diagnostics.map { "\($0.code): \($0.message)" }
+    }
+
+    private func intersectionPartNames(_ type: TypeID, in context: CompilationContext) throws -> Set<String> {
+        let sema = try #require(context.sema)
+        guard case let .intersection(parts) = sema.types.kind(of: type) else { return [] }
+        return Set(parts.compactMap { part in
+            guard case let .classType(classType) = sema.types.kind(of: part),
+                  let symbol = sema.symbols.symbol(classType.classSymbol)
+            else {
+                return nil
+            }
+            return context.interner.resolve(symbol.name)
+        })
+    }
+}
+
+@Suite
+struct GenericCallExpectedReturnNestedArgumentTests {
+    private let declarations = """
+    package sample
+
+    class Marker
+    class Input
+    class Other
+    interface List<out E>
+    interface MutableCollection<in E>
+    interface Iterable<out E>
+    class ArrayList<E> : List<E>, MutableCollection<E> { constructor() }
+    class ReadOnlyList<E> : List<E> { constructor() }
+    class Pair<out A, out B>
+    class Result<out V, out E>
+
+    fun <T, E, C1 : MutableCollection<in T>, C2 : MutableCollection<in T>>
+        tryPartitionTo(
+            first: C1,
+            second: C2,
+            predicate: (T) -> Result<Marker, E>
+        ): Result<Pair<C1, C2>, E> = Result()
+    """
+
+    @Test
+    func expectedReturnTypeFlowsThroughNestedCovariantTypes() throws {
+        let source = declarations + """
+
+        fun <T, E> Iterable<T>.partition(
+            predicate: (T) -> Result<Marker, E>
+        ): Result<Pair<List<T>, List<T>>, E> =
+            tryPartitionTo(ArrayList(), ArrayList(), predicate)
+
+        fun <T, E> Iterable<T>.partitionWithTypedConstructors(
+            predicate: (T) -> Result<Marker, E>
+        ): Result<Pair<List<T>, List<T>>, E> =
+            tryPartitionTo(ArrayList<T>(), ArrayList<T>(), predicate)
+
+        fun <T, E> Iterable<T>.partitionWithExplicitTypeArguments(
+            predicate: (T) -> Result<Marker, E>
+        ): Result<Pair<List<T>, List<T>>, E> =
+            tryPartitionTo<T, E, ArrayList<T>, ArrayList<T>>(
+                ArrayList(), ArrayList(), predicate
+            )
+
+        fun <T, E> Iterable<T>.partitionWithInferredReturnType(
+            predicate: (T) -> Result<Marker, E>
+        ) = tryPartitionTo(ArrayList<T>(), ArrayList<T>(), predicate)
+        """
+
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func infixToUsesExpectedPairFunctionTypeForLambdaArgument() throws {
+        let source = """
+        package sample
+
+        fun sample(): Int {
+            val pair: Pair<String, (Int) -> Int> = "e" to { value -> value + 1 }
+            return pair.second(3)
+        }
+        """
+
+        let ctx = try semaContext(from: source)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let infixCall = try #require(ast.arena.snapshot().infixCallExpressions.first { id in
+            guard let range = ast.arena.exprRange(id),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .memberCall(_, callee, _, args, _) = ast.arena.expr(id),
+                  ctx.interner.resolve(callee) == "to",
+                  args.count == 1,
+                  case .lambdaLiteral = ast.arena.expr(args[0].expr)
+            else {
+                return false
+            }
+            return true
+        })
+        guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(infixCall),
+              let lambda = args.first?.expr,
+              let lambdaType = sema.bindings.exprType(for: lambda),
+              case let .functionType(functionType) = sema.types.kind(of: lambdaType)
+        else {
+            Issue.record("Expected the infix lambda to have a contextual function type")
+            return
+        }
+        #expect(functionType.params == [sema.types.intType])
+        #expect(functionType.returnType == sema.types.intType)
+    }
+
+    @Test(arguments: [
+        "tryPartitionTo(ArrayList<Other>(), ArrayList(), predicate)",
+        "tryPartitionTo(ReadOnlyList<Input>(), ArrayList(), predicate)",
+    ])
+    func incompatibleDestinationDoesNotSatisfyMutableElementBound(call: String) throws {
+        let source = declarations + """
+
+        fun <E> invalid(
+            predicate: (Input) -> Result<Marker, E>
+        ): Result<Pair<List<Input>, List<Input>>, E> =
+            \(call)
+        """
+
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
     }
 }
 #endif
