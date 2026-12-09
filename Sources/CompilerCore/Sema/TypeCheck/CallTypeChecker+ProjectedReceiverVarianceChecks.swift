@@ -1,116 +1,28 @@
-
 extension CallTypeChecker {
+    private static let projectedReceiverVariance = requireLeanResult(LeanParser.projectedReceiverVariancePolicy())
+
     func allowsProjectedReceiverUnsafeVariance(
         _ candidate: SymbolID,
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-                if let externalLinkName = sema.symbols.externalLinkName(for: candidate) {
-                    switch externalLinkName {
-            case "kk_list_reduceIndexedOrNull",
-                 "kk_list_foldRight", "kk_list_foldRightIndexed", "kk_list_reduceRight", "kk_list_reduceRightIndexed", "kk_list_reduceRightIndexedOrNull", "kk_list_reduceRightOrNull",
-                 "kk_list_runningFoldIndexed", "kk_list_runningReduceIndexed", "kk_list_scanIndexed",
-                 "kk_list_sumBy", "kk_list_sumByDouble",
-                 "kk_list_onEach", "kk_list_onEachIndexed",
-                 "kk_list_maxBy", "kk_list_minBy", "kk_list_maxByOrNull", "kk_list_minByOrNull",
-                 "kk_list_maxOfOrNull", "kk_list_minOfOrNull",
-                 "kk_list_maxOf", "kk_list_minOf",
-                 "kk_list_maxWith", "kk_list_maxWithOrNull",
-                 "kk_list_minWith", "kk_list_minWithOrNull",
-                 "kk_list_maxOfWith", "kk_list_maxOfWithOrNull",
-                 "kk_list_minOfWith", "kk_list_minOfWithOrNull",
-                 "kk_list_chunked_transform",
-                 "kk_list_zip_transform",
-                 "kk_sequence_firstNotNullOf", "kk_sequence_firstNotNullOfOrNull",
-                 "kk_sequence_contains", "kk_sequence_indexOf",
-                 "kk_sequence_plus_element", "kk_sequence_minus",
-                 "kk_list_windowed_transform",
-                 "kk_array_joinToString_transform",
-                 "__kk_set_contains",
-                 "__kk_map_get":
-                return true
-            default:
-                break
-            }
+        let policy = Self.projectedReceiverVariance
+        if let externalLinkName = sema.symbols.externalLinkName(for: candidate),
+           policy.externalLinks.contains(externalLinkName) {
+            return true
         }
 
-        guard let symbol = sema.symbols.symbol(candidate) else { return false }
-        let knownNames = KnownCompilerNames(interner: interner)
-        let ownerFQName = Array(symbol.fqName.dropLast())
-        if ownerFQName == knownNames.kotlinCollectionsMutableMapFQName,
-           symbol.name == interner.intern("remove"),
-           let signature = sema.symbols.functionSignature(for: candidate) {
-            let isInlineOnlyProjectionExtension = sema.symbols.annotations(for: candidate).contains {
-                KnownCompilerAnnotation.inlineOnly.matches($0.annotationFQName)
-            }
-            if signature.parameterTypes.count == 2, !isInlineOnlyProjectionExtension {
-                return true
-            }
-            return signature.parameterTypes.count == 1 && isInlineOnlyProjectionExtension
-        }
-        switch (ownerFQName, symbol.name) {
-        case (knownNames.kotlinCollectionsListFQName, interner.intern("contains")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("containsAll")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("indexOf")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("lastIndexOf")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("getOrElse")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("elementAtOrElse")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("binarySearch")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("filterIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("reduceIndexedOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("foldRight")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("foldRightIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("reduceRight")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("reduceRightIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("reduceRightIndexedOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("reduceRightOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("runningFoldIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("runningReduceIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("scanIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("takeWhile")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("dropLastWhile")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("onEach")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("onEachIndexed")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxByOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minByOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minBy")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxOfOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minOfOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxOf")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minOf")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxWith")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxWithOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minWith")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minWithOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxOfWith")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("maxOfWithOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minOfWith")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("minOfWithOrNull")),
-             (knownNames.kotlinCollectionsListFQName, interner.intern("windowed")),
-             (knownNames.kotlinCollectionsListFQName, knownNames.isEmpty),
-             (knownNames.kotlinCollectionsSetFQName, interner.intern("contains")),
-             (knownNames.kotlinCollectionsSetFQName, interner.intern("containsAll")),
-             (knownNames.kotlinCollectionsSetFQName, interner.intern("intersect")),
-             (knownNames.kotlinCollectionsSetFQName, interner.intern("union")),
-             (knownNames.kotlinCollectionsSetFQName, interner.intern("subtract")),
-             (knownNames.kotlinCollectionsSetFQName, knownNames.isEmpty),
-             (knownNames.kotlinCollectionsCollectionFQName, interner.intern("contains")),
-             (knownNames.kotlinCollectionsCollectionFQName, interner.intern("containsAll")),
-             (knownNames.kotlinCollectionsCollectionFQName, knownNames.isEmpty),
-             (knownNames.kotlinSequenceFQName, interner.intern("firstNotNullOf")),
-             (knownNames.kotlinSequenceFQName, interner.intern("firstNotNullOfOrNull")),
-             (knownNames.kotlinSequenceFQName, interner.intern("contains")),
-             (knownNames.kotlinSequenceFQName, interner.intern("indexOf")),
-             (knownNames.kotlinCollectionsMapFQName, interner.intern("get")),
-             (knownNames.kotlinCollectionsMapFQName, interner.intern("containsKey")),
-             (knownNames.kotlinCollectionsMapFQName, interner.intern("containsValue")),
-             (knownNames.kotlinCollectionsMapFQName, interner.intern("getOrDefault")),
-             (knownNames.kotlinCollectionsMapFQName, interner.intern("getOrElse")),
-             (knownNames.kotlinCollectionsMapFQName, interner.intern("getValue")):
-            return true
-        default:
+        guard let symbol = sema.symbols.symbol(candidate),
+              let owner = ProjectedReceiverVariancePolicy.Owner(
+                  memberFQName: symbol.fqName,
+                  knownNames: KnownCompilerNames(interner: interner)
+              ),
+              let rule = policy.memberRules[owner]?[StringInternerKey(interner.resolve(symbol.name))]
+        else {
             return false
         }
+
+        return rule.allows(candidate, symbols: sema.symbols)
     }
 
     func makeProjectionViolationDiagnostic(
