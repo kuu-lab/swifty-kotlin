@@ -1,113 +1,137 @@
-
 extension CallTypeChecker {
-    private func collectionFallbackClassTypes(
-        _ type: TypeID,
-        sema: SemaModule,
-        visitedTypeParams: inout Set<SymbolID>
-    ) -> [(classType: ClassType, symbol: SemanticSymbol)] {
-        let nonNullType = sema.types.makeNonNullable(type)
-        switch sema.types.kind(of: nonNullType) {
-        case let .classType(classType):
-            guard let symbol = sema.symbols.symbol(classType.classSymbol) else {
-                return []
-            }
-            return [(classType, symbol)]
-        case let .intersection(parts):
-            return parts.flatMap {
-                collectionFallbackClassTypes($0, sema: sema, visitedTypeParams: &visitedTypeParams)
-            }
-        case let .typeParam(typeParam):
-            guard visitedTypeParams.insert(typeParam.symbol).inserted else {
-                return []
-            }
-            return sema.symbols.typeParameterUpperBounds(for: typeParam.symbol).flatMap {
-                collectionFallbackClassTypes($0, sema: sema, visitedTypeParams: &visitedTypeParams)
-            }
-        default:
-            return []
-        }
-    }
-
-    private func collectionFallbackClassTypes(
-        _ type: TypeID,
-        sema: SemaModule
-    ) -> [(classType: ClassType, symbol: SemanticSymbol)] {
-        var visitedTypeParams: Set<SymbolID> = []
-        return collectionFallbackClassTypes(type, sema: sema, visitedTypeParams: &visitedTypeParams)
+    private enum CollectionFallbackNode: Hashable {
+        case type(TypeID)
+        case parameter(SymbolID)
     }
 
     func collectionFallbackElementType(receiverID: ExprID, sema: SemaModule, interner: StringInterner) -> TypeID {
-        let knownNames = KnownCompilerNames(interner: interner)
         let receiverType = sema.bindings.exprTypes[receiverID] ?? sema.types.anyType
-        let rangeReceiverKind = MemberRuntimeDispatch.rangeReceiverKind(
-            receiverExpr: receiverID,
-            receiverType: receiverType,
+        let rangeElement = collectionFallbackRangeElement(
+            receiverID: receiverID, receiverType: receiverType, sema: sema, interner: interner
+        )
+        let any = sema.types.anyType
+        var words = [collectionFallbackTypeWord(any), collectionFallbackTypeWord(rangeElement), 0]
+        var entrySymbol: SymbolID?
+        if rangeElement == nil {
+            entrySymbol = appendCollectionFallbackNodes(receiverType, sema: sema, interner: interner, to: &words)
+            words[2] = entrySymbol == nil ? 0 : 1
+        }
+
+        switch LeanParser.collectionFallbackElement(words) {
+        case let .element(type):
+            return type
+        case let .entry(key, value):
+            guard let entrySymbol else {
+                preconditionFailure("Lean selected an unavailable Map.Entry symbol")
+            }
+            return sema.types.make(.classType(ClassType(classSymbol: entrySymbol, args: [.out(key), .out(value)])))
+        }
+    }
+
+    private func collectionFallbackRangeElement(
+        receiverID: ExprID,
+        receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> TypeID? {
+        let kind = MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverID, receiverType: receiverType, sema: sema, interner: interner
+        )
+        guard (kind == .intRange || kind == .intProgression),
+              let sourceType = sourceLevelRangeMemberLookupType(
+                  receiverExpr: receiverID, receiverType: receiverType, sema: sema, interner: interner
+              )
+        else {
+            return nil
+        }
+        return driver.helpers.iterableElementType(
+            for: sourceType,
+            isRangeExpr: true,
+            isCharRangeExpr: sema.bindings.isCharRangeExpr(receiverID),
             sema: sema,
             interner: interner
         )
-        if (rangeReceiverKind == .intRange || rangeReceiverKind == .intProgression),
-           let sourceLevelRangeReceiverType = sourceLevelRangeMemberLookupType(
-            receiverExpr: receiverID,
-            receiverType: receiverType,
-            sema: sema,
-            interner: interner
-        ),
-           let rangeElementType = driver.helpers.iterableElementType(
-               for: sourceLevelRangeReceiverType,
-               isRangeExpr: true,
-               isCharRangeExpr: sema.bindings.isCharRangeExpr(receiverID),
-               sema: sema,
-               interner: interner
-           )
-        {
-            return rangeElementType
-        }
-        guard let (classType, symbol) = collectionFallbackClassTypes(receiverType, sema: sema).first else {
-            return sema.types.anyType
-        }
-        if knownNames.isMapLikeSymbol(symbol),
-           classType.args.count == 2
-        {
-            let keyType = switch classType.args[0] {
-            case let .invariant(type), let .out(type), let .in(type):
-                type
-            case .star:
-                sema.types.anyType
+    }
+
+    private func appendCollectionFallbackNodes(
+        _ receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner,
+        to words: inout [UInt64]
+    ) -> SymbolID? {
+        let knownNames = KnownCompilerNames(interner: interner)
+        let kotlin = interner.intern("kotlin")
+        var types: [TypeID] = []
+        var indices: [CollectionFallbackNode: UInt64] = [:]
+        var hasMap = false
+
+        func enqueue(_ type: TypeID) -> UInt64 {
+            let nonNull = sema.types.makeNonNullable(type)
+            let node: CollectionFallbackNode
+            if case let .typeParam(parameter) = sema.types.kind(of: nonNull) {
+                node = .parameter(parameter.symbol)
+            } else {
+                node = .type(nonNull)
             }
-            let valueType = switch classType.args[1] {
-            case let .invariant(type), let .out(type), let .in(type):
-                type
-            case .star:
-                sema.types.anyType
-            }
-            let entrySymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMapEntryFQName)
-            guard let entrySymbol else {
-                return sema.types.anyType
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: entrySymbol,
-                args: [.out(keyType), .out(valueType)],
-                nullability: .nonNull
-            )))
+            if let index = indices[node] { return index }
+            let index = UInt64(types.count)
+            indices[node] = index
+            types.append(nonNull)
+            return index
         }
 
-        guard let firstArg = classType.args.first else {
-            guard symbol.fqName.isEmpty
-                || symbol.fqName == [interner.intern("kotlin"), symbol.name]
-            else {
-                return sema.types.anyType
+        func appendChildren(_ children: [TypeID], tag: UInt64) {
+            words.append(contentsOf: [tag, UInt64(children.count)])
+            for child in children {
+                words.append(enqueue(child))
             }
-            return primitiveArrayElementType(
-                className: symbol.name,
-                sema: sema,
-                interner: interner
-            ) ?? sema.types.anyType
         }
-        return switch firstArg {
-        case let .invariant(type), let .out(type), let .in(type):
-            type
-        case .star:
-            sema.types.anyType
+
+        _ = enqueue(receiverType)
+        var cursor = 0
+        while cursor < types.count {
+            let type = types[cursor]
+            cursor += 1
+            switch sema.types.kind(of: type) {
+            case let .intersection(parts):
+                appendChildren(parts, tag: 1)
+            case let .typeParam(parameter):
+                appendChildren(sema.symbols.typeParameterUpperBounds(for: parameter.symbol), tag: 3)
+            case .classType:
+                guard let (classType, symbol) = resolveClassTypeSymbol(type, sema: sema) else {
+                    words.append(0)
+                    continue
+                }
+                let isMap = knownNames.isMapLikeSymbol(symbol)
+                hasMap = hasMap || isMap
+                let args = classType.args
+                let primitive: TypeID? = if args.isEmpty,
+                                            symbol.fqName.isEmpty || symbol.fqName == [kotlin, symbol.name] {
+                    primitiveArrayElementType(className: symbol.name, sema: sema, interner: interner)
+                } else {
+                    nil
+                }
+                words.append(contentsOf: [
+                    2, isMap ? 1 : 0, UInt64(args.count),
+                    collectionFallbackProjectionWord(args.first),
+                    collectionFallbackProjectionWord(args.dropFirst().first),
+                    collectionFallbackTypeWord(primitive),
+                ])
+            default:
+                words.append(0)
+            }
         }
+        return hasMap ? sema.symbols.lookup(fqName: knownNames.kotlinCollectionsMapEntryFQName) : nil
+    }
+
+    private func collectionFallbackProjectionWord(_ argument: TypeArg?) -> UInt64 {
+        switch argument {
+        case let .invariant(type), let .out(type), let .in(type): collectionFallbackTypeWord(type)
+        case .star, nil: UInt64.max
+        }
+    }
+
+    private func collectionFallbackTypeWord(_ type: TypeID?) -> UInt64 {
+        type.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? UInt64.max
     }
 }
