@@ -157,7 +157,7 @@ struct AnnotationStringMetadataTests {
             try runSema(consumer)
             try #require(!consumer.diagnostics.hasError)
             let sema = try #require(consumer.sema)
-            let symbol = try #require(sema.symbols.lookup(fqName: ["fixture", "Legacy"].map(consumer.interner.intern)))
+            let symbol = try #require(consumer.symbol("fixture.Legacy"))
             #expect(sema.symbols.annotations(for: symbol) == decoded.annotations)
         }
     }
@@ -181,8 +181,11 @@ struct AnnotationStringMetadataTests {
                 get() = true
         }
         """
-        let producer = makeContextFromSource(source, moduleName: "AnnotationProducer")
-        try runSema(producer)
+        let jvmNameStub = """
+        package kotlin.jvm
+        annotation class JvmName(val name: String)
+        """
+        let producer = try semaContext(from: [jvmNameStub, source], moduleName: "AnnotationProducer", includeStdlib: false)
         try #require(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         let sema = try #require(producer.sema)
         let encoder = MetadataEncoder()
@@ -211,7 +214,7 @@ struct AnnotationStringMetadataTests {
         let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
         try metadata.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let consumer = makeCompilationContext(inputs: [path], moduleName: "Consumer", searchPaths: [directory.path])
+            let consumer = makeCompilationContext(inputs: [path], moduleName: "Consumer", searchPaths: [directory.path], includeStdlib: false)
             try runSema(consumer)
             try #require(!consumer.diagnostics.hasError, "\(consumer.diagnostics.diagnostics)")
             let imported = try #require(consumer.sema)

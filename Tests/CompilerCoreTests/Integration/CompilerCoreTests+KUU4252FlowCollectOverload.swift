@@ -10,7 +10,7 @@ extension CompilerCoreTests {
     /// while the trailing lambda selects the suspend-function collect overload.
     @Test func testVendoredFlowCollectTrailingLambdaResolves() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package kotlinx.coroutines.flow
 
         public interface Flow<out T>
@@ -45,7 +45,6 @@ extension CompilerCoreTests {
             }
         }
         """, moduleName: "kotlinx-coroutines-core", allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")

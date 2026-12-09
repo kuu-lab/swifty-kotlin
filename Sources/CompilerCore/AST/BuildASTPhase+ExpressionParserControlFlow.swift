@@ -384,9 +384,8 @@ extension BuildASTPhase.ExpressionParser {
         if body == nil || (consumedCount < branchTokens.count && nextTokenIsAssignment) {
             if let assignBody = parseWhenBranchAssignmentBody(branchTokens) {
                 body = assignBody.expr
-                consumedCount = whenBranchBodyConsumedCount(
-                    startIndex: startIndex,
-                    endIndex: endIndex,
+                consumedCount = LeanParser.whenBranchBodyConsumedCount(
+                    branchTokens,
                     bodyEndOffset: assignBody.endOffset
                 )
             }
@@ -453,44 +452,14 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func whenBranchBodyConsumedCount(startIndex: Int, endIndex: Int, bodyEndOffset: Int) -> Int {
-        var scan = startIndex
-        var depth = BuildASTPhase.BracketDepth()
-        while scan < endIndex {
-            let token = tokens[scan]
-            if token.range.start.offset >= bodyEndOffset {
-                // Past the value's last token, only closing delimiters that
-                // balance brackets opened inside the body (the `)` in
-                // `x = (20)`) belong to it. Anything else means the body
-                // expression ended earlier and must not be swallowed.
-                guard !depth.isBracketBraceParenTopLevel, isWhenBranchClosingDelimiter(token.kind) else {
-                    break
-                }
-            }
-            depth.track(token.kind)
-            scan += 1
-        }
-        return scan - startIndex
-    }
-
-    private func isWhenBranchClosingDelimiter(_ kind: TokenKind) -> Bool {
-        switch kind {
-        case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace):
-            return true
-        default:
-            return false
-        }
-    }
-
     func findWhenBranchBodyEnd(startIndex: Int) -> Int {
         guard startIndex < tokens.endIndex else { return startIndex }
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
         var input: [UInt64] = [UInt64(suffix.count)]
         input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
-        if let endOffset = LeanParser.whenBranchBodyEnd(input), endOffset <= UInt64(suffix.count) {
-            return startIndex + Int(endOffset)
-        }
-        return legacyFindWhenBranchBodyEnd(startIndex: startIndex)
+        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(input))
+        precondition(endOffset <= UInt64(suffix.count), "Lean when-branch body scan returned an out-of-bounds end")
+        return startIndex + Int(endOffset)
     }
 
     private func whenBranchBodyEndSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
@@ -498,21 +467,9 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func whenBranchBodyEndTokenWord(_ token: Token) -> UInt64 {
-        var bits: UInt64 = 0
+        var bits = LeanParser.whenBranchBodyDelimiterWord(token.kind)
         func set(_ bit: Int, _ value: Bool) {
             whenBranchBodyEndSetBit(bit, when: value, into: &bits)
-        }
-
-        switch token.kind {
-        case .symbol(.lParen): set(0, true)
-        case .symbol(.rParen): set(1, true)
-        case .symbol(.lBracket): set(2, true)
-        case .symbol(.rBracket): set(3, true)
-        case .symbol(.lBrace): set(4, true)
-        case .symbol(.rBrace): set(5, true)
-        case .templateExprStart: set(6, true)
-        case .templateExprEnd: set(7, true)
-        default: break
         }
 
         switch token.kind {
@@ -639,50 +596,6 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         return bits
-    }
-
-    func legacyFindWhenBranchBodyEnd(startIndex: Int) -> Int {
-        var scan = startIndex
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-            if parenDepth == 0, bracketDepth == 0, braceDepth == 0 {
-                if token.kind == .symbol(.semicolon) || token.kind == .symbol(.rBrace) {
-                    return scan
-                }
-                if scan > startIndex,
-                   hasLeadingNewline(token),
-                   whenBranchBodyTokenCanEndExpression(at: tokens.index(before: scan), bodyStart: startIndex),
-                   startsWhenBranchHeader(at: scan)
-                {
-                    return scan
-                }
-            }
-
-            switch token.kind {
-            case .symbol(.lParen):
-                parenDepth += 1
-            case .symbol(.rParen):
-                parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket):
-                bracketDepth += 1
-            case .symbol(.rBracket):
-                bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                braceDepth = max(0, braceDepth - 1)
-            default:
-                break
-            }
-
-            scan += 1
-        }
-
-        return scan
     }
 
     private func whenBranchBodyTokenCanEndExpression(at index: Int, bodyStart: Int) -> Bool {
@@ -873,162 +786,7 @@ extension BuildASTPhase.ExpressionParser {
         let words = (startIndex..<tokens.endIndex).map { whenBranchHeaderTokenWord(tokens[$0]) }
         var input = [UInt64(UInt64(words.count))]
         input.append(contentsOf: words)
-        if let accepted = LeanParser.whenBranchHeader(input) {
-            return accepted
-        }
-        return legacyStartsWhenBranchHeader(at: startIndex)
-    }
-
-    private func legacyStartsWhenBranchHeader(at startIndex: Int) -> Bool {
-        guard startIndex < tokens.endIndex else {
-            return false
-        }
-
-        if tokens[startIndex].kind == .keyword(.else) {
-            guard startIndex + 1 < tokens.endIndex else {
-                return false
-            }
-            switch tokens[startIndex + 1].kind {
-            case .symbol(.arrow):
-                return true
-            case .keyword(.if):
-                // Kotlin 2.1: `else if <guard> ->` is a fallible catch-all
-                // entry rather than the final else — and `else\nif` splits
-                // the same way. It is only a header when a `->` actually
-                // terminates the guard; otherwise the `else` may belong to
-                // an if expression inside the previous body
-                // (`1 -> if (a) b\nelse if (c) d else e`).
-                return guardedElseReachesArrow(from: startIndex + 2)
-            default:
-                return false
-            }
-        }
-
-        // A line-leading token that cannot begin a branch condition —
-        // `?:`/`&&`/`||`/comparisons/`.`/`?.`/`as` and the other binary or
-        // postfix operators — continues the previous branch's body
-        // expression rather than opening a new entry, so it must not be
-        // scanned for a `->` (KUU-4186).
-        let firstKind = tokens[startIndex].kind
-        guard firstKind == .keyword(.is) || firstKind == .keyword(.in)
-            || firstKind == .symbol(.at) || canStartExpression(tokens[startIndex])
-        else {
-            return false
-        }
-
-        var scan = startIndex
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        var sawToken = false
-        var sawIfKeyword = false
-
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-
-            if parenDepth == 0, bracketDepth == 0, braceDepth == 0, templateDepth == 0 {
-                // A guard `if` — and the expression it introduces — may span
-                // newlines (`cond\nif g ->`, `cond if\ng ->`). The condition
-                // list itself may also span lines everywhere the entry parser
-                // joins them: after a comma (`is A,\nis B ->`), around
-                // separators on their own line (`is A\n, is B ->`,
-                // `is A\n-> b`), or inside a condition expression the
-                // infix/postfix grammar continues (`2 +\n3 ->`,
-                // `x\n.plus(y) ->`, `x\nis T ->`). Only a newline-leading
-                // token that cannot sit in any of those positions disqualifies
-                // the candidate header (KUU-4096).
-                if scan > startIndex,
-                   hasLeadingNewline(token),
-                   !sawIfKeyword, token.kind != .keyword(.if),
-                   !whenHeaderContinuesAcrossLineBreak(at: scan)
-                {
-                    return false
-                }
-
-                if token.kind == .symbol(.arrow) {
-                    return sawToken
-                }
-                if token.kind == .symbol(.semicolon) || token.kind == .symbol(.rBrace) {
-                    return false
-                }
-                if token.kind == .keyword(.if) {
-                    sawIfKeyword = true
-                }
-            }
-
-            switch token.kind {
-            case .symbol(.lParen):
-                parenDepth += 1
-            case .symbol(.rParen):
-                parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket):
-                bracketDepth += 1
-            case .symbol(.rBracket):
-                bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                braceDepth = max(0, braceDepth - 1)
-            case .templateExprStart:
-                templateDepth += 1
-            case .templateExprEnd:
-                templateDepth = max(0, templateDepth - 1)
-            default:
-                break
-            }
-
-            sawToken = true
-            scan += 1
-        }
-
-        return false
-    }
-
-    private func guardedElseReachesArrow(from startIndex: Int) -> Bool {
-        var scan = startIndex
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-            if parenDepth == 0, bracketDepth == 0, braceDepth == 0, templateDepth == 0 {
-                switch token.kind {
-                case .symbol(.arrow):
-                    return true
-                case .keyword(.else), .symbol(.semicolon), .symbol(.rBrace):
-                    return false
-                default:
-                    break
-                }
-            }
-            switch token.kind {
-            case .symbol(.lParen):
-                parenDepth += 1
-            case .symbol(.rParen):
-                if parenDepth == 0 { return false }
-                parenDepth -= 1
-            case .symbol(.lBracket):
-                bracketDepth += 1
-            case .symbol(.rBracket):
-                if bracketDepth == 0 { return false }
-                bracketDepth -= 1
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                if braceDepth == 0 { return false }
-                braceDepth -= 1
-            case .templateExprStart:
-                templateDepth += 1
-            case .templateExprEnd:
-                templateDepth = max(0, templateDepth - 1)
-            default:
-                break
-            }
-            scan += 1
-        }
-        return false
+        return requireLeanResult(LeanParser.whenBranchHeader(input))
     }
 
     private func hasLeadingNewline(_ token: Token) -> Bool {
@@ -1036,80 +794,6 @@ extension BuildASTPhase.ExpressionParser {
             if case .newline = piece {
                 return true
             }
-            return false
-        }
-    }
-
-    private func whenHeaderContinuesAcrossLineBreak(at index: Int) -> Bool {
-        let token = tokens[index]
-        let previous = tokens[tokens.index(before: index)]
-        if !whenHeaderTokenCanEndCondition(previous) {
-            return true
-        }
-        switch token.kind {
-        case .symbol(.comma), .symbol(.arrow),
-             .symbol(.dot), .symbol(.questionDot), .symbol(.bangBang),
-             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace),
-             .keyword(.is), .keyword(.in), .keyword(.as):
-            return true
-        case .symbol(.bang):
-            let next = tokens.index(after: index)
-            guard next < tokens.endIndex else {
-                return false
-            }
-            return tokens[next].kind == .keyword(.is) || tokens[next].kind == .keyword(.in)
-        default:
-            return whenHeaderInfixOperator(token)
-        }
-    }
-
-    private func whenHeaderTokenCanEndCondition(_ token: Token) -> Bool {
-        switch token.kind {
-        case .symbol(.comma), .symbol(.arrow),
-             .symbol(.lParen), .symbol(.lBracket), .symbol(.lBrace),
-             .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon),
-             .symbol(.bang), .symbol(.bangBang), .symbol(.question),
-             .symbol(.questionQuestion), .symbol(.questionColon),
-             .symbol(.assign), .symbol(.plusAssign), .symbol(.minusAssign),
-             .symbol(.starAssign), .symbol(.slashAssign), .symbol(.percentAssign),
-             .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
-             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
-             .symbol(.tripleEqual), .symbol(.notTripleEqual),
-             .symbol(.lessThan), .symbol(.lessOrEqual),
-             .symbol(.greaterThan), .symbol(.greaterOrEqual),
-             .symbol(.ampAmp), .symbol(.barBar),
-             .symbol(.dotDot), .symbol(.dotDotLt),
-             .symbol(.colon), .symbol(.at), .symbol(.hash),
-             .keyword(.is), .keyword(.in), .keyword(.as), .keyword(.else):
-            return false
-        default:
-            return true
-        }
-    }
-
-    /// Binary operators that continue a condition expression across a line
-    /// break, mirroring `tryParseBinaryOp`/`tryParseIsCheck`/`tryParseInCheck`/
-    /// `tryParseAsCast`, none of which consult leading trivia. Infix
-    /// identifiers deliberately stay out: `tryParseInfixCall` rejects a
-    /// newline-leading callee (`newlineBeforeInfixContinuesExpression`), so
-    /// `a\nfoo b` remains two entries rather than `a foo b`.
-    private func whenHeaderInfixOperator(_ token: Token) -> Bool {
-        switch token.kind {
-        case .symbol(.plus), .symbol(.minus), .symbol(.star), .symbol(.slash),
-             .symbol(.percent), .symbol(.equalEqual), .symbol(.bangEqual),
-             .symbol(.tripleEqual), .symbol(.notTripleEqual),
-             .symbol(.lessThan), .symbol(.lessOrEqual),
-             .symbol(.greaterThan), .symbol(.greaterOrEqual),
-             .symbol(.ampAmp), .symbol(.barBar),
-             .symbol(.questionColon), .symbol(.dotDot), .symbol(.dotDotLt):
-            return true
-        case let .identifier(name):
-            // `tryParseBinaryOp` maps `downTo`/`step` identifiers to real
-            // operators, which do not check trivia — `a\ndownTo b` parses as
-            // one continued expression.
-            let resolved = interner.resolve(name)
-            return resolved == "downTo" || resolved == "step"
-        default:
             return false
         }
     }
@@ -1745,10 +1429,7 @@ extension BuildASTPhase.ExpressionParser {
     private func tryHandlerAccepts() -> Bool {
         let cur = classifyTryHandlerToken(current()?.kind)
         let next = classifyTryHandlerToken(peek(1)?.kind)
-        if let outcome = LeanParser.tryHandlerDecide(current: cur, next: next) {
-            return outcome.accepts
-        }
-        return (cur == 1 || cur == 2) && next != 3
+        return requireLeanResult(LeanParser.tryHandlerDecide(current: cur, next: next)).accepts
     }
 
     func parseTryExpression() -> ExprID? {

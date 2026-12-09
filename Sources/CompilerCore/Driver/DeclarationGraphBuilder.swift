@@ -64,45 +64,25 @@ public enum DeclarationGraphBuilder {
             }
             entries.sort { $0.range.start.offset < $1.range.start.offset }
 
-            func text(_ lower: Int, _ upper: Int) -> Data {
-                let lo = max(0, min(lower, contents.count))
-                let hi = max(lo, min(upper, contents.count))
-                return contents.subdata(in: lo ..< hi)
-            }
-
-            var previousEnd = 0
+            let plans = requireLeanResult(LeanParser.declarationHashRanges(
+                entries.map { DeclarationHashInput(range: $0.range, function: $0.fun) },
+                sourceLength: contents.count
+            ))
             var ordinals: [String: Int] = [:]
-            for entry in entries {
-                let start = entry.range.start.offset
-                let end = entry.range.end.offset
-                let gapStart = previousEnd <= start ? previousEnd : start
-                previousEnd = max(previousEnd, end)
-
+            for (entry, plan) in zip(entries, plans) {
                 let qualified = package.isEmpty ? entry.name : "\(package).\(entry.name)"
                 let ordinal = ordinals[qualified, default: 0]
                 ordinals[qualified] = ordinal + 1
                 let id = "\(path)::\(qualified)#\(ordinal)"
 
-                let whole = text(gapStart, end)
-                var signature = whole
-                var body = whole
-                if let fun = entry.fun, !fun.isScriptEntryPoint {
-                    var bodyRange: SourceRange?
-                    switch fun.body {
-                    case let .block(_, range), let .expr(_, range): bodyRange = range
-                    case .unit: bodyRange = nil
-                    }
-                    if let bodyRange, bodyRange.start.offset >= gapStart, bodyRange.end.offset <= end {
-                        signature = text(gapStart, bodyRange.start.offset)
-                        body = text(bodyRange.start.offset, bodyRange.end.offset)
-                        if bodyRange.end.offset < end {
-                            signature.append(text(bodyRange.end.offset, end))
-                        }
-                        let inferred = fun.returnType == nil && fun.body.isExpressionBody
-                        if fun.isInline || inferred {
-                            signature.append(body)
-                        }
-                    }
+                let whole = contents.subdata(in: plan.whole)
+                let body = plan.body == plan.whole ? whole : contents.subdata(in: plan.body)
+                var signature = plan.signaturePrefix == plan.whole ? whole : contents.subdata(in: plan.signaturePrefix)
+                if !plan.signatureSuffix.isEmpty {
+                    signature.append(contents.subdata(in: plan.signatureSuffix))
+                }
+                if plan.appendBodyToSignature {
+                    signature.append(body)
                 }
                 drafts.append(Draft(
                     id: id,
@@ -141,31 +121,6 @@ public enum DeclarationGraphBuilder {
     }
 
     static func identifiers(in data: Data) -> Set<String> {
-        var result = Set<String>()
-        var index = data.startIndex
-        let end = data.endIndex
-        func isStart(_ b: UInt8) -> Bool { (b >= 0x41 && b <= 0x5A) || (b >= 0x61 && b <= 0x7A) || b == 0x5F || b >= 0x80 }
-        func isPart(_ b: UInt8) -> Bool { isStart(b) || (b >= 0x30 && b <= 0x39) }
-        while index < end {
-            let byte = data[index]
-            if byte == 0x60 {
-                var close = index + 1
-                while close < end, data[close] != 0x60, data[close] != 0x0A { close += 1 }
-                if close < end, data[close] == 0x60 {
-                    result.insert(String(decoding: data[(index + 1) ..< close], as: UTF8.self))
-                    index = close + 1
-                    continue
-                }
-                index += 1
-            } else if isStart(byte) {
-                var close = index + 1
-                while close < end, isPart(data[close]) { close += 1 }
-                result.insert(String(decoding: data[index ..< close], as: UTF8.self))
-                index = close
-            } else {
-                index += 1
-            }
-        }
-        return result
+        requireLeanResult(LeanParser.declarationIdentifiers(in: data))
     }
 }
