@@ -75,6 +75,42 @@ struct WhereClauseLeanTests {
     }
 
     @Test
+    func whereBoundsFollowInlineBoundsAndRetainDuplicates() throws {
+        let source = """
+        class Box<T : Inline, U, V> where U : First, T : Second, Unknown : Ignored, `T` : Second, U : Last
+        """
+        let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
+        let file = try #require(ast.files.first)
+        let declaration = try #require(file.topLevelDecls.first.flatMap(ast.arena.decl))
+        guard case let .classDecl(box) = declaration else {
+            Issue.record("Expected Box class declaration")
+            return
+        }
+
+        let bounds = box.typeParams.map { parameter in
+            parameter.upperBounds.compactMap { bound -> String? in
+                guard case let .named(path, _, _) = ast.arena.typeRef(bound) else { return nil }
+                return path.first.map(context.interner.resolve)
+            }
+        }
+        #expect(box.typeParams.map { context.interner.resolve($0.name) } == ["T", "U", "V"])
+        #expect(bounds == [["Inline", "Second", "Second"], ["First", "Last"], []])
+        #expect(box.typeParams.map { $0.upperBounds.count } == [3, 2, 0])
+        #expect(context.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test
+    func duplicateParameterNamesShareTheSameClauseChain() throws {
+        let parameterNames: [UInt64] = [10, 20, 10, 30]
+        let clauseNames: [UInt64] = [20, 10, 40, 10, 20, 10]
+        let result = try #require(LeanParser.runScan(
+            WhereClauseBoundsInput(names: parameterNames + clauseNames, parameterCount: UInt64(parameterNames.count))
+        ))
+
+        #expect(result.links == [2, 1, 2, 0, 5, 4, 0, 6, 0, 0])
+    }
+
+    @Test
     func missingWhereBoundKeepsPreviousDiagnosticRange() throws {
         let source = "fun <T> identity(value: T) where T : , T : Marker = value"
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)

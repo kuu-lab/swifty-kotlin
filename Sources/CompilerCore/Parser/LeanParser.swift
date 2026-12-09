@@ -274,6 +274,14 @@ enum LeanParser {
         return tokens.indices.contains(index) ? syntaxPolicyTokenCode(tokens[index].kind).rawValue : TokenCode.eof.rawValue
     }
 
+    private static let readWhereClauseNameToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        let kind = tokens[index].kind
+        let isConstraintName = kind.isLabelName && TypeRefParserCore.isTypeLikeNameToken(kind)
+        return syntaxPolicyTokenCode(kind).rawValue | (isConstraintName ? 512 : 0)
+    }
+
     private static let readLambdaParameterToken: ReadToken = { state, index in
         let scan = Unmanaged<LambdaParameterScanState>.fromOpaque(state).takeUnretainedValue()
         guard scan.tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
@@ -1289,6 +1297,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
         case pendingInfixOperator, barePropertyAccessor
         case blockRecovery = 49
+        case whereClauseName = 57
     }
 
     struct PendingInfixScan: Equatable {
@@ -1500,8 +1509,33 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         tokenArrayLookahead(tokens, from: offset, operation: .whereClauseBoundEnd, diagnostics: diagnostics)
     }
 
-    static func tokenArrayLookahead(
+    static func nextWhereClauseName(
+        in tokens: [Token], from start: Int, diagnostics: DiagnosticEngine?
+    ) -> (index: Int, hasColon: Bool)? {
+        guard let encoded = whereClauseLookahead(
+            tokens, from: start, operation: .whereClauseName, reader: readWhereClauseNameToken, diagnostics: diagnostics
+        ) else { return nil }
+        let index = encoded / 2
+        let hasColon = encoded % 2 == 1
+        guard index >= start, index < tokens.count, !hasColon || index + 1 < tokens.count else {
+            reportUnavailable(diagnostics, at: tokens.last?.rangeIfAvailable)
+            return nil
+        }
+        return (index, hasColon)
+    }
+
+    private static func tokenArrayLookahead(
         _ tokens: [Token], from start: Int, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        guard let index = whereClauseLookahead(tokens, from: start, operation: operation, diagnostics: diagnostics),
+              index <= tokens.count
+        else { return nil }
+        return index
+    }
+
+    private static func whereClauseLookahead(
+        _ tokens: [Token], from start: Int, operation: LookaheadOperation,
+        reader: ReadToken = readWhereClauseToken, diagnostics: DiagnosticEngine?
     ) -> Int? {
         let failureRange = tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : tokens.last?.rangeIfAvailable
         guard start >= 0, start <= tokens.count, let bindings else {
@@ -1512,16 +1546,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             withUnsafePointer(to: buffer) { pointer in
                 let state = UnsafeMutableRawPointer(mutating: pointer)
                 let encoded = bindings.lookahead(
-                    state, readWhereClauseToken, tokens.count, start, operation.rawValue, 0
+                    state, reader, tokens.count, start, operation.rawValue, 0
                 )
                 guard encoded != UInt.max else {
                     reportUnavailable(diagnostics, at: failureRange)
                     return nil
                 }
-                guard encoded > 0, let index = Int(exactly: encoded - 1), index <= tokens.count else {
-                    return nil
-                }
-                return index
+                return encoded == 0 ? nil : Int(exactly: encoded - 1)
             }
         }
         return tokens.withUnsafeBufferPointer(run)
