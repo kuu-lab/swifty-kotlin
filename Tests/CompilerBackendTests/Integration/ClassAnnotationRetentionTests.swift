@@ -10,7 +10,7 @@ struct ClassAnnotationRetentionTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/class_annotation_retention.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/ClassAnnotationRetention/class_annotation_retention.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
