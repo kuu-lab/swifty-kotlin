@@ -128,8 +128,8 @@ extension LambdaLowerer {
                         sema: sema, interner: interner
                     )
                     : metadataType
-                let reflectedTypeName = callableReflectionTypeName(
-                    of: metadataReflectedType, sema: sema, interner: interner
+                let reflectedTypeName = sema.types.renderDisplayName(
+                    of: metadataReflectedType, symbols: sema.symbols, interner: interner, reflectionModule: sema
                 )
                 let args = [integer(index), name.map(string) ?? {
                     let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
@@ -667,80 +667,4 @@ func callableReflectionParameterType(
         return elementType
     }
     return sema.types.make(.classType(ClassType(classSymbol: arraySymbol, args: [.out(elementType)])))
-}
-
-private func callableReflectionTypeName(
-    of type: TypeID,
-    sema: SemaModule,
-    interner: StringInterner
-) -> String {
-    func nullabilitySuffix(_ nullability: Nullability) -> String {
-        nullability == .nullable ? "?" : ""
-    }
-
-    func typeArgumentName(_ argument: TypeArg) -> String {
-        switch argument {
-        case let .invariant(type):
-            callableReflectionTypeName(of: type, sema: sema, interner: interner)
-        case let .out(type):
-            "out \(callableReflectionTypeName(of: type, sema: sema, interner: interner))"
-        case let .in(type):
-            "in \(callableReflectionTypeName(of: type, sema: sema, interner: interner))"
-        case .star:
-            "*"
-        }
-    }
-
-    switch sema.types.kind(of: type) {
-    case .error:
-        return "<error>"
-    case .unit:
-        return "kotlin.Unit"
-    case .nullableUnit:
-        return "kotlin.Unit?"
-    case .platformUnit:
-        return "kotlin.Unit!"
-    case let .nothing(nullability):
-        return "kotlin.Nothing\(nullabilitySuffix(nullability))"
-    case let .any(nullability):
-        return "kotlin.Any\(nullabilitySuffix(nullability))"
-    case let .stringStruct(nullability):
-        return "kotlin.String\(nullabilitySuffix(nullability))"
-    case let .primitive(primitive, nullability):
-        return "kotlin.\(primitive.kotlinName)\(nullabilitySuffix(nullability))"
-    case let .classType(classType):
-        let className = sema.symbols.symbol(classType.classSymbol)
-            .map { RuntimeTypeCheckToken.reflectionQualifiedName(of: $0, sema: sema, interner: interner) }
-            .flatMap { $0.isEmpty ? nil : $0 }
-            ?? sema.types.displayName(of: type, symbols: sema.symbols, interner: interner)
-        let arguments = classType.args.isEmpty
-            ? ""
-            : "<" + classType.args.map(typeArgumentName).joined(separator: ", ") + ">"
-        return "\(className)\(arguments)\(nullabilitySuffix(classType.nullability))"
-    case let .typeParam(typeParameter):
-        let name = sema.symbols.symbol(typeParameter.symbol).map { interner.resolve($0.name) } ?? "T"
-        return "\(name)\(nullabilitySuffix(typeParameter.nullability))"
-    case let .functionType(functionType):
-        let contextPrefix = functionType.contextReceivers.isEmpty
-            ? ""
-            : "context(" + functionType.contextReceivers
-                .map { callableReflectionTypeName(of: $0, sema: sema, interner: interner) }
-                .joined(separator: ", ") + ") "
-        let receiverPrefix = functionType.receiver
-            .map { "\(callableReflectionTypeName(of: $0, sema: sema, interner: interner))." } ?? ""
-        let suspendPrefix = functionType.isSuspend ? "suspend " : ""
-        let parameters = functionType.params
-            .map { callableReflectionTypeName(of: $0, sema: sema, interner: interner) }
-            .joined(separator: ", ")
-        let returnType = callableReflectionTypeName(of: functionType.returnType, sema: sema, interner: interner)
-        let functionName = "\(contextPrefix)\(suspendPrefix)\(receiverPrefix)(\(parameters)) -> \(returnType)"
-        return functionType.nullability == .nullable ? "(\(functionName))?" : functionName
-    case let .intersection(types):
-        return types
-            .map { callableReflectionTypeName(of: $0, sema: sema, interner: interner) }
-            .joined(separator: " & ")
-    case let .kClassType(kClassType):
-        let argument = callableReflectionTypeName(of: kClassType.argument, sema: sema, interner: interner)
-        return "kotlin.reflect.KClass<\(argument)>\(nullabilitySuffix(kClassType.nullability))"
-    }
 }
