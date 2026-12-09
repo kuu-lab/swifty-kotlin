@@ -1,14 +1,6 @@
 import Foundation
 
 extension LeanParser {
-    private static let unclosedStatementDelimiterEntry = featureSymbol(
-        "kswiftk_lean_parser_unclosed_statement_delimiter", as: UnclosedStatementDelimiterPlan.self
-    )
-
-    private typealias UnclosedStatementDelimiterPlan = @convention(c) (
-        UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
     private static func unclosedStatementDelimiterWord(_ kind: TokenKind) -> UInt64 {
         switch kind {
         case .symbol(.lParen): return 1
@@ -26,16 +18,9 @@ extension LeanParser {
     }
 
     static func unclosedStatementDelimiter(tokenKinds: some Sequence<TokenKind>) -> Bool? {
-        guard let scanCall = unclosedStatementDelimiterEntry else { return nil }
-        var input = tokenKinds.map(unclosedStatementDelimiterWord)
-        input.insert(UInt64(input.count), at: 0)
-        var output = [UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                scanCall(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written == 1, output[0] <= 1 else { return nil }
-        return output[0] == 1
+        let words = tokenKinds.map(unclosedStatementDelimiterWord)
+        guard let result = runScan(UnclosedStatementDelimiterInput(words: words)) else { return nil }
+        guard result.unclosed <= 1 else { return nil }
+        return result.unclosed == 1
     }
 }
