@@ -1,19 +1,35 @@
 extension JVMFunctionBuilder {
+    private enum ContextArgumentCandidate {
+        case value(JVMValue)
+        case local(Local)
+    }
+
     func contextArgument(_ type: TypeID, symbol: SymbolID?, at id: ExprID) throws -> JVMValue {
-        if let symbol {
-            if let receiver = contextualReceivers[symbol] { return receiver }
-            for scope in scopes.reversed() {
-                if let local = scope.values.first(where: { $0.symbol == symbol }) {
-                    return try readLocal(local)
-                }
+        let types = program.sema.types
+        var requested: TypeID?
+        let resolution: LeanParser.JVMContextResolution<ContextArgumentCandidate> = LeanParser.resolveJVMContextArgument(
+            hasBoundSymbol: symbol != nil,
+            scopeCount: scopes.count,
+            implicitCount: contextArguments.count
+        ) { query in
+            switch query {
+            case .boundReceiver:
+                return symbol.flatMap { self.contextualReceivers[$0] }.map(ContextArgumentCandidate.value)
+            case let .local(scope):
+                return self.scopes[scope].values.first { $0.symbol == symbol }.map(ContextArgumentCandidate.local)
+            case let .implicit(index):
+                let target = requested ?? self.program.specialized(type)
+                requested = target
+                let argument = self.contextArguments[index]
+                return types.isSubtype(argument.type, target) ? .value(argument.value) : nil
             }
         }
-        let types = program.sema.types
-        let requested = program.specialized(type)
-        if let receiver = contextArguments.last(where: { types.isSubtype($0.type, requested) }) {
-            return receiver.value
+        switch resolution {
+        case let .found(.value(value)): return value
+        case let .found(.local(local)): return try readLocal(local)
+        case .missing: throw fail("Missing JVM context argument.", id)
+        case .unavailable: throw fail("Lean JVM context argument resolution failed.", id)
         }
-        throw fail("Missing JVM context argument.", id)
     }
 
     func importedContextArguments(_ binding: CallBinding?, method: JVMForeignMethod, id: ExprID) throws -> [JVMValue] {
@@ -21,16 +37,23 @@ extension JVMFunctionBuilder {
         guard let binding, let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee) else {
             throw fail("Imported JVM context functions require implicit context arguments.", id)
         }
-        if signature.contextParameterTypes.isEmpty {
-            let explicitContextCount = function.contextParameters.count + (function.receiver == nil ? 0 : 1)
-            guard signature.parameterTypes.count == function.parameters.count + explicitContextCount else {
-                throw fail("Imported JVM context functions require implicit context arguments.", id)
-            }
+        let mode = LeanParser.jvmImportedContextArgumentMode(
+            contextCount: function.contextParameters.count,
+            sourceCount: function.parameters.count,
+            signatureContextCount: signature.contextParameterTypes.count,
+            signatureParameterCount: signature.parameterTypes.count,
+            hasReceiver: function.receiver != nil,
+            hasContextMapping: !binding.contextParameterArgumentMapping.isEmpty
+        )
+        switch mode {
+        case .explicit:
             return []
-        }
-        guard signature.contextParameterTypes.count == function.contextParameters.count,
-              binding.contextParameterArgumentMapping.isEmpty else {
+        case .implicit:
+            break
+        case .invalid:
             throw fail("Imported JVM context functions require implicit context arguments.", id)
+        case nil:
+            throw fail("Lean JVM imported context argument classification failed.", id)
         }
         let types = program.sema.types
         let typeVariables = types.makeTypeVarBySymbol(signature.typeParameterSymbols)

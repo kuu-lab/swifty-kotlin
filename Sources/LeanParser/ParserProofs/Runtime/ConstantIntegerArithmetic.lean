@@ -32,13 +32,17 @@ private def decodeOperation : UInt8 → Option ParserProofs.ConstantIntegerArith
   | 8 => some .shl
   | 9 => some .shr
   | 10 => some .ushr
+  | 11 => some .signedNarrow
+  | 12 => some .unsignedNarrow
+  | 13 => some .narrowedShr
   | _ => none
 
+-- @describe word
 def run (input : Input) : Result :=
   match decodeWidth input.widthCode, decodeOperation input.opCode with
   | some width, some op =>
-    match ParserProofs.ConstantIntegerArithmetic.evaluate width op input.lhs.toBitVec input.rhs.toBitVec with
-    | some result => ⟨1, UInt64.ofBitVec (result.signExtend 64)⟩
+    match ParserProofs.ConstantIntegerArithmetic.evaluateWord width op input.lhs.toBitVec input.rhs.toBitVec with
+    | some result => ⟨1, UInt64.ofBitVec result⟩
     | none => ⟨0, 0⟩
   | _, _ => ⟨0, 0⟩
 

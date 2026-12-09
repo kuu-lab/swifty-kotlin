@@ -26,4 +26,13 @@ theorem untouched_bytes_order_instance :
     canonical "abcT7defT7ghi" = "abcT0defT0ghi" := by
   native_decide
 
+theorem non_ascii_bytes_preserved :
+    canonicalizeBytes (bytes "e\u0301T-2éT-2型T９") = bytes "e\u0301T0éT0型T９" := by
+  native_decide
+
+theorem short_repeated_id_can_expand :
+    canonical "T10,T11,T12,T13,T14,T15,T16,T17,T18,T19,T9,T9" =
+      "T0,T1,T2,T3,T4,T5,T6,T7,T8,T9,T10,T10" := by
+  native_decide
+
 end ParserProofs.Tests.MangledTypeParameterIDs

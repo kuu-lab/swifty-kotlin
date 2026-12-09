@@ -12,6 +12,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words : List UInt64 := (ParserProofs.JvmOverloadsPlan.encodeOverloadPlans ((input.bytes.toList).take input.parameterCount.toNat)).map UInt64.ofNat
   ⟨words.toArray⟩

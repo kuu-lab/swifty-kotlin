@@ -86,4 +86,35 @@ extension LeanParser {
         }
         return LayoutKeySlotParse(pairs: pairs, warnings: warnings)
     }
+
+    private typealias ImportedNominalLayoutValidateCall = @convention(c) (
+        UnsafePointer<UInt8>?, Int, Int, UInt8
+    ) -> UInt8
+
+    private static let importedNominalLayoutValidateEntry = featureSymbol(
+        "kswiftk_lean_parser_imported_nominal_layout_validate", as: ImportedNominalLayoutValidateCall.self
+    )
+
+    enum ImportedNominalLayoutValueKind: UInt8 {
+        case dimension = 0
+        case legacySlots = 1
+        case vtableSlots = 2
+    }
+
+    static func validateImportedNominalLayoutValue(
+        _ value: Substring,
+        kind: ImportedNominalLayoutValueKind,
+        maximum: Int
+    ) -> Bool? {
+        guard let call = importedNominalLayoutValidateEntry else { return nil }
+        // An ASCII scalar inside a larger grapheme was not a standalone Swift Character delimiter.
+        let bytes = value.utf8.allSatisfy { $0 < 0x80 }
+            ? Array(value.utf8)
+            : value.map { $0.asciiValue ?? 0x80 }
+        let result = bytes.withUnsafeBufferPointer {
+            call($0.baseAddress, $0.count, maximum, kind.rawValue)
+        }
+        guard result <= 1 else { return nil }
+        return result == 1
+    }
 }

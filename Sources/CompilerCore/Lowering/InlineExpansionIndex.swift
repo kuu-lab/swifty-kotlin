@@ -289,7 +289,7 @@ final class InlineExpansionIndex {
             }
         }
         let candidates = inlineFunctionsByName[callee] ?? []
-        if let decision = LeanParser.inlineMandatoryExpansion(
+        return requireLeanResult(LeanParser.inlineMandatoryExpansion(
             hasKnownSymbol: hasKnownSymbol,
             knownSymbolIsBodyless: knownSymbolIsBodyless,
             declaredNameExists: declaredNameExists,
@@ -298,62 +298,14 @@ final class InlineExpansionIndex {
             candidateCount: candidates.count,
             uniqueCandidateIsBodyless: candidates.count == 1
                 && bodylessInlineSymbols.contains(candidates[0])
-        ) {
-            return decision
-        }
-        return legacyIsMandatoryExpansionCall(
-            callSymbol: callSymbol,
-            callee: callee,
-            inlineFunctionsByName: inlineFunctionsByName,
-            interner: interner,
-            externalLinkName: externalLinkName
-        )
-    }
-
-    /// Legacy binding rule retained as a fallback and regression oracle for
-    /// the Lean mandatory-residue decision.
-    func legacyIsMandatoryExpansionCall(
-        callSymbol: SymbolID?,
-        callee: InternedString,
-        inlineFunctionsByName: [InternedString: [SymbolID]],
-        interner: StringInterner,
-        externalLinkName: (SymbolID) -> String?
-    ) -> Bool {
-        if let callSymbol {
-            guard bodylessInlineSymbols.contains(callSymbol) else {
-                return false
-            }
-            let declaredName = allFunctionsBySymbol[callSymbol]?.name
-                ?? inlineFunctionsBySymbol[callSymbol]?.name
-                ?? importedStore.descriptors[callSymbol]?.name
-            if callee == declaredName || declaredName == nil {
-                return true
-            }
-            if let linkName = externalLinkName(callSymbol),
-               interner.intern(linkName) == callee {
-                return true
-            }
-        }
-        guard let candidates = inlineFunctionsByName[callee], candidates.count == 1 else {
-            return false
-        }
-        return bodylessInlineSymbols.contains(candidates[0])
+        ))
     }
 
     func recursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
         let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
-        if let positions = leanRecursivePositions(symbols: graph.symbols, edges: graph.edges),
-           positions.count == Set(positions).count {
-            return Set(positions.map { graph.symbols[$0] })
-        }
-        return Self.legacyRecursiveCallees(edges: graph.edges)
-    }
-
-    /// Legacy cycle search retained as a fallback and as a regression oracle
-    /// for the Lean graph calculation.
-    func legacyRecursiveBodylessCallees(includingEmittedInlineFunctions: Bool = false) -> Set<SymbolID> {
-        let graph = recursiveCallGraph(includingEmittedInlineFunctions: includingEmittedInlineFunctions)
-        return Self.legacyRecursiveCallees(edges: graph.edges)
+        let positions = requireLeanResult(leanRecursivePositions(symbols: graph.symbols, edges: graph.edges))
+        precondition(positions.count == Set(positions).count, "Lean inline recursion plan returned duplicate positions")
+        return Set(positions.map { graph.symbols[$0] })
     }
 
     private func recursiveCallGraph(
@@ -407,36 +359,6 @@ final class InlineExpansionIndex {
         return LeanParser.inlineRecursiveCallees(in: adjacency)
     }
 
-    private static func legacyRecursiveCallees(edges: [SymbolID: Set<SymbolID>]) -> Set<SymbolID> {
-        var cyclic: Set<SymbolID> = []
-        for (symbol, targets) in edges {
-            var visited: Set<SymbolID> = []
-            var stack = Array(targets)
-            while let next = stack.popLast() {
-                if next == symbol {
-                    cyclic.insert(symbol)
-                    break
-                }
-                guard visited.insert(next).inserted else { continue }
-                stack.append(contentsOf: edges[next] ?? [])
-            }
-        }
-        var reaching = cyclic
-        var reverseEdges: [SymbolID: [SymbolID]] = [:]
-        for (from, targets) in edges {
-            for to in targets {
-                reverseEdges[to, default: []].append(from)
-            }
-        }
-        var stack = Array(cyclic)
-        while let node = stack.popLast() {
-            for predecessor in reverseEdges[node] ?? [] where reaching.insert(predecessor).inserted {
-                stack.append(predecessor)
-            }
-        }
-        return reaching
-    }
-
     func recordExpansion(of symbol: SymbolID, to function: KIRFunction) {
         if inlineFunctionsBySymbol[symbol] != nil {
             inlineFunctionsBySymbol[symbol] = function
@@ -460,7 +382,7 @@ final class InlineExpansionIndex {
 }
 
 struct InlineCalleeFacts {
-    var reboundParamSymbols: Set<SymbolID> = []
+    let reboundParamSymbols: Set<SymbolID>
     var bodyOwnsNonLocalReturn = false
     var inlineReturnCount = 0
     var hasReturnIfEqual = false
@@ -473,67 +395,13 @@ struct InlineCalleeFacts {
 
     init(function: KIRFunction, sema: SemaModule?) {
         let instructionFacts = requireLeanResult(LeanParser.inlineCalleeInstructionFacts(in: function))
+        reboundParamSymbols = requireLeanResult(LeanParser.inlineReboundSymbols(in: function.body))
         bodyOwnsNonLocalReturn = instructionFacts.bodyOwnsNonLocalReturn
         inlineReturnCount = instructionFacts.inlineReturnCount
         hasReturnIfEqual = instructionFacts.hasReturnIfEqual
         hasValueReturn = instructionFacts.hasValueReturn
         mergeSlotExprs = instructionFacts.mergeSlotExprs
-        var storageSymbols: [KIRExprID: SymbolID] = [:]
         for instruction in function.body {
-            guard case let .constValue(expr, .symbolRef(symbol)) = instruction else { continue }
-            storageSymbols[expr] = symbol
-        }
-        var rebound: Set<SymbolID> = []
-        var copyProvenance: [KIRExprID: KIRExprID] = [:]
-        func ultimateCopySource(of expr: KIRExprID) -> KIRExprID {
-            var current = expr
-            var hops = 0
-            while let source = copyProvenance[current], source != current, hops < 16 {
-                current = source
-                hops += 1
-            }
-            return current
-        }
-        for instruction in function.body {
-            if case .label = instruction {
-                copyProvenance.removeAll(keepingCapacity: true)
-            }
-            let reboundWritten: [KIRExprID]
-            switch instruction {
-            case let .copy(from, to):
-                // Tailrec simultaneous assignment first copies parameters into
-                // temporaries and then copies the unchanged callable parameter
-                // back. Treating that copy-back as a rebound parameter blocks
-                // lambda devirtualization even though the callable is invariant
-                // across the loop (KUU-2463).
-                let ultimateSource = ultimateCopySource(of: from)
-                copyProvenance[to] = ultimateSource
-                reboundWritten = ultimateSource == to ? [] : [to]
-            case let .constValue(result, value):
-                if case let .symbolRef(bound) = value, storageSymbols[result] == bound {
-                    reboundWritten = []
-                } else {
-                    reboundWritten = [result]
-                }
-            case let .call(_, _, _, result, _, thrownResult, _, _),
-                 let .virtualCall(_, _, _, _, result, _, thrownResult, _):
-                reboundWritten = [result, thrownResult].compactMap { $0 }
-            case let .beginNonLocalReturnScope(value, _, function):
-                reboundWritten = function != nil ? [value] : []
-            default:
-                reboundWritten = InlineExprAliasing.definedResult(in: instruction).map { [$0] } ?? []
-            }
-            if case .copy = instruction {} else {
-                for expr in reboundWritten {
-                    copyProvenance.removeValue(forKey: expr)
-                }
-            }
-            for expr in reboundWritten {
-                if let symbol = storageSymbols[expr] {
-                    rebound.insert(symbol)
-                }
-            }
-
             switch instruction {
             case let .label(id):
                 bodyLabelIDs.append(id)
@@ -541,7 +409,6 @@ struct InlineCalleeFacts {
                 break
             }
         }
-        reboundParamSymbols = rebound
 
         guard let sema else { return }
         for param in function.params {
