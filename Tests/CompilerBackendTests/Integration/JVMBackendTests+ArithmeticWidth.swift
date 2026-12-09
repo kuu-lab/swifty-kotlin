@@ -19,15 +19,8 @@ extension JVMBackendTests {
             println(2 + 3); println(7.5 / 2.5)
         }
         """
-        try withWorkspace { root in
-            let library = try ownStdlibRuntime()
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "-2147483648\n-2147483648\n1410065408\n2147483648\n-9223372036854775808\n9223372036854775807\n-1\nc\n_\n5\n3.0\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        let library = try ownStdlibRuntime()
+        try assertJVMOutput(source, expected: "-2147483648\n-2147483648\n1410065408\n2147483648\n-9223372036854775808\n9223372036854775807\n-1\nc\n_\n5\n3.0\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif
