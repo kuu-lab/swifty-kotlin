@@ -1197,6 +1197,9 @@ extension CallLowerer {
         ast: ASTModule,
         sema: SemaModule
     ) -> Bool {
+        if sema.symbols.hasKlibPropertySetterBody(for: propertySymbol) {
+            return true
+        }
         if let property = sema.symbols.symbol(propertySymbol),
            property.kind == .property, property.flags.contains(.importedLibrary),
            let setter = sema.symbols.extensionPropertySetterAccessor(for: propertySymbol),
