@@ -6,35 +6,17 @@ enum AndroidBuildToolsPlan {
 }
 
 extension LeanParser {
-    private static let androidSDKVersionEntry = featureSymbol(
-        "kswiftk_lean_parser_android_sdk_version", as: WordPlan.self
-    )
-
-    private static func androidSDKVersionWords(_ input: [UInt64], capacity: Int) -> ArraySlice<UInt64>? {
-        guard let entry = androidSDKVersionEntry else { return nil }
-        var output = [UInt64](repeating: 0, count: capacity)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                guard let inputBase = inputBuffer.baseAddress, let outputBase = outputBuffer.baseAddress else {
-                    return UInt64.max
-                }
-                return entry(inputBase, inputBuffer.count, outputBase, outputBuffer.count)
-            }
-        }
-        guard written <= UInt64(capacity) else { return nil }
-        return output.prefix(Int(written))
-    }
-
     private static func androidSDKVersionDecision(operation: UInt64, _ lhs: String, _ rhs: String) -> Bool? {
-        let leftBytes = lhs.utf8
-        let rightBytes = rhs.utf8
+        let leftBytes = Array(lhs.utf8)
+        let rightBytes = Array(rhs.utf8)
         var input: [UInt64] = [operation, UInt64(leftBytes.count), UInt64(rightBytes.count)]
-        input.append(contentsOf: leftBytes.lazy.map(UInt64.init))
-        input.append(contentsOf: rightBytes.lazy.map(UInt64.init))
-        guard let output = androidSDKVersionWords(input, capacity: 1),
-              let decision = output.first, decision <= 1
-        else { return nil }
-        return decision == 1
+        input.append(contentsOf: leftBytes.map(UInt64.init))
+        input.append(contentsOf: rightBytes.map(UInt64.init))
+        guard let result = runScan(
+            AndroidSDKVersionInput(words: input),
+            capacityBoost: 8
+        ), result.valid != 0, result.result <= 1 else { return nil }
+        return result.result == 1
     }
 
     static func androidSDKVersionAscending(_ lhs: String, _ rhs: String) -> Bool? {
@@ -51,9 +33,12 @@ extension LeanParser {
             input.append(contentsOf: bytes.lazy.map(UInt64.init))
         }
 
-        guard let output = androidSDKVersionWords(input, capacity: versions.count + 2),
-              let tag = output.first
-        else { return nil }
+        guard let result = runScan(
+            AndroidSDKVersionInput(words: input),
+            capacityBoost: versions.count + 8
+        ), result.valid != 0 else { return nil }
+        let output = result.output
+        guard let tag = output.first else { return nil }
         let payload = output.dropFirst()
         guard payload.allSatisfy({ $0 < UInt64(versions.count) }) else { return nil }
 
@@ -79,9 +64,10 @@ extension LeanParser {
 
     static func androidBuildToolsSelection(executable: Int?, fallback: Int) -> Int? {
         let input: [UInt64] = [3, executable.map(UInt64.init) ?? UInt64.max, UInt64(fallback)]
-        guard let output = androidSDKVersionWords(input, capacity: 1),
-              let selected = output.first, selected <= UInt64(Int.max)
-        else { return nil }
-        return Int(selected)
+        guard let result = runScan(
+            AndroidSDKVersionInput(words: input),
+            capacityBoost: 8
+        ), result.valid != 0, result.result <= UInt64(Int.max) else { return nil }
+        return Int(result.result)
     }
 }

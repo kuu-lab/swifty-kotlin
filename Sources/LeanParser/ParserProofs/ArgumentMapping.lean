@@ -72,6 +72,16 @@ private def mem (n : Nat) : List Nat → Bool
 
 private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
 
+def amCallableValueOrder (parameterCount mappingCount : Nat) (targets : Array Nat) :
+    Option (Array Nat) := do
+  guard (parameterCount > 0 && parameterCount == targets.size && parameterCount == mappingCount)
+  let mut order := Array.replicate parameterCount parameterCount
+  for index in [:targets.size] do
+    let parameter := targets[index]!
+    guard (order[parameter]? == some parameterCount)
+    order := order.set! parameter index
+  return order
+
 private def lowbit (value : Nat) : Nat :=
   value &&& (value ^^^ (value - 1))
 
