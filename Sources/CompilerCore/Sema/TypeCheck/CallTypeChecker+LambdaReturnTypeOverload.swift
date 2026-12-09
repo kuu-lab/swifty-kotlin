@@ -16,56 +16,13 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> [SymbolID: SymbolID] {
         guard let name, let file = ctx.currentASTFile else { return [:] }
-        let imports = file.imports.filter {
-            $0.isWildcard || ($0.alias ?? $0.path.last) == name
-        }
-        guard !imports.isEmpty else { return [:] }
-
-        var result: [SymbolID: SymbolID] = [:]
-        for candidate in candidates {
-            guard let symbol = ctx.sema.symbols.symbol(candidate),
-                  symbol.kind == .function
-            else { continue }
-            let accessorProperty = ctx.sema.symbols.accessorOwnerProperty(for: candidate)
-                ?? ctx.sema.symbols.parentSymbol(for: candidate).flatMap { parent in
-                    ctx.sema.symbols.symbol(parent)?.kind == .property ? parent : nil
-                }
-            let importedMemberName = accessorProperty.flatMap { ctx.sema.symbols.symbol($0)?.name }
-                ?? symbol.name
-            let dispatchOwner = ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate)
-                ?? accessorProperty.flatMap { ctx.sema.symbols.parentSymbol(for: $0) }
-                ?? ctx.sema.symbols.parentSymbol(for: candidate)
-            guard let dispatchOwner,
-                  let ownerSymbol = ctx.sema.symbols.symbol(dispatchOwner),
-                  ownerSymbol.kind == .class || ownerSymbol.kind == .interface || ownerSymbol.kind == .object
-            else { continue }
-
-            for importDecl in imports {
-                let ownerPath: [InternedString]
-                if importDecl.isWildcard {
-                    ownerPath = importDecl.path
-                } else {
-                    guard importDecl.path.last == importedMemberName else { continue }
-                    ownerPath = Array(importDecl.path.dropLast())
-                }
-                let importedObjects = ctx.sema.symbols.lookupAll(fqName: ownerPath)
-                if ctx.sema.symbols.isJVMJavaMethod(candidate),
-                   importedObjects.contains(where: {
-                       ctx.sema.symbols.companionObjectSymbolIfKnown(for: $0) == dispatchOwner
-                   }) {
-                    result[candidate] = dispatchOwner
-                    break
-                }
-                if let object = importedObjects.first(where: { object in
-                    ctx.sema.symbols.symbol(object)?.kind == .object
-                        && ctx.sema.types.isNominalSubtypeSymbol(object, of: dispatchOwner)
-                }) {
-                    result[candidate] = object
-                    break
-                }
-            }
-        }
-        return result
+        return LeanParser.importedObjectDispatchReceivers(
+            named: name,
+            imports: file.imports,
+            candidates: candidates,
+            symbols: ctx.sema.symbols,
+            types: ctx.sema.types
+        )
     }
 
     func importedObjectDispatchReceiverTypes(
