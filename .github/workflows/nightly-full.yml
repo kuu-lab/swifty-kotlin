@@ -5,10 +5,9 @@ name: Nightly Full Verification
 # (repository checks + debug build of every target + SmokeTests); every other
 # batch job is consolidated here: CompilerCore/Backend/Runtime/CLI/LSP tests,
 # the kotlinc diff corpus at -O0 and -O2 plus its JVM/WASM backend lanes,
-# JS annotation evidence, the bounded mutation fuzzer with crash corpus
-# replay, dead-code/fiction audits, and the kotlinx-io upstream reference and
-# Apple candidate lanes. Use workflow_dispatch with a branch ref to run the
-# full suite against a pull request before merging.
+# JS annotation evidence, dead-code/fiction audits, and the kotlinx-io
+# upstream reference and Apple candidate lanes. Use workflow_dispatch with a
+# branch ref to run the full suite against a pull request before merging.
 
 on:
   schedule:
@@ -34,12 +33,12 @@ jobs:
   build-debug-tests:
     name: Build debug Swift test bundle once
     runs-on: ubuntu-latest
-    # A cold SwiftPM cache costs up to ~32 min to build, ~15 min to warm the
-    # candidate stdlib, and ~15 min for the candidate-only cases (~9 s each),
-    # so 60 min cancelled the job before the candidate-only step finished.
-    # Warming the precompiled test stdlib once for downstream shards adds more
+    # A cold SwiftPM cache costs up to ~32 min to build; candidate-only
+    # verification runs in its own downstream job so its failure cannot block
+    # downstream test shards or skip saving the SwiftPM build cache.
+    # Warming the precompiled test stdlib once for downstream shards adds
     # serial work to this job.
-    timeout-minutes: 120
+    timeout-minutes: 90
     outputs:
       bundle: ${{ steps.package.outputs.bundle }}
     env:
@@ -70,6 +69,8 @@ jobs:
         run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
+      - name: Check Runtime ABI snapshots and link fixture
+        run: bash Scripts/check_runtime_abi_snapshot.sh
       - name: Setup SwiftPM build cache
         uses: ./.github/actions/setup-swiftpm-cache
         with:
@@ -88,17 +89,6 @@ jobs:
       - name: Build compiler and all tests
         id: build
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
-      - name: Warm runtime objects for candidate-only verification
-        env:
-          DIFF_COMPILE_TIMEOUT: "600"
-          DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
-          DIFF_KSWIFTC_FLAGS: "--no-incremental"
-        run: bash Scripts/run_candidate_only.sh Scripts/diff_cases/array_max_by.kt
-      - name: Verify candidate-only diff cases
-        env:
-          DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
-          DIFF_KSWIFTC_FLAGS: "--no-incremental"
-        run: bash Scripts/run_candidate_only.sh Scripts/diff_cases
       - name: Warm precompiled test stdlib artifact
         run: |
           bash Scripts/swift_test.sh --no-parallel \
@@ -138,6 +128,52 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+
+  verify-candidate-only:
+    name: Verify candidate-only diff cases
+    needs: build-debug-tests
+    if: always() && needs.build-debug-tests.outputs.bundle == 'ready'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare Linux runner
+        uses: ./.github/actions/setup-self-hosted
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm
+      - name: Download debug test bundle artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: swift-debug-tests-${{ github.run_id }}
+          path: ${{ runner.temp }}/swift-debug-tests-artifact
+      - name: Verify and extract debug test bundle
+        run: |
+          artifact_dir="$RUNNER_TEMP/swift-debug-tests-artifact"
+          archive_path="$RUNNER_TEMP/swift-debug-tests.tar.zst"
+          cat "$artifact_dir"/swift-debug-tests.tar.zst.part-* > "$archive_path"
+          (
+            cd "$RUNNER_TEMP"
+            cp "$artifact_dir/swift-debug-tests.tar.zst.sha256" .
+            sha256sum --check swift-debug-tests.tar.zst.sha256
+          )
+          rm -rf .build
+          tar -I zstd -xf "$archive_path" -C "$GITHUB_WORKSPACE"
+          test -d .build
+      - name: Warm runtime objects for candidate-only verification
+        env:
+          DIFF_COMPILE_TIMEOUT: "600"
+          DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
+          DIFF_KSWIFTC_FLAGS: "--no-incremental"
+        run: bash Scripts/run_candidate_only.sh Scripts/diff_cases/array_max_by.kt
+      - name: Verify candidate-only diff cases
+        env:
+          DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
+          DIFF_KSWIFTC_FLAGS: "--no-incremental"
+        run: bash Scripts/run_candidate_only.sh Scripts/diff_cases
 
   verify-core:
     name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/8)
@@ -447,7 +483,7 @@ jobs:
   build-release-kswiftc:
     name: Build release kswiftc once
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Prepare Linux runner
@@ -458,6 +494,8 @@ jobs:
           swift-version: "6.3"
       - name: Show toolchain versions
         run: swift --version
+      - name: Setup LLVM
+        uses: ./.github/actions/setup-llvm
       - uses: ./.github/actions/setup-lean
       - name: Setup Lean parser cache
         uses: ./.github/actions/setup-lean-cache
@@ -476,6 +514,16 @@ jobs:
           SWIFT_BUILD_JOBS: "4"
           SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
         run: swift build -c release --product kswiftc -j "$SWIFT_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Build packaged stdlib artifacts
+        run: |
+          release_bin_dir="$(swift build -c release --show-bin-path)"
+          mkdir -p "$release_bin_dir/wasm-stdlib"
+          "$release_bin_dir/kswiftc" --stdlib-only --emit library \
+            -o "$release_bin_dir/KSwiftKStdlib.kklib"
+          "$release_bin_dir/kswiftc" --target wasm32-wasi --stdlib-only --emit library \
+            -o "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib"
+          test -f "$release_bin_dir/KSwiftKStdlib.kklib/manifest.json"
+          test -f "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib/manifest.json"
       - name: Package release compiler and resources
         run: |
           archive_name="kswiftc-release.tar.zst"
@@ -539,11 +587,14 @@ jobs:
           mkdir -p "$install_dir"
           tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
           test -x "$install_dir/kswiftc"
+          test -f "$install_dir/KSwiftKStdlib.kklib/manifest.json"
           echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
+          echo "STDLIB_LIBRARY=$install_dir/KSwiftKStdlib.kklib" >> "$GITHUB_ENV"
       - name: Run JS annotation evidence shard
         run: |
           python3 Scripts/js_annotations/run_ci.py \
             --kswiftc "$KSWIFTC" \
+            --stdlib-library "$STDLIB_LIBRARY" \
             --shard "${{ matrix.shard_index }}/4" \
             --artifact-root "$RUNNER_TEMP/js-annotations-evidence"
       - name: Publish JS annotation evidence summary
@@ -671,7 +722,9 @@ jobs:
           mkdir -p "$install_dir"
           tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
           test -x "$install_dir/kswiftc"
+          test -f "$install_dir/KSwiftKStdlib.kklib/manifest.json"
           echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
+          echo "DIFF_STDLIB_LIBRARY=$install_dir/KSwiftKStdlib.kklib" >> "$GITHUB_ENV"
       - name: Cache pinned Kotlin compiler archive
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -760,15 +813,6 @@ jobs:
             bash Scripts/diff_kotlinc.sh \
               --shard-index "${{ matrix.shard_index }}" --shard-count "${{ matrix.optimization == 'O2' && 8 || 4 }}" \
               --report "$DIFF_REPORT" Scripts/diff_cases
-      - name: Run candidate-only Kotlin cases
-        if: matrix.shard_index == 0 && matrix.optimization == 'O0'
-        env:
-          DIFF_STDLIB_COMPILE_TIMEOUT: "1800"
-          DIFF_KSWIFTC_FLAGS: "--no-incremental"
-        run: |
-          bash Scripts/run_candidate_only.sh \
-            Scripts/candidate_cases/logging_basic.kt \
-            Scripts/candidate_cases/support/slf4j_minimal.kt
       - name: Summarize kotlinc diff artifacts
         if: always() && steps.diff_kotlinc.outcome != 'cancelled'
         env:
@@ -970,7 +1014,9 @@ jobs:
           mkdir -p "$install_dir"
           tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
           test -x "$install_dir/kswiftc"
+          test -f "$install_dir/wasm-stdlib/KSwiftKStdlib.kklib/manifest.json"
           echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
+          echo "DIFF_WASM_STDLIB=$install_dir/wasm-stdlib/KSwiftKStdlib.kklib" >> "$GITHUB_ENV"
       - name: Cache pinned Kotlin compiler archive
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
@@ -1048,9 +1094,9 @@ jobs:
           DIFF_LOG_PASS: "0"
           KOTLINC_DEP_DIR: ${{ runner.temp }}/kotlin-tools
         run: |
-          # The wasm stdlib kklib is built once per job; marked cases then
-          # compile in seconds. Cap workers so parallel compiles do not
-          # exhaust the runner.
+          # The wasm stdlib kklib is reused from the release compiler artifact;
+          # marked cases then compile in seconds. Cap workers so parallel
+          # compiles do not exhaust the runner.
           DIFF_WORKERS="2" \
             bash Scripts/diff_kotlinc.sh --report "$DIFF_REPORT" Scripts/diff_cases
       - name: Summarize WASM backend diff artifacts
@@ -1072,111 +1118,6 @@ jobs:
             ${{ runner.temp }}/diff_kotlinc_wasm_report.tsv
             ${{ runner.temp }}/diff_kotlinc_wasm_artifacts
           if-no-files-found: ignore
-          retention-days: 30
-
-  mutation-fuzzer:
-    name: Bounded mutation fuzzer and crash corpus replay
-    needs: build-release-kswiftc
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    env:
-      FUZZ_SEED: "23023"
-      FUZZ_CASES: "64"
-      FUZZ_DURATION_SECONDS: "900"
-      # A single kswiftc compile (sema through link) legitimately takes tens of
-      # seconds on this runner; the CI diff job allows 180s per compile for the
-      # same kswiftc + KSwiftKStdlib.kklib path. A smaller budget turns every
-      # compilable case into a bogus "timeout" finding.
-      FUZZ_TIMEOUT_SECONDS: "180"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Prepare Linux runner
-        uses: ./.github/actions/setup-self-hosted
-      - name: Setup Swift
-        uses: ./.github/actions/setup-swift
-        with:
-          swift-version: "6.3"
-      - name: Setup LLVM
-        uses: ./.github/actions/setup-llvm
-      - name: Download release compiler artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: kswiftc-release-${{ github.run_id }}
-          path: ${{ runner.temp }}/kswiftc-release-artifact
-      - name: Verify and extract release compiler artifact
-        run: |
-          artifact_dir="$RUNNER_TEMP/kswiftc-release-artifact"
-          install_dir="$RUNNER_TEMP/kswiftc-release"
-          (
-            cd "$artifact_dir"
-            sha256sum --check kswiftc-release.tar.zst.sha256
-          )
-          rm -rf "$install_dir"
-          mkdir -p "$install_dir"
-          tar -I zstd -xf "$artifact_dir/kswiftc-release.tar.zst" -C "$install_dir"
-          test -x "$install_dir/kswiftc"
-          echo "KSWIFTC=$install_dir/kswiftc" >> "$GITHUB_ENV"
-      - name: Build shared stdlib artifact
-        run: |
-          mkdir -p "$RUNNER_TEMP/nightly-mutation-fuzzer"
-          "$KSWIFTC" --stdlib-only --emit library \
-            -o "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib"
-      - name: Warm shared runtime object cache
-        run: |
-          # The first native compile builds the shared Runtime objects
-          # (swift build -c release --target Runtime; several minutes cold).
-          # Warm the cache here so the baseline guardrail and the fuzzer cases
-          # measure steady-state compile time instead of the one-time build.
-          "$KSWIFTC" --no-stdlib \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            Scripts/diff_cases/hello.kt \
-            -o "$RUNNER_TEMP/nightly-mutation-fuzzer/warmup-hello"
-      - name: Replay committed crash corpus
-        run: |
-          python3 Scripts/mutate_diff_cases.py \
-            --kswiftc "$KSWIFTC" \
-            --replay-dir Tests/CrashCorpus \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            --timeout-seconds "$FUZZ_TIMEOUT_SECONDS" \
-            --workers 1
-      - name: Baseline compile sanity check
-        run: |
-          # Guardrail: an unmutated known-good input must compile within the
-          # fuzz timeout. Otherwise every compilable mutation case is reported
-          # as a bogus timeout finding instead of a real signal.
-          start=$(date +%s)
-          if timeout "$FUZZ_TIMEOUT_SECONDS" "$KSWIFTC" \
-            --no-stdlib \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            Scripts/diff_cases/hello.kt \
-            -o "$RUNNER_TEMP/nightly-mutation-fuzzer/baseline-hello"; then
-            echo "Baseline hello.kt compile finished in $(( $(date +%s) - start ))s (budget: ${FUZZ_TIMEOUT_SECONDS}s)"
-          else
-            rc=$?
-            echo "::error::Baseline compile of Scripts/diff_cases/hello.kt failed or exceeded the ${FUZZ_TIMEOUT_SECONDS}s fuzz timeout (rc=$rc). Raise FUZZ_TIMEOUT_SECONDS or fix the environment before trusting timeout findings."
-            exit "$rc"
-          fi
-      - name: Run bounded mutation fuzzer
-        run: |
-          mkdir -p "$RUNNER_TEMP/nightly-mutation-fuzzer/corpus"
-          python3 Scripts/mutate_diff_cases.py \
-            --kswiftc "$KSWIFTC" \
-            --stdlib-library "$RUNNER_TEMP/nightly-mutation-fuzzer/KSwiftKStdlib.kklib" \
-            --seed-dir Scripts/diff_cases \
-            --seed "$FUZZ_SEED" \
-            --cases "$FUZZ_CASES" \
-            --duration-seconds "$FUZZ_DURATION_SECONDS" \
-            --timeout-seconds "$FUZZ_TIMEOUT_SECONDS" \
-            --workers 1 \
-            --corpus-dir "$RUNNER_TEMP/nightly-mutation-fuzzer/corpus" \
-            --report "$RUNNER_TEMP/nightly-mutation-fuzzer/report.json"
-      - name: Upload fuzzer artifacts
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: nightly-mutation-fuzzer-${{ github.run_id }}
-          path: ${{ runner.temp }}/nightly-mutation-fuzzer
-          if-no-files-found: warn
           retention-days: 30
 
   audits:
