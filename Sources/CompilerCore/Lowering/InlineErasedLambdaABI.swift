@@ -387,31 +387,12 @@ enum InlineErasedLambdaABI {
                 }
             }
         }
-        var value = argument
-        var visited: Set<KIRExprID> = []
-
-        while visited.insert(value).inserted {
-            let definition = body.reversed().first { instruction in
-                switch instruction {
-                case let .copy(_, to):
-                    return to == value
-                case let .call(_, _, _, result, _, _, _, _):
-                    return result == value
-                default:
-                    return false
-                }
-            }
-            guard let definition else { return false }
-            switch definition {
-            case let .copy(from, _):
-                value = from
-            case let .call(_, callee, _, _, _, _, _, _):
-                return primitiveUnboxCallees.contains(callee)
-            default:
-                return false
-            }
+        guard let alreadyUnboxed = LeanParser.inlineArgumentAlreadyUnboxed(
+            argument, in: body.instructions, unboxCallees: primitiveUnboxCallees
+        ) else {
+            preconditionFailure("Lean inline argument unboxing decision is unavailable or malformed")
         }
-        return false
+        return alreadyUnboxed
     }
 
     static func boxErasedLambdaResultIfNeeded(

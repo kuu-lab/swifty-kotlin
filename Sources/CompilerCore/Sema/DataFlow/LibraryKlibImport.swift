@@ -141,24 +141,39 @@ extension DataFlowSemaPhase {
                 collect(declaration, fileIndex: index)
             }
         }
-        func defaultOwner(_ symbol: SymbolID, visiting: Set<SymbolID>) -> SymbolID? {
-            guard !visiting.contains(symbol) else { return nil }
-            if symbols.functionSignature(for: symbol)?.valueParameterHasDefaultValues.contains(true) == true {
-                return symbols.overrideDefaultsBaseSymbol(for: symbol) ?? symbol
-            }
-            var visiting = visiting
-            visiting.insert(symbol)
-            for base in overriddenBySymbol[symbol] ?? [] {
-                if let owner = defaultOwner(base, visiting: visiting) { return owner }
-            }
-            return nil
+        let roots = Array(overriddenBySymbol.keys)
+        guard !roots.isEmpty else { return }
+        var nodesBySymbol: [SymbolID: Int] = [:]
+        var nodeSymbols: [SymbolID] = []
+        func intern(_ symbol: SymbolID) -> Int {
+            if let existing = nodesBySymbol[symbol] { return existing }
+            let index = nodeSymbols.count
+            nodeSymbols.append(symbol)
+            nodesBySymbol[symbol] = index
+            return index
         }
-        for symbol in overriddenBySymbol.keys {
-            guard let signature = symbols.functionSignature(for: symbol),
-                  !signature.valueParameterHasDefaultValues.contains(true),
-                  let owner = defaultOwner(symbol, visiting: []),
-                  let defaults = symbols.functionSignature(for: owner)?.valueParameterHasDefaultValues,
-                  defaults.count == signature.parameterTypes.count else { continue }
+
+        let rootIndices = roots.map(intern)
+        var nodes: [LeanParser.KlibDefaultNode] = []
+        while nodes.count < nodeSymbols.count {
+            let symbol = nodeSymbols[nodes.count]
+            let signature = symbols.functionSignature(for: symbol)
+            let defaults = signature?.valueParameterHasDefaultValues ?? []
+            nodes.append(LeanParser.KlibDefaultNode(
+                arity: signature?.parameterTypes.count,
+                flagCount: defaults.count,
+                hasDefault: defaults.contains(true),
+                knownOwner: symbols.overrideDefaultsBaseSymbol(for: symbol).map(intern),
+                bases: (overriddenBySymbol[symbol] ?? []).map(intern)
+            ))
+        }
+
+        let owners = LeanParser.klibDefaultOwners(nodes: nodes, roots: rootIndices)
+        for (symbol, index) in zip(roots, owners) {
+            guard let index else { continue }
+            let owner = nodeSymbols[index]
+            let signature = requireLeanResult(symbols.functionSignature(for: symbol))
+            let defaults = requireLeanResult(symbols.functionSignature(for: owner)).valueParameterHasDefaultValues
             symbols.setFunctionSignature(FunctionSignature(
                 receiverType: signature.receiverType,
                 contextReceiverTypes: signature.contextReceiverTypes,
@@ -185,42 +200,18 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// the search path. Module-init order follows this ordering, so a
-    /// dependency's top-level initializers and singleton allocations run
-    /// before the dependent's.
     func resolveKlibDependencies(
         _ klibs: [KlibModule],
         stdlibPresent: Bool,
         diagnostics: DiagnosticEngine
     ) -> [KlibModule] {
-        var byName: [String: KlibModule] = [:]
-        for klib in klibs where byName[klib.uniqueName] == nil {
-            byName[klib.uniqueName] = klib
-        }
-        var state: [String: Int] = [:]
-        var ordered: [KlibModule] = []
-        func visit(_ klib: KlibModule) {
-            let name = klib.uniqueName
-            guard state[name] == nil else { return }
-            state[name] = 1
-            for dependency in klib.manifest.depends where !dependency.isEmpty {
-                if let dependencyModule = byName[dependency] {
-                    visit(dependencyModule)
-                } else if dependency != "stdlib" || !stdlibPresent {
-                    diagnostics.warning(
-                        "KSWIFTK-LIB-0030",
-                        "klib '\(name)' depends on '\(dependency)' which was not found on the library search path",
-                        range: nil
-                    )
-                }
-            }
-            state[name] = 2
-            ordered.append(klib)
-        }
-        for klib in klibs {
-            visit(klib)
-        }
-        return ordered
+        requireLeanResult(LeanParser.klibDependencyOrder(klibs, stdlibPresent: stdlibPresent) { name, dependency in
+            diagnostics.warning(
+                "KSWIFTK-LIB-0030",
+                "klib '\(name)' depends on '\(dependency)' which was not found on the library search path",
+                range: nil
+            )
+        })
     }
 
     private func linkKlibPropertyDecls(
@@ -261,31 +252,33 @@ extension DataFlowSemaPhase {
                 signatureIndex: property.base.symbol.signatureIndex
             )
             guard let propertySymbol = symbolBySignature[propertyKey] else { return }
-            if let field = property.backingField,
-               let fieldSymbol = symbolBySignature[KlibSignatureKey(
-                   fileIndex: fileIndex,
-                   signatureIndex: field.base.symbol.signatureIndex
-               )]
-            {
+            let fieldSymbol = property.backingField.flatMap { field in
+                symbolBySignature[KlibSignatureKey(
+                    fileIndex: fileIndex,
+                    signatureIndex: field.base.symbol.signatureIndex
+                )]
+            }
+            let owner = symbols.parentSymbol(for: propertySymbol)
+            let ownerKind: KlibPropertyOwnerKind = switch owner.flatMap({ symbols.symbol($0)?.kind }) {
+            case nil: .unknown
+            case .package: .package
+            default: .member
+            }
+            let plan = LeanParser.klibPropertyLink(
+                ownerKind: ownerKind,
+                hasOwner: owner != nil,
+                hasBackingField: fieldSymbol != nil,
+                hasGetter: property.getter != nil,
+                hasSetter: property.setter != nil,
+                isExtension: symbols.hasExtensionPropertyReceiver(propertySymbol)
+            )
+            if plan.linkBackingField != 0, let fieldSymbol {
                 symbols.setBackingFieldSymbol(fieldSymbol, for: propertySymbol)
-                // `.backingField` records skip the imported parent-link
-                // pass — restore the owner here so member-field lowering can
-                // resolve `nominalLayout(for: owner).fieldOffsets[field]`.
-                if let owner = symbols.parentSymbol(for: propertySymbol) {
+                if plan.setBackingFieldOwner != 0, let owner {
                     symbols.setParentSymbol(owner, for: fieldSymbol)
                 }
             }
-            // Member reads fall back to `propertyGetterAccessorSymbol`, but
-            // top-level and extension-property reads/writes resolve only
-            // through the extension-accessor maps (the read path requires a
-            // non-nil `extensionPropertyGetterAccessor` to emit the call).
-            // Registering the synthetic ID there keeps both call sites and
-            // emitted accessor bodies in one key space.
-            let parentKind = symbols.parentSymbol(for: propertySymbol)
-                .flatMap { symbols.symbol($0)?.kind }
-            let needsExtensionAccessorMap = parentKind == nil || parentKind == .package
-                || symbols.extensionPropertyReceiverType(for: propertySymbol) != nil
-            if let getter = property.getter {
+            if plan.registerGetter != 0, let getter = property.getter {
                 let getterSymbol = SyntheticSymbolScheme.propertyGetterAccessorSymbol(
                     for: propertySymbol
                 )
@@ -294,11 +287,11 @@ extension DataFlowSemaPhase {
                     signatureIndex: getter.base.base.symbol.signatureIndex
                 )] = getterSymbol
                 symbols.setPropertyHasCustomGetter(true, for: propertySymbol)
-                if needsExtensionAccessorMap {
+                if plan.mapGetter != 0 {
                     symbols.setExtensionPropertyGetterAccessor(getterSymbol, for: propertySymbol)
                 }
             }
-            if let setter = property.setter {
+            if plan.registerSetter != 0, let setter = property.setter {
                 let setterSymbol = SyntheticSymbolScheme.propertySetterAccessorSymbol(
                     for: propertySymbol
                 )
@@ -306,7 +299,10 @@ extension DataFlowSemaPhase {
                     fileIndex: fileIndex,
                     signatureIndex: setter.base.base.symbol.signatureIndex
                 )] = setterSymbol
-                if needsExtensionAccessorMap {
+                if setter.base.bodyIndex != nil {
+                    symbols.markKlibPropertySetterBody(for: propertySymbol)
+                }
+                if plan.mapSetter != 0 {
                     symbols.setExtensionPropertySetterAccessor(setterSymbol, for: propertySymbol)
                 }
             }

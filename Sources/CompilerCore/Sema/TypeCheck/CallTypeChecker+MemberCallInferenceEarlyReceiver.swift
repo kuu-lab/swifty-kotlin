@@ -437,33 +437,13 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
-        let fqName = [
-            interner.intern("kotlin"),
-            interner.intern("sequences"),
-            interner.intern(memberName),
-        ]
-        let lambdaReturnsSequence = isSequenceLikeType(lambdaBodyType, sema: sema, interner: interner)
-        let candidates = sema.symbols.lookupAll(fqName: fqName).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.count == 1,
-                  signature.receiverType != nil
-            else {
-                return false
-            }
-            return true
-        }
-        return candidates.first(where: { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  case let .functionType(transformType) = sema.types.kind(of: signature.parameterTypes[0])
-            else {
-                return false
-            }
-            return isSequenceLikeType(transformType.returnType, sema: sema, interner: interner)
-                == lambdaReturnsSequence
-        }) ?? candidates.first
+        sourceBackedFlatMapOverload(
+            named: memberName,
+            family: .sequence,
+            lambdaBodyType: lambdaBodyType,
+            sema: sema,
+            interner: interner
+        )
     }
 
     private func sourceBackedIterableFlatMapOverload(
@@ -472,9 +452,29 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> SymbolID? {
+        sourceBackedFlatMapOverload(
+            named: memberName,
+            family: .iterable,
+            lambdaBodyType: lambdaBodyType,
+            sema: sema,
+            interner: interner
+        )
+    }
+
+    private func sourceBackedFlatMapOverload(
+        named memberName: String,
+        family: LeanSourceBackedFlatMapOverloadPlanner.Family,
+        lambdaBodyType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> SymbolID? {
+        let namespace = switch family {
+        case .sequence: "sequences"
+        case .iterable: "collections"
+        }
         let fqName = [
             interner.intern("kotlin"),
-            interner.intern("collections"),
+            interner.intern(namespace),
             interner.intern(memberName),
         ]
         let iterableFQName = [
@@ -482,29 +482,42 @@ extension CallTypeChecker {
             interner.intern("collections"),
             interner.intern("Iterable"),
         ]
-        let lambdaReturnsSequence = isSequenceLikeType(lambdaBodyType, sema: sema, interner: interner)
-        let candidates = sema.symbols.lookupAll(fqName: fqName).filter { candidate in
-            guard sema.symbols.symbol(candidate)?.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(candidate),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.count == 1,
-                  let receiverType = signature.receiverType,
-                  let (_, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-                  receiverSymbol.fqName == iterableFQName
-            else {
-                return false
+        let classifier = receiverClassifier(sema: sema, interner: interner)
+        let candidates = sema.symbols.lookupAll(fqName: fqName).map { candidate in
+            let symbol = sema.symbols.symbol(candidate)
+            let signature = sema.symbols.functionSignature(for: candidate)
+            let transformFunctionType: FunctionType? = signature?.parameterTypes.first.flatMap { parameterType in
+                guard case let .functionType(functionType) = sema.types.kind(of: parameterType) else {
+                    return nil
+                }
+                return functionType
             }
-            return true
+            let receiverIsIterable: Bool = if let receiverType = signature?.receiverType,
+                let (_, receiverSymbol) = resolveClassTypeSymbol(receiverType, sema: sema)
+            {
+                receiverSymbol.fqName == iterableFQName
+            } else {
+                false
+            }
+            return LeanSourceBackedFlatMapOverloadPlanner.Candidate(
+                symbol: candidate,
+                isFunction: symbol?.kind == .function,
+                isSourceBacked: sema.symbols.isSourceBackedSymbol(candidate),
+                hasSignature: signature != nil,
+                parameterCount: signature?.parameterTypes.count ?? 0,
+                hasReceiver: signature?.receiverType != nil,
+                receiverIsIterable: receiverIsIterable,
+                hasTransformFunction: transformFunctionType != nil,
+                transformReturnsSequence: transformFunctionType.map {
+                    classifier.isSequenceLikeType($0.returnType)
+                } ?? false
+            )
         }
-        return candidates.first(where: { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  case let .functionType(transformType) = sema.types.kind(of: signature.parameterTypes[0])
-            else {
-                return false
-            }
-            return isSequenceLikeType(transformType.returnType, sema: sema, interner: interner)
-                == lambdaReturnsSequence
-        }) ?? candidates.first
+        return LeanSourceBackedFlatMapOverloadPlanner.select(
+            family: family,
+            lambdaReturnsSequence: classifier.isSequenceLikeType(lambdaBodyType),
+            candidates: candidates
+        )
     }
 
     private func flatMapTransformIsFlattenable(
