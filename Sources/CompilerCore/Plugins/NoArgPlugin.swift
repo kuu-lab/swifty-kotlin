@@ -56,23 +56,38 @@ struct NoArgPlugin: CompilerPlugin {
                 && symbols.parentSymbol(for: $0) == classID
         }
         var primaryHasAllDefaults = false
-        for ctor in existingCtors {
-            guard let signature = symbols.functionSignature(for: ctor) else { continue }
-            if signature.parameterTypes.isEmpty { return }
-            // The primary constructor's declSite is the class range. When all
-            // of its parameters default, the compiler already synthesizes the
-            // Java-visible no-arg constructor with full initialization, which
-            // is what kotlinc keeps instead of the plugin's super-only one.
-            // `valueParameterHasDefaultValues` may be shorter than the
-            // parameter list; a missing flag means "no default".
-            let allParametersDefaulted = signature.parameterTypes.indices.allSatisfy {
-                signature.valueParameterHasDefaultValues.indices.contains($0)
-                    && signature.valueParameterHasDefaultValues[$0]
-            }
-            if symbols.symbol(ctor)?.declSite == classSymbol.declSite,
-               allParametersDefaulted
-            {
-                primaryHasAllDefaults = true
+        let leanConstructors = existingCtors.compactMap { ctor
+            -> (parameterCount: UInt64, defaultFlags: [Bool], isPrimary: Bool)? in
+            guard let signature = symbols.functionSignature(for: ctor) else { return nil }
+            return (
+                parameterCount: UInt64(signature.parameterTypes.count),
+                defaultFlags: signature.valueParameterHasDefaultValues,
+                isPrimary: symbols.symbol(ctor)?.declSite == classSymbol.declSite
+            )
+        }
+        if leanConstructors.count == existingCtors.count,
+           let leanShouldSkip = LeanParser.noArgShouldSkip(constructors: leanConstructors)
+        {
+            if leanShouldSkip { return }
+        } else {
+            for ctor in existingCtors {
+                guard let signature = symbols.functionSignature(for: ctor) else { continue }
+                if signature.parameterTypes.isEmpty { return }
+                // The primary constructor's declSite is the class range. When all
+                // of its parameters default, the compiler already synthesizes the
+                // Java-visible no-arg constructor with full initialization, which
+                // is what kotlinc keeps instead of the plugin's super-only one.
+                // `valueParameterHasDefaultValues` may be shorter than the
+                // parameter list; a missing flag means "no default".
+                let allParametersDefaulted = signature.parameterTypes.indices.allSatisfy {
+                    signature.valueParameterHasDefaultValues.indices.contains($0)
+                        && signature.valueParameterHasDefaultValues[$0]
+                }
+                if symbols.symbol(ctor)?.declSite == classSymbol.declSite,
+                   allParametersDefaulted
+                {
+                    primaryHasAllDefaults = true
+                }
             }
         }
         if primaryHasAllDefaults { return }

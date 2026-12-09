@@ -74,22 +74,13 @@ final class ComparableCharEscapeAnalyzer {
             }
         }
         classifyUses()
-        if let leanResult = unboxedComponentsWithLean() {
-            return leanResult
-        }
-        return unboxedComponentsLegacy()
+        return unboxedComponentsWithLean()
     }
 
-    private func unboxedComponentsLegacy() -> Set<SymbolID> {
-        var result: Set<SymbolID> = []
-        for symbol in candidates where componentIsUnboxed(symbol) {
-            result.insert(symbol)
+    private func unboxedComponentsWithLean() -> Set<SymbolID> {
+        guard candidateOrder.count < 65536, copyEdges.count < 65536 else {
+            preconditionFailure("Too many Comparable<Char> components for the Lean encoding")
         }
-        return result
-    }
-
-    private func unboxedComponentsWithLean() -> Set<SymbolID>? {
-        guard candidateOrder.count < 65536, copyEdges.count < 65536 else { return nil }
         var indexBySymbol: [SymbolID: Int] = [:]
         indexBySymbol.reserveCapacity(candidateOrder.count)
         for (index, symbol) in candidateOrder.enumerated() {
@@ -106,24 +97,28 @@ final class ComparableCharEscapeAnalyzer {
         for edge in copyEdges {
             guard let sourceIndex = indexBySymbol[edge.source],
                   let targetIndex = indexBySymbol[edge.target]
-            else { return nil }
+            else {
+                preconditionFailure("Comparable<Char> copy edge referenced an unknown candidate")
+            }
             appendUInt16(sourceIndex, to: &bytes)
             appendUInt16(targetIndex, to: &bytes)
         }
         let badSymbols = boxed.sorted { $0.rawValue < $1.rawValue }
-        guard badSymbols.count < 65536 else { return nil }
+        guard badSymbols.count < 65536 else {
+            preconditionFailure("Too many escaped Comparable<Char> symbols for the Lean encoding")
+        }
         var badIndices: [Int] = []
         for symbol in badSymbols {
             guard let index = indexBySymbol[symbol] else { continue }
             badIndices.append(index)
             appendUInt16(index, to: &bytes)
         }
-        guard let indices = LeanParser.comparableCharComponents(
+        let indices = requireLeanResult(LeanParser.comparableCharComponents(
             bytes: bytes,
             candidateCount: candidateOrder.count,
             edgeCount: copyEdges.count,
             badCount: badIndices.count
-        ) else { return nil }
+        ))
         return Set(indices.map { candidateOrder[$0] })
     }
 
@@ -182,11 +177,6 @@ final class ComparableCharEscapeAnalyzer {
 
     private func recordCopy(source: SymbolID, target: SymbolID) {
         copyEdges.append((source: source, target: target))
-    }
-
-    private func componentIsUnboxed(_ symbol: SymbolID) -> Bool {
-        let root = unionFind(symbol)
-        return !boxed.contains { unionFind($0) == root }
     }
 
     private func eachChildExpr(
