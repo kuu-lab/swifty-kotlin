@@ -3,75 +3,63 @@ extension CallTypeChecker {
         lambdaExprID: ExprID,
         ctx: TypeInferenceContext
     ) -> [TypeID] {
-        let sema = ctx.sema
-        let receiverSymbol = SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambdaExprID)
-        let scopeName = ["kotlin", "sequences", "SequenceScope"].map(ctx.interner.intern)
-        var calls: [(ExprID, SymbolID)] = []
-        collectSequenceExtensionCalls(in: lambdaExprID, activeReceiver: receiverSymbol, ctx: ctx, calls: &calls)
-        return calls.compactMap { id, activeReceiver in
-            guard sema.bindings.exprType(for: id) != sema.types.errorType,
-                  let binding = sema.bindings.callBindings[id],
-                  isScopeExtensionCandidate(binding.chosenCallee, ctx: ctx)
-                    || sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) != nil,
-                  let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
-                  let declaredReceiver = signature.receiverType
-            else { return nil }
-
-            let suppliedByBuilder: Bool
-            switch ctx.ast.arena.expr(id) {
-            case .call:
-                let outerReceiver = sema.symbols.memberExtensionOwnerSymbol(for: binding.chosenCallee) == nil
-                    ? sema.bindings.implicitReceiverOuterReceiver(for: id) : nil
-                suppliedByBuilder = (sema.bindings.implicitExtensionReceiver(for: id)
-                    ?? outerReceiver ?? activeReceiver) == receiverSymbol
-            case let .memberCall(receiver, _, _, _, _), let .safeMemberCall(receiver, _, _, _, _):
-                suppliedByBuilder = sema.bindings.identifierSymbol(for: receiver) == receiverSymbol
-            default:
-                suppliedByBuilder = false
-            }
-            guard suppliedByBuilder else { return nil }
-
-            let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-            var substitution: [TypeVarID: TypeID] = [:]
-            for (symbol, type) in zip(signature.typeParameterSymbols, binding.substitutedTypeArguments) {
-                if let variable = variables[symbol] { substitution[variable] = type }
-            }
-            let specializedReceiver = sema.types.substituteTypeParameters(
-                in: declaredReceiver, substitution: substitution, typeVarBySymbol: variables
-            )
-            guard let receiverClass = resolveClassType(specializedReceiver, sema: sema),
-                  sema.symbols.symbol(receiverClass.classSymbol)?.fqName == scopeName,
-                  let argument = receiverClass.args.first
-            else { return nil }
-            switch argument {
-            case let .invariant(type), let .in(type), let .out(type): return type
-            case .star: return nil
-            }
-        }
+        let builderReceiver = SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambdaExprID)
+        var events: [UInt64] = []
+        collectSequenceExtensionEvents(in: lambdaExprID, ctx: ctx, events: &events)
+        return requireLeanResult(LeanParser.sequenceBuilderExtensionElementTypes(
+            builderReceiver: builderReceiver,
+            events: events
+        ))
     }
 
-    private func collectSequenceExtensionCalls(
+    private func collectSequenceExtensionEvents(
         in id: ExprID,
-        activeReceiver: SymbolID,
         ctx: TypeInferenceContext,
-        calls: inout [(ExprID, SymbolID)]
+        events: inout [UInt64]
     ) {
         guard let expr = ctx.ast.arena.expr(id) else { return }
-        var receiver = activeReceiver
+        var isLambda = false
         let children: [ExprID]
         switch expr {
         case let .lambdaLiteral(_, body, _, _):
+            let hasReceiver: Bool
             if let type = ctx.sema.bindings.exprType(for: id),
-               case let .functionType(function) = ctx.sema.types.kind(of: type),
-               function.receiver != nil {
-                receiver = SyntheticSymbolScheme.lambdaReceiverSymbol(for: id)
+               case let .functionType(function) = ctx.sema.types.kind(of: type) {
+                hasReceiver = function.receiver != nil
+            } else {
+                hasReceiver = false
             }
+            events.append(0)
+            events.append(hasReceiver ? 1 : 0)
+            events.append(sequenceBuilderWireValue(SyntheticSymbolScheme.lambdaReceiverSymbol(for: id)))
+            isLambda = true
             children = [body]
         case let .call(callee, _, args, _):
-            calls.append((id, receiver))
+            appendSequenceExtensionCallEvent(
+                id: id,
+                syntax: 0,
+                explicitReceiver: nil,
+                ctx: ctx,
+                events: &events
+            )
             children = [callee] + args.map(\.expr)
-        case let .memberCall(base, _, _, args, _), let .safeMemberCall(base, _, _, args, _):
-            calls.append((id, receiver))
+        case let .memberCall(base, _, _, args, _):
+            appendSequenceExtensionCallEvent(
+                id: id,
+                syntax: 1,
+                explicitReceiver: ctx.sema.bindings.identifierSymbol(for: base),
+                ctx: ctx,
+                events: &events
+            )
+            children = [base] + args.map(\.expr)
+        case let .safeMemberCall(base, _, _, args, _):
+            appendSequenceExtensionCallEvent(
+                id: id,
+                syntax: 2,
+                explicitReceiver: ctx.sema.bindings.identifierSymbol(for: base),
+                ctx: ctx,
+                events: &events
+            )
             children = [base] + args.map(\.expr)
         case let .blockExpr(statements, trailing, _):
             children = statements + (trailing.map { [$0] } ?? [])
@@ -108,7 +96,95 @@ extension CallTypeChecker {
             children = []
         }
         for child in children {
-            collectSequenceExtensionCalls(in: child, activeReceiver: receiver, ctx: ctx, calls: &calls)
+            collectSequenceExtensionEvents(in: child, ctx: ctx, events: &events)
+        }
+        if isLambda {
+            events.append(1)
         }
     }
+
+    private func appendSequenceExtensionCallEvent(
+        id: ExprID,
+        syntax: UInt64,
+        explicitReceiver: SymbolID?,
+        ctx: TypeInferenceContext,
+        events: inout [UInt64]
+    ) {
+        let sema = ctx.sema
+        let scopeName = ["kotlin", "sequences", "SequenceScope"].map(ctx.interner.intern)
+        var candidate: UInt64 = 0
+        var signatureHasReceiver = false
+        var receiverIsSequenceScope = false
+        var projection: UInt64 = 0
+        var projectedType: UInt64 = 0
+        var isMemberExtension = false
+        if let binding = sema.bindings.callBindings[id] {
+            let callee = binding.chosenCallee
+            isMemberExtension = sema.symbols.memberExtensionOwnerSymbol(for: callee) != nil
+            if isScopeExtensionCandidate(callee, ctx: ctx) {
+                candidate = 1
+            } else if isMemberExtension {
+                candidate = 2
+            }
+            if let signature = sema.symbols.functionSignature(for: callee),
+               let declaredReceiver = signature.receiverType {
+                signatureHasReceiver = true
+                let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                var substitution: [TypeVarID: TypeID] = [:]
+                for (symbol, type) in zip(signature.typeParameterSymbols, binding.substitutedTypeArguments) {
+                    if let variable = variables[symbol] { substitution[variable] = type }
+                }
+                let specializedReceiver = sema.types.substituteTypeParameters(
+                    in: declaredReceiver,
+                    substitution: substitution,
+                    typeVarBySymbol: variables
+                )
+                if let receiverClass = resolveClassType(specializedReceiver, sema: sema),
+                   sema.symbols.symbol(receiverClass.classSymbol)?.fqName == scopeName,
+                   let argument = receiverClass.args.first {
+                    receiverIsSequenceScope = true
+                    switch argument {
+                    case let .invariant(type):
+                        projection = 1
+                        projectedType = sequenceBuilderWireValue(type)
+                    case let .in(type):
+                        projection = 2
+                        projectedType = sequenceBuilderWireValue(type)
+                    case let .out(type):
+                        projection = 3
+                        projectedType = sequenceBuilderWireValue(type)
+                    case .star:
+                        projection = 4
+                    }
+                }
+            }
+        }
+        let implicitReceiver = syntax == 0 ? sema.bindings.implicitExtensionReceiver(for: id) : nil
+        let outerReceiver = syntax == 0 && !isMemberExtension
+            ? sema.bindings.implicitReceiverOuterReceiver(for: id)
+            : nil
+        events.append(2)
+        events.append(syntax)
+        events.append(explicitReceiver == nil ? 0 : 1)
+        events.append(sequenceBuilderWireValue(explicitReceiver))
+        events.append(candidate)
+        events.append(sema.bindings.exprType(for: id) != sema.types.errorType ? 1 : 0)
+        events.append(signatureHasReceiver ? 1 : 0)
+        events.append(implicitReceiver == nil ? 0 : 1)
+        events.append(sequenceBuilderWireValue(implicitReceiver))
+        events.append(outerReceiver == nil ? 0 : 1)
+        events.append(sequenceBuilderWireValue(outerReceiver))
+        events.append(receiverIsSequenceScope ? 1 : 0)
+        events.append(projection)
+        events.append(projectedType)
+    }
+}
+
+private func sequenceBuilderWireValue(_ symbol: SymbolID?) -> UInt64 {
+    guard let symbol else { return 0 }
+    return UInt64(UInt32(bitPattern: symbol.rawValue))
+}
+
+private func sequenceBuilderWireValue(_ type: TypeID) -> UInt64 {
+    UInt64(UInt32(bitPattern: type.rawValue))
 }
