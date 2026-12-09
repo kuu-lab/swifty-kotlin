@@ -133,6 +133,8 @@ jobs:
         run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
+      - name: Check Runtime ABI snapshots and link fixture
+        run: bash Scripts/check_runtime_abi_snapshot.sh
       - name: Run script regression tests
         run: bash Scripts/test_all.sh
       - name: Setup SwiftPM build cache
