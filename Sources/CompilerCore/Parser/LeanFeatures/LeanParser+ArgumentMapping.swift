@@ -14,7 +14,7 @@ struct ArgumentMappingOutcome {
 extension LeanParser {
     private static let argumentMappingEntry = featureSymbol("kswiftk_lean_parser_argument_mapping", as: ArgumentMappingPlan.self)
 
-    private typealias ArgumentMappingPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+    private typealias ArgumentMappingPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>?, Int) -> UInt64
 
     static func argumentMapping(
         parameterCount: Int,
@@ -55,5 +55,25 @@ extension LeanParser {
         }
         guard index == Int(count) else { return nil }
         return ArgumentMappingOutcome(status: status, missingPlusOne: missingPlusOne, contextMapping: ctxMapping, valueMapping: valueMapping)
+    }
+
+    private static let callableValueOrderEntry = featureSymbol("kswiftk_lean_parser_callable_value_order", as: ArgumentMappingPlan.self)
+
+    static func callableValueArgumentOrder(
+        parameterCount: Int,
+        mappingCount: Int,
+        argumentTargets: [UInt64]
+    ) -> [Int]? {
+        let call = requireLeanResult(callableValueOrderEntry)
+        let input = [UInt64(parameterCount), UInt64(mappingCount)] + argumentTargets
+        var order = [UInt64](repeating: 0, count: argumentTargets.count)
+        let count = input.withUnsafeBufferPointer { inputBuffer in
+            order.withUnsafeMutableBufferPointer { outputBuffer in
+                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress, outputBuffer.count)
+            }
+        }
+        guard count != 0 else { return nil }
+        precondition(count == UInt64(order.count) && order.allSatisfy { $0 < count })
+        return order.map(Int.init)
     }
 }
