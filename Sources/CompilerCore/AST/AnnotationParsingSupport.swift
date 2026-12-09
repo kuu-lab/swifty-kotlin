@@ -16,46 +16,14 @@ enum AnnotationParsingSupport {
         allowUseSiteTarget: Bool,
         typeContext: Bool = false
     ) -> ParsedAnnotation? {
-        guard start < tokens.count, tokens[start].kind == .symbol(.at) else {
+        guard let head = LeanParser.scanAnnotationHead(
+            tokens, at: start, interner: interner, allowUseSiteTarget: allowUseSiteTarget
+        ) else {
             return nil
         }
 
-        var index = start + 1
-        guard index < tokens.count else {
-            return nil
-        }
-
-        var useSiteTarget: String?
-        var invalidUseSiteTargetRange: SourceRange?
-        if index + 1 < tokens.count, tokens[index + 1].kind == .symbol(.colon),
-           let candidateName = tokenText(tokens[index], interner: interner),
-           SoftKeyword.useSiteTargetNames.contains(candidateName)
-        {
-            if allowUseSiteTarget {
-                useSiteTarget = candidateName
-            } else {
-                invalidUseSiteTargetRange = tokens[index].range
-            }
-            index += 2
-        }
-
-        guard index < tokens.count else {
-            return nil
-        }
-
-        let constructionStart = index
-        guard var name = tokenText(tokens[index], interner: interner) else {
-            return nil
-        }
-        index += 1
-        while index + 1 < tokens.count,
-              tokens[index].kind == .symbol(.dot),
-              let nextPart = tokenText(tokens[index + 1], interner: interner)
-        {
-            name += "."
-            name += nextPart
-            index += 2
-        }
+        let name = qualifiedName(in: tokens, range: head.name, interner: interner)
+        var index = head.name.upperBound
 
         if let typeArgumentsEnd = endOfTypeArguments(in: tokens, at: index) {
             index = typeArgumentsEnd
@@ -72,19 +40,18 @@ enum AnnotationParsingSupport {
             annotation: AnnotationNode(
                 name: name,
                 arguments: arguments,
-                useSiteTarget: useSiteTarget,
-                constructionTokens: Array(tokens[constructionStart..<index])
+                useSiteTarget: head.useSiteTargetIndex.flatMap { tokenText(tokens[$0], interner: interner) },
+                constructionTokens: Array(tokens[head.name.lowerBound..<index])
             ),
             nextIndex: index,
-            invalidUseSiteTargetRange: invalidUseSiteTargetRange
+            invalidUseSiteTargetRange: head.invalidUseSiteTargetIndex.map { tokens[$0].range }
         )
     }
 
     static func makePrimaryConstructorAnnotation(
         from tokens: [Token], range: LeanParser.PrimaryConstructorHeaderScan.AnnotationRange, interner: StringInterner
     ) -> AnnotationNode {
-        let name = stride(from: range.name.lowerBound, to: range.name.upperBound, by: 2)
-            .compactMap { tokenText(tokens[$0], interner: interner) }.joined(separator: ".")
+        let name = qualifiedName(in: tokens, range: range.name, interner: interner)
         let arguments = range.argumentsStart < range.end
             ? parseArguments(in: tokens, at: range.argumentsStart, end: range.end, interner: interner).arguments
             : []
@@ -92,6 +59,12 @@ enum AnnotationParsingSupport {
             name: name, arguments: arguments, useSiteTarget: nil,
             constructionTokens: Array(tokens[range.name.lowerBound ..< range.end])
         )
+    }
+
+    private static func qualifiedName(in tokens: [Token], range: Range<Int>, interner: StringInterner) -> String {
+        stride(from: range.lowerBound, to: range.upperBound, by: 2)
+            .compactMap { tokenText(tokens[$0], interner: interner) }
+            .joined(separator: ".")
     }
 
     private static func parseArguments(

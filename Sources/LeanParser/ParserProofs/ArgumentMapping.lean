@@ -72,6 +72,16 @@ private def mem (n : Nat) : List Nat → Bool
 
 private def listMem (n : Nat) (l : List Nat) : Bool := mem n l
 
+def amCallableValueOrder (parameterCount mappingCount : Nat) (targets : Array Nat) :
+    Option (Array Nat) := do
+  guard (parameterCount > 0 && parameterCount == targets.size && parameterCount == mappingCount)
+  let mut order := Array.replicate parameterCount parameterCount
+  for index in [:targets.size] do
+    let parameter := targets[index]!
+    guard (order[parameter]? == some parameterCount)
+    order := order.set! parameter index
+  return order
+
 private def lowbit (value : Nat) : Nat :=
   value &&& (value ^^^ (value - 1))
 
@@ -322,34 +332,45 @@ end ParserProofs
 
 namespace ParserProofs
 
+def amResolveContextLabel (names : List Nat) (label : Nat) : Nat :=
+  if label == 0 then 0
+  else ((names.findIdx? (· == label)).map (· + 1)).getD 0
+
+theorem amResolveContextLabel_first {names : List Nat} {label i : Nat} (valid : label ≠ 0) :
+    amResolveContextLabel names label = i + 1 ↔
+      ∃ h : i < names.length, names[i] = label ∧
+        ∀ j (before : j < i), names[j]'(Nat.lt_trans before h) ≠ label := by
+  have first := List.findIdx?_eq_some_iff_getElem (xs := names) (p := (· == label)) (i := i)
+  have encoded : amResolveContextLabel names label = i + 1 ↔ names.findIdx? (· == label) = some i := by
+    cases found : names.findIdx? (· == label) <;> simp [amResolveContextLabel, valid, found]
+  simpa using encoded.trans first
+
+private def amContextMapping (args : List AMArg) (accepts : AMArg → Bool) :
+    Option (List (Nat × Nat)) :=
+  let labeled := args.zipIdx.filter (fun (a, _) => a.labelPresent && a.ctxParamRes != 0)
+  let targets := labeled.map (fun (a, _) => a.ctxParamRes)
+  if !labeled.all (fun (a, _) => accepts a) || (Std.HashSet.ofList targets).size != targets.length then none
+  else some (labeled.map (fun (a, i) => (i, a.ctxParamRes - 1)))
+
+def amExplicitContextMapping (args : List AMArg) : Option (List (Nat × Nat)) :=
+  amContextMapping args (fun _ => true)
+
 /-- Context-argument pre-pass (`buildArgumentMappings` outer level): labeled
     arguments resolving to context parameters must be non-spread, free of
-    trailing markers, and duplicate-free.  Also enforces KEEP-448: no
+    explicit trailing lambdas, and duplicate-free. Also enforces KEEP-448: no
     positional argument after the last explicit context argument.
     Returns none on failure, else the context mapping and the compacted
     value-argument index list. -/
-def amContextPass (args : List AMArg) : Option (List (Nat × Nat) × List Nat) :=
+def amContextPass (args : List AMArg) : Option (List (Nat × Nat) × List Nat) := do
+  let ctxMap ← amContextMapping args (fun a => !a.spread && !a.trailingExplicit)
   let indexed := args.zipIdx.map (fun (a, i) => (i, a))
-  let labeled := indexed.filter (fun (_, a) => a.labelPresent && a.ctxParamRes != 0)
-  -- validity: non-spread, no trailing marker, duplicate-free context targets
-  let valid := labeled.all (fun (_, a) => !a.spread && !a.trailingExplicit)
-  let targets := labeled.map (fun (_, a) => a.ctxParamRes)
-  let dupFree := (Std.HashSet.ofList targets).size == targets.length
-  if !valid || !dupFree then none
+  let ctxIndices := ctxMap.map Prod.fst
+  if ctxIndices.getLast?.any (fun lastCtx => indexed.any (fun (i, a) => i > lastCtx && !a.labelPresent)) then
+    none
   else
-    let ctxMap := labeled.map (fun (i, a) => (i, a.ctxParamRes - 1))
-    let ctxIndices := ctxMap.map Prod.fst
     let ctxIndexSet := Std.HashSet.ofList ctxIndices
     let valueIndices := indexed.filterMap (fun (i, _) =>
       if ctxIndexSet.contains i then none else some i)
-    -- KEEP-448: positional argument after the last explicit context argument fails
-    match ctxIndices.max? with
-    | some lastCtx =>
-      let bad := indexed.any (fun (i, a) =>
-        i > lastCtx && !ctxIndexSet.contains i && !a.labelPresent)
-      if bad then none
-      else some (ctxMap, valueIndices)
-    | none =>
-      some (ctxMap, valueIndices)
+    some (ctxMap, valueIndices)
 
 end ParserProofs
