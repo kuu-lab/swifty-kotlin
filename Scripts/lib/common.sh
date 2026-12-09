@@ -337,10 +337,12 @@ kswiftk_tests_use_xctest() {
 # Append opt-in CI fast-build flags when KSWIFTK_CI_FAST_BUILD=1.
 # - mode=build (default): used by `swift build` and `swift test` invocations.
 #   Adds `-debug-info-format none`, and when the repo has no XCTest imports
-#   adds `--disable-xctest --disable-index-store` (skipping XCTest test
-#   discovery and index-store generation).
+#   adds `--disable-xctest`. Note: `--disable-index-store` is intentionally NOT
+#   added because on Linux `swift build --build-tests` (native build system)
+#   still runs index-based test discovery for `all-discovered-tests.swift` even
+#   with `--disable-xctest`, failing with "index store path does not exist".
 # - mode=list: used by `swift test list`, which accepts `--disable-xctest`
-#   but not `-debug-info-format` or `--disable-index-store`.
+#   but not `-debug-info-format`.
 kswiftk_append_fast_build_flags() {
     local -n __flags_array="$1"
     local repo_root="$2"
@@ -351,9 +353,6 @@ kswiftk_append_fast_build_flags() {
     fi
     if ! kswiftk_tests_use_xctest "$repo_root"; then
         __flags_array+=(--disable-xctest)
-        if [[ "$mode" == "build" ]]; then
-            __flags_array+=(--disable-index-store)
-        fi
     fi
 }
 

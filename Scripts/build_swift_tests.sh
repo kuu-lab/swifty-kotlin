@@ -72,9 +72,11 @@ build_system="${SWIFT_BUILD_SYSTEM:-}"
 declare -a swift_build_args=("$@")
 
 # Optional CI-only speed knobs. These are intentionally opt-in via an env var
-# so local developer builds keep debug info and index stores by default. When
-# Tests/ has no XCTest imports, disabling XCTest also allows disabling the
-# index store on Linux without tripping XCTest's index-based test discovery.
+# so local developer builds keep debug info by default. Note:
+# --disable-index-store cannot be combined with `swift build --build-tests` on
+# Linux (even with --disable-xctest) because the native build system still runs
+# index-based test discovery for `all-discovered-tests.swift` and fails with
+# "error: index store path does not exist".
 if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
     echo "build_swift_tests.sh: enabling fast build flags." >&2
     kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.." build
