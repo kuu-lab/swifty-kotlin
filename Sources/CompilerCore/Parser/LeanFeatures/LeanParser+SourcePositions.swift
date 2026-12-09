@@ -1,18 +1,12 @@
 import Foundation
 
 extension LeanParser {
-    private typealias SourceLineStarts = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>
-    ) -> UnsafeMutablePointer<Int>?
     private typealias SourceWindow = @convention(c) (
         UnsafePointer<Int>?, Int, Int, Int, Int, UInt8,
         UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>, UnsafeMutablePointer<Int>
     ) -> Int32
     private typealias SourceColumn = @convention(c) (UnsafePointer<UInt8>?, Int, Int, UInt8) -> Int
 
-    private static let sourceLineStartsEntry = featureSymbol(
-        "kswiftk_lean_source_line_starts", as: SourceLineStarts.self
-    )
     private static let sourceWindowEntry = featureSymbol(
         "kswiftk_lean_source_window", as: SourceWindow.self
     )
@@ -21,17 +15,10 @@ extension LeanParser {
     )
 
     static func sourceLineStarts(_ contents: Data) -> [Int] {
-        guard let sourceLineStarts = sourceLineStartsEntry else { preconditionFailure("Lean source positions are unavailable") }
-        return contents.withUnsafeBytes { (buffer: UnsafeRawBufferPointer) in
-            var count = 0
-            guard let starts = sourceLineStarts(
-                buffer.bindMemory(to: UInt8.self).baseAddress, buffer.count, &count
-            ) else {
-                preconditionFailure("Lean could not build the source line index")
-            }
-            defer { free(starts) }
-            return Array(UnsafeBufferPointer(start: starts, count: count))
+        guard let result = runScan(SourceLineStartsInput(bytes: Array(contents)), capacityBoost: 2) else {
+            preconditionFailure("Lean could not build the source line index")
         }
+        return result.starts.map { Int($0) }
     }
 
     static func sourceWindow(
