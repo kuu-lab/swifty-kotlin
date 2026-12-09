@@ -1,17 +1,10 @@
 import Foundation
 
 extension LeanParser {
-    private typealias InlineExprAliasResolve = @convention(c) (UnsafePointer<UInt64>, Int) -> UInt64
-
-    private static let inlineExprAliasResolveEntry = featureSymbol(
-        "kswiftk_lean_parser_inline_expr_alias_resolve", as: InlineExprAliasResolve.self
-    )
-
     /// Resolves one KIR expression alias through the Lean finite functional-graph
     /// walker. Swift compacts the arbitrary signed expression IDs to contiguous
     /// node indexes; `nodeCount` is the terminal sentinel in the FFI stream.
     static func inlineExprAliasResolve(of expr: KIRExprID, aliases: [KIRExprID: KIRExprID]) -> KIRExprID? {
-        guard let resolve = inlineExprAliasResolveEntry else { return nil }
 
         var nodeSet = Set<KIRExprID>()
         nodeSet.insert(expr)
@@ -37,10 +30,10 @@ extension LeanParser {
             }
         }
 
-        let resolved = input.withUnsafeBufferPointer { buffer in
-            resolve(buffer.baseAddress!, buffer.count)
-        }
-        guard resolved != UInt64.max, resolved < UInt64(nodes.count) else { return nil }
-        return nodes[Int(resolved)]
+        guard let result = runScan(
+            InlineExprAliasResolutionInput(words: input),
+            capacityBoost: 4
+        ), result.valid != 0, result.resolved < UInt64(nodes.count) else { return nil }
+        return nodes[Int(result.resolved)]
     }
 }
