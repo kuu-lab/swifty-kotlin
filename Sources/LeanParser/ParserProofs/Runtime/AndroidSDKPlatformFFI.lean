@@ -1,11 +1,28 @@
 import ParserProofs.AndroidSDKPlatform
-import ParserProofs.Runtime.AndroidSDKVersionFFI
 
 namespace ParserProofs.Runtime.AndroidSDKPlatformFFI
 
 open ParserProofs.AndroidSDKVersion
 open ParserProofs.AndroidSDKPlatform
-open ParserProofs.Runtime.AndroidSDKVersionFFI (avReadBytes avReadInput avWriteOutput)
+
+@[extern "kswiftk_lean_word_plan_read_input"]
+opaque avReadInput (context : USize) (index : UInt64) : UInt64
+
+@[extern "kswiftk_lean_word_plan_write_output"]
+opaque avWriteOutput (context : USize) (index value : UInt64) : IO Unit
+
+def avReadBytes (context : USize) (start count : Nat) : IO (Option AVBytes) := do
+  let mut bytes : Array UInt8 := #[]
+  let mut valid := true
+  for offset in [0:count] do
+    let word := avReadInput context (start + offset).toUInt64
+    if word.toNat <= 255 then
+      bytes := bytes.push word.toUInt8
+    else
+      valid := false
+  if valid then
+    return some bytes.toList
+  return none
 
 /-!
 Input words: `[requestPresent, candidateCount, (byteCount, candidateBytes...)..., requestBytes...]`.
