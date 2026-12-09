@@ -74,70 +74,60 @@ extension CallTypeChecker {
         guard case let .functionType(function) = request.sema.types.kind(of: type) else {
             return nominalCallablePropertyAcceptsArgumentShape(type, request: request, argTypes: argTypes, locals: locals)
         }
-        guard request.explicitTypeArgs.isEmpty else { return false }
-        if request.sema.symbols.extensionPropertyReceiverType(for: property) != nil {
-            return callableValueAcceptsArgumentShape(
-                function, receiverIsExplicit: true,
-                request: request, argTypes: argTypes, locals: locals
-            )
-        }
-        guard let functionReceiver = function.receiver else {
-            return callableValueAcceptsArgumentShape(
-                function, receiverIsExplicit: false,
-                request: request, argTypes: argTypes, locals: locals
-            )
-        }
-        if argTypes.count == function.params.count + 1 {
-            return callableValueAcceptsArgumentShape(
-                function, receiverIsExplicit: true,
-                request: request, argTypes: argTypes, locals: locals
-            )
-        }
-        guard argTypes.count == function.params.count,
-              request.sema.types.isSubtype(request.sema.types.makeNonNullable(receiverType), functionReceiver)
-        else {
-            return false
-        }
+        let isExtension = request.sema.symbols.extensionPropertyReceiverType(for: property) != nil
         return callableValueAcceptsArgumentShape(
-            function, receiverIsExplicit: false,
+            function, site: isExtension ? .extensionProperty : .memberProperty,
             request: request, argTypes: argTypes, locals: locals
-        )
+        ) {
+            guard let functionReceiver = function.receiver else { return false }
+            return request.sema.types.isSubtype(request.sema.types.makeNonNullable(receiverType), functionReceiver)
+        }
     }
 
     func callableValueAcceptsArgumentShape(
         _ function: FunctionType,
-        receiverIsExplicit: Bool,
+        site: LeanParser.FunctionCallableSite,
         request: MemberCallInferenceRequest,
         argTypes: [TypeID],
-        locals: LocalBindings
+        locals: LocalBindings,
+        dispatchMatches: () -> Bool = { false }
     ) -> Bool {
-        guard
-              function.nullability == .nonNull,
-              !request.args.contains(where: { $0.label != nil || $0.isSpread }) else { return false }
-        let parameters = receiverIsExplicit ? function.receiver.map { [$0] } ?? [] : []
-        let parameterTypes = parameters + function.params
-        guard parameterTypes.count == request.args.count else { return false }
-        for (index, argument) in request.args.enumerated() {
-            let parameter = parameterTypes[index]
-            switch request.ctx.ast.arena.expr(argument.expr) {
+        LeanParser.functionCallableAcceptsArgumentShape(
+            site: site, hasReceiver: function.receiver != nil, isNonNull: function.nullability == .nonNull,
+            hasTypeArguments: !request.explicitTypeArgs.isEmpty, hasLabels: request.args.contains { $0.label != nil },
+            hasSpread: request.args.contains { $0.isSpread }, parameterCount: function.params.count,
+            inferredCount: argTypes.count, argumentCount: request.args.count,
+            dispatchMatches: dispatchMatches
+        ) { index, receiverIsExplicit in
+            let parameter: TypeID
+            if receiverIsExplicit, index == 0 {
+                parameter = requireLeanResult(function.receiver)
+            } else {
+                parameter = function.params[index - (receiverIsExplicit ? 1 : 0)]
+            }
+            let expression = request.args[index].expr
+            let types = request.sema.types
+            switch request.ctx.ast.arena.expr(expression) {
             case let .lambdaLiteral(params, _, _, _):
-                guard let callback = callableArgumentFunctionType(parameter, ctx: request.ctx) else {
-                    if case .typeParam = request.sema.types.kind(of: parameter) { continue }
-                    if callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: request.ctx) { continue }
-                    return false
+                if let callback = callableArgumentFunctionType(parameter, ctx: request.ctx) {
+                    return .lambdaArity(actual: params.count, expected: callback.params.count)
                 }
-                if params.isEmpty {
-                    if callback.params.count > 1 { return false }
-                } else if params.count != callback.params.count { return false }
+                if case .typeParam = types.kind(of: parameter) { return .typeParameter }
+                return callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: request.ctx)
+                    ? .acceptsUnknownLambdaArity : .incompatible
             case .callableRef:
-                guard callableReferenceAcceptsArgumentType(argument.expr, parameter: parameter, ctx: request.ctx, locals: locals) else { return false }
+                return callableReferenceAcceptsArgumentType(expression, parameter: parameter, ctx: request.ctx, locals: locals)
+                    ? .compatibleCallableReference : .incompatible
             default:
-                if case .typeParam = request.sema.types.kind(of: parameter) { continue }
-                guard request.sema.types.isSubtype(argTypes[index], parameter)
-                    || integerLiteralFitsParameter(argument.expr, parameterType: parameter, ctx: request.ctx) else { return false }
+                if case .typeParam = types.kind(of: parameter) { return .typeParameter }
+                if types.isSubtype(argTypes[index], parameter) { return .subtype }
+                guard let primitive = types.primitiveTypeForIntegerLiteralContext(parameter) else { return .incompatible }
+                let literal = integerLiteralValues(expression, ast: request.ctx.ast)
+                if let value = literal.signed { return .signedIntegerLiteral(value, parameter: primitive) }
+                if let value = literal.unsigned { return .unsignedIntegerLiteral(value, parameter: primitive) }
+                return .incompatible
             }
         }
-        return true
     }
 
     func callableArgumentFunctionType(_ type: TypeID, ctx: TypeInferenceContext) -> FunctionType? {
