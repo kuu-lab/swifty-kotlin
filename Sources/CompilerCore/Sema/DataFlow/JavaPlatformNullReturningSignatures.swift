@@ -10,44 +10,37 @@ extension DataFlowSemaPhase {
               let memberNames = Self.javaPlatformNullReturningMembers[ownerFQName],
               memberNames.contains(memberName)
         else { return returnType }
-        switch types.kind(of: returnType) {
-        case let .typeParam(element):
-            guard element.nullability == .nullable,
-                  classTypeParameterSymbols.contains(element.symbol)
-            else { return returnType }
+        let kind = types.kind(of: returnType)
+        let isClassParameter = if case let .typeParam(element) = kind {
+            classTypeParameterSymbols.contains(element.symbol)
+        } else {
+            false
+        }
+        switch LeanParser.javaPlatformNullReturnAdjustment(
+            kind: kind,
+            nullable: types.nullability(of: returnType) == .nullable,
+            isClassParameter: isClassParameter
+        ) {
+        case .keep:
+            return returnType
+        case .makePlatform:
             return types.withNullability(.platformType, for: returnType)
-        case let .classType(classType):
-            guard classType.nullability == .nullable else { return returnType }
+        case .makePlatformWithArguments:
+            guard case let .classType(classType) = kind else {
+                preconditionFailure("Lean requested a Java platform argument adjustment for a non-class return")
+            }
             return types.make(.classType(ClassType(
                 classSymbol: classType.classSymbol,
-                args: classType.args.map { javaPlatformNullArgument($0, types: types) },
+                args: classType.args.map { argument in
+                    argument.mapTypes { type in
+                        LeanParser.javaPlatformNullArgumentAdjustment(kind: types.kind(of: type))
+                            ? types.withNullability(.platformType, for: type) : type
+                    }
+                },
                 enclosingTypeArgs: classType.enclosingTypeArgs,
                 nullability: .platformType
             )))
-        case .stringStruct, .any:
-            guard types.nullability(of: returnType) == .nullable else { return returnType }
-            return types.withNullability(.platformType, for: returnType)
-        default:
-            return returnType
         }
-    }
-
-    private func javaPlatformNullArgument(_ argument: TypeArg, types: TypeSystem) -> TypeArg {
-        switch argument {
-        case let .invariant(type):
-            return .invariant(javaPlatformNullTypeArgument(type, types: types))
-        case let .in(type):
-            return .in(javaPlatformNullTypeArgument(type, types: types))
-        case let .out(type):
-            return .out(javaPlatformNullTypeArgument(type, types: types))
-        case .star:
-            return argument
-        }
-    }
-
-    private func javaPlatformNullTypeArgument(_ type: TypeID, types: TypeSystem) -> TypeID {
-        guard case .typeParam = types.kind(of: type) else { return type }
-        return types.withNullability(.platformType, for: type)
     }
 
     private static let javaPlatformNullReturningMembers: [[String]: Set<String>] = [
