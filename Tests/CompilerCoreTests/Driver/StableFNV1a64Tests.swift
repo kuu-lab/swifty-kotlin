@@ -36,4 +36,49 @@ struct StableFNV1a64Tests {
 
         #expect(hasher.hexString() == "f7ee940f3114043a")
     }
+
+    @Test
+    func intermediateHexStringKeepsPendingBytes() {
+        var hasher = StableFNV1a64.Hasher()
+        hasher.update(bytes: "he".utf8)
+
+        #expect(hasher.hexString() == StableFNV1a64.hex("he"))
+
+        hasher.update(bytes: "llo".utf8)
+        #expect(hasher.hexString() == StableFNV1a64.hex("hello"))
+    }
+
+    @Test
+    func chunkBoundariesMatchLegacySwift() {
+        let bytes = (0 ..< 40_003).map { UInt8(truncatingIfNeeded: $0 * 37 + $0 / 5) }
+        let expected = LegacyStableFNV1a64.hex(bytes: bytes)
+
+        for width in [1, 2, 3, 8, 31, 128, 1024] {
+            var hasher = StableFNV1a64.Hasher()
+            var index = 0
+            while index < bytes.count {
+                let end = min(index + width, bytes.count)
+                hasher.update(bytes: bytes[index ..< end])
+                hasher.update(bytes: Data())
+                index = end
+            }
+            #expect(hasher.hexString() == expected, "chunk width: \(width)")
+        }
+    }
+}
+
+private enum LegacyStableFNV1a64 {
+    private static let offsetBasis: UInt64 = 0xCBF2_9CE4_8422_2325
+    private static let prime: UInt64 = 0x100_0000_01B3
+
+    static func hex<S: Sequence>(bytes: S) -> String where S.Element == UInt8 {
+        var state = offsetBasis
+        for byte in bytes {
+            state ^= UInt64(byte)
+            state &*= prime
+        }
+        let digits = String(state, radix: 16)
+        guard digits.count < 16 else { return digits }
+        return String(repeating: "0", count: 16 - digits.count) + digits
+    }
 }
