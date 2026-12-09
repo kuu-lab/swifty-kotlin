@@ -84,6 +84,51 @@ struct CompilerPluginNoArgTests {
     }
 
     @Test
+    func testLeanOverlapRulesSecondaryDefaultsAndOwnerIsolation() throws {
+        #expect(LeanParser.noArgShouldSkip(constructors: [
+            (parameterCount: 0, defaultFlags: [], isPrimary: false),
+        ]) == true)
+        #expect(LeanParser.noArgShouldSkip(constructors: [
+            (parameterCount: 2, defaultFlags: [true, true], isPrimary: true),
+        ]) == true)
+        #expect(LeanParser.noArgShouldSkip(constructors: [
+            (parameterCount: 2, defaultFlags: [true, true], isPrimary: false),
+        ]) == false)
+        #expect(LeanParser.noArgShouldSkip(constructors: [
+            (parameterCount: 3, defaultFlags: [true, true], isPrimary: true),
+        ]) == false)
+
+        let source = """
+        package com.example
+
+        annotation class Entity
+
+        class Other {
+            constructor()
+        }
+
+        @Entity
+        class Foo(val id: Int) {
+            constructor(id: Int = 0, extra: Int = 0) : this(id)
+        }
+        """
+        try withTemporaryFiles(contents: [source]) { paths in
+            let ctx = makeCompilationContext(
+                inputs: paths,
+                emit: .kirDump,
+                frontendFlags: [pluginFlag],
+                includeStdlib: false
+            )
+            try runSema(ctx)
+            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
+            #expect(errors.isEmpty, "unexpected errors: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
+            #expect(try zeroArgConstructorSymbols(in: ctx).count == 1)
+            let sema = try #require(ctx.sema)
+            #expect(sema.pluginGeneratedConstructors.count == 1)
+        }
+    }
+
+    @Test
     func testSkipsWhenExplicitZeroArgConstructorExists() throws {
         let source = """
         package com.example
