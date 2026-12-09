@@ -1,0 +1,530 @@
+@testable import CompilerCore
+import Foundation
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+import RuntimeABI
+
+@Suite
+struct CollectionBulkRangeArgumentConformanceTests {
+    @Test
+    func rangeAndNonCollectionArgumentsAreRejected() throws {
+        let ctx = try semaContext(from: """
+        fun main() {
+            val ints = mutableListOf(1, 2, 3, 4, 5)
+            val doubles = mutableListOf(1.0, 2.0, 3.0)
+            val floats = mutableListOf(1.0f, 2.0f, 3.0f)
+            val set = mutableSetOf(1, 2, 3)
+            val intRangeVar = 2..4
+            println(ints.containsAll(2..4))
+            println(ints.containsAll(intRangeVar))
+            println(doubles.containsAll(1.5..2.5))
+            println(floats.containsAll(1.5f..2.5f))
+            println(set.containsAll(2..4))
+            println(ints.containsAll(42))
+            println(ints.containsAll("x"))
+            println(ints.containsAll(listOf("x")))
+            println(set.containsAll(listOf("x")))
+            println(doubles.removeAll(1.5..2.5))
+            println(floats.addAll(1.5f..2.5f))
+            println(doubles.retainAll(1.5..2.5))
+            println(ints.removeAll("x"))
+            println(ints.addAll(42))
+            println(ints.retainAll(1.5..2.5))
+            println(ints.contains(2..4))
+            println(ints.add(2..4))
+            println(ints.contains("x"))
+        }
+        """, expecting: [.error(count: 18)])
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 18, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func iterableRangesAndCollectionArgumentsStillResolve() throws {
+        let ctx = try semaContext(from: """
+        fun takesIterable(values: Iterable<Int>): Int = values.count()
+        fun main() {
+            val ints = mutableListOf(1, 2, 3, 4, 5)
+            val set = mutableSetOf(1, 2, 3)
+            val intRangeVar = 2..4
+            val rangeElements = mutableListOf(1..3, 4..6)
+            val map = mutableMapOf(1 to "a", 2 to "b")
+            println(ints.addAll(2..4))
+            println(ints.removeAll(2..4))
+            println(ints.retainAll(2..4))
+            println(ints.addAll(intRangeVar))
+            println(set.removeAll(2..4))
+            println(set.addAll(5..6))
+            println(set.retainAll(1..2))
+            println(takesIterable(1..10))
+            println(ints.containsAll(listOf(1, 2)))
+            println(ints.containsAll(setOf(1, 2)))
+            println(ints.containsAll(elements = listOf(1, 2)))
+            println(ints.removeAll(listOf(2, 3)))
+            println(ints.addAll(mutableListOf(6)))
+            println(ints.retainAll(setOf(1)))
+            println(ints.remove(2))
+            println(ints.contains(3))
+            println(ints.add(6))
+            println(rangeElements.remove(1..3))
+            println(rangeElements.contains(4..6))
+            println(map.remove(1))
+            println(map.containsKey(2))
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct CollectionShuffledRandomArgumentConformanceTests {
+    @Test
+    func nonRandomArgumentsAreRejected() throws {
+        let ctx = try semaContext(from: """
+        fun main() {
+            val ints = listOf(1, 2, 3)
+            val strings = listOf("a", "b")
+            println(ints.shuffled(42))
+            println(ints.shuffled("x"))
+            println(ints.shuffled(1.5))
+            println(ints.shuffled(null))
+            println(strings.shuffled(42))
+            println(sequenceOf(1, 2, 3).shuffled(42))
+            println(mutableListOf(1, 2, 3).shuffled(42))
+            println(setOf(1, 2, 3).shuffled(42))
+        }
+        """, expecting: [.error(count: 8)])
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 8, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func randomArgumentsStillResolve() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.random.Random
+
+        fun List<Int>.shuffled(seed: Int): String = "user-$seed"
+
+        fun main() {
+            val ints = listOf(1, 2, 3)
+            println(ints.shuffled().size)
+            println(ints.shuffled(Random(42)).size)
+            println(ints.shuffled(Random.Default).size)
+            println(ints.shuffled(random = Random(7)).size)
+            println(sequenceOf(1, 2, 3).shuffled(Random(3)).toList().size)
+            println(setOf(1, 2, 3).shuffled(Random(5)).size)
+            println(mutableListOf(1, 2, 3).shuffled(Random(9)).size)
+            println((1..10).shuffled().size)
+            println(ints.shuffled(42))
+        }
+        """)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct CollectionShuffledCalleeSelectionTests {
+    @Test
+    func randomArgumentSelectsStdlibOverUserIntExtension() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.random.Random
+
+        fun List<Int>.shuffled(seed: Int): String = "user-$seed"
+
+        fun probe(): Int {
+            val ints = listOf(1, 2, 3)
+            return ints.shuffled(Random(42)).size + ints.shuffled(42).length
+        }
+        """)
+        let sema = try #require(ctx.sema)
+        let callSites = sema.bindings.callBindings.values.compactMap { binding -> String? in
+            guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { return nil }
+            let fq = symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
+            guard fq.hasSuffix("shuffled") else { return nil }
+            return fq
+        }
+        #expect(callSites.contains("kotlin.collections.shuffled"))
+    }
+}
+
+@Suite
+struct CollectionSizeInvocationTests {
+    @Test
+    func nonCallableSizeValuesCannotBeInvokedAndCallableValuesStillCan() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: """
+        fun invalidPropertyCall() { listOf(1, 2).size() }
+        fun invalidValueCall() {
+            val size: Int = listOf(1, 2).size
+            size()
+        }
+        fun validPropertyRead(): Int = listOf(1, 2).size
+        fun validFunctionValueCall(): Int {
+            val value: () -> Int = { 42 }
+            return value()
+        }
+        """, expecting: [.error(count: 2)], allowDefaultStdlibLibrary: true)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 2, "Expected errors only for the two non-callable values: \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct PersistentListRemoveAllOverloadResolutionTests {
+    private static let source = """
+    package persistentlist
+
+    interface PersistentCollection<out E> : Collection<E> {
+        fun removeAll(elements: Collection<@UnsafeVariance E>): PersistentCollection<E>
+        fun removeAll(predicate: (E) -> Boolean): PersistentCollection<E>
+        fun retainAll(elements: Collection<@UnsafeVariance E>): PersistentCollection<E>
+        fun retainAll(predicate: (E) -> Boolean): PersistentCollection<E>
+    }
+
+    interface PersistentList<out E> : PersistentCollection<E> {
+        override fun removeAll(elements: Collection<@UnsafeVariance E>): PersistentList<E>
+        override fun removeAll(predicate: (E) -> Boolean): PersistentList<E>
+        override fun retainAll(elements: Collection<@UnsafeVariance E>): PersistentList<E>
+        override fun retainAll(predicate: (E) -> Boolean): PersistentList<E>
+    }
+
+    abstract class AbstractPersistentList<E> : PersistentList<E> {
+        fun removeAllWithTypedPredicate(predicate: (E) -> Boolean): PersistentList<E> = removeAll(predicate)
+        fun retainAllWithTypedPredicate(predicate: (E) -> Boolean): PersistentList<E> = retainAll(predicate)
+
+        override fun removeAll(elements: Collection<E>): PersistentList<E> {
+            if (elements.isEmpty()) return this
+            return removeAll { elements.contains(it) }
+        }
+
+        override fun retainAll(elements: Collection<E>): PersistentList<E> {
+            if (elements.isEmpty()) return this
+            return retainAll { !elements.contains(it) }
+        }
+    }
+
+    fun implicitRemove(list: PersistentList<String>, elements: Collection<String>): PersistentList<String> =
+        list.removeAll { elements.contains(it) }
+
+    fun explicitRemove(list: PersistentList<String>, elements: Collection<String>): PersistentList<String> =
+        list.removeAll { item: String -> elements.contains(item) }
+
+    fun typedValueRemove(list: PersistentList<String>, predicate: (String) -> Boolean): PersistentList<String> =
+        list.removeAll(predicate)
+
+    fun collectionRemove(list: PersistentList<String>, elements: Collection<String>): PersistentList<String> =
+        list.removeAll(elements)
+
+    fun implicitRetain(list: PersistentList<String>, elements: Collection<String>): PersistentList<String> =
+        list.retainAll { elements.contains(it) }
+
+    fun typedValueRetain(list: PersistentList<String>, predicate: (String) -> Boolean): PersistentList<String> =
+        list.retainAll(predicate)
+
+    fun collectionRetain(list: PersistentList<String>, elements: Collection<String>): PersistentList<String> =
+        list.retainAll(elements)
+    """
+
+    @Test(arguments: [false, true])
+    func sameNameOverloadsSelectFunctionAndCollectionParameterShapes(usingStdlibKklib: Bool) throws {
+        if usingStdlibKklib {
+            TestStdlibCache.shared.prepare()
+        }
+        let ctx = try semaContext(from: Self.source, allowDefaultStdlibLibrary: usingStdlibKklib)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map {
+            "\($0.code): \($0.message) at \($0.primaryRange?.start.offset ?? -1)"
+        }
+        #expect(errors.isEmpty, "\(errors)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userFileID = try #require(ctx.sourceManager.fileIDs().first {
+            ctx.sourceManager.origin(of: $0) == .user
+        })
+        var functionOverloads = 0
+        var collectionOverloads = 0
+        var callCount = 0
+
+        for (index, expr) in ast.arena.exprs.enumerated() {
+            let id = ExprID(rawValue: Int32(index))
+            guard ast.arena.exprRange(id)?.start.file == userFileID else { continue }
+            let name: InternedString
+            let arguments: [CallArgument]
+            switch expr {
+            case let .memberCall(_, memberName, _, callArguments, _):
+                name = memberName
+                arguments = callArguments
+            case let .call(callee, _, callArguments, _):
+                guard case let .nameRef(callName, _) = ast.arena.expr(callee) else { continue }
+                name = callName
+                arguments = callArguments
+            default:
+                continue
+            }
+            guard ["removeAll", "retainAll"].contains(ctx.interner.resolve(name)) else { continue }
+            callCount += 1
+
+            guard let binding = sema.bindings.callBinding(for: id) else {
+                Issue.record("No resolved call for \(ctx.interner.resolve(name)) at \(ast.arena.exprRange(id)?.start.offset ?? -1)")
+                continue
+            }
+            let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
+            let parameterType = try #require(signature.parameterTypes.first)
+            let argument = try #require(arguments.first)
+            let argumentType = try #require(sema.bindings.exprType(for: argument.expr))
+            let parameterKind = sema.types.kind(of: sema.types.makeNonNullable(parameterType))
+            let argumentKind = sema.types.kind(of: sema.types.makeNonNullable(argumentType))
+
+            if case .functionType = parameterKind {
+                functionOverloads += 1
+                guard case let .functionType(functionType) = parameterKind else { continue }
+                #expect(functionType.params.count == 1)
+                #expect(functionType.returnType == sema.types.booleanType)
+            } else {
+                collectionOverloads += 1
+                guard case let .classType(parameterClass) = parameterKind,
+                      case .classType = argumentKind else {
+                    Issue.record("Expected the collection overload for a Collection argument")
+                    continue
+                }
+                #expect(sema.symbols.symbol(parameterClass.classSymbol)?.fqName.map(ctx.interner.resolve) == [
+                    "kotlin", "collections", "Collection"
+                ])
+            }
+
+            let resultType = try #require(sema.bindings.exprType(for: id))
+            guard case let .classType(resultClass) = sema.types.kind(of: sema.types.makeNonNullable(resultType)) else {
+                Issue.record("Expected a PersistentList result")
+                continue
+            }
+            #expect(sema.symbols.symbol(resultClass.classSymbol)?.fqName.map(ctx.interner.resolve) == [
+                "persistentlist", "PersistentList"
+            ])
+        }
+
+        #expect(callCount == 11)
+        #expect(functionOverloads == 9)
+        #expect(collectionOverloads == 2)
+    }
+}
+
+@Suite
+struct HashSetInternalMetadataTests {
+    @Test(arguments: [false, true])
+    func internalMembersKeepTheirSourceAndArtifactContracts(useArtifact: Bool) throws {
+        let ctx = try context("fun probe(set: HashSet<String?>): Boolean = set.isEmpty()", useArtifact: useArtifact)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ownerFQName = ["kotlin", "collections", "HashSet"].map(ctx.interner.intern)
+        let owner = try #require(sema.symbols.lookup(fqName: ownerFQName))
+        let element = try #require(sema.types.nominalTypeParameterSymbols(for: owner).first)
+
+        for name in ["build", "getElement"] {
+            let members = sema.symbols.lookupAll(fqName: ownerFQName + [ctx.interner.intern(name)])
+            #expect(members.count == 1, "Expected a single HashSet.\(name) declaration")
+            let member = try #require(members.first)
+            let info = try #require(sema.symbols.symbol(member))
+            #expect(info.kind == .function)
+            #expect(info.flags.contains(.importedLibrary) == useArtifact)
+            #expect(sema.symbols.parentSymbol(for: member) == owner)
+            if useArtifact {
+                let linkName = try #require(sema.symbols.externalLinkName(for: member))
+                #expect(linkName.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix + "\(name)_"))
+            } else {
+                #expect(!info.flags.contains(.synthetic))
+                #expect(sema.symbols.externalLinkName(for: member) == nil)
+                #expect(sema.symbols.isSourceBackedSymbol(member))
+                let file = try #require(sema.symbols.sourceFileID(for: member))
+                #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/HashSet.kt")
+                #expect(info.declSite != nil)
+            }
+
+            let signature = try #require(sema.symbols.functionSignature(for: member))
+            let annotations = sema.symbols.annotations(for: member)
+            if name == "build" {
+                #expect(info.visibility == .internal)
+                #expect(signature.parameterTypes.isEmpty)
+                #expect(annotations.contains { $0.annotationFQName == "kotlin.PublishedApi" })
+                let set = try #require(sema.symbols.lookup(fqName: ["kotlin", "collections", "Set"].map(ctx.interner.intern)))
+                guard case let .classType(result) = sema.types.kind(of: signature.returnType) else {
+                    Issue.record("HashSet.build must return Set<E>")
+                    continue
+                }
+                #expect(result.classSymbol == set)
+                #expect(result.nullability == .nonNull)
+                #expect(result.args == [.invariant(sema.types.make(.typeParam(TypeParamType(symbol: element, nullability: .nonNull))))])
+            } else {
+                #expect(info.visibility == .public)
+                #expect(signature.parameterTypes == [sema.types.make(.typeParam(TypeParamType(symbol: element, nullability: .nonNull)))])
+                #expect(signature.returnType == sema.types.make(.typeParam(TypeParamType(symbol: element, nullability: .nullable))))
+                #expect(annotations.contains { $0.annotationFQName == "kotlin.Deprecated" })
+                let since = try #require(annotations.first { $0.annotationFQName == "kotlin.DeprecatedSinceKotlin" })
+                #expect(since.arguments.contains { $0.hasPrefix("warningSince=") && $0.contains("1.9") })
+                #expect(since.arguments.contains { $0.hasPrefix("errorSince=") && $0.contains("2.1") })
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func getElementIsErrorDeprecatedForUserCode(useArtifact: Bool) throws {
+        let ctx = try context("fun probe(set: HashSet<String>, element: String): String? = set.getElement(element)", useArtifact: useArtifact)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
+        let error = try #require(errors.first)
+        #expect(error.code == "KSWIFTK-SEMA-DEPRECATED")
+        #expect(error.message.contains("getElement"))
+        #expect(error.message.contains("This function is not supposed to be used directly."))
+    }
+
+    @Test(arguments: [false, true])
+    func publishedBuildRemainsInaccessibleToUserCode(useArtifact: Bool) throws {
+        let ctx = try context("fun probe(set: HashSet<String>): Set<String> = set.build()", useArtifact: useArtifact)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
+        let error = try #require(errors.first)
+        #expect(error.code == "KSWIFTK-SEMA-0044")
+        #expect(error.message.contains("build"))
+    }
+
+    @Test
+    func metadataRoundTripPreservesInternalVisibilityAndDeprecation() throws {
+        let ctx = try context("fun probe() {}", useArtifact: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let encoder = MetadataEncoder()
+        let records = encoder.buildRecords(
+            symbols: sema.symbols,
+            types: sema.types,
+            moduleName: "KSwiftKStdlib",
+            interner: ctx.interner,
+            functionLinkNames: [:],
+            includeNonPublic: true,
+            includeSynthetic: false
+        ).filter { ["kotlin.collections.HashSet.build", "kotlin.collections.HashSet.getElement"].contains($0.fqName) }
+        #expect(records.count == 2)
+        let decoded = MetadataDecoder().decode(encoder.serialize(records))
+        #expect(decoded.count == 2)
+        for original in records {
+            let roundTripped = try #require(decoded.first { $0.fqName == original.fqName })
+            #expect(roundTripped.visibility == original.visibility)
+            #expect(roundTripped.typeSignature == original.typeSignature)
+            #expect(roundTripped.annotations == original.annotations)
+        }
+    }
+
+    private func context(_ source: String, useArtifact: Bool) throws -> CompilationContext {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        return ctx
+    }
+}
+
+/// KSP-706: `kotlin.Pair`/`kotlin.Triple` are forward-declared from bundled
+/// `Tuples.kt`/`Pair/Stdlib.kt` before early synthetic stub registration runs
+/// (the Tuple row of `BundledPredeclareRow.early`), replacing the deleted
+/// `HeaderHelpers+SyntheticPairTripleAnchors.swift`. These tests pin the two
+/// review-flagged edge cases: `--no-stdlib` builds (no bundled source, no
+/// library import) must still resolve `Pair`/`Triple` as class types instead
+/// of losing them to `Any`/`<error>`, and bundled-source builds must bind
+/// `kotlin.Pair`/`kotlin.Triple`/`kotlin.text.Charset` to their real bundled
+/// declarations (source-backed, non-synthetic, owned by the bundled file) so
+/// no fake declaration position is needed for golden dump stability.
+@Suite
+struct PairTripleNominalAnchorTests {
+    @Test
+    func testNoStdlibStillResolvesPairAndTripleAsClassTypes() throws {
+        // Bare synthetic anchors carry no constructor/members (matching the
+        // deleted anchor file's behavior), so this only exercises type
+        // resolution -- an identity function, not a `Pair(...)` call -- which
+        // is exactly what the flagged zip/partition/unzip stub signatures need.
+        let source = """
+        fun passThroughPair(p: Pair<Int, String>): Pair<Int, String> = p
+        fun passThroughTriple(t: Triple<Int, String, Boolean>): Triple<Int, String, Boolean> = t
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            try runSema(ctx)
+            #expect(!(ctx.diagnostics.hasError), "no-stdlib Pair/Triple usage should not error: \(ctx.diagnostics.diagnostics)")
+
+            let sema = try #require(ctx.sema)
+            let pairSymbol = try #require(ctx.symbol("kotlin.Pair"))
+            let tripleSymbol = try #require(ctx.symbol("kotlin.Triple"))
+            #expect(sema.symbols.symbol(pairSymbol)?.kind == .class)
+            #expect(sema.symbols.symbol(tripleSymbol)?.kind == .class)
+
+            let passThroughSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughPair")]).first)
+            let passThroughReturnType = try #require(sema.symbols.functionSignature(for: passThroughSymbol)?.returnType)
+            let resolved = try #require(resolveClassTypeSymbol(passThroughReturnType, sema: sema))
+            #expect(resolved.symbol.id == pairSymbol, "passThroughPair()'s return type should resolve to the same kotlin.Pair symbol, not Any/<error>")
+        }
+    }
+
+    @Test
+    func testBundledSourceTupleNominalsStaySourceBacked() throws {
+        // RF-GOLDEN-009: declaration ownership, required flags, and type
+        // resolution are compiler contracts -- none of them may depend on how
+        // the golden harness classifies or renders symbols.
+        let source = """
+        fun passThroughPair(p: Pair<Int, String>): Pair<Int, String> = p
+        fun passThroughCharset(c: kotlin.text.Charset): kotlin.text.Charset = c
+        """
+        let ctx = try semaContext(from: source)
+
+        let sema = try #require(ctx.sema)
+        let expectations: [(names: [String], ownerFile: String, kind: SymbolKind)] = [
+            (["kotlin", "Pair"], "__bundled_kotlin/Pair/Stdlib.kt", .class),
+            (["kotlin", "Triple"], "__bundled_kotlin/Tuples.kt", .class),
+            // kotlin.text.Charset is a source typealias to the bundled
+            // java.nio.charset.Charset class (matching JVM).
+            (["kotlin", "text", "Charset"], "__bundled_kotlin/text/StringEncoding.kt", .typeAlias),
+            (["java", "nio", "charset", "Charset"], "__bundled_java/nio/charset/Charset.kt", .class),
+        ]
+        var pairSymbol: SymbolID?
+        var javaCharsetSymbol: SymbolID?
+        for (names, ownerFilePath, expectedKind) in expectations {
+            let fqName = names.map { ctx.interner.intern($0) }
+            let symbolID = try #require(
+                sema.symbols.lookup(fqName: fqName),
+                "\(names.joined(separator: ".")) should resolve"
+            )
+            let symbol = try #require(sema.symbols.symbol(symbolID))
+            #expect(symbol.kind == expectedKind, "\(names.joined(separator: ".")) should be a \(expectedKind)")
+            #expect(symbol.visibility == .public)
+            #expect(!symbol.flags.contains(.synthetic), "\(names.joined(separator: ".")) should be the real bundled declaration, not a shell")
+            let ownerFile = try #require(
+                sema.symbols.sourceFileID(for: symbolID),
+                "\(names.joined(separator: ".")) should track its owning file"
+            )
+            #expect(ctx.sourceManager.path(of: ownerFile) == ownerFilePath)
+            let declSite = try #require(symbol.declSite, "\(names.joined(separator: ".")) keeps its real declaration site")
+            #expect(declSite.start.file == ownerFile)
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID))
+            if names.last == "Pair" {
+                pairSymbol = symbolID
+            } else if names == ["java", "nio", "charset", "Charset"] {
+                javaCharsetSymbol = symbolID
+            }
+        }
+
+        // Type resolution binds user signatures to the same symbols.
+        let passThroughPairSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughPair")]).first)
+        let pairReturnType = try #require(sema.symbols.functionSignature(for: passThroughPairSymbol)?.returnType)
+        #expect(resolveClassTypeSymbol(pairReturnType, sema: sema)?.symbol.id == pairSymbol)
+
+        // The kotlin.text.Charset alias expands to the bundled
+        // java.nio.charset.Charset class, and signature types bind to the
+        // expanded class symbol rather than the alias symbol.
+        let charsetSymbol = try #require(sema.symbols.lookup(fqName: [
+            ctx.interner.intern("kotlin"), ctx.interner.intern("text"), ctx.interner.intern("Charset"),
+        ]))
+        let charsetUnderlyingType = try #require(sema.symbols.typeAliasUnderlyingType(for: charsetSymbol))
+        #expect(resolveClassTypeSymbol(charsetUnderlyingType, sema: sema)?.symbol.id == javaCharsetSymbol)
+        let passThroughCharsetSymbol = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("passThroughCharset")]).first)
+        let charsetReturnType = try #require(sema.symbols.functionSignature(for: passThroughCharsetSymbol)?.returnType)
+        #expect(resolveClassTypeSymbol(charsetReturnType, sema: sema)?.symbol.id == javaCharsetSymbol)
+    }
+}
