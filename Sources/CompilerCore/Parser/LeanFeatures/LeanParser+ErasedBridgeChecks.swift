@@ -17,4 +17,31 @@ extension LeanParser {
         guard accepts <= 1, hasType <= 1, raw <= UInt64(UInt32.max) else { return nil }
         return (accepts == 1, hasType == 1 ? UInt32(raw) : nil)
     }
+
+    static func erasedBridgeCastPlan(
+        _ input: ErasedBridgeCastPlanInput
+    ) -> (target: TypeID, dispatchBound: TypeID, targetNullable: Bool)? {
+        let words = requireLeanResult(runScan(input)).words
+        if words.isEmpty { return nil }
+        guard words.count == 3,
+              let target = UInt32(exactly: words[0]),
+              let dispatchBound = UInt32(exactly: words[1]),
+              words[2] <= 1
+        else {
+            preconditionFailure("Lean returned an invalid erased bridge cast plan")
+        }
+        return (
+            TypeID(rawValue: Int32(bitPattern: target)),
+            TypeID(rawValue: Int32(bitPattern: dispatchBound)),
+            words[2] == 1
+        )
+    }
+
+    static func erasedBridgeNeedsCast(dispatchIsSubtype: Bool) -> Bool {
+        let decision = requireLeanResult(bindings?.scalars.erasedBridgeCastDecision.call(
+            ErasedBridgeCastDecisionInput(dispatchIsSubtype: dispatchIsSubtype ? 1 : 0)
+        ))
+        precondition(decision.needsCast <= 1, "Lean returned an invalid erased bridge cast decision")
+        return decision.needsCast == 1
+    }
 }
