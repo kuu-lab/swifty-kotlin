@@ -305,13 +305,6 @@ extension NativeEmitter.FunctionEmissionContext {
         )
 
 
-        var assignmentTargetCounts: [Int32: Int] = [:]
-        for instruction in function.body {
-            for target in assignmentTargets(for: instruction) {
-                assignmentTargetCounts[target.rawValue, default: 0] += 1
-            }
-        }
-
         // KIR temporaries are not strict SSA values: inline expansion and
         // throw-aware control flow can route multiple predecessor blocks to a
         // later use even when the temporary has only one syntactic assignment.
@@ -319,30 +312,26 @@ extension NativeEmitter.FunctionEmissionContext {
         // its defining block does not dominate the merge block. Materialize
         // assignment targets in entry-block slots; optimized pipelines promote
         // the safe cases back to SSA with mem2reg.
-        let shouldSpillID = Set(assignmentTargetCounts.keys)
-
-        for instruction in function.body {
-            for target in assignmentTargets(for: instruction) where shouldSpillID.contains(target.rawValue) {
-                if copyTargetAllocas[target.rawValue] == nil,
-                   let alloca = bindings.buildAlloca(
-                       builder,
-                       type: loweredLLVMType(
-                           for: module.arena.exprType(target),
-                           lowering: typeLowering,
-                           defaultType: int64Type
-                       ),
-                       name: nameCounter.nextName("copy_slot_")
-                   )
-                {
-                    let initialValue = zeroLLVMValue(
-                        for: module.arena.exprType(target),
-                        lowering: typeLowering,
-                        int64Type: int64Type,
-                        context: context
-                    ) ?? zeroValue
-                    _ = bindings.buildStore(builder, value: initialValue, pointer: alloca)
-                    copyTargetAllocas[target.rawValue] = alloca
-                }
+        for target in assignmentTargetPlan.firstSeenTargets {
+            if copyTargetAllocas[target.rawValue] == nil,
+               let alloca = bindings.buildAlloca(
+                   builder,
+                   type: loweredLLVMType(
+                       for: module.arena.exprType(target),
+                       lowering: typeLowering,
+                       defaultType: int64Type
+                   ),
+                   name: nameCounter.nextName("copy_slot_")
+               )
+            {
+                let initialValue = zeroLLVMValue(
+                    for: module.arena.exprType(target),
+                    lowering: typeLowering,
+                    int64Type: int64Type,
+                    context: context
+                ) ?? zeroValue
+                _ = bindings.buildStore(builder, value: initialValue, pointer: alloca)
+                copyTargetAllocas[target.rawValue] = alloca
             }
         }
 
