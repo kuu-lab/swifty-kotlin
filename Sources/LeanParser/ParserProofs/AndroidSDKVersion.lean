@@ -115,6 +115,33 @@ def avVersionAscending (lhs rhs : AVBytes) : Bool :=
   | .gt => false
   | .eq => avBytesLess lhs rhs
 
+structure BuildToolsCandidate where
+  version : AVBytes
+  matchesRequested : Bool
+
+inductive BuildToolsPlan where
+  | useRequested
+  | missingRequested (installed : List Nat)
+  | probe (order : List Nat) (fallback : Nat)
+  | empty
+  deriving DecidableEq
+
+def avBuildToolsPlan (requested : Bool) (candidates : List BuildToolsCandidate) : BuildToolsPlan :=
+  if requested && candidates.any (·.matchesRequested) then
+    .useRequested
+  else
+    let order := (candidates.zipIdx.mergeSort fun (lhs, _) (rhs, _) =>
+      !avVersionAscending lhs.version rhs.version).map Prod.snd
+    if requested then
+      .missingRequested order
+    else
+      match order with
+      | [] => .empty
+      | newest :: _ => .probe order newest
+
+def avBuildToolsSelection (executable : Option Nat) (fallback : Nat) : Nat :=
+  executable.getD fallback
+
 def avBytes (text : String) : AVBytes := text.toUTF8.toList
 
 theorem avNormalizeComponents_appending_zero_is_noop (components : List Int) :
@@ -148,5 +175,23 @@ theorem avOrdering_numeric_tie_uses_original_spelling :
     avVersionAscending (avBytes "35.00") (avBytes "35.0") = false ∧
     avVersionAscending (avBytes "35.0") (avBytes "35.0") = false := by
   native_decide
+
+example : avBuildToolsPlan true [⟨avBytes "9.0", true⟩, ⟨avBytes "10.0", false⟩] =
+    .useRequested := by native_decide
+
+example : avBuildToolsPlan true [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
+    .missingRequested [1, 0] := by native_decide
+
+example : avBuildToolsPlan false [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
+    .probe [1, 0] 1 := by native_decide
+
+example : avBuildToolsPlan false [] = .empty ∧
+    avBuildToolsPlan true [] = .missingRequested [] := by native_decide
+
+theorem avBuildToolsSelection_prefers_executable (executable fallback : Nat) :
+    avBuildToolsSelection (some executable) fallback = executable := rfl
+
+theorem avBuildToolsSelection_uses_fallback_without_executable (fallback : Nat) :
+    avBuildToolsSelection none fallback = fallback := rfl
 
 end ParserProofs.AndroidSDKVersion
