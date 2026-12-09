@@ -11,14 +11,10 @@ structure Request where
 structure Decision where
   continues : Bool
 
-private def lastPenultimate (previous : List Nat) : Nat × Nat :=
-  previous.foldl (fun acc x => (x, acc.1)) (0, 0)
-
 -- @describe word
 @[inline] def run (request : Request) : Decision :=
-  let previous := request.previous
-  let (last, penultimate) := lastPenultimate previous
-  ⟨ParserProofs.cbDecide previous last penultimate request.nextFirst.toNat
-    request.nextSecond.toNat request.oracle.toNat⟩
+  let scan := ParserProofs.cbScanPrevious request.previous
+  ⟨ParserProofs.cbDecideWithUnclosed scan.last scan.penultimate scan.hasUnclosed
+    request.nextFirst.toNat request.nextSecond.toNat request.oracle.toNat⟩
 
 end ParserProofs.Runtime.ContinuationBoundary
