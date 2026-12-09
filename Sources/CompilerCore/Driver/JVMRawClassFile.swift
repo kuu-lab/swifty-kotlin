@@ -206,27 +206,11 @@ public struct JVMRawCode: Sendable {
 
     /// Parses the attribute payload that starts at `offset` (after the attribute header).
     static func parse(_ bytes: [UInt8], at start: Int, size: Int, pool: JVMRawConstantPool) throws -> JVMRawCode {
-        var offset = start
-        let end = start + size
-        func u1() throws -> Int { guard offset < end else { throw Invalid() }; defer { offset += 1 }; return Int(bytes[offset]) }
-        func u2() throws -> Int { let high = try u1(); return high << 8 | (try u1()) }
-        func u4() throws -> Int { let high = try u2(); return high << 16 | (try u2()) }
-        let maxStack = try u2(), maxLocals = try u2(), length = try u4()
-        guard length > 0, offset + length <= end else { throw Invalid() }
-        let code = Array(bytes[offset..<offset + length])
-        offset += length
-        var exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)] = []
-        for _ in 0..<(try u2()) {
-            exceptions.append((UInt16(try u2()), UInt16(try u2()), UInt16(try u2()), UInt16(try u2())))
-        }
-        var stackMap: Data?
-        for _ in 0..<(try u2()) {
-            let name = try u2(), attributeSize = try u4()
-            guard offset + attributeSize <= end else { throw Invalid() }
-            if pool.utf8(name) == "StackMapTable" { stackMap = Data(bytes[offset..<offset + attributeSize]) }
-            offset += attributeSize
-        }
-        return JVMRawCode(maxStack: UInt16(maxStack), maxLocals: UInt16(maxLocals), code: code, exceptions: exceptions, stackMapTable: stackMap)
+        guard let layout = LeanParser.scanJVMRawCode(bytes, at: start, size: size, pool: pool) else { throw Invalid() }
+        return JVMRawCode(
+            maxStack: layout.maxStack, maxLocals: layout.maxLocals, code: Array(bytes[layout.code]),
+            exceptions: layout.exceptions, stackMapTable: layout.stackMap.map { Data(bytes[$0]) }
+        )
     }
 }
 
