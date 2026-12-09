@@ -21,18 +21,11 @@ package func mergeMavenManagedVersionsWithLean(
 }
 
 extension LeanParser {
-    private static let mavenManagedVersionsEntry = featureSymbol(
-        "kswiftk_lean_parser_maven_managed_versions", as: WordPlan.self
-    )
-
-    /// Transports module and version strings as length-prefixed UTF-8 byte words.
-    /// Parent/explicit/BOM precedence is decided in Lean.
     static func mavenManagedVersions(
         inherited: [LeanMavenManagedVersionEntry],
         explicit: [LeanMavenManagedVersionEntry],
         boms: [[LeanMavenManagedVersionEntry]]
     ) -> [LeanMavenManagedVersionEntry]? {
-        guard let plan = mavenManagedVersionsEntry else { return nil }
         var input: [UInt64] = []
         func appendString(_ string: String) {
             let bytes = Array(string.utf8)
@@ -54,16 +47,12 @@ extension LeanParser {
         input.append(UInt64(boms.count))
         for bom in boms { appendEntries(bom) }
 
-        var outputWords = [UInt64](repeating: 0, count: input.count)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            outputWords.withUnsafeMutableBufferPointer { outputBuffer in
-                guard let inputBase = inputBuffer.baseAddress, let outputBase = outputBuffer.baseAddress
-                else { return UInt64.max }
-                return plan(inputBase, input.count, outputBase, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max, written >= 1, written <= UInt64(outputWords.count) else { return nil }
-        let writtenCount = Int(written)
+        guard let scanResult = runScan(
+            MavenManagedVersionsInput(words: input),
+            capacityBoost: input.count + 4
+        ), scanResult.valid != 0, scanResult.output.count >= 1 else { return nil }
+        let outputWords = scanResult.output
+        let writtenCount = outputWords.count
         var offset = 0
 
         func readCount() -> Int? {
