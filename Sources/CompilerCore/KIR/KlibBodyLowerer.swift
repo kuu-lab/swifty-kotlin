@@ -229,23 +229,28 @@ final class KlibBodyLowerer {
         in candidates: [SymbolID],
         access: KlibMemberAccess
     ) -> SymbolID? {
-        let arguments = if !access.arguments.isEmpty {
-            access.arguments.map(Optional.some)
-        } else if !access.argumentsPre240.isEmpty {
-            access.argumentsPre240
-        } else {
-            access.regularArguments
+        let storage = LeanParser.klibConstructorArgumentStorage(
+            hasCurrent: !access.arguments.isEmpty,
+            hasPre240: !access.argumentsPre240.isEmpty
+        )
+        let arguments = switch storage {
+        case .current: access.arguments.map(Optional.some)
+        case .pre240: access.argumentsPre240
+        case .regular: access.regularArguments
         }
         let argumentTypes = arguments.map { $0.flatMap { decodeType($0.typeIndex) } }
-        let applicable = candidates.filter { candidate in
-            guard let parameters = symbols.functionSignature(for: candidate)?.parameterTypes,
-                  parameters.count == argumentTypes.count
-            else { return false }
-            return zip(argumentTypes, parameters).allSatisfy { argument, parameter in
-                argument.map { types.isSubtype($0, parameter) } ?? true
+        let parameters = candidates.map { symbols.functionSignature(for: $0)?.parameterTypes }
+        let selected = LeanParser.klibExternalConstructorOverload(
+            argumentCount: argumentTypes.count,
+            candidateCount: candidates.count,
+            arity: { parameters[$0]?.count },
+            compatibility: { candidate, argument in
+                guard let argumentType = argumentTypes[argument] else { return .unknown }
+                // Lean requests compatibility only after confirming the candidate has a matching arity.
+                return types.isSubtype(argumentType, parameters[candidate]![argument]) ? .subtype : .mismatch
             }
-        }
-        return applicable.count == 1 ? applicable[0] : nil
+        )
+        return selected.map { candidates[$0] }
     }
 
     private func resolvedFqName(of ref: KlibSymbolRef, depth: Int = 0) -> String? {

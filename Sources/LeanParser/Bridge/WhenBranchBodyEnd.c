@@ -1,6 +1,10 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_when_branch_body_end_compute(size_t context, uint64_t input_count, lean_object *world);
+extern lean_object *kswiftk_lean_when_branch_body_consumed_count_compute(size_t context, uint64_t input_count,
+                                                                       lean_object *world);
+
+typedef lean_object *(*when_branch_body_scan)(size_t, uint64_t, lean_object *);
 
 typedef struct {
     const uint64_t *input;
@@ -31,14 +35,25 @@ lean_object *kswiftk_lean_when_branch_body_end_write(size_t context, uint64_t va
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-uint64_t kswiftk_lean_parser_when_branch_body_end(const uint64_t *input, size_t input_count,
-                                                  uint64_t *output, size_t capacity) {
+static uint64_t run_when_branch_body_scan(when_branch_body_scan scan, const uint64_t *input,
+                                          size_t input_count, uint64_t *output, size_t capacity) {
     if (!kswiftk_lean_bridge_prepare_thread()) {
         return UINT64_MAX;
     }
     when_branch_body_end_io io = {.input = input, .input_count = input_count, .output = output,
                                   .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_when_branch_body_end_compute((size_t)&io, input_count, lean_io_mk_world());
+    lean_object *result = scan((size_t)&io, input_count, lean_io_mk_world());
     uint64_t count = kswiftk_lean_bridge_unpack_uint64(result);
     return io.invalid || io.written != count ? UINT64_MAX : count;
+}
+
+uint64_t kswiftk_lean_parser_when_branch_body_end(const uint64_t *input, size_t input_count,
+                                                  uint64_t *output, size_t capacity) {
+    return run_when_branch_body_scan(kswiftk_lean_when_branch_body_end_compute, input, input_count, output, capacity);
+}
+
+uint64_t kswiftk_lean_parser_when_branch_body_consumed_count(const uint64_t *input, size_t input_count,
+                                                            uint64_t *output, size_t capacity) {
+    return run_when_branch_body_scan(kswiftk_lean_when_branch_body_consumed_count_compute,
+                                     input, input_count, output, capacity);
 }

@@ -140,7 +140,7 @@ extension CallTypeChecker {
             if expands {
                 for supertype in sema.symbols.directSupertypes(for: ownerID) {
                     let kindCode = ctx.cachedSymbol(supertype).map {
-                        UInt64(LeanParser.kindTransportOrdinal($0.kind))
+                        UInt64(LeanParser.symbolKindTransportOrdinal($0.kind))
                     } ?? 0
                     supers.append((symbol: rawWord(supertype), kind: kindCode))
                 }
@@ -161,7 +161,7 @@ extension CallTypeChecker {
                         )
                     candidates.append(InheritedNestedClassifierCandidateFacts(
                         symbol: rawWord(candidate),
-                        kind: UInt64(LeanParser.kindTransportOrdinal(symbol.kind)),
+                        kind: UInt64(LeanParser.symbolKindTransportOrdinal(symbol.kind)),
                         parent: sema.symbols.parentSymbol(for: candidate).map(rawWord),
                         isExpect: isExpect,
                         hasActual: isExpect && sema.symbols.actualSymbol(for: candidate) != nil,
