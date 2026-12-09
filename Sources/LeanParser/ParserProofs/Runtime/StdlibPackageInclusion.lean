@@ -32,15 +32,18 @@ private def parseStringBytes (words : List UInt64) (wordCount : Nat) :
       let bytes := (rest.take count).map fun word => UInt8.ofNat (word.toNat % 256)
       some (bytes, rest.drop count, restCount - count)
 
-private def parseStrings : Nat → List UInt64 → Nat → Option (List SPBytes × List UInt64 × Nat)
-  | 0, rest, wordCount => some ([], rest, wordCount)
-  | count + 1, words, wordCount =>
+private def parseStringsRev : Nat → List UInt64 → Nat → List SPBytes →
+    Option (List SPBytes × List UInt64 × Nat)
+  | 0, rest, wordCount, acc => some (acc.reverse, rest, wordCount)
+  | count + 1, words, wordCount, acc =>
     match parseStringBytes words wordCount with
     | none => none
     | some (bytes, rest, restCount) =>
-      match parseStrings count rest restCount with
-      | none => none
-      | some (strings, remaining, remainingCount) => some (bytes :: strings, remaining, remainingCount)
+      parseStringsRev count rest restCount (bytes :: acc)
+
+private def parseStrings (count : Nat) (words : List UInt64) (wordCount : Nat) :
+    Option (List SPBytes × List UInt64 × Nat) :=
+  parseStringsRev count words wordCount []
 
 private def parseConfig (words : List UInt64) : Option (SPInput × List UInt64) :=
   match words with
