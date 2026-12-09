@@ -17,10 +17,45 @@ struct ParcelizePlugin: CompilerPlugin {
         let interner = context.interner
 
         for symbol in symbols.allSymbols() {
+            guard hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
+            else { continue }
+
+            if let decision = leanParcelizeEligibility(for: symbol, symbols: symbols, interner: interner) {
+                switch decision {
+                case 0:
+                    continue
+                case 484:
+                    context.diagnostics.error(
+                        "KSWIFTK-SEMA-0484",
+                        "'@Parcelize' class must implement 'android.os.Parcelable'.",
+                        range: symbol.declSite
+                    )
+                    continue
+                case 485:
+                    context.diagnostics.error(
+                        "KSWIFTK-SEMA-0485",
+                        "'@Parcelize' is only supported for classes.",
+                        range: symbol.declSite
+                    )
+                    continue
+                case 486:
+                    context.diagnostics.error(
+                        "KSWIFTK-SEMA-0486",
+                        "'@Parcelize' is not supported for inner classes.",
+                        range: symbol.declSite
+                    )
+                    continue
+                case 1:
+                    generateParcelableMembers(for: symbol, context: context)
+                    continue
+                default:
+                    break
+                }
+            }
+
             guard !symbol.flags.contains(.importedLibrary),
                   !symbol.flags.contains(.synthetic),
-                  !symbol.flags.contains(.precomputedStdlibSynthetic),
-                  hasTriggerAnnotation(symbol.id, triggers: triggers, symbols: symbols)
+                  !symbol.flags.contains(.precomputedStdlibSynthetic)
             else { continue }
 
             if symbol.kind != .class {
@@ -63,6 +98,35 @@ struct ParcelizePlugin: CompilerPlugin {
         symbols: SymbolTable
     ) -> Bool {
         symbols.annotations(for: symbolID).contains { triggers.contains($0.annotationFQName) }
+    }
+
+    private func leanParcelizeEligibility(
+        for symbol: SemanticSymbol,
+        symbols: SymbolTable,
+        interner: StringInterner
+    ) -> UInt64? {
+        let orderedIDs = [symbol.id] + symbols.allSymbols().map(\.id).filter { $0 != symbol.id }
+        var indices: [SymbolID: UInt64] = [:]
+        for (index, id) in orderedIDs.enumerated() {
+            indices[id] = UInt64(index)
+        }
+        let nodes: [(fqName: String, simpleName: String, edges: [UInt64])] = orderedIDs.map { id in
+            let semantic = symbols.symbol(id)
+            let fqName = (semantic?.fqName ?? []).map { interner.resolve($0) }.joined(separator: ".")
+            let simpleName = semantic.map { interner.resolve($0.name) } ?? ""
+            let edges = symbols.directSupertypes(for: id).compactMap { indices[$0] }
+            return (fqName: fqName, simpleName: simpleName, edges: edges)
+        }
+        var originBits: UInt64 = 0
+        if symbol.flags.contains(.importedLibrary) { originBits |= 1 }
+        if symbol.flags.contains(.synthetic) { originBits |= 2 }
+        if symbol.flags.contains(.precomputedStdlibSynthetic) { originBits |= 4 }
+        return LeanParser.parcelizeEligibility(
+            isClass: symbol.kind == .class,
+            isInner: symbol.flags.contains(.innerClass),
+            originBits: originBits,
+            nodes: nodes
+        )
     }
 
     private func implementsParcelable(
