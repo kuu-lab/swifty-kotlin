@@ -109,7 +109,7 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
   else if nextFirst == 3 && cbIsDoWhileExpressionPrefix prevClasses then
     true
   -- 8. A label starting the next line is a hard boundary.
-  else if nextFirst == 11 && nextSecond == 1 then
+  else if (nextFirst % 256) == 11 && nextSecond == 1 then
     false
   -- 9. Next-line continuation tokens.
   else if cbBit oracle 5 || nextFirst == 6 || nextFirst == 7 || nextFirst == 8 then

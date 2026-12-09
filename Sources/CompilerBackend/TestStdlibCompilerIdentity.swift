@@ -210,16 +210,16 @@ public enum TestStdlibCompilerIdentity {
     }
 
     static func environmentFingerprint(_ environment: [String: String]) -> String {
-        let transientKeys: Set<String> = ["KSWIFTK_TEST_STDLIB_PROVENANCE", "CODEX_TOOL_CALL_ID"]
+        let relevant = DiffStdlibCache.relevantEnvironment(from: environment)
         var data = Data()
         func append(_ value: String) {
             let bytes = Data(value.utf8)
             data.append(Data("\(bytes.count):".utf8))
             data.append(bytes)
         }
-        for key in environment.keys.sorted() where !transientKeys.contains(key) {
+        for key in relevant.keys.sorted() {
             append(key)
-            append(environment[key] ?? "")
+            append(relevant[key] ?? "")
         }
         return FileFingerprint.compute(for: "test-stdlib-environment", contents: data).contentHash
     }
