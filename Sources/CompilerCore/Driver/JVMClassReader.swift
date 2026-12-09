@@ -101,14 +101,21 @@ struct JVMClassReader {
     var descriptorCache: JVMDescriptorCache?
     struct Invalid: Error {}
 
-    mutating func u1() throws -> UInt8 {
-        guard offset < bytes.count else { throw Invalid() }
-        defer { offset += 1 }; return bytes[offset]
+    mutating func u1() throws -> UInt8 { UInt8(try readWord(.u1)) }
+    mutating func u2() throws -> UInt16 { UInt16(try readWord(.u2)) }
+    mutating func u4() throws -> UInt32 { try readWord(.u4) }
+
+    private mutating func readWord(_ width: LeanParser.JVMClassCursorWidth) throws -> UInt32 {
+        guard let value = LeanParser.scanJVMClassCursor(bytes, position: &offset, width: width) else {
+            throw Invalid()
+        }
+        return value
     }
-    mutating func u2() throws -> UInt16 { let a = try u1(); return UInt16(a) << 8 | UInt16(try u1()) }
-    mutating func u4() throws -> UInt32 { let a = try u2(); return UInt32(a) << 16 | UInt32(try u2()) }
+
     mutating func skip(_ n: Int) throws {
-        guard n >= 0, n <= bytes.count - offset else { throw Invalid() }; offset += n
+        guard LeanParser.scanJVMClassCursor(bytes, position: &offset, width: .skip, distance: n) != nil else {
+            throw Invalid()
+        }
     }
     func text(_ index: Int) throws -> String { guard let s = strings[index] else { throw Invalid() }; return s }
     func className(_ index: Int) throws -> String { guard let s = classes[index] else { throw Invalid() }; return try text(s) }
@@ -181,23 +188,21 @@ struct JVMClassReader {
         var annotations: [JVMAnnotation] = []
         var annotationDefault: JVMAnnotationValue?
         var parameterAnnotations: [[JVMAnnotation]] = []
-        var codeRange: (offset: Int, size: Int)?
     }
 
-    private mutating func methodAttributes(parseAnnotations: Bool, parseParameters: Bool, captureCode: Bool = false) throws -> MethodAttributes {
+    private mutating func methodAttributes(
+        _ layout: LeanParser.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
+    ) throws -> MethodAttributes {
         var attributes = MethodAttributes()
-        let count = try u2()
-        for _ in 0..<count {
-            let nameIndex = Int(try u2())
-            let size = try u4()
-            let end = offset + Int(size)
+        for attribute in layout.attributes {
+            let size = attribute.payload.count
+            let end = attribute.payload.upperBound
+            let nameIndex = attribute.nameIndex
+            offset = attribute.payload.lowerBound
             let attributeName = try text(nameIndex)
             if attributeName == "Signature" {
                 guard attributes.signature == nil, size == 2 else { throw Invalid() }
                 attributes.signature = try text(Int(u2()))
-            } else if captureCode, attributeName == "Code" {
-                attributes.codeRange = (offset, Int(size))
-                try skip(Int(size))
             } else if parseAnnotations, attributeName == "AnnotationDefault" {
                 attributes.annotationDefault = try readAnnotationValue(limit: end)
             } else if parseAnnotations, attributeName == "RuntimeVisibleAnnotations" {
@@ -214,10 +219,11 @@ struct JVMClassReader {
                     else { attributes.parameterAnnotations[index] += annotations }
                 }
             } else {
-                try skip(Int(size))
+                offset = end
             }
             guard offset == end else { throw Invalid() }
         }
+        offset = layout.end
         return attributes
     }
     private mutating func classAttributes(hasKotlinMetadata: Bool, parseAnnotations: Bool) throws -> (
@@ -407,86 +413,44 @@ struct JVMClassReader {
 
     static func classSignature(_ signature: String?) throws -> (parameters: [String], bounds: [String: [String]], supertypes: [String: String]) {
         guard let signature else { return ([], [:], [:]) }
-        let scalars = Array(signature)
-        var index = scalars.first == "<" ? 1 : 0
+        let bytes = Array(signature.utf8)
+        // Each four-word span accounts for at least two signature bytes.
+        let scan = requireLeanResult(LeanParser.runScan(
+            JVMClassSignatureScanInput(bytes: bytes),
+            capacityBoost: 2 * bytes.count
+        ))
+        let spans = scan.spans
+        guard scan.valid == 1, spans.count.isMultiple(of: 4) else { throw Invalid() }
+
         var names: [String] = []
         var bounds: [String: [String]] = [:]
-
-        func parseReferenceType(depth: Int = 0) throws {
-            guard depth < 64, index < scalars.count else { throw Invalid() }
-            switch scalars[index] {
-            case "[":
-                index += 1
-                try parseType(depth: depth + 1)
-            case "T":
-                index += 1
-                while index < scalars.count, scalars[index] != ";" { index += 1 }
-                guard index < scalars.count else { throw Invalid() }
-                index += 1
-            case "L":
-                index += 1
-                while index < scalars.count {
-                    switch scalars[index] {
-                    case ";": index += 1; return
-                    case "<":
-                        index += 1
-                        while index < scalars.count, scalars[index] != ">" {
-                            if scalars[index] == "*" { index += 1; continue }
-                            if scalars[index] == "+" || scalars[index] == "-" { index += 1 }
-                            try parseReferenceType(depth: depth + 1)
-                        }
-                        guard index < scalars.count else { throw Invalid() }
-                        index += 1
-                    default: index += 1
-                    }
-                }
-                throw Invalid()
-            default: throw Invalid()
-            }
-        }
-        func parseType(depth: Int) throws {
-            guard depth < 64, index < scalars.count else { throw Invalid() }
-            if "BCDFIJSZ".contains(scalars[index]) { index += 1; return }
-            try parseReferenceType(depth: depth)
-        }
-
-        func parseBound(for name: String) throws {
-            let start = index
-            try parseReferenceType()
-            let bound = String(scalars[start..<index])
-            // The first bound decides the erased type of the parameter, so a
-            // leading `Ljava/lang/Object;` must be kept — dropping it would
-            // shift the erasure onto a later interface bound (e.g. Runnable).
-            if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
-                bounds[name, default: []].append(bound)
-            }
-        }
-        if index == 1 {
-            while index < scalars.count, scalars[index] != ">" {
-                let start = index
-                while index < scalars.count, scalars[index] != ":" { index += 1 }
-                guard index < scalars.count, index > start else { throw Invalid() }
-                let name = String(scalars[start..<index])
-                guard JVMProgramBuilder.isIdentifier(name) else { throw Invalid() }
-                names.append(name)
-                index += 1
-                if index < scalars.count, scalars[index] != ":" { try parseBound(for: name) }
-                while index < scalars.count, scalars[index] == ":" {
-                    index += 1
-                    try parseBound(for: name)
-                }
-            }
-            guard index < scalars.count, scalars[index] == ">" else { throw Invalid() }
-            index += 1
-        }
         var supertypes: [String: String] = [:]
-        while index < scalars.count {
-            let start = index
-            try parseReferenceType()
-            let type = String(scalars[start..<index])
-            if type.first == "L", type.contains("<") {
-                let name = String(type.dropFirst().prefix { $0 != "<" && $0 != ";" })
-                supertypes[name] = type
+        for index in stride(from: 0, to: spans.count, by: 4) {
+            guard let start = Int(exactly: spans[index + 1]),
+                  let end = Int(exactly: spans[index + 2]),
+                  start < end, end <= bytes.count
+            else { throw Invalid() }
+
+            switch spans[index] {
+            case 0:
+                names.append(String(decoding: bytes[start ..< end], as: UTF8.self))
+            case 1:
+                guard let name = names.last else { throw Invalid() }
+                let bound = String(decoding: bytes[start ..< end], as: UTF8.self)
+                // The first bound decides the erased type of the parameter, so a
+                // leading `Ljava/lang/Object;` must be kept — dropping it would
+                // shift the erasure onto a later interface bound (e.g. Runnable).
+                if bound != "Ljava/lang/Object;" || bounds[name]?.isEmpty != false {
+                    bounds[name, default: []].append(bound)
+                }
+            case 2:
+                guard let keyEnd = Int(exactly: spans[index + 3]) else { throw Invalid() }
+                if keyEnd == 0 { continue }
+                guard start + 1 < keyEnd, keyEnd < end else { throw Invalid() }
+                let name = String(decoding: bytes[start + 1 ..< keyEnd], as: UTF8.self)
+                supertypes[name] = String(decoding: bytes[start ..< end], as: UTF8.self)
+            default:
+                throw Invalid()
             }
         }
         return (names, bounds, supertypes)
@@ -580,9 +544,15 @@ struct JVMClassReader {
         let methodCount = try u2()
         let parseAnnotations = flags & 0x2000 != 0 || hasMetroAnnotation
         let rawPool = hasReifiedMarkerName ? (try?JVMRawConstantPool.parse(bytes, at: 8).pool) : nil
+        let codeNameIndices = rawPool == nil ? [] : Set(strings.compactMap { index, name in
+            name == "Code" ? index : nil
+        })
         for _ in 0..<methodCount {
-            let access = try u2(), nameIndex = try u2(), descriptorIndex = try u2()
-            let methodName = try text(Int(nameIndex)), descriptor = try text(Int(descriptorIndex))
+            guard let layout = LeanParser.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
+                throw Invalid()
+            }
+            let access = layout.access
+            let methodName = try text(layout.nameIndex), descriptor = try text(layout.descriptorIndex)
             let isDefaultArgumentMethod = access & 0x1009 == 0x1009 && methodName.hasSuffix("$default")
             let isSyntheticConstructor = hasKotlinMetadata && access & 0x1001 == 0x1001 && methodName == "<init>"
                 && descriptor.hasSuffix("Lkotlin/jvm/internal/DefaultConstructorMarker;)V")
@@ -601,9 +571,8 @@ struct JVMClassReader {
             let isReifiedHiltViewModel = hasKotlinMetadata && access & 0x1009 == 0x1009
                 && JVMClasspathIndex.isReifiedHiltViewModel(owner: name, name: methodName, descriptor: descriptor)
             let methodInfo = try methodAttributes(
-                parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
-                parseParameters: hasMetroAnnotation,
-                captureCode: rawPool != nil
+                layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
+                parseParameters: hasMetroAnnotation
             )
             let isMetroAccessor = hasMetroAnnotation && ((methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides } || methodName == "<init>") && access & 0x0002 != 0
                 || access & 0x1009 == 0x1009 && methodName.hasPrefix("access$"))
@@ -630,8 +599,8 @@ struct JVMClassReader {
                 method.annotationDefault = methodInfo.annotationDefault
                 method.parameterAnnotations = methodInfo.parameterAnnotations
                 method.genericSignature = methodInfo.signature
-                if let rawPool, let range = methodInfo.codeRange, access & 0x0400 == 0, methodName != "<init>" {
-                    let body = JVMReifiedBody(classBytes: bytes, codeOffset: range.offset, codeSize: range.size)
+                if let rawPool, let range = layout.code, access & 0x0400 == 0, methodName != "<init>" {
+                    let body = JVMReifiedBody(classBytes: bytes, codeOffset: range.lowerBound, codeSize: range.count)
                     if let analysis = try? body.analyze(pool: rawPool), analysis.requiresReification { method.reifiedBody = body }
                 }
                 if isMetroAccessor { metroAccessors.append(method) }

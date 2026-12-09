@@ -210,33 +210,32 @@ final class TestRunnerGenerator {
 
     /// Lean-driven application step: interning tags to bits, the scan
     /// returns overridden IDs to remove and the effective annotation set.
-    private func leanApplyInherited(result: [Method], method: Method) -> (kept: Bool, removeIDs: Set<Int>, tags: Set<String>)? {
+    private func leanApplyInherited(result: [Method], method: Method) -> (kept: Bool, removeIDs: Set<Int>, tags: Set<String>) {
         var internerMap: [String: UInt64] = [:]
         var nextBit: UInt64 = 1
-        func bit(for tag: String) -> UInt64? {
+        func bit(for tag: String) -> UInt64 {
             if let existing = internerMap[tag] { return existing }
-            guard nextBit != 0 else { return nil }
+            precondition(nextBit != 0, "Lean test inheritance tag bits exhausted")
             let assigned = nextBit
             internerMap[tag] = assigned
             nextBit <<= 1
             return assigned
         }
-        func mask(of tags: Set<String>) -> UInt64? {
+        func mask(of tags: Set<String>) -> UInt64 {
             var mask: UInt64 = 0
             for tag in tags {
-                guard let bit = bit(for: tag) else { return nil }
-                mask |= bit
+                mask |= bit(for: tag)
             }
             return mask
         }
         // Pre-intern the well-known tags so their bits are stable.
-        guard bit(for: "Test") != nil, bit(for: "Ignore") != nil else { return nil }
+        _ = bit(for: "Test")
+        _ = bit(for: "Ignore")
         let testBit = internerMap["Test"]!
         let ignoreBit = internerMap["Ignore"]!
         var lifecycleMask: UInt64 = 0
         for name in Self.lifecycleNames {
-            guard let bit = bit(for: name) else { return nil }
-            lifecycleMask |= bit
+            lifecycleMask |= bit(for: name)
         }
         var input: [UInt64] = [UInt64(result.count)]
         var nameIDs: [InternedString: UInt64] = [:]
@@ -247,23 +246,24 @@ final class TestRunnerGenerator {
             return assigned
         }
         for inherited in result {
-            guard let tags = mask(of: inherited.tags) else { return nil }
             input.append(UInt64(Int32(inherited.id.rawValue)))
             input.append(nameID(of: inherited.declaration.name))
             input.append(inherited.declaration.modifiers.contains(.private) ? 1 : 0)
-            input.append(tags)
+            input.append(mask(of: inherited.tags))
         }
-        guard let declTags = mask(of: method.tags) else { return nil }
         input.append(nameID(of: method.declaration.name))
         input.append(method.declaration.modifiers.contains(.override) ? 1 : 0)
         input.append(method.declaration.valueParams.isEmpty ? 1 : 0)
         input.append(method.declaration.receiverType == nil ? 1 : 0)
         input.append(method.declaration.contextReceivers.isEmpty ? 1 : 0)
-        input.append(declTags)
+        input.append(mask(of: method.tags))
         input.append(testBit)
         input.append(ignoreBit)
         input.append(lifecycleMask)
-        guard let outcome = LeanParser.testInheritance(input), let scanOutcome = outcome else { return nil }
+        let outcome = requireLeanResult(LeanParser.testInheritance(input))
+        guard let scanOutcome = outcome else {
+            preconditionFailure("Lean test inheritance returned no outcome")
+        }
         var tags: Set<String> = []
         for (tag, bit) in internerMap where scanOutcome.annotations & bit != 0 {
             tags.insert(tag)
@@ -281,35 +281,12 @@ final class TestRunnerGenerator {
         }
         for id in suite.methods {
             guard let method = methods[id] else { continue }
-            if result.count <= 256,
-               let outcome = leanApplyInherited(result: result, method: method)
-            {
-                if outcome.kept {
-                    result.removeAll { candidate in outcome.removeIDs.contains(Int(candidate.id.rawValue)) }
-                    validateMethod(method.declaration, symbol: method.symbol)
-                    result.append(Method(id: method.id, declaration: method.declaration, symbol: method.symbol, tags: outcome.tags))
-                }
-                continue
+            let outcome = leanApplyInherited(result: result, method: method)
+            if outcome.kept {
+                result.removeAll { candidate in outcome.removeIDs.contains(Int(candidate.id.rawValue)) }
+                validateMethod(method.declaration, symbol: method.symbol)
+                result.append(Method(id: method.id, declaration: method.declaration, symbol: method.symbol, tags: outcome.tags))
             }
-            let overridden = result.filter {
-                $0.declaration.name == method.declaration.name && !$0.declaration.modifiers.contains(.private)
-                    && method.declaration.modifiers.contains(.override) && method.declaration.valueParams.isEmpty
-                    && method.declaration.receiverType == nil && method.declaration.contextReceivers.isEmpty
-            }
-            var annotations = overridden.reduce(method.tags) { $0.union($1.tags) }
-            // Native takes Ignore from the nearest declaration carrying Test.
-            // An explicit Test replaces the inherited flag; Ignore alone on an
-            // override does not change the inherited test's ignored status.
-            let testTags = method.tags.contains("Test") ? method.tags
-                : overridden.first(where: { $0.tags.contains("Test") })?.tags
-            if let testTags {
-                if testTags.contains("Ignore") { annotations.insert("Ignore") }
-                else { annotations.remove("Ignore") }
-            }
-            guard !annotations.isDisjoint(with: Self.lifecycleNames) else { continue }
-            result.removeAll { candidate in overridden.contains { $0.id == candidate.id } }
-            validateMethod(method.declaration, symbol: method.symbol)
-            result.append(Method(id: method.id, declaration: method.declaration, symbol: method.symbol, tags: annotations))
         }
         return result
     }
@@ -396,16 +373,21 @@ final class TestRunnerGenerator {
         }
         let accessObject = Self.prefix + "suite_hooks_" + group
         var accessMethods = ""
-        // Native registers declared hooks before fake overrides, which it sorts by name.
-        let own = hooks.filter { context.sema?.symbols.parentSymbol(for: $0.symbol) == suite?.symbol }
-        let inherited = hooks.filter { context.sema?.symbols.parentSymbol(for: $0.symbol) != suite?.symbol && !$0.declaration.modifiers.contains(.private) }
-            .sorted { context.interner.resolve($0.declaration.name) < context.interner.resolve($1.declaration.name) }
-        let ordered = suite == nil ? hooks : own + inherited
-        func phase(_ tag: String) -> String? {
-            let selected = ordered.filter { $0.tags.contains(tag) }
-            guard !selected.isEmpty else { return nil }
+        let candidates = hooks.map { method in
+            TestSuiteHook(
+                name: context.interner.resolve(method.declaration.name),
+                isDeclaredInSuite: context.sema?.symbols.parentSymbol(for: method.symbol) == suite?.symbol,
+                isPrivate: method.declaration.modifiers.contains(.private),
+                beforeClass: method.tags.contains("BeforeClass"),
+                afterClass: method.tags.contains("AfterClass")
+            )
+        }
+        let phases = requireLeanResult(LeanParser.testSuiteHooks(candidates, hasSuite: suite != nil))
+        func phase(_ tag: String, _ indices: [Int]) -> String? {
+            guard !indices.isEmpty else { return nil }
             let wrapper = Self.prefix + tag + "_" + group
-            var calls = selected.map { method in
+            var calls = indices.map { index in
+                let method = hooks[index]
                 if let suite {
                     addBridge(method)
                     let target = lexicalOwner.map { receiver($0, instantiate: false) } ?? receiver(suite)
@@ -422,7 +404,7 @@ final class TestRunnerGenerator {
             let package = context.ast?.file(for: file)?.packageFQName.map(context.interner.resolve).map(identifier).joined(separator: ".") ?? ""
             return package.isEmpty ? wrapper : package + "." + wrapper
         }
-        suitePhases[group] = (phase("BeforeClass"), phase("AfterClass"))
+        suitePhases[group] = (phase("BeforeClass", phases.before), phase("AfterClass", phases.after))
         if let lexicalOwner, !accessMethods.isEmpty {
             insert("\nobject \(accessObject) {\n\(accessMethods)\n}\n", into: lexicalOwner)
         }

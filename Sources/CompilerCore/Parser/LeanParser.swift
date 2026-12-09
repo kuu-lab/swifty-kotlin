@@ -43,8 +43,6 @@ enum LeanParser {
         UnsafeMutableRawPointer, ReadToken, WriteLocalDestructuring, Int, Int, UInt8
     ) -> UInt64
     typealias Lookahead = @convention(c) (UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt) -> UInt
-    typealias DeclarationVisibilityPlan = @convention(c) (UInt8) -> UInt64
-    typealias AccessorVisibilityViolations = @convention(c) (UInt8, UInt8, UInt8) -> UInt8
     typealias ClassifyToken = @convention(c) (UInt8) -> Int32
     typealias ClassifyBoundary = @convention(c) (UInt8, UInt8, UInt8) -> Int32
     typealias RecognizeIdentifier = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt64
@@ -61,23 +59,19 @@ enum LeanParser {
     typealias ComputeConstructorDelegation = @convention(c) (
         UnsafePointer<UInt8>?, Int, UInt8, UInt8, UnsafeMutablePointer<UInt8>?
     ) -> Int32
-    typealias GCRootClearance = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeStackMapFrames = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
     typealias ComputeVirtualCallPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeSignatureVariancePrefix = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ComputeComposeMaskPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
+
     typealias ConstraintBoundSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
     typealias ConstraintBoundOutput = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt64) -> Void
     typealias PropagateConstraintBounds = @convention(c) (
         UnsafePointer<UInt64>, Int, Int, Int, UnsafeMutableRawPointer, ConstraintBoundSubtype, ConstraintBoundOutput
     ) -> Int32
-    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
-    typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int, Int) -> UInt64
+    typealias SelectOverload = @convention(c) (Int, Int, UnsafeRawPointer, OverloadQuery) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
     typealias ComputeDeflateHuffman = @convention(c) (UnsafePointer<Int>?, Int, UnsafeMutablePointer<UInt64>, Int) -> Int
-    typealias ComputeWasmControlFlowIntervals = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeSignatureClassRefs = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias DecodeKotlinMetadata = @convention(c) (UnsafePointer<UInt16>?, Int, UInt8, Int, UnsafeMutablePointer<UInt8>?, Int) -> UInt
     typealias Scan = @convention(c) (
@@ -118,11 +112,8 @@ enum LeanParser {
     ) -> UInt64
     typealias WordPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias InlineLabels = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias PropertyAccessorSlots = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias FinallyCleanupPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ExternalPhysicalSignature = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias GCFrameExit = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-    typealias ProjectionCompositionTable = @convention(c) (UInt8) -> UInt64
 
     typealias CalleeEntryKey = @convention(c) (UInt64, UInt64, UInt64, UInt64) -> UInt64
 
@@ -186,7 +177,6 @@ enum LeanParser {
         let computeConstructorDelegation: ComputeConstructorDelegation
         let scalars: LeanScalarBindings
         let virtualCallPlan: ComputeVirtualCallPlan
-        let signatureVariancePrefix: ComputeSignatureVariancePrefix
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
@@ -520,7 +510,6 @@ enum LeanParser {
                   let computeConstructorDelegation = dlsym(handle, "kswiftk_lean_parser_constructor_delegation"),
                   let scalars = LeanScalarBindings(resolve: { dlsym(handle, $0) }),
                   let virtualCallPlan = dlsym(handle, "kswiftk_lean_parser_vcall_plan"),
-                  let signatureVariancePrefix = dlsym(handle, "kswiftk_lean_parser_signature_variance_prefix"),
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
@@ -571,7 +560,6 @@ enum LeanParser {
                 computeConstructorDelegation: unsafeBitCast(computeConstructorDelegation, to: ComputeConstructorDelegation.self),
                 scalars: scalars,
                 virtualCallPlan: unsafeBitCast(virtualCallPlan, to: ComputeVirtualCallPlan.self),
-                signatureVariancePrefix: unsafeBitCast(signatureVariancePrefix, to: ComputeSignatureVariancePrefix.self),
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
@@ -591,16 +579,6 @@ enum LeanParser {
         }
         return nil
     }()
-
-    static func evaluateConstantInteger(width: UInt8, operation: UInt8, lhs: Int64, rhs: Int64) -> Int64? {
-        guard let result = runWordBatch([ConstantIntegerArithmeticInput(
-            widthCode: width,
-            opCode: operation,
-            lhs: UInt64(bitPattern: lhs),
-            rhs: UInt64(bitPattern: rhs)
-        )])?.first, result.valid != 0 else { return nil }
-        return Int64(bitPattern: result.value)
-    }
 
     static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
         guard let output = runWordBatch([DeclarationVisibilityPlanInput(mask: modifiers)])?.first?.packed,
@@ -725,31 +703,6 @@ enum LeanParser {
     static func recognizeIdentifier(_ source: UnsafeBufferPointer<UInt8>) -> UInt64? {
         guard let bindings, let base = source.baseAddress else { return nil }
         return bindings.recognizeIdentifier(base, source.count)
-    }
-
-    enum TriviaKind: UInt8 {
-        case stop = 0
-        case spaces = 1
-        case tabs = 2
-        case newline = 3
-        case shebang = 4
-        case lineComment = 5
-        case blockComment = 6
-    }
-
-    static func scanTrivia(_ source: Data, at start: Int) -> (kind: TriviaKind, end: Int)? {
-        guard start >= 0, start <= source.count else { return nil }
-        let slice = [UInt8](source)
-        guard let result = runScan(LexerTriviaInput(bytes: slice, start: UInt64(start))),
-              let kind = TriviaKind(rawValue: result.kind) else { return nil }
-        let end = Int(result.endOffset)
-        switch kind {
-        case .stop, .blockComment:
-            guard end == start else { return nil }
-        default:
-            guard start < end, end <= source.count else { return nil }
-        }
-        return (kind, end)
     }
 
     static func gcRootFrameSlots(
@@ -1026,10 +979,7 @@ enum LeanParser {
                 bindings.finallyCleanupPlan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard let required = Int(exactly: count) else { return nil }
-        if required > output.count {
-            return signatureClassRefs(input, outputCapacity: required)
-        }
+        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
     }
 
@@ -1180,11 +1130,12 @@ enum LeanParser {
 
     static func selectOverload(
         candidateCount: Int,
+        argumentCount: Int,
         context: UnsafeRawPointer,
         query: OverloadQuery
     ) -> OverloadDecision? {
         guard let bindings else { return nil }
-        switch bindings.selectOverload(candidateCount, context, query) {
+        switch bindings.selectOverload(candidateCount, argumentCount, context, query) {
         case 0 where candidateCount == 0:
             return .noCandidates
         case 1 where candidateCount > 1:
@@ -1220,19 +1171,6 @@ enum LeanParser {
         }
         guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
         return Array(output.prefix(Int(count)))
-    }
-
-    static func signatureVariancePrefix(kind: Int, declVariance: Int, parameterPosition: Bool, suppressed: Bool) -> Int? {
-        guard let bindings else { return nil }
-        let input: [UInt64] = [UInt64(kind), UInt64(declVariance), parameterPosition ? 1 : 0, suppressed ? 1 : 0]
-        var output = Array(repeating: UInt64.max, count: 1)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                bindings.signatureVariancePrefix(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return Int(output[0])
     }
 
     static func valueClassCarrier(nullable: Bool, underlyingIsReference: Bool, underlyingIsNullable: Bool) -> Int? {
@@ -1285,8 +1223,11 @@ enum LeanParser {
                 bindings.signatureClassRefs(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
             }
         }
-        guard count != UInt64.max, count <= UInt64(output.count) else { return nil }
-        return Array(output.prefix(Int(count)))
+        guard let required = Int(exactly: count) else { return nil }
+        if required > output.count {
+            return signatureClassRefs(input, outputCapacity: required)
+        }
+        return Array(output.prefix(required))
     }
 
     static func decodeKotlinMetadata(_ chunks: [String], limit: Int) throws -> [UInt8]? {
@@ -2492,6 +2433,7 @@ enum LeanParser {
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case thisKeyword = 86, superKeyword
         case tryKeyword = 90
     }
 
@@ -2634,8 +2576,8 @@ enum LeanParser {
     private static func pendingInfixTokenCode(_ kind: TokenKind) -> UInt32 {
         let code: UInt32 = switch kind {
         case .backtickedIdentifier: 85
-        case .keyword(.this): 86
-        case .keyword(.super): 87
+        case .keyword(.this): TokenCode.thisKeyword.rawValue
+        case .keyword(.super): TokenCode.superKeyword.rawValue
         case .keyword(.true), .keyword(.false): 88
         case .keyword(.null): 89
         case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.while), .keyword(.do):

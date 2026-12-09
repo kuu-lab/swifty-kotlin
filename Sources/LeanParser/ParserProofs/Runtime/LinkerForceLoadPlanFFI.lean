@@ -1,3 +1,4 @@
+import ParserProofs.LinkerArgumentShape
 import ParserProofs.LinkerForceLoadPlan
 
 /-!
@@ -11,6 +12,8 @@ the same length-plus-byte-word encoding.
 namespace ParserProofs.Runtime.LinkerForceLoadPlanFFI
 
 open ParserProofs.LinkerForceLoadPlan
+
+private def invalidInput : UInt64 := 18446744073709551615
 
 @[extern "kswiftk_lean_word_plan_read_input"]
 opaque lfReadInput (context : USize) (index : UInt64) : UInt64
@@ -34,26 +37,27 @@ def lfEncodePlan (plan : LFPlan) : List UInt64 :=
 def lfBytesAreValid (words : List UInt64) : Bool :=
   words.all fun word => word.toNat <= 255
 
-def lfParseArguments : Nat → List UInt64 → List LFArgument → Option (List LFArgument)
-  | 0, words, reversed =>
-    if words.isEmpty then some reversed.reverse else none
-  | count + 1, lengthWord :: rest, reversed =>
+def lfParseArguments : Nat → List UInt64 → Nat → List LFArgument → Option (List LFArgument)
+  | 0, words, wordCount, reversed =>
+    if wordCount == 0 && words.isEmpty then some reversed.reverse else none
+  | count + 1, lengthWord :: rest, wordCount, reversed =>
     let byteCount := lengthWord.toNat
-    if rest.length < byteCount then
+    let restCount := wordCount - 1
+    if restCount < byteCount then
       none
     else
       let byteWords := rest.take byteCount
       if lfBytesAreValid byteWords then
         let bytes := byteWords.map fun word => word.toUInt8
-        lfParseArguments count (rest.drop byteCount) (bytes :: reversed)
+        lfParseArguments count (rest.drop byteCount) (restCount - byteCount) (bytes :: reversed)
       else
         none
-  | _ + 1, [], _ => none
+  | _ + 1, [], _, _ => none
 
 def lfParseInput (words : List UInt64) : Option (List LFArgument) :=
   match words with
   | [] => none
-  | countWord :: rest => lfParseArguments countWord.toNat rest []
+  | countWord :: rest => lfParseArguments countWord.toNat rest rest.length []
 
 def lfReadAll (context : USize) (count : Nat) : IO (List UInt64) := do
   let mut words : Array UInt64 := #[]
@@ -77,5 +81,25 @@ def lfCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
     let encoded := lfEncodePlan (lfPlan arguments)
     lfWriteWords context encoded 0
     return UInt64.ofNat encoded.length
+
+
+/--
+Input: `[fromDriver, executableInitial]`, then the shared length-prefixed
+encoding for the path component, output marker, argument initials, and arguments.
+Each initial is the first Swift Character's ASCII value, or zero.
+Output: one word recording acceptance.
+-/
+@[export kswiftk_lean_linker_argument_shape_compute]
+def shapeCompute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let input ← lfReadAll context inputCount.toNat
+  let fromDriver :: executableInitial :: rest := input | return invalidInput
+  let some (pathComponent :: marker :: argumentInitials :: arguments) := lfParseInput rest
+    | return invalidInput
+  if fromDriver > 1 || executableInitial > 127 || argumentInitials.length != arguments.length then
+    return invalidInput
+  let accepted := LinkerArgumentShape.accepts executableInitial.toUInt8 pathComponent marker
+    argumentInitials (fromDriver == 1) arguments
+  lfWriteOutput context 0 (if accepted then 1 else 0)
+  return 1
 
 end ParserProofs.Runtime.LinkerForceLoadPlanFFI
