@@ -64,6 +64,41 @@ def argumentStepsFrom (spreadFlags : List Bool) (index : Nat) : List EvaluationS
   | false :: rest => .value index :: argumentStepsFrom rest (index + 1)
   | true :: rest => .spread index :: .snapshot index :: argumentStepsFrom rest (index + 1)
 
+private def argumentStepsFromRev : List Bool → Nat → List EvaluationStep → List EvaluationStep
+  | [], _, acc => acc.reverse
+  | false :: rest, index, acc =>
+    argumentStepsFromRev rest (index + 1) (.value index :: acc)
+  | true :: rest, index, acc =>
+    argumentStepsFromRev rest (index + 1) (.snapshot index :: .spread index :: acc)
+
+private theorem argumentStepsFromRev_eq :
+    ∀ (spreadFlags : List Bool) (index : Nat) (acc : List EvaluationStep),
+      argumentStepsFromRev spreadFlags index acc =
+        acc.reverse ++ argumentStepsFrom spreadFlags index := by
+  intro spreadFlags
+  induction spreadFlags with
+  | nil =>
+    intro index acc
+    simp [argumentStepsFromRev, argumentStepsFrom]
+  | cons head rest ih =>
+    intro index acc
+    cases head
+    · simp only [argumentStepsFromRev, argumentStepsFrom]
+      rw [ih (index + 1) (.value index :: acc)]
+      simp [List.reverse_cons, List.append_assoc]
+    · simp only [argumentStepsFromRev, argumentStepsFrom]
+      rw [ih (index + 1) (.snapshot index :: .spread index :: acc)]
+      simp [List.reverse_cons, List.append_assoc]
+
+private def argumentStepsFromTR (spreadFlags : List Bool) (index : Nat) : List EvaluationStep :=
+  argumentStepsFromRev spreadFlags index []
+
+@[csimp] private theorem argumentStepsFrom_eq_argumentStepsFromTR :
+    @argumentStepsFrom = @argumentStepsFromTR := by
+  funext spreadFlags index
+  rw [argumentStepsFromTR, argumentStepsFromRev_eq]
+  simp
+
 /-- Receiver, format argument, vararg tail, packing, and invocation in Kotlin
     source-evaluation order. A spread argument is copied immediately after its
     own evaluation, before any later argument can mutate the source array. -/
@@ -143,6 +178,33 @@ def stepIndex : EvaluationStep → Nat
 def encodeSteps : List EvaluationStep → List Nat
   | [] => []
   | step :: rest => stepTag step :: stepIndex step :: encodeSteps rest
+
+private def encodeStepsRev : List EvaluationStep → List Nat → List Nat
+  | [], acc => acc.reverse
+  | step :: rest, acc =>
+    encodeStepsRev rest (stepIndex step :: stepTag step :: acc)
+
+private theorem encodeStepsRev_eq :
+    ∀ (steps : List EvaluationStep) (acc : List Nat),
+      encodeStepsRev steps acc = acc.reverse ++ encodeSteps steps := by
+  intro steps
+  induction steps with
+  | nil =>
+    intro acc
+    simp [encodeStepsRev, encodeSteps]
+  | cons step rest ih =>
+    intro acc
+    simp only [encodeStepsRev, encodeSteps]
+    rw [ih (stepIndex step :: stepTag step :: acc)]
+    simp [List.reverse_cons, List.append_assoc]
+
+private def encodeStepsTR (steps : List EvaluationStep) : List Nat :=
+  encodeStepsRev steps []
+
+@[csimp] private theorem encodeSteps_eq_encodeStepsTR : @encodeSteps = @encodeStepsTR := by
+  funext steps
+  rw [encodeStepsTR, encodeStepsRev_eq]
+  simp
 
 /-- Response layout: `[1, stepCount] + [tag, index]...` for an applicable
     intrinsic, `[0]` for a call shape owned by user or unrelated declarations. -/
