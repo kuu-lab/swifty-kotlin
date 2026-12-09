@@ -761,7 +761,7 @@ enum LeanParser {
     }
 
     static func coroutineReachableBlockOrder(_ successors: [[Int]]) -> [Int]? {
-        guard let bindings else { return nil }
+        guard bindings != nil else { return nil }
         var input = [UInt64(successors.count)]
         for row in successors {
             input.append(UInt64(row.count))
@@ -1158,7 +1158,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let unavailable = JVMFrontendError(
             message: "Unable to run the bundled Lean Kotlin metadata decoder. \(runtimeRebuildInstructions)"
         )
-        guard let bindings else { throw unavailable }
+        guard bindings != nil else { throw unavailable }
         let budget = max(limit, 0)
         var units: [UInt16] = []
         for chunk in chunks {
@@ -1952,7 +1952,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     ) -> LocalDestructuringPlan? {
         let afterKeyword = startIndex + 1
         guard tokens.indices.contains(afterKeyword) else { return nil }
-        guard let bindings else {
+        guard bindings != nil else {
             reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
             return nil
         }
