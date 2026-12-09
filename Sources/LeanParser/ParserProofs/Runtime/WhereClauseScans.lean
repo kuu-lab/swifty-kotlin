@@ -42,14 +42,18 @@ def findWhereClauseStart (input : Input) (index : Nat) (depth : WhereClauseDepth
       else findWhereClauseStart input (index + 1) nextDepth work
     else none
 
-def whereClauseBoundEnd (input : Input) (index : Nat) (depth : WhereClauseDepth) : Nat → Nat
+def scanTopLevelUntil (input : Input) (stop : Kind → Bool) (index : Nat)
+    (depth : WhereClauseDepth) : Nat → Nat
   | 0 => index
   | work + 1 =>
     if index < input.count then
       let token := input.get index
-      if depth.isAtTopLevel && isWhereClauseBoundBoundary token.kind then index
-      else whereClauseBoundEnd input (index + 1) (depth.track token.kind) work
+      if depth.isAtTopLevel && stop token.kind then index
+      else scanTopLevelUntil input stop (index + 1) (depth.track token.kind) work
     else index
+
+def whereClauseBoundEnd (input : Input) (index : Nat) (depth : WhereClauseDepth) (work : Nat) : Nat :=
+  scanTopLevelUntil input isWhereClauseBoundBoundary index depth work
 
 theorem whereKeywordLeavesDepthUnchanged (depth : WhereClauseDepth) :
     depth.track .whereKeyword = depth := by
@@ -75,7 +79,7 @@ theorem whereClauseBoundEndStopsAtTopLevelBoundary
     (topLevel : depth.isAtTopLevel = true)
     (boundary : isWhereClauseBoundBoundary (input.get index).kind = true) :
     whereClauseBoundEnd input index depth (work + 1) = index := by
-  simp [whereClauseBoundEnd, within, topLevel, boundary]
+  simp [whereClauseBoundEnd, scanTopLevelUntil, within, topLevel, boundary]
 
 theorem whereClauseBoundEndIncludesNestedComma
     (within : index < input.count)
@@ -83,7 +87,7 @@ theorem whereClauseBoundEndIncludesNestedComma
     (comma : (input.get index).kind = .comma) :
     whereClauseBoundEnd input index depth (work + 1) =
       whereClauseBoundEnd input (index + 1) (depth.track .comma) work := by
-  simp [whereClauseBoundEnd, within, nested, comma, isWhereClauseBoundBoundary]
+  simp [whereClauseBoundEnd, scanTopLevelUntil, within, nested, comma, isWhereClauseBoundBoundary]
 
 theorem whereClauseBoundEndIncludesGenericArgumentComma
     (within : index < input.count)
