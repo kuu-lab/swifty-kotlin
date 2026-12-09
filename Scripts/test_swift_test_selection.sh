@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_DIR="$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-test-selection.XXXXXX")"
 trap 'rm -rf "$TEST_DIR"' EXIT
 mkdir -p "$TEST_DIR/repo/Scripts/lib" "$TEST_DIR/repo/Tests/CompilerCoreTests" "$TEST_DIR/bin"
-cp "$SCRIPT_DIR/swift_test.sh" "$SCRIPT_DIR/swift_build.sh" "$TEST_DIR/repo/Scripts/"
+cp "$SCRIPT_DIR/swift_test.sh" "$SCRIPT_DIR/swift_build.sh" "$SCRIPT_DIR/build_swift_tests.sh" "$TEST_DIR/repo/Scripts/"
 cp "$SCRIPT_DIR/lib/common.sh" "$SCRIPT_DIR/lib/check_swift_test_filter.py" \
     "$SCRIPT_DIR/lib/swift_build_slots.py" "$SCRIPT_DIR/lib/test_stdlib_provenance.py" "$TEST_DIR/repo/Scripts/lib/"
 cat > "$TEST_DIR/repo/Tests/CompilerCoreTests/Example.swift" <<'EOF'
@@ -65,6 +65,7 @@ run_wrapper() {
     env -u SWIFT_TEST_PRODUCT -u SWIFT_BUILD_SYSTEM -u SWIFT_TEST_BUILD_JOBS -u SWIFT_BUILD_JOBS \
         -u SWIFT_TEST_SOURCE_PREFLIGHT -u GITHUB_ACTIONS -u CI -u FAKE_NO_MATCH \
         -u SWIFT_ENABLE_COMPILE_CACHE -u SWIFT_ENABLE_CACHE_REMARKS -u SWIFT_CAS_PATH \
+        -u KSWIFTK_CI_FAST_BUILD -u SWIFT_TEST_BUILD_TARGETS \
         -u EnableSwiftCachingByDefault -u EnableClangCachingByDefault -u EnableSwiftExplicitModulesByDefault \
         -u FAKE_UNAME -u FAKE_SWIFTC \
         PATH="$TEST_DIR/bin:$PATH" SWIFT_ARGS_LOG="$TEST_DIR/args" \
@@ -192,5 +193,33 @@ for script in "$build_wrapper" "$wrapper"; do
     expect_line -plugin-path "$TEST_DIR/args"
     expect_line "$fake_plugins_dir/testing" "$TEST_DIR/args"
 done
+
+# KSWIFTK_CI_FAST_BUILD=1 enables debug-info-format none and, for Swift
+# Testing-only repos, --disable-xctest consistently across build_swift_tests.sh
+# and swift_test.sh without disabling the index store (required by Linux
+# test discovery under `swift build --build-tests`).
+test_build_wrapper="$TEST_DIR/repo/Scripts/build_swift_tests.sh"
+for script in "$test_build_wrapper" "$wrapper"; do
+    run_wrapper KSWIFTK_CI_FAST_BUILD=1 bash "$script"
+    expect_line -debug-info-format "$TEST_DIR/args"
+    expect_line none "$TEST_DIR/args"
+    expect_line --disable-xctest "$TEST_DIR/args"
+    reject_line --disable-index-store "$TEST_DIR/args"
+done
+run_wrapper KSWIFTK_CI_FAST_BUILD=1 bash "$wrapper" list
+expect_line --disable-xctest "$TEST_DIR/args"
+reject_line --disable-index-store "$TEST_DIR/args"
+reject_line -debug-info-format "$TEST_DIR/args"
+
+# Mixed XCTest repos keep XCTest and the index store enabled.
+printf 'import XCTest\n' > "$TEST_DIR/repo/Tests/CompilerCoreTests/LegacyXCTest.swift"
+for script in "$test_build_wrapper" "$wrapper"; do
+    run_wrapper KSWIFTK_CI_FAST_BUILD=1 bash "$script"
+    expect_line -debug-info-format "$TEST_DIR/args"
+    expect_line none "$TEST_DIR/args"
+    reject_line --disable-xctest "$TEST_DIR/args"
+    reject_line --disable-index-store "$TEST_DIR/args"
+done
+rm -f "$TEST_DIR/repo/Tests/CompilerCoreTests/LegacyXCTest.swift"
 
 echo 'PASS: Swift test filter, product, and build job selection'
