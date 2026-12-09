@@ -1,21 +1,24 @@
 import Foundation
 
 extension LeanParser {
-    private static let klibStoredBlockEntry = featureSymbol(
-        "kswiftk_lean_parser_klib_stored_block", as: WordPlan.self
-    )
-
-    /// Runs the Lean DEFLATE stored-block planner. Input and output layouts
-    /// are documented in `KlibStoredBlockFFI.lean`.
     static func klibStoredBlock(_ input: [UInt64], outputCapacity: Int = 6) -> [UInt64]? {
-        guard let entry = klibStoredBlockEntry, input.count == 8, outputCapacity >= 0 else { return nil }
-        var output = Array(repeating: UInt64.max, count: max(1, outputCapacity))
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
+        guard input.count == 8, outputCapacity >= 0 else { return nil }
+        guard let result = runWordBatch([KlibStoredBlockInput(
+            bitCount: input[0],
+            index: input[1],
+            inputCount: input[2],
+            outputRemaining: input[3],
+            lenLo: input[4],
+            lenHi: input[5],
+            nlenLo: input[6],
+            nlenHi: input[7]
+        )])?.first else { return nil }
+        if result.status == 0 {
+            let values = [result.status, result.alignedPosition, result.length, result.copyStart, result.copyEnd, result.nextPosition]
+            guard values.count <= outputCapacity else { return nil }
+            return values
         }
-        guard count != UInt64.max, count <= UInt64(outputCapacity) else { return nil }
-        return Array(output[0..<Int(count)])
+        guard result.status <= 3, 1 <= outputCapacity else { return nil }
+        return [result.status]
     }
 }

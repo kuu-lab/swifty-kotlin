@@ -166,7 +166,18 @@ extension DeclTypeChecker {
 
     func validatePendingAnnotationConstants() {
         for (expression, ctx, isDefault) in pendingAnnotationConstants {
-            guard !isAnnotationConstant(expression, ctx: ctx, depth: 0) else { continue }
+            guard let isConstant = LeanParser.annotationConstant(expression, ctx: ctx, folds: { id in
+                if self.annotationConstantEvaluator == nil {
+                    self.annotationConstantEvaluator = ConstPropertyEvaluator(
+                        ast: ctx.ast, sema: ctx.sema, interner: ctx.interner
+                    )
+                }
+                return self.annotationConstantEvaluator?.constantExpression(id) != nil
+            }) else {
+                LeanParser.reportUnavailable(ctx.sema.diagnostics, at: ctx.ast.arena.exprRange(expression))
+                break
+            }
+            guard !isConstant else { continue }
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST",
                 isDefault ? "Annotation default values must be compile-time constants." : "Annotation arguments must be compile-time constants.",
@@ -183,43 +194,5 @@ extension DeclTypeChecker {
         default: return
         }
         for argument in arguments { pendingAnnotationConstants.append((argument.expr, ctx, false)) }
-    }
-
-    private func isAnnotationConstant(_ id: ExprID, ctx: TypeInferenceContext, depth: Int) -> Bool {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard depth < 64, let expression = ctx.ast.arena.expr(id) else { return false }
-        if annotationConstantEvaluator == nil {
-            annotationConstantEvaluator = ConstPropertyEvaluator(ast: ctx.ast, sema: ctx.sema, interner: ctx.interner)
-        }
-        if annotationConstantEvaluator?.constantExpression(id) != nil { return true }
-        func constant(_ id: ExprID) -> Bool { isAnnotationConstant(id, ctx: ctx, depth: depth + 1) }
-        func constantSymbol() -> Bool {
-            guard let symbolID = ctx.sema.bindings.identifierSymbols[id],
-                  let symbol = ctx.sema.symbols.symbol(symbolID) else { return false }
-            guard symbol.kind == .field,
-                  let owner = ctx.sema.symbols.lookup(fqName: Array(symbol.fqName.dropLast())) else { return false }
-            return ctx.sema.symbols.symbol(owner)?.kind == .enumClass
-        }
-        switch expression {
-        case .nameRef: return constantSymbol()
-        case let .callableRef(receiver, member, _):
-            guard member == knownNames.className, let receiver,
-                  let symbolID = ctx.sema.bindings.identifierSymbols[receiver],
-                  let kind = ctx.sema.symbols.symbol(symbolID)?.kind else { return false }
-            return [.class, .interface, .object, .enumClass, .annotationClass, .typeAlias].contains(kind)
-        case let .call(_, _, arguments, _), let .memberCall(_, _, _, arguments, _):
-            if arguments.isEmpty, constantSymbol() { return true }
-            guard let binding = ctx.sema.bindings.callBindings[id],
-                  let callee = ctx.sema.symbols.symbol(binding.chosenCallee) else { return false }
-            let isArrayFactory = callee.fqName.count == 2
-                && callee.fqName[0] == knownNames.kotlin
-                && KnownCompilerNames(interner: ctx.interner).arrayFactoryFunctionNames.contains(callee.name)
-            let isAnnotationConstructor = callee.kind == .constructor
-                && ctx.sema.symbols.lookup(fqName: Array(callee.fqName.dropLast())).flatMap {
-                    ctx.sema.symbols.symbol($0)?.kind
-                } == .annotationClass
-            return (isArrayFactory || isAnnotationConstructor) && arguments.allSatisfy { constant($0.expr) }
-        default: return false
-        }
     }
 }
