@@ -573,6 +573,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--compile-timeout", type=candidate.positive_seconds, default=600.0)
     parser.add_argument("--run-timeout", type=candidate.positive_seconds, default=10.0)
     parser.add_argument("--stdlib-timeout", type=candidate.positive_seconds, default=1800.0)
+    parser.add_argument("--stdlib-library", type=Path)
     args = parser.parse_args(argv)
     shard_index, shard_count = args.shard
     if shard_count > 1 and args.case_ids is not None:
@@ -662,12 +663,24 @@ def main(argv: list[str] | None = None) -> int:
             if sentinel_errors:
                 fatal_reason = "required_sentinel_contract_invalid"
                 summary["sentinelErrors"] = sentinel_errors
-    if fatal_reason:
-        summary["failureReasons"].append(fatal_reason)
-
-    artifact_path = run_dir / "stdlib/KSwiftKStdlib.kklib"
+    provided_artifact_path = args.stdlib_library.resolve() if args.stdlib_library else None
+    artifact_path = provided_artifact_path or run_dir / "stdlib/KSwiftKStdlib.kklib"
     artifact_identity: dict[str, Any] | None = None
-    if fatal_reason is None:
+    if fatal_reason is None and provided_artifact_path is not None:
+        print(f"Using the provided stdlib artifact: {provided_artifact_path}", flush=True)
+        if not artifact_path.is_dir() or not (artifact_path / "manifest.json").is_file():
+            fatal_reason = "stdlib_library_missing_or_invalid"
+        else:
+            artifact_identity = directory_digest(artifact_path)
+            artifact_identity.update(
+                {
+                    "path": str(artifact_path),
+                    "source": "provided",
+                    "manifestSha256": candidate.sha256_file(artifact_path / "manifest.json"),
+                }
+            )
+            summary["artifact"] = artifact_identity
+    elif fatal_reason is None:
         print("Building the candidate stdlib artifact", flush=True)
         build_command = [
             str(compiler),
@@ -696,6 +709,7 @@ def main(argv: list[str] | None = None) -> int:
             artifact_identity.update(
                 {
                     "path": artifact_path.relative_to(run_dir).as_posix(),
+                    "source": "built",
                     "manifestSha256": candidate.sha256_file(artifact_path / "manifest.json"),
                     "buildCommand": [
                         "<kswiftc>",
@@ -711,8 +725,8 @@ def main(argv: list[str] | None = None) -> int:
                 }
             )
             summary["artifact"] = artifact_identity
-        if fatal_reason:
-            summary["failureReasons"].append(fatal_reason)
+    if fatal_reason:
+        summary["failureReasons"].append(fatal_reason)
 
     if fatal_reason is not None:
         for case in selected:
