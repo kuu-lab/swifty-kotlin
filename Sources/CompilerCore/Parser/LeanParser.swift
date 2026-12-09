@@ -2341,6 +2341,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case thisKeyword = 86, superKeyword
         case tryKeyword = 90
     }
 
@@ -2483,8 +2484,8 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     private static func pendingInfixTokenCode(_ kind: TokenKind) -> UInt32 {
         let code: UInt32 = switch kind {
         case .backtickedIdentifier: 85
-        case .keyword(.this): 86
-        case .keyword(.super): 87
+        case .keyword(.this): TokenCode.thisKeyword.rawValue
+        case .keyword(.super): TokenCode.superKeyword.rawValue
         case .keyword(.true), .keyword(.false): 88
         case .keyword(.null): 89
         case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.while), .keyword(.do):

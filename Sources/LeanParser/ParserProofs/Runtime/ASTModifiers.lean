@@ -26,6 +26,7 @@ private def decodeSite : UInt64 → Option Site
   | 5 => some (.parameter .primaryProperty)
   | 6 => some (.parameter .secondaryConstructor)
   | 7 => some (.parameter .setter)
+  | 8 => some .localInterface
   | _ => none
 
 private def encodeKind : DiagnosticKind → UInt64 × UInt64
@@ -38,6 +39,9 @@ private def encodeKind : DiagnosticKind → UInt64 × UInt64
   | .abstractProperty => (6, 0)
   | .parameterInapplicable => (7, 0)
   | .conflict partnerIndex => (8, UInt64.ofNat partnerIndex)
+  | .localInterfaceFunctionInapplicable => (9, 0)
+  | .localInterfaceClassInapplicable => (10, 0)
+  | .localInterfaceInapplicable => (11, 0)
 
 private def decodeModifiers (words : Array UInt64) : Option (List Modifier) :=
   words.toList.mapM fun w =>
