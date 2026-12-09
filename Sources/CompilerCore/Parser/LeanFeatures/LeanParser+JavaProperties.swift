@@ -1,25 +1,14 @@
 import Foundation
 
 extension LeanParser {
-    private static let javaPropertiesEntry = featureSymbol(
-        "kswiftk_lean_parser_java_properties", as: WordPlan.self
-    )
-
-    /// Parses a Java-properties manifest through the bundled Lean implementation.
-    /// Input and output strings cross the word-plan ABI as UTF-16 code units.
     static func javaProperties(_ text: String) throws -> [(key: String, value: String)] {
-        guard let parse = javaPropertiesEntry else { throw javaPropertiesUnavailable }
         let input = text.utf16.map(UInt64.init)
         guard input.count <= (Int.max - 4) / 3 else { throw javaPropertiesUnavailable }
-        var inputStorage = input.isEmpty ? [0] : input
-        var output = [UInt64](repeating: 0, count: input.count * 3 + 4)
-        let written = inputStorage.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                parse(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max, written <= output.count else { throw javaPropertiesUnavailable }
-        let words = Array(output.prefix(Int(written)))
+        guard let result = runScan(
+            JavaPropertiesInput(units: input),
+            capacityBoost: input.count * 3 + 4
+        ) else { throw javaPropertiesUnavailable }
+        let words = result.words
         guard let status = words.first else { throw javaPropertiesUnavailable }
         if status == 1 {
             throw KlibFormatError.invalidManifest("malformed Unicode escape")
