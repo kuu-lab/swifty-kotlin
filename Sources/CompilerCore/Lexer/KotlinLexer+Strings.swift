@@ -8,6 +8,16 @@ private enum MultiDollarFollowingByteKind: UInt8 {
 extension KotlinLexer {
     private static let maximumTemplateExpressionNestingDepth = 64
 
+    /// Above this nesting depth the scanner stays on the thin Swift loops
+    /// instead of the Lean scan chain. Each Lean-scanned nesting level keeps
+    /// roughly five mutual-recursion frames alive (scanTemplateExpression →
+    /// leanScanTemplateExpression → scanString → leanScanStringAttempt →
+    /// leanScanStringBody), which overflows the ~512KB stacks of test worker
+    /// threads long before the depth cap is reached. The Swift fallback loop
+    /// is two to three shallow frames per level, the budget the depth cap of
+    /// 64 was calibrated for. Token output is identical either way.
+    private static let leanTemplateScanningDepthLimit = 8
+
     /// Conservative precheck: the Lean body scan models `$`+identifier-start
     /// with ASCII rules, so bodies containing `$` followed by a non-ASCII or
     /// backtick byte fall back to the inline scan.
@@ -135,7 +145,9 @@ extension KotlinLexer {
 
     func scanString(leadingTrivia: [TriviaPiece], start: Int) -> [Token] {
         let savedOffset = offset
-        if let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start) {
+        if templateExpressionNestingDepth < Self.leanTemplateScanningDepthLimit,
+           let leanTokens = leanScanStringAttempt(leadingTrivia: leadingTrivia, start: start)
+        {
             return leanTokens
         }
         if stoppedForUnavailableScanner { return [] }
@@ -441,7 +453,9 @@ extension KotlinLexer {
         templateExpressionNestingDepth += 1
         defer { templateExpressionNestingDepth -= 1 }
 
-        if let lean = leanScanTemplateExpression(expressionStart: expressionStart) {
+        if templateExpressionNestingDepth < Self.leanTemplateScanningDepthLimit,
+           let lean = leanScanTemplateExpression(expressionStart: expressionStart)
+        {
             return lean
         }
 
@@ -546,7 +560,11 @@ extension KotlinLexer {
 
             let current = byte(at: offset)
             if current == 0x22 || current == 0x27 {
-                skipQuotedLiteral(quote: current)
+                guard let end = LeanParser.skippedTemplateQuotedLiteralEnd(in: bytes, at: offset) else {
+                    stopForUnavailableScanner(at: offset)
+                    break
+                }
+                offset = end
                 continue
             }
 
@@ -570,29 +588,6 @@ extension KotlinLexer {
         }
 
         return makeRange(start: offset, end: offset)
-    }
-
-    private func skipQuotedLiteral(quote: UInt8) {
-        let isRawString = quote == 0x22 && starts(with: "\"\"\"", at: offset)
-        offset += isRawString ? 3 : 1
-
-        while offset < byteCount() {
-            if isRawString {
-                if starts(with: "\"\"\"", at: offset) {
-                    offset += 3
-                    return
-                }
-                offset += 1
-            } else {
-                let current = byte(at: offset)
-                offset += 1
-                if current == 0x5C, offset < byteCount() {
-                    offset += 1
-                } else if current == quote {
-                    return
-                }
-            }
-        }
     }
 
     func scanMultiDollarString(leadingTrivia: [TriviaPiece], start: Int, dollarCount: Int) -> [Token] {

@@ -39,22 +39,6 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
     }
 
     @Test
-    func testCodegenAtomicIntCASSuccessReturnsTrueAndUpdatesValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-
-        fun main() {
-            val a = AtomicInt(10)
-            val result = a.compareAndSet(10, 20)
-            println(result)
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntCASSuccess", expected: "true\n20\n")
-    }
-
-    @Test
     func testCodegenJavaAtomicIntegerDirectConstruction() throws {
         let source = """
         import java.util.concurrent.atomic.AtomicInteger
@@ -71,28 +55,58 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
     }
 
     @Test
-    func testCodegenAtomicIntCASFailureReturnsFalseAndLeavesValue() throws {
+    func testCodegenAtomicScalarOperations() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicInt
+        import kotlin.concurrent.atomics.AtomicLong
+        import kotlin.concurrent.atomics.AtomicBoolean
+        import kotlin.concurrent.atomics.AtomicReference
+        import kotlin.concurrent.atomics.update
 
         fun main() {
+            atomicIntCASSuccessReturnsTrueAndUpdatesValue()
+            atomicIntCASFailureReturnsFalseAndLeavesValue()
+            atomicIntCompareAndExchangeReturnsCurrentValue()
+            atomicIntFetchAndIncrementReturnsOldValue()
+            atomicIntInt32OverflowPreservesCASSemantics()
+            atomicIntStoreAndLoad()
+            atomicLongBasicOperations()
+            atomicLongCASSuccessAndFailure()
+            atomicLongCompareAndExchangeReturnsCurrentValue()
+            atomicLongArithmeticOperations()
+            atomicLongNegativeDeltaArithmetic()
+            atomicBooleanLoadStoreExchange()
+            atomicBooleanCASSuccessAndFailure()
+            atomicBooleanCompareAndExchangeReturnsCurrentValue()
+            atomicReferenceIdentityVsEqualityCAS()
+            atomicReferenceCompareAndExchangeReturnsCurrentValue()
+            atomicReferenceStringCompareAndExchangeUsesLoadedReference()
+            atomicReferenceExchangeAndStore()
+            atomicIntDefaultInitialValue()
+            atomicIntUpdateFamily()
+            atomicLongUpdateFamily()
+            atomicReferenceUpdateFamily()
+        }
+
+        data class IdentityToken(val id: Int)
+        data class ExchangeToken(val value: String)
+
+        private fun atomicIntCASSuccessReturnsTrueAndUpdatesValue() {
+            val a = AtomicInt(10)
+            val result = a.compareAndSet(10, 20)
+            println(result)
+            println(a.load())
+        }
+
+        private fun atomicIntCASFailureReturnsFalseAndLeavesValue() {
             val a = AtomicInt(10)
             val result = a.compareAndSet(99, 20)
             println(result)
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntCASFailure", expected: "false\n10\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntCompareAndExchangeReturnsCurrentValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-
-        fun main() {
+        private fun atomicIntCompareAndExchangeReturnsCurrentValue() {
             val a = AtomicInt(5)
             // Success: returns old value (5), updates to 10
             println(a.compareAndExchange(5, 10))
@@ -101,17 +115,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(a.compareAndExchange(99, 20))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntCAE", expected: "5\n10\n10\n10\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntFetchAndIncrementReturnsOldValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-
-        fun main() {
+        private fun atomicIntFetchAndIncrementReturnsOldValue() {
             val a = AtomicInt(7)
             println(a.fetchAndIncrement())
             println(a.load())
@@ -120,49 +125,22 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(a.incrementAndFetch())
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntIncrement", expected: "7\n8\n8\n7\n8\n8\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntInt32OverflowPreservesCASSemantics() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-
-        fun main() {
+        private fun atomicIntInt32OverflowPreservesCASSemantics() {
             val a = AtomicInt(Int.MAX_VALUE)
             println(a.incrementAndFetch())
             println(a.compareAndSet(Int.MIN_VALUE, 5))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntInt32Overflow", expected: "-2147483648\ntrue\n5\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntStoreAndLoad() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-
-        fun main() {
+        private fun atomicIntStoreAndLoad() {
             val a = AtomicInt(0)
             println(a.load())
             a.store(42)
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntStoreLoad", expected: "0\n42\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongBasicOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLong
-
-        fun main() {
+        private fun atomicLongBasicOperations() {
             val a = AtomicLong(100L)
             println(a.load())
             a.store(200L)
@@ -170,51 +148,24 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(a.exchange(300L))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongBasic", expected: "100\n200\n200\n300\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongCASSuccessAndFailure() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLong
-
-        fun main() {
+        private fun atomicLongCASSuccessAndFailure() {
             val a = AtomicLong(50L)
             println(a.compareAndSet(50L, 60L))
             println(a.load())
             println(a.compareAndSet(99L, 70L))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongCAS", expected: "true\n60\nfalse\n60\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongCompareAndExchangeReturnsCurrentValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLong
-
-        fun main() {
+        private fun atomicLongCompareAndExchangeReturnsCurrentValue() {
             val a = AtomicLong(10L)
             println(a.compareAndExchange(10L, 20L))
             println(a.load())
             println(a.compareAndExchange(999L, 30L))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongCAE", expected: "10\n20\n20\n20\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArithmeticOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLong
-
-        fun main() {
+        private fun atomicLongArithmeticOperations() {
             val a = AtomicLong(1L)
             println(a.addAndFetch(4L))
             println(a.fetchAndAdd(3L))
@@ -226,34 +177,16 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(a.incrementAndFetch())
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArithmetic", expected: "5\n5\n8\n8\n9\n9\n8\n9\n9\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongNegativeDeltaArithmetic() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLong
-
-        fun main() {
+        private fun atomicLongNegativeDeltaArithmetic() {
             val a = AtomicLong(10L)
             println(a.addAndFetch(-3L))
             println(a.load())
             println(a.fetchAndAdd(-2L))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongNegativeDelta", expected: "7\n7\n7\n5\n")
-    }
 
-    @Test
-    func testCodegenAtomicBooleanLoadStoreExchange() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicBoolean
-
-        fun main() {
+        private fun atomicBooleanLoadStoreExchange() {
             val a = AtomicBoolean(false)
             println(a.load())
             a.store(true)
@@ -261,34 +194,16 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(a.exchange(false))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicBooleanGetSet", expected: "false\ntrue\ntrue\nfalse\n")
-    }
 
-    @Test
-    func testCodegenAtomicBooleanCASSuccessAndFailure() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicBoolean
-
-        fun main() {
+        private fun atomicBooleanCASSuccessAndFailure() {
             val a = AtomicBoolean(true)
             println(a.compareAndSet(false, false))
             println(a.load())
             println(a.compareAndSet(true, false))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicBooleanCAS", expected: "false\ntrue\ntrue\nfalse\n")
-    }
 
-    @Test
-    func testCodegenAtomicBooleanCompareAndExchangeReturnsCurrentValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicBoolean
-
-        fun main() {
+        private fun atomicBooleanCompareAndExchangeReturnsCurrentValue() {
             val a = AtomicBoolean(false)
             // Success: returns old (false), updates to true
             println(a.compareAndExchange(false, true))
@@ -297,22 +212,11 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(a.compareAndExchange(false, false))
             println(a.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicBooleanCAE", expected: "false\ntrue\ntrue\ntrue\n")
-    }
 
-    @Test
-    func testCodegenAtomicReferenceIdentityVsEqualityCAS() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicReference
-
-        data class Token(val id: Int)
-
-        fun main() {
-            val current = Token(1)
-            val equalButDistinct = Token(1)
-            val replacement = Token(2)
+        private fun atomicReferenceIdentityVsEqualityCAS() {
+            val current = IdentityToken(1)
+            val equalButDistinct = IdentityToken(1)
+            val replacement = IdentityToken(2)
             val ref = AtomicReference(current)
             // AtomicReference CAS compares references, not structural equality.
             println(ref.compareAndSet(equalButDistinct, replacement))
@@ -320,22 +224,11 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(ref.compareAndSet(current, replacement))
             println(ref.load() === replacement)
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicRefIdentity", expected: "false\ntrue\ntrue\ntrue\n")
-    }
 
-    @Test
-    func testCodegenAtomicReferenceCompareAndExchangeReturnsCurrentValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicReference
-
-        data class Token(val value: String)
-
-        fun main() {
-            val a = Token("alpha")
-            val b = Token("beta")
-            val c = Token("gamma")
+        private fun atomicReferenceCompareAndExchangeReturnsCurrentValue() {
+            val a = ExchangeToken("alpha")
+            val b = ExchangeToken("beta")
+            val c = ExchangeToken("gamma")
             val ref = AtomicReference(a)
             // Success: returns old value (a) and stores b.
             val old = ref.compareAndExchange(a, b)
@@ -346,17 +239,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(cur === b)
             println(ref.load() === b)
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicRefCAE", expected: "true\ntrue\ntrue\ntrue\n")
-    }
 
-    @Test
-    func testCodegenAtomicReferenceStringCompareAndExchangeUsesLoadedReference() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicReference
-
-        fun main() {
+        private fun atomicReferenceStringCompareAndExchangeUsesLoadedReference() {
             val reference = AtomicReference("x")
             reference.store("y")
             val expected = reference.load()
@@ -365,60 +249,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(old === expected)
             println(reference.load())
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicRefStringCAE", expected: "true\ntrue\nz\n")
-    }
 
-    @Test
-    func testCodegenLegacyAtomicReferenceStringCompareAndExchangeUsesLoadedReference() throws {
-        let source = """
-        import kotlin.concurrent.AtomicReference
-
-        fun main() {
-            val reference = AtomicReference("x")
-            reference.value = "y"
-            val expected = reference.value
-            println(expected === reference.value)
-            val old = reference.compareAndExchange(expected, "z")
-            println(old)
-            println(reference.value)
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "LegacyAtomicRefStringCAE", expected: "true\ny\nz\n")
-    }
-
-    @Test
-    func testCodegenLegacyAtomicArrayOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
-
-        import kotlin.concurrent.AtomicArray
-
-        fun main() {
-            val values = AtomicArray(2) { "v$it" }
-            println(values.length)
-            println(values[0])
-            values[0] = "updated"
-            println(values.getAndSet(0, "exchanged"))
-            println(values.compareAndSet(0, "exchanged", "cas"))
-            println(values.compareAndExchange(0, "cas", "changed"))
-            println(values.toString())
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "LegacyAtomicArrayOperations",
-            expected: "2\nv0\nupdated\ntrue\ncas\n[changed, v1]\n"
-        )
-    }
-
-    @Test
-    func testCodegenAtomicReferenceExchangeAndStore() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicReference
-
-        fun main() {
+        private fun atomicReferenceExchangeAndStore() {
             val ref = AtomicReference("v1")
             // exchange returns old, stores new
             val prev = ref.exchange("v2")
@@ -428,53 +260,107 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             ref.store("v3")
             println(ref.load())
         }
+
+        private fun atomicIntDefaultInitialValue() {
+            val a = AtomicInt(0)
+            println(a.load())
+        }
+
+        private fun atomicIntUpdateFamily() {
+            val a = AtomicInt(10)
+            a.update { it * 2 }
+            println(a.load())
+            val fetched = a.fetchAndUpdate { it - 3 }
+            println(fetched)
+            println(a.load())
+            val new2 = a.updateAndFetch { it + 5 }
+            println(new2)
+            println(a.load())
+        }
+
+        private fun atomicLongUpdateFamily() {
+            val a = AtomicLong(10L)
+            a.update { it * 2L }
+            println(a.load())
+            val fetched = a.fetchAndUpdate { it - 3L }
+            println(fetched)
+            println(a.load())
+            val new2 = a.updateAndFetch { it + 5L }
+            println(new2)
+            println(a.load())
+        }
+
+        private fun atomicReferenceUpdateFamily() {
+            val a = AtomicReference("hello")
+            a.update { it + "!" }
+            println(a.load())
+            val fetched = a.fetchAndUpdate { it + "?" }
+            println(fetched)
+            println(a.load())
+            val fetchedNew = a.updateAndFetch { it.uppercase() + "~" }
+            println(fetchedNew)
+            println(a.load())
+        }
         """
-        try assertKotlinOutput(source, moduleName: "AtomicRefExchangeStore", expected: "v1\nv2\nv3\n")
+        let expected =
+            "true\n20\n" +
+            "false\n10\n" +
+            "5\n10\n10\n10\n" +
+            "7\n8\n8\n7\n8\n8\n" +
+            "-2147483648\ntrue\n5\n" +
+            "0\n42\n" +
+            "100\n200\n200\n300\n" +
+            "true\n60\nfalse\n60\n" +
+            "10\n20\n20\n20\n" +
+            "5\n5\n8\n8\n9\n9\n8\n9\n9\n" +
+            "7\n7\n7\n5\n" +
+            "false\ntrue\ntrue\nfalse\n" +
+            "false\ntrue\ntrue\nfalse\n" +
+            "false\ntrue\ntrue\ntrue\n" +
+            "false\ntrue\ntrue\ntrue\n" +
+            "true\ntrue\ntrue\ntrue\n" +
+            "true\ntrue\nz\n" +
+            "v1\nv2\nv3\n" +
+            "0\n" +
+            "20\n20\n17\n22\n22\n" +
+            "20\n20\n17\n22\n22\n" +
+            "hello!\nhello!\nhello!?\nHELLO!?~\nHELLO!?~\n"
+        try assertKotlinOutput(source, moduleName: "AtomicScalarOperationsGrouped", expected: expected)
     }
 
     @Test
-    func testCodegenAtomicArrayFetchAndUpdateAt() throws {
+    func testCodegenAtomicReferenceArrayOperations() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicArray
         import kotlin.concurrent.atomics.atomicArrayOfNulls
 
         fun main() {
+            atomicArrayFetchAndUpdateAt()
+            atomicArrayUpdateAt()
+            atomicArrayCompareAndSetAt()
+            atomicArrayOfNullsFactory()
+            atomicArrayOfFactory()
+            atomicArrayUpdateAndFetchAt()
+            atomicArrayOfBoxesPrimitiveElementsForIsChecks()
+        }
+
+        private fun atomicArrayFetchAndUpdateAt() {
             val arr = atomicArrayOfNulls<String>(1)
             arr.storeAt(0, "a")
             val old = arr.fetchAndUpdateAt(0) { (it ?: "") + "b" }
             println(old)
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicArrayFetchAndUpdateAt", expected: "a\nab\n")
-    }
 
-    @Test
-    func testCodegenAtomicArrayUpdateAt() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicArray
-        import kotlin.concurrent.atomics.atomicArrayOfNulls
-
-        fun main() {
+        private fun atomicArrayUpdateAt() {
             val arr = atomicArrayOfNulls<String>(1)
             arr.storeAt(0, "a")
             arr.updateAt(0) { (it ?: "") + "b" }
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicArrayUpdateAt", expected: "ab\n")
-    }
 
-    @Test
-    func testCodegenAtomicArrayCompareAndSetAt() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicArray
-        import kotlin.concurrent.atomics.atomicArrayOfNulls
-
-        fun main() {
+        private fun atomicArrayCompareAndSetAt() {
             val arr = atomicArrayOfNulls<String>(1)
             arr.storeAt(0, "a")
             val old = arr.loadAt(0)
@@ -483,17 +369,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.compareAndSetAt(0, old, "c"))
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicArrayCompareAndSetAt", expected: "true\nb\nfalse\nb\n")
-    }
 
-    @Test
-    func testCodegenAtomicArrayOfNullsFactory() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.atomicArrayOfNulls
-
-        fun main() {
+        private fun atomicArrayOfNullsFactory() {
             val arr = atomicArrayOfNulls<String>(2)
             println(arr.size)
             arr.storeAt(0, "first")
@@ -501,42 +378,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.loadAt(0))
             println(arr.loadAt(1))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicArrayOfNullsFactory", expected: "2\nfirst\nvalue\n")
-    }
 
-    @Test
-    func testCodegenLegacyAtomicArrayConstructorsAndCopySemantics() throws {
-        let source = """
-        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
-        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
-
-        import kotlin.concurrent.AtomicArray
-
-        fun main() {
-            val initialized = AtomicArray(2) { index -> index.toString() }
-            val source = arrayOf("alpha", "beta")
-            val copied = AtomicArray(source)
-            source[0] = "x"
-            println(initialized)
-            println(copied)
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "LegacyAtomicArrayConstructors",
-            expected: "[0, 1]\n[alpha, beta]\n"
-        )
-    }
-
-    @Test
-    func testCodegenAtomicArrayOfFactory() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicArray
-        import kotlin.concurrent.atomics.atomicArrayOfNulls
-
-        fun main() {
+        private fun atomicArrayOfFactory() {
             val arr = AtomicArray(arrayOf("first", "value"))
             println(arr.size)
             println(arr.loadAt(0))
@@ -553,35 +396,62 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(spread.loadAt(0))
             println(spread.loadAt(1))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicArrayOfFactory", expected: "2\nfirst\nvalue\nnext\n0\n2\nspread\nvalues\n")
-    }
 
-    @Test
-    func testCodegenAtomicArrayUpdateAndFetchAt() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicArray
-        import kotlin.concurrent.atomics.atomicArrayOfNulls
-
-        fun main() {
+        private fun atomicArrayUpdateAndFetchAt() {
             val arr = atomicArrayOfNulls<String>(1)
             arr.storeAt(0, "a")
             val new = arr.updateAndFetchAt(0) { (it ?: "") + "b" }
             println(new)
             println(arr.loadAt(0))
         }
+
+        private fun atomicArrayOfBoxesPrimitiveElementsForIsChecks() {
+            val mixed = AtomicArray(arrayOf<Any>(1.5, "x", 2.5, 7L, true))
+            for (i in 0 until mixed.size) {
+                val v = mixed.loadAt(i)
+                println("${v is Double} ${v is Long} ${v is Boolean} ${v is String}")
+            }
+        }
         """
-        try assertKotlinOutput(source, moduleName: "AtomicArrayUpdateAndFetchAt", expected: "ab\nab\n")
+        let expected =
+            "a\nab\n" +
+            "ab\n" +
+            "true\nb\nfalse\nb\n" +
+            "2\nfirst\nvalue\n" +
+            "2\nfirst\nvalue\nnext\n0\n2\nspread\nvalues\n" +
+            "ab\nab\n" +
+            "true false false false\nfalse false false true\ntrue false false false\nfalse true false false\nfalse false true false\n"
+        try assertKotlinOutput(source, moduleName: "AtomicReferenceArrayOperationsGrouped", expected: expected)
     }
 
     @Test
-    func testCodegenAtomicIntArrayBasicOperations() throws {
+    func testCodegenAtomicNumericArrayOperations() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicIntArray
+        import kotlin.concurrent.atomics.AtomicLongArray
 
         fun main() {
+            atomicIntArrayBasicOperations()
+            atomicIntArrayInitFactory()
+            atomicIntArrayCASOperations()
+            atomicIntArrayArithmeticOperations()
+            atomicIntArrayInt32OverflowPreservesCASSemantics()
+            atomicIntArrayFetchAndUpdateAt()
+            atomicIntArrayIndexedStoreLoad()
+            atomicLongArrayBasicOperations()
+            atomicLongArrayInitFactory()
+            atomicLongArrayCASOperations()
+            atomicLongArrayArithmeticOperations()
+            atomicLongArrayFetchAndUpdateAtThirdScenario()
+            atomicLongArrayFetchAndUpdateAtSecondScenario()
+            atomicIntArrayOOBLoadThrowsIndexOutOfBounds()
+            atomicIntArrayOOBStoreThrowsIndexOutOfBounds()
+            atomicLongArrayOOBLoadThrowsIndexOutOfBounds()
+            atomicLongArrayOOBStoreThrowsIndexOutOfBounds()
+        }
+
+        private fun atomicIntArrayBasicOperations() {
             val arr = AtomicIntArray(3)
             println(arr.size)
             println(arr.loadAt(0))
@@ -590,34 +460,16 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.exchangeAt(1, 99))
             println(arr.loadAt(1))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayBasic", expected: "3\n0\n42\n42\n99\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntArrayInitFactory() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
+        private fun atomicIntArrayInitFactory() {
             val arr = AtomicIntArray(3) { it }
             println(arr.size)
             println(arr.loadAt(0))
             println(arr.loadAt(1))
             println(arr.loadAt(2))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayInitFactory", expected: "3\n0\n1\n2\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntArrayCASOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
+        private fun atomicIntArrayCASOperations() {
             val arr = AtomicIntArray(2)
             arr.storeAt(0, 10)
             println(arr.compareAndSetAt(0, 10, 20))
@@ -627,17 +479,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.compareAndExchangeAt(0, 20, 50))
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayCAS", expected: "true\n20\nfalse\n20\n20\n50\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntArrayArithmeticOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
+        private fun atomicIntArrayArithmeticOperations() {
             val arr = AtomicIntArray(1)
             println(arr.addAndFetchAt(0, 5))
             println(arr.fetchAndAddAt(0, 3))
@@ -651,34 +494,16 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.decrementAndFetchAt(0))
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayArithmetic", expected: "5\n5\n8\n8\n9\n10\n10\n10\n9\n8\n8\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntArrayInt32OverflowPreservesCASSemantics() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
+        private fun atomicIntArrayInt32OverflowPreservesCASSemantics() {
             val arr = AtomicIntArray(1)
             arr.storeAt(0, Int.MAX_VALUE)
             println(arr.incrementAndFetchAt(0))
             println(arr.compareAndSetAt(0, Int.MIN_VALUE, 5))
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayInt32Overflow", expected: "-2147483648\ntrue\n5\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntArrayFetchAndUpdateAt() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
+        private fun atomicIntArrayFetchAndUpdateAt() {
             val arr = AtomicIntArray(1)
             arr.storeAt(0, 10)
             val old = arr.fetchAndUpdateAt(0) { it * 2 }
@@ -688,34 +513,16 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(fetched)
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayFetchAndUpdateAt", expected: "10\n20\n20\n15\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntArrayIndexedStoreLoad() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
+        private fun atomicIntArrayIndexedStoreLoad() {
             val arr = AtomicIntArray(2)
             arr.storeAt(0, 7)
             arr.storeAt(1, 13)
             println(arr.loadAt(0))
             println(arr.loadAt(1))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayIndexOp", expected: "7\n13\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArrayBasicOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicLongArrayBasicOperations() {
             val arr = AtomicLongArray(3)
             println(arr.size)
             println(arr.loadAt(0))
@@ -724,17 +531,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.exchangeAt(2, 200L))
             println(arr.loadAt(2))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayBasic", expected: "3\n0\n100\n100\n200\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArrayInitFactory() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicLongArrayInitFactory() {
             val arr = AtomicLongArray(3) { index ->
                 if (index == 0) 10L else if (index == 1) 20L else 30L
             }
@@ -743,17 +541,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.loadAt(1))
             println(arr.loadAt(2))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayInitFactory", expected: "3\n10\n20\n30\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArrayCASOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicLongArrayCASOperations() {
             val arr = AtomicLongArray(1)
             arr.storeAt(0, 10L)
             println(arr.compareAndSetAt(0, 10L, 20L))
@@ -763,17 +552,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.compareAndExchangeAt(0, 20L, 50L))
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayCAS", expected: "true\n20\nfalse\n20\n20\n50\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArrayArithmeticOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicLongArrayArithmeticOperations() {
             val arr = AtomicLongArray(1)
             println(arr.addAndFetchAt(0, 5L))
             println(arr.fetchAndAddAt(0, 3L))
@@ -786,17 +566,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(arr.decrementAndFetchAt(0))
             println(arr.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayArithmetic", expected: "5\n5\n8\n8\n9\n10\n10\n9\n8\n8\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArrayFetchAndUpdateAtThirdScenario() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicLongArrayFetchAndUpdateAtThirdScenario() {
             val arr = AtomicLongArray(1)
             arr.storeAt(0, 7L)
             val old = arr.fetchAndUpdateAt(0) { it * 3L }
@@ -806,20 +577,102 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(fetched)
             println(arr.loadAt(0))
         }
+
+        private fun atomicLongArrayFetchAndUpdateAtSecondScenario() {
+            val arr = AtomicLongArray(1)
+            arr.storeAt(0, 10L)
+            val old = arr.fetchAndUpdateAt(0) { it * 2L }
+            println(old)
+            println(arr.loadAt(0))
+            val fetched = arr.fetchAndUpdateAt(0) { it - 5L }
+            println(fetched)
+            println(arr.loadAt(0))
+        }
+
+        private fun atomicIntArrayOOBLoadThrowsIndexOutOfBounds() {
+            val a = AtomicIntArray(3)
+            try {
+                val _ = a.loadAt(5)
+                println("no exception")
+            } catch (e: IndexOutOfBoundsException) {
+                println("caught")
+            }
+        }
+
+        private fun atomicIntArrayOOBStoreThrowsIndexOutOfBounds() {
+            val a = AtomicIntArray(3)
+            try {
+                a.storeAt(10, 99)
+                println("no exception")
+            } catch (e: IndexOutOfBoundsException) {
+                println("caught")
+            }
+        }
+
+        private fun atomicLongArrayOOBLoadThrowsIndexOutOfBounds() {
+            val a = AtomicLongArray(2)
+            try {
+                val _ = a.loadAt(7)
+                println("no exception")
+            } catch (e: IndexOutOfBoundsException) {
+                println("caught")
+            }
+        }
+
+        private fun atomicLongArrayOOBStoreThrowsIndexOutOfBounds() {
+            val a = AtomicLongArray(2)
+            try {
+                a.storeAt(99, 1L)
+                println("no exception")
+            } catch (e: IndexOutOfBoundsException) {
+                println("caught")
+            }
+        }
         """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayFetchAndUpdateAt", expected: "7\n21\n21\n17\n")
+        let expected =
+            "3\n0\n42\n42\n99\n" +
+            "3\n0\n1\n2\n" +
+            "true\n20\nfalse\n20\n20\n50\n" +
+            "5\n5\n8\n8\n9\n10\n10\n10\n9\n8\n8\n" +
+            "-2147483648\ntrue\n5\n" +
+            "10\n20\n20\n15\n" +
+            "7\n13\n" +
+            "3\n0\n100\n100\n200\n" +
+            "3\n10\n20\n30\n" +
+            "true\n20\nfalse\n20\n20\n50\n" +
+            "5\n5\n8\n8\n9\n10\n10\n9\n8\n8\n" +
+            "7\n21\n21\n17\n" +
+            "10\n20\n20\n15\n" +
+            "caught\n" +
+            "caught\n" +
+            "caught\n" +
+            "caught\n"
+        try assertKotlinOutput(source, moduleName: "AtomicNumericArrayOperationsGrouped", expected: expected)
     }
 
     @Test
-    func testCodegenAtomicIncrementAndFetchOverloads() throws {
+    func testCodegenAtomicArithmeticAndExchangeOverloads() throws {
         let source = """
         @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
         import kotlin.concurrent.atomics.AtomicInt
         import kotlin.concurrent.atomics.AtomicIntArray
         import kotlin.concurrent.atomics.AtomicLong
         import kotlin.concurrent.atomics.AtomicLongArray
+        import kotlin.concurrent.atomics.AtomicArray
+        import kotlin.concurrent.atomics.AtomicReference
+        import kotlin.concurrent.atomics.atomicArrayOfNulls
 
         fun main() {
+            atomicIncrementAndFetchOverloads()
+            atomicFetchAndIncrementOverloads()
+            atomicFetchAndDecrementOverloads()
+            atomicFetchAndAddOverloads()
+            atomicDecrementAndFetchOverloads()
+            atomicAddAndFetchOverloads()
+            atomicExchangeOverloads()
+        }
+
+        private fun atomicIncrementAndFetchOverloads() {
             val intValue = AtomicInt(1)
             println(intValue.incrementAndFetch())
             println(intValue.load())
@@ -838,40 +691,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.incrementAndFetchAt(0))
             println(longArray.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIncrementAndGet", expected: "2\n2\n4\n4\n6\n6\n8\n8\n")
-    }
 
-    @Test
-    func testCodegenAtomicLongArrayFetchAndUpdateAtSecondScenario() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
-            val arr = AtomicLongArray(1)
-            arr.storeAt(0, 10L)
-            val old = arr.fetchAndUpdateAt(0) { it * 2L }
-            println(old)
-            println(arr.loadAt(0))
-            val fetched = arr.fetchAndUpdateAt(0) { it - 5L }
-            println(fetched)
-            println(arr.loadAt(0))
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayFetchAndUpdateAt", expected: "10\n20\n20\n15\n")
-    }
-
-    @Test
-    func testCodegenAtomicFetchAndIncrementOverloads() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.AtomicIntArray
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicFetchAndIncrementOverloads() {
             val intValue = AtomicInt(1)
             println(intValue.fetchAndIncrement())
             println(intValue.load())
@@ -890,20 +711,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.fetchAndIncrementAt(0))
             println(longArray.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicGetAndIncrement", expected: "1\n2\n3\n4\n5\n6\n7\n8\n")
-    }
 
-    @Test
-    func testCodegenAtomicFetchAndDecrementOverloads() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.AtomicIntArray
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicFetchAndDecrementOverloads() {
             val intValue = AtomicInt(2)
             println(intValue.fetchAndDecrement())
             println(intValue.load())
@@ -922,20 +731,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.fetchAndDecrementAt(0))
             println(longArray.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicGetAndDecrement", expected: "2\n1\n4\n3\n6\n5\n8\n7\n")
-    }
 
-    @Test
-    func testCodegenAtomicFetchAndAddOverloads() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.AtomicIntArray
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicFetchAndAddOverloads() {
             val intValue = AtomicInt(1)
             println(intValue.fetchAndAdd(2))
             println(intValue.load())
@@ -954,20 +751,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.fetchAndAddAt(0, 3L))
             println(longArray.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicGetAndAdd", expected: "1\n3\n3\n7\n5\n7\n7\n10\n")
-    }
 
-    @Test
-    func testCodegenAtomicDecrementAndFetchOverloads() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.AtomicIntArray
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicDecrementAndFetchOverloads() {
             val intValue = AtomicInt(2)
             println(intValue.decrementAndFetch())
             println(intValue.load())
@@ -986,20 +771,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.decrementAndFetchAt(0))
             println(longArray.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicDecrementAndGet", expected: "1\n1\n3\n3\n5\n5\n7\n7\n")
-    }
 
-    @Test
-    func testCodegenAtomicAddAndFetchOverloads() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.AtomicIntArray
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
+        private fun atomicAddAndFetchOverloads() {
             val intValue = AtomicInt(1)
             println(intValue.addAndFetch(2))
             println(intValue.load())
@@ -1018,81 +791,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.addAndFetchAt(0, 3L))
             println(longArray.loadAt(0))
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicAddAndGet", expected: "3\n3\n7\n7\n7\n7\n10\n10\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntDefaultInitialValue() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-
-        fun main() {
-            val a = AtomicInt(0)
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntDefaultInit", expected: "0\n")
-    }
-
-    @Test
-    func testCodegenAtomicIntUpdateFamily() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.update
-
-        fun main() {
-            val a = AtomicInt(10)
-            a.update { it * 2 }
-            println(a.load())
-            val fetched = a.fetchAndUpdate { it - 3 }
-            println(fetched)
-            println(a.load())
-            val new2 = a.updateAndFetch { it + 5 }
-            println(new2)
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntGetAndUpdate", expected: "20\n20\n17\n22\n22\n")
-    }
-
-    @Test
-    func testCodegenAtomicLongUpdateFamily() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.update
-
-        fun main() {
-            val a = AtomicLong(10L)
-            a.update { it * 2L }
-            println(a.load())
-            val fetched = a.fetchAndUpdate { it - 3L }
-            println(fetched)
-            println(a.load())
-            val new2 = a.updateAndFetch { it + 5L }
-            println(new2)
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongGetAndUpdate", expected: "20\n20\n17\n22\n22\n")
-    }
-
-    @Test
-    func testCodegenAtomicExchangeOverloads() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicArray
-        import kotlin.concurrent.atomics.AtomicInt
-        import kotlin.concurrent.atomics.AtomicIntArray
-        import kotlin.concurrent.atomics.AtomicLong
-        import kotlin.concurrent.atomics.AtomicLongArray
-        import kotlin.concurrent.atomics.AtomicReference
-        import kotlin.concurrent.atomics.atomicArrayOfNulls
-
-        fun main() {
+        private fun atomicExchangeOverloads() {
             val intValue = AtomicInt(1)
             println(intValue.exchange(2))
             println(intValue.load())
@@ -1121,63 +821,43 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(longArray.loadAt(0))
         }
         """
-        try assertKotlinOutput(source, moduleName: "AtomicGetAndSet", expected: "1\n2\n3\n4\na\nb\nx\ny\n5\n6\n7\n8\n")
+        let expected =
+            "2\n2\n4\n4\n6\n6\n8\n8\n" +
+            "1\n2\n3\n4\n5\n6\n7\n8\n" +
+            "2\n1\n4\n3\n6\n5\n8\n7\n" +
+            "1\n3\n3\n7\n5\n7\n7\n10\n" +
+            "1\n1\n3\n3\n5\n5\n7\n7\n" +
+            "3\n3\n7\n7\n7\n7\n10\n10\n" +
+            "1\n2\n3\n4\na\nb\nx\ny\n5\n6\n7\n8\n"
+        try assertKotlinOutput(source, moduleName: "AtomicArithmeticAndExchangeOverloadsGrouped", expected: expected)
     }
 
     @Test
-    func testCodegenKotlinConcurrentAtomicIntLoadStore() throws {
-        let source = """
-        import kotlin.concurrent.AtomicInt
-
-        fun main() {
-            val a = AtomicInt(5)
-            println(a.load())
-            a.store(10)
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "KConcurrentAtomicInt", expected: "5\n10\n")
-    }
-
-    @Test
-    func testCodegenKotlinConcurrentAtomicLongOperations() throws {
-        let source = """
-        import kotlin.concurrent.AtomicLong
-
-        fun main() {
-            val value = AtomicLong(5L)
-            println(value.load())
-            value.store(10L)
-            println(value.load())
-            println(value.addAndFetch(2L))
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "KConcurrentAtomicLong", expected: "5\n10\n12\n")
-    }
-
-    @Test
-    func testCodegenKotlinConcurrentAtomicReferenceOperations() throws {
-        let source = """
-        import kotlin.concurrent.AtomicReference
-
-        fun main() {
-            val ref = AtomicReference("first")
-            println(ref.load())
-            ref.store("second")
-            println(ref.exchange("third"))
-            println(ref.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "KConcurrentAtomicReference", expected: "first\nsecond\nthird\n")
-    }
-
-    @Test
-    func testCodegenKotlinConcurrentAtomicIntArrayOperations() throws {
+    func testCodegenKotlinConcurrentAtomicArrayOperations() throws {
         let source = """
         @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+        import kotlin.concurrent.AtomicArray
         import kotlin.concurrent.AtomicIntArray
+        import kotlin.concurrent.AtomicLongArray
 
         fun main() {
+            legacyAtomicArrayOperations()
+            kotlinConcurrentAtomicIntArrayOperations()
+            kotlinConcurrentAtomicLongArrayOperations()
+        }
+
+        private fun legacyAtomicArrayOperations() {
+            val values = AtomicArray(2) { "v$it" }
+            println(values.length)
+            println(values[0])
+            values[0] = "updated"
+            println(values.getAndSet(0, "exchanged"))
+            println(values.compareAndSet(0, "exchanged", "cas"))
+            println(values.compareAndExchange(0, "cas", "changed"))
+            println(values.toString())
+        }
+
+        private fun kotlinConcurrentAtomicIntArrayOperations() {
             val values = AtomicIntArray(2)
             values.storeAt(0, 10)
             values[1] = 20
@@ -1186,17 +866,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(values.addAndFetchAt(0, 5))
             println(values.size)
         }
-        """
-        try assertKotlinOutput(source, moduleName: "KConcurrentAtomicIntArray", expected: "10\n20\n15\n2\n")
-    }
 
-    @Test
-    func testCodegenKotlinConcurrentAtomicLongArrayOperations() throws {
-        let source = """
-        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
-        import kotlin.concurrent.AtomicLongArray
-
-        fun main() {
+        private fun kotlinConcurrentAtomicLongArrayOperations() {
             val values = AtomicLongArray(2)
             values.storeAt(0, 10L)
             values[1] = 20L
@@ -1206,171 +877,124 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(values.size)
         }
         """
-        try assertKotlinOutput(source, moduleName: "KConcurrentAtomicLongArray", expected: "10\n20\n15\n2\n")
+        let expected =
+            "2\nv0\nupdated\ntrue\ncas\n[changed, v1]\n" +
+            "10\n20\n15\n2\n" +
+            "10\n20\n15\n2\n"
+        try assertKotlinOutput(source, moduleName: "KotlinConcurrentAtomicArrayOperationsGrouped", expected: expected)
     }
 
     @Test
-    func testCodegenAtomicBooleanValueSetterWiresBoolStore() throws {
+    func testCodegenLegacyAtomicArrayConstructorsAndCopySemantics() throws {
         let source = """
+        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        import kotlin.concurrent.AtomicArray
+
+        fun main() {
+            legacyAtomicArrayConstructorsAndCopySemantics()
+        }
+
+        private fun legacyAtomicArrayConstructorsAndCopySemantics() {
+            val initialized = AtomicArray(2) { index -> index.toString() }
+            val source = arrayOf("alpha", "beta")
+            val copied = AtomicArray(source)
+            source[0] = "x"
+            println(initialized)
+            println(copied)
+        }
+        """
+        let expected =
+            "[0, 1]\n[alpha, beta]\n"
+        try assertKotlinOutput(source, moduleName: "LegacyAtomicArrayConstructors", expected: expected)
+    }
+
+    @Test
+    func testCodegenKotlinConcurrentAtomicOperations() throws {
+        let source = """
+        import kotlin.concurrent.AtomicReference
+        import kotlin.concurrent.AtomicInt
+        import kotlin.concurrent.AtomicLong
         import kotlin.concurrent.AtomicBoolean
 
         fun main() {
+            legacyAtomicReferenceStringCompareAndExchangeUsesLoadedReference()
+            kotlinConcurrentAtomicIntLoadStore()
+            kotlinConcurrentAtomicLongOperations()
+            kotlinConcurrentAtomicReferenceOperations()
+            atomicBooleanValueSetterWiresBoolStore()
+            atomicIntValueSetterWiresIntStore()
+        }
+
+        private fun legacyAtomicReferenceStringCompareAndExchangeUsesLoadedReference() {
+            val reference = AtomicReference("x")
+            reference.value = "y"
+            val expected = reference.value
+            println(expected === reference.value)
+            val old = reference.compareAndExchange(expected, "z")
+            println(old)
+            println(reference.value)
+        }
+
+        private fun kotlinConcurrentAtomicIntLoadStore() {
+            val a = AtomicInt(5)
+            println(a.load())
+            a.store(10)
+            println(a.load())
+        }
+
+        private fun kotlinConcurrentAtomicLongOperations() {
+            val value = AtomicLong(5L)
+            println(value.load())
+            value.store(10L)
+            println(value.load())
+            println(value.addAndFetch(2L))
+        }
+
+        private fun kotlinConcurrentAtomicReferenceOperations() {
+            val ref = AtomicReference("first")
+            println(ref.load())
+            ref.store("second")
+            println(ref.exchange("third"))
+            println(ref.load())
+        }
+
+        private fun atomicBooleanValueSetterWiresBoolStore() {
             val a = AtomicBoolean(false)
             a.value = true
             println(a.value)
         }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicBoolSetterABI001", expected: "true\n")
-    }
 
-    @Test
-    func testCodegenAtomicIntValueSetterWiresIntStore() throws {
-        let source = """
-        import kotlin.concurrent.AtomicInt
-
-        fun main() {
+        private fun atomicIntValueSetterWiresIntStore() {
             val a = AtomicInt(0)
             a.value = 42
             println(a.value)
         }
         """
-        try assertKotlinOutput(source, moduleName: "AtomicIntSetterABI001", expected: "42\n")
+        let expected =
+            "true\ny\nz\n" +
+            "5\n10\n" +
+            "5\n10\n12\n" +
+            "first\nsecond\nthird\n" +
+            "true\n" +
+            "42\n"
+        try assertKotlinOutput(source, moduleName: "KotlinConcurrentAtomicOperationsGrouped", expected: expected)
     }
 
     @Test
-    func testCodegenAtomicReferenceUpdateFamily() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicReference
-        import kotlin.concurrent.atomics.update
-
-        fun main() {
-            val a = AtomicReference("hello")
-            a.update { it + "!" }
-            println(a.load())
-            val fetched = a.fetchAndUpdate { it + "?" }
-            println(fetched)
-            println(a.load())
-            val fetchedNew = a.updateAndFetch { it.uppercase() + "~" }
-            println(fetchedNew)
-            println(a.load())
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicRefGetAndUpdateBUG01", expected: "hello!\nhello!\nhello!?\nHELLO!?~\nHELLO!?~\n")
-    }
-
-    @Test
-    func testCodegenAtomicIntArrayOOBLoadThrowsIndexOutOfBounds() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
-            val a = AtomicIntArray(3)
-            try {
-                val _ = a.loadAt(5)
-                println("no exception")
-            } catch (e: IndexOutOfBoundsException) {
-                println("caught")
-            }
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayOOBLoad", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenAtomicIntArrayOOBStoreThrowsIndexOutOfBounds() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicIntArray
-
-        fun main() {
-            val a = AtomicIntArray(3)
-            try {
-                a.storeAt(10, 99)
-                println("no exception")
-            } catch (e: IndexOutOfBoundsException) {
-                println("caught")
-            }
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicIntArrayOOBStore", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenAtomicLongArrayOOBLoadThrowsIndexOutOfBounds() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
-            val a = AtomicLongArray(2)
-            try {
-                val _ = a.loadAt(7)
-                println("no exception")
-            } catch (e: IndexOutOfBoundsException) {
-                println("caught")
-            }
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayOOBLoad", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenAtomicLongArrayOOBStoreThrowsIndexOutOfBounds() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicLongArray
-
-        fun main() {
-            val a = AtomicLongArray(2)
-            try {
-                a.storeAt(99, 1L)
-                println("no exception")
-            } catch (e: IndexOutOfBoundsException) {
-                println("caught")
-            }
-        }
-        """
-        try assertKotlinOutput(source, moduleName: "AtomicLongArrayOOBStore", expected: "caught\n")
-    }
-
-    @Test
-    func testCodegenAtomicArrayOfBoxesPrimitiveElementsForIsChecks() throws {
-        let source = """
-        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
-        import kotlin.concurrent.atomics.AtomicArray
-
-        fun main() {
-            val mixed = AtomicArray(arrayOf<Any>(1.5, "x", 2.5, 7L, true))
-            for (i in 0 until mixed.size) {
-                val v = mixed.loadAt(i)
-                println("${v is Double} ${v is Long} ${v is Boolean} ${v is String}")
-            }
-        }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "AtomicArrayOfBoxesPrimitives",
-            expected:
-                """
-                true false false false
-                false false false true
-                true false false false
-                false true false false
-                false false true false
-                """ + "\n"
-        )
-    }
-
-    @Test
-    func testCodegenNativeConcurrentAtomicReferenceBasicOperations() throws {
+    func testCodegenNativeConcurrentAtomicReferenceOperations() throws {
         let source = """
         import kotlin.native.concurrent.AtomicReference
+        import kotlin.native.concurrent.FreezableAtomicReference
+
+        fun main() {
+            nativeConcurrentAtomicReferenceBasicOperations()
+            nativeConcurrentFreezableAtomicReferenceBasicOperations()
+        }
 
         class Item(val name: String)
 
-        fun main() {
+        private fun nativeConcurrentAtomicReferenceBasicOperations() {
             val a = Item("A")
             val b = Item("B")
             val c = Item("C")
@@ -1392,32 +1016,8 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(cas2 === a)
             println(ref.value === a)
         }
-        """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NativeConcurrentAtomicReferenceOps",
-            expected:
-                """
-                A
-                B
-                B
-                C
-                true
-                true
-                true
-                true
-                """ + "\n"
-        )
-    }
 
-    @Test
-    func testCodegenNativeConcurrentFreezableAtomicReferenceBasicOperations() throws {
-        let source = """
-        import kotlin.native.concurrent.FreezableAtomicReference
-
-        class Item(val name: String)
-
-        fun main() {
+        private fun nativeConcurrentFreezableAtomicReferenceBasicOperations() {
             val a = Item("A")
             val b = Item("B")
             val c = Item("C")
@@ -1444,23 +1044,10 @@ struct CodegenBackendAtomicExtendedEdgeCasesTests {
             println(ref.value === a)
         }
         """
-        try assertKotlinOutput(
-            source,
-            moduleName: "NativeConcurrentFreezableAtomicReferenceOps",
-            expected:
-                """
-                A
-                B
-                true
-                true
-                false
-                true
-                true
-                true
-                true
-                true
-                """ + "\n"
-        )
+        let expected =
+            "A\nB\nB\nC\ntrue\ntrue\ntrue\ntrue\n" +
+            "A\nB\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\n"
+        try assertKotlinOutput(source, moduleName: "NativeConcurrentAtomicReferenceOperationsGrouped", expected: expected)
     }
 
     @Test

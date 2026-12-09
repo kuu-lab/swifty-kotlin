@@ -8,34 +8,6 @@ import Testing
 struct AnalyzerTests {
     private let uri = "file:///tmp/LSPAnalyzer.kt"
 
-    private func makeEmptyStdlibArtifact() throws -> String {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("LSPAnalyzer-\(UUID().uuidString).kklib")
-        try FileManager.default.createDirectory(
-            at: root.appendingPathComponent("inline-kir", isDirectory: true),
-            withIntermediateDirectories: true
-        )
-        try Data().write(to: root.appendingPathComponent("metadata.bin"))
-        try Data().write(to: root.appendingPathComponent("stdlib.o"))
-
-        let target = TargetTriple.hostDefault()
-        let manifest: [String: Any] = [
-            "formatVersion": 1,
-            "moduleName": "KSwiftKStdlib",
-            "libraryKind": "stdlib",
-            "stdlibManifestHash": BundledStdlib.manifestHash(),
-            "kotlinLanguageVersion": "2.4.20",
-            "target": "\(target.arch)-\(target.vendor)-\(target.os)",
-            "compilerVersion": "0.1.0",
-            "metadata": "metadata.bin",
-            "inlineKIRDir": "inline-kir",
-            "objects": ["stdlib.o"],
-        ]
-        let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
-        try manifestData.write(to: root.appendingPathComponent("manifest.json"))
-        return root.path
-    }
-
     @Test
     func analyzeValidProgramProducesAST() {
         let source = """
@@ -82,22 +54,22 @@ struct AnalyzerTests {
 
     @Test
     func artifactBackedAnalysisDoesNotInjectBundledStdlibSources() throws {
-        let artifactPath = try makeEmptyStdlibArtifact()
-        defer { try? FileManager.default.removeItem(atPath: artifactPath) }
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let analysis = Analyzer(stdlibLibraryPath: artifactPath).analyze(
+                uri: uri,
+                text: "fun main() {}"
+            )
+            let bundledFileIDs = analysis.context.sourceManager.fileIDs().filter {
+                analysis.context.sourceManager.origin(of: $0)?.isBundledStdlib == true
+            }
 
-        let analysis = Analyzer(stdlibLibraryPath: artifactPath).analyze(
-            uri: uri,
-            text: "fun main() {}"
-        )
-        let bundledFileIDs = analysis.context.sourceManager.fileIDs().filter {
-            analysis.context.sourceManager.origin(of: $0)?.isBundledStdlib == true
+
+            // An artifact-backed run must keep bundled source files out of Lex.
+            #expect(analysis.context.options.stdlibLibraryPath == artifactPath)
+            #expect(!analysis.context.options.includeStdlib)
+            #expect(bundledFileIDs.isEmpty)
+            #expect(analysis.context.sourceManager.fileIDs().count == 1)
         }
-
-        // An artifact-backed run must keep bundled source files out of Lex.
-        #expect(analysis.context.options.stdlibLibraryPath == artifactPath)
-        #expect(!analysis.context.options.includeStdlib)
-        #expect(bundledFileIDs.isEmpty)
-        #expect(analysis.context.sourceManager.fileIDs().count == 1)
     }
 
     @Test
