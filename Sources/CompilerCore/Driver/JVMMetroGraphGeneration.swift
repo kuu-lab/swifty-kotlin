@@ -58,6 +58,88 @@ extension JVMProgramBuilder {
     }
 
     func metroGraphMethods(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod] {
+        if let selected = try metroGraphMethodsUsingLean(graph, range: range) {
+            return selected
+        }
+        return try legacyMetroGraphMethods(graph, range: range)
+    }
+
+    private func metroGraphMethodsUsingLean(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod]? {
+        var ownerOrder = [graph]
+        var ownerIndexes = [graph: 0]
+        var ownerInputs: [(interfaces: [UInt64], methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)])] = []
+        var flatMethods: [JVMForeignMethod] = []
+        var scanIndex = 0
+
+        while scanIndex < ownerOrder.count {
+            let owner = ownerOrder[scanIndex]
+            scanIndex += 1
+            let interfaceNames: [String]
+            let declared: [JVMForeignMethod]
+            if let source = classes.values.first(where: { $0.name == owner && $0.isInterface }) {
+                interfaceNames = source.interfaces
+                declared = try declaredInterfaceMethods(source).map { method in
+                    if let symbol = source.methodSymbols[jvmMemberKey(method)] {
+                        return try metroSourceMethod(method, symbol: symbol)
+                    }
+                    var method = method
+                    if let property = source.properties.first(where: { jvmMemberKey($0.2.getter) == jvmMemberKey(method) }),
+                       let symbol = sema.bindings.declSymbol(for: property.0) {
+                        method.annotations = try annotations(for: symbol, target: "get")
+                        method.genericSignature = "()" + (property.2.genericSignature ?? method.result.descriptor)
+                    }
+                    return method
+                }
+            } else if let info = context.jvmImports?.metroClassInfo(owner) {
+                interfaceNames = info.interfaces
+                declared = info.methods.filter { !$0.isStatic && !$0.isConstructor }
+            } else {
+                ownerInputs.append((interfaces: [], methods: []))
+                continue
+            }
+
+            let interfaces = interfaceNames.map { name -> UInt64 in
+                if let existing = ownerIndexes[name] { return UInt64(existing) }
+                let index = ownerOrder.count
+                ownerIndexes[name] = index
+                ownerOrder.append(name)
+                return UInt64(index)
+            }
+            var methods: [(id: UInt64, key: String, isAbstract: Bool, isSuspend: Bool, parameterCount: UInt64, isUnit: Bool)] = []
+            for method in declared {
+                let id = flatMethods.count
+                flatMethods.append(method)
+                methods.append((
+                    id: UInt64(id),
+                    key: jvmMemberKey(method),
+                    isAbstract: method.isAbstract,
+                    isSuspend: method.isSuspend,
+                    parameterCount: UInt64(method.parameters.count),
+                    isUnit: method.result == .unit
+                ))
+            }
+            ownerInputs.append((interfaces: interfaces, methods: methods))
+        }
+
+        guard ownerInputs.count == ownerOrder.count,
+              let outcome = LeanParser.metroEntrySelection(owners: ownerInputs)
+        else { return nil }
+
+        switch outcome {
+        case .invalid(let id):
+            guard id >= 0 && id < flatMethods.count else { return nil }
+            let method = flatMethods[id]
+            throw JVMFrontendError(
+                message: "Unsupported Metro graph entry \(graph).\(method.name)\(method.descriptor).",
+                range: range
+            )
+        case .success(let ids):
+            guard ids.allSatisfy({ $0 >= 0 && $0 < flatMethods.count }) else { return nil }
+            return ids.map { flatMethods[$0] }
+        }
+    }
+
+    private func legacyMetroGraphMethods(_ graph: String, range: SourceRange?) throws -> [JVMForeignMethod] {
         var entries: [String: JVMForeignMethod] = [:]
         var pending = [graph]
         var visited: Set<String> = []

@@ -6,7 +6,6 @@ import Testing
 extension JVMBackendTests {
     @Test
     func classpathRepeatableAnnotationUsesTheOriginalContainer() throws {
-        let stdlib = try ownStdlibLibrary()
         try withWorkspace { root in
             let dependency = """
             package api;
@@ -32,7 +31,7 @@ extension JVMBackendTests {
             @Note("second")
             class Subject
             """
-            let classpath = [classes.path, stdlib.path]
+            let classpath = [classes.path]
             let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Subject.kt", source)], name: "app.jar", classpath: classpath)
             try #require(exit == 0, "\(diagnostics.map(\.message))")
             let caller = """
