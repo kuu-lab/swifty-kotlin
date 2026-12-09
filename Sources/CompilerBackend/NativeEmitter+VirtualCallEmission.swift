@@ -91,9 +91,14 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
             }
 
-            let candidates = layout.vtableSlots.compactMap { candidate, candidateSlot -> (distance: Int, symbol: SymbolID)? in
+            let candidates = layout.vtableSlots.map { candidate, candidateSlot in
                 guard candidateSlot == slot else {
-                    return nil
+                    return NativeVTableRootABICandidate(
+                        slot: candidateSlot,
+                        nominalDistance: nil,
+                        symbol: candidate,
+                        hasRecoverableABI: false
+                    )
                 }
                 let candidateProperty = symbols.propertySymbol(forAccessor: candidate)
                     ?? symbols.accessorOwnerProperty(for: candidate)
@@ -110,20 +115,22 @@ extension NativeEmitter.FunctionEmissionContext {
                 let candidateHasEmittedABI = internalFunctions[candidate] != nil
                     || candidateLinkName?.hasPrefix("kk_fn_") == true
                     || candidateLinkName?.hasPrefix("__kk_") == true
-                guard candidateProperty != nil
-                    || (symbols.functionSignature(for: candidate) != nil && candidateHasEmittedABI),
-                      let candidateOwner = virtualCallNominalOwner(for: candidate, symbols: symbols),
-                      let distance = distances[candidateOwner]
-                else {
-                    return nil
-                }
-                return (distance, candidate)
+                let hasRecoverableABI = candidateProperty != nil
+                    || (symbols.functionSignature(for: candidate) != nil && candidateHasEmittedABI)
+                let candidateOwner = virtualCallNominalOwner(for: candidate, symbols: symbols)
+                return NativeVTableRootABICandidate(
+                    slot: candidateSlot,
+                    nominalDistance: candidateOwner.flatMap { distances[$0] },
+                    symbol: candidate,
+                    hasRecoverableABI: hasRecoverableABI
+                )
             }
-            return candidates.max { lhs, rhs in
-                lhs.distance == rhs.distance
-                    ? lhs.symbol.rawValue < rhs.symbol.rawValue
-                    : lhs.distance < rhs.distance
-            }?.symbol ?? symbol
+            guard let selected = NativeVTableRootABIPlanner.selectionIndex(slot: slot, candidates: candidates),
+                  candidates.indices.contains(selected)
+            else {
+                return symbol
+            }
+            return candidates[selected].symbol
         }()
         let getterArityOne = calleeName == "get" && argumentValues.count == 1
         let signatureSymbol = vtableABISymbol ?? symbol

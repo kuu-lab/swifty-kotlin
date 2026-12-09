@@ -32,7 +32,7 @@ extension CallTypeChecker {
                let receiver = function.receiver,
                request.sema.types.isSubtype(memberLookupType, receiver),
                maximumPropertyPriority == nil || callableValueAcceptsArgumentShape(
-                   function, receiverIsExplicit: false, request: request, argTypes: argTypes, locals: invocationLocals
+                   function, site: .boundValue, request: request, argTypes: argTypes, locals: invocationLocals
                ),
                let result = inferLexicalExtensionCallableInvocation(request, receiverType: memberLookupType, argumentTypes: argTypes, locals: &locals) {
                 return result
