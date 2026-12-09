@@ -89,49 +89,58 @@ extension DataFlowSemaPhase {
         else {
             return
         }
-        // A classfile can distinguish members by their return descriptor
-        // even when the Kotlin source emitter cannot declare that ABI.
-        if isJVMTarget, let file = symbols.sourceFileID(for: symbol),
-           sourceManager.path(of: file).hasPrefix("<kswiftk-jvm-import>/") { return }
+        func declarationFacts(_ declaration: SemanticSymbol, file: FileID?) -> LeanParser.CallableConflictDeclaration {
+            LeanParser.CallableConflictDeclaration(
+                flags: declaration.flags,
+                isPrivate: declaration.visibility == .private,
+                isTopLevel: symbols.parentSymbol(for: declaration.id) == nil,
+                isBundledStdlib: file.flatMap { sourceManager.origin(of: $0) }?.isBundledStdlib == true
+            )
+        }
+
+        let newFile = symbols.sourceFileID(for: symbol)
+        let incoming = declarationFacts(newSymbol, file: newFile)
+        // A classfile can distinguish members by their return descriptor even
+        // when the Kotlin source emitter cannot declare that ABI.
+        let importedStub = newFile.map { sourceManager.path(of: $0).hasPrefix("<kswiftk-jvm-import>/") } == true
 
         let hasConflict = symbols.lookupAll(fqName: fqName).contains { existingID in
             guard existingID != symbol,
                   let existingSymbol = symbols.symbol(existingID),
                   existingSymbol.kind == newSymbol.kind,
-                  !canCoexistAsExpectActualPair(newSymbol, existingSymbol),
-                  !canCoexistAsSyntheticFallback(newSymbol, existingSymbol),
-                  !canCoexistAsPrivateTopLevelCallableAcrossSourceFiles(
-                      newSymbol,
-                      existingSymbol,
-                      symbols: symbols
-                  ),
                   let existingSignature = symbols.functionSignature(for: existingID)
             else {
                 return false
             }
-            if isJVMTarget {
-                return hasSameJVMErasedCallableSignature(newSignature, existingSignature, types: types)
-            }
-            guard !newSymbol.flags.contains(.importedLibrary),
-                  !existingSymbol.flags.contains(.importedLibrary),
-                  !isBundledStdlibSource(symbol, symbols: symbols, sourceManager: sourceManager),
-                  !isBundledStdlibSource(existingID, symbols: symbols, sourceManager: sourceManager)
-            else {
+
+            let existingFile = symbols.sourceFileID(for: existingID)
+            let comparison = requireLeanResult(LeanParser.callableConflictComparison(
+                incoming: incoming,
+                existing: declarationFacts(existingSymbol, file: existingFile),
+                isJVM: isJVMTarget,
+                importedStub: importedStub,
+                differentFiles: newFile != nil && existingFile != nil && newFile != existingFile
+            ))
+            switch comparison {
+            case .skip:
                 return false
+            case .jvmErased:
+                return hasSameJVMErasedCallableSignature(newSignature, existingSignature, types: types)
+            case .source:
+                // A dispatch receiver's nullability is not part of the callable
+                // identity, so `String.f` and `String?.f` still collide even
+                // though nullable value-parameter overloads stay legal on
+                // non-JVM targets (KUU-3750).
+                return hasSameSourceCallableSignature(
+                    newSignature.replacingReceiverType(newSignature.receiverType.map {
+                        jvmErasedCallableType($0, types: types)
+                    }),
+                    existingSignature.replacingReceiverType(existingSignature.receiverType.map {
+                        jvmErasedCallableType($0, types: types)
+                    }),
+                    types: types
+                )
             }
-            // A dispatch receiver's nullability is not part of the callable
-            // identity, so `String.f` and `String?.f` still collide even
-            // though nullable value-parameter overloads stay legal on
-            // non-JVM targets (KUU-3750).
-            return hasSameSourceCallableSignature(
-                newSignature.replacingReceiverType(newSignature.receiverType.map {
-                    jvmErasedCallableType($0, types: types)
-                }),
-                existingSignature.replacingReceiverType(existingSignature.receiverType.map {
-                    jvmErasedCallableType($0, types: types)
-                }),
-                types: types
-            )
         }
 
         if hasConflict {
@@ -143,34 +152,6 @@ extension DataFlowSemaPhase {
                 range: range
             )
         }
-    }
-
-    private func isBundledStdlibSource(
-        _ symbol: SymbolID,
-        symbols: SymbolTable,
-        sourceManager: SourceManager
-    ) -> Bool {
-        guard let fileID = symbols.sourceFileID(for: symbol) else { return false }
-        return sourceManager.origin(of: fileID)?.isBundledStdlib == true
-    }
-
-    private func canCoexistAsPrivateTopLevelCallableAcrossSourceFiles(
-        _ lhs: SemanticSymbol,
-        _ rhs: SemanticSymbol,
-        symbols: SymbolTable
-    ) -> Bool {
-        // Kotlin private top-level callables are file-scoped, so distinct source
-        // files compile them into distinct JVM file facades.
-        guard lhs.visibility == .private,
-              rhs.visibility == .private,
-              symbols.parentSymbol(for: lhs.id) == nil,
-              symbols.parentSymbol(for: rhs.id) == nil,
-              let lhsFileID = symbols.sourceFileID(for: lhs.id),
-              let rhsFileID = symbols.sourceFileID(for: rhs.id)
-        else {
-            return false
-        }
-        return lhsFileID != rhsFileID
     }
 
     func hasSameJVMErasedCallableSignature(
@@ -384,28 +365,5 @@ extension DataFlowSemaPhase {
         default:
             return types.makeNonNullable(type)
         }
-    }
-
-    func canCoexistAsExpectActualPair(_ lhs: SemanticSymbol, _ rhs: SemanticSymbol) -> Bool {
-        guard lhs.kind == rhs.kind else {
-            return false
-        }
-
-        let lhsIsExpect = lhs.flags.contains(.expectDeclaration)
-        let lhsIsActual = lhs.flags.contains(.actualDeclaration)
-        let rhsIsExpect = rhs.flags.contains(.expectDeclaration)
-        let rhsIsActual = rhs.flags.contains(.actualDeclaration)
-
-        guard lhsIsExpect != lhsIsActual,
-              rhsIsExpect != rhsIsActual
-        else {
-            return false
-        }
-
-        return (lhsIsExpect && rhsIsActual) || (lhsIsActual && rhsIsExpect)
-    }
-
-    func canCoexistAsSyntheticFallback(_ lhs: SemanticSymbol, _ rhs: SemanticSymbol) -> Bool {
-        lhs.flags.contains(.synthetic) != rhs.flags.contains(.synthetic)
     }
 }
