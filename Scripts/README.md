@@ -463,9 +463,9 @@ are verified before use. The scalar reference runs without the atomicfu plugin:
 ```bash
 atomicfu_jar=/path/to/atomicfu-jvm-0.33.0.jar
 printf '%s  %s\n' cdc94bfe4f739a0121860e61977d5c1e6a3d53c21f2471493393ba9e900d394e "$atomicfu_jar" | sha256sum -c
-kotlinc Scripts/reference_cases/atomicfu_scalar.kt -classpath "$atomicfu_jar" -include-runtime -d /tmp/atomicfu-reference.jar
+kotlinc Scripts/atomicfu_native_reference/atomicfu_scalar.kt -classpath "$atomicfu_jar" -include-runtime -d /tmp/atomicfu-reference.jar
 java -cp "/tmp/atomicfu-reference.jar:$atomicfu_jar" Atomicfu_scalarKt > /tmp/atomicfu-reference.out
-diff -u Scripts/reference_cases/atomicfu_scalar.expected /tmp/atomicfu-reference.out
+diff -u Scripts/atomicfu_native_reference/atomicfu_scalar.expected /tmp/atomicfu-reference.out
 ```
 
 This reference fixture is outside `diff_cases`: candidate-side atomicfu support

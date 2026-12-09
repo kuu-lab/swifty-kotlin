@@ -14,7 +14,7 @@ struct JavaUtilArraysSortTests {
 
     private func fixture(_ name: String) throws -> URL {
         repository
-            .appendingPathComponent("Scripts/reference_cases/KUU-1859")
+            .appendingPathComponent("Tests/CompilerBackendTests/Fixtures/KUU-1859")
             .appendingPathComponent(name)
     }
 
