@@ -44,6 +44,21 @@ swift_identity_source() {
     printf 'enum LeanParserBuildIdentity {\n    static let fingerprint = "%s"\n}\n' "$1"
 }
 
+hash_sorted_paths() {
+    local batch=() path
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        batch+=("$path")
+        if (( ${#batch[@]} >= 256 )); then
+            "${hash[@]}" "${batch[@]}" || return 1
+            batch=()
+        fi
+    done
+    if (( ${#batch[@]} > 0 )); then
+        "${hash[@]}" "${batch[@]}" || return 1
+    fi
+}
+
 source_fingerprint() {
     {
         uname -sm
@@ -52,7 +67,7 @@ source_fingerprint() {
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean';
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedScalar.c'; } |
-            LC_ALL=C sort | while IFS= read -r module; do "${hash[@]}" "$module" || exit 1; done
+            LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
 }
 
@@ -138,14 +153,10 @@ compile_config_key() {
         printf 'lean_headers:\n'
         (
             cd "$lean_prefix/include"
-            find . -type f -name '*.h' | LC_ALL=C sort | while IFS= read -r header; do
-                "${hash[@]}" "$header" || exit 1
-            done
+            find . -type f -name '*.h' | LC_ALL=C sort | hash_sorted_paths
         )
         printf 'source_headers:\n'
-        find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | while IFS= read -r header; do
-            "${hash[@]}" "$header" || exit 1
-        done
+        find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
 }
 
@@ -272,29 +283,39 @@ fi
 
 c_sources=("$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_modules" "${generated[@]}")
 
-source_object_key() {
-    local src="$1"
-    { printf '%s:%s\0' "${#src}" "$src"; cat "$src"; } | "${hash[@]}" | cut -d ' ' -f 1
-}
-
 config_hash=$(compile_config_key)
 obj_dir="$object_cache_root/$config_hash"
 mkdir -p "$obj_dir"
 objects=()
 compile_pairs="$build_dir/compile_pairs.nul"
 wanted_objects="$build_dir/wanted-objects"
+object_plan="$build_dir/object_plan.tsv"
 : > "$compile_pairs"
 : > "$wanted_objects"
 missing_count=0
-for src in "${c_sources[@]}"; do
-    obj="$obj_dir/$(source_object_key "$src").o"
+python3 -B - "$obj_dir" "${c_sources[@]}" > "$object_plan" <<'PY'
+import hashlib
+import os
+import sys
+
+obj_dir = sys.argv[1]
+for src in sys.argv[2:]:
+    h = hashlib.sha256()
+    h.update(f"{len(src)}:{src}\0".encode())
+    with open(src, "rb") as f:
+        h.update(f.read())
+    obj = os.path.join(obj_dir, f"{h.hexdigest()}.o")
+    missing = "0" if (os.path.isfile(obj) and os.path.getsize(obj) > 0) else "1"
+    sys.stdout.write(f"{missing}\t{src}\t{obj}\n")
+PY
+while IFS=$'\t' read -r is_missing src obj; do
     objects+=("$obj")
     printf '%s\n' "$obj" >> "$wanted_objects"
-    if [[ ! -s "$obj" ]]; then
+    if [[ "$is_missing" == "1" ]]; then
         printf '%s\0%s\0' "$src" "$obj" >> "$compile_pairs"
         missing_count=$((missing_count + 1))
     fi
-done
+done < "$object_plan"
 
 compile_script="$build_dir/compile_one.sh"
 {
