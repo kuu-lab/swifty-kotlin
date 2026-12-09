@@ -1,1 +1,1 @@
-run_lean_check '^CompilerBackendTests\.CodegenRuntimeObjectDiscoveryTests/' "$@"
+run_lean_check '^CompilerBackendTests\.CodegenRuntimeObjectDiscoveryTests/(testPackageRoot|testOverridePackageRoot|testWorkingDirectoryManifestIsNotEvaluated|testDiscovers|testDirectObjects|testBuildDirectory|testFallsBack|testIncludes|testRuntimeABI|testPrefers|testIgnores|testObjectsWithoutManifest|testManifest|testEmptyManifest)' "$@"
