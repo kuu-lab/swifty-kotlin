@@ -1,32 +1,18 @@
 import Foundation
 
 extension LeanParser {
-    private typealias JSONRPCFramePlanCall = @convention(c) (
-        UnsafeRawPointer?, Int, Int64, Int64, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let jsonrpcFramePlanEntry = featureSymbol(
-        "kswiftk_lean_parser_jsonrpc_frame_plan", as: JSONRPCFramePlanCall.self
-    )
-
     static func jsonrpcFramePlan(
         bytes: Data, maxBodyBytes: Int, maxHeaderBytes: Int
     ) -> (action: Int, first: Int, second: Int, third: Int)? {
-        guard let call = jsonrpcFramePlanEntry else { return nil }
-        var output = Array(repeating: UInt64.max, count: 4)
-        let written = bytes.withUnsafeBytes { buffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(
-                    buffer.baseAddress, buffer.count,
-                    Int64(maxBodyBytes), Int64(maxHeaderBytes),
-                    outputBuffer.baseAddress!, outputBuffer.count
-                )
-            }
-        }
-        guard written == 4,
-              output.allSatisfy({ $0 <= UInt64(Int.max) })
+        guard let result = runScan(JSONRPCFrameInput(
+            bytes: Array(bytes),
+            maxBody: UInt64(bitPattern: Int64(maxBodyBytes)),
+            maxHeader: UInt64(bitPattern: Int64(maxHeaderBytes))
+        )) else { return nil }
+        guard result.action <= UInt64(Int.max), result.first <= UInt64(Int.max),
+              result.second <= UInt64(Int.max), result.third <= UInt64(Int.max)
         else { return nil }
-        return (Int(output[0]), Int(output[1]), Int(output[2]), Int(output[3]))
+        return (Int(result.action), Int(result.first), Int(result.second), Int(result.third))
     }
 }
 
