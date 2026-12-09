@@ -484,34 +484,28 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) {
-        // A safe call (`?.`) skips the whole call -- lambda included -- when
-        // the receiver is null, so callsInPlace cannot guarantee that the
-        // lambda ran; kotlinc rejects definite assignment through it as well.
-        if case .safeMemberCall = ctx.ast.arena.expr(id) {
-            return
-        }
         let sema = ctx.sema
         let effects = sema.symbols.contractCallsInPlaceEffects(for: chosen)
         guard !effects.isEmpty,
-              let signature = sema.symbols.functionSignature(for: chosen)
+              let signature = sema.symbols.functionSignature(for: chosen),
+              let callBinding = sema.bindings.callBinding(for: id)
         else {
             return
         }
-        for effect in effects {
-            guard effect.kind == .exactlyOnce || effect.kind == .atLeastOnce,
-                  let parameterIndex = signature.valueParameterSymbols.firstIndex(of: effect.parameterSymbol),
-                  let argumentIndex = sema.bindings.callBinding(for: id)?.parameterMapping.first(where: { $0.value == parameterIndex })?.key,
-                  args.indices.contains(argumentIndex)
-            else {
-                continue
+
+        let isSafeCall = if case .safeMemberCall = ctx.ast.arena.expr(id) { true } else { false }
+        let initializedSymbols = Set(LeanParser.callsInPlacePromotionCandidates(
+            isSafeCall: isSafeCall,
+            parameterSymbols: signature.valueParameterSymbols,
+            parameterMapping: callBinding.parameterMapping,
+            effects: effects,
+            initializedByArgument: args.map {
+                sema.bindings.contractCallsInPlaceInitializedSymbols(for: $0.expr)
             }
-            let initializedSymbols = Set(
-                sema.bindings.contractCallsInPlaceInitializedSymbols(for: args[argumentIndex].expr)
-            )
-            guard !initializedSymbols.isEmpty else { continue }
-            for (name, local) in locals where !local.isInitialized && initializedSymbols.contains(local.symbol) {
-                locals[name] = (local.type, local.symbol, local.isMutable, true)
-            }
+        ))
+        guard !initializedSymbols.isEmpty else { return }
+        for (name, local) in locals where !local.isInitialized && initializedSymbols.contains(local.symbol) {
+            locals[name] = (local.type, local.symbol, local.isMutable, true)
         }
     }
 }

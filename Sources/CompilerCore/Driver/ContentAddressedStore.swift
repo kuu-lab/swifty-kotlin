@@ -38,13 +38,7 @@ public final class ContentAddressedStore: @unchecked Sendable {
     }
 
     public static func makeKey(parts: [String]) -> String {
-        var material = Data()
-        for part in parts {
-            let bytes = Data(part.utf8)
-            material.append(Data("\(bytes.count):".utf8))
-            material.append(bytes)
-        }
-        return FileFingerprint.sha256Hex(material)
+        FileFingerprint.sha256Hex(LeanParser.contentAddressedKeyMaterial(parts))
     }
 
     public static func isValidKey(_ key: String) -> Bool {

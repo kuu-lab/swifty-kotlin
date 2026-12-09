@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Driver.AndroidSDKLocator")
 struct AndroidSDKLocatorTests {
-    private func makeSDK(
+    func makeSDK(
         _ body: (URL) throws -> Void
     ) throws {
         let root = FileManager.default.temporaryDirectory
@@ -25,7 +25,7 @@ struct AndroidSDKLocatorTests {
         }
     }
 
-    private func makePlatform(_ root: URL, _ api: String) throws {
+    func makePlatform(_ root: URL, _ api: String) throws {
         let dir = root.appendingPathComponent("platforms/android-\(api)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try Data("jar".utf8).write(to: dir.appendingPathComponent("android.jar"))
@@ -36,7 +36,12 @@ struct AndroidSDKLocatorTests {
         try makeSDK { root in
             try makeBuildTools(root, "34.0.0")
             try makeBuildTools(root, "36.0.0")
-            try makeBuildTools(root, "30.0.3", withD8: false)
+            try makeBuildTools(root, "37.0.0", withD8: false)
+            try makeBuildTools(root, "38.0.0")
+            let nonExecutableD8 = root.appendingPathComponent("build-tools/38.0.0/d8")
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o644], ofItemAtPath: nonExecutableD8.path
+            )
             try makePlatform(root, "34")
             try makePlatform(root, "36")
 
@@ -55,6 +60,9 @@ struct AndroidSDKLocatorTests {
         try makeSDK { root in
             try makeBuildTools(root, "34.0.0")
             try makeBuildTools(root, "36.0.0")
+            try makeBuildTools(root, "9.0.0")
+            try makeBuildTools(root, "37.0.0", withD8: false)
+            try Data().write(to: root.appendingPathComponent("build-tools/99.0.0"))
             try makePlatform(root, "34")
             try makePlatform(root, "36")
 
@@ -65,12 +73,24 @@ struct AndroidSDKLocatorTests {
             #expect(toolchain.buildToolsDirectory.lastPathComponent == "34.0.0")
             #expect(toolchain.androidJarPath?.hasSuffix("platforms/android-34/android.jar") == true)
 
-            #expect(throws: AndroidSDKError.self) {
+            let missingVersion = #expect(throws: AndroidSDKError.self) {
                 try AndroidSDKLocator.locate(
                     sdkPath: root.path, buildToolsVersion: "99.0.0", compileSdk: nil,
                     environment: [:]
                 )
             }
+            #expect(missingVersion?.description ==
+                AndroidSDKError.buildToolsNotFound(
+                    "Requested version '99.0.0' is not installed (have: 37.0.0, 36.0.0, 34.0.0, 9.0.0)."
+                ).description)
+
+            let explicitWithoutD8 = #expect(throws: AndroidSDKError.self) {
+                try AndroidSDKLocator.locate(
+                    sdkPath: root.path, buildToolsVersion: "37.0.0", compileSdk: nil,
+                    environment: [:]
+                )
+            }
+            #expect(explicitWithoutD8?.description == AndroidSDKError.toolMissing("d8").description)
             #expect(throws: AndroidSDKError.self) {
                 try AndroidSDKLocator.locate(
                     sdkPath: root.path, buildToolsVersion: nil, compileSdk: "99",
@@ -134,6 +154,59 @@ struct AndroidSDKLocatorTests {
                 environment: [:]
             )
             #expect(toolchain.buildToolsDirectory.lastPathComponent == "35.00.0")
+        }
+    }
+
+    @Test
+    func reportsMissingD8AfterFallingBackToTheNewestDirectory() throws {
+        try makeSDK { root in
+            try makeBuildTools(root, "9.0.0", withD8: false)
+            try makeBuildTools(root, "10.0.0", withD8: false)
+            try makePlatform(root, "36")
+
+            let missingD8 = #expect(throws: AndroidSDKError.self) {
+                try AndroidSDKLocator.locate(
+                    sdkPath: root.path, buildToolsVersion: nil, compileSdk: nil,
+                    environment: [:]
+                )
+            }
+            #expect(missingD8?.description == AndroidSDKError.toolMissing("d8").description)
+
+            let missingPlatform = #expect(throws: AndroidSDKError.self) {
+                try AndroidSDKLocator.locate(
+                    sdkPath: root.path, buildToolsVersion: nil, compileSdk: "99",
+                    environment: [:]
+                )
+            }
+            #expect(missingPlatform?.description ==
+                AndroidSDKError.platformNotFound(
+                    "Requested compile SDK '99' is not installed (have: 36)."
+                ).description)
+        }
+    }
+
+    @Test
+    func distinguishesEmptyBuildToolsFromAMissingExplicitVersion() throws {
+        try makeSDK { root in
+            let buildTools = root.appendingPathComponent("build-tools", isDirectory: true)
+            try FileManager.default.createDirectory(at: buildTools, withIntermediateDirectories: true)
+
+            let empty = #expect(throws: AndroidSDKError.self) {
+                try AndroidSDKLocator.locate(
+                    sdkPath: root.path, buildToolsVersion: nil, compileSdk: nil,
+                    environment: [:]
+                )
+            }
+            #expect(empty?.description == AndroidSDKError.buildToolsNotFound("\(buildTools.path) is empty.").description)
+
+            let missingVersion = #expect(throws: AndroidSDKError.self) {
+                try AndroidSDKLocator.locate(
+                    sdkPath: root.path, buildToolsVersion: "99.0.0", compileSdk: nil,
+                    environment: [:]
+                )
+            }
+            #expect(missingVersion?.description ==
+                AndroidSDKError.buildToolsNotFound("Requested version '99.0.0' is not installed (have: ).").description)
         }
     }
 
