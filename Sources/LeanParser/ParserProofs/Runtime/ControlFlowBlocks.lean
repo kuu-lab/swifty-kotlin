@@ -24,6 +24,21 @@ private def targetAt (values : Array UInt64) (index : Nat) : Nat :=
 private def endsFallthrough (kind : Nat) : Bool :=
   kind == 2 || kind == 3 || kind == 4
 
+private def kindFromNat (kind : Nat) : ParserProofs.ControlFlowBlocks.FlowKind :=
+  match kind with
+  | 1 => .label
+  | 2 => .jump
+  | 3 => .conditionalJump
+  | 4 => .terminal
+  | 5 => .blockMarker
+  | _ => .other
+
+def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFlowBlocks.FlowInstruction :=
+  {
+    kind := kindFromNat (natAt values (1 + index * 2))
+    target := natAt values (2 + index * 2)
+  }
+
 /-- Linear-time implementation of the proof-level control-flow scan. Label lookups use
     a hash map and edges are appended directly instead of rebuilding list accumulators. -/
 -- @describe word

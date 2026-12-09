@@ -10,7 +10,46 @@ package func planMacOSLinkerForceLoadsWithLean(_ arguments: [String]) -> LeanLin
     LeanParser.linkerForceLoadPlan(arguments)
 }
 
+package func acceptsMacOSLinkerArgumentsWithLean(
+    executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
+) -> Bool? {
+    LeanParser.linkerArgumentShape(
+        executable: executable, arguments: arguments, outputMarker: outputMarker, fromDriver: fromDriver
+    )
+}
+
 extension LeanParser {
+    private static let linkerArgumentShapeEntry = featureSymbol(
+        "kswiftk_lean_parser_linker_argument_shape", as: WordPlan.self
+    )
+
+    static func linkerArgumentShape(
+        executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
+    ) -> Bool? {
+        guard let entry = linkerArgumentShapeEntry else { return nil }
+        let pathComponent = URL(fileURLWithPath: executable).lastPathComponent
+        let argumentInitials = String(decoding: arguments.map { $0.first?.asciiValue ?? 0 }, as: UTF8.self)
+        var input: [UInt64] = [fromDriver ? 1 : 0, UInt64(executable.first?.asciiValue ?? 0)]
+        input.append(contentsOf: linkerArgumentWords([pathComponent, outputMarker, argumentInitials] + arguments))
+        var accepted: UInt64 = 0
+        let written = input.withUnsafeBufferPointer { buffer in
+            guard let base = buffer.baseAddress else { return UInt64.max }
+            return entry(base, buffer.count, &accepted, 1)
+        }
+        guard written == 1, accepted <= 1 else { return nil }
+        return accepted == 1
+    }
+
+    private static func linkerArgumentWords(_ arguments: [String]) -> [UInt64] {
+        var words: [UInt64] = [UInt64(arguments.count)]
+        for argument in arguments {
+            let bytes = argument.utf8
+            words.append(UInt64(bytes.count))
+            words.append(contentsOf: bytes.lazy.map(UInt64.init))
+        }
+        return words
+    }
+
     private static let linkerForceLoadPlanEntry = featureSymbol(
         "kswiftk_lean_parser_linker_force_load_plan", as: WordPlan.self
     )
@@ -20,12 +59,7 @@ extension LeanParser {
     /// validity decisions are made by Lean.
     static func linkerForceLoadPlan(_ arguments: [String]) -> LeanLinkerForceLoadPlan? {
         guard let entry = linkerForceLoadPlanEntry else { return nil }
-        var input: [UInt64] = [UInt64(arguments.count)]
-        for argument in arguments {
-            let bytes = Array(argument.utf8)
-            input.append(UInt64(bytes.count))
-            input.append(contentsOf: bytes.map(UInt64.init))
-        }
+        let input = linkerArgumentWords(arguments)
 
         // No argument appears in both output arrays: a valid extracted path is
         // removed from the kept arguments, so the serialized output is bounded

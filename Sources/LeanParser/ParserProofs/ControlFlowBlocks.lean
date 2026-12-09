@@ -8,6 +8,7 @@ inductive FlowKind where
   | jump
   | conditionalJump
   | terminal
+  | blockMarker
 deriving Repr, DecidableEq
 
 structure FlowInstruction where
@@ -28,18 +29,38 @@ def labelEntries (instructions : List FlowInstruction) : List (Nat × Nat) :=
 def lookupLabel (entries : List (Nat × Nat)) (label : Nat) : Option Nat :=
   (entries.find? (fun entry => entry.1 = label)).map Prod.snd
 
+def isBranch (kind : FlowKind) : Bool :=
+  kind = .jump || kind = .conditionalJump
+
 def startsBlock (kind : FlowKind) : Bool :=
   kind = .label
 
+def stopsLinearFlow (kind : FlowKind) : Bool :=
+  kind = .jump || kind = .terminal
+
 def endsFallthrough (kind : FlowKind) : Bool :=
-  kind = .jump || kind = .conditionalJump || kind = .terminal
+  stopsLinearFlow kind || kind = .conditionalJump
 
 def isLeader (previous current : FlowKind) : Bool :=
   startsBlock current || endsFallthrough previous
 
+def markInstruction (entries : List (Nat × Nat)) (marks : List Bool)
+    (instruction : FlowInstruction) (index : Nat) : List Bool :=
+  let markedLabel :=
+    if startsBlock instruction.kind then marks.set index true else marks
+  let markedTarget :=
+    if isBranch instruction.kind then
+      match lookupLabel entries instruction.target with
+      | some targetIndex => markedLabel.set targetIndex true
+      | none => markedLabel
+    else
+      markedLabel
+  if endsFallthrough instruction.kind then markedTarget.set (index + 1) true else markedTarget
+
 def leaderMarks (instructions : List FlowInstruction) : List Bool :=
-  let kinds := instructions.map (·.kind)
-  List.zipWith isLeader (.terminal :: kinds) kinds
+  let entries := labelEntries instructions
+  let initial := (List.replicate instructions.length false).set 0 true
+  instructions.zipIdx.foldl (fun marks pair => markInstruction entries marks pair.1 pair.2) initial
 
 def assignBlocksAux (instructions : List FlowInstruction) (marks : List Bool)
     (index current : Nat) : List Nat :=
