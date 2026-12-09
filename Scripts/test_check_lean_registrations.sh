@@ -99,6 +99,26 @@ EXPECT_FORWARDED_ARGS=yes FAIL_TEST_FILTER='^CompilerCoreKIRLoweringTests\.KIRVe
 [[ "$status" == 4 ]]
 sed -n '1,4p' "$test_dir/expected" | diff -u - "$TEST_LEAN_LOG"
 
+rm "$TEST_LEAN_LOG"
+EXPECT_FORWARDED_ARGS=yes LEANCHECK_MODULES="CompilerCoreKIRLoweringTests" \
+    run_checks --skip-build -Xswiftc 'argument with spaces'
+cat > "$test_dir/expected_only_kir" <<'EOF'
+lake build
+swift ^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels oracle=none second=none kir=1 feature=unset
+EOF
+diff -u "$test_dir/expected_only_kir" "$TEST_LEAN_LOG"
+
+rm "$TEST_LEAN_LOG"
+EXPECT_FORWARDED_ARGS=yes LEANCHECK_EXCLUDE_MODULES="CompilerCoreKIRLoweringTests CompilerCoreTests" \
+    run_checks --skip-build -Xswiftc 'argument with spaces'
+cat > "$test_dir/expected_exclude" <<'EOF'
+lake build
+oracle Example.lean
+swift ^CompilerCoreFrontendTests\.ExampleLeanCheck/|^CompilerCoreFrontendTests\.SharedOracleLeanCheck/ oracle=Example.lean second=Example.lean kir=unset feature=unset
+swift ^CompilerCoreFrontendTests\.FeatureFlagLeanCheck/ oracle=none second=none kir=unset feature=1
+EOF
+diff -u "$test_dir/expected_exclude" "$TEST_LEAN_LOG"
+
 mv "$test_dir/repo/Scripts/lean_checks" "$test_dir/registrations"
 rm "$TEST_LEAN_LOG"
 if run_checks > "$test_dir/output" 2>&1; then

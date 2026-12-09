@@ -105,16 +105,20 @@ jobs:
           fi
           exit $jscpd_exit
 
-  swift-checks:
-    name: Build all targets
+  swift-core-build:
+    name: Build core targets
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
-      SWIFT_BUILD_SYSTEM: native
+      SWIFT_BUILD_SYSTEM: swiftbuild
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Normalize tracked file timestamps
+        run: |
+          git_ts="$(git log -1 --format=%ct)"
+          git ls-files -z | xargs -0 touch -d "@$git_ts"
       - name: Prepare Linux runner
         uses: ./.github/actions/setup-self-hosted
       - name: Setup Swift
@@ -132,6 +136,70 @@ jobs:
         run: swift --version
       - name: Run script regression tests
         run: bash Scripts/test_all.sh
+      - name: Configure build parallelism
+        run: |
+          worker_count="$(nproc)"
+          if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to detect a positive logical CPU count: $worker_count" >&2
+            exit 1
+          fi
+          echo "SWIFT_TEST_BUILD_JOBS=$worker_count" >> "$GITHUB_ENV"
+          echo "Detected $worker_count logical CPUs"
+      - name: Build core targets
+        run: SWIFT_BUILD_CORE_ONLY=1 bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Package core build artifact
+        run: |
+          archive_path="$RUNNER_TEMP/swift-core-build.tar.zst"
+          paths=(.build Sources/CompilerCore/LeanParserResources)
+          for generated in \
+            Sources/CompilerCore/Parser/GeneratedLeanBindings.swift \
+            Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift; do
+            [[ -e "$generated" ]] && paths+=("$generated")
+          done
+          tar -I 'zstd -T0 -1' -cf "$archive_path" "${paths[@]}"
+          du -h "$archive_path"
+      - name: Upload core build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: swift-core-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/swift-core-build.tar.zst
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  swift-test-backend-build:
+    name: Build & verify backend tests
+    needs: [swift-core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      SWIFT_BUILD_SYSTEM: swiftbuild
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Normalize tracked file timestamps
+        run: |
+          git_ts="$(git log -1 --format=%ct)"
+          git ls-files -z | xargs -0 touch -d "@$git_ts"
+      - name: Prepare Linux runner
+        uses: ./.github/actions/setup-self-hosted
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
+      - name: Download core build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: swift-core-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/swift-core-build
+      - name: Extract core build artifact
+        run: tar -I 'zstd -T0 -d' -xf "$RUNNER_TEMP/swift-core-build/swift-core-build.tar.zst"
       - name: Configure build and test parallelism
         run: |
           worker_count="$(nproc)"
@@ -144,34 +212,87 @@ jobs:
             echo "SWIFT_TEST_WORKERS=$worker_count"
           } >> "$GITHUB_ENV"
           echo "Detected $worker_count logical CPUs"
-      - name: Build Swift test bundle
+      - name: Build CompilerBackendTests
+        env:
+          SWIFT_TEST_BUILD_TARGETS: CompilerBackendTests
         run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
-      - name: Check bundled Lean parser
+      - name: Check bundled Lean parser (CompilerBackendTests)
+        env:
+          LEANCHECK_MODULES: CompilerBackendTests
         run: bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
-      - name: Reproduce hints
-        if: always()
+
+  swift-test-core-build:
+    name: Build & verify core tests
+    needs: [swift-core-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      SWIFT_BUILD_SYSTEM: swiftbuild
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Normalize tracked file timestamps
         run: |
+          git_ts="$(git log -1 --format=%ct)"
+          git ls-files -z | xargs -0 touch -d "@$git_ts"
+      - name: Prepare Linux runner
+        uses: ./.github/actions/setup-self-hosted
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
+      - name: Download core build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: swift-core-build-${{ github.run_id }}
+          path: ${{ runner.temp }}/swift-core-build
+      - name: Extract core build artifact
+        run: tar -I 'zstd -T0 -d' -xf "$RUNNER_TEMP/swift-core-build/swift-core-build.tar.zst"
+      - name: Configure build and test parallelism
+        run: |
+          worker_count="$(nproc)"
+          if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to detect a positive logical CPU count: $worker_count" >&2
+            exit 1
+          fi
           {
-            echo '## Reproduce'
-            echo '```bash'
-            echo '('
-            echo 'set -e'
-            echo 'worker_count="$(nproc)"'
-            echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native'
-            echo 'bash Scripts/build_lean.sh'
-            echo "bash Scripts/build_swift_tests.sh -j \"\$worker_count\" $SWIFT_XSWIFTC_FLAGS"
-            echo "bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
-            echo ')'
-            echo '```'
-            echo
-            echo 'Full verification runs every morning in `nightly-full.yml`; trigger it with workflow_dispatch on this branch to run it before merging.'
-          } >> "$GITHUB_STEP_SUMMARY"
+            echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
+            echo "SWIFT_TEST_WORKERS=$worker_count"
+          } >> "$GITHUB_ENV"
+          echo "Detected $worker_count logical CPUs"
+      - name: Build remaining test targets
+        env:
+          SWIFT_TEST_BUILD_TARGETS: >-
+            CompilerCoreTests
+            CompilerCoreFrontendTests
+            CompilerCoreSemaTests
+            CompilerCoreKIRLoweringTests
+            RuntimeTests
+            RuntimeTestsParallel
+            KSwiftKCLITests
+            LSPServerTests
+        run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Check bundled Lean parser (non-backend targets)
+        env:
+          LEANCHECK_EXCLUDE_MODULES: CompilerBackendTests
+        run: bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
 
   # Single required status check for the master ruleset. Adding or removing
   # jobs above only requires updating this job's `needs`, not the ruleset.
   ci-gate:
     name: CI gate
-    needs: [repository-checks, swift-checks, lean-proofs]
+    needs:
+      - repository-checks
+      - swift-core-build
+      - swift-test-backend-build
+      - swift-test-core-build
+      - lean-proofs
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

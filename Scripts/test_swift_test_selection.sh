@@ -65,7 +65,7 @@ run_wrapper() {
     env -u SWIFT_TEST_PRODUCT -u SWIFT_BUILD_SYSTEM -u SWIFT_TEST_BUILD_JOBS -u SWIFT_BUILD_JOBS \
         -u SWIFT_TEST_SOURCE_PREFLIGHT -u GITHUB_ACTIONS -u CI -u FAKE_NO_MATCH \
         -u SWIFT_ENABLE_COMPILE_CACHE -u SWIFT_ENABLE_CACHE_REMARKS -u SWIFT_CAS_PATH \
-        -u KSWIFTK_CI_FAST_BUILD -u SWIFT_TEST_BUILD_TARGETS \
+        -u KSWIFTK_CI_FAST_BUILD -u SWIFT_TEST_BUILD_TARGETS -u SWIFT_BUILD_CORE_ONLY \
         -u EnableSwiftCachingByDefault -u EnableClangCachingByDefault -u EnableSwiftExplicitModulesByDefault \
         -u FAKE_UNAME -u FAKE_SWIFTC \
         PATH="$TEST_DIR/bin:$PATH" SWIFT_ARGS_LOG="$TEST_DIR/args" \
@@ -220,5 +220,12 @@ for script in "$test_build_wrapper" "$wrapper"; do
     reject_line --disable-index-store "$TEST_DIR/args"
 done
 rm -f "$TEST_DIR/repo/Tests/CompilerCoreTests/LegacyXCTest.swift"
+
+# SWIFT_BUILD_CORE_ONLY=1 builds non-test targets plus shared test support targets
+# without invoking --build-tests.
+run_wrapper KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=swiftbuild SWIFT_BUILD_CORE_ONLY=1 bash "$test_build_wrapper"
+expect_line --target "$TEST_DIR/args"
+expect_line TestStdlibCache "$TEST_DIR/args"
+reject_line --build-tests "$TEST_DIR/args"
 
 echo 'PASS: Swift test filter, product, and build job selection'

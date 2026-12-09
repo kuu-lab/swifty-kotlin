@@ -50,12 +50,34 @@ while IFS= read -r var_name; do
     ambient_env["$var_name"]="${!var_name}"
 done < <(env_candidates)
 
+module_in_list() {
+    local needle="$1" list="$2" item
+    for item in $list; do
+        [[ "$item" == "$needle" ]] && return 0
+    done
+    return 1
+}
+
+module_selected() {
+    local module="$1"
+    local include_modules="${LEANCHECK_MODULES:-}"
+    local exclude_modules="${LEANCHECK_EXCLUDE_MODULES:-}"
+    if [[ -n "$include_modules" ]] && ! module_in_list "$module" "$include_modules"; then
+        return 1
+    fi
+    if [[ -n "$exclude_modules" ]] && module_in_list "$module" "$exclude_modules"; then
+        return 1
+    fi
+    return 0
+}
+
 run_lean_check() {
     local filter="$1"
     shift
     local check_name="${current_check_name:-unknown}"
     local module name value arg envsig="" extrasig=""
     module="$(printf '%s' "$filter" | sed -n 's/^\^//; s/\\\..*//p')"
+    module_selected "$module" || return 0
     while IFS= read -r name; do
         [[ "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$name" != "_" ]] || continue
         value="${!name}"
@@ -74,8 +96,10 @@ run_lean_check() {
 
 run_lean_oracle_check() (
     local formal_test=$1 oracle_variable=$2 filter=$3
-    local output="$work_dir/${formal_test%.lean}.json"
+    local module output="$work_dir/${formal_test%.lean}.json"
     shift 3
+    module="$(printf '%s' "$filter" | sed -n 's/^\^//; s/\\\..*//p')"
+    module_selected "$module" || return 0
     if [[ ! -f "$output" && "$dry_run" != "1" ]]; then
         local tmp_output
         tmp_output="$(mktemp "$work_dir/${formal_test%.lean}.XXXXXX")"

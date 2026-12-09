@@ -67,6 +67,7 @@ kswiftk_build_with_retry() {
 # products are named `<Target>-test-runner`; select the build system via
 # SWIFT_BUILD_SYSTEM (default: native).
 build_targets="${SWIFT_TEST_BUILD_TARGETS:-}"
+build_core_only="${SWIFT_BUILD_CORE_ONLY:-0}"
 build_system="${SWIFT_BUILD_SYSTEM:-}"
 
 declare -a swift_build_args=("$@")
@@ -95,7 +96,14 @@ kswiftk_setup_compile_cache_env
 # not invalidated.
 kswiftk_append_compile_cache_flags swift_build_args
 
-if [[ -z "$build_targets" ]]; then
+if [[ "$build_core_only" == "1" ]]; then
+    echo "build_swift_tests.sh: building core targets and shared test support libraries." >&2
+    kswiftk_build_with_retry "${swift_build_args[@]}"
+    for target in CompilerTestSupport TestStdlibCache; do
+        echo "build_swift_tests.sh: building --target ${target}" >&2
+        kswiftk_build_with_retry --target "$target" "${swift_build_args[@]}"
+    done
+elif [[ -z "$build_targets" ]]; then
     # The legacy native build system produces a single PackageTests bundle.
     # We must build all test targets together with --build-tests so that
     # subsequent `swift test --skip-build` invocations can find the bundle.
