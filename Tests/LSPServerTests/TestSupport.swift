@@ -1,3 +1,4 @@
+import CompilerCore
 import Foundation
 @testable import CompilerCore
 @testable import LSPServer
@@ -191,6 +192,13 @@ enum LSPTestSupport {
         let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
         try manifestData.write(to: root.appendingPathComponent("manifest.json"))
         return root.path
+    }
+
+
+    static func withEmptyStdlibArtifact<Result>(_ body: (String) throws -> Result) throws -> Result {
+        let path = try makeEmptyStdlibArtifact()
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        return try body(path)
     }
 
     static func message(id: Int? = nil, method: String? = nil, params: Any? = nil) -> [String: Any] {
