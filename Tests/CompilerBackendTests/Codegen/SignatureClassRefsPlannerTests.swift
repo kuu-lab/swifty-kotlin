@@ -51,6 +51,13 @@ struct SignatureClassRefsPlannerTests {
         }
     }
 
+
+    @Test("deeply nested generic signatures fit the planned Lean output capacity")
+    func deeplyNestedGenericSignaturesFitCapacity() {
+        let signature = "LA<LB<LC<TT;>.D;>.E;>;"
+        #expect(LeanSignatureClassRefsPlanner.classReferences(in: signature) != nil)
+    }
+
     @Test("type variable names are never reported as class references")
     func typeVariablesExcluded() {
         let refs = LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: "Ljava/util/List<TT;>;")

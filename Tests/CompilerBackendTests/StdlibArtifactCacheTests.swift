@@ -55,6 +55,132 @@ struct StdlibArtifactCacheTests {
     }
 
     @Test
+    func explicitArtifactCompatibilityUsesLeanOrderAndPreservesProfileFallbacks() throws {
+        let target = TargetTriple.hostDefault()
+        let artifactPath = try Self.writeFakeArtifact(at: makeTemporaryCacheDirectory().path, target: target, inlineMangledNames: [])
+        defer { try? FileManager.default.removeItem(atPath: artifactPath) }
+        let manifestURL = URL(fileURLWithPath: artifactPath).appendingPathComponent("manifest.json")
+        let baseManifest = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: manifestURL)) as? [String: Any])
+
+        func writeManifest(_ overrides: [String: Any]) throws {
+            var manifest = baseManifest
+            for (key, value) in overrides {
+                manifest[key] = value
+            }
+            try JSONSerialization.data(withJSONObject: manifest).write(to: manifestURL)
+        }
+
+        func explicitReason(profile: StdlibProfile = .full) throws -> String? {
+            do {
+                _ = try StdlibArtifactCache.resolveOrBuild(
+                    target: target,
+                    profile: profile,
+                    environment: ["KSWIFTK_STDLIB_LIBRARY": artifactPath]
+                )
+                return nil
+            } catch let error as StdlibArtifactCache.Error {
+                if case let .explicitArtifactInvalid(_, reason) = error {
+                    return reason
+                }
+                throw error
+            }
+        }
+
+        var invalidManifest: [String: Any] = [
+            "formatVersion": 3,
+            "moduleName": "wrong",
+            "libraryKind": "wrong",
+            "kotlinLanguageVersion": "wrong",
+            "compilerVersion": "wrong",
+            "target": "wrong",
+            "stdlibProfile": "minimal",
+            "stdlibManifestHash": "wrong",
+        ]
+        let expectedFirstErrors: [(String, String)] = [
+            ("formatVersion", "manifest formatVersion must be 1 or 2"),
+            ("moduleName", "manifest moduleName must be KSwiftKStdlib"),
+            ("libraryKind", "manifest libraryKind must be stdlib"),
+            ("kotlinLanguageVersion", "manifest kotlinLanguageVersion is incompatible"),
+            ("compilerVersion", "manifest compilerVersion is incompatible"),
+            ("target", "manifest target does not match \(target.arch)-\(target.vendor)-\(target.os)"),
+            ("stdlibProfile", "manifest stdlibProfile 'minimal' does not match requested 'full'"),
+            ("stdlibManifestHash", "manifest stdlibManifestHash does not match bundled sources"),
+        ]
+        for (field, expected) in expectedFirstErrors {
+            try writeManifest(invalidManifest)
+            #expect(try explicitReason() == expected, "field=\(field)")
+            invalidManifest.removeValue(forKey: field)
+        }
+
+        try writeManifest([:])
+        #expect(try explicitReason() == nil)
+        try writeManifest(["stdlibProfile": "not-a-profile"])
+        #expect(try explicitReason() == nil)
+        try writeManifest(["stdlibProfile": 17])
+        #expect(try explicitReason() == nil)
+        #expect(try explicitReason(profile: .minimal) == "manifest stdlibProfile 'full' does not match requested 'minimal'")
+
+        let minimalV2 = try Self.writeFakeArtifact(
+            at: makeTemporaryCacheDirectory().path,
+            target: target,
+            inlineMangledNames: [],
+            compact: true,
+            profile: .minimal,
+            manifestOverrides: ["stdlibProfile": StdlibProfile.minimal.rawValue]
+        )
+        defer { try? FileManager.default.removeItem(atPath: minimalV2) }
+        #expect(try StdlibArtifactCache.resolveOrBuild(
+            target: target,
+            profile: .minimal,
+            environment: ["KSWIFTK_STDLIB_LIBRARY": minimalV2]
+        ) == URL(fileURLWithPath: minimalV2).standardizedFileURL.path)
+    }
+
+    @Test
+    func cacheCompatibilityKeepsManifestV1AndV2OnTheNormalPath() throws {
+        let target = TargetTriple.hostDefault()
+        let v1Cache = makeTemporaryCacheDirectory()
+        let v2Cache = makeTemporaryCacheDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: v1Cache)
+            try? FileManager.default.removeItem(at: v2Cache)
+        }
+
+        var v1Builds = 0
+        func resolveV1() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(target: target, cacheDirectory: v1Cache) { base in
+                v1Builds += 1
+                return try Self.writeFakeArtifact(at: base, target: target, inlineMangledNames: [])
+            }
+        }
+        let v1Artifact = try resolveV1()
+        #expect(try resolveV1() == v1Artifact)
+        #expect(v1Builds == 1)
+
+        var v2Builds = 0
+        func resolveV2() throws -> String {
+            try StdlibArtifactCache.resolveOrBuildCached(
+                target: target,
+                cacheDirectory: v2Cache,
+                profile: .minimal
+            ) { base in
+                v2Builds += 1
+                return try Self.writeFakeArtifact(
+                    at: base,
+                    target: target,
+                    inlineMangledNames: [],
+                    compact: true,
+                    profile: .minimal,
+                    manifestOverrides: ["stdlibProfile": StdlibProfile.minimal.rawValue]
+                )
+            }
+        }
+        let v2Artifact = try resolveV2()
+        #expect(try resolveV2() == v2Artifact)
+        #expect(v2Builds == 1)
+    }
+
+    @Test
     func additionalIntegrityValidationRebuildsCorruptedObjects() throws {
         let fm = FileManager.default
         let directory = makeTemporaryCacheDirectory()
@@ -487,7 +613,9 @@ struct StdlibArtifactCacheTests {
         target: TargetTriple,
         inlineMangledNames: [String],
         omitBlobs: Set<String> = [],
-        compact: Bool = false
+        compact: Bool = false,
+        profile: StdlibProfile = .full,
+        manifestOverrides: [String: Any] = [:]
     ) throws -> String {
         let fm = FileManager.default
         let artifactPath = outputBase + ".kklib"
@@ -533,18 +661,21 @@ struct StdlibArtifactCacheTests {
             )
         }
 
-        let manifest: [String: Any] = [
+        var manifest: [String: Any] = [
             "formatVersion": compact ? 2 : 1,
             "moduleName": "KSwiftKStdlib",
             "libraryKind": "stdlib",
             "kotlinLanguageVersion": "2.4.20",
             "compilerVersion": CompilerBuildInfo.version,
             "target": "\(target.arch)-\(target.vendor)-\(target.os)",
-            "stdlibManifestHash": BundledStdlib.manifestHash(),
+            "stdlibManifestHash": BundledStdlib.manifestHash(profile: profile),
             "objects": ["objects/KSwiftKStdlib_0.o"],
             "metadata": "metadata.bin",
             "inlineKIRDir": "inline-kir",
         ]
+        for (key, value) in manifestOverrides {
+            manifest[key] = value
+        }
         try JSONSerialization.data(withJSONObject: manifest)
             .write(to: URL(fileURLWithPath: artifactPath + "/manifest.json"))
         return artifactPath
