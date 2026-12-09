@@ -66,8 +66,8 @@ enum LeanParser {
     typealias PropagateConstraintBounds = @convention(c) (
         UnsafePointer<UInt64>, Int, Int, Int, UnsafeMutableRawPointer, ConstraintBoundSubtype, ConstraintBoundOutput
     ) -> Int32
-    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int) -> UInt64
-    typealias SelectOverload = @convention(c) (Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int, Int) -> UInt64
+    typealias SelectOverload = @convention(c) (Int, Int, UnsafeRawPointer, OverloadQuery) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias ComputeInterfaceMethodSelection = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
@@ -579,16 +579,6 @@ enum LeanParser {
         }
         return nil
     }()
-
-    static func evaluateConstantInteger(width: UInt8, operation: UInt8, lhs: Int64, rhs: Int64) -> Int64? {
-        guard let result = runWordBatch([ConstantIntegerArithmeticInput(
-            widthCode: width,
-            opCode: operation,
-            lhs: UInt64(bitPattern: lhs),
-            rhs: UInt64(bitPattern: rhs)
-        )])?.first, result.valid != 0 else { return nil }
-        return Int64(bitPattern: result.value)
-    }
 
     static func declarationVisibilityPlan(_ modifiers: UInt8) -> UInt64 {
         guard let output = runWordBatch([DeclarationVisibilityPlanInput(mask: modifiers)])?.first?.packed,
@@ -1140,11 +1130,12 @@ enum LeanParser {
 
     static func selectOverload(
         candidateCount: Int,
+        argumentCount: Int,
         context: UnsafeRawPointer,
         query: OverloadQuery
     ) -> OverloadDecision? {
         guard let bindings else { return nil }
-        switch bindings.selectOverload(candidateCount, context, query) {
+        switch bindings.selectOverload(candidateCount, argumentCount, context, query) {
         case 0 where candidateCount == 0:
             return .noCandidates
         case 1 where candidateCount > 1:
@@ -2442,6 +2433,7 @@ enum LeanParser {
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case thisKeyword = 86, superKeyword
         case tryKeyword = 90
     }
 
@@ -2584,8 +2576,8 @@ enum LeanParser {
     private static func pendingInfixTokenCode(_ kind: TokenKind) -> UInt32 {
         let code: UInt32 = switch kind {
         case .backtickedIdentifier: 85
-        case .keyword(.this): 86
-        case .keyword(.super): 87
+        case .keyword(.this): TokenCode.thisKeyword.rawValue
+        case .keyword(.super): TokenCode.superKeyword.rawValue
         case .keyword(.true), .keyword(.false): 88
         case .keyword(.null): 89
         case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.while), .keyword(.do):
