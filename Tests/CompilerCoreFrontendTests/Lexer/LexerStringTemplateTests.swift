@@ -1,0 +1,442 @@
+@testable import CompilerCore
+import Foundation
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct MultiDollarStringLexerTests {
+    @Test
+    func regularMultiDollarStringsSupportEmptyAndSimpleNameTemplates() {
+        let source = #"""
+        val empty = $$""
+        val two = $$"$$x"
+        val four = $$$$"$$$$x"
+        val eight = $$$$$$$$"$$$$$$$$x"
+        """#
+        let result = lex(source)
+
+        #expect(!result.diagnostics.hasError)
+        #expect(result.tokens.filter { $0.kind == .templateSimpleNameStart }.count == 3)
+        #expect(result.tokens.compactMap { token -> String? in
+            guard case let .identifier(name) = token.kind else { return nil }
+            return result.interner.resolve(name)
+        } == ["empty", "two", "x", "four", "x", "eight", "x"])
+        #expect(result.tokens.compactMap { token -> Int? in
+            guard case let .multiDollarStringQuote(dollarCount) = token.kind else { return nil }
+            return dollarCount
+        } == [2, 2, 2, 2, 4, 4, 8, 8])
+    }
+}
+
+extension MultiDollarStringLexerTests {
+    @Test(arguments: [false, true])
+    func underwidthAndNonStartingBytesRemainLiteral(raw: Bool) {
+        let quote: TokenKind = raw ? .multiDollarRawStringQuote(dollarCount: 2) : .multiDollarStringQuote(dollarCount: 2)
+        let openingLength = raw ? 5 : 3
+        let sourceForBody: (String) -> String = { body in
+            raw ? "$$\"\"\"\(body)\"\"\"" : "$$\"\(body)\""
+        }
+
+        for body in ["$name", "${1}", "$$-name"] {
+            let result = lex(sourceForBody(body))
+            #expect(result.tokens.map(\.kind) == [
+                quote,
+                .stringSegment(result.interner.intern(body)),
+                quote,
+                .eof,
+            ])
+            #expect(result.tokens[1].range.start.offset == openingLength)
+            #expect(result.tokens[1].range.end.offset == openingLength + body.utf8.count)
+            #expect(result.diagnostics.diagnostics.map(\.code).isEmpty)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func extraDollarsStayLiteralBeforeSimpleNameAndExpression(raw: Bool) {
+        let quote: TokenKind = raw ? .multiDollarRawStringQuote(dollarCount: 2) : .multiDollarStringQuote(dollarCount: 2)
+        let openingLength = raw ? 5 : 3
+        let closingLength = raw ? 3 : 1
+        let sourceForBody: (String) -> String = { body in
+            raw ? "$$\"\"\"\(body)\"\"\"" : "$$\"\(body)\""
+        }
+
+        let simple = lex(sourceForBody("$$$$name"))
+        #expect(simple.tokens.map(\.kind) == [
+            quote,
+            .stringSegment(simple.interner.intern("$$")),
+            .templateSimpleNameStart,
+            .identifier(simple.interner.intern("name")),
+            quote,
+            .eof,
+        ])
+        #expect(simple.tokens[1].range.start.offset == openingLength)
+        #expect(simple.tokens[1].range.end.offset == openingLength + 2)
+        #expect(simple.tokens[2].range.start.offset == openingLength + 2)
+        #expect(simple.tokens[2].range.end.offset == openingLength + 4)
+        #expect(simple.tokens[3].range.start.offset == openingLength + 4)
+        #expect(simple.tokens[3].range.end.offset == openingLength + 8)
+        #expect(simple.tokens[4].range.start.offset == openingLength + 8)
+        #expect(simple.tokens[4].range.end.offset == openingLength + 8 + closingLength)
+        #expect(simple.diagnostics.diagnostics.map(\.code).isEmpty)
+
+        let unicode = lex(sourceForBody("$$変数"))
+        #expect(unicode.tokens.map(\.kind) == [
+            quote,
+            .templateSimpleNameStart,
+            .identifier(unicode.interner.intern("変数")),
+            quote,
+            .eof,
+        ])
+        #expect(unicode.tokens[1].range.start.offset == openingLength)
+        #expect(unicode.tokens[1].range.end.offset == openingLength + 2)
+        #expect(unicode.tokens[2].range.start.offset == openingLength + 2)
+        #expect(unicode.tokens[2].range.end.offset == openingLength + 8)
+        #expect(unicode.diagnostics.diagnostics.map(\.code).isEmpty)
+
+        let backticked = lex(sourceForBody("$$`name`"))
+        #expect(backticked.tokens.map(\.kind) == [
+            quote,
+            .templateSimpleNameStart,
+            .backtickedIdentifier(backticked.interner.intern("name")),
+            quote,
+            .eof,
+        ])
+        #expect(backticked.tokens[1].range.start.offset == openingLength)
+        #expect(backticked.tokens[1].range.end.offset == openingLength + 2)
+        #expect(backticked.tokens[2].range.start.offset == openingLength + 2)
+        #expect(backticked.tokens[2].range.end.offset == openingLength + 8)
+        #expect(backticked.diagnostics.diagnostics.map(\.code).isEmpty)
+
+        let expression = lex(sourceForBody("$$${1}"))
+        #expect(expression.tokens.map(\.kind) == [
+            quote,
+            .stringSegment(expression.interner.intern("$")),
+            .templateExprStart,
+            .intLiteral("1"),
+            .templateExprEnd,
+            quote,
+            .eof,
+        ])
+        #expect(expression.tokens[1].range.start.offset == openingLength)
+        #expect(expression.tokens[1].range.end.offset == openingLength + 1)
+        #expect(expression.tokens[2].range.start.offset == openingLength + 1)
+        #expect(expression.tokens[2].range.end.offset == openingLength + 4)
+        #expect(expression.tokens[3].range.start.offset == openingLength + 4)
+        #expect(expression.tokens[3].range.end.offset == openingLength + 5)
+        #expect(expression.tokens[4].range.start.offset == openingLength + 5)
+        #expect(expression.tokens[4].range.end.offset == openingLength + 6)
+        #expect(expression.tokens[5].range.start.offset == openingLength + 6)
+        #expect(expression.tokens[5].range.end.offset == openingLength + 6 + closingLength)
+        #expect(expression.diagnostics.diagnostics.map(\.code).isEmpty)
+    }
+
+    @Test(arguments: [false, true])
+    func unterminatedMultiDollarStringsKeepTheirDiagnostic(raw: Bool) {
+        let quote: TokenKind = raw ? .multiDollarRawStringQuote(dollarCount: 2) : .multiDollarStringQuote(dollarCount: 2)
+        let body = "$name"
+        let source = raw ? "$$\"\"\"\(body)" : "$$\"\(body)"
+        let result = lex(source)
+
+        #expect(result.tokens.first?.kind == quote)
+        #expect(result.tokens.last?.kind == .eof)
+        #expect(result.diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002"])
+        #expect(result.diagnostics.diagnostics.first?.message ==
+            (raw ? "Unterminated raw string literal." : "Unterminated string literal."))
+        #expect(result.diagnostics.diagnostics.first?.primaryRange?.start.offset == 0)
+        #expect(result.diagnostics.diagnostics.first?.primaryRange?.end.offset == source.utf8.count)
+    }
+}
+
+@Suite
+struct TemplateIdentifierLeanTests {
+    @Test
+    func leanUsesTheSwiftLexerScalarRules() throws {
+        for byte in UInt8(0) ..< 0x80 {
+            let isStart = byte == 0x5F || (0x41 ... 0x5A).contains(byte) || (0x61 ... 0x7A).contains(byte)
+            let isContinue = isStart || (0x30 ... 0x39).contains(byte)
+            let data = Data([byte])
+            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .startScalar) == (isStart ? 1 : 0))
+            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .continuationScalar) == (isContinue ? 1 : 0))
+        }
+
+        for scalar in "é漢𐐀\u{0301}٣·😀�".unicodeScalars {
+            let data = Data(String(scalar).utf8)
+            let width = scalar.utf8.count
+            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .startScalar)
+                == (scalar.properties.isIDStart ? width : 0))
+            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .continuationScalar)
+                == (scalar.properties.isIDContinue ? width : 0))
+        }
+
+        let name = "_0é漢𐐀\u{0301}٣·"
+        let data = Data((name + "😀x").utf8)
+        let width = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .name))
+        #expect(width == name.utf8.count)
+        let longName = Data(repeating: 0x78, count: 100_000)
+        #expect(LeanParser.templateIdentifierWidth(in: longName, at: 0, mode: .name) == longName.count)
+    }
+
+    @Test
+    func lexerUsesLeanIdentifierWidths() throws {
+        let inputs: [[UInt8]] = [
+            Array("_0é漢𐐀\u{0301}٣·😀x".utf8), Array("\u{0301}a".utf8), Array("9a".utf8), Array("😀".utf8),
+            [0xF0, 0x90, 0x24, 0x61], [0xE2, 0x82], [0xC3], [0x61, 0xE2, 0x82, 0x0A], [0x80, 0x61],
+        ]
+        for input in inputs {
+            let data = Data(input)
+            let lexer = KotlinLexer(
+                file: FileID(rawValue: 0), source: data, interner: StringInterner(), diagnostics: DiagnosticEngine()
+            )
+            let name = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .name))
+            #expect(lexer.templateNameWidth(at: 0) == name, "\(input)")
+            for (isStart, mode) in [(true, LeanParser.TemplateIdentifierScan.startScalar), (false, .continuationScalar)] {
+                let lean = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: mode))
+                #expect(lexer.templateIdentifierScalarByteLength(at: 0, isStart: isStart) == (lean > 0 ? lean : nil),
+                        "\(input) isStart: \(isStart)")
+            }
+        }
+    }
+
+    @Test(arguments: [false, true], [1, 2])
+    func stringsKeepTheirTokenKindsAndByteRanges(raw: Bool, dollarCount: Int) {
+        let quote = raw ? "\"\"\"" : "\""
+        let marker = String(repeating: "$", count: dollarCount)
+        let opener = (dollarCount > 1 ? marker : "") + quote
+        let source = "\(opener)\(marker)0 \(marker)\u{0301} \(marker)_9é漢𐐀\u{0301}٣·😀\(marker)when\(marker)`x-y`\(quote)"
+        let result = lex(source)
+        let quoteKind: TokenKind = switch (raw, dollarCount > 1) {
+        case (false, false): .stringQuote
+        case (true, false): .rawStringQuote
+        case (false, true): .multiDollarStringQuote(dollarCount: dollarCount)
+        case (true, true): .multiDollarRawStringQuote(dollarCount: dollarCount)
+        }
+
+        let tokens: [(TokenKind, String)] = [
+            (quoteKind, opener),
+            (.stringSegment(result.interner.intern("\(marker)0 \(marker)\u{0301} ")), "\(marker)0 \(marker)\u{0301} "),
+            (.templateSimpleNameStart, marker),
+            (.identifier(result.interner.intern("_9é漢𐐀\u{0301}٣·")), "_9é漢𐐀\u{0301}٣·"),
+            (.stringSegment(result.interner.intern("😀")), "😀"),
+            (.templateSimpleNameStart, marker), (.identifier(result.interner.intern("when")), "when"),
+            (.templateSimpleNameStart, marker), (.backtickedIdentifier(result.interner.intern("x-y")), "`x-y`"),
+            (quoteKind, quote), (.eof, ""),
+        ]
+        var offset = 0
+        let ranges = tokens.map { _, spelling in
+            let start = offset
+            offset += spelling.utf8.count
+            return start ..< offset
+        }
+        #expect(result.tokens.map(\.kind) == tokens.map(\.0))
+        #expect(result.tokens.map { $0.range.start.offset ..< $0.range.end.offset } == ranges)
+        #expect(result.diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test
+    func malformedUTF8PreservesTokenBoundariesAndDiagnostics() {
+        let source = Data([0x22, 0x24, 0xF0, 0x90, 0x24, 0x61, 0xE2, 0x82, 0x0A])
+        let file = FileID(rawValue: 0)
+        let interner = StringInterner()
+        let diagnostics = DiagnosticEngine()
+        let tokens = KotlinLexer(file: file, source: source, interner: interner, diagnostics: diagnostics).lexAll()
+
+        #expect(tokens.map(\.kind) == [
+            .stringQuote, .stringSegment(interner.intern("$�")), .templateSimpleNameStart,
+            .identifier(interner.intern("a")), .stringSegment(interner.intern("�\n")), .eof,
+        ])
+        #expect(tokens.map { $0.range.start.offset ..< $0.range.end.offset } == [
+            0 ..< 1, 1 ..< 4, 4 ..< 5, 5 ..< 6, 6 ..< 9, 9 ..< 9,
+        ])
+        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0004", "KSWIFTK-LEX-0002"])
+        #expect(diagnostics.diagnostics.compactMap { $0.primaryRange.map { $0.start.offset ..< $0.end.offset } }
+            == [8 ..< 9, 0 ..< 9])
+    }
+}
+
+@Suite
+struct TemplateQuotedLiteralLeanTests {
+    private let file = FileID(rawValue: 14)
+
+    @Test(arguments: [
+        "\"\"",
+        #""é { \" }""#,
+        #"'\''"#,
+        "'}'",
+        "\"\"\"\\\"\" é { }\\\"\"\"",
+    ])
+    func recoveryResumesAfterQuotedLiteral(literal: String) {
+        let opening = "é "
+        let beforeClose = opening + literal + " /* } */ { 0 } "
+        let lexer = makeRecoveryLexer(beforeClose + "} next", start: opening.utf8.count)
+        let result = lexer.scanTemplateExpression()
+
+        let expectedClose = beforeClose.utf8.count
+        #expect(result.tokens.isEmpty)
+        #expect(result.closeRange == lexer.makeRange(start: expectedClose, end: expectedClose + 1))
+        #expect(lexer.offset == expectedClose + 1)
+        checkDepthDiagnostic(lexer, start: opening.utf8.count)
+    }
+
+    @Test(arguments: ["\"", "'}", "\"é } \\", "\"\"\"é }\"\""])
+    func recoveryEndsAtEOFForUnclosedLiteral(literal: String) {
+        let opening = "é "
+        let source = opening + literal
+        let lexer = makeRecoveryLexer(source, start: opening.utf8.count)
+        let result = lexer.scanTemplateExpression()
+
+        let end = source.utf8.count
+        #expect(result.tokens.isEmpty)
+        #expect(result.closeRange == lexer.makeRange(start: end, end: end))
+        #expect(lexer.offset == end)
+        checkDepthDiagnostic(lexer, start: opening.utf8.count)
+    }
+
+    @Test
+    func rawRecoveryConsumesFirstTripleInQuoteRun() {
+        let prefix = "é "
+        let rawLiteral = "\"\"\"}\"\"\""
+        let source = Data((prefix + rawLiteral + "\"\" rest").utf8)
+
+        #expect(
+            LeanParser.skippedTemplateQuotedLiteralEnd(in: source, at: prefix.utf8.count)
+                == (prefix + rawLiteral).utf8.count
+        )
+    }
+
+    private func makeRecoveryLexer(_ source: String, start: Int) -> KotlinLexer {
+        let lexer = KotlinLexer(
+            file: file, source: Data(source.utf8), interner: StringInterner(), diagnostics: DiagnosticEngine()
+        )
+        lexer.offset = start
+        lexer.templateExpressionNestingDepth = Int.max
+        return lexer
+    }
+
+    private func checkDepthDiagnostic(_ lexer: KotlinLexer, start: Int) {
+        let diagnostics = lexer.diagnostics.diagnostics
+        #expect(diagnostics.map(\.code) == ["KSWIFTK-LEX-0007"])
+        #expect(diagnostics.first?.primaryRange == lexer.makeRange(start: start, end: start))
+    }
+}
+
+@Suite
+struct TemplateScanLeanTests {
+    private let file = FileID(rawValue: 15)
+    private let interner = StringInterner()
+
+    private func lex(_ source: String) -> (tokens: [Token], diagnostics: DiagnosticEngine) {
+        let diagnostics = DiagnosticEngine()
+        let tokens = KotlinLexer(file: file, source: Data(source.utf8), interner: interner, diagnostics: diagnostics).lexAll()
+        return (tokens, diagnostics)
+    }
+
+    private func range(_ start: Int, _ end: Int) -> SourceRange {
+        SourceRange(start: SourceLocation(file: file, offset: start), end: SourceLocation(file: file, offset: end))
+    }
+
+    @Test
+    func simpleTemplateExpression() throws {
+        let (tokens, diagnostics) = lex("\"a${x}b\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(tokens.contains { $0.kind == .templateExprStart })
+        #expect(tokens.contains { $0.kind == .templateExprEnd })
+        #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+        guard let exprEnd = tokens.first(where: { $0.kind == .templateExprEnd }) else {
+            Issue.record("missing templateExprEnd")
+            return
+        }
+        #expect(exprEnd.range == range(5, 6))
+    }
+
+    @Test
+    func braceInsideInnerStringDoesNotCloseTemplate() throws {
+        let (tokens, diagnostics) = lex("\"${ \"}\" }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        // The `}` inside the inner string is a string segment, not a brace token.
+        #expect(tokens.contains { $0.kind == .stringSegment(interner.intern("}")) })
+        #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
+        guard let exprEnd = tokens.first(where: { $0.kind == .templateExprEnd }) else {
+            Issue.record("missing templateExprEnd")
+            return
+        }
+        #expect(exprEnd.range == range(8, 9))
+    }
+
+    @Test
+    func braceInsideCommentDoesNotCloseTemplate() throws {
+        let (tokens, diagnostics) = lex("\"${ /* } */ x }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
+        #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+        guard let exprEnd = tokens.first(where: { $0.kind == .templateExprEnd }) else {
+            Issue.record("missing templateExprEnd")
+            return
+        }
+        #expect(exprEnd.range == range(14, 15))
+    }
+
+    @Test
+    func braceInsideLineCommentDoesNotCloseTemplate() throws {
+        let (tokens, diagnostics) = lex("\"${ // }\n x }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
+        #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+    }
+
+    @Test
+    func braceInsideBacktickedIdentifierDoesNotCloseTemplate() throws {
+        let (tokens, diagnostics) = lex("\"${ `}` }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
+        #expect(tokens.contains { $0.kind == .backtickedIdentifier(interner.intern("}")) })
+    }
+
+    @Test
+    func braceInsideCharLiteralDoesNotCloseTemplate() throws {
+        let (tokens, diagnostics) = lex("\"${ '}' }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
+    }
+
+    @Test
+    func nestedTemplateExpressionScans() throws {
+        let (tokens, diagnostics) = lex("\"${ \"${x}\" }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(tokens.filter { $0.kind == .templateExprStart }.count == 2)
+        #expect(tokens.filter { $0.kind == .templateExprEnd }.count == 2)
+        #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+    }
+
+    @Test
+    func nestedBracesProduceBraceTokens() throws {
+        let (tokens, diagnostics) = lex("\"${ { } }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(tokens.contains { $0.kind == .symbol(.lBrace) })
+        #expect(tokens.contains { $0.kind == .symbol(.rBrace) })
+        guard let lbrace = tokens.first(where: { $0.kind == .symbol(.lBrace) }) else {
+            Issue.record("missing lBrace")
+            return
+        }
+        #expect(lbrace.range == range(4, 5))
+    }
+
+    @Test
+    func unterminatedTemplateExpressionDiagnostic() throws {
+        let (tokens, diagnostics) = lex("\"${ x")
+        #expect(tokens.contains { $0.kind == .identifier(interner.intern("x")) })
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LEX-0002" })
+    }
+
+    @Test
+    func rawStringInsideTemplate() throws {
+        let (tokens, diagnostics) = lex("\"${ \"\"\"}\"\"\" }\"")
+        #expect(diagnostics.diagnostics.isEmpty)
+        #expect(!tokens.contains { $0.kind == .symbol(.rBrace) })
+    }
+
+    @Test
+    func unterminatedBlockCommentStopsAtEOF() throws {
+        let (_, diagnostics) = lex("\"${ /* ")
+        #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LEX-0002" })
+    }
+}

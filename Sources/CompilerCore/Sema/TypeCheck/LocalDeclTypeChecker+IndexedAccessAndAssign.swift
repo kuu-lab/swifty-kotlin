@@ -64,29 +64,39 @@ extension LocalDeclTypeChecker {
         ast: ASTModule,
         sema: SemaModule
     ) -> TypeID? {
-        guard driver.callChecker.isContextualizableIntegerLiteral(indexExpr, ast: ast) else {
-            return nil
-        }
-        var paramTypes: [TypeID] = []
+        let isLiteral = driver.callChecker.isContextualizableIntegerLiteral(indexExpr, ast: ast)
+        var rows: [UInt64] = []
+        var paramTypes: [TypeID?] = []
+        rows.reserveCapacity(candidates.count)
+        paramTypes.reserveCapacity(candidates.count)
         for candidate in candidates {
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.count > parameterIndex
-            else {
-                continue
+            let signature = sema.symbols.functionSignature(for: candidate)
+            let parameterCount = signature?.parameterTypes.count ?? 0
+            var primitiveTag: UInt8 = 0
+            var parameterType: TypeID?
+            if let signature, signature.parameterTypes.count > parameterIndex {
+                let type = sema.types.makeNonNullable(signature.parameterTypes[parameterIndex])
+                parameterType = type
+                if case let .primitive(primitive, _) = sema.types.kind(of: type) {
+                    primitiveTag = LeanIndexedLiteralExpectedTypePlanner.tag(of: primitive)
+                }
             }
-            paramTypes.append(sema.types.makeNonNullable(signature.parameterTypes[parameterIndex]))
+            rows.append(LeanIndexedLiteralExpectedTypePlanner.packCandidateRow(
+                primitiveTag: primitiveTag,
+                hasSignature: signature != nil,
+                parameterCount: parameterCount
+            ))
+            paramTypes.append(parameterType)
         }
-        guard paramTypes.count == 1,
-              case let .primitive(primitive, _) = sema.types.kind(of: paramTypes[0])
-        else {
+        // The Lean-proved rule accepts only when exactly one candidate is
+        // eligible, so the single in-range parameter type is the adaptation
+        // target.
+        guard LeanIndexedLiteralExpectedTypePlanner.contextualExpectedTag(
+            isLiteral: isLiteral, parameterIndex: parameterIndex, rows: rows
+        ) != 0 else {
             return nil
         }
-        switch primitive {
-        case .long, .uint, .ulong, .byte, .short:
-            return paramTypes[0]
-        default:
-            return nil
-        }
+        return paramTypes.compactMap { $0 }.first
     }
 
     /// Preserves the source element type for an integer literal written
@@ -102,45 +112,65 @@ extension LocalDeclTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID? {
-        guard driver.callChecker.isContextualizableIntegerLiteral(valueExpr, ast: ast),
-              case let .asCast(operand, _, isSafe, _) = ast.arena.expr(receiverExpr),
-              !isSafe,
-              let sourceType = sema.bindings.exprType(for: operand),
-              let (sourceArray, sourceSymbol) = resolveClassTypeSymbol(sourceType, sema: sema),
-              sourceSymbol.fqName == KnownCompilerNames(interner: interner).kotlinArrayFQName,
-              let sourceElementType = sourceArray.args.first.flatMap({ argument -> TypeID? in
-                  switch argument {
-                  case let .invariant(type), let .out(type), let .in(type):
-                      return type
-                  case .star:
-                      return nil
-                  }
-              }),
-              let (viewArray, viewSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
-              viewSymbol.fqName == KnownCompilerNames(interner: interner).kotlinArrayFQName,
-              let viewElementType = viewArray.args.first.flatMap({ argument -> TypeID? in
-                  switch argument {
-                  case let .invariant(type), let .out(type), let .in(type):
-                      return type
-                  case .star:
-                      return nil
-                  }
-              }),
-              sema.types.makeNonNullable(viewElementType) == sema.types.anyType
-        else {
+        func firstTypeArgumentType(of array: ClassType) -> TypeID? {
+            array.args.first.flatMap { argument -> TypeID? in
+                switch argument {
+                case let .invariant(type), let .out(type), let .in(type):
+                    return type
+                case .star:
+                    return nil
+                }
+            }
+        }
+        let valueIsLiteral = driver.callChecker.isContextualizableIntegerLiteral(valueExpr, ast: ast)
+        let arrayFQName = KnownCompilerNames(interner: interner).kotlinArrayFQName
+        var receiverIsUnsafeCast = false
+        var castOperandHasType = false
+        var sourceIsKotlinArray = false
+        var sourcePrimitiveTag: UInt8 = 0
+        var sourceElementType: TypeID?
+        if case let .asCast(operand, _, isSafe, _) = ast.arena.expr(receiverExpr), !isSafe {
+            receiverIsUnsafeCast = true
+            if let sourceType = sema.bindings.exprType(for: operand) {
+                castOperandHasType = true
+                if let (sourceArray, sourceSymbol) = resolveClassTypeSymbol(sourceType, sema: sema),
+                   sourceSymbol.fqName == arrayFQName
+                {
+                    sourceIsKotlinArray = true
+                    if let elementType = firstTypeArgumentType(of: sourceArray) {
+                        let nonNullElementType = sema.types.makeNonNullable(elementType)
+                        sourceElementType = nonNullElementType
+                        if case let .primitive(primitive, _) = sema.types.kind(of: nonNullElementType) {
+                            sourcePrimitiveTag = LeanIndexedLiteralExpectedTypePlanner.tag(of: primitive)
+                        }
+                    }
+                }
+            }
+        }
+        var viewIsKotlinArray = false
+        var viewElementIsNonNullAny = false
+        if let (viewArray, viewSymbol) = resolveClassTypeSymbol(receiverType, sema: sema),
+           viewSymbol.fqName == arrayFQName
+        {
+            viewIsKotlinArray = true
+            if let viewElementType = firstTypeArgumentType(of: viewArray),
+               sema.types.makeNonNullable(viewElementType) == sema.types.anyType
+            {
+                viewElementIsNonNullAny = true
+            }
+        }
+        guard LeanIndexedLiteralExpectedTypePlanner.uncheckedViewExpectedTag(
+            valueIsLiteral: valueIsLiteral,
+            receiverIsUnsafeCast: receiverIsUnsafeCast,
+            castOperandHasType: castOperandHasType,
+            sourceIsKotlinArray: sourceIsKotlinArray,
+            sourcePrimitiveTag: sourcePrimitiveTag,
+            viewIsKotlinArray: viewIsKotlinArray,
+            viewElementIsNonNullAny: viewElementIsNonNullAny
+        ) != 0, let sourceElementType else {
             return nil
         }
-
-        let nonNullSourceElementType = sema.types.makeNonNullable(sourceElementType)
-        guard case let .primitive(primitive, _) = sema.types.kind(of: nonNullSourceElementType) else {
-            return nil
-        }
-        switch primitive {
-        case .byte, .short, .int, .long:
-            return nonNullSourceElementType
-        default:
-            return nil
-        }
+        return sourceElementType
     }
 
     private func nonNullSafeChainReceiverType(
