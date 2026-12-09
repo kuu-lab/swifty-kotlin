@@ -1,83 +1,55 @@
-/// KSP-491 wired `lazy`/`Delegates.observable/vetoable/notNull` to the same
-/// operator-convention `getValue`/`setValue` resolution `.custom` delegates
-/// already use, so this enum no longer selects a distinct runtime dispatch
-/// strategy for property *access*. It's still needed to pick which bundled
-/// Kotlin implementation to construct for a delegate's *creation* (KIR
-/// lowering can't recover this from the resolved delegate type alone, since
-/// `lazy { ... }`'s trailing lambda is parsed apart from `delegateExpr` --
-/// see `KIRLoweringDriver+ModuleLowering+PropertyDecl.swift`).
-enum StdlibDelegateKind: Equatable {
-    case lazy
-    case observable
-    case vetoable
-    case notNull
-    case custom
+enum StdlibDelegateKind: UInt8 {
+    case custom = 0
+    case lazy = 1
+    case observable = 2
+    case vetoable = 3
+    case notNull = 4
 
-    /// This is the single source of truth for recognizing the stdlib delegate
-    /// factories (`lazy`, `Delegates.observable/vetoable/notNull`) — do not
-    /// reimplement the matching elsewhere, since callers disagreeing on which
-    /// expressions count as "known" would misselect the creation-time
-    /// implementation to construct.
-    ///
-    /// The name set intentionally differs *per AST node shape*: a bare name
-    /// only ever refers to the top-level `lazy` function; a member call only
-    /// ever means `Delegates.observable/vetoable/notNull` (those are never
-    /// referenced as a bare identifier).
+    private enum Shape: UInt8 {
+        case other = 0
+        case bareName = 1
+        case bareCall = 2
+        case memberCall = 3
+        case callOfMember = 4
+    }
+
     static func detect(
         delegateExpr: ExprID?,
         ast: ASTModule,
         interner: StringInterner
     ) -> StdlibDelegateKind {
-        guard let exprID = delegateExpr,
-              let expr = ast.arena.expr(exprID) else { return .custom }
-        let lazyID = interner.intern("lazy")
-        let observableID = interner.intern("observable")
-        let vetoableID = interner.intern("vetoable")
-        let notNullID = interner.intern("notNull")
-        switch expr {
-        case let .nameRef(name, _):
-            if name == lazyID { return .lazy }
-            return .custom
-        case let .call(callee, _, _, _):
-            if let calleeExpr = ast.arena.expr(callee) {
-                switch calleeExpr {
-                case let .nameRef(name, _):
-                    if name == observableID { return .observable }
-                    if name == vetoableID { return .vetoable }
-                    if name == notNullID { return .notNull }
-                    if name == lazyID { return .lazy }
-                default: break
-                }
-            }
-            return detectFromCallExpr(callee: callee, ast: ast, interner: interner)
-        case let .memberCall(_, callee, _, _, _):
-            if callee == observableID { return .observable }
-            if callee == vetoableID { return .vetoable }
-            if callee == notNullID { return .notNull }
-            return .custom
-        default:
-            return .custom
-        }
+        guard let delegateExpr, let expr = ast.arena.expr(delegateExpr) else { return .custom }
+
+        let (shape, name) = factorySyntax(expr, in: ast.arena)
+        let input = StdlibDelegateFactoryInput(
+            shape: shape.rawValue,
+            name: UInt32(bitPattern: name.rawValue),
+            lazyName: UInt32(bitPattern: interner.intern("lazy").rawValue),
+            observableName: UInt32(bitPattern: interner.intern("observable").rawValue),
+            vetoableName: UInt32(bitPattern: interner.intern("vetoable").rawValue),
+            notNullName: UInt32(bitPattern: interner.intern("notNull").rawValue)
+        )
+        let result = LeanParser.bindings?.scalars.stdlibDelegateFactory.call(input)
+        return requireLeanResult(result.flatMap { StdlibDelegateKind(rawValue: $0.kind) })
     }
 
-    private static func detectFromCallExpr(
-        callee: ExprID, ast: ASTModule, interner: StringInterner
-    ) -> StdlibDelegateKind {
-        guard let expr = ast.arena.expr(callee) else { return .custom }
-        let observableID = interner.intern("observable")
-        let vetoableID = interner.intern("vetoable")
-        let notNullID = interner.intern("notNull")
+    private static func factorySyntax(_ expr: Expr, in arena: ASTArena) -> (Shape, InternedString) {
         switch expr {
-        case let .memberCall(_, name, _, _, _):
-            if name == observableID { return .observable }
-            if name == vetoableID { return .vetoable }
-            if name == notNullID { return .notNull }
         case let .nameRef(name, _):
-            if name == observableID { return .observable }
-            if name == vetoableID { return .vetoable }
-            if name == notNullID { return .notNull }
-        default: break
+            return (.bareName, name)
+        case let .call(callee, _, _, _):
+            switch arena.expr(callee) {
+            case let .nameRef(name, _):
+                return (.bareCall, name)
+            case let .memberCall(_, name, _, _, _):
+                return (.callOfMember, name)
+            default:
+                return (.other, .invalid)
+            }
+        case let .memberCall(_, name, _, _, _):
+            return (.memberCall, name)
+        default:
+            return (.other, .invalid)
         }
-        return .custom
     }
 }
