@@ -595,18 +595,25 @@ extension InlineLoweringPass {
                     )
                     : InlineExprAliasing.resolveAlias(of: to, aliases: localExprMap)
                 if !mergeSlotExprs.contains(to),
-                   let fromType = module.arena.exprType(resolvedFrom),
-                   shouldRetypeInlineCopyTarget(
-                       currentType: module.arena.exprType(resolvedTo),
-                       fromType: fromType,
-                       inlineReturnType: substitutedInlineReturnType,
-                       isUnitPlaceholder: unitResultAliasExprs.contains(resolvedTo),
-                       ctx: ctx
-                   )
+                   let fromType = module.arena.exprType(resolvedFrom)
                 {
-                    if module.arena.exprType(resolvedTo) == nil {
+                    let currentType = module.arena.exprType(resolvedTo)
+                    guard let typeDecision = LeanParser.inlineCopyTargetTypeUpdate(
+                        isUnitPlaceholder: unitResultAliasExprs.contains(resolvedTo),
+                        sourceIsUnit: isInlineUnitType(fromType, ctx: ctx),
+                        sourceMatchesInlineReturn: substitutedInlineReturnType == fromType,
+                        targetHasExpression: module.arena.expr(resolvedTo) != nil,
+                        targetHasType: currentType != nil,
+                        targetTypeMatchesSource: currentType == fromType
+                    ) else {
+                        preconditionFailure("Lean inline copy target type decision is unavailable or malformed")
+                    }
+                    switch typeDecision {
+                    case .keep:
+                        break
+                    case .setTargetType:
                         module.arena.setExprType(fromType, for: resolvedTo)
-                    } else {
+                    case .rebindTarget:
                         let replacement = module.arena.appendExpr(
                             module.arena.expr(resolvedTo) ?? .temporary(Int32(module.arena.expressions.count)),
                             type: fromType
@@ -717,28 +724,6 @@ extension InlineLoweringPass {
             return true
         }
         return false
-    }
-
-    private func shouldRetypeInlineCopyTarget(
-        currentType: TypeID?,
-        fromType: TypeID,
-        inlineReturnType: TypeID?,
-        isUnitPlaceholder: Bool,
-        ctx: KIRContext
-    ) -> Bool {
-        if isUnitPlaceholder {
-            return !isInlineUnitType(fromType, ctx: ctx)
-        }
-        guard let inlineReturnType,
-              fromType == inlineReturnType,
-              currentType != fromType
-        else {
-            return false
-        }
-        if let currentType {
-            return isInlineUnitType(currentType, ctx: ctx) || currentType != inlineReturnType
-        }
-        return true
     }
 
     /// Imported inline bodies serialize no expression types, so a spliced
