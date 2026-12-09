@@ -122,8 +122,17 @@ struct LombokPlugin: CompilerPlugin {
             let propAnns = symbols.annotations(for: propID)
             let propType = symbols.propertyType(for: propID) ?? types.anyType
             let propAccessors = parseAccessors(from: propAnns, defaults: classAccessors)
-            let propAccessName = stripPrefixes(
-                interner.resolve(propSym.name),
+            let originalPropName = interner.resolve(propSym.name)
+            let isBooleanProperty = isBooleanType(propType, types: types)
+            let leanAccessorNames = LeanParser.lombokAccessorNames(
+                propertyName: originalPropName,
+                prefixes: propAccessors.prefixes,
+                isBoolean: isBooleanProperty,
+                fluent: propAccessors.fluent,
+                noIsPrefix: config.getterNoIsPrefix
+            )
+            let propAccessName = leanAccessorNames?.base ?? stripPrefixes(
+                originalPropName,
                 prefixes: propAccessors.prefixes
             )
 
@@ -141,9 +150,9 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveGetterLevel?.visibility {
-                let getterName = makeGetterName(
+                let getterName = leanAccessorNames?.getter ?? makeGetterName(
                     baseName: propAccessName,
-                    isBoolean: isBooleanType(propType, types: types),
+                    isBoolean: isBooleanProperty,
                     fluent: propAccessors.fluent,
                     noIsPrefix: config.getterNoIsPrefix
                 )
@@ -182,7 +191,7 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveSetterLevel?.visibility {
-                let setterName = makeSetterName(
+                let setterName = leanAccessorNames?.setter ?? makeSetterName(
                     baseName: propAccessName,
                     fluent: propAccessors.fluent
                 )
@@ -984,12 +993,32 @@ struct LombokPlugin: CompilerPlugin {
     }
 
     private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
-        var config = LombokConfigFile()
+        var loadedFiles: [[String]] = []
         for rawPath in paths {
             guard !rawPath.isEmpty,
                   let content = try? String(contentsOfFile: rawPath, encoding: .utf8)
             else { continue }
-            for rawLine in content.components(separatedBy: .newlines) {
+            loadedFiles.append(content.components(separatedBy: .newlines))
+        }
+
+        if let evaluated = LeanParser.lombokConfig(files: loadedFiles) {
+            return LombokConfigFile(
+                accessorsFluent: evaluated.accessorsFluent,
+                accessorsChain: evaluated.accessorsChain,
+                accessorsPrefix: evaluated.accessorsPrefix,
+                getterNoIsPrefix: evaluated.getterNoIsPrefix,
+                toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
+                toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
+                equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
+                builderClassName: evaluated.builderClassName,
+                logFieldName: evaluated.logFieldName,
+                logFieldIsStatic: evaluated.logFieldIsStatic
+            )
+        }
+
+        var config = LombokConfigFile()
+        for lines in loadedFiles {
+            for rawLine in lines {
                 let line = rawLine.trimmingCharacters(in: .whitespaces)
                 if line.isEmpty || line.hasPrefix("#") { continue }
                 if let plusRange = line.range(of: "+=") {
