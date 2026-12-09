@@ -22,23 +22,16 @@ extension LeanParser {
     /// Runs the Lean `for` header boundary scan.
     /// Input is `[count, tokenWord...]`; output contains the boundary and all outer comma offsets.
     static func forHeaderBoundary(_ input: [UInt64]) -> ForHeaderBoundaryScan? {
-        guard let entry = forHeaderBoundaryEntry, !input.isEmpty else { return nil }
-        var output = Array(repeating: UInt64.max, count: input.count + 3)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        let writtenCount = Int(count)
-        guard writtenCount >= 3, writtenCount <= output.count,
-              let stop = ForHeaderBoundaryScan.Stop(rawValue: output[0])
-        else { return nil }
-        let commaCount = Int(output[2])
-        guard writtenCount == 3 + commaCount else { return nil }
+        guard !input.isEmpty else { return nil }
+        let tokens = Array(input.dropFirst())
+        guard let result = runScan(
+            ForHeaderBoundaryInput(tokens: tokens),
+            capacityBoost: tokens.count + 3
+        ), let stop = ForHeaderBoundaryScan.Stop(rawValue: result.stopCode) else { return nil }
         return ForHeaderBoundaryScan(
             stop: stop,
-            stopOffset: Int(output[1]),
-            commaOffsets: output[3..<(3 + commaCount)].map { Int($0) }
+            stopOffset: Int(result.stopOffset),
+            commaOffsets: result.commas.map { Int($0) }
         )
     }
 }
