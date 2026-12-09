@@ -21,14 +21,6 @@ extension LeanParser {
         let isSuffixStart: Bool
     }
 
-    private typealias PostfixDispatchPlan = @convention(c) (
-        UnsafePointer<UInt64>?, Int, UnsafeMutablePointer<UInt64>?, Int
-    ) -> UInt64
-
-    private static let postfixDispatchEntry = featureSymbol(
-        "kswiftk_lean_parser_postfix_dispatch", as: PostfixDispatchPlan.self
-    )
-
     /// Runs the Lean postfix-loop token dispatch for up to three lookahead
     /// tokens. Missing lookahead is encoded as `nonToken` by the caller-side
     /// feature encoding before crossing the FFI boundary.
@@ -39,29 +31,18 @@ extension LeanParser {
         diagnostics: DiagnosticEngine?,
         range: SourceRange?
     ) -> PostfixSuffixDispatch {
-        guard let entry = postfixDispatchEntry else {
-            reportUnavailable(diagnostics, at: range)
-            return PostfixSuffixDispatch(action: .stop, isSuffixStart: false)
-        }
-        let input = [
-            postfixDispatchWord(current),
-            postfixDispatchWord(next),
-            postfixDispatchWord(third),
-        ]
-        var output = [UInt64.max, UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress, input.count, outputBuffer.baseAddress, outputBuffer.count)
-            }
-        }
-        guard written == 2,
-              let action = PostfixSuffixAction(rawValue: output[0]),
-              output[1] <= 1
+        guard let result = runWordBatch([PostfixDispatchInput(
+            current: postfixDispatchWord(current),
+            next: postfixDispatchWord(next),
+            third: postfixDispatchWord(third)
+        )])?.first,
+              let action = PostfixSuffixAction(rawValue: result.action),
+              result.suffixStart <= 1
         else {
             reportUnavailable(diagnostics, at: range)
             return PostfixSuffixDispatch(action: .stop, isSuffixStart: false)
         }
-        return PostfixSuffixDispatch(action: action, isSuffixStart: output[1] == 1)
+        return PostfixSuffixDispatch(action: action, isSuffixStart: result.suffixStart == 1)
     }
 
     static func postfixSuffixAction(
