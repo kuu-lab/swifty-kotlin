@@ -1601,72 +1601,70 @@ final class ControlFlowTypeChecker {
         range: SourceRange?
     ) -> TypeID {
         let sema = ctx.sema
-        guard let paramType else {
+        let resolved = paramType.map {
+            driver.helpers.resolveTypeRef(
+                $0,
+                ast: ctx.ast,
+                sema: sema,
+                interner: ctx.interner,
+                scope: ctx.scope,
+                diagnostics: nil,
+                inferenceContext: nil,
+                usageRange: range
+            )
+        } ?? sema.types.anyType
+        let path = paramType.flatMap { ctx.ast.arena.typeRef($0)?.namedType?.path } ?? []
+        var candidates: [SymbolID] = []
+        let resolution = requireLeanResult(LeanParser.resolveCatchType(
+            hasType: paramType != nil,
+            typeResolved: resolved != sema.types.errorType,
+            pathLength: path.count
+        ) { lookup in
+            func isTypeLike(_ symbolID: SymbolID) -> Bool {
+                guard let symbol = sema.symbols.symbol(symbolID) else { return false }
+                switch symbol.kind {
+                case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
+                    return true
+                default:
+                    return false
+                }
+            }
+            switch lookup {
+            case .exact:
+                return sema.symbols.lookupAll(fqName: path).contains(where: isTypeLike)
+            case .scopeRoot:
+                candidates = ctx.scope.lookupClassifier(path[0], matching: isTypeLike)
+            case let .member(index):
+                candidates = candidates.flatMap { ownerID -> [SymbolID] in
+                    guard let owner = sema.symbols.symbol(ownerID) else { return [] }
+                    return sema.symbols.lookupAll(fqName: owner.fqName + [path[index]]).filter(isTypeLike)
+                }
+            }
+            return !candidates.isEmpty
+        })
+        switch resolution {
+        case .missingType:
             return sema.types.anyType
-        }
-        var resolved = driver.helpers.resolveTypeRef(
-            paramType,
-            ast: ctx.ast,
-            sema: sema,
-            interner: ctx.interner,
-            scope: ctx.scope,
-            diagnostics: nil,
-            inferenceContext: nil,
-            usageRange: range
-        )
-        if resolved != sema.types.errorType,
-           let namedType = ctx.ast.arena.typeRef(paramType)?.namedType,
-           namedType.path.count > 1,
-           !catchQualifiedCandidatesExist(namedType.path, ctx: ctx, sema: sema)
-        {
-            // resolveTypeRef falls back to last-segment short-name lookup even
-            // for qualified references, so `unknown.Error` could bind a same-named
-            // type in an unrelated package. Require a qualifier-consistent hit.
-            resolved = sema.types.errorType
-        }
-        if resolved == sema.types.errorType {
+        case .unresolved:
+            let name = paramType.map { catchParamTypeDisplayName($0, ctx: ctx) } ?? "?"
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-0085",
-                "Unresolved exception type '\(catchParamTypeDisplayName(paramType, ctx: ctx))' in catch clause.",
+                "Unresolved exception type '\(name)' in catch clause.",
                 range: range
             )
-        } else if let throwableType = driver.helpers.throwableType(sema: sema, interner: ctx.interner),
-                  !sema.types.isSubtype(resolved, throwableType)
-        {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0413",
-                "throwable type mismatch: actual type is '\(sema.types.displayName(of: resolved, symbols: sema.symbols, interner: ctx.interner))'.",
-                range: range
-            )
-        }
-        return resolved
-    }
-
-    private func catchQualifiedCandidatesExist(_ path: [InternedString], ctx: TypeInferenceContext, sema: SemaModule) -> Bool {
-        func isTypeLike(_ symbolID: SymbolID) -> Bool {
-            guard let symbol = sema.symbols.symbol(symbolID) else { return false }
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                return true
-            default:
-                return false
+            return sema.types.errorType
+        case .resolved:
+            if let throwableType = driver.helpers.throwableType(sema: sema, interner: ctx.interner),
+               !sema.types.isSubtype(resolved, throwableType)
+            {
+                ctx.sema.diagnostics.error(
+                    "KSWIFTK-SEMA-0413",
+                    "throwable type mismatch: actual type is '\(sema.types.displayName(of: resolved, symbols: sema.symbols, interner: ctx.interner))'.",
+                    range: range
+                )
             }
+            return resolved
         }
-        if sema.symbols.lookupAll(fqName: path).contains(where: isTypeLike) {
-            return true
-        }
-        let scope = ctx.scope
-        var current = scope.lookupClassifier(path[0], matching: isTypeLike)
-        for component in path.dropFirst() {
-            current = current.flatMap { ownerID -> [SymbolID] in
-                guard let owner = sema.symbols.symbol(ownerID) else { return [] }
-                return sema.symbols.lookupAll(fqName: owner.fqName + [component]).filter(isTypeLike)
-            }
-            if current.isEmpty {
-                break
-            }
-        }
-        return !current.isEmpty
     }
 
     private func catchParamTypeDisplayName(_ typeRef: TypeRefID, ctx: TypeInferenceContext) -> String {
