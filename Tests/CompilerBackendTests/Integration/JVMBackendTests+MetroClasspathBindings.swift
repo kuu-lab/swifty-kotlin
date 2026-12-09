@@ -70,6 +70,7 @@ extension JVMBackendTests {
                         default int size(java.util.Set<? extends Message> messages) { return messages.size(); }
                     }
                     public interface Message { String text(); }
+                    public interface EntryBase { String classpathValue(); }
                     @GraphExtension(scope=ChildScope.class)
                     public interface Child {
                         Message message();
@@ -109,7 +110,7 @@ extension JVMBackendTests {
             import dev.zacsweers.metro.*
             import fixture.Library
             @DependencyGraph(scope = Library.Scope::class)
-            interface Graph {
+            interface Graph : Library.EntryBase {
                 val message: Library.Message
                 val implementation: Library.Implementation
                 val count: Int
@@ -126,13 +127,14 @@ extension JVMBackendTests {
                 println(first.message === first.implementation)
                 println(first.message === second.message)
                 println(first.count)
+                println(first.classpathValue())
                 val child = first.child
                 val screen = child.screens().open(19L)
                 println(screen.number())
                 println(screen.message() === first.message && child.message() === first.message)
             }
             """
-            try assertJVMOutputInWorkspace(source, root: root, expected: "first!\nsecond!\ntrue\nfalse\n1\n19\ntrue\n", moduleName: "M22", inputName: "Main.kt", classpath: [classpath], mainClass: "MainKt", useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "first!\nsecond!\ntrue\nfalse\n1\nfirst\n19\ntrue\n", moduleName: "M22", inputName: "Main.kt", classpath: [classpath], mainClass: "MainKt", useJarLauncher: false)
         }
     }
 
