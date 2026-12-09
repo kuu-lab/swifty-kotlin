@@ -20,7 +20,6 @@ typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
 typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
 typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
-typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
 typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
@@ -32,7 +31,6 @@ typedef struct {
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
-    write_local_destructuring_fn write_local_destructuring;
     // Feature bridges keep their extra callbacks behind this pointer instead of adding fields here.
     void *feature;
 } parser_callbacks;
