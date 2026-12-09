@@ -120,11 +120,51 @@ struct CompilerPluginParcelizeTests {
     }
 
     @Test
+    func testIndirectAndSimpleNameParcelableGenerateMethods() throws {
+        let indirectNodes: [(fqName: String, simpleName: String, edges: [UInt64])] = [
+            (fqName: "com.example.User", simpleName: "User", edges: [UInt64(1)]),
+            (fqName: "com.example.Base", simpleName: "Base", edges: [UInt64(2)]),
+            (fqName: "android.os.Parcelable", simpleName: "Parcelable", edges: []),
+        ]
+        #expect(LeanParser.parcelizeEligibility(isClass: true, isInner: false, originBits: 0, nodes: indirectNodes) == 1)
+        let unreachableNodes: [(fqName: String, simpleName: String, edges: [UInt64])] = [
+            (fqName: "com.example.User", simpleName: "User", edges: []),
+            (fqName: "android.os.Parcelable", simpleName: "Parcelable", edges: []),
+        ]
+        #expect(LeanParser.parcelizeEligibility(isClass: true, isInner: false, originBits: 0, nodes: unreachableNodes) == 484)
+
+        let source = """
+        package com.example
+
+        import kotlinx.parcelize.Parcelize
+
+        interface Parcelable
+        interface BaseParcelable : android.os.Parcelable
+
+        @Parcelize
+        class IndirectUser(val x: Int) : BaseParcelable
+
+        @Parcelize
+        class SimpleUser(val x: Int) : Parcelable
+        """
+        try withTemporaryFiles(contents: [parcelableStubSource, parcelizeStubSource, source]) { paths in
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: false)
+            try runSema(ctx)
+            let errors = diagnosticsForPath(paths[2], in: ctx).filter { $0.severity == .error }
+            #expect(errors.isEmpty, "unexpected errors: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
+            #expect(try findMethodSymbols(named: "writeToParcel", className: "IndirectUser", in: ctx).count == 1)
+            #expect(try findMethodSymbols(named: "writeToParcel", className: "SimpleUser", in: ctx).count == 1)
+        }
+    }
+
+    @Test
     func testMissingParcelableSupertypeErrors() throws {
         let missingSuperSource = """
         package com.example
 
         import kotlinx.parcelize.Parcelize
+
+        interface Parcelable
 
         @Parcelize
         class User(val name: String, val age: Int)
