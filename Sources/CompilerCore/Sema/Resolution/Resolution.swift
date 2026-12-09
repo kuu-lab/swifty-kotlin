@@ -2470,10 +2470,11 @@ extension OverloadResolver {
         let decision = withUnsafePointer(to: context) { context in
             LeanParser.selectOverload(
                 candidateCount: viable.count,
+                argumentCount: call.args.count,
                 context: context,
-                query: { context, kind, left, right in
+                query: { context, kind, left, right, position in
                     context.assumingMemoryBound(to: OverloadSelectionContext.self).pointee
-                        .query(kind, left: left, right: right)
+                        .query(kind, left: left, right: right, position: position)
                 }
             )
         }
@@ -2580,10 +2581,15 @@ extension OverloadResolver {
     private struct OverloadSelectionContext {
         private enum Query: UInt8 {
             case candidate = 0
-            case atLeastAsSpecific = 1
+            case adaptationSpecificity = 1
             case naturallySatisfied = 2
             case collapsibleMember = 3
             case equivalentParameters = 4
+            case strictlyBetterParameters = 5
+            case equivalentParameterTieBreak = 6
+            case sharedDeclaredParameterCount = 7
+            case declaredParameter = 8
+            case functionArgumentParameters = 9
         }
 
         let resolver: OverloadResolver
@@ -2593,7 +2599,7 @@ extension OverloadResolver {
         let preserveMemberExtensionAmbiguity: Bool
         let preferInferredArguments: Bool
 
-        func query(_ kind: UInt8, left: Int, right: Int) -> UInt64 {
+        func query(_ kind: UInt8, left: Int, right: Int, position: Int) -> UInt64 {
             guard let kind = Query(rawValue: kind) else {
                 preconditionFailure("Invalid Lean overload-selection query")
             }
@@ -2605,8 +2611,12 @@ extension OverloadResolver {
                 let lowPriority: UInt64 = candidate.isLowPriorityInOverloadResolution ? 1 : 0
                 let synthetic: UInt64 = typeSystem.symbolTable?.symbol(candidate.symbol)?.flags.contains(.synthetic) == true ? 2 : 0
                 return (UInt64(symbol) << 2) | lowPriority | synthetic
-            case .atLeastAsSpecific:
-                return resolver.isMoreSpecificCandidate(candidate, than: candidates[right], call: call, typeSystem: typeSystem) ? 1 : 0
+            case .adaptationSpecificity:
+                switch resolver.adaptationSpecificity(candidate, than: candidates[right], call: call, typeSystem: typeSystem) {
+                case .some(true): return 1
+                case .some(false): return 2
+                case nil: return 0
+                }
             case .naturallySatisfied:
                 return preferInferredArguments && isNaturallySatisfied(candidate) ? 1 : 0
             case .collapsibleMember:
@@ -2618,10 +2628,46 @@ extension OverloadResolver {
             case .equivalentParameters:
                 let lhsTypes = candidate.instantiatedParameterTypes
                 let rhsTypes = candidates[right].instantiatedParameterTypes
-                return lhsTypes.count == rhsTypes.count && zip(lhsTypes, rhsTypes).allSatisfy {
-                    typeSystem.isSubtype($0, $1) && typeSystem.isSubtype($1, $0)
+                guard lhsTypes.count == rhsTypes.count else { return 0 }
+                return zip(lhsTypes, rhsTypes).allSatisfy {
+                    $0 == $1 || (typeSystem.isSubtype($0, $1) && typeSystem.isSubtype($1, $0))
                 } ? 1 : 0
+            case .strictlyBetterParameters:
+                return resolver.hasStrictlyBetterParameters(candidate, than: candidates[right], call: call, typeSystem: typeSystem) ? 1 : 0
+            case .equivalentParameterTieBreak:
+                return resolver.breaksEquivalentParameterTie(candidate, than: candidates[right], typeSystem: typeSystem) ? 1 : 0
+            case .sharedDeclaredParameterCount:
+                let count = candidate.signature.parameterTypes.count
+                return count == candidates[right].signature.parameterTypes.count ? UInt64(count) : 0
+            case .declaredParameter:
+                let lhs = candidate.signature.parameterTypes[position]
+                let rhs = candidates[right].signature.parameterTypes[position]
+                if lhs == rhs { return 16 }
+                return parameterKinds(lhs, rhs)
+            case .functionArgumentParameters:
+                let other = candidates[right]
+                guard case .functionType = typeSystem.kind(of: call.args[position].type),
+                      let lhs = candidate.parameterMapping[position],
+                      let rhs = other.parameterMapping[position],
+                      candidate.signature.parameterTypes.indices.contains(lhs),
+                      other.signature.parameterTypes.indices.contains(rhs)
+                else {
+                    return 0
+                }
+                return parameterKinds(candidate.signature.parameterTypes[lhs], other.signature.parameterTypes[rhs])
             }
+        }
+
+        // Each parameter uses two bits. The identity flag is bit 4.
+        private func parameterKinds(_ lhs: TypeID, _ rhs: TypeID) -> UInt64 {
+            func kind(_ type: TypeID) -> UInt64 {
+                switch typeSystem.kind(of: typeSystem.makeNonNullable(type)) {
+                case .typeParam: 1
+                case .functionType: 2
+                default: 0
+                }
+            }
+            return kind(lhs) | (kind(rhs) << 2)
         }
 
         // The original argument type may need candidate-specific reinference to fit.
@@ -2673,18 +2719,12 @@ extension OverloadResolver {
         return signature.parameterTypes.isEmpty
     }
 
-    /// Returns true if `lhs` is at least as specific as `rhs`.
-    /// First compares parameter types; if they are equivalent, falls back to
-    /// receiver type: the more-derived receiver (override) wins over the base.
-    /// When counts differ because one candidate has additional unbound default
-    /// parameters, the candidate binding the same arguments to fewer parameters
-    /// is preferred (e.g. trailing-lambda overloads without optional prefix args).
-    private func isMoreSpecificCandidate(
+    private func adaptationSpecificity(
         _ lhs: ViableCandidate,
         than rhs: ViableCandidate,
         call: CallExpr,
         typeSystem: TypeSystem
-    ) -> Bool {
+    ) -> Bool? {
         // Kotlin prefers the callable overload that accepts the function value
         // without adaptation. Keep nominal overloads (for example SAM versus
         // Any) on the usual rules.
@@ -2753,81 +2793,48 @@ extension OverloadResolver {
             }
         }
 
-        // A bare type-parameter parameter is never at least as specific as a
-        // declared-shape parameter: kotlinc picks `at(p: KProperty0<T>)` over
-        // `at(v: T)` for a `KProperty0<Int>` argument. Instantiated types erase
-        // that distinction — the bare parameter's variable absorbs the argument
-        // type, so it can appear as a strict subtype of the other candidate's
-        // instantiation — so when the rhs is preferred on declared shapes the
-        // lhs cannot be more specific, whichever way the instantiation fell
-        // (KUU-3960).
-        if prefersDeclaredShapeOverBareTypeParameter(rhs, than: lhs, typeSystem: typeSystem) {
-            return false
-        }
-        if isMoreSpecific(lhs.instantiatedParameterTypes, than: rhs.instantiatedParameterTypes, call: call, typeSystem: typeSystem) {
+        return nil
+    }
+
+    private func hasStrictlyBetterParameters(
+        _ lhs: ViableCandidate,
+        than rhs: ViableCandidate,
+        call: CallExpr,
+        typeSystem: TypeSystem
+    ) -> Bool {
+        let lhsTypes = lhs.instantiatedParameterTypes
+        let rhsTypes = rhs.instantiatedParameterTypes
+        if lhsTypes != rhsTypes, isMoreSpecific(lhsTypes, than: rhsTypes, call: call, typeSystem: typeSystem) {
             return true
         }
 
         // If parameter counts differ because one candidate supplied additional
         // default arguments, the candidate with fewer parameters is more specific
         // when every bound argument type is at least as specific.
+        let rhsCount = rhs.signature.parameterTypes.count
+        guard lhs.signature.parameterTypes.count < rhsCount,
+              lhsTypes.count <= rhsTypes.count,
+              zip(lhsTypes, rhsTypes).allSatisfy({ $0 == $1 || typeSystem.isSubtype($0, $1) })
+        else {
+            return false
+        }
+
         let rhsBound = Set(rhs.parameterMapping.values)
-        var lhsBoundIsNoLessSpecific = true
-        for argIndex in lhs.instantiatedParameterTypes.indices {
-            guard argIndex < rhs.instantiatedParameterTypes.count else {
-                lhsBoundIsNoLessSpecific = false
-                break
-            }
-            if !typeSystem.isSubtype(lhs.instantiatedParameterTypes[argIndex], rhs.instantiatedParameterTypes[argIndex]) {
-                lhsBoundIsNoLessSpecific = false
-                break
-            }
+        let rhsDefaults = Self.normalizeFlags(rhs.effectiveDefaultValues, count: rhsCount)
+        let rhsVarargs = Self.normalizeFlags(rhs.signature.valueParameterIsVararg, count: rhsCount)
+        var unboundFound = false
+        for index in 0..<rhsCount where !rhsBound.contains(index) {
+            guard rhsVarargs[index] || rhsDefaults[index] else { return false }
+            unboundFound = true
         }
-        if lhsBoundIsNoLessSpecific {
-            let lhsCount = lhs.signature.parameterTypes.count
-            let rhsCount = rhs.signature.parameterTypes.count
-            if lhsCount < rhsCount {
-                // The larger candidate is more specific only if its extra formal
-                // parameters are not supplied by the call and are optional (default
-                // or vararg). If every extra parameter is bound, the smaller
-                // candidate (e.g. a vararg overload) is not preferred.
-                let rhsDefaults = Self.normalizeFlags(rhs.effectiveDefaultValues, count: rhsCount)
-                let rhsVarargs = Self.normalizeFlags(rhs.signature.valueParameterIsVararg, count: rhsCount)
-                var unboundFound = false
-                var extraAreOptional = true
-                for p in 0..<rhsCount {
-                    if rhsBound.contains(p) { continue }
-                    unboundFound = true
-                    if rhsVarargs[p] { continue }
-                    if rhsDefaults[p] { continue }
-                    extraAreOptional = false
-                    break
-                }
-                if unboundFound && extraAreOptional {
-                    return true
-                }
-            }
-        }
+        return unboundFound
+    }
 
-        if prefersExplicitFunctionTypeParameter(lhs, than: rhs, call: call, typeSystem: typeSystem) {
-            return true
-        }
-        if prefersDeclaredShapeOverBareTypeParameter(lhs, than: rhs, typeSystem: typeSystem) {
-            return true
-        }
-
-        // If parameter types are not strictly more specific, check whether they
-        // are pairwise equivalent and the receiver type is a subtype (override
-        // wins over the base class/interface default method).
-        guard lhs.instantiatedParameterTypes.count == rhs.instantiatedParameterTypes.count else {
-            return false
-        }
-        let paramsEqual = zip(lhs.instantiatedParameterTypes, rhs.instantiatedParameterTypes).allSatisfy {
-            typeSystem.isSubtype($0, $1) && typeSystem.isSubtype($1, $0)
-        }
-        guard paramsEqual else {
-            return false
-        }
+    private func breaksEquivalentParameterTie(
+        _ lhs: ViableCandidate,
+        than rhs: ViableCandidate,
+        typeSystem: TypeSystem
+    ) -> Bool {
         // A context-only local function and an extension can both consume the
         // same implicit receiver. When their single context type and extension
         // receiver are equivalent, prefer the context function for a bare call.
@@ -2889,92 +2896,6 @@ extension OverloadResolver {
         )
         return typeSystem.isSubtype(contextType, receiverType)
             && typeSystem.isSubtype(receiverType, contextType)
-    }
-
-    /// Kotlin compares overloads by their declared (uninstantiated) signatures:
-    /// `minus(elements: Iterable<T>)` beats `minus(element: T)` because
-    /// `Iterable<T>` can be passed to a bare `T` but not vice versa. Instantiated
-    /// parameter types can be incomparable (e.g. `T` inferred as `List<*>` for
-    /// nested lists), so fall back to the declared shapes: every parameter is
-    /// identical or the other side is a bare type parameter, with at least one
-    /// strict case.
-    private func prefersDeclaredShapeOverBareTypeParameter(
-        _ lhs: ViableCandidate,
-        than rhs: ViableCandidate,
-        typeSystem: TypeSystem
-    ) -> Bool {
-        let lhsDeclared = lhs.signature.parameterTypes
-        let rhsDeclared = rhs.signature.parameterTypes
-        guard lhsDeclared.count == rhsDeclared.count, !lhsDeclared.isEmpty else { return false }
-        func isBareTypeParameter(_ type: TypeID) -> Bool {
-            if case .typeParam = typeSystem.kind(of: typeSystem.makeNonNullable(type)) { return true }
-            return false
-        }
-        var sawStrict = false
-        for (l, r) in zip(lhsDeclared, rhsDeclared) {
-            if isBareTypeParameter(r), !isBareTypeParameter(l) {
-                sawStrict = true
-            } else if isBareTypeParameter(l) != isBareTypeParameter(r) {
-                return false
-            } else if !isBareTypeParameter(l), l != r {
-                return false
-            }
-        }
-        return sawStrict
-    }
-
-    /// Prefer a declared function-type parameter over a direct type parameter
-    /// when both candidates infer the same function type for a lambda argument.
-    /// Otherwise a generic value overload such as `fun <T> f(value: T)` ties
-    /// with `fun <T> f(block: () -> T)` after both have been instantiated.
-    private func prefersExplicitFunctionTypeParameter(
-        _ lhs: ViableCandidate,
-        than rhs: ViableCandidate,
-        call: CallExpr,
-        typeSystem: TypeSystem
-    ) -> Bool {
-        guard lhs.instantiatedParameterTypes.count == call.args.count,
-              rhs.instantiatedParameterTypes.count == call.args.count,
-              zip(lhs.instantiatedParameterTypes, rhs.instantiatedParameterTypes).allSatisfy({
-                  typeSystem.isSubtype($0, $1) && typeSystem.isSubtype($1, $0)
-              })
-        else {
-            return false
-        }
-
-        func isFunctionType(_ type: TypeID) -> Bool {
-            if case .functionType = typeSystem.kind(of: typeSystem.makeNonNullable(type)) {
-                return true
-            }
-            return false
-        }
-        func isDirectTypeParameter(_ type: TypeID) -> Bool {
-            if case .typeParam = typeSystem.kind(of: typeSystem.makeNonNullable(type)) {
-                return true
-            }
-            return false
-        }
-
-        var prefersFunctionType = false
-        for argumentIndex in call.args.indices {
-            guard case .functionType = typeSystem.kind(of: call.args[argumentIndex].type),
-                  let lhsParameterIndex = lhs.parameterMapping[argumentIndex],
-                  let rhsParameterIndex = rhs.parameterMapping[argumentIndex],
-                  lhs.signature.parameterTypes.indices.contains(lhsParameterIndex),
-                  rhs.signature.parameterTypes.indices.contains(rhsParameterIndex)
-            else {
-                continue
-            }
-            let lhsDeclaredType = lhs.signature.parameterTypes[lhsParameterIndex]
-            let rhsDeclaredType = rhs.signature.parameterTypes[rhsParameterIndex]
-            if isDirectTypeParameter(lhsDeclaredType), isFunctionType(rhsDeclaredType) {
-                return false
-            }
-            if isFunctionType(lhsDeclaredType), isDirectTypeParameter(rhsDeclaredType) {
-                prefersFunctionType = true
-            }
-        }
-        return prefersFunctionType
     }
 
     private func hasMoreSpecificTypeParameterBounds(
