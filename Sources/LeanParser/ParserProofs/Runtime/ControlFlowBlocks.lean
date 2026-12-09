@@ -17,6 +17,22 @@ structure Result where
 private def natAt (values : Array UInt64) (index : Nat) : Nat :=
   (values.getD index 0).toNat
 
+private def kindFromNat (kind : Nat) : ParserProofs.ControlFlowBlocks.FlowKind :=
+  match kind with
+  | 1 => .label
+  | 2 => .jump
+  | 3 => .conditionalJump
+  | 4 => .terminal
+  | 5 => .blockMarker
+  | _ => .other
+
+def instructionAt (values : Array UInt64) (index : Nat) : ParserProofs.ControlFlowBlocks.FlowInstruction :=
+  {
+    kind := kindFromNat (natAt values (1 + index * 2))
+    target := natAt values (2 + index * 2)
+  }
+
+-- @describe word
 def run (input : Input) : Result := Id.run do
   if input.words.size < 1 then
     return ⟨#[0, 0]⟩
