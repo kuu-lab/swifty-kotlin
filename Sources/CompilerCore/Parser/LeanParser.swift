@@ -1120,7 +1120,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let unavailable = JVMFrontendError(
             message: "Unable to run the bundled Lean Kotlin metadata decoder. \(runtimeRebuildInstructions)"
         )
-        guard let bindings else { throw unavailable }
+        guard bindings != nil else { throw unavailable }
         let budget = max(limit, 0)
         var units: [UInt16] = []
         for chunk in chunks {
@@ -1891,7 +1891,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     ) -> LocalDestructuringPlan? {
         let afterKeyword = startIndex + 1
         guard tokens.indices.contains(afterKeyword) else { return nil }
-        guard let bindings else {
+        guard bindings != nil else {
             reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
             return nil
         }
