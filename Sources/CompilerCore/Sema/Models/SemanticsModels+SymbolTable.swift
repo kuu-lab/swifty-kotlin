@@ -283,6 +283,8 @@ struct IndexedLibraryInitializerLinks {
 
 public final class SymbolTable {
     private var symbolsStorage: [SemanticSymbol] = []
+    private var klibExtensionAccessorSymbols: [SymbolID: SemanticSymbol] = [:]
+    private var klibPropertiesWithSetterBodies: Set<SymbolID> = []
     private var byFQName: [[InternedString]: [SymbolID]] = [:]
     private var byShortName: [InternedString: [SymbolID]] = [:]
     private var byKind: [SymbolKind: [SymbolID]] = [:]
@@ -528,6 +530,8 @@ public final class SymbolTable {
         worker.delegateSetValueSymbols = delegateSetValueSymbols
         worker.delegateProvideDelegateSymbols = delegateProvideDelegateSymbols
         worker.accessorOwnerProperties = accessorOwnerProperties
+        worker.klibExtensionAccessorSymbols = klibExtensionAccessorSymbols
+        worker.klibPropertiesWithSetterBodies = klibPropertiesWithSetterBodies
         worker.extensionPropertyReceiverTypes = extensionPropertyReceiverTypes
         worker.importedExtensionReceiverProperties = importedExtensionReceiverProperties
         worker.declaredExtensionProperties = declaredExtensionProperties
@@ -1063,7 +1067,10 @@ public final class SymbolTable {
 
     public func symbol(_ id: SymbolID) -> SemanticSymbol? {
         let index = Int(id.rawValue)
-        guard index >= 0, index < symbolsStorage.count else {
+        if index < 0 {
+            return klibExtensionAccessorSymbols[id]
+        }
+        guard index < symbolsStorage.count else {
             return nil
         }
         return symbolsStorage[index]
@@ -1997,6 +2004,12 @@ public final class SymbolTable {
         return parentSymbols[child]
     }
 
+    func registeredChildren(of parent: SymbolID) -> Set<SymbolID> {
+        lock.lock()
+        defer { lock.unlock() }
+        return childrenByParent[parent] ?? []
+    }
+
     /// Returns direct children owned by this exact symbol in declaration order.
     /// FQName-only lookup may combine members from source and imported
     /// declarations that share a name.
@@ -2150,6 +2163,27 @@ public final class SymbolTable {
     public func extensionPropertySetterAccessor(for property: SymbolID) -> SymbolID? {
         ensureLazyImportedMetadataLoaded(for: property)
         return extensionPropertySetterAccessors[property]
+    }
+
+    func markKlibPropertySetterBody(for property: SymbolID) {
+        klibPropertiesWithSetterBodies.insert(property)
+    }
+
+    func hasKlibPropertySetterBody(for property: SymbolID) -> Bool {
+        klibPropertiesWithSetterBodies.contains(property)
+    }
+
+    func registerKlibExtensionAccessor(_ accessor: SymbolID, name: InternedString, fqName: [InternedString]) {
+        // Call resolution and KLIB body emission must use the same accessor ID.
+        klibExtensionAccessorSymbols[accessor] = SemanticSymbol(
+            id: accessor,
+            kind: .function,
+            name: name,
+            fqName: fqName,
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic, .importedLibrary]
+        )
     }
 
     public func setAccessorOwnerProperty(_ propertySymbol: SymbolID, for accessorSymbol: SymbolID) {
