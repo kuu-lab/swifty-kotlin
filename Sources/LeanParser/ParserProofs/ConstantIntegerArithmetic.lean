@@ -12,6 +12,7 @@ def Width.bits : Width → Nat
 inductive Operation where
   | add | subtract | multiply | divide | remainder
   | bitwiseAnd | bitwiseOr | bitwiseXor | shl | shr | ushr
+  | signedNarrow | unsignedNarrow | narrowedShr
 
 def shiftCount (width : Width) (rhs : BitVec 64) : Nat :=
   rhs.toNat % width.bits
@@ -34,5 +35,13 @@ def evaluate (width : Width) (op : Operation) (lhs rhs : BitVec 64) :
   | .shl => some ((lhs <<< shiftCount width rhs).signExtend width.bits)
   | .shr => some ((lhs.sshiftRight (shiftCount width rhs)).signExtend width.bits)
   | .ushr => some ((lhs.setWidth width.bits) >>> shiftCount width rhs)
+  | .signedNarrow | .unsignedNarrow => some (lhs.setWidth width.bits)
+  | .narrowedShr => some ((lhs.setWidth width.bits).sshiftRight (shiftCount width rhs))
+
+def evaluateWord (width : Width) (op : Operation) (lhs rhs : BitVec 64) : Option (BitVec 64) :=
+  (evaluate width op lhs rhs).map fun result =>
+    match op with
+    | .unsignedNarrow => result.zeroExtend 64
+    | _ => result.signExtend 64
 
 end ParserProofs.ConstantIntegerArithmetic
