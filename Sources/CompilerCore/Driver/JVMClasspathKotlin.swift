@@ -74,16 +74,9 @@ extension JVMClasspathIndex {
             if case .function(_, _, _, _, false, _, true) = function.parameters[index].type { return true }
             return false
         })
-        guard !callbacks.isEmpty else { return nil }
-        let functionPrefix = "kotlin/jvm/functions/Function"
-        let matches = zip(method.parameters, descriptorTypes).enumerated().allSatisfy { index, pair in
-            let (physical, logical) = pair
-            guard callbacks.contains(index) else { return physical.descriptor == logical.withBoxedUnit.descriptor }
-            guard let carrier = logical.referenceName, carrier.hasPrefix(functionPrefix),
-                  let arity = Int(carrier.dropFirst(functionPrefix.count)) else { return false }
-            return physical.referenceName == functionPrefix + String(arity + 2)
-        }
-        return matches ? callbacks : nil
+        return LeanParser.matchesComposeCallbackCarriers(
+            physical: method.parameters, logical: descriptorTypes, callbacks: callbacks, leadingParameterCount: 0
+        ) ? callbacks : nil
     }
 
     func matchesKotlinParameterTypes(
