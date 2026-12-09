@@ -1117,9 +1117,8 @@ final class JVMFunctionBuilder {
                 invokeReceiver = callee
             } else { invokeReceiver = nil }
             if let binding = program.sema.bindings.callBinding(for: id),
-               let isFloat = stdlibFromBitsIsFloat(binding.chosenCallee, args: args),
-               let emitted = try emitFromBits(args: args, isFloat: isFloat, receiver: invokeReceiver, id: id) {
-                return emitted
+               let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), intrinsic.takesArgument {
+                return try emitFromBits(intrinsic, argument: args[0].expr, receiver: invokeReceiver, id: id)
             }
             if let result = try inlineCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try textLibraryCall(args, receiver: invokeReceiver, id: id) { return result.value }
