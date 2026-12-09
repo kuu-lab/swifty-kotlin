@@ -17,6 +17,85 @@ structure Facts where
   collapsibleMember : Candidate → Bool
   equivalentParameters : Candidate → Candidate → Bool
 
+inductive ParameterKind where
+  | other
+  | typeParameter
+  | function
+  deriving DecidableEq
+
+inductive ParameterPreference where
+  | neutral
+  | left
+  | right
+  | incompatible
+  deriving DecidableEq
+
+def declaredParameterPreference (identical : Bool) (left right : ParameterKind) : ParameterPreference :=
+  if identical then .neutral
+  else match left, right with
+    | .typeParameter, .typeParameter => .neutral
+    | .typeParameter, _ => .right
+    | _, .typeParameter => .left
+    | _, _ => .incompatible
+
+def functionArgumentPreference (left right : ParameterKind) : ParameterPreference :=
+  match left, right with
+  | .function, .typeParameter => .left
+  | .typeParameter, .function => .right
+  | _, _ => .neutral
+
+def combinePreference (earlier current : ParameterPreference) : ParameterPreference :=
+  match earlier, current with
+  | .neutral, preference | preference, .neutral => preference
+  | .left, .left => .left
+  | .right, .right => .right
+  | _, _ => .incompatible
+
+def parameterPreference (count : Nat) (query : Nat → ParameterPreference) : ParameterPreference := Id.run do
+  let mut preference := ParameterPreference.neutral
+  for position in [:count] do
+    preference := combinePreference preference (query position)
+    if preference == .incompatible then return .incompatible
+  return preference
+
+structure SpecificityFacts where
+  adaptation : Unit → Option Bool
+  declaredParameters : Unit → ParameterPreference
+  strictlyBetterParameters : Unit → Bool
+  equivalentParameters : Unit → Bool
+  functionArguments : Unit → ParameterPreference
+  equivalentParameterTieBreak : Unit → Bool
+
+def atLeastAsSpecific (facts : SpecificityFacts) : Bool :=
+  match facts.adaptation () with
+  | some preferred => preferred
+  | none =>
+    let declared := facts.declaredParameters ()
+    if declared == .right then false
+    else
+      declared == .left || facts.strictlyBetterParameters () ||
+        (facts.equivalentParameters () &&
+          (facts.functionArguments () == .left || facts.equivalentParameterTieBreak ()))
+
+theorem conflictingPreferences :
+    combinePreference .left .right = .incompatible ∧
+    combinePreference .right .left = .incompatible := by
+  decide
+
+theorem rightDeclaredPreferenceBlocksSpecificity (facts : SpecificityFacts)
+    (noAdaptation : facts.adaptation () = none)
+    (preferRight : facts.declaredParameters () = .right) :
+    atLeastAsSpecific facts = false := by
+  simp [atLeastAsSpecific, noAdaptation, preferRight]
+
+theorem functionArgumentsRequireEquivalentParameters (facts : SpecificityFacts)
+    (noAdaptation : facts.adaptation () = none)
+    (noDeclaredPreference : facts.declaredParameters () = .neutral)
+    (noStrictPreference : facts.strictlyBetterParameters () = false)
+    (notEquivalent : facts.equivalentParameters () = false) :
+    atLeastAsSpecific facts = false := by
+  simp [atLeastAsSpecific, noAdaptation, noDeclaredPreference, noStrictPreference, notEquivalent]
+
 inductive Decision where
   | noCandidates
   | winner (candidate : Candidate)

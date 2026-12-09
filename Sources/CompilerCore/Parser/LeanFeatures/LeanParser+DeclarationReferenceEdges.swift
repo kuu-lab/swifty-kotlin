@@ -13,18 +13,10 @@ package struct LeanDeclarationGraphDraft {
 }
 
 extension LeanParser {
-    private static let declarationReferenceEdgesEntry = featureSymbol(
-        "kswiftk_lean_parser_declaration_reference_edges", as: WordPlan.self
-    )
-
-    /// Runs the Lean declaration-reference edge planner. Strings are interned
-    /// into numeric tokens by this transport layer because only equality is
-    /// part of the graph semantics.
     static func declarationReferenceEdges(
         declarations: [LeanDeclarationGraphDraft],
         conventionNames: Set<String>
     ) -> [Set<String>]? {
-        guard let entry = declarationReferenceEdgesEntry else { return nil }
 
         var tokenValues: [String: UInt64] = [:]
         var tokenStrings: [UInt64: String] = [:]
@@ -49,13 +41,12 @@ extension LeanParser {
         input.append(contentsOf: conventions)
 
         let outputCapacity = declarations.count * declarations.count + declarations.count
-        var output = Array(repeating: UInt64.max, count: max(1, outputCapacity))
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard wordCount != UInt64.max, wordCount <= UInt64(outputCapacity) else { return nil }
+        guard let result = runScan(
+            DeclarationReferenceEdgesInput(words: input),
+            capacityBoost: outputCapacity + 4
+        ), result.valid != 0 else { return nil }
+        let output = result.output
+        let wordCount = output.count
 
         var offset = 0
         var rows: [Set<String>] = []
