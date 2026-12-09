@@ -11,7 +11,7 @@ struct SerializationPrimitiveDescriptorTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/serialization_primitive_descriptor.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_primitive_descriptor.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
@@ -92,7 +92,7 @@ struct SerializationPrimitiveDescriptorTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/reference_cases/imported_throwable_message.kt"
+            "Tests/CompilerBackendTests/Fixtures/Serialization/imported_throwable_message.kt"
         ), encoding: .utf8)
         let main = try #require(source.range(of: "fun main() {"))
         let level = try #require(OptimizationLevel(rawValue: optimization))

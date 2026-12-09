@@ -54,22 +54,22 @@ struct AnalyzerTests {
 
     @Test
     func artifactBackedAnalysisDoesNotInjectBundledStdlibSources() throws {
-        let artifactPath = try LSPTestSupport.makeEmptyStdlibArtifact()
-        defer { try? FileManager.default.removeItem(atPath: artifactPath) }
+        try LSPTestSupport.withEmptyStdlibArtifact { artifactPath in
+            let analysis = Analyzer(stdlibLibraryPath: artifactPath).analyze(
+                uri: uri,
+                text: "fun main() {}"
+            )
+            let bundledFileIDs = analysis.context.sourceManager.fileIDs().filter {
+                analysis.context.sourceManager.origin(of: $0)?.isBundledStdlib == true
+            }
 
-        let analysis = Analyzer(stdlibLibraryPath: artifactPath).analyze(
-            uri: uri,
-            text: "fun main() {}"
-        )
-        let bundledFileIDs = analysis.context.sourceManager.fileIDs().filter {
-            analysis.context.sourceManager.origin(of: $0)?.isBundledStdlib == true
+
+            // An artifact-backed run must keep bundled source files out of Lex.
+            #expect(analysis.context.options.stdlibLibraryPath == artifactPath)
+            #expect(!analysis.context.options.includeStdlib)
+            #expect(bundledFileIDs.isEmpty)
+            #expect(analysis.context.sourceManager.fileIDs().count == 1)
         }
-
-        // An artifact-backed run must keep bundled source files out of Lex.
-        #expect(analysis.context.options.stdlibLibraryPath == artifactPath)
-        #expect(!analysis.context.options.includeStdlib)
-        #expect(bundledFileIDs.isEmpty)
-        #expect(analysis.context.sourceManager.fileIDs().count == 1)
     }
 
     @Test

@@ -6,27 +6,13 @@ extension InlineLoweringPass {
         unitType: TypeID?
     ) {
         guard !index.bodylessInlineSymbols.isEmpty else { return }
-        func ordered(_ symbols: Set<SymbolID>) -> [SymbolID] {
-            symbols.compactMap { index.originalBodies[$0] }.sorted {
-                InlineExpansionIndex.snapshotExpansionOrder(
-                    $0, $1, interner: ctx.interner
-                )
-            }.map(\.symbol)
-        }
+        let roots = index.originalBodies.values.sorted {
+            InlineExpansionIndex.snapshotExpansionOrder($0, $1, interner: ctx.interner)
+        }.map(\.symbol)
 
-        var visited: Set<SymbolID> = []
-        var postorder: [SymbolID] = []
-        var callers: [SymbolID: Set<SymbolID>] = [:]
-        var affected: Set<SymbolID> = []
-        var worklist = ordered(Set(index.originalBodies.keys)).reversed().map { ($0, false) }
-        while let (symbol, finishing) = worklist.popLast() {
-            if finishing {
-                postorder.append(symbol)
-                continue
-            }
-            guard visited.insert(symbol).inserted,
-                  let original = index.originalBodies[symbol] else { continue }
-            var dependencies: Set<SymbolID> = []
+        let order = requireLeanResult(LeanParser.inlineSnapshotSchedule(roots: roots) { [self] symbol in
+            guard let original = index.originalBodies[symbol] else { return [] }
+            var dependencies: [SymbolID: Bool] = [:]
             let bodyIndex = InlineCallerBodyIndex(body: original.body, stats: stats)
             for instruction in original.body {
                 guard case let .call(callSymbol, callee, arguments, _, _, _, _, _) = instruction else {
@@ -36,35 +22,26 @@ extension InlineLoweringPass {
                     callSymbol: callSymbol, callee: callee,
                     inlineFunctionsByName: index.inlineFunctionsByName
                 ) {
-                    dependencies.insert(target.symbol)
-                    if index.isBodyless(target.symbol) {
-                        affected.insert(symbol)
-                    }
+                    dependencies[target.symbol] = index.isBodyless(target.symbol)
                 }
                 for argument in arguments {
                     if let lambda = resolveLambdaFunction(
                         argExpr: argument, arena: module.arena,
                         allFunctionsBySymbol: index.allFunctionsBySymbol,
                         callerBodyIndex: bodyIndex
-                    ) {
-                        dependencies.insert(lambda.symbol)
+                    ), dependencies[lambda.symbol] == nil {
+                        dependencies[lambda.symbol] = false
                     }
                 }
             }
-            for dependency in dependencies {
-                callers[dependency, default: []].insert(symbol)
-            }
-            worklist.append((symbol, true))
-            worklist.append(contentsOf: ordered(dependencies).reversed().map { ($0, false) })
-        }
+            return dependencies.compactMap { symbol, isBodylessCall in
+                index.originalBodies[symbol].map { (body: $0, isBodylessCall: isBodylessCall) }
+            }.sorted {
+                InlineExpansionIndex.snapshotExpansionOrder($0.body, $1.body, interner: ctx.interner)
+            }.map { ($0.body.symbol, $0.isBodylessCall) }
+        })
 
-        var pending = ordered(affected)
-        while let symbol = pending.popLast() {
-            for caller in ordered(callers[symbol] ?? []) where affected.insert(caller).inserted {
-                pending.append(caller)
-            }
-        }
-        for symbol in postorder where affected.contains(symbol) {
+        for symbol in order {
             guard let original = index.originalBodies[symbol] else { continue }
             let expanded = inlineTransform(
                 function: original,
