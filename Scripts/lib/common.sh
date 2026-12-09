@@ -328,6 +328,35 @@ kswiftk_setup_compile_cache_env() {
     fi
 }
 
+# Return 0 if Tests/ contains any Swift file importing XCTest.
+kswiftk_tests_use_xctest() {
+    local repo_root="$1"
+    [[ -d "$repo_root/Tests" ]] && grep -rq --include='*.swift' "import XCTest" "$repo_root/Tests"
+}
+
+# Append opt-in CI fast-build flags when KSWIFTK_CI_FAST_BUILD=1.
+# - mode=build (default): used by `swift build` and `swift test` invocations.
+#   Adds `-debug-info-format none`, and when the repo has no XCTest imports
+#   adds `--disable-xctest --disable-index-store` (skipping XCTest test
+#   discovery and index-store generation).
+# - mode=list: used by `swift test list`, which accepts `--disable-xctest`
+#   but not `-debug-info-format` or `--disable-index-store`.
+kswiftk_append_fast_build_flags() {
+    local -n __flags_array="$1"
+    local repo_root="$2"
+    local mode="${3:-build}"
+    [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]] || return 0
+    if [[ "$mode" == "build" ]]; then
+        __flags_array+=(-debug-info-format none)
+    fi
+    if ! kswiftk_tests_use_xctest "$repo_root"; then
+        __flags_array+=(--disable-xctest)
+        if [[ "$mode" == "build" ]]; then
+            __flags_array+=(--disable-index-store)
+        fi
+    fi
+}
+
 # Append the shared --build-system flag (from SWIFT_BUILD_SYSTEM) to the named
 # bash array when set. build_swift_tests.sh, swift_test.sh, and
 # shard_swift_tests.sh must all select the same build system so swiftbuild's
