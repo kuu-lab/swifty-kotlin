@@ -229,23 +229,28 @@ final class KlibBodyLowerer {
         in candidates: [SymbolID],
         access: KlibMemberAccess
     ) -> SymbolID? {
-        let arguments = if !access.arguments.isEmpty {
-            access.arguments.map(Optional.some)
-        } else if !access.argumentsPre240.isEmpty {
-            access.argumentsPre240
-        } else {
-            access.regularArguments
+        let storage = LeanParser.klibConstructorArgumentStorage(
+            hasCurrent: !access.arguments.isEmpty,
+            hasPre240: !access.argumentsPre240.isEmpty
+        )
+        let arguments = switch storage {
+        case .current: access.arguments.map(Optional.some)
+        case .pre240: access.argumentsPre240
+        case .regular: access.regularArguments
         }
         let argumentTypes = arguments.map { $0.flatMap { decodeType($0.typeIndex) } }
-        let applicable = candidates.filter { candidate in
-            guard let parameters = symbols.functionSignature(for: candidate)?.parameterTypes,
-                  parameters.count == argumentTypes.count
-            else { return false }
-            return zip(argumentTypes, parameters).allSatisfy { argument, parameter in
-                argument.map { types.isSubtype($0, parameter) } ?? true
+        let parameters = candidates.map { symbols.functionSignature(for: $0)?.parameterTypes }
+        let selected = LeanParser.klibExternalConstructorOverload(
+            argumentCount: argumentTypes.count,
+            candidateCount: candidates.count,
+            arity: { parameters[$0]?.count },
+            compatibility: { candidate, argument in
+                guard let argumentType = argumentTypes[argument] else { return .unknown }
+                // Lean requests compatibility only after confirming the candidate has a matching arity.
+                return types.isSubtype(argumentType, parameters[candidate]![argument]) ? .subtype : .mismatch
             }
-        }
-        return applicable.count == 1 ? applicable[0] : nil
+        )
+        return selected.map { candidates[$0] }
     }
 
     private func resolvedFqName(of ref: KlibSymbolRef, depth: Int = 0) -> String? {
@@ -1984,6 +1989,15 @@ final class KlibBodyLowerer {
     }
 
 
+    private enum TypeOpAction: UInt8 {
+        case typeTest = 1
+        case checkedCast = 2
+        case safeCast = 3
+        case nullAssert = 4
+        case unit = 5
+        case copy = 6
+    }
+
     private func translateTypeOp(
         _ op: KlibTypeOperator,
         operandType: Int32,
@@ -1992,46 +2006,46 @@ final class KlibBodyLowerer {
         into body: inout KIRLoweringEmitContext
     ) -> KIRExprID {
         let operand = translateExpression(argument, into: &body)
-        switch op {
-        case .is, .notIs:
-            let token = typeCheckToken(
-                typeIndex: operandType,
-                subjectType: decodeType(argument.typeIndex) ?? arena.exprType(operand),
-                into: &body
-            )
-            let boolType = types.booleanType
-            let isResult = arena.appendTemporary(type: boolType)
-            body.append(.call(callee: interner.intern("kk_op_is"), arguments: [operand, token], result: isResult, canThrow: false))
-            if op == .is { return isResult }
-            let falseExpr = arena.appendExpr(.boolLiteral(false), type: boolType)
-            body.append(.constValue(result: falseExpr, value: .boolLiteral(false)))
-            let negated = arena.appendTemporary(type: boolType)
-            body.append(.binary(op: .equal, lhs: isResult, rhs: falseExpr, result: negated))
-            return negated
-
-        case .cast, .safeCast:
-            let token = typeCheckToken(typeIndex: operandType, into: &body)
-            let result = arena.appendTemporary(type: resultType)
+        let plan = LeanParser.klibTypeOpPlan(op)
+        let action = requireLeanResult(TypeOpAction(rawValue: plan.action))
+        func emitRuntimeCall(_ callee: String, type: TypeID) -> KIRExprID {
+            let subjectType = plan.usesSubjectType != 0
+                ? (decodeType(argument.typeIndex) ?? arena.exprType(operand))
+                : nil
+            let token = typeCheckToken(typeIndex: operandType, subjectType: subjectType, into: &body)
+            let result = arena.appendTemporary(type: type)
             body.append(.call(
-                callee: interner.intern(op == .safeCast ? "kk_op_safe_cast" : "kk_op_cast"),
-                arguments: [operand, token], result: result,
-                canThrow: op == .cast
+                callee: interner.intern(callee), arguments: [operand, token],
+                result: result, canThrow: plan.runtimeCallCanThrow != 0
             ))
-            return result
+            guard plan.negatesResult != 0 else { return result }
+            return driver.exprLowerer.negateTypeTestResult(
+                result, boolType: type, resultType: type, arena: arena, instructions: &body.instructions
+            )
+        }
 
-        case .implicitNotNull:
+        switch action {
+        case .typeTest:
+            return emitRuntimeCall("kk_op_is", type: types.booleanType)
+
+        case .checkedCast:
+            return emitRuntimeCall("kk_op_cast", type: resultType)
+
+        case .safeCast:
+            return emitRuntimeCall("kk_op_safe_cast", type: resultType)
+
+        case .nullAssert:
             let result = arena.appendTemporary(type: resultType)
             body.append(.nullAssert(operand: operand, result: result))
             return result
 
-        case .implicitCast, .reinterpretCast, .implicitDynamicCast, .samConversion,
-             .implicitIntegerCoercion:
+        case .unit:
+            return unitExpr(into: &body)
+
+        case .copy:
             let result = arena.appendTemporary(type: resultType)
             body.append(.copy(from: operand, to: result))
             return result
-
-        case .implicitCoercionToUnit:
-            return unitExpr(into: &body)
         }
     }
 
