@@ -86,74 +86,25 @@ extension BuildASTPhase {
                 return nil
             }
 
-            var typeAnnotation: TypeRefID?
-            var colonIndex: Int?
-            var colonDepth = BuildASTPhase.BracketDepth()
-            var scan = statementTokens.index(after: nameIndex)
-            while scan < statementTokens.endIndex {
-                let token = statementTokens[scan]
-                if colonDepth.isAtTopLevel {
-                    if token.kind == .symbol(.colon) {
-                        colonIndex = scan
-                        break
-                    }
-                    if token.kind == .symbol(.assign) || token.kind == .symbol(.semicolon) {
-                        break
-                    }
-                }
-                colonDepth.track(token.kind)
-                scan = statementTokens.index(after: scan)
+            let tail = statementTokens[statementTokens.index(after: nameIndex)...]
+            guard let plan = LeanParser.localDeclarationTail(tail, diagnostics: context.diagnostics) else {
+                return nil
             }
 
-            if let colonIndex {
-                var typeTokens: [Token] = []
-                var typeDepth = BuildASTPhase.BracketDepth()
-                var index = statementTokens.index(after: colonIndex)
-                while index < statementTokens.endIndex {
-                    let token = statementTokens[index]
-                    if typeDepth.isAtTopLevel,
-                       token.kind == .symbol(.assign)
-                        || token.kind == .symbol(.semicolon)
-                        || token.kind == .softKeyword(.by)
-                    {
-                        break
-                    }
-                    typeDepth.track(token.kind)
-                    typeTokens.append(token)
-                    index = statementTokens.index(after: index)
-                }
-                typeAnnotation = context.parseTypeReference(typeTokens)
+            var typeAnnotation: TypeRefID?
+            if let annotation = plan.annotation {
+                typeAnnotation = context.parseTypeReference(Array(tail[annotation.tokens]))
                 if typeAnnotation == nil {
-                    let following = index < statementTokens.endIndex ? statementTokens[index] : nil
                     context.diagnostics?.error(
                         "KSWIFTK-PARSE-0020",
                         "Expected type after ':'.",
-                        range: following?.range ?? statementTokens[colonIndex].range
+                        range: tail[annotation.diagnosticIndex].range
                     )
                 }
             }
 
-            var initializerStartIndex: Int?
-            var isDelegated = false
-            var assignDepth = BuildASTPhase.BracketDepth()
-            var index = statementTokens.index(after: nameIndex)
-            while index < statementTokens.endIndex {
-                let token = statementTokens[index]
-                if assignDepth.isAtTopLevel {
-                    if token.kind == .symbol(.assign)
-                        || token.kind == .softKeyword(.by)
-                    {
-                        isDelegated = token.kind == .softKeyword(.by)
-                        initializerStartIndex = statementTokens.index(after: index)
-                        break
-                    }
-                }
-                assignDepth.track(token.kind)
-                index = statementTokens.index(after: index)
-            }
-
             var initializerExpr: ExprID?
-            if let initializerStartIndex {
+            if let initializerStartIndex = plan.initializerStart {
                 let initTokens = stripSemicolons(statementTokens[initializerStartIndex ..< statementTokens.endIndex])
                 guard !initTokens.isEmpty else {
                     return nil
@@ -182,7 +133,7 @@ extension BuildASTPhase {
                 isMutable: isMutable,
                 typeAnnotation: typeAnnotation,
                 initializer: initializerExpr,
-                isDelegated: isDelegated,
+                isDelegated: plan.isDelegated,
                 isLateinit: isLateinit,
                 range: range
             ))
@@ -521,39 +472,9 @@ extension BuildASTPhase {
             context: LocalStatementCoreContext,
             options: LocalStatementCoreOptions
         ) -> ExprID? {
-            let compoundOps: [(TokenKind, CompoundAssignOp)] = [
-                (.symbol(.plusAssign), .plusAssign),
-                (.symbol(.minusAssign), .minusAssign),
-                (.symbol(.starAssign), .timesAssign),
-                (.symbol(.slashAssign), .divAssign),
-                (.symbol(.percentAssign), .modAssign),
-            ]
-
-            var foundIndex: Int?
-            var foundOp: CompoundAssignOp?
-            var depth = BuildASTPhase.BracketDepth()
-            var index = statementTokens.startIndex
-            while index < statementTokens.endIndex {
-                let token = statementTokens[index]
-                if token.kind == .symbol(.assign), depth.isBracketBraceParenTopLevel {
-                    return nil
-                }
-                for (kind, op) in compoundOps where token.kind == kind && depth.isBracketBraceParenTopLevel {
-                    foundIndex = index
-                    foundOp = op
-                    break
-                }
-                if foundIndex != nil {
-                    break
-                }
-                depth.track(token.kind)
-                index = statementTokens.index(after: index)
-            }
-
-            guard let assignIndex = foundIndex,
-                  let op = foundOp,
-                  assignIndex > statementTokens.startIndex
-            else {
+            guard let (assignIndex, op) = LeanParser.scanCompoundAssignment(
+                statementTokens, diagnostics: context.diagnostics
+            ), assignIndex > statementTokens.startIndex else {
                 return nil
             }
 
@@ -581,16 +502,28 @@ extension BuildASTPhase {
                 ?? lhsRange.end
             let range = SourceRange(start: lhsRange.start, end: end)
 
-            let assignment: ExprID?
-            switch lhs {
-            case let .nameRef(name, _):
+            let nullAssertedOperand: Expr?
+            if case let .nullAssert(inner, _) = lhs {
+                nullAssertedOperand = context.astArena.expr(inner)
+            } else {
+                nullAssertedOperand = nil
+            }
+
+            guard let plan = compoundAssignmentPlan(
+                for: lhs, lhsExpr: lhsExpr, nullAssertedOperand: nullAssertedOperand,
+                context: context, options: options, at: range
+            ) else { return nil }
+
+            let assignment: ExprID
+            switch (plan, lhs) {
+            case let (.name, .nameRef(name, _)):
                 assignment = context.astArena.appendExpr(.compoundAssign(
                     op: op,
                     name: name,
                     value: valueExpr,
                     range: range
                 ))
-            case let .indexedAccess(receiver, indices, _):
+            case let (.indexed, .indexedAccess(receiver, indices, _)):
                 assignment = context.astArena.appendExpr(.indexedCompoundAssign(
                     op: op,
                     receiver: receiver,
@@ -598,74 +531,89 @@ extension BuildASTPhase {
                     value: valueExpr,
                     range: range
                 ))
-            case let .memberCall(receiver, callee, typeArgs, args, _):
-                if context.astArena.isExplicitCall(lhsExpr) || !args.isEmpty {
-                    assignment = desugarCallResultCompoundAssignment(
-                        lhsExpr: lhsExpr, op: op, valueExpr: valueExpr, range: range, context: context
-                    )
-                } else if options.allowMemberAssign, typeArgs.isEmpty, args.isEmpty {
-                    assignment = context.astArena.appendExpr(.memberCompoundAssign(
-                        op: op,
-                        receiver: receiver,
-                        callee: callee,
-                        value: valueExpr,
-                        range: range
-                    ))
-                } else {
-                    assignment = nil
-                }
-            case let .safeMemberCall(receiver, callee, typeArgs, args, _):
-                if context.astArena.isExplicitCall(lhsExpr) || !args.isEmpty {
-                    assignment = desugarCallResultCompoundAssignment(
-                        lhsExpr: lhsExpr, op: op, valueExpr: valueExpr, range: range, context: context
-                    )
-                } else if typeArgs.isEmpty {
-                    assignment = desugarSafeMemberCompoundAssignment(
-                        receiverExpr: receiver,
-                        calleeName: callee,
-                        op: op,
-                        valueExpr: valueExpr,
-                        range: range,
-                        context: context
-                    )
-                } else {
-                    assignment = nil
-                }
-            case .call:
+            case let (.member, .memberCall(receiver, callee, _, _, _)):
+                assignment = context.astArena.appendExpr(.memberCompoundAssign(
+                    op: op,
+                    receiver: receiver,
+                    callee: callee,
+                    value: valueExpr,
+                    range: range
+                ))
+            case let (.safeMember, .safeMemberCall(receiver, callee, _, _, _)):
+                assignment = desugarSafeMemberCompoundAssignment(
+                    receiverExpr: receiver, calleeName: callee, op: op,
+                    valueExpr: valueExpr, range: range, context: context
+                )
+            case (.callResult, _):
                 assignment = desugarCallResultCompoundAssignment(
                     lhsExpr: lhsExpr, op: op, valueExpr: valueExpr, range: range, context: context
                 )
-            case .thisRef:
-                assignment = desugarCallResultCompoundAssignment(
-                    lhsExpr: lhsExpr, op: op, valueExpr: valueExpr, range: range, context: context
-                )
-            case let .nullAssert(inner, _):
-                if case let .indexedAccess(receiver, indices, _) = context.astArena.expr(inner) {
-                    let compoundID = context.astArena.appendExpr(.indexedCompoundAssign(
-                        op: op,
-                        receiver: receiver,
-                        indices: indices,
-                        value: valueExpr,
-                        range: range
-                    ))
-                    context.astArena.markNullAssertedCompoundAssignRead(compoundID)
-                    assignment = compoundID
-                } else {
-                    assignment = desugarCallResultCompoundAssignment(
-                        lhsExpr: lhsExpr, op: op, valueExpr: valueExpr, range: range, context: context
-                    )
+            case (.nullAssertedIndexed, _):
+                guard case let .indexedAccess(receiver, indices, _) = nullAssertedOperand else {
+                    return nil
                 }
+                assignment = context.astArena.appendExpr(.indexedCompoundAssign(
+                    op: op,
+                    receiver: receiver,
+                    indices: indices,
+                    value: valueExpr,
+                    range: range
+                ))
+                context.astArena.markNullAssertedCompoundAssignRead(assignment)
             default:
-                assignment = nil
+                return nil
             }
 
-            if let assignment {
-                let annotations = context.astArena.expressionAnnotations(for: lhsExpr)
-                if !annotations.isEmpty {
-                    context.astArena.prependExpressionAnnotations(annotations, for: assignment)
-                }
+            let annotations = context.astArena.expressionAnnotations(for: lhsExpr)
+            if !annotations.isEmpty {
+                context.astArena.prependExpressionAnnotations(annotations, for: assignment)
             }
             return assignment
+        }
+
+        private static func compoundAssignmentPlan(
+            for lhs: Expr,
+            lhsExpr: ExprID,
+            nullAssertedOperand: Expr?,
+            context: LocalStatementCoreContext,
+            options: LocalStatementCoreOptions,
+            at range: SourceRange
+        ) -> LeanParser.CompoundAssignmentPlan? {
+            let kind: LeanParser.CompoundAssignmentLHS
+            var explicitCall = false
+            var hasTypeArguments = false
+            var hasArguments = false
+            var hasIndexedOperand = false
+
+            switch lhs {
+            case .nameRef: kind = .name
+            case .indexedAccess: kind = .indexed
+            case .call: kind = .call
+            case .thisRef: kind = .thisRef
+            case let .memberCall(_, _, typeArgs, args, _),
+                 let .safeMemberCall(_, _, typeArgs, args, _):
+                if case .safeMemberCall = lhs {
+                    kind = .safeMember
+                } else {
+                    kind = .member
+                }
+                explicitCall = context.astArena.isExplicitCall(lhsExpr)
+                hasTypeArguments = !typeArgs.isEmpty
+                hasArguments = !args.isEmpty
+            case .nullAssert:
+                kind = .nullAssert
+                if case .indexedAccess = nullAssertedOperand {
+                    hasIndexedOperand = true
+                }
+            default:
+                kind = .other
+            }
+
+            return LeanParser.planCompoundAssignment(
+                kind, allowMemberAssign: options.allowMemberAssign, explicitCall: explicitCall,
+                hasTypeArguments: hasTypeArguments, hasArguments: hasArguments,
+                hasIndexedOperand: hasIndexedOperand, diagnostics: context.diagnostics, at: range
+            )
         }
 
         private static func desugarSafeMemberCompoundAssignment(
