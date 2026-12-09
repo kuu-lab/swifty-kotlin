@@ -1,15 +1,6 @@
 import Foundation
 
 extension LeanParser {
-    private static let whenBranchBodyEndEntry = featureSymbol(
-        "kswiftk_lean_parser_when_branch_body_end", as: WhenBranchBodyScan.self
-    )
-    private static let whenBranchBodyConsumedCountEntry = featureSymbol(
-        "kswiftk_lean_parser_when_branch_body_consumed_count", as: WhenBranchBodyScan.self
-    )
-
-    private typealias WhenBranchBodyScan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
     static func whenBranchBodyDelimiterWord(_ kind: TokenKind) -> UInt64 {
         switch kind {
         case .symbol(.lParen): return 1 << 0
@@ -31,28 +22,20 @@ extension LeanParser {
             input.append(UInt64(bitPattern: Int64(token.range.start.offset)))
             input.append(whenBranchBodyDelimiterWord(token.kind))
         }
-        guard let consumed = runWhenBranchBodyScan(whenBranchBodyConsumedCountEntry, input),
-              consumed <= UInt64(tokens.count)
+        guard let result = runScan(WhenBranchBodyConsumedInput(words: input)),
+              result.consumed <= UInt64(tokens.count)
         else {
             preconditionFailure("Invalid Lean when branch body consumed count")
         }
-        return Int(consumed)
+        return Int(result.consumed)
     }
 
     /// Runs the Lean `when` branch-body end scan.
     /// Input words: `[count, word...]`; returns the zero-based end offset in
     /// the supplied token suffix.
     static func whenBranchBodyEnd(_ input: [UInt64]) -> UInt64? {
-        runWhenBranchBodyScan(whenBranchBodyEndEntry, input)
-    }
-
-    private static func runWhenBranchBodyScan(_ scan: WhenBranchBodyScan?, _ input: [UInt64]) -> UInt64? {
-        guard let scan, !input.isEmpty else { return nil }
-        var output = UInt64.max
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            scan(inputBuffer.baseAddress!, inputBuffer.count, &output, 1)
-        }
-        guard count == 1, output != UInt64.max else { return nil }
-        return output
+        guard input.count >= 1 else { return nil }
+        guard let result = runScan(WhenBranchBodyEndInput(words: Array(input.dropFirst()))) else { return nil }
+        return result.endOffset
     }
 }

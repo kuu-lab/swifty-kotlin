@@ -9,53 +9,42 @@ extension LeanParser {
         let payloadLength: Int
     }
 
-    private static let protoFieldsEntry = featureSymbol(
-        "kswiftk_lean_parser_proto_fields", as: WordPlan.self
-    )
-
-    /// Scans one protobuf message with the bundled Lean implementation.
-    /// Payload positions are zero-based relative to the start of `bytes`.
     static func scanProtoFields(
         _ bytes: ArraySlice<UInt8>
     ) -> Result<[ProtoFieldScanEntry], KlibFormatError>? {
-        guard let plan = protoFieldsEntry else { return nil }
-        let input = bytes.map(UInt64.init)
-        let inputStorage = input.isEmpty ? [0] : input
         let maximumEntries = max(1, (bytes.count + 1) / 2)
-        var output = [UInt64](repeating: 0, count: max(3, 2 + maximumEntries * 5))
-        let written = inputStorage.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                plan(inputBuffer.baseAddress!, input.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max, written <= UInt64(output.count) else { return nil }
-        let writtenCount = Int(written)
-        if output[0] == 0 {
-            guard writtenCount >= 2 else { return nil }
-            let entryCount = Int(output[1])
-            guard entryCount <= maximumEntries, writtenCount == 2 + entryCount * 5 else { return nil }
+        guard let result = runScan(
+            ProtoFieldsInput(bytes: Array(bytes)),
+            capacityBoost: max(3, 2 + maximumEntries * 5)
+        ) else { return nil }
+        let words = result.words
+        guard let status = words.first else { return nil }
+        if status == 0 {
+            guard words.count >= 2 else { return nil }
+            let entryCount = Int(words[1])
+            guard entryCount <= maximumEntries, words.count == 2 + entryCount * 5 else { return nil }
             var entries: [ProtoFieldScanEntry] = []
             entries.reserveCapacity(entryCount)
             for index in 0 ..< entryCount {
                 let offset = 2 + index * 5
-                guard output[offset + 3] <= UInt64(Int.max), output[offset + 4] <= UInt64(Int.max) else {
+                guard words[offset + 3] <= UInt64(Int.max), words[offset + 4] <= UInt64(Int.max) else {
                     return nil
                 }
                 entries.append(ProtoFieldScanEntry(
-                    field: output[offset],
-                    wire: output[offset + 1],
-                    value: output[offset + 2],
-                    payloadStart: Int(output[offset + 3]),
-                    payloadLength: Int(output[offset + 4])
+                    field: words[offset],
+                    wire: words[offset + 1],
+                    value: words[offset + 2],
+                    payloadStart: Int(words[offset + 3]),
+                    payloadLength: Int(words[offset + 4])
                 ))
             }
             return .success(entries)
         }
-        guard writtenCount == 3 else { return nil }
-        let first = output[1]
-        let second = output[2]
+        guard words.count == 3 else { return nil }
+        let first = words[1]
+        let second = words[2]
         let error: KlibFormatError
-        switch output[0] {
+        switch status {
         case 1:
             error = .corruptProto("invalid field tag \(first)")
         case 2:

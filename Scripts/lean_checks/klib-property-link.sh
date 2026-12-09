@@ -1,1 +1,1 @@
-run_lean_check '^CompilerBackendTests\.KlibPropertyLinkExecutionTests/' "$@"
+run_lean_check '^CompilerCoreTests\.KlibPropertyLinkLeanTests/' "$@"
