@@ -19,7 +19,7 @@ extension LeanParser {
             preconditionFailure("Lean Klib WobblyTF8 decoding is unavailable")
         }
         let input = bytes.map(UInt64.init)
-        var inputStorage = input.isEmpty ? [0] : input
+        let inputStorage = input.isEmpty ? [0] : input
         var output = [UInt64](repeating: 0, count: input.count + 2)
         let written = inputStorage.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in

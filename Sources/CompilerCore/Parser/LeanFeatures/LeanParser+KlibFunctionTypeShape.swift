@@ -12,7 +12,7 @@ extension LeanParser {
             preconditionFailure("Lean Klib function type shape parsing is unavailable")
         }
         let input = classifierName.utf16.map(UInt64.init)
-        var inputStorage = input.isEmpty ? [0] : input
+        let inputStorage = input.isEmpty ? [0] : input
         var output = [UInt64](repeating: 0, count: 3)
         let written = inputStorage.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in

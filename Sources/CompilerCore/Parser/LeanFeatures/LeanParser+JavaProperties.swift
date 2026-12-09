@@ -11,7 +11,7 @@ extension LeanParser {
         guard let parse = javaPropertiesEntry else { throw javaPropertiesUnavailable }
         let input = text.utf16.map(UInt64.init)
         guard input.count <= (Int.max - 4) / 3 else { throw javaPropertiesUnavailable }
-        var inputStorage = input.isEmpty ? [0] : input
+        let inputStorage = input.isEmpty ? [0] : input
         var output = [UInt64](repeating: 0, count: input.count * 3 + 4)
         let written = inputStorage.withUnsafeBufferPointer { inputBuffer in
             output.withUnsafeMutableBufferPointer { outputBuffer in

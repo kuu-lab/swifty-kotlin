@@ -832,7 +832,7 @@ enum LeanParser {
     }
 
     static func coroutineReachableBlockOrder(_ successors: [[Int]]) -> [Int]? {
-        guard let bindings else { return nil }
+        guard bindings != nil else { return nil }
         var input = [UInt64(successors.count)]
         for row in successors {
             input.append(UInt64(row.count))

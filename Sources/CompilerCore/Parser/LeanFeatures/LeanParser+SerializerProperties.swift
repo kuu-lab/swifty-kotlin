@@ -13,7 +13,7 @@ extension LeanParser {
     /// Lean path is unavailable and the caller must fall back.
     static func serializerProperties(_ input: [UInt64]) -> [(nameId: UInt64, shaped: [UInt8]?)]? {
         guard let entry = serializerPropertiesEntry else { return nil }
-        var input = input
+        let input = input
         var output = [UInt64](repeating: 0, count: input.count + 4096)
         let capacity = output.count
         let written = input.withUnsafeBufferPointer { inBuf in

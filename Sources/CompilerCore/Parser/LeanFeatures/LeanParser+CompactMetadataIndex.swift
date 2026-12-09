@@ -18,7 +18,7 @@ extension LeanParser {
     static func scanCompactMetadataIndex(_ bytes: UnsafeBufferPointer<UInt8>) -> CompactMetadataIndexScan? {
         guard let plan = compactMetadataIndexEntry else { return nil }
         let input = bytes.map(UInt64.init)
-        var inputStorage = input.isEmpty ? [0] : input
+        let inputStorage = input.isEmpty ? [0] : input
         let maximumStringCount = max(1, bytes.count / 4)
         var output = [UInt64](repeating: 0, count: 5 + maximumStringCount * 2)
         let written = inputStorage.withUnsafeBufferPointer { inputBuffer in

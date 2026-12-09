@@ -12,7 +12,7 @@ extension LeanParser {
     /// the Lean path is unavailable.
     static func serializerMask(count: Int, flags: [Bool]) -> (all: UInt64, optional: UInt64, required: UInt64)? {
         guard let entry = serializerMaskEntry, flags.count >= count else { return nil }
-        var input: [UInt64] = [UInt64(count)] + flags.prefix(count).map { $0 ? 1 : 0 }
+        let input: [UInt64] = [UInt64(count)] + flags.prefix(count).map { $0 ? 1 : 0 }
         var output = [UInt64](repeating: 0, count: 3)
         let written = input.withUnsafeBufferPointer { inBuf in
             output.withUnsafeMutableBufferPointer { outBuf in

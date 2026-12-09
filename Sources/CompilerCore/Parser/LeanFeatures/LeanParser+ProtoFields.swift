@@ -20,7 +20,7 @@ extension LeanParser {
     ) -> Result<[ProtoFieldScanEntry], KlibFormatError>? {
         guard let plan = protoFieldsEntry else { return nil }
         let input = bytes.map(UInt64.init)
-        var inputStorage = input.isEmpty ? [0] : input
+        let inputStorage = input.isEmpty ? [0] : input
         let maximumEntries = max(1, (bytes.count + 1) / 2)
         var output = [UInt64](repeating: 0, count: max(3, 2 + maximumEntries * 5))
         let written = inputStorage.withUnsafeBufferPointer { inputBuffer in

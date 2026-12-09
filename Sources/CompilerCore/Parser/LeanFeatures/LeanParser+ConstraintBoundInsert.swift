@@ -9,7 +9,7 @@ extension LeanParser {
 
     static func constraintBoundInsert(input: [UInt64], capacity: Int) -> [UInt64]? {
         guard let entry = constraintBoundInsertEntry else { return nil }
-        var input = input
+        let input = input
         var output = [UInt64](repeating: 0, count: capacity)
         let written = input.withUnsafeBufferPointer { inBuf in
             output.withUnsafeMutableBufferPointer { outBuf in
