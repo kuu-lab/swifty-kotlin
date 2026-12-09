@@ -7,12 +7,6 @@ package struct LeanWasmLocalSlotPlan {
 }
 
 extension LeanParser {
-    private static let wasmLocalSlotsEntry = featureSymbol(
-        "kswiftk_lean_parser_wasm_local_slots", as: WordPlan.self
-    )
-
-    /// Runs the Lean Wasm local-slot planner. Input and output layouts are
-    /// documented in `WasmLocalSlotsFFI.lean`.
     static func wasmLocalSlots(
         parameterCount: Int,
         bodyCount: Int,
@@ -22,8 +16,7 @@ extension LeanParser {
         boundaries: [Int],
         loops: [(open: Int, close: Int)]
     ) -> LeanWasmLocalSlotPlan? {
-        guard let entry = wasmLocalSlotsEntry,
-              parameterCount >= 0, bodyCount >= 0,
+        guard parameterCount >= 0, bodyCount >= 0,
               definitions.allSatisfy({ $0.expression >= 0 && $0.position >= 0 }),
               uses.allSatisfy({ $0.expression >= 0 && $0.position >= 0 }),
               boundaries.allSatisfy({ $0 >= 0 }),
@@ -50,16 +43,14 @@ extension LeanParser {
         }
 
         let outputCapacity = definitions.count * 2 + 3
-        var output = Array(repeating: UInt64.max, count: max(1, outputCapacity))
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard wordCount != UInt64.max, wordCount >= 3, wordCount <= UInt64(outputCapacity) else { return nil }
+        guard let result = runScan(
+            WasmLocalSlotsInput(words: input),
+            capacityBoost: outputCapacity + 4
+        ), result.valid != 0, result.output.count >= 3, result.output.count <= outputCapacity else { return nil }
+        let output = result.output
 
         let assignmentCount = Int(output[0])
-        guard assignmentCount <= definitions.count, 1 + assignmentCount * 2 + 2 == Int(wordCount) else { return nil }
+        guard assignmentCount <= definitions.count, 1 + assignmentCount * 2 + 2 == output.count else { return nil }
         var localByExpression: [Int32: Int] = [:]
         var offset = 1
         for _ in 0..<assignmentCount {

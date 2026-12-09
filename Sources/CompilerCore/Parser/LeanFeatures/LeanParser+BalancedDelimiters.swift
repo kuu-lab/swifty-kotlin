@@ -7,7 +7,7 @@ extension LeanParser {
         UnsafeMutableRawPointer, ReadToken, Int, Int, UInt8, UInt8
     ) -> UInt64
 
-    private static let readBalancedDelimiterToken: ReadToken = { state, index in
+    static let readBalancedDelimiterToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return tokenCode(tokens[index].kind).rawValue
