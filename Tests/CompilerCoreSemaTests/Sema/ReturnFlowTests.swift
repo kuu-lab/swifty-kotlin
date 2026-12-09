@@ -296,7 +296,7 @@ struct DefinitelyNullMemberCallDiagnosticTests {
             buf = null
             buf.\(callee)(1L)
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         let diagnostic = try #require(
             ctx.diagnostics.diagnostics.first { $0.code == "KSWIFTK-SEMA-0026" },
@@ -325,7 +325,8 @@ struct DefinitelyNullMemberCallDiagnosticTests {
             buf = null
             buf.writeX(1L)
         }
-        """)
+        """, includeStdlib: false)
+
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -341,7 +342,7 @@ struct DefinitelyNullMemberCallDiagnosticTests {
             buf = null
             buf.writeY(1L)
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         let diagnostic = try #require(
             ctx.diagnostics.diagnostics.first { $0.code == "KSWIFTK-SEMA-0480" },
@@ -365,7 +366,7 @@ struct DefinitelyNullMemberCallDiagnosticTests {
             buf = null
             buf.missing(1L)
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(
@@ -387,7 +388,7 @@ struct DefinitelyNullMemberCallDiagnosticTests {
             buf = null
             buf.\(callee)(1L)
         }
-        """)
+        """, includeStdlib: false)
         try runSema(ctx)
         let diagnostic = try #require(
             ctx.diagnostics.diagnostics.first { $0.code == "KSWIFTK-SEMA-0040" },

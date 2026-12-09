@@ -115,6 +115,45 @@ else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
 
+compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir")
+compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir")
+if [[ $(uname -s) == Darwin ]]; then
+    compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
+    compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
+fi
+
+compile_config_key() {
+    {
+        uname -sm
+        printf 'compiler=%s\n' "$c_compiler"
+        command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
+        "$c_compiler" --version 2>/dev/null || true
+        printf 'flags='
+        printf ' %q' "${compile_key_flags[@]}"
+        printf '\n'
+        printf 'toolchain=%s\n' "$toolchain"
+        if [[ $(uname -s) == Darwin ]]; then
+            printf 'sdk_version=%s\n' "$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
+        fi
+        printf 'lean_headers:\n'
+        (
+            cd "$lean_prefix/include"
+            find . -type f -name '*.h' | LC_ALL=C sort | while IFS= read -r header; do
+                "${hash[@]}" "$header" || exit 1
+            done
+        )
+        printf 'source_headers:\n'
+        find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | while IFS= read -r header; do
+            "${hash[@]}" "$header" || exit 1
+        done
+    } | "${hash[@]}" | cut -d ' ' -f 1
+}
+
+if [[ ${1:-} == --print-compile-config-key ]]; then
+    compile_config_key
+    exit 0
+fi
+
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
 generate_bindings() {
@@ -236,30 +275,6 @@ c_sources=("$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_module
 source_object_key() {
     local src="$1"
     { printf '%s:%s\0' "${#src}" "$src"; cat "$src"; } | "${hash[@]}" | cut -d ' ' -f 1
-}
-
-compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir")
-if [[ $(uname -s) == Darwin ]]; then
-    compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
-fi
-
-compile_config_key() {
-    {
-        uname -sm
-        printf 'compiler=%s\n' "$c_compiler"
-        command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
-        "$c_compiler" --version 2>/dev/null || true
-        printf 'flags='
-        printf ' %q' "${compile_flags[@]}"
-        printf '\n'
-        printf 'toolchain=%s\n' "$toolchain"
-        {
-            find "$lean_prefix/include" -type f -name '*.h'
-            find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*"
-        } | LC_ALL=C sort | while IFS= read -r header; do
-            "${hash[@]}" "$header" || exit 1
-        done
-    } | "${hash[@]}" | cut -d ' ' -f 1
 }
 
 config_hash=$(compile_config_key)
