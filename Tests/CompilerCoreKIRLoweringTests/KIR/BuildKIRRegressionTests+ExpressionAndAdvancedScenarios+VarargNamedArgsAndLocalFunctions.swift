@@ -105,11 +105,10 @@ extension BuildKIRRegressionTests {
     }
     @Test func testNamedVarargArrayUsesSpreadPacking() throws {
         let runtime = try RuntimeNames()
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun collect(vararg xs: Int, y: Int = 9): Int = xs.size + y
         fun namedArray(xs: IntArray): Int = collect(xs = xs)
         """)
-        try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "namedArray", in: module, interner: ctx.interner)

@@ -14,7 +14,7 @@ structure ComposeResult where
 
 /-- Legacy tag decoding: 1 is out, 2 is in, everything else (including the
     legacy invalid 3) is invariant. -/
-private def decodeTag (tag : UInt8) : ParserProofs.CaptureVariance :=
+def decodeTag (tag : UInt8) : ParserProofs.CaptureVariance :=
   match tag.toNat with
   | 1 => .out
   | 2 => .input
@@ -25,6 +25,7 @@ private def encodeTag : ParserProofs.CaptureVariance → UInt8
   | .out => 1
   | .input => 2
 
+-- @describe scalar
 def run (input : ComposeInput) : ComposeResult :=
   ⟨encodeTag (ParserProofs.composeVariance (decodeTag input.outer) (decodeTag input.inner))⟩
 

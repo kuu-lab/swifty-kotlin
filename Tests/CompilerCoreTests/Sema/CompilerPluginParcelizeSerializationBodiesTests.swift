@@ -8,6 +8,12 @@ import Testing
 struct CompilerPluginParcelizeSerializationBodiesTests {
     @Test
     func parcelizeSynthesizesCreatorAndFieldWriteReadInKIR() throws {
+        #expect(LeanParser.parcelMethodSelection(typeTag: 2, isRead: false, availabilityBits: 1 << 2) == 2)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 5, isRead: true, availabilityBits: 1 << 9) == 9)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: false, availabilityBits: (1 << 6) | (1 << 7)) == 6)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: false, availabilityBits: 1 << 7) == 7)
+        #expect(LeanParser.parcelMethodSelection(typeTag: 9, isRead: true, availabilityBits: 0) == 0)
+
         let androidStub = """
         package android.os
 
@@ -18,16 +24,11 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
             }
         }
 
-        class Parcel {
-            private val ints = mutableListOf<Int>()
-            private val strings = mutableListOf<String>()
-            private var intIdx = 0
-            private var strIdx = 0
-
-            fun writeInt(v: Int) { ints.add(v) }
-            fun writeString(v: String) { strings.add(v) }
-            fun readInt(): Int = ints[intIdx++]
-            fun readString(): String = strings[strIdx++]
+        abstract class Parcel {
+            abstract fun writeInt(v: Int)
+            abstract fun writeString(v: String)
+            abstract fun readInt(): Int
+            abstract fun readString(): String
         }
         """
 
@@ -60,34 +61,29 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         }
         """
 
-        try withTemporaryFiles(contents: [androidStub, parcelizeStub, userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToKIR(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
+        let ctx = try kirContext(from: [androidStub, parcelizeStub, userSource], emit: .kirDump, includeStdlib: false)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let itemSym = try #require(sema.symbols.lookup(fqName: [
-                interner.intern("com"), interner.intern("example"), interner.intern("Item"),
-            ]))
-            let info = try #require(sema.parcelizeClasses[itemSym])
-            #expect(info.properties.count == 2)
-            #expect(info.creatorObjectSymbol != nil)
-            #expect(info.createFromParcelMethod != nil)
-            #expect(info.newArrayMethod != nil)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let itemSym = try #require(ctx.symbol("com.example.Item"))
+        let info = try #require(sema.parcelizeClasses[itemSym])
+        #expect(info.properties.count == 2)
+        #expect(info.creatorObjectSymbol != nil)
+        #expect(info.createFromParcelMethod != nil)
+        #expect(info.newArrayMethod != nil)
 
-            let module = try #require(ctx.kir)
-            let createSym = try #require(info.createFromParcelMethod)
-            let createFunc = try #require(module.arena.function(for: createSym))
-            let hasObjectNew = createFunc.body.contains {
-                if case let .call(_, callee, _, _, _, _, _, _) = $0 {
-                    return interner.resolve(callee) == "kk_object_new"
-                }
-                return false
+        let module = try #require(ctx.kir)
+        let createSym = try #require(info.createFromParcelMethod)
+        let createFunc = try #require(module.arena.function(for: createSym))
+        let hasObjectNew = createFunc.body.contains {
+            if case let .call(_, callee, _, _, _, _, _, _) = $0 {
+                return interner.resolve(callee) == "kk_object_new"
             }
-            #expect(hasObjectNew)
+            return false
         }
+        #expect(hasObjectNew)
     }
 
     @Test
@@ -114,34 +110,29 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         }
         """
 
-        try withTemporaryFiles(contents: [userSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToKIR(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
+        let ctx = try kirContext(from: [userSource], emit: .kirDump)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
 
-            let sema = try #require(ctx.sema)
-            let interner = ctx.interner
-            let accountSym = try #require(sema.symbols.lookup(fqName: [
-                interner.intern("com"), interner.intern("example"), interner.intern("Account"),
-            ]))
-            let info = try #require(sema.serializationClasses[accountSym])
-            #expect(info.serializableProperties.map(\.serialName) == ["user_id", "label"])
-            #expect(info.descriptorGetter != nil)
-            #expect(info.serializeMethod != nil)
-            #expect(info.deserializeMethod != nil)
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let accountSym = try #require(ctx.symbol("com.example.Account"))
+        let info = try #require(sema.serializationClasses[accountSym])
+        #expect(info.serializableProperties.map(\.serialName) == ["user_id", "label"])
+        #expect(info.descriptorGetter != nil)
+        #expect(info.serializeMethod != nil)
+        #expect(info.deserializeMethod != nil)
 
-            let module = try #require(ctx.kir)
-            let serializeSym = try #require(info.serializeMethod)
-            let serializeFunc = try #require(module.arena.function(for: serializeSym))
-            let callsBeginStructure = serializeFunc.body.contains {
-                if case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 {
-                    return interner.resolve(callee) == "beginStructure"
-                }
-                return false
+        let module = try #require(ctx.kir)
+        let serializeSym = try #require(info.serializeMethod)
+        let serializeFunc = try #require(module.arena.function(for: serializeSym))
+        let callsBeginStructure = serializeFunc.body.contains {
+            if case let .virtualCall(_, callee, _, _, _, _, _, _) = $0 {
+                return interner.resolve(callee) == "beginStructure"
             }
-            #expect(callsBeginStructure)
+            return false
         }
+        #expect(callsBeginStructure)
     }
 }
 #endif

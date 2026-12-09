@@ -27,14 +27,16 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
   let mut prevClasses : List Nat := []
   for i in [0:prevCount] do
     prevClasses := (readWord context (UInt64.ofNat (1 + i))).toNat :: prevClasses
+  let prevLast := match prevClasses with
+    | last :: _ => last
+    | [] => 0
+  let prevPrev := match prevClasses with
+    | _ :: secondLast :: _ => secondLast
+    | _ => 0
   let prev := prevClasses.reverse
   let nextFirst := (readWord context (UInt64.ofNat (1 + prevCount))).toNat
   let nextSecond := (readWord context (UInt64.ofNat (2 + prevCount))).toNat
   let oracle := (readWord context (UInt64.ofNat (3 + prevCount))).toNat
-  let prevLast := prev.getLast?.getD 0
-  let prevPrev := match prev with
-    | _ :: _ :: _ => (prev.drop (prev.length - 2)).head?.getD 0
-    | _ => 0
   let decision := cbDecide prev prevLast prevPrev nextFirst nextSecond oracle
   writeWord context (if decision then 1 else 0)
   return 1

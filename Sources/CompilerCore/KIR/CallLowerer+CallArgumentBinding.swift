@@ -129,30 +129,19 @@ extension CallLowerer {
             return providedArguments
         }
 
-        let parameterCount = functionType.params.count
-        guard parameterCount == providedArguments.count,
-              !callableValueCallBinding.parameterMapping.isEmpty
-        else {
+        let mapping = callableValueCallBinding.parameterMapping
+        let targets = providedArguments.enumerated().map { index, argument -> UInt64 in
+            guard argument != .invalid, let parameter = mapping[index] else { return .max }
+            return UInt64(exactly: parameter) ?? .max
+        }
+        guard let order = LeanParser.callableValueArgumentOrder(
+            parameterCount: functionType.params.count,
+            mappingCount: mapping.count,
+            argumentTargets: targets
+        ) else {
             return providedArguments
         }
-
-        var reordered = Array(repeating: KIRExprID.invalid, count: parameterCount)
-        for (argIndex, paramIndex) in callableValueCallBinding.parameterMapping {
-            guard argIndex >= 0,
-                  argIndex < providedArguments.count,
-                  paramIndex >= 0,
-                  paramIndex < parameterCount,
-                  reordered[paramIndex] == .invalid
-            else {
-                return providedArguments
-            }
-            reordered[paramIndex] = providedArguments[argIndex]
-        }
-
-        guard !reordered.contains(.invalid) else {
-            return providedArguments
-        }
-        return reordered
+        return order.map { providedArguments[$0] }
     }
 
     func recoverMemberCallBinding(
