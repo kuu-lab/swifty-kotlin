@@ -59,39 +59,35 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         diagnostics: DiagnosticEngine
     ) {
-        guard bounds.count > 1 else {
-            return
-        }
-        let classLikeBounds = bounds.filter { bound in
-            switch types.kind(of: bound) {
-            case .primitive, .stringStruct:
-                true
-            case let .classType(classType):
-                symbols.symbol(classType.classSymbol)?.kind != .interface
-            default:
-                false
-            }
-        }
-        guard classLikeBounds.count > 1 else {
-            return
-        }
-        for i in 0 ..< (classLikeBounds.count - 1) {
-            for j in (i + 1) ..< classLikeBounds.count {
-                let lhs = classLikeBounds[i]
-                let rhs = classLikeBounds[j]
-                guard !types.isSubtype(lhs, rhs), !types.isSubtype(rhs, lhs) else {
-                    continue
+        guard let conflict = LeanParser.firstConflictingClassUpperBounds(
+            count: bounds.count,
+            diagnostics: diagnostics,
+            at: declSite,
+            kindAt: { index in
+                switch types.kind(of: bounds[index]) {
+                case .primitive:
+                    .primitive
+                case .stringStruct:
+                    .stringStruct
+                case let .classType(classType):
+                    symbols.symbol(classType.classSymbol)?.kind == .interface ? .interfaceType : .classType
+                default:
+                    .other
                 }
-                let lhsName = types.displayName(of: lhs, symbols: symbols, interner: interner)
-                let rhsName = types.displayName(of: rhs, symbols: symbols, interner: interner)
-                diagnostics.error(
-                    "KSWIFTK-SEMA-0305",
-                    "Type parameter '\(interner.resolve(typeParamName))' has conflicting upper bounds: " +
-                        "'\(lhsName)' and '\(rhsName)' cannot both be satisfied by any single type.",
-                    range: declSite
-                )
-                return
+            },
+            isSubtype: { left, right in
+                types.isSubtype(bounds[left], bounds[right])
             }
+        ) else {
+            return
         }
+        let lhsName = types.displayName(of: bounds[conflict.left], symbols: symbols, interner: interner)
+        let rhsName = types.displayName(of: bounds[conflict.right], symbols: symbols, interner: interner)
+        diagnostics.error(
+            "KSWIFTK-SEMA-0305",
+            "Type parameter '\(interner.resolve(typeParamName))' has conflicting upper bounds: " +
+                "'\(lhsName)' and '\(rhsName)' cannot both be satisfied by any single type.",
+            range: declSite
+        )
     }
 }
