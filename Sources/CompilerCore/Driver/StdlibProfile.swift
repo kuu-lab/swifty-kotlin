@@ -37,10 +37,10 @@ public enum StdlibProfile: String, CaseIterable, Sendable {
     ]
 
     public var artifactFileName: String {
-        switch self {
-        case .full: "KSwiftKStdlib.kklib"
-        case .minimal: "KSwiftKStdlibMinimal.kklib"
+        guard let fileName = LeanStdlibArtifactResolutionPlanner.candidateRelativePaths(profile: self).first else {
+            preconditionFailure("Lean did not return a stdlib artifact filename.")
         }
+        return fileName
     }
 
     public func includes(package: String) -> Bool {
