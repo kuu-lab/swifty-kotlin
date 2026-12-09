@@ -18,13 +18,8 @@ structure Result where
   depthAtStop : UInt64
   events : Array UInt64
 
-private def flattenEvents (events : List (Nat × Nat × Nat)) : Array UInt64 := Id.run do
-  let mut words := #[]
-  for (ty, start, stop) in events do
-    words := words.push (UInt64.ofNat ty)
-    words := words.push (UInt64.ofNat start)
-    words := words.push (UInt64.ofNat stop)
-  return words
+private def flattenEvents (events : List (Nat × Nat × Nat)) : Array UInt64 :=
+  (events.map fun (ty, s, e) => [UInt64.ofNat ty, UInt64.ofNat s, UInt64.ofNat e]).flatten.toArray
 
 -- @describe word
 def run (input : Input) : Result :=

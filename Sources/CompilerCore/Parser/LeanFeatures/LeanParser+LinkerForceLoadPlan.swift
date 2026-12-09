@@ -19,27 +19,6 @@ package func acceptsMacOSLinkerArgumentsWithLean(
 }
 
 extension LeanParser {
-    private static let linkerArgumentShapeEntry = featureSymbol(
-        "kswiftk_lean_parser_linker_argument_shape", as: WordPlan.self
-    )
-
-    static func linkerArgumentShape(
-        executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
-    ) -> Bool? {
-        guard let entry = linkerArgumentShapeEntry else { return nil }
-        let pathComponent = URL(fileURLWithPath: executable).lastPathComponent
-        let argumentInitials = String(decoding: arguments.map { $0.first?.asciiValue ?? 0 }, as: UTF8.self)
-        var input: [UInt64] = [fromDriver ? 1 : 0, UInt64(executable.first?.asciiValue ?? 0)]
-        input.append(contentsOf: linkerArgumentWords([pathComponent, outputMarker, argumentInitials] + arguments))
-        var accepted: UInt64 = 0
-        let written = input.withUnsafeBufferPointer { buffer in
-            guard let base = buffer.baseAddress else { return UInt64.max }
-            return entry(base, buffer.count, &accepted, 1)
-        }
-        guard written == 1, accepted <= 1 else { return nil }
-        return accepted == 1
-    }
-
     private static func linkerArgumentWords(_ arguments: [String]) -> [UInt64] {
         var words: [UInt64] = [UInt64(arguments.count)]
         for argument in arguments {
@@ -50,31 +29,32 @@ extension LeanParser {
         return words
     }
 
-    private static let linkerForceLoadPlanEntry = featureSymbol(
-        "kswiftk_lean_parser_linker_force_load_plan", as: WordPlan.self
-    )
+    static func linkerArgumentShape(
+        executable: String, arguments: [String], outputMarker: String, fromDriver: Bool
+    ) -> Bool? {
+        let pathComponent = URL(fileURLWithPath: executable).lastPathComponent
+        let argumentInitials = String(decoding: arguments.map { $0.first?.asciiValue ?? 0 }, as: UTF8.self)
+        var input: [UInt64] = [fromDriver ? 1 : 0, UInt64(executable.first?.asciiValue ?? 0)]
+        input.append(contentsOf: linkerArgumentWords([pathComponent, outputMarker, argumentInitials] + arguments))
+        guard let result = runScan(
+            LinkerArgumentShapeInput(words: input),
+            capacityBoost: 4
+        ), result.valid != 0, result.accepted <= 1 else { return nil }
+        return result.accepted == 1
+    }
 
-    /// Runs the Lean one-pass `-force_load` pair plan. UTF-8 bytes are
-    /// transported one per word; all pair extraction, removal, ordering, and
-    /// validity decisions are made by Lean.
     static func linkerForceLoadPlan(_ arguments: [String]) -> LeanLinkerForceLoadPlan? {
-        guard let entry = linkerForceLoadPlanEntry else { return nil }
         let input = linkerArgumentWords(arguments)
 
         // No argument appears in both output arrays: a valid extracted path is
         // removed from the kept arguments, so the serialized output is bounded
         // by the input stream plus the three output header words.
-        var output = [UInt64](repeating: 0, count: input.count + 8)
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                guard let inputBase = inputBuffer.baseAddress, let outputBase = outputBuffer.baseAddress else {
-                    return UInt64.max
-                }
-                return entry(inputBase, inputBuffer.count, outputBase, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max, written >= 3, written <= UInt64(output.count) else { return nil }
-        let count = Int(written)
+        guard let result = runScan(
+            LinkerForceLoadPlanInput(words: input),
+            capacityBoost: 16
+        ), result.valid != 0, result.output.count >= 3 else { return nil }
+        let output = result.output
+        let count = output.count
         guard output[0] <= 1, output[1] <= UInt64(Int.max), output[2] <= UInt64(Int.max) else { return nil }
 
         func decodeString(at offset: inout Int) -> String? {

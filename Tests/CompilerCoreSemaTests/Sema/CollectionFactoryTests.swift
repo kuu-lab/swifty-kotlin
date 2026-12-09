@@ -339,8 +339,8 @@ struct AssociatePrivateSubclassPairInferenceTests {
 
 @Suite
 struct ArrayMemberSourceBackedValidationTests {
-    private func runSemaOn(_ source: String) -> CompilationContext {
-        let ctx = makeContextFromSource(source)
+    private func runSemaOn(_ source: String, includeStdlib: Bool = true) -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: includeStdlib)
         do {
             try runSema(ctx)
         } catch {
@@ -425,5 +425,43 @@ struct ArrayMemberSourceBackedValidationTests {
             !ctx.diagnostics.hasError,
             "diagnostics: \(ctx.diagnostics.diagnostics)"
         )
+    }
+
+    @Test func fallbackCopyOfAndRangePreserveGenericAndPrimitiveArrayTypes() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>, numbers: IntArray) {
+            val genericCopy: Array<String> = strings.copyOf()
+            val genericRange: Array<String> = strings.copyOfRange(0, 1)
+            val primitiveCopy: IntArray = numbers.copyOf()
+            val primitiveRange: IntArray = numbers.copyOfRange(0, 1)
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func fallbackRejectsCopyOfSizeTypeMismatchWithoutBundledExtensions() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>) {
+            strings.copyOf("x")
+        }
+        """, includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func fallbackRejectsCopyOfRangeBoundTypeMismatchWithoutBundledExtensions() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>) {
+            strings.copyOfRange("x", 1)
+        }
+        """, includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func userDefinedCopyOfExtensionWinsOverArrayFallback() {
+        let ctx = runSemaOn("""
+        fun Array<String>.copyOf(label: String): String = label
+        fun verify(strings: Array<String>): String = strings.copyOf("user")
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
