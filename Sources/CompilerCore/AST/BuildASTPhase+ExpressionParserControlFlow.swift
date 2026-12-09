@@ -374,9 +374,8 @@ extension BuildASTPhase.ExpressionParser {
         if body == nil || (consumedCount < branchTokens.count && nextTokenIsAssignment) {
             if let assignBody = parseWhenBranchAssignmentBody(branchTokens) {
                 body = assignBody.expr
-                consumedCount = whenBranchBodyConsumedCount(
-                    startIndex: startIndex,
-                    endIndex: endIndex,
+                consumedCount = LeanParser.whenBranchBodyConsumedCount(
+                    branchTokens,
                     bodyEndOffset: assignBody.endOffset
                 )
             }
@@ -443,44 +442,14 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func whenBranchBodyConsumedCount(startIndex: Int, endIndex: Int, bodyEndOffset: Int) -> Int {
-        var scan = startIndex
-        var depth = BuildASTPhase.BracketDepth()
-        while scan < endIndex {
-            let token = tokens[scan]
-            if token.range.start.offset >= bodyEndOffset {
-                // Past the value's last token, only closing delimiters that
-                // balance brackets opened inside the body (the `)` in
-                // `x = (20)`) belong to it. Anything else means the body
-                // expression ended earlier and must not be swallowed.
-                guard !depth.isBracketBraceParenTopLevel, isWhenBranchClosingDelimiter(token.kind) else {
-                    break
-                }
-            }
-            depth.track(token.kind)
-            scan += 1
-        }
-        return scan - startIndex
-    }
-
-    private func isWhenBranchClosingDelimiter(_ kind: TokenKind) -> Bool {
-        switch kind {
-        case .symbol(.rParen), .symbol(.rBracket), .symbol(.rBrace):
-            return true
-        default:
-            return false
-        }
-    }
-
     func findWhenBranchBodyEnd(startIndex: Int) -> Int {
         guard startIndex < tokens.endIndex else { return startIndex }
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
         var input: [UInt64] = [UInt64(suffix.count)]
         input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
-        if let endOffset = LeanParser.whenBranchBodyEnd(input), endOffset <= UInt64(suffix.count) {
-            return startIndex + Int(endOffset)
-        }
-        return legacyFindWhenBranchBodyEnd(startIndex: startIndex)
+        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(input))
+        precondition(endOffset <= UInt64(suffix.count), "Lean when-branch body scan returned an out-of-bounds end")
+        return startIndex + Int(endOffset)
     }
 
     private func whenBranchBodyEndSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
@@ -488,21 +457,9 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func whenBranchBodyEndTokenWord(_ token: Token) -> UInt64 {
-        var bits: UInt64 = 0
+        var bits = LeanParser.whenBranchBodyDelimiterWord(token.kind)
         func set(_ bit: Int, _ value: Bool) {
             whenBranchBodyEndSetBit(bit, when: value, into: &bits)
-        }
-
-        switch token.kind {
-        case .symbol(.lParen): set(0, true)
-        case .symbol(.rParen): set(1, true)
-        case .symbol(.lBracket): set(2, true)
-        case .symbol(.rBracket): set(3, true)
-        case .symbol(.lBrace): set(4, true)
-        case .symbol(.rBrace): set(5, true)
-        case .templateExprStart: set(6, true)
-        case .templateExprEnd: set(7, true)
-        default: break
         }
 
         switch token.kind {
@@ -629,50 +586,6 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         return bits
-    }
-
-    func legacyFindWhenBranchBodyEnd(startIndex: Int) -> Int {
-        var scan = startIndex
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-            if parenDepth == 0, bracketDepth == 0, braceDepth == 0 {
-                if token.kind == .symbol(.semicolon) || token.kind == .symbol(.rBrace) {
-                    return scan
-                }
-                if scan > startIndex,
-                   hasLeadingNewline(token),
-                   whenBranchBodyTokenCanEndExpression(at: tokens.index(before: scan), bodyStart: startIndex),
-                   startsWhenBranchHeader(at: scan)
-                {
-                    return scan
-                }
-            }
-
-            switch token.kind {
-            case .symbol(.lParen):
-                parenDepth += 1
-            case .symbol(.rParen):
-                parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket):
-                bracketDepth += 1
-            case .symbol(.rBracket):
-                bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                braceDepth = max(0, braceDepth - 1)
-            default:
-                break
-            }
-
-            scan += 1
-        }
-
-        return scan
     }
 
     private func whenBranchBodyTokenCanEndExpression(at index: Int, bodyStart: Int) -> Bool {

@@ -776,8 +776,9 @@ extension JVMProgramBuilder {
         if !plan.captures.isEmpty { try builder.bindCaptureValues(plan.captures, values: captureInputs) }
         let target = sema.bindings.constructorDelegationTarget(for: symbol)
         let arguments = primary ? (plan.declaration?.superTypeEntries.first(where: { !$0.constructorArgs.isEmpty })?.constructorArgs ?? []) : (declaration.delegationCall?.args ?? [])
+        let initializesEnumBase = plan.isEnum && (primary || declaration.delegationCall == nil)
         let delegate: JVMForeignMethod
-        if plan.isEnum && primary {
+        if initializesEnumBase {
             delegate = JVMForeignMethod(owner: "java/lang/Enum", name: "<init>", descriptor: "(Ljava/lang/String;I)V", parameters: [.string, .int], result: .reference("java/lang/Enum", nullable: false), isStatic: false, isInterface: false, isAbstract: false)
         } else if plan.isJvmRecord, let target, let method = methods[target] ?? context.jvmImports?.method(for: target) ?? builtinMethod(target), method.owner == plan.name {
             delegate = method
@@ -796,7 +797,7 @@ extension JVMProgramBuilder {
         guard delegate.isConstructor else { throw JVMFrontendError(message: "Invalid JVM constructor delegation.") }
         var selected = delegate
         var values: [JVMValue]
-        if plan.isEnum && primary { values = [builder.locals[1], builder.locals[2]] }
+        if initializesEnumBase { values = [builder.locals[1], builder.locals[2]] }
         else {
             let binding = sema.bindings.constructorDelegationCallBinding(for: symbol)
             let delegatePlan = classes.values.first { $0.name == delegate.owner }
