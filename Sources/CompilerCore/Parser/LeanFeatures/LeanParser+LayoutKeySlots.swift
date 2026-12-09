@@ -1,14 +1,6 @@
 import Foundation
 
 extension LeanParser {
-    private typealias LayoutKeySlotsParseCall = @convention(c) (
-        UnsafePointer<UInt8>?, Int, UInt8, UnsafeMutablePointer<UInt64>, Int
-    ) -> UInt64
-
-    private static let layoutKeySlotsParseEntry = featureSymbol(
-        "kswiftk_lean_parser_layout_key_slots_parse", as: LayoutKeySlotsParseCall.self
-    )
-
     struct LayoutKeySlotPair: Equatable {
         var keyStart: Int
         var keyEnd: Int
@@ -45,15 +37,13 @@ extension LeanParser {
     }
 
     static func parseLayoutKeySlots(_ bytes: [UInt8], separator: UInt8) -> LayoutKeySlotParse? {
-        guard let call = layoutKeySlotsParseEntry else { return nil }
-        var output = Array(repeating: UInt64.max, count: 2 + bytes.count * 4)
-        let written = bytes.withUnsafeBufferPointer { buffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(buffer.baseAddress, buffer.count, separator, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard written != UInt64.max, written >= 2, written <= UInt64(output.count) else { return nil }
-        let wordCount = Int(written)
+        guard let result = runScan(
+            LayoutKeySlotsInput(bytes: bytes, separator: UInt64(separator)),
+            capacityBoost: 2 + bytes.count * 4
+        ) else { return nil }
+        let output = result.words
+        guard output.count >= 2 else { return nil }
+        let wordCount = output.count
         let pairCount = Int(output[0])
         let warningCount = Int(output[1])
         guard pairCount >= 0, warningCount >= 0,
@@ -87,14 +77,6 @@ extension LeanParser {
         return LayoutKeySlotParse(pairs: pairs, warnings: warnings)
     }
 
-    private typealias ImportedNominalLayoutValidateCall = @convention(c) (
-        UnsafePointer<UInt8>?, Int, Int, UInt8
-    ) -> UInt8
-
-    private static let importedNominalLayoutValidateEntry = featureSymbol(
-        "kswiftk_lean_parser_imported_nominal_layout_validate", as: ImportedNominalLayoutValidateCall.self
-    )
-
     enum ImportedNominalLayoutValueKind: UInt8 {
         case dimension = 0
         case legacySlots = 1
@@ -106,15 +88,19 @@ extension LeanParser {
         kind: ImportedNominalLayoutValueKind,
         maximum: Int
     ) -> Bool? {
-        guard let call = importedNominalLayoutValidateEntry else { return nil }
+        guard maximum >= 0 else { return nil }
         // An ASCII scalar inside a larger grapheme was not a standalone Swift Character delimiter.
         let bytes = value.utf8.allSatisfy { $0 < 0x80 }
             ? Array(value.utf8)
             : value.map { $0.asciiValue ?? 0x80 }
-        let result = bytes.withUnsafeBufferPointer {
-            call($0.baseAddress, $0.count, maximum, kind.rawValue)
-        }
-        guard result <= 1 else { return nil }
-        return result == 1
+        guard let result = runScan(
+            ImportedNominalLayoutValidationInput(
+                bytes: bytes,
+                kind: UInt64(kind.rawValue),
+                maximum: UInt64(maximum)
+            ),
+            capacityBoost: 2
+        ), result.valid != 0, result.accepted <= 1 else { return nil }
+        return result.accepted == 1
     }
 }

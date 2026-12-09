@@ -155,34 +155,12 @@ func kirErasedDispatchBarrierCheckType(
         return nil
     }
     let graph = erasedBridgeTypeNodes(starts: [implementationParamType], sema: sema)
-    if let result = LeanParser.erasedBridgeCheck(
+    let result = requireLeanResult(LeanParser.erasedBridgeCheck(
         bytes: graph.bytes,
         nodeCount: graph.count,
         startRaw: UInt32(bitPattern: implementationParamType.rawValue),
         acceptsNullMode: false
-    ) {
-        guard let raw = result.checkTypeRaw else { return nil }
-        return TypeID(rawValue: Int32(bitPattern: raw))
-    }
-    return kirErasedDispatchBarrierCheckTypeLegacy(implementationParamType: implementationParamType, sema: sema)
-}
-
-private func kirErasedDispatchBarrierCheckTypeLegacy(
-    implementationParamType: TypeID,
-    sema: SemaModule
-) -> TypeID? {
-    var current = implementationParamType
-    var visited: Set<SymbolID> = []
-    while case let .typeParam(parameter) = sema.types.kind(of: current) {
-        guard visited.insert(parameter.symbol).inserted,
-              let bound = sema.symbols.typeParameterUpperBound(for: parameter.symbol)
-        else {
-            return nil
-        }
-        current = bound
-    }
-    guard sema.types.nullability(of: current) != .nullable else {
-        return nil
-    }
-    return current
+    ))
+    guard let raw = result.checkTypeRaw else { return nil }
+    return TypeID(rawValue: Int32(bitPattern: raw))
 }
