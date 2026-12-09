@@ -30,6 +30,7 @@ def packConflicts : List (Visibility × Visibility) → UInt64
   | (name, partner) :: rest =>
     (encode name).toUInt64 ||| ((encode partner).toUInt64 <<< 4) ||| (packConflicts rest <<< 8)
 
+-- @describe word
 def run (input : Input) : Result :=
   let modifiers := decodeModifiers input.mask
   ⟨(encode (declaredVisibility modifiers)).toUInt64 ||| (packConflicts (conflicts modifiers) <<< 8)⟩
