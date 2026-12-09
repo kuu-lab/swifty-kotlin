@@ -21,6 +21,7 @@ private def encodeAction : ParserProofs.LambdaBodyPlan.BlockAction → UInt64
   | .adoptExpression => 3
   | .adoptBlock => 4
 
+-- @describe word
 def run (input : Input) : Result :=
   let action := ParserProofs.LambdaBodyPlan.blockAction
     input.rangeCount.toNat input.statementCount.toNat
