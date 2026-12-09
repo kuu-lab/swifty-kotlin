@@ -11,6 +11,13 @@ struct SignatureClassRefsPlannerTests {
         #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: signature) == [outer, "B", "B$C"])
     }
 
+    @Test
+    func retriesWhenNestedNamesExpandBeyondTheInputCapacity() {
+        let outer = String(repeating: "A", count: 100)
+        let signature = "L\(outer)<TT;>.C;"
+        #expect(LeanSignatureClassRefsPlanner.authoritativeClassReferences(in: signature) == [outer, "\(outer)$C"])
+    }
+
     @Test("lean and fallback agree across realistic signatures")
     func parityOnRealisticSignatures() {
         let inputs = [
@@ -42,6 +49,13 @@ struct SignatureClassRefsPlannerTests {
             let legacy = LeanSignatureClassRefsPlanner.fallbackClassReferences(in: input)
             #expect(lean == legacy, "signature: \(input)")
         }
+    }
+
+
+    @Test("deeply nested generic signatures fit the planned Lean output capacity")
+    func deeplyNestedGenericSignaturesFitCapacity() {
+        let signature = "LA<LB<LC<TT;>.D;>.E;>;"
+        #expect(LeanSignatureClassRefsPlanner.classReferences(in: signature) != nil)
     }
 
     @Test("type variable names are never reported as class references")
