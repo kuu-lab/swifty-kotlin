@@ -77,6 +77,37 @@ def selectLoop (configuration : Configuration) : List ArgumentInput → State �
       let (decision, nextState) := select configuration argument state
       decision :: selectLoop configuration rest nextState
 
+private def selectLoopRev (configuration : Configuration) :
+    List ArgumentInput → State → List Decision → List Decision
+  | [], _, acc => acc.reverse
+  | argument :: rest, state, acc =>
+      let (decision, nextState) := select configuration argument state
+      selectLoopRev configuration rest nextState (decision :: acc)
+
+private theorem selectLoopRev_eq (configuration : Configuration) :
+    ∀ (arguments : List ArgumentInput) (state : State) (acc : List Decision),
+      selectLoopRev configuration arguments state acc =
+        acc.reverse ++ selectLoop configuration arguments state := by
+  intro arguments
+  induction arguments with
+  | nil =>
+    intro state acc
+    simp [selectLoopRev, selectLoop]
+  | cons argument rest ih =>
+    intro state acc
+    simp only [selectLoopRev, selectLoop]
+    rw [ih (Prod.snd (select configuration argument state)) (Prod.fst (select configuration argument state) :: acc)]
+    simp [List.reverse_cons, List.append_assoc]
+
+private def selectLoopTR (configuration : Configuration) (arguments : List ArgumentInput) (state : State) :
+    List Decision :=
+  selectLoopRev configuration arguments state []
+
+@[csimp] private theorem selectLoop_eq_selectLoopTR : @selectLoop = @selectLoopTR := by
+  funext configuration arguments state
+  rw [selectLoopTR, selectLoopRev_eq]
+  simp
+
 def plan (configuration : Configuration) (arguments : List ArgumentInput) : List Decision :=
   selectLoop configuration arguments initialState
 
