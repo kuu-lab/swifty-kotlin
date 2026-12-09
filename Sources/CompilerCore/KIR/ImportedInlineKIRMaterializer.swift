@@ -1,21 +1,4 @@
 enum ImportedInlineKIRMaterializer {
-    private static let callbackInvokeNames: Set<String> = Set([
-        "kk_function_invoke",
-        "kk_function_invoke_0",
-        "kk_function_invoke_2",
-        "kk_function_invoke_3",
-        "kk_function_invoke_4",
-        "kk_function_invoke_5",
-        "kk_function_invoke_6",
-        "kk_suspend_function_invoke",
-        "kk_suspend_function_invoke_0",
-        "kk_suspend_function_invoke_2",
-        "kk_suspend_function_invoke_3",
-        "kk_suspend_function_invoke_4",
-        "kk_suspend_function_invoke_5",
-        "kk_suspend_function_invoke_6",
-    ] + (7...22).map { "kk_function_invoke_\($0)" })
-
     static func materialize(
         importedFunctions: inout [SymbolID: KIRFunction],
         arena: KIRArena,
@@ -40,7 +23,7 @@ enum ImportedInlineKIRMaterializer {
         interner: StringInterner
     ) -> KIRFunction {
         var function = function
-        let concretePrimitiveInvokeResults = inferConcretePrimitiveInvokeResultTypes(
+        let concretePrimitiveInvokeResults = LeanParser.inferConcretePrimitiveInvokeResultTypes(
             in: function,
             types: types,
             interner: interner
@@ -81,80 +64,6 @@ enum ImportedInlineKIRMaterializer {
             }
         }
         return function
-    }
-
-    private static func inferConcretePrimitiveInvokeResultTypes(
-        in function: KIRFunction,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> [KIRExprID: TypeID] {
-        let parameterTypes = Dictionary(
-            uniqueKeysWithValues: function.params.map { ($0.symbol, $0.type) }
-        )
-        var expressionTypes: [KIRExprID: TypeID] = [:]
-        var resultTypes: [KIRExprID: TypeID] = [:]
-
-        func invalidate(_ id: KIRExprID) {
-            expressionTypes.removeValue(forKey: id)
-            resultTypes.removeValue(forKey: id)
-        }
-
-        for instruction in function.body {
-            switch instruction {
-            case let .constValue(result, value):
-                invalidate(result)
-                guard case let .symbolRef(symbol) = value else { continue }
-                if let type = parameterTypes[symbol] {
-                    expressionTypes[result] = type
-                }
-
-            case let .copy(from, to):
-                let sourceType = expressionTypes[from]
-                invalidate(to)
-                if let sourceType {
-                    expressionTypes[to] = sourceType
-                }
-
-            case let .binary(_, _, _, result), let .unary(_, _, result), let .nullAssert(_, result),
-                 let .loadGlobal(result, _):
-                invalidate(result)
-
-            case let .call(symbol, callee, arguments, result, _, thrownResult, _, _):
-                if let thrownResult {
-                    invalidate(thrownResult)
-                }
-                guard let result else { continue }
-                invalidate(result)
-                if callbackInvokeNames.contains(interner.resolve(callee)),
-                   let callback = arguments.first,
-                   let callbackType = expressionTypes[callback],
-                   case let .functionType(functionType) = types.kind(of: callbackType),
-                   case .primitive(_, .nonNull) = types.kind(of: functionType.returnType)
-                {
-                    expressionTypes[result] = functionType.returnType
-                    resultTypes[result] = functionType.returnType
-                } else if let symbol,
-                          let paramType = parameterTypes[symbol],
-                          case let .functionType(functionType) = types.kind(of: paramType),
-                          case .primitive(_, .nonNull) = types.kind(of: functionType.returnType)
-                {
-                    expressionTypes[result] = functionType.returnType
-                    resultTypes[result] = functionType.returnType
-                }
-
-            case let .virtualCall(_, _, _, _, result, _, thrownResult, _):
-                if let result {
-                    invalidate(result)
-                }
-                if let thrownResult {
-                    invalidate(thrownResult)
-                }
-
-            default:
-                break
-            }
-        }
-        return resultTypes
     }
 
     private static func remapInstruction(
