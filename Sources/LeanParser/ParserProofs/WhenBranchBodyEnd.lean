@@ -105,6 +105,33 @@ def WBBDepth.track (s : WBBDepth) (w : Nat) : WBBDepth :=
   let s := if wbTemplateStart w then { s with template := s.template + 1 } else s
   if wbTemplateEnd w then { s with template := s.template - 1 } else s
 
+def wbScanConsumedCount (bodyEnd : Int64) (tokens : List (Int64 × Nat)) : Nat :=
+  go tokens .zero 0
+where
+  go : List (Int64 × Nat) → WBBDepth → Nat → Nat
+    | [], _, consumed => consumed
+    | (start, word) :: rest, depth, consumed =>
+      if start < bodyEnd ||
+          (!depth.atTopLevel && (wbRParen word || wbRBracket word || wbRBrace word)) then
+        go rest (depth.track word) (consumed + 1)
+      else
+        consumed
+
+theorem wbScanConsumedCount_le_length (bodyEnd : Int64) (tokens : List (Int64 × Nat)) :
+    wbScanConsumedCount bodyEnd tokens ≤ tokens.length := by
+  have bounded (remaining : List (Int64 × Nat)) (depth : WBBDepth) (consumed : Nat) :
+      wbScanConsumedCount.go bodyEnd remaining depth consumed ≤ consumed + remaining.length := by
+    induction remaining generalizing depth consumed with
+    | nil => simp [wbScanConsumedCount.go]
+    | cons token rest ih =>
+      obtain ⟨start, word⟩ := token
+      simp only [wbScanConsumedCount.go, List.length_cons]
+      split
+      · have next := ih (depth.track word) (consumed + 1)
+        omega
+      · omega
+  simpa [wbScanConsumedCount] using bounded tokens .zero 0
+
 /-- Reversed scan for a type-argument opening. On success returns the reversed
     tokens before that opening; those are exactly the input of the cast/check
     scan in the same backward order. -/
