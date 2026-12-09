@@ -19,6 +19,7 @@ def decodeSite : UInt64 → Option Site
   | 5 => some (.parameter .primaryProperty)
   | 6 => some (.parameter .secondaryConstructor)
   | 7 => some (.parameter .setter)
+  | 8 => some .localInterface
   | _ => none
 
 def encodeKind : DiagnosticKind → UInt64 × UInt64
@@ -31,6 +32,9 @@ def encodeKind : DiagnosticKind → UInt64 × UInt64
   | .abstractProperty => (6, 0)
   | .parameterInapplicable => (7, 0)
   | .conflict partnerIndex => (8, UInt64.ofNat partnerIndex)
+  | .localInterfaceFunctionInapplicable => (9, 0)
+  | .localInterfaceClassInapplicable => (10, 0)
+  | .localInterfaceInapplicable => (11, 0)
 
 @[export kswiftk_lean_ast_modifiers_compute]
 def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do

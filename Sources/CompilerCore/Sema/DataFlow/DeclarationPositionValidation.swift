@@ -68,74 +68,13 @@ extension DataFlowSemaPhase {
         bindings: BindingTable,
         symbolToDecl: [SymbolID: DeclID]
     ) -> Visibility? {
-        guard let symbolID = bindings.declSymbols[declID],
-              let symbol = symbols.symbol(symbolID),
-              symbol.kind == .property,
-              let ownerID = symbols.parentSymbol(for: symbolID),
-              let baseID = nearestOverriddenProperty(named: symbol.name, owner: ownerID, symbols: symbols)
-        else {
-            return nil
+        guard let symbolID = bindings.declSymbols[declID] else { return nil }
+        return LeanParser.inheritedPropertyVisibility(of: symbolID, symbols: symbols) { id in
+            guard let declID = symbolToDecl[id],
+                  case let .propertyDecl(property)? = ast.arena.decl(declID)
+            else { return nil }
+            return property
         }
-        return effectivePropertyVisibility(
-            of: baseID,
-            visited: [symbolID],
-            ast: ast, symbols: symbols, symbolToDecl: symbolToDecl
-        )
-    }
-
-    private func effectivePropertyVisibility(
-        of symbolID: SymbolID,
-        visited: Set<SymbolID>,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        symbolToDecl: [SymbolID: DeclID]
-    ) -> Visibility? {
-        guard let symbol = symbols.symbol(symbolID) else {
-            return nil
-        }
-        guard let declID = symbolToDecl[symbolID],
-              let decl = ast.arena.decl(declID),
-              case let .propertyDecl(propertyDecl) = decl
-        else {
-            return symbol.visibility
-        }
-        guard propertyDecl.modifiers.contains(.override),
-              propertyDecl.modifiers.isDisjoint(with: [.private, .internal, .protected, .public])
-        else {
-            return Visibility(modifiers: propertyDecl.modifiers)
-        }
-        guard let ownerID = symbols.parentSymbol(for: symbolID),
-              let baseID = nearestOverriddenProperty(named: propertyDecl.name, owner: ownerID, symbols: symbols),
-              !visited.contains(baseID)
-        else {
-            return nil
-        }
-        return effectivePropertyVisibility(
-            of: baseID,
-            visited: visited.union([baseID]),
-            ast: ast, symbols: symbols, symbolToDecl: symbolToDecl
-        )
-    }
-
-    private func nearestOverriddenProperty(
-        named name: InternedString,
-        owner ownerID: SymbolID,
-        symbols: SymbolTable
-    ) -> SymbolID? {
-        var visited: Set<SymbolID> = [ownerID]
-        var stack = Array(symbols.directSupertypes(for: ownerID).reversed())
-        while let current = stack.popLast() {
-            guard visited.insert(current).inserted else { continue }
-            guard symbols.symbol(current) != nil else { continue }
-            if let match = symbols.declaredChildren(of: current).first(where: { childID in
-                guard let child = symbols.symbol(childID) else { return false }
-                return child.kind == .property && child.name == name && child.visibility != .private
-            }) {
-                return match
-            }
-            stack.append(contentsOf: symbols.directSupertypes(for: current).reversed())
-        }
-        return nil
     }
 
     private func validateSemanticDeclRules(
