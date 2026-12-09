@@ -26,6 +26,7 @@ def value : Modifier := 21
 def inner : Modifier := 23
 def const : Modifier := 25
 def override : Modifier := 26
+def funModifier : Modifier := 27
 def lateinit : Modifier := 28
 def val : Modifier := 29
 def var : Modifier := 30
@@ -43,6 +44,7 @@ inductive ParameterSite where
 
 inductive Site where
   | local (isMutable : Bool)
+  | localInterface
   | parameter (site : ParameterSite)
 
 inductive DiagnosticKind where
@@ -55,6 +57,9 @@ inductive DiagnosticKind where
   | abstractProperty
   | parameterInapplicable
   | conflict (partnerIndex : Nat)
+  | localInterfaceFunctionInapplicable
+  | localInterfaceClassInapplicable
+  | localInterfaceInapplicable
   deriving DecidableEq, Repr
 
 structure Diagnostic where
@@ -204,9 +209,26 @@ def parameterPlan (site : ParameterSite) (entries : List Occurrence) : List Diag
   let firstInline := unique.find? (fun entry => isInlineModifier entry.1)
   scan.diagnosticsReversed.reverse ++ unique.flatMap (parameterRules site unique firstInline)
 
+def localInterfaceRule (modifier : Modifier) : Option DiagnosticKind :=
+  if [.private, .internal, .protected].contains modifier then some .localInterfaceFunctionInapplicable
+  else if modifier == .external then some .localInterfaceClassInapplicable
+  else if isPropertyMarker modifier ||
+      [.funModifier, .public, .open, .abstract, .sealed, .expect, .actual].contains modifier then none
+  else some .localInterfaceInapplicable
+
+def localInterfacePlan (entries : List Occurrence) : List Diagnostic :=
+  entries.filterMap fun (modifier, index) =>
+    (localInterfaceRule modifier).map fun kind => ⟨index, kind⟩
+
+theorem localInterfacePlan_append (left right : List Occurrence) :
+    localInterfacePlan (left ++ right) =
+      localInterfacePlan left ++ localInterfacePlan right :=
+  List.filterMap_append
+
 def plan (site : Site) (modifiers : List Modifier) : List Diagnostic :=
   match site with
   | .local isMutable => localPlan isMutable modifiers.zipIdx
+  | .localInterface => localInterfacePlan modifiers.zipIdx
   | .parameter site => parameterPlan site modifiers.zipIdx
 
 theorem repeated_local_precedes_applicability (isMutable : Bool) (modifier : Modifier) :
