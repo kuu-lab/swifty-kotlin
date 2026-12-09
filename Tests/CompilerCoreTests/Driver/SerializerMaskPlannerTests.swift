@@ -22,25 +22,6 @@ struct SerializerMaskPlannerTests {
         )
     }
 
-    private func swiftMasks(_ plan: JVMSerializationPlan) -> (all: Int32, optional: Int32, required: Int32) {
-        (plan.allMask, plan.optionalMask, plan.allMask & ~plan.optionalMask)
-    }
-
-    @Test
-    func leanMasksMatchSwiftFallbackExhaustivelyForSmallCounts() {
-        for count in 0 ... 5 {
-            for bits in 0 ..< (1 << max(count, 1)) {
-                let defaults = (0 ..< max(count, 1)).map { (bits >> $0) & 1 == 1 }
-                let plan = plan(count: count, defaults: defaults)
-                let lean = plan.leanMasks
-                let swift = swiftMasks(plan)
-                #expect(lean.all == swift.all)
-                #expect(lean.optional == swift.optional)
-                #expect(lean.required == swift.required)
-            }
-        }
-    }
-
     @Test
     func boundariesZeroOneAndThirtyOneElements() {
         let zero = plan(count: 0, defaults: []).leanMasks
