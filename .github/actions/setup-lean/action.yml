@@ -23,7 +23,9 @@ runs:
             ;;
           *) echo "Unsupported Lean CI runner: $(uname -sm)" >&2; exit 1 ;;
         esac
-        lean_dir=$(mktemp -d "$RUNNER_TEMP/lean.XXXXXX")
+        lean_dir="$RUNNER_TEMP/lean-$version-$platform"
+        rm -rf "$lean_dir"
+        mkdir -p "$lean_dir"
         archive="$lean_dir/lean.tar.zst"
         curl --fail --location --silent --show-error --retry 3 \
           --connect-timeout 30 --max-time 300 --output "$archive" \
