@@ -11,7 +11,7 @@ struct SerializationPropertyAnnotationTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/serialization_property_annotations.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_property_annotations.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true])

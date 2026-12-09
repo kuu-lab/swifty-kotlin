@@ -582,6 +582,11 @@ public final class DiagnosticEngine: @unchecked Sendable {
     }
 
     private func escapeJSON(_ value: String) -> String {
+        if let quoted = LeanParser.quoteDiagnosticJSON(value) {
+            return quoted
+        }
+
+        // JSON diagnostics must still report a failure to load the Lean runtime.
         var result = "\""
         for scalar in value.unicodeScalars {
             switch scalar {
