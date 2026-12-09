@@ -65,8 +65,8 @@ source_fingerprint() {
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean';
-            find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedScalar.c'; } |
+        { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean';
+            find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedDispatch.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
 }
@@ -195,7 +195,7 @@ generate_bindings() {
             fi
             modules+=("ParserProofs.Runtime.$mod_name")
         fi
-    done < <(find "$runtime_dir" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
+    done < <(find "$runtime_dir" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
     if (( ${#modules[@]} == 0 )); then
         echo "error: No -- @describe directives found under $runtime_dir" >&2
         exit 1
@@ -222,7 +222,11 @@ binding_output() {
 binding_mode=${1:-}
 if [[ "$binding_mode" != --generate-bindings ]]; then compiled_sources=$(source_fingerprint); fi
 generate_bindings
-binding_output TypedDispatch.lean "$source_dir/ParserProofs/Runtime/TypedDispatch.lean"
+rm -f "$source_dir/ParserProofs/Runtime/TypedDispatch.lean"
+for shard in 0 1 2 3 4 5 6 7; do
+    binding_output "TypedDispatch${shard}.lean" "$source_dir/ParserProofs/Runtime/TypedDispatch${shard}.lean"
+done
+binding_output TypedDispatch.c "$source_dir/Bridge/TypedDispatch.c"
 binding_output TypedScalar.lean "$source_dir/ParserProofs/Runtime/TypedScalar.lean"
 binding_output TypedScalar.c "$source_dir/Bridge/TypedScalar.c"
 binding_output GeneratedLeanBindings.swift "$binding_swift"
