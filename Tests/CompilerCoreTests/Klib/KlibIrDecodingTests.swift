@@ -41,6 +41,20 @@ struct KlibIrDecodingTests {
     }
 
     @Test
+    func rejectsMissingAnonymousInitAndLocalDelegatedPropertyBases() throws {
+        let base = scalar(1, 0) + scalar(2, 0)
+        for (declarator, fieldName) in [
+            (1, "anonymous_init.base"),
+            (11, "local_delegated_property.base"),
+        ] {
+            _ = try KlibIrDecoding.declaration(ProtoFields(message(declarator, message(1, base) + scalar(2, 0))))
+            #expect(throws: KlibFormatError.corruptProto("missing required field \(fieldName)")) {
+                _ = try KlibIrDecoding.declaration(ProtoFields(message(declarator, scalar(2, 0))))
+            }
+        }
+    }
+
+    @Test
     func rejectsMissingRequiredExpressionScalarsAndBlocks() throws {
         let constant = message(5, scalar(6, 42))
         let cases: [(operation: Int, required: [UInt8], remainder: [UInt8])] = [
