@@ -194,14 +194,19 @@ for script in "$build_wrapper" "$wrapper"; do
     expect_line "$fake_plugins_dir/testing" "$TEST_DIR/args"
 done
 
-# KSWIFTK_CI_FAST_BUILD=1 enables debug-info-format none and, for Swift
-# Testing-only repos, --disable-xctest --disable-index-store consistently
-# across build_swift_tests.sh and swift_test.sh.
+# KSWIFTK_CI_FAST_BUILD=1 enables debug-info-format none and --disable-xctest
+# consistently across build_swift_tests.sh and swift_test.sh. Native builds
+# keep the index store for test discovery; swiftbuild lanes may disable it.
 test_build_wrapper="$TEST_DIR/repo/Scripts/build_swift_tests.sh"
 for script in "$test_build_wrapper" "$wrapper"; do
     run_wrapper KSWIFTK_CI_FAST_BUILD=1 bash "$script"
     expect_line -debug-info-format "$TEST_DIR/args"
     expect_line none "$TEST_DIR/args"
+    expect_line --disable-xctest "$TEST_DIR/args"
+    reject_line --disable-index-store "$TEST_DIR/args"
+done
+for script in "$test_build_wrapper" "$wrapper"; do
+    run_wrapper KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=swiftbuild bash "$script"
     expect_line --disable-xctest "$TEST_DIR/args"
     expect_line --disable-index-store "$TEST_DIR/args"
 done

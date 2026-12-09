@@ -240,6 +240,271 @@ struct ReifiedEnumValuesLoweringTests {
         #expect(diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" }
                 == !source.isParameterToken)
     }
+
+
+    private func defineEnumValuesIntrinsic(
+        symbols: SymbolTable,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> SymbolID {
+        let enumValues = symbols.define(
+            kind: .function,
+            name: interner.intern("enumValues"),
+            fqName: ["kotlin", "enumValues"].map(interner.intern),
+            declSite: nil,
+            visibility: .public,
+            flags: [.synthetic]
+        )
+        sema.wellKnownSymbols = WellKnownSymbols(
+            symbols: symbols,
+            interner: interner,
+            sourceManager: SourceManager()
+        )
+        return enumValues
+    }
+
+    private func defineConcreteEnumToken(
+        entries: [String],
+        symbols: SymbolTable,
+        types: TypeSystem,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> Int64 {
+        let enumName = interner.intern("Color")
+        let enumSymbol = symbols.define(
+            kind: .enumClass,
+            name: enumName,
+            fqName: [enumName],
+            declSite: nil,
+            visibility: .public
+        )
+        for entry in entries {
+            let entryName = interner.intern(entry)
+            let entrySymbol = symbols.define(
+                kind: .field,
+                name: entryName,
+                fqName: [enumName, entryName],
+                declSite: nil,
+                visibility: .public
+            )
+            symbols.setParentSymbol(enumSymbol, for: entrySymbol)
+        }
+        let enumType = types.make(.classType(ClassType(classSymbol: enumSymbol)))
+        return RuntimeTypeCheckToken.encode(type: enumType, sema: sema, interner: interner)
+    }
+
+    private func lowerSingleFunction(
+        body: [KIRInstruction],
+        params: [KIRParameter],
+        isInline: Bool,
+        sema: SemaModule,
+        interner: StringInterner,
+        arena: KIRArena
+    ) throws -> (function: KIRFunction, diagnostics: DiagnosticEngine) {
+        let functionID = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: 101),
+            name: interner.intern("probe"),
+            params: params,
+            returnType: sema.types.anyType,
+            body: body,
+            isSuspend: false,
+            isInline: isInline
+        )))
+        let module = KIRModule(files: [], arena: arena)
+        let diagnostics = DiagnosticEngine()
+        let ctx = makeKIRContext(interner: interner, sema: sema, diagnostics: diagnostics)
+        try ReifiedEnumValuesLoweringPass().run(module: module, ctx: ctx)
+        return (try #require(arena.decl(functionID)?.function), diagnostics)
+    }
+
+    @Test
+    func lowersConcreteEnumTokenToValuesArray() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let enumValues = defineEnumValuesIntrinsic(symbols: symbols, sema: sema, interner: interner)
+        let tokenValue = defineConcreteEnumToken(
+            entries: ["RED", "GREEN"],
+            symbols: symbols,
+            types: types,
+            sema: sema,
+            interner: interner
+        )
+        let arena = KIRArena()
+        let token = arena.appendExpr(.intLiteral(tokenValue), type: types.intType)
+        let result = arena.appendTemporary(type: types.anyType)
+        let lowered = try lowerSingleFunction(
+            body: [
+                .constValue(result: token, value: .intLiteral(tokenValue)),
+                .call(symbol: enumValues, callee: interner.intern("enumValues"), arguments: [token],
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            params: [],
+            isInline: false,
+            sema: sema,
+            interner: interner,
+            arena: arena
+        )
+        let calls = loweringCalls(in: lowered.function.body)
+        let valuesCall = try #require(calls.first {
+            interner.resolve($0.callee) == "kk_enum_make_values_array"
+        })
+        #expect(valuesCall.arguments.count == 3)
+        #expect(calls.filter { interner.resolve($0.callee) == "kk_enum_box_ordinal" }.count == 2)
+        #expect(!calls.contains { $0.symbol == enumValues })
+        #expect(!calls.contains { interner.resolve($0.callee) == "kk_enum_values_for_token" })
+        #expect(lowered.function.body.contains { instruction in
+            if case let .copy(source, destination) = instruction {
+                return source == valuesCall.result && destination == result
+            }
+            return false
+        })
+        #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
+    }
+
+    @Test
+    func directConcreteLiteralTokenLowersWithoutConstInstruction() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let enumValues = defineEnumValuesIntrinsic(symbols: symbols, sema: sema, interner: interner)
+        let tokenValue = defineConcreteEnumToken(
+            entries: ["RED"],
+            symbols: symbols,
+            types: types,
+            sema: sema,
+            interner: interner
+        )
+        let arena = KIRArena()
+        let token = arena.appendExpr(.intLiteral(tokenValue), type: types.intType)
+        let result = arena.appendTemporary(type: types.anyType)
+        let lowered = try lowerSingleFunction(
+            body: [
+                .call(symbol: enumValues, callee: interner.intern("enumValues"), arguments: [token],
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            params: [],
+            isInline: false,
+            sema: sema,
+            interner: interner,
+            arena: arena
+        )
+        let calls = loweringCalls(in: lowered.function.body)
+        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_make_values_array" })
+        #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
+    }
+
+    @Test
+    func copiedConcreteTokenShadowsDirectLiteral() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let enumValues = defineEnumValuesIntrinsic(symbols: symbols, sema: sema, interner: interner)
+        let concreteToken = defineConcreteEnumToken(
+            entries: ["RED"],
+            symbols: symbols,
+            types: types,
+            sema: sema,
+            interner: interner
+        )
+        let nonConcreteToken = RuntimeTypeCheckToken.encode(type: types.intType, sema: sema, interner: interner)
+        let arena = KIRArena()
+        let copied = arena.appendTemporary(type: types.intType)
+        let token = arena.appendExpr(.intLiteral(nonConcreteToken), type: types.intType)
+        let result = arena.appendTemporary(type: types.anyType)
+        let lowered = try lowerSingleFunction(
+            body: [
+                .constValue(result: copied, value: .intLiteral(concreteToken)),
+                .copy(from: copied, to: token),
+                .call(symbol: enumValues, callee: interner.intern("enumValues"), arguments: [token],
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            params: [],
+            isInline: false,
+            sema: sema,
+            interner: interner,
+            arena: arena
+        )
+        let calls = loweringCalls(in: lowered.function.body)
+        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_make_values_array" })
+        #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
+    }
+
+    @Test
+    func copyWithoutConstantErasesCopiedToken() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let enumValues = defineEnumValuesIntrinsic(symbols: symbols, sema: sema, interner: interner)
+        let concreteToken = defineConcreteEnumToken(
+            entries: ["RED"],
+            symbols: symbols,
+            types: types,
+            sema: sema,
+            interner: interner
+        )
+        let nonConcreteToken = RuntimeTypeCheckToken.encode(type: types.intType, sema: sema, interner: interner)
+        let arena = KIRArena()
+        let copied = arena.appendTemporary(type: types.intType)
+        let unproven = arena.appendTemporary(type: types.intType)
+        let token = arena.appendExpr(.intLiteral(nonConcreteToken), type: types.intType)
+        let result = arena.appendTemporary(type: types.anyType)
+        let lowered = try lowerSingleFunction(
+            body: [
+                .constValue(result: copied, value: .intLiteral(concreteToken)),
+                .copy(from: copied, to: token),
+                .copy(from: unproven, to: token),
+                .call(symbol: enumValues, callee: interner.intern("enumValues"), arguments: [token],
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            params: [],
+            isInline: false,
+            sema: sema,
+            interner: interner,
+            arena: arena
+        )
+        let calls = loweringCalls(in: lowered.function.body)
+        #expect(!calls.contains { interner.resolve($0.callee) == "kk_enum_make_values_array" })
+        #expect(calls.contains { $0.symbol == enumValues })
+        #expect(lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
+    }
+
+    @Test(arguments: [false, true])
+    func syntheticReifiedTypeTokenTransfersThroughCopies(isInline: Bool) throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        let enumValues = defineEnumValuesIntrinsic(symbols: symbols, sema: sema, interner: interner)
+        let typeParameterName = interner.intern("T")
+        let typeParameter = symbols.define(
+            kind: .typeParameter,
+            name: typeParameterName,
+            fqName: [interner.intern("choose"), typeParameterName],
+            declSite: nil,
+            visibility: .private,
+            flags: [.reifiedTypeParameter]
+        )
+        let hiddenToken = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: typeParameter)
+        let arena = KIRArena()
+        let root = arena.appendExpr(.symbolRef(hiddenToken), type: types.intType)
+        let firstCopy = arena.appendTemporary(type: types.intType)
+        let secondCopy = arena.appendTemporary(type: types.intType)
+        let result = arena.appendTemporary(type: types.anyType)
+        let lowered = try lowerSingleFunction(
+            body: [
+                .constValue(result: root, value: .symbolRef(hiddenToken)),
+                .copy(from: root, to: firstCopy),
+                .copy(from: firstCopy, to: secondCopy),
+                .call(symbol: enumValues, callee: interner.intern("$reifiedEnumValues"), arguments: [secondCopy],
+                      result: result, canThrow: false),
+                .returnValue(result),
+            ],
+            params: [KIRParameter(symbol: hiddenToken, type: types.intType)],
+            isInline: isInline,
+            sema: sema,
+            interner: interner,
+            arena: arena
+        )
+        let calls = loweringCalls(in: lowered.function.body)
+        #expect(calls.contains { interner.resolve($0.callee) == "kk_enum_values_for_token" } == !isInline)
+        #expect(calls.contains { $0.symbol == enumValues } == isInline)
+        #expect(!lowered.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-INL-0001" })
+    }
+
 }
 
 @Suite
