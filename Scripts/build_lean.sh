@@ -44,6 +44,21 @@ swift_identity_source() {
     printf 'enum LeanParserBuildIdentity {\n    static let fingerprint = "%s"\n}\n' "$1"
 }
 
+hash_sorted_paths() {
+    local batch=() path
+    while IFS= read -r path; do
+        [[ -n "$path" ]] || continue
+        batch+=("$path")
+        if (( ${#batch[@]} >= 256 )); then
+            "${hash[@]}" "${batch[@]}" || return 1
+            batch=()
+        fi
+    done
+    if (( ${#batch[@]} > 0 )); then
+        "${hash[@]}" "${batch[@]}" || return 1
+    fi
+}
+
 source_fingerprint() {
     {
         uname -sm
@@ -52,7 +67,7 @@ source_fingerprint() {
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean';
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedScalar.c'; } |
-            LC_ALL=C sort | while IFS= read -r module; do "${hash[@]}" "$module" || exit 1; done
+            LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
 }
 
@@ -113,6 +128,41 @@ if [[ "$library" == *.dylib ]]; then
     runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
 else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
+fi
+
+compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir")
+compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir")
+if [[ $(uname -s) == Darwin ]]; then
+    compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
+    compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
+fi
+
+compile_config_key() {
+    {
+        uname -sm
+        printf 'compiler=%s\n' "$c_compiler"
+        command -v "$c_compiler" 2>/dev/null || printf '%s\n' "$c_compiler"
+        "$c_compiler" --version 2>/dev/null || true
+        printf 'flags='
+        printf ' %q' "${compile_key_flags[@]}"
+        printf '\n'
+        printf 'toolchain=%s\n' "$toolchain"
+        if [[ $(uname -s) == Darwin ]]; then
+            printf 'sdk_version=%s\n' "$(xcrun --sdk macosx --show-sdk-version 2>/dev/null || true)"
+        fi
+        printf 'lean_headers:\n'
+        (
+            cd "$lean_prefix/include"
+            find . -type f -name '*.h' | LC_ALL=C sort | hash_sorted_paths
+        )
+        printf 'source_headers:\n'
+        find "$source_dir" -type f -name '*.h' ! -path "$source_dir/.lake/*" | LC_ALL=C sort | hash_sorted_paths
+    } | "${hash[@]}" | cut -d ' ' -f 1
+}
+
+if [[ ${1:-} == --print-compile-config-key ]]; then
+    compile_config_key
+    exit 0
 fi
 
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
@@ -190,7 +240,12 @@ done
 
 # Initialize every runtime module so a feature bridge in Bridge/*.c needs no edit to Bridge.c.
 # Lean module initializers are idempotent, so modules that Bridge.c already initializes are harmless.
-runtime_modules="$build_dir/runtime_modules.c"
+# Keep the generated translation unit at a stable path so content-addressed
+# objects can be reused across builds; only this generator writes that path.
+object_cache_root="$source_dir/.lake/build/kswiftk-obj"
+mkdir -p "$object_cache_root"
+runtime_modules="$object_cache_root/runtime_modules.c"
+runtime_modules_tmp="$build_dir/runtime_modules.c"
 {
     printf '#include "BridgeSupport.h"\n\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
@@ -208,7 +263,8 @@ runtime_modules="$build_dir/runtime_modules.c"
         printf '    lean_dec_ref(result);\n'
     done
     printf '    return 1;\n}\n'
-} > "$runtime_modules"
+} > "$runtime_modules_tmp"
+mv "$runtime_modules_tmp" "$runtime_modules"
 bridges=()
 while IFS= read -r bridge; do
     bridges+=("$bridge")
@@ -226,34 +282,66 @@ if [[ -z "$c_jobs" ]]; then
 fi
 
 c_sources=("$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_modules" "${generated[@]}")
-obj_dir="$build_dir/obj"
+
+config_hash=$(compile_config_key)
+obj_dir="$object_cache_root/$config_hash"
 mkdir -p "$obj_dir"
 objects=()
 compile_pairs="$build_dir/compile_pairs.nul"
+wanted_objects="$build_dir/wanted-objects"
+object_plan="$build_dir/object_plan.tsv"
 : > "$compile_pairs"
-index=0
-for src in "${c_sources[@]}"; do
-    obj="$obj_dir/$(printf '%05d' "$index").o"
-    objects+=("$obj")
-    printf '%s\0%s\0' "$src" "$obj" >> "$compile_pairs"
-    index=$((index + 1))
-done
+: > "$wanted_objects"
+missing_count=0
+python3 -B - "$obj_dir" "${c_sources[@]}" > "$object_plan" <<'PY'
+import hashlib
+import os
+import sys
 
-compile_flags=(-fPIC -O2 "-ffile-prefix-map=$build_dir=." -I "$lean_prefix/include" -I "$source_dir")
-if [[ $(uname -s) == Darwin ]]; then
-    compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
-fi
+obj_dir = sys.argv[1]
+for src in sys.argv[2:]:
+    h = hashlib.sha256()
+    h.update(f"{len(src)}:{src}\0".encode())
+    with open(src, "rb") as f:
+        h.update(f.read())
+    obj = os.path.join(obj_dir, f"{h.hexdigest()}.o")
+    missing = "0" if (os.path.isfile(obj) and os.path.getsize(obj) > 0) else "1"
+    sys.stdout.write(f"{missing}\t{src}\t{obj}\n")
+PY
+while IFS=$'\t' read -r is_missing src obj; do
+    objects+=("$obj")
+    printf '%s\n' "$obj" >> "$wanted_objects"
+    if [[ "$is_missing" == "1" ]]; then
+        printf '%s\0%s\0' "$src" "$obj" >> "$compile_pairs"
+        missing_count=$((missing_count + 1))
+    fi
+done < "$object_plan"
 
 compile_script="$build_dir/compile_one.sh"
 {
-    printf '#!/usr/bin/env bash\nset -euo pipefail\nexec'
+    printf '#!/usr/bin/env bash\nset -euo pipefail\noutput_tmp="$2.tmp.$$"\n'
+    printf 'if'
     for arg in "$c_compiler" "${compile_flags[@]}"; do
         printf ' %q' "$arg"
     done
-    printf ' -c "$1" -o "$2"\n'
+    printf ' -c "$1" -o "$output_tmp"; then\n'
+    printf '    mv "$output_tmp" "$2"\n'
+    printf 'else\n    status=$?\n    rm -f "$output_tmp"\n    exit "$status"\nfi\n'
 } > "$compile_script"
 
-xargs -0 -n 2 -P "$c_jobs" bash "$compile_script" < "$compile_pairs"
+if (( missing_count > 0 )); then
+    xargs -0 -n 2 -P "$c_jobs" bash "$compile_script" < "$compile_pairs"
+fi
+printf 'Lean parser C objects: %d reused, %d compiled\n' \
+    "$((${#objects[@]} - missing_count))" "$missing_count"
+
+while IFS= read -r object; do
+    grep -Fqx "$object" "$wanted_objects" || rm -f "$object"
+done < <(find "$obj_dir" -maxdepth 1 -type f -name '*.o' | LC_ALL=C sort)
+for old_object_dir in "$object_cache_root"/*; do
+    [[ -d "$old_object_dir" && "$old_object_dir" != "$obj_dir" ]] || continue
+    rm -rf "$old_object_dir"
+done
 
 "$c_compiler" "${objects[@]}" "${runtime_link[@]}" "${platform_flags[@]}" -o "$build_dir/$library"
 if [[ "$library" == *.so ]]; then
