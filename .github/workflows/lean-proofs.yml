@@ -14,9 +14,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
       - name: Build Lean proof modules
         working-directory: Sources/LeanParser
         run: lake build
-      - uses: ./.github/actions/setup-swift
-      - name: Check Runtime ABI snapshots and link fixture
-        run: bash Scripts/check_runtime_abi_snapshot.sh

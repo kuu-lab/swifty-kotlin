@@ -246,7 +246,7 @@ extension DataFlowSemaPhase {
         // and its compiled stub would link silently (KUU-3969). Claim every
         // pending expect entry so the check sees the full expect surface.
         symbols.drainIndexedExpectEntries()
-        let expects = symbols.allSymbols().filter { sym in
+        let expectFacts = symbols.allSymbols().filter { sym in
             sym.flags.contains(.expectDeclaration)
                 && (sym.declSite != nil || sym.flags.contains(.importedLibrary))
         }.map { symbol in
@@ -254,12 +254,8 @@ extension DataFlowSemaPhase {
                 symbol: symbol,
                 nestingDepth: expectActualNestingDepth(of: symbol.id, symbols: symbols)
             )
-        }.sorted { lhs, rhs in
-            if lhs.nestingDepth != rhs.nestingDepth {
-                return lhs.nestingDepth < rhs.nestingDepth
-            }
-            return lhs.symbol.id.rawValue < rhs.symbol.id.rawValue
-        }.map { $0.symbol }
+        }
+        let expects = requireLeanResult(LeanParser.orderExpectDeclarations(expectFacts))
         guard !expects.isEmpty else { return }
         let functionDeclarationsByRange = Dictionary(grouping: ast.arena.declarations().compactMap { decl -> FunDecl? in
             guard case let .funDecl(function) = decl else { return nil }
@@ -284,35 +280,19 @@ extension DataFlowSemaPhase {
                 }
                 expectationOwner = symbols.parentSymbol(for: owner)
             }
-            let actuals = symbols.lookupAll(fqName: expectSym.fqName)
+            let direct = symbols.lookupAll(fqName: expectSym.fqName)
                 .compactMap { symbols.symbol($0) }
-                .filter { actual in
-                    guard actual.flags.contains(.actualDeclaration) else {
-                        return false
-                    }
-                    if expectSym.flags.contains(.importedLibrary),
-                       actual.flags.contains(.importedLibrary)
-                    {
-                        return false
-                    }
-                    return true
-                }
 
-            let aliasTargetMembers = actualTypeAliasMembers(
+            let aliasTargetMembers = LeanParser.actualTypeAliasMembers(
                 for: expectSym,
                 symbols: symbols,
                 types: types
             )
-            let aliasTargetMemberIDs = Set(aliasTargetMembers.map(\.id))
-            let candidates = (actuals + aliasTargetMembers).filter { actual in
-                actual.kind == expectSym.kind
-                    || (expectSym.kind == .annotationClass && actual.kind == .typeAlias)
-                    || (expectSym.kind == .class && actual.kind == .typeAlias)
-            }
-                .filter { actual in
-                    actual.flags.contains(.actualDeclaration) || aliasTargetMemberIDs.contains(actual.id)
-            }
-                .sorted(by: { $0.id.rawValue < $1.id.rawValue })
+            let (candidates, hasDirectActual) = requireLeanResult(LeanParser.planActualCandidates(
+                expect: expectSym,
+                direct: direct,
+                aliasMembers: aliasTargetMembers
+            ))
 
             let compatibleCandidates = candidates.filter { actual in
                 areExpectActualCompatible(
@@ -330,21 +310,17 @@ extension DataFlowSemaPhase {
                 .joined(separator: ".")
 
             guard let actualSym = compatibleCandidates.first else {
-                if commonModuleMode, actuals.isEmpty {
-                    continue
-                }
-
-                guard !isOptionalExpectation else {
-                    continue
-                }
+                guard requireLeanResult(LeanParser.shouldDiagnoseMissingActual(
+                    commonModule: commonModuleMode,
+                    hasDirectActual: hasDirectActual,
+                    optionalExpectation: isOptionalExpectation
+                )) else { continue }
 
                 let candidateCount = candidates.count
-                let compatibleCount = compatibleCandidates.count
-
                 var diagnosticMessage = "Missing matching 'actual' declaration for expect symbol '\(rendered)'."
                 if candidateCount == 0 {
                     diagnosticMessage += " No actual candidates found with same FQ name."
-                } else if compatibleCount == 0 {
+                } else {
                     diagnosticMessage += " Found \(candidateCount) actual candidates but none were compatible."
                 }
 
@@ -400,60 +376,70 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem
     ) {
-        guard expectOwner.kind == .class,
-              actualOwner.kind == .class,
-              expectOwner.flags.contains(.abstractType),
-              actualOwner.flags.contains(.abstractType)
-        else {
-            return
-        }
+        var expectedFunctions: [SemanticSymbol] = []
+        var actualFunctions: [SemanticSymbol] = []
+        var expectSignature: FunctionSignature?
 
-        // Query only source functions of the matched abstract classes. Imported
-        // shells have no AST body to inspect, and querying every symbol's parent
-        // would force the entire lazy metadata library to materialize.
-        let sourceFunctions = symbols.children(ofFQName: expectOwner.fqName)
-            .compactMap { symbols.symbol($0) }
-            .filter { $0.kind == .function && $0.declSite != nil }
-        let expectedFunctions = sourceFunctions.filter {
-            symbols.parentSymbol(for: $0.id) == expectOwner.id
-        }
-        let actualFunctions = sourceFunctions.filter {
-            $0.flags.contains(.actualDeclaration)
-                && symbols.parentSymbol(for: $0.id) == actualOwner.id
-        }
-
-        for expectFunction in expectedFunctions {
-            guard let expectDeclaration = functionDeclaration(
-                for: expectFunction,
-                in: functionDeclarationsByRange
-            ), isBodylessNonRuntimeBridge(expectDeclaration),
-                let expectSignature = symbols.functionSignature(for: expectFunction.id)
-            else {
-                continue
+        func declarationFacts(for symbol: SemanticSymbol) -> UInt {
+            guard let function = functionDeclaration(for: symbol, in: functionDeclarationsByRange) else {
+                return 0
             }
+            return (function.body == .unit ? 1 : 0)
+                | (function.modifiers.contains(.external) ? 2 : 0)
+                | (hasCompilerAnnotation(.ksSymbolName, on: function.annotations) ? 4 : 0)
+        }
 
-            for actualFunction in actualFunctions where actualFunction.fqName == expectFunction.fqName {
-                guard let actualDeclaration = functionDeclaration(
-                    for: actualFunction,
-                    in: functionDeclarationsByRange
-                ), isBodylessNonRuntimeBridge(actualDeclaration),
-                    let actualSignature = symbols.functionSignature(for: actualFunction.id),
-                    expectActualFunctionSignaturesMatch(
-                        expectSig: expectSignature,
-                        expectSymbol: expectFunction,
-                        actualSig: actualSignature,
-                        actualSymbol: actualFunction,
-                        symbols: symbols,
-                        types: types
-                    )
-                else {
-                    continue
+        LeanParser.inheritAbstractActualMemberFlags(
+            expectIsClass: expectOwner.kind == .class,
+            actualIsClass: actualOwner.kind == .class,
+            expectIsAbstract: expectOwner.flags.contains(.abstractType),
+            actualIsAbstract: actualOwner.flags.contains(.abstractType)
+        ) { query, expected, actual in
+            switch query {
+            case .expectCount:
+                // Imported shells have no source body. Looking up their parents
+                // would materialize lazy metadata outside the source members.
+                let sourceFunctions = symbols.children(ofFQName: expectOwner.fqName)
+                    .compactMap { symbols.symbol($0) }
+                    .filter { $0.kind == .function && $0.declSite != nil }
+                expectedFunctions = sourceFunctions.filter {
+                    symbols.parentSymbol(for: $0.id) == expectOwner.id
                 }
-
-                // In an abstract expect class, a bodyless member is an abstract
-                // contract even when the expect source omits the modifier. The
-                // matching actual member inherits that modality in Kotlin MPP.
-                symbols.insertFlags(.abstractType, for: actualFunction.id)
+                actualFunctions = sourceFunctions.filter {
+                    $0.flags.contains(.actualDeclaration)
+                        && symbols.parentSymbol(for: $0.id) == actualOwner.id
+                }
+                return UInt(expectedFunctions.count)
+            case .actualCount:
+                return UInt(actualFunctions.count)
+            case .expectDeclaration:
+                return declarationFacts(for: expectedFunctions[expected])
+            case .actualDeclaration:
+                return declarationFacts(for: actualFunctions[actual])
+            case .expectHasSignature:
+                expectSignature = symbols.functionSignature(for: expectedFunctions[expected].id)
+                return expectSignature == nil ? 0 : 1
+            case .expectName:
+                // The children share a fully qualified prefix and each has a final component.
+                return UInt(UInt32(bitPattern: expectedFunctions[expected].fqName.last!.rawValue))
+            case .actualName:
+                return UInt(UInt32(bitPattern: actualFunctions[actual].fqName.last!.rawValue))
+            case .signaturesMatch:
+                let actualFunction = actualFunctions[actual]
+                guard let expectSignature,
+                      let actualSignature = symbols.functionSignature(for: actualFunction.id)
+                else { return 0 }
+                return expectActualFunctionSignaturesMatch(
+                    expectSig: expectSignature,
+                    expectSymbol: expectedFunctions[expected],
+                    actualSig: actualSignature,
+                    actualSymbol: actualFunction,
+                    symbols: symbols,
+                    types: types
+                ) ? 1 : 0
+            case .inheritAbstract:
+                symbols.insertFlags(.abstractType, for: actualFunctions[actual].id)
+                return 0
             }
         }
     }
@@ -466,12 +452,6 @@ extension DataFlowSemaPhase {
         return declarationsByRange[declSite]?.first { $0.name == symbol.name }
     }
 
-    private func isBodylessNonRuntimeBridge(_ function: FunDecl) -> Bool {
-        function.body == .unit
-            && !function.modifiers.contains(.external)
-            && !hasCompilerAnnotation(.ksSymbolName, on: function.annotations)
-    }
-
     private func expectActualNestingDepth(of symbol: SymbolID, symbols: SymbolTable) -> Int {
         var depth = 0
         var current = symbols.parentSymbol(for: symbol)
@@ -481,63 +461,6 @@ extension DataFlowSemaPhase {
             current = symbols.parentSymbol(for: parent)
         }
         return depth
-    }
-
-    private func actualTypeAliasMembers(
-        for expectMember: SemanticSymbol,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> [SemanticSymbol] {
-        guard let expectOwnerID = symbols.parentSymbol(for: expectMember.id),
-              let expectOwner = symbols.symbol(expectOwnerID),
-              expectOwner.flags.contains(.expectDeclaration),
-              let actualAliasID = symbols.actualSymbol(for: expectOwnerID),
-              let actualAlias = symbols.symbol(actualAliasID),
-              actualAlias.kind == .typeAlias,
-              let actualOwnerID = actualTypeAliasTargetClassSymbol(
-                  for: actualAlias,
-                  symbols: symbols,
-                  types: types
-              ),
-              let actualOwner = symbols.symbol(actualOwnerID)
-        else {
-            return []
-        }
-
-        let memberFQName = actualOwner.fqName + [expectMember.name]
-        return symbols.lookupAll(fqName: memberFQName).compactMap { symbols.symbol($0) }
-            .filter {
-                $0.kind == expectMember.kind
-                    && symbols.parentSymbol(for: $0.id) == actualOwnerID
-            }
-    }
-
-    private func actualTypeAliasTargetClassSymbol(
-        for alias: SemanticSymbol,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> SymbolID? {
-        var currentAlias = alias
-        var visited: Set<SymbolID> = []
-        while visited.insert(currentAlias.id).inserted,
-              let underlyingType = symbols.typeAliasUnderlyingType(for: currentAlias.id),
-              case let .classType(classType) = types.kind(of: underlyingType),
-              classType.nullability == .nonNull,
-              let target = symbols.symbol(classType.classSymbol)
-        {
-            guard target.kind == .typeAlias else {
-                if target.flags.contains(.expectDeclaration),
-                   let actualID = symbols.actualSymbol(for: target.id),
-                   let actualTarget = symbols.symbol(actualID),
-                   actualTarget.kind == .class
-                {
-                    return actualID
-                }
-                return target.kind == .class ? target.id : nil
-            }
-            currentAlias = target
-        }
-        return nil
     }
 
     func verifyDeferredExpectActualTypes(
@@ -599,8 +522,8 @@ extension DataFlowSemaPhase {
         if expect.kind == .class, actual.kind == .typeAlias {
             let expectTypeParameters = types.nominalTypeParameterSymbols(for: expect.id)
             let aliasTypeParameters = symbols.typeAliasTypeParameters(for: actual.id)
-            guard let targetClassID = actualTypeAliasTargetClassSymbol(
-                for: actual,
+            guard let targetClassID = LeanParser.actualTypeAliasTargetClass(
+                for: actual.id,
                 symbols: symbols,
                 types: types
             ), let targetClass = symbols.symbol(targetClassID),
@@ -795,68 +718,76 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         deferActualReturnType: Bool = false
     ) -> Bool {
-        guard expectSig.parameterTypes.count == actualSig.parameterTypes.count,
-              expectSig.isSuspend == actualSig.isSuspend,
-              expectSig.valueParameterIsVararg == actualSig.valueParameterIsVararg,
-              expectSig.reifiedTypeParameterIndices == actualSig.reifiedTypeParameterIndices,
-              expectSig.classTypeParameterCount == actualSig.classTypeParameterCount
-        else {
-            return false
+        var typeParamMapping: [SymbolID: SymbolID] = [:]
+        return LeanParser.matchExpectActualFunctionSignature(
+            expectTypeParameterCount: expectSig.typeParameterSymbols.count,
+            actualTypeParameterCount: actualSig.typeParameterSymbols.count,
+            deferReturnType: deferActualReturnType
+        ) { check, index in
+            switch check {
+            case .parameterCount:
+                return expectSig.parameterTypes.count == actualSig.parameterTypes.count
+            case .suspend:
+                return expectSig.isSuspend == actualSig.isSuspend
+            case .vararg:
+                return expectSig.valueParameterIsVararg == actualSig.valueParameterIsVararg
+            case .reified:
+                return expectSig.reifiedTypeParameterIndices == actualSig.reifiedTypeParameterIndices
+            case .classTypeParameterCount:
+                return expectSig.classTypeParameterCount == actualSig.classTypeParameterCount
+            case .ownerTypeParameters:
+                typeParamMapping = makeOwnerTypeParameterMapping(
+                    expect: expectSymbol,
+                    actual: actualSymbol,
+                    symbols: symbols,
+                    types: types
+                )
+                return true
+            case .bindTypeParameter:
+                typeParamMapping[expectSig.typeParameterSymbols[index]] = actualSig.typeParameterSymbols[index]
+                return true
+            case .firstUpperBounds:
+                return expectActualOptionalTypeListsMatch(
+                    expectSig.typeParameterUpperBounds,
+                    actualSig.typeParameterUpperBounds,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .allUpperBounds:
+                return expectActualTypeBoundListsMatch(
+                    expectSig.typeParameterUpperBoundsList,
+                    actualSig.typeParameterUpperBoundsList,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .receiver:
+                return expectActualOptionalTypeMatch(
+                    expectSig.receiverType,
+                    actualSig.receiverType,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .parameters:
+                return expectActualTypeListsMatch(
+                    expectSig.parameterTypes,
+                    actualSig.parameterTypes,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            case .returnType:
+                return expectActualTypesMatch(
+                    expectSig.returnType,
+                    actualSig.returnType,
+                    typeParamMapping: typeParamMapping,
+                    symbols: symbols,
+                    types: types
+                )
+            }
         }
-
-        var typeParamMapping = makeOwnerTypeParameterMapping(
-            expect: expectSymbol,
-            actual: actualSymbol,
-            symbols: symbols,
-            types: types
-        )
-
-        guard expectSig.typeParameterSymbols.count == actualSig.typeParameterSymbols.count else {
-            return false
-        }
-        for (expectTP, actualTP) in zip(expectSig.typeParameterSymbols, actualSig.typeParameterSymbols) {
-            typeParamMapping[expectTP] = actualTP
-        }
-
-        guard expectActualOptionalTypeListsMatch(
-            expectSig.typeParameterUpperBounds,
-            actualSig.typeParameterUpperBounds,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ), expectActualTypeBoundListsMatch(
-            expectSig.typeParameterUpperBoundsList,
-            actualSig.typeParameterUpperBoundsList,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ) else {
-            return false
-        }
-
-        guard expectActualOptionalTypeMatch(
-            expectSig.receiverType,
-            actualSig.receiverType,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ), expectActualTypeListsMatch(
-            expectSig.parameterTypes,
-            actualSig.parameterTypes,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        ) else {
-            return false
-        }
-
-        return deferActualReturnType || expectActualTypesMatch(
-            expectSig.returnType,
-            actualSig.returnType,
-            typeParamMapping: typeParamMapping,
-            symbols: symbols,
-            types: types
-        )
     }
 
     private func isDeferredInferredTypePair(
@@ -1154,7 +1085,11 @@ extension DataFlowSemaPhase {
               let actualAlias = symbols.symbol(actualAliasID),
               actualAlias.kind == .typeAlias,
               actualAlias.id == actualSymbolID
-                  || actualTypeAliasTargetClassSymbol(for: actualAlias, symbols: symbols, types: types) == actualSymbolID
+                  || LeanParser.actualTypeAliasTargetClass(
+                      for: actualAlias.id,
+                      symbols: symbols,
+                      types: types
+                  ) == actualSymbolID
         else {
             return false
         }

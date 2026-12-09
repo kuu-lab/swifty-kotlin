@@ -63,9 +63,65 @@ package final class AndroidXMLElement {
     }
 
     package func serialized() -> String {
+        if let serialized = serializedUsingLean() { return serialized }
         var output = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
         write(into: &output, indent: "")
         return output
+    }
+
+    private static func appendUInt64LE(_ value: UInt64, to bytes: inout [UInt8]) {
+        var remaining = value
+        for _ in 0..<8 {
+            bytes.append(UInt8(remaining & 0xff))
+            remaining >>= 8
+        }
+    }
+
+    private static func appendLengthPrefixedUTF8(_ text: String, to bytes: inout [UInt8]) {
+        let utf8 = [UInt8](text.utf8)
+        appendUInt64LE(UInt64(utf8.count), to: &bytes)
+        bytes.append(contentsOf: utf8)
+    }
+
+    private func appendSerializationEvents(
+        to bytes: inout [UInt8], depth: Int, eventCount: inout Int, depthTotal: inout Int
+    ) {
+        eventCount += 1
+        depthTotal += depth
+        Self.appendUInt64LE(1, to: &bytes)
+        Self.appendUInt64LE(UInt64(depth), to: &bytes)
+        Self.appendLengthPrefixedUTF8(name, to: &bytes)
+        Self.appendUInt64LE(UInt64(attributes.count), to: &bytes)
+        for (key, value) in attributes {
+            Self.appendLengthPrefixedUTF8(key, to: &bytes)
+            Self.appendLengthPrefixedUTF8(value, to: &bytes)
+        }
+        Self.appendLengthPrefixedUTF8(text, to: &bytes)
+        Self.appendUInt64LE(UInt64(children.count), to: &bytes)
+        for child in children {
+            child.appendSerializationEvents(to: &bytes, depth: depth + 1, eventCount: &eventCount, depthTotal: &depthTotal)
+        }
+        if !children.isEmpty {
+            eventCount += 1
+            depthTotal += depth
+            Self.appendUInt64LE(0, to: &bytes)
+            Self.appendUInt64LE(UInt64(depth), to: &bytes)
+            Self.appendLengthPrefixedUTF8(name, to: &bytes)
+        }
+    }
+
+    private func serializedUsingLean() -> String? {
+        var payload: [UInt8] = []
+        var eventCount = 0
+        var depthTotal = 0
+        appendSerializationEvents(to: &payload, depth: 0, eventCount: &eventCount, depthTotal: &depthTotal)
+        var input: [UInt8] = []
+        Self.appendUInt64LE(UInt64(eventCount), to: &input)
+        input.append(contentsOf: payload)
+        return LeanParser.androidXMLSerializedDocument(
+            events: input,
+            capacityBoost: input.count * 8 + depthTotal * 4 + eventCount * 24 + 128
+        )
     }
 
     private func write(into output: inout String, indent: String) {
@@ -89,17 +145,7 @@ package final class AndroidXMLElement {
     }
 
     private static func escape(_ value: String) -> String {
-        var result = ""
-        for character in value {
-            switch character {
-            case "&": result += "&amp;"
-            case "<": result += "&lt;"
-            case ">": result += "&gt;"
-            case "\"": result += "&quot;"
-            default: result.append(character)
-            }
-        }
-        return result
+        requireLeanResult(LeanParser.escapeAndroidXML(value))
     }
 
     /// Elements, attributes, text, comments, CDATA, the XML declaration and
@@ -159,8 +205,7 @@ package final class AndroidXMLElement {
                 try expect(String(quote))
                 attributes.append((key, value))
             }
-            // Same order as before: xmlns first, then package/android:name, then the rest.
-            element.attributes = attributes.sorted { Self.attributeOrder($0.0, $1.0) }
+            element.attributes = requireLeanResult(LeanParser.androidXMLAttributeOrder(attributes))
             return element
         }
 
@@ -202,12 +247,9 @@ package final class AndroidXMLElement {
 
         private mutating func entity() throws -> String {
             let start = index
-            let decision = scalarValues.withUnsafeBufferPointer { buffer in
+            let decision = requireLeanResult(scalarValues.withUnsafeBufferPointer { buffer in
                 LeanParser.decodeXMLEntity(buffer, start: start)
-            }
-            guard let decision else {
-                return try legacyEntity()
-            }
+            })
             switch decision {
             case let .success(scalarValue, next):
                 index = next
@@ -228,30 +270,6 @@ package final class AndroidXMLElement {
                 throw fail("unknown entity &\(body);")
             case .notEntity:
                 throw fail("expected '&'")
-            }
-        }
-
-        /// Kept as the compatibility fallback when the bundled Lean runtime is
-        /// unavailable. The normal path is `LeanParser.decodeXMLEntity` above.
-        private mutating func legacyEntity() throws -> String {
-            try expect("&")
-            var body = ""
-            while index < scalars.count, scalars[index] != ";", body.count < 12 {
-                body.unicodeScalars.append(scalars[index])
-                index += 1
-            }
-            try expect(";")
-            switch body {
-            case "amp": return "&"
-            case "lt": return "<"
-            case "gt": return ">"
-            case "quot": return "\""
-            case "apos": return "'"
-            default:
-                let value = body.hasPrefix("#x") ? UInt32(body.dropFirst(2), radix: 16)
-                    : body.hasPrefix("#") ? UInt32(body.dropFirst()) : nil
-                guard let value, let scalar = Unicode.Scalar(value) else { throw fail("unknown entity &\(body);") }
-                return String(Character(scalar))
             }
         }
 
@@ -290,18 +308,6 @@ package final class AndroidXMLElement {
         private func fail(_ reason: String) -> AndroidPackagingError {
             let line = scalars[..<min(index, scalars.count)].filter { $0 == "\n" }.count + 1
             return .invalidInput("Malformed XML at line \(line): \(reason)")
-        }
-
-        /// `xmlns` declarations first, then `package`/`android:name`, then
-        /// the rest alphabetically, so merged manifests read like the input.
-        private static func attributeOrder(_ lhs: String, _ rhs: String) -> Bool {
-            func rank(_ key: String) -> Int {
-                if key.hasPrefix("xmlns") { return 0 }
-                if key == "package" || key == "android:name" { return 1 }
-                return 2
-            }
-            let (left, right) = (rank(lhs), rank(rhs))
-            return left != right ? left < right : lhs < rhs
         }
     }
 }

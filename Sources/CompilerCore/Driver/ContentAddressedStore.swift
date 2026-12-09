@@ -21,8 +21,7 @@ public final class ContentAddressedStore: @unchecked Sendable {
         public var stores = 0
     }
 
-    private static let magic = Data("KSWKCAS1\n".utf8)
-    private static let digestLength = 64
+    private static let keyLength = 64
 
     public let rootPath: String
     private let lock = NSLock()
@@ -39,17 +38,11 @@ public final class ContentAddressedStore: @unchecked Sendable {
     }
 
     public static func makeKey(parts: [String]) -> String {
-        var material = Data()
-        for part in parts {
-            let bytes = Data(part.utf8)
-            material.append(Data("\(bytes.count):".utf8))
-            material.append(bytes)
-        }
-        return FileFingerprint.sha256Hex(material)
+        FileFingerprint.sha256Hex(LeanParser.contentAddressedKeyMaterial(parts))
     }
 
     public static func isValidKey(_ key: String) -> Bool {
-        key.utf8.count == digestLength && key.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
+        key.utf8.count == keyLength && key.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
     }
 
     public func load(key: String) -> Data? {
@@ -73,20 +66,11 @@ public final class ContentAddressedStore: @unchecked Sendable {
         }
         let data = FileHandle(fileDescriptor: fd, closeOnDealloc: true).readDataToEndOfFile()
 
-        let headerLength = Self.magic.count + Self.digestLength + 1
-        if data.count >= headerLength,
-           data.prefix(Self.magic.count) == Self.magic,
-           data[data.startIndex + Self.magic.count + Self.digestLength] == 0x0A
-        {
-            let digestStart = data.startIndex + Self.magic.count
-            let recorded = String(decoding: data[digestStart ..< digestStart + Self.digestLength], as: UTF8.self)
-            let payload = Data(data[(data.startIndex + headerLength)...])
-            if FileFingerprint.sha256Hex(payload) == recorded {
-                lock.lock()
-                stats.hits += 1
-                lock.unlock()
-                return payload
-            }
+        if let payload = LeanParser.contentAddressedPayload(data) {
+            lock.lock()
+            stats.hits += 1
+            lock.unlock()
+            return payload
         }
         CacheSecurity.removeEntryIfPresent(in: shardFD, name: key)
         lock.lock()
@@ -107,9 +91,7 @@ public final class ContentAddressedStore: @unchecked Sendable {
         }
         defer { close(shardFD) }
 
-        var entry = Self.magic
-        entry.append(Data(FileFingerprint.sha256Hex(payload).utf8))
-        entry.append(0x0A)
+        guard var entry = LeanParser.contentAddressedHeader(for: payload) else { return false }
         entry.append(payload)
         guard CacheSecurity.writeAtomicFile(in: shardFD, filename: key, data: entry) else { return false }
         lock.lock()
