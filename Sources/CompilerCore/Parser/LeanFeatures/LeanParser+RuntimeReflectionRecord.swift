@@ -37,7 +37,7 @@ struct RuntimeReflectionRecordPolicy: Sendable {
     }
 
     func recordInputs(for kind: SymbolKind) -> RecordInputs {
-        inputs[Int(LeanParser.kindTransportOrdinal(kind))]
+        inputs[Int(LeanParser.symbolKindTransportOrdinal(kind))]
     }
 
     func signatureLookup(hasIndex: Bool) -> SignatureLookup {
@@ -63,7 +63,7 @@ struct RuntimeReflectionRecordPolicy: Sendable {
 extension LeanParser {
     // The finite policy table avoids crossing the Lean bridge for every reflected symbol.
     static let runtimeReflectionRecordPolicy: RuntimeReflectionRecordPolicy = {
-        let kindCount = Int(kindTransportOrdinal(.label)) + 1
+        let kindCount = Int(symbolKindTransportOrdinal(.label)) + 1
         guard let result = runScan(RuntimeReflectionRecordInput(kindCount: UInt64(kindCount))) else {
             preconditionFailure("Failed to load Lean runtime reflection record policy")
         }

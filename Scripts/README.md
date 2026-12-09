@@ -345,15 +345,14 @@ bash Scripts/swift_test.sh --filter Golden
 
 ## Candidate-only Kotlin cases
 
-Cases under `Scripts/candidate_cases/` do not use the JVM `kotlinc` reference.
-The runner compiles the case and any supplied support sources into one
-candidate module, runs the native executable, and diffs stdout with the
-adjacent `.expected` file:
+Cases marked `// CANDIDATE-ONLY` under `Scripts/diff_cases/` do not use the JVM
+`kotlinc` reference. The runner compiles each case and any supplied support
+sources into one candidate module, runs the native executable, and compares
+output against its sibling `.expected.stdout`, `.expected.stderr`, or
+`.expected` file:
 
 ```bash
-bash Scripts/run_candidate_only.sh \
-  Scripts/candidate_cases/logging_basic.kt \
-  Scripts/candidate_cases/support/slf4j_minimal.kt
+bash Scripts/run_candidate_only.sh Scripts/diff_cases
 ```
 
 The runner reuses `.artifacts/diff_kotlinc/KSwiftKStdlib.kklib` when present.
@@ -472,10 +471,6 @@ diff -u Scripts/reference_cases/atomicfu_scalar.expected /tmp/atomicfu-reference
 This reference fixture is outside `diff_cases`: candidate-side atomicfu support
 has its own implementation tickets. A reference pass does not establish
 KSwiftK atomic behavior or Kotlin/Native compatibility.
-
-For the separately pinned Kotlin/Native 2.3.10 / atomicfu 0.33.0 Linux/x64
-reference, including Native Trace no-op, lock aliases, parking and exception
-differences, see [atomicfu_native_reference/README.md](atomicfu_native_reference/README.md).
 
 A case can use `// DIFF_EXPECTED_OUTPUT: <relative-path>` when kotlinc is not a
 usable oracle. The runner compiles and runs only kswiftc, then compares stdout
