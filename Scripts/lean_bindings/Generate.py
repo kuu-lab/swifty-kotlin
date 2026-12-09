@@ -275,6 +275,7 @@ def generate(operations, out):
     generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
     lean = ["import " + op["function"].rsplit(".", 1)[0] for op in operations if op["abi"] == "word"]
     lean += ['namespace ParserProofs.Runtime.TypedDispatch',
+         'set_option maxHeartbeats 0',
          '@[extern "kswiftk_lean_word_plan_read_input"]',
          'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
          '@[extern "kswiftk_lean_word_plan_write_output"]',
