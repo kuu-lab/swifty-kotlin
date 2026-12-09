@@ -51,6 +51,21 @@ public enum StdlibArtifactCache {
         let fileManager = FileManager.default
         let environment = ProcessInfo.processInfo.environment
 
+        return try resolveOrBuild(
+            target: target,
+            profile: profile,
+            environment: environment,
+            fileManager: fileManager
+        )
+    }
+
+    static func resolveOrBuild(
+        target: TargetTriple,
+        profile: StdlibProfile,
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) throws -> String {
+
         if let explicit = environment["KSWIFTK_STDLIB_LIBRARY"], !explicit.isEmpty {
             switch validateArtifact(at: explicit, target: target, profile: profile) {
             case .valid:
@@ -344,34 +359,24 @@ public enum StdlibArtifactCache {
             return .invalid("manifest.json is not valid JSON")
         }
 
-        guard let formatVersion = manifest["formatVersion"] as? Int,
-              (formatVersion == 1 || formatVersion == 2)
-        else {
-            return .invalid("manifest formatVersion must be 1 or 2")
-        }
-        guard manifest["moduleName"] as? String == "KSwiftKStdlib" else {
-            return .invalid("manifest moduleName must be KSwiftKStdlib")
-        }
-        guard manifest["libraryKind"] as? String == "stdlib" else {
-            return .invalid("manifest libraryKind must be stdlib")
-        }
-        guard manifest["kotlinLanguageVersion"] as? String == kotlinLanguageVersion else {
-            return .invalid("manifest kotlinLanguageVersion is incompatible")
-        }
-        guard manifest["compilerVersion"] as? String == compilerVersion else {
-            return .invalid("manifest compilerVersion is incompatible")
-        }
-
         let targetString = "\(target.arch)-\(target.vendor)-\(target.os)"
-        guard manifest["target"] as? String == targetString else {
-            return .invalid("manifest target does not match \(targetString)")
-        }
-        let declaredProfile = (manifest["stdlibProfile"] as? String).flatMap { StdlibProfile(rawValue: $0) } ?? .full
-        guard declaredProfile == profile else {
-            return .invalid("manifest stdlibProfile '\(declaredProfile.rawValue)' does not match requested '\(profile.rawValue)'")
-        }
-        guard manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash(profile: profile) else {
-            return .invalid("manifest stdlibManifestHash does not match bundled sources")
+        let compatibility = LeanStdlibArtifactCompatibility.evaluate(
+            formatVersion: manifest["formatVersion"] as? Int,
+            moduleName: manifest["moduleName"] as? String,
+            libraryKind: manifest["libraryKind"] as? String,
+            kotlinLanguageVersion: manifest["kotlinLanguageVersion"] as? String,
+            expectedKotlinLanguageVersion: kotlinLanguageVersion,
+            compilerVersion: manifest["compilerVersion"] as? String,
+            expectedCompilerVersion: compilerVersion,
+            target: manifest["target"] as? String,
+            expectedTarget: targetString,
+            profile: manifest["stdlibProfile"] as? String,
+            requestedProfile: profile.rawValue,
+            stdlibManifestHash: manifest["stdlibManifestHash"] as? String,
+            expectedManifestHash: BundledStdlib.manifestHash(profile: profile)
+        )
+        guard let formatVersion = compatibility.formatVersion else {
+            return .invalid(compatibility.reason ?? "unknown compatibility failure")
         }
 
         guard let metadata = manifest["metadata"] as? String,

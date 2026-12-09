@@ -1,13 +1,6 @@
 import Foundation
 
 extension LeanParser {
-    private static let nativeNameManglingEntry = featureSymbol(
-        "kswiftk_lean_parser_native_name_mangling", as: WordPlan.self
-    )
-
-    /// Runs the Lean Native link-name mangler. Component character counts are
-    /// part of the wire format because Swift `Character` boundaries are the
-    /// source-format contract.
     static func nativeNameMangling(
         moduleName: String,
         fqComponents: [String],
@@ -15,8 +8,6 @@ extension LeanParser {
         declKind: NativeNameManglingDeclKindTag,
         signature: String
     ) -> String? {
-        guard let entry = nativeNameManglingEntry else { return nil }
-
         func appendString(_ string: String, to input: inout [UInt64]) {
             let bytes = Array(string.utf8)
             input.append(UInt64(bytes.count))
@@ -45,16 +36,12 @@ extension LeanParser {
             + 2 + symbolKind.codeByteCount + 2 + signature.utf8.count
             + 2 + 8
         let outputCapacity = outputByteCount + 1
-        var output = Array(repeating: UInt64.max, count: max(1, outputCapacity))
-        let wordCount = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                entry(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard wordCount != UInt64.max, wordCount == UInt64(outputCapacity), wordCount >= 1 else { return nil }
-        let byteCount = Int(output[0])
-        guard byteCount == outputByteCount else { return nil }
-        let bytes = output[1...].map { UInt8($0) }
+        guard let result = runScan(
+            NativeNameManglingInput(words: input),
+            capacityBoost: outputCapacity + 4
+        ), result.valid != 0 else { return nil }
+        guard result.bytes.count == outputByteCount else { return nil }
+        let bytes = result.bytes.map { UInt8($0) }
         return String(decoding: bytes, as: UTF8.self)
     }
 }
