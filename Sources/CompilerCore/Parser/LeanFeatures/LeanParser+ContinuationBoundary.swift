@@ -8,14 +8,15 @@ extension LeanParser {
     /// Runs the Lean continuation boundary decision.
     /// Input: `[prevCount, prevClasses..., nextFirst, nextSecond, oracle]`.
     static func continuationBoundaryDecide(_ input: [UInt64]) -> Bool? {
-        guard let call = continuationBoundaryEntry, input.count >= 4 else { return nil }
-        var output = Array(repeating: UInt64.max, count: 1)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                call(inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count)
-            }
-        }
-        guard count == 1 else { return nil }
-        return output[0] == 1
+        guard input.count >= 4 else { return nil }
+        let prevCount = Int(input[0])
+        guard input.count >= 4 + prevCount else { return nil }
+        guard let result = runScan(ContinuationBoundaryInput(
+            prevClasses: Array(input[1 ..< 1 + prevCount]),
+            nextFirst: input[1 + prevCount],
+            nextSecond: input[2 + prevCount],
+            oracle: input[3 + prevCount]
+        )) else { return nil }
+        return result.decision
     }
 }
