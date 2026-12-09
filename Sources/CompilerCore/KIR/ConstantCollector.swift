@@ -297,7 +297,7 @@ struct ConstantCollector {
         }
         switch (lhsConst, rhsConst) {
         case let (.intLiteral(l), .intLiteral(r)):
-            return comparison(op, l, r) ?? integerBinaryOp(op, l, r, width: 32).map { .intLiteral($0) }
+            return comparison(op, l, r) ?? integerBinaryOp(op, l, r, width: .int32).map { .intLiteral($0) }
         case let (.longLiteral(l), .longLiteral(r)):
             return comparison(op, l, r) ?? integerBinaryOp(op, l, r).map { .longLiteral($0) }
         case let (.intLiteral(l), .longLiteral(r)):
@@ -402,23 +402,25 @@ struct ConstantCollector {
         return .boolLiteral(result == 1)
     }
 
-    private func integerBinaryOp(_ op: BinaryOp, _ lhs: Int64, _ rhs: Int64, width: UInt8 = 64) -> Int64? {
-        let code: UInt8? = switch op {
-        case .add: 0
-        case .subtract: 1
-        case .multiply: 2
-        case .divide: 3
-        case .modulo: 4
-        case .bitwiseAnd: 5
-        case .bitwiseOr: 6
-        case .bitwiseXor: 7
-        case .shl: 8
-        case .shr: 9
-        case .ushr: 10
+    private func integerBinaryOp(
+        _ op: BinaryOp, _ lhs: Int64, _ rhs: Int64, width: LeanParser.IntegerWidth = .int64
+    ) -> Int64? {
+        let operation: LeanParser.IntegerOperation? = switch op {
+        case .add: .add
+        case .subtract: .subtract
+        case .multiply: .multiply
+        case .divide: .divide
+        case .modulo: .remainder
+        case .bitwiseAnd: .bitwiseAnd
+        case .bitwiseOr: .bitwiseOr
+        case .bitwiseXor: .bitwiseXor
+        case .shl: .shl
+        case .shr: .shr
+        case .ushr: .ushr
         default: nil
         }
-        guard let code else { return nil }
-        return LeanParser.evaluateConstantInteger(width: width, operation: code, lhs: lhs, rhs: rhs)
+        guard let operation else { return nil }
+        return try? LeanParser.evaluateFixedWidthInteger(width: width, operation: operation, lhs: lhs, rhs: rhs)
     }
 
     private func literalConstantMemberCall(
@@ -478,7 +480,7 @@ struct ConstantCollector {
             if let op = constantBitwiseOperator(name) {
                 switch (receiverConst, argument) {
                 case let (.intLiteral(lhs), .intLiteral(rhs)):
-                    return integerBinaryOp(op, lhs, rhs, width: 32).map { .intLiteral($0) }
+                    return integerBinaryOp(op, lhs, rhs, width: .int32).map { .intLiteral($0) }
                 case let (.longLiteral(lhs), .intLiteral(rhs)) where op == .shl || op == .shr || op == .ushr:
                     return integerBinaryOp(op, lhs, rhs).map { .longLiteral($0) }
                 case let (.longLiteral(lhs), .longLiteral(rhs)) where op == .bitwiseAnd || op == .bitwiseOr || op == .bitwiseXor:
