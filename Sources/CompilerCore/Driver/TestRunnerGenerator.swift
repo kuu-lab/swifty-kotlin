@@ -400,16 +400,21 @@ final class TestRunnerGenerator {
         }
         let accessObject = Self.prefix + "suite_hooks_" + group
         var accessMethods = ""
-        // Native registers declared hooks before fake overrides, which it sorts by name.
-        let own = hooks.filter { context.sema?.symbols.parentSymbol(for: $0.symbol) == suite?.symbol }
-        let inherited = hooks.filter { context.sema?.symbols.parentSymbol(for: $0.symbol) != suite?.symbol && !$0.declaration.modifiers.contains(.private) }
-            .sorted { context.interner.resolve($0.declaration.name) < context.interner.resolve($1.declaration.name) }
-        let ordered = suite == nil ? hooks : own + inherited
-        func phase(_ tag: String) -> String? {
-            let selected = ordered.filter { $0.tags.contains(tag) }
-            guard !selected.isEmpty else { return nil }
+        let candidates = hooks.map { method in
+            TestSuiteHook(
+                name: context.interner.resolve(method.declaration.name),
+                isDeclaredInSuite: context.sema?.symbols.parentSymbol(for: method.symbol) == suite?.symbol,
+                isPrivate: method.declaration.modifiers.contains(.private),
+                beforeClass: method.tags.contains("BeforeClass"),
+                afterClass: method.tags.contains("AfterClass")
+            )
+        }
+        let phases = requireLeanResult(LeanParser.testSuiteHooks(candidates, hasSuite: suite != nil))
+        func phase(_ tag: String, _ indices: [Int]) -> String? {
+            guard !indices.isEmpty else { return nil }
             let wrapper = Self.prefix + tag + "_" + group
-            var calls = selected.map { method in
+            var calls = indices.map { index in
+                let method = hooks[index]
                 if let suite {
                     addBridge(method)
                     let target = lexicalOwner.map { receiver($0, instantiate: false) } ?? receiver(suite)
@@ -426,7 +431,7 @@ final class TestRunnerGenerator {
             let package = context.ast?.file(for: file)?.packageFQName.map(context.interner.resolve).map(identifier).joined(separator: ".") ?? ""
             return package.isEmpty ? wrapper : package + "." + wrapper
         }
-        suitePhases[group] = (phase("BeforeClass"), phase("AfterClass"))
+        suitePhases[group] = (phase("BeforeClass", phases.before), phase("AfterClass", phases.after))
         if let lexicalOwner, !accessMethods.isEmpty {
             insert("\nobject \(accessObject) {\n\(accessMethods)\n}\n", into: lexicalOwner)
         }
