@@ -204,7 +204,7 @@ extension DataFlowSemaPhase {
             return bound.origin
         }
         let lazyLoaderState = ImportedLibraryLazyLoaderState(importedInlineFunctions: importedInlineFunctions)
-        var klibModules: [LoadedKlibModule] = []
+        var pendingKlibModules: [(KlibModule, KlibIrModule, [(record: ImportedLibrarySymbolRecord, symbol: SymbolID)])] = []
         var recognizedKlibs: [KlibModule] = []
         var stdlibArtifactLoaded = false
         var stdlibModuleName: InternedString?
@@ -499,12 +499,7 @@ extension DataFlowSemaPhase {
                         }
                     }
                     if let ir {
-                        klibModules.append(finalizeKlibModule(
-                            module: module,
-                            ir: ir,
-                            registered: registered,
-                            symbols: symbols
-                        ))
+                        pendingKlibModules.append((module, ir, registered))
                     }
                 }
                 continue
@@ -929,6 +924,9 @@ extension DataFlowSemaPhase {
         let tailStructuralEdgesStartedAt = startImportTailSubPhase()
         for binding in importedBindings {
             restoreImportedParentSymbol(binding.record, symbol: binding.symbol, symbols: symbols)
+        }
+        var klibModules = pendingKlibModules.map { module, ir, registered in
+            finalizeKlibModule(module: module, ir: ir, registered: registered, symbols: symbols)
         }
         // Class-name receiver resolution needs the companion edge before it
         // asks for any declaration body. The compact index carries only the
