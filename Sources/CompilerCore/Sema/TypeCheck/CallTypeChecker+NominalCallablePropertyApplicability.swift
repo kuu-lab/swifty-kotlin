@@ -1,6 +1,4 @@
 extension CallTypeChecker {
-    /// Member operators precede receiver-scoped extensions, which precede
-    /// extensions found in the current lexical/import scope.
     func nominalCallablePropertyInvokeCandidates(
         _ type: TypeID, request: MemberCallInferenceRequest, argTypes: [TypeID], locals: LocalBindings
     ) -> [SymbolID] {
@@ -14,6 +12,7 @@ extension CallTypeChecker {
             named: invoke, receiverType: type, sema: request.sema, interner: request.ctx.interner
         ).filter(visibleOperator)
         let nonNullType = request.sema.types.makeNonNullable(type)
+        // Dispatch lookup can add builder-inference constraints before the applicability probes.
         let dispatchExtensions = collectDispatchReceiverMemberExtensionCandidates(
             named: invoke, extensionReceiverType: nonNullType, ctx: request.ctx
         ).filter(visibleOperator)
@@ -27,16 +26,15 @@ extension CallTypeChecker {
             )
         }
 
-        var firstCandidateTier: [SymbolID]?
-        for candidates in [members, dispatchExtensions, scopedExtensions] where !candidates.isEmpty {
-            if firstCandidateTier == nil { firstCandidateTier = candidates }
-            if nominalCallablePropertyCandidatesAcceptArgumentShape(
+        let tiers = [members, dispatchExtensions, scopedExtensions]
+        let selected = LeanParser.selectNominalInvokeTier { tier in
+            let candidates = tiers[Int(tier.rawValue)]
+            guard !candidates.isEmpty else { return .empty }
+            return nominalCallablePropertyCandidatesAcceptArgumentShape(
                 candidates, receiverType: type, request: request, argTypes: argTypes, locals: locals
-            ) {
-                return candidates
-            }
+            ) ? .applicable : .inapplicable
         }
-        return firstCandidateTier ?? []
+        return selected.map { tiers[Int($0.rawValue)] } ?? []
     }
 
     func nominalCallablePropertyAcceptsArgumentShape(
@@ -76,11 +74,13 @@ extension CallTypeChecker {
                 }
                 switch request.ctx.ast.arena.expr(argument.expr) {
                 case let .lambdaLiteral(params, _, _, _):
-                    if let function = callableArgumentFunctionType(parameter, ctx: request.ctx) {
-                        if params.isEmpty ? function.params.count > 1 : params.count != function.params.count {
-                            matches = false
-                        }
-                    } else if !callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: request.ctx) {
+                    let arity = callableArgumentFunctionType(parameter, ctx: request.ctx)?.params.count
+                    if !LeanParser.nominalInvokeLambdaMatchesArity(
+                        params.count, expectedArity: arity,
+                        acceptsUnknownArity: arity == nil && callableArgumentAcceptsUnknownArity(
+                            parameter, isReference: false, ctx: request.ctx
+                        )
+                    ) {
                         matches = false
                     }
                     replacements[index] = parameter

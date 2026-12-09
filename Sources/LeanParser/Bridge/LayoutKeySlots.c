@@ -24,3 +24,14 @@ uint64_t kswiftk_lean_parser_layout_key_slots_parse(const uint8_t *bytes, size_t
     lean_dec_ref(result);
     return words;
 }
+
+extern uint8_t kswiftk_lean_imported_nominal_layout_validate(size_t buffer, size_t count,
+                                                             size_t maximum, uint8_t kind);
+
+uint8_t kswiftk_lean_parser_imported_nominal_layout_validate(const uint8_t *bytes, size_t count,
+                                                              size_t maximum, uint8_t kind) {
+    if (!kswiftk_lean_bridge_prepare_thread()) {
+        return UINT8_MAX;
+    }
+    return kswiftk_lean_imported_nominal_layout_validate((size_t)bytes, count, maximum, kind);
+}
