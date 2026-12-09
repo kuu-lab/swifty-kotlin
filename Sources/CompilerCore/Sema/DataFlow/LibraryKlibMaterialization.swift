@@ -314,45 +314,13 @@ private struct KlibRecordMaterializer {
         let ownerSelfType = ownerClass.flatMap {
             nominalUseSiteSignature($0, fqName: Array(fqName.dropLast()), fileIndex: fileIndex)
         }
-        let receiverSignature: String?
-        if let extensionReceiver = base.extensionReceiver {
-            receiverSignature = encodeType(extensionReceiver.nameType.typeIndex, fileIndex: fileIndex)
-        } else if base.dispatchReceiver != nil || kind == .constructor {
-            receiverSignature = ownerSelfType
-        } else {
-            receiverSignature = nil
-        }
-        let returnType = kind == .constructor
-            ? ownerSelfType
-            : encodeType(base.nameType.typeIndex, fileIndex: fileIndex)
-        guard let returnType else {
+        let signature = LeanParser.klibCallableSignature(
+            base, isConstructor: kind == .constructor, ownerSelfType: ownerSelfType
+        ) { encodeType($0, fileIndex: fileIndex) }
+        guard let signature else {
             skippedDeclarationCount += 1
             return
         }
-
-        var signature = base.base.flags.isSuspend ? "SF" : "F"
-        signature += "\(base.regularParameters.count)<"
-        if !base.contextParameters.isEmpty {
-            let contextTypes = base.contextParameters.compactMap {
-                encodeType($0.nameType.typeIndex, fileIndex: fileIndex)
-            }
-            guard contextTypes.count == base.contextParameters.count else {
-                skippedDeclarationCount += 1
-                return
-            }
-            signature += "C\(contextTypes.count)<\(contextTypes.joined(separator: ","))>,"
-        }
-        if let receiverSignature {
-            signature += "R\(receiverSignature),"
-        }
-        for parameter in base.regularParameters {
-            guard let encoded = encodeType(parameter.varargElementType ?? parameter.nameType.typeIndex, fileIndex: fileIndex) else {
-                skippedDeclarationCount += 1
-                return
-            }
-            signature += "\(encoded),"
-        }
-        signature += "\(returnType)>"
 
         let ownerTypeParameters = ownerClass?.typeParameters ?? []
         let callableTypeParameterSignatures = (ownerTypeParameters + base.typeParameters).map {
@@ -736,20 +704,23 @@ private struct KlibRecordMaterializer {
         switch expression.kind {
         case .constByte(let value), .constShort(let value), .constInt(let value):
             switch typeSignature {
-            case "UB": return "u:\(UInt8(truncatingIfNeeded: value))"
-            case "US": return "u:\(UInt16(truncatingIfNeeded: value))"
-            case "UI": return "u:\(UInt32(bitPattern: value))"
-            default: return "i:\(value)"
+            case "UB": return LeanParser.encodeMetadataConst(.uint, word: UInt64(UInt8(truncatingIfNeeded: value)))
+            case "US": return LeanParser.encodeMetadataConst(.uint, word: UInt64(UInt16(truncatingIfNeeded: value)))
+            case "UI": return LeanParser.encodeMetadataConst(.uint, word: UInt64(UInt32(bitPattern: value)))
+            default: return LeanParser.encodeMetadataConst(.int, word: UInt64(bitPattern: Int64(value)))
             }
         case .constLong(let value):
-            return typeSignature == "UJ" ? "ul:\(UInt64(bitPattern: value))" : "l:\(value)"
-        case .constBool(let value): return "b:\(value ? 1 : 0)"
-        case .constChar(let value): return "c:\(value)"
-        case .constFloat(let bits): return "f:\(Double(Float(bitPattern: bits)).bitPattern)"
-        case .constDouble(let bits): return "d:\(bits)"
+            return LeanParser.encodeMetadataConst(typeSignature == "UJ" ? .ulong : .long, word: UInt64(bitPattern: value))
+        case .constBool(let value): return LeanParser.encodeMetadataConst(.bool, word: value ? 1 : 0)
+        case .constChar(let value):
+            guard let word = UInt64(exactly: value) else { return nil }
+            return LeanParser.encodeMetadataConst(.char, word: word)
+        case .constFloat(let bits):
+            return LeanParser.encodeMetadataConst(.float, word: Double(Float(bitPattern: bits)).bitPattern)
+        case .constDouble(let bits): return LeanParser.encodeMetadataConst(.double, word: bits)
         case .constString(let index):
             guard let text = try? module.stringLiteral(index, fileIndex: fileIndex) else { return nil }
-            return "s:\(Data(text.utf8).base64EncodedString())"
+            return LeanParser.encodeMetadataConst(.string, word: 0, text: text)
         default:
             return nil
         }

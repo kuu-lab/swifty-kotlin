@@ -5,6 +5,7 @@ import RuntimeABI
 enum JVMEmissionError: Error, CustomStringConvertible {
     case limit(String)
     case constantPoolPlannerUnavailable
+    case jarChecksumUnavailable
     case duplicateJarEntry(String)
     case runtimeBuildFailed(String)
 
@@ -12,6 +13,7 @@ enum JVMEmissionError: Error, CustomStringConvertible {
         switch self {
         case let .limit(message): message
         case .constantPoolPlannerUnavailable: "Unable to run the bundled Lean JVM constant pool planner."
+        case .jarChecksumUnavailable: "Unable to run the bundled Lean JVM JAR checksum."
         case let .duplicateJarEntry(name): "Duplicate JVM JAR entry: \(name)."
         case let .runtimeBuildFailed(message): "Cannot build the bundled JVM runtime: \(message)"
         }
@@ -69,18 +71,24 @@ final class JVMConstantPool {
     /// Starts an empty pool with the entries of `source` at their original
     /// indices, so bytecode copied from that class stays valid unchanged.
     func seed(_ source: JVMRawConstantPool) throws {
-        guard entries.isEmpty, source.entries.count <= 65_535 else {
+        guard entries.isEmpty else {
             throw JVMEmissionError.limit("JVM constant pool cannot be seeded.")
         }
-        // The seeded class has no BootstrapMethods attribute, so dynamic
-        // constants and call sites become same-size placeholders. Cloned code
-        // never uses them: bodies with invokedynamic are not cloned.
-        var placeholder = JVMBytes()
-        placeholder.u1(3); placeholder.u4(0)
-        for original in source.entries.dropFirst() {
-            let entry = original.first == 17 || original.first == 18 ? placeholder.data : original
+        // The seeded class has no BootstrapMethods attribute, so Lean replaces
+        // dynamic constants and call sites with same-size placeholders. Cloned
+        // code never uses them: bodies with invokedynamic are not cloned.
+        guard let plan = LeanJVMConstantPool.seedPlan(
+            entries: source.entries.dropFirst().map { [UInt8]($0) }
+        ) else {
+            throw JVMEmissionError.constantPoolPlannerUnavailable
+        }
+        guard plan.valid else {
+            throw JVMEmissionError.limit("JVM constant pool cannot be seeded.")
+        }
+        for planned in plan.entries {
+            let entry = Data(planned.bytes)
             entries.append(entry)
-            if !entry.isEmpty, indices[entry] == nil { indices[entry] = UInt16(entries.count) }
+            if planned.indexed { indices[entry] = UInt16(entries.count) }
         }
     }
 

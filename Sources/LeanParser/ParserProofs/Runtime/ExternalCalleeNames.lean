@@ -26,6 +26,7 @@ private def decodeKind (tag : UInt8) : ParserProofs.ExternalCalleeNames.CalleeKi
   | 10 => .assertLazy
   | _ => .ordinary
 
+-- @describe scalar
 def run (input : AliasInput) : AliasResult :=
   match ParserProofs.ExternalCalleeNames.primitiveAlias (decodeKind input.kind) (input.hasValidResolvedSymbol != 0) with
   | .none => ⟨0⟩
@@ -38,5 +39,6 @@ def run (input : AliasInput) : AliasResult :=
   | .floatRoundToLong => ⟨7⟩
   | .preconditionAssert => ⟨8⟩
   | .preconditionAssertLazy => ⟨9⟩
+
 
 end ParserProofs.Runtime.ExternalCalleeNames
