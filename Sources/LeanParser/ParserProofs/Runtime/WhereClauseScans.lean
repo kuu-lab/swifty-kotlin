@@ -52,6 +52,41 @@ def scanTopLevelUntil (input : Input) (stop : Kind → Bool) (index : Nat)
       else scanTopLevelUntil input stop (index + 1) (depth.track token.kind) work
     else index
 
+structure WhereClauseName where
+  index : Nat
+  hasColon : Bool
+
+def nextWhereClauseName (input : Input) (index : Nat) : Nat → Option WhereClauseName
+  | 0 => none
+  | work + 1 =>
+    if index < input.count then
+      let token := input.get index
+      if token.kind == .openBrace || token.kind == .semicolon || token.kind == .assign then none
+      else if token.identifierLike then
+        some ⟨index, index + 1 < input.count && (input.get (index + 1)).kind == .colon⟩
+      else nextWhereClauseName input (index + 1) work
+    else none
+
+theorem nextWhereClauseNameStopsAtBody (input : Input) (index work : Nat)
+    (boundary : (input.get index).kind = .openBrace ∨ (input.get index).kind = .semicolon ∨
+      (input.get index).kind = .assign) :
+    nextWhereClauseName input index (work + 1) = none := by
+  rcases boundary with brace | semicolon | assign
+  · simp [nextWhereClauseName, brace]
+  · simp [nextWhereClauseName, semicolon]
+  · simp [nextWhereClauseName, assign]
+
+theorem nextWhereClauseNameKeepsMissingColon (input : Input) (index work : Nat)
+    (within : index < input.count)
+    (notBrace : (input.get index).kind ≠ .openBrace)
+    (notSemicolon : (input.get index).kind ≠ .semicolon)
+    (notAssign : (input.get index).kind ≠ .assign)
+    (name : (input.get index).identifierLike = true)
+    (missingColon : (input.get (index + 1)).kind ≠ .colon) :
+    nextWhereClauseName input index (work + 1) = some ⟨index, false⟩ := by
+  simp [nextWhereClauseName, within, notBrace, notSemicolon, notAssign, name, missingColon]
+
+
 def whereClauseBoundEnd (input : Input) (index : Nat) (depth : WhereClauseDepth) (work : Nat) : Nat :=
   scanTopLevelUntil input isWhereClauseBoundBoundary index depth work
 

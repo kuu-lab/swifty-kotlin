@@ -137,6 +137,7 @@ struct LinkPhaseIntegrationTests {
         try Data("stdlib".utf8).write(to: stdlibObject)
         try Data("prelinked".utf8).write(to: prelinkedObject)
         let target = TargetTriple(arch: "arm64", vendor: "apple", os: "macosx", osVersion: nil)
+        let targetName = "\(target.arch)-\(target.vendor)-\(target.os)"
         let runtimeFingerprint = try CodegenRuntimeSupport.runtimeBuildCacheKey(
             target: target,
             configuration: .release
@@ -150,73 +151,150 @@ struct LinkPhaseIntegrationTests {
         )
 
         func writeManifest(
-            prelinkedCompilerVersion: String,
-            prelinkedRuntimeFingerprint: String,
-            prelinkedLinkPlanKey: String
+            manifestFormatVersion: Int = 2,
+            stdlibManifestHash: String? = BundledStdlib.manifestHash(),
+            compilerVersion: String? = CompilerBuildInfo.version,
+            manifestTarget: String? = targetName,
+            prelinkedCompilerVersion: String? = CompilerBuildInfo.version,
+            prelinkedFormatVersion: Int? = 1,
+            prelinkedRuntimeFingerprint: String? = runtimeFingerprint,
+            prelinkedLinkPlanKey: String? = linkPlanKey,
+            objectPaths: [String] = ["objects/KSwiftKStdlib_0.o"]
         ) throws {
-            let manifest: [String: Any] = [
-                "formatVersion": 2,
+            var manifest: [String: Any] = [
+                "formatVersion": manifestFormatVersion,
                 "moduleName": "KSwiftKStdlib",
                 "libraryKind": "stdlib",
-                "stdlibManifestHash": BundledStdlib.manifestHash(),
-                "target": "\(target.arch)-\(target.vendor)-\(target.os)",
-                "compilerVersion": CompilerBuildInfo.version,
-                "objects": ["objects/KSwiftKStdlib_0.o"],
+                "objects": objectPaths,
                 "prelinkedObject": "objects/KSwiftKStdlibRuntime_prelinked.o",
                 "prelinkedObjectIncludesRuntime": true,
-                "prelinkedCompilerVersion": prelinkedCompilerVersion,
-                "prelinkedFormatVersion": 1,
-                "prelinkedRuntimeFingerprint": prelinkedRuntimeFingerprint,
-                "prelinkedLinkPlanKey": prelinkedLinkPlanKey,
             ]
+            if let stdlibManifestHash { manifest["stdlibManifestHash"] = stdlibManifestHash }
+            if let compilerVersion { manifest["compilerVersion"] = compilerVersion }
+            if let manifestTarget { manifest["target"] = manifestTarget }
+            if let prelinkedCompilerVersion { manifest["prelinkedCompilerVersion"] = prelinkedCompilerVersion }
+            if let prelinkedFormatVersion { manifest["prelinkedFormatVersion"] = prelinkedFormatVersion }
+            if let prelinkedRuntimeFingerprint { manifest["prelinkedRuntimeFingerprint"] = prelinkedRuntimeFingerprint }
+            if let prelinkedLinkPlanKey { manifest["prelinkedLinkPlanKey"] = prelinkedLinkPlanKey }
             let data = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
             try data.write(to: directory.appendingPathComponent("manifest.json"), options: .atomic)
         }
 
-        try writeManifest(
-            prelinkedCompilerVersion: CompilerBuildInfo.version,
-            prelinkedRuntimeFingerprint: runtimeFingerprint,
-            prelinkedLinkPlanKey: linkPlanKey
-        )
-        let compatible = phase.discoverLibraryLinkInputs(
-            searchPaths: [directory.path], target: target
-        )
+        func expectManifestFallback() {
+            let result = phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: target)
+            #expect(result.objects == [stdlibObject.path])
+            #expect(!result.includesRuntime)
+        }
+
+        try writeManifest()
+        let compatible = phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: target)
         #expect(compatible.objects == [prelinkedObject.path])
         #expect(compatible.includesRuntime)
 
-        try writeManifest(
-            prelinkedCompilerVersion: "stale-compiler",
-            prelinkedRuntimeFingerprint: runtimeFingerprint,
-            prelinkedLinkPlanKey: linkPlanKey
-        )
-        let stale = phase.discoverLibraryLinkInputs(
-            searchPaths: [directory.path], target: target
-        )
-        #expect(stale.objects == [stdlibObject.path])
-        #expect(!stale.includesRuntime)
+        try writeManifest(manifestFormatVersion: 1)
+        expectManifestFallback()
 
-        try writeManifest(
-            prelinkedCompilerVersion: CompilerBuildInfo.version,
-            prelinkedRuntimeFingerprint: "stale-runtime-fingerprint",
-            prelinkedLinkPlanKey: linkPlanKey
-        )
-        let staleRuntime = phase.discoverLibraryLinkInputs(
-            searchPaths: [directory.path], target: target
-        )
-        #expect(staleRuntime.objects == [stdlibObject.path])
-        #expect(!staleRuntime.includesRuntime)
+        try writeManifest(stdlibManifestHash: "stale-manifest-hash")
+        expectManifestFallback()
 
-        try writeManifest(
-            prelinkedCompilerVersion: CompilerBuildInfo.version,
-            prelinkedRuntimeFingerprint: runtimeFingerprint,
-            prelinkedLinkPlanKey: linkPlanKey
-        )
+        try writeManifest(compilerVersion: "stale-compiler")
+        expectManifestFallback()
+
+        try writeManifest(prelinkedCompilerVersion: "stale-prelinked-compiler")
+        expectManifestFallback()
+
+        try writeManifest(prelinkedFormatVersion: 2)
+        expectManifestFallback()
+
+        try writeManifest(prelinkedRuntimeFingerprint: "stale-runtime-fingerprint")
+        expectManifestFallback()
+
+        try writeManifest(prelinkedRuntimeFingerprint: nil)
+        expectManifestFallback()
+
+        try writeManifest(prelinkedLinkPlanKey: "stale-link-plan-key")
+        expectManifestFallback()
+
+        try writeManifest(prelinkedLinkPlanKey: nil)
+        expectManifestFallback()
+
+        try writeManifest(manifestTarget: "x86_64-apple-macosx")
+        expectManifestFallback()
+
+        try writeManifest(manifestTarget: nil)
+        expectManifestFallback()
+
+        try writeManifest()
+        let unspecifiedTarget = phase.discoverLibraryLinkInputs(searchPaths: [directory.path], target: nil)
+        #expect(unspecifiedTarget.objects == [stdlibObject.path])
+        #expect(!unspecifiedTarget.includesRuntime)
+
+        try writeManifest()
         try fm.removeItem(at: prelinkedObject)
-        let missingPrelinkedObject = phase.discoverLibraryLinkInputs(
-            searchPaths: [directory.path], target: target
+        expectManifestFallback()
+    }
+
+    @Test
+    func testLinkPhaseUsesDirectoryObjectsWhenManifestHasNoUsableObjects() throws {
+        let fm = FileManager.default
+        let directory = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        let objects = directory.appendingPathComponent("objects")
+        try fm.createDirectory(at: objects, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: directory) }
+
+        let directoryObject = objects.appendingPathComponent("orphan.o")
+        try Data("object".utf8).write(to: directoryObject)
+        let manifest = #"{"formatVersion":1,"moduleName":"OldLibrary","objects":["objects/missing.o"]}"#
+        try manifest.write(
+            to: directory.appendingPathComponent("manifest.json"),
+            atomically: true,
+            encoding: .utf8
         )
-        #expect(missingPrelinkedObject.objects == [stdlibObject.path])
-        #expect(!missingPrelinkedObject.includesRuntime)
+
+        let result = LinkPhase().discoverLibraryLinkInputs(searchPaths: [directory.path], target: nil)
+        #expect(result.objects == [directoryObject.path])
+        #expect(!result.includesRuntime)
+    }
+
+    @Test
+    func testLinkPhaseLinksPrelinkedStdlibWithoutAddingRuntimeObjects() throws {
+        let target = defaultTargetTriple()
+        guard target.vendor == "apple", target.os == "macosx" else { return }
+
+        let stdlibPath = try testStdlibArtifactPath()
+        let libraryInputs = LinkPhase().discoverLibraryLinkInputs(
+            searchPaths: [stdlibPath],
+            target: target
+        )
+        #expect(libraryInputs.includesRuntime)
+        #expect(libraryInputs.objects.count == 1)
+        #expect(libraryInputs.objects[0].hasSuffix("KSwiftKStdlibRuntime_prelinked.o"))
+
+        let source = """
+        fun main() {
+            println("prelinked runtime")
+        }
+        """
+        try withTemporaryFile(contents: source) { inputPath in
+            let outputPath = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .path
+            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            let ctx = makeCompilationContext(
+                inputs: [inputPath],
+                moduleName: "PrelinkedRuntimeLink",
+                emit: .executable,
+                outputPath: outputPath,
+                stdlibLibraryPath: stdlibPath
+            )
+            try runToKIR(ctx)
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
+            assertLinkSucceeds(ctx)
+
+            let result = try CommandRunner.run(executable: outputPath, arguments: [])
+            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "prelinked runtime\n")
+        }
     }
 
     @Test
