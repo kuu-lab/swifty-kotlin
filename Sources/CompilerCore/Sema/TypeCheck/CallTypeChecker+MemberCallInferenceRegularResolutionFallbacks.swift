@@ -368,10 +368,18 @@ extension CallTypeChecker {
         locals: LocalBindings
     ) -> DefinitelyNullReceiverMemberProbe {
         let sema = request.sema
-        guard !request.safeCall,
-              lookupReceiverType == sema.types.nullableNothingType,
-              let declaredType = definitelyNullReceiverDeclaredType(request, locals: locals)
-        else {
+        let nullnessAction = LeanParser.definitelyNullReceiverNullnessAction(
+            safeCall: request.safeCall,
+            lookupReceiverIsNullableNothing: lookupReceiverType == sema.types.nullableNothingType
+        )
+        guard nullnessAction == .queryDeclaredType else {
+            return .none
+        }
+        let declaredType = definitelyNullReceiverDeclaredType(request, locals: locals)
+        let preLookupAction = LeanParser.definitelyNullReceiverPreLookupAction(
+            hasDeclaredType: declaredType != nil
+        )
+        guard preLookupAction == .lookupDeclaredMembers, let declaredType else {
             return .none
         }
         let declaredMemberLookupType = sema.types.makeNonNullable(declaredType)
@@ -384,30 +392,38 @@ extension CallTypeChecker {
         guard !declaredCandidates.isEmpty else {
             return .none
         }
-        let accessibleCandidates = declaredCandidates.filter { candidate in
+        let candidateFacts = declaredCandidates.map { candidate in
             guard let symbol = sema.symbols.symbol(candidate) else {
-                return false
+                return DefinitelyNullReceiverCandidateFact(
+                    hasSymbol: false,
+                    accessible: false,
+                    isPrivate: false
+                )
             }
-            return request.ctx.visibilityChecker.isAccessible(
-                symbol,
-                fromFile: request.ctx.currentFileID,
-                enclosingClass: request.ctx.enclosingClassSymbol
-            )
-        }
-        guard !accessibleCandidates.isEmpty else {
-            if let inaccessiblePrivate = declaredCandidates.first(where: { candidate in
-                guard let symbol = sema.symbols.symbol(candidate), symbol.visibility == .private else {
-                    return false
-                }
-                return !request.ctx.visibilityChecker.isAccessible(
+            return DefinitelyNullReceiverCandidateFact(
+                hasSymbol: true,
+                accessible: request.ctx.visibilityChecker.isAccessible(
                     symbol,
                     fromFile: request.ctx.currentFileID,
                     enclosingClass: request.ctx.enclosingClassSymbol
-                )
-            }) {
-                return .inaccessiblePrivate(inaccessiblePrivate)
-            }
+                ),
+                isPrivate: symbol.visibility == .private
+            )
+        }
+        let candidateSelection = LeanParser.definitelyNullReceiverCandidateSelection(facts: candidateFacts)
+        let accessibleCandidates: [SymbolID]
+        switch candidateSelection.action {
+        case .none:
             return .none
+        case .inaccessiblePrivate:
+            guard let index = candidateSelection.inaccessiblePrivateIndex else {
+                preconditionFailure(
+                    "Lean definitely-null receiver probe omitted the inaccessible-private candidate index"
+                )
+            }
+            return .inaccessiblePrivate(declaredCandidates[index])
+        case .resolveAccessible:
+            accessibleCandidates = candidateSelection.accessibleIndexes.map { declaredCandidates[$0] }
         }
         let probeArgs = zip(request.args, argumentTypes).map { argument, type in
             let literal = integerArgumentValues(argument.expr, ctx: request.ctx)
@@ -430,10 +446,15 @@ extension CallTypeChecker {
             implicitReceiverType: declaredMemberLookupType,
             ctx: sema
         )
-        if probe.chosenCallee != nil {
+        switch LeanParser.definitelyNullReceiverResolverOutcome(
+            chosenCallee: probe.chosenCallee != nil,
+            ambiguousOverloadDiagnostic: probe.diagnostic?.code == "KSWIFTK-SEMA-0003"
+        ) {
+        case .unsafeCall:
             return .unsafeCall
+        case .none:
+            return .none
         }
-        return probe.diagnostic?.code == "KSWIFTK-SEMA-0003" ? .unsafeCall : .none
     }
 
     private func definitelyNullReceiverDeclaredType(
