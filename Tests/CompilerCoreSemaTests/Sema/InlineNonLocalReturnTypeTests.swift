@@ -16,19 +16,18 @@ struct InlineNonLocalReturnTypeTests {
         "val block = { return@outer }",
     ])
     func illegalOuterLambdaReturnIsRejected(statement: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun plain(block: () -> Unit) { block() }
         inline fun inlineBlock(block: () -> Unit) { block() }
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun test() { inlineBlock outer@ { \(statement) } }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
     @Test func outerLambdaDestinationExcludesItsOwnBoundary() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun plain(block: () -> Unit) { block() }
         inline fun inlineBlock(block: () -> Unit) { block() }
         fun test() {
@@ -37,7 +36,6 @@ struct InlineNonLocalReturnTypeTests {
             }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         let bindings = try #require(ctx.sema?.bindings)
         let returns = bindings.lambdaReturnTargets.keys.filter { exprID in
@@ -62,17 +60,18 @@ struct InlineNonLocalReturnTypeTests {
         "cross { inlineBlock { return } }",
     ])
     func illegalBareReturnIsRejected(statement: String) throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun plain(block: () -> Unit) { block() }
         inline fun inlineBlock(block: () -> Unit) { block() }
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun outer() { \(statement) }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
+            includeStdlib: false
+        )
+        assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
     @Test(arguments: [false, true])
@@ -81,14 +80,12 @@ struct InlineNonLocalReturnTypeTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun applyTwice(action: (Int) -> Int): Int = action(action(1))
         fun main() {
             println(applyTwice { if (it == 1) return else it * 2 })
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(errors.first?.code == "KSWIFTK-SEMA-0042")
@@ -100,7 +97,7 @@ struct InlineNonLocalReturnTypeTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         typealias ArrayS = Array<String>
 
         fun testArray() {
@@ -179,26 +176,23 @@ struct InlineNonLocalReturnTypeTests {
             return "OK"
         }
         """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
 
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test func bareReturnWithoutEnclosingFunctionIsRejected() throws {
-        let ctx = makeContextFromSource("val block: () -> Unit = { return }")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "val block: () -> Unit = { return }", expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
     @Test(arguments: ["crossinline", "noinline"])
     func longRangeForEachPreservesRestrictedReturnBoundary(parameterModifier: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun invoke(\(parameterModifier) action: () -> Unit) {
             (1L..3L).forEach { action() }
         }
         fun caller() { invoke { return } }
-        """, allowDefaultStdlibLibrary: false)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -230,14 +224,13 @@ struct InlineNonLocalReturnTypeTests {
     func longRangeForEachKeepsStdlibPriorityOverUserExtensions(declaration: String, callback: String) throws {
         TestStdlibCache.shared.prepare()
         _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(declaration)
         fun find(): Long {
             (1L..3L).forEach \(callback)
             return -1L
         }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -261,20 +254,16 @@ struct InlineNonLocalReturnTypeTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun main() = runBlocking {
             flowOf(1, 2, 3).collect { if (it == 2) return }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
         let sema = try #require(ctx.sema)
-        let flow = try #require(sema.symbols.lookup(
-            fqName: ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern)
-        ))
+        let flow = try #require(ctx.symbol("kotlinx.coroutines.flow.Flow"))
         #expect(sema.symbols.symbol(flow)?.flags.contains(.importedLibrary) == allowDefaultStdlibLibrary)
     }
 
@@ -284,20 +273,18 @@ struct InlineNonLocalReturnTypeTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
         fun main() = runBlocking {
             flowOf(1, 2, 3).collect { if (it == 2) return@collect }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        try runSema(ctx)
+        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test func legalReturnTargetsRemainAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun plain(block: () -> Unit) { block() }
         inline fun inlineBlock(block: () -> Unit) { block() }
         fun outer() {
@@ -308,12 +295,12 @@ struct InlineNonLocalReturnTypeTests {
             inlineBlock { inlineBlock { return } }
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test func conditionalBareAndLabeledReturnsPreserveElseBranches() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun applyTwice(action: (Int) -> Int): Int = action(action(1))
         inline fun applyTwiceInline(action: (Int) -> Int): Int = action(action(1))
         fun plainUnit(block: () -> Unit) { block() }
@@ -321,18 +308,18 @@ struct InlineNonLocalReturnTypeTests {
         fun labeled(): Int = applyTwice { if (it == 1) return@applyTwice 5 else it * 2 }
         fun labeledUnit() { plainUnit { if (true) return@plainUnit else plainUnit {} } }
         fun anonymous(): Int = applyTwice(fun(it: Int): Int { if (it == 1) return 5 else return it * 2 })
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
-        }
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test(arguments: ["inline", "plain", "crossinline", "noinline"])
     func operatorAndSafeCallReturnBoundaries(mode: String) throws {
         let modifier = mode == "plain" ? "" : "inline "
         let parameterModifier = mode == "crossinline" || mode == "noinline" ? "\(mode) " : ""
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class Runner {
             \(modifier)operator fun plus(\(parameterModifier)block: () -> Unit): Runner { block(); return this }
             \(modifier)operator fun get(\(parameterModifier)block: () -> Unit): Int { block(); return 0 }
@@ -352,41 +339,43 @@ struct InlineNonLocalReturnTypeTests {
         fun contains() { ({ return }) in Runner() }
         fun notContains() { ({ return }) !in Runner() }
         fun safeCall(runner: Runner?) { runner?.call { return } }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            if mode == "inline" {
-                #expect(errors.isEmpty, Comment(rawValue: diagnosticSummary(in: ctx)))
-            } else {
-                #expect(errors.count == 9, Comment(rawValue: diagnosticSummary(in: ctx)))
-                #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0042" })
-            }
+        """,
+            expecting: mode == "inline" ? [] : [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        if mode == "inline" {
+            #expect(errors.isEmpty, Comment(rawValue: diagnosticSummary(in: ctx)))
+        } else {
+            #expect(errors.count == 9, Comment(rawValue: diagnosticSummary(in: ctx)))
+            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0042" })
         }
     }
 
     @Test(arguments: [false, true])
     func propertyAccessorReturnBoundaries(isInline: Bool) throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         \(isInline ? "inline " : "")fun invokeBlock(block: () -> Unit) { block() }
         val answer: Int get() { invokeBlock { return 42 }; return 0 }
         var observed: Int = 0
             set(value) { invokeBlock { if (value == 0) return }; field = value }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            if isInline {
-                #expect(errors.isEmpty, Comment(rawValue: diagnosticSummary(in: ctx)))
-            } else {
-                #expect(errors.count == 2, Comment(rawValue: diagnosticSummary(in: ctx)))
-                #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0042" })
-            }
+        """,
+            expecting: isInline ? [] : [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        if isInline {
+            #expect(errors.isEmpty, Comment(rawValue: diagnosticSummary(in: ctx)))
+        } else {
+            #expect(errors.count == 2, Comment(rawValue: diagnosticSummary(in: ctx)))
+            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0042" })
         }
     }
 
     @Test func objectLiteralAccessorsHaveTheirOwnReturnTarget() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         inline fun invokeBlock(block: () -> Unit) { block() }
         fun outer(): String {
             val value = object {
@@ -396,15 +385,14 @@ struct InlineNonLocalReturnTypeTests {
             }
             return "ok"
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
-        }
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test func functionNameLabelsUseTheEnclosingReturnType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun invokeBlock(block: () -> Unit) { block() }
         inline fun String.tryIt(block: () -> Unit) { block() }
         inline fun predicate(block: () -> Boolean): Boolean { return block() }
@@ -435,13 +423,12 @@ struct InlineNonLocalReturnTypeTests {
             return 2.local()
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 7)
     }
 
     @Test func lambdaLabelsShadowFunctionNameLabels() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun predicate(block: () -> Boolean): Boolean { return block() }
         inline fun same(block: () -> Boolean): Boolean { return block() }
         fun explicit(): String {
@@ -453,34 +440,31 @@ struct InlineNonLocalReturnTypeTests {
             return "ok"
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 0)
     }
 
     @Test(arguments: ["value", "out", "get"])
     func softKeywordFunctionNameLabelsUseTheEnclosingReturnType(name: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun invokeBlock(block: () -> Unit) { block() }
         fun \(name)(): Int {
             invokeBlock { return@\(name) 9 }
             return -1
         }
         """)
-        try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 1)
     }
 
     @Test func wrongFunctionNameLabeledReturnTypeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         inline fun predicate(block: () -> Boolean): Boolean { return block() }
         fun wrong(): String {
             predicate { return@wrong true }
             return "fallback"
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
@@ -497,14 +481,13 @@ struct InlineNonLocalReturnTypeTests {
         "inlineBlock { return@missing }",
     ])
     func illegalFunctionNameReturnIsRejected(statement: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun plain(block: () -> Unit) { block() }
         inline fun inlineBlock(block: () -> Unit) { block() }
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun outer() { \(statement) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -514,7 +497,7 @@ struct InlineNonLocalReturnTypeTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun firstNonLocal(source: CharSequence): Char {
             return source.first { return '!' }
         }
@@ -578,10 +561,7 @@ struct InlineNonLocalReturnTypeTests {
         fun explicitLambdaLabelReturn(source: CharSequence): Char {
             return source.first predicate@ { return@predicate true }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-
-        try runSema(ctx)
+        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -597,7 +577,7 @@ struct InlineNonLocalReturnTypeTests {
             TestStdlibCache.shared.prepare()
             _ = try #require(CompilerOptions.defaultStdlibLibraryPath)
         }
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class A { var x: String = "Fail" }
         class C { var A.y: String by A::x }
 
@@ -612,33 +592,26 @@ struct InlineNonLocalReturnTypeTests {
                 return a.y
             }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-
-        try runSema(ctx)
+        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test func wrongEnclosingReturnTypeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun wrongOuterReturnType(source: CharSequence): Char {
             source.first { return "!" }
             return '?'
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
     @Test func wrongLabeledPredicateReturnTypeIsRejected() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun wrongLabeledReturnType(source: CharSequence): Char {
             return source.first { return@first '!' }
         }
-        """)
-
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
