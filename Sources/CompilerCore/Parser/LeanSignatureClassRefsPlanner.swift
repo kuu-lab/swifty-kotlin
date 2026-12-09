@@ -7,7 +7,22 @@ public enum LeanSignatureClassRefsPlanner {
         for byte in bytes {
             input.append(UInt64(byte))
         }
-        guard let output = LeanParser.signatureClassRefs(input, outputCapacity: bytes.count + 1),
+        // Nested generic signatures can repeat outer name segments in each
+        // emitted nested-class reference. Bound that duplication by the maximum
+        // generic nesting depth; one length word is needed per possible `Lx;`
+        // reference, plus the output-count header.
+        var depth = 0
+        var maxDepth = 0
+        for byte in bytes {
+            if byte == UInt8(ascii: "<") {
+                depth += 1
+                maxDepth = max(maxDepth, depth)
+            } else if byte == UInt8(ascii: ">") {
+                depth = max(0, depth - 1)
+            }
+        }
+        let outputCapacity = 2 + bytes.count * (maxDepth + 1) + bytes.count / 3
+        guard let output = LeanParser.signatureClassRefs(input, outputCapacity: outputCapacity),
               let header = output.first, let refCount = Int(exactly: header), refCount < output.count
         else { return nil }
         var references: Set<String> = []
