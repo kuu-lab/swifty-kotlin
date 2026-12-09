@@ -34,21 +34,10 @@ extension LeanParser {
     static func functionTypeCallableReceiverScan(
         tokenKinds: some Sequence<TokenKind>
     ) -> FunctionTypeCallableReceiverScan? {
-        guard let scanCall = functionTypeCallableReceiverEntry else { return nil }
-        var input = tokenKinds.map(functionTypeCallableReceiverWord)
-        input.insert(UInt64(input.count), at: 0)
-        var output = [UInt64.max, UInt64.max]
-        let written = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                scanCall(
-                    inputBuffer.baseAddress!, inputBuffer.count,
-                    outputBuffer.baseAddress!, outputBuffer.count
-                )
-            }
-        }
-        guard written == 2, output[0] <= 1, output[1] != UInt64.max,
-              output[1] <= UInt64(Int.max)
+        let tokens = tokenKinds.map(functionTypeCallableReceiverWord)
+        guard let result = runScan(FunctionTypeCallableReceiverInput(tokens: tokens)),
+              result.closeIndex <= UInt64(Int.max)
         else { return nil }
-        return FunctionTypeCallableReceiverScan(matched: output[0] == 1, closeIndex: Int(output[1]))
+        return FunctionTypeCallableReceiverScan(matched: result.matched, closeIndex: Int(result.closeIndex))
     }
 }
