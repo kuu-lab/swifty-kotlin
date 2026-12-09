@@ -1187,8 +1187,9 @@ extension DataFlowSemaPhase {
               let typeArgumentsEnd = AnnotationParsingSupport.endOfTypeArguments(in: tokens, at: typeArgumentsStart)
         else { return }
 
-        let inner = Array(tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)])
-        let arguments = splitAnnotationTypeArguments(inner)
+        let inner = tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)]
+        guard let argumentRanges = LeanParser.annotationTypeArgumentRanges(inner, diagnostics: diagnostics) else { return }
+        let arguments = argumentRanges.map { Array(tokens[$0]) }
         let typeConstructorSymbolID = resolveAnnotationSymbol(
             named: annotation.name,
             in: file,
@@ -1199,98 +1200,137 @@ extension DataFlowSemaPhase {
             lexicalEnclosingFQNames: resolutionContext.lexicalEnclosingFQNames,
             expandTypeAliases: false
         ) ?? annotationSymbolID
-        let expectedCount: Int
-        if symbols.symbol(typeConstructorSymbolID)?.kind == .typeAlias {
-            expectedCount = symbols.typeAliasTypeParameters(for: typeConstructorSymbolID).count
-        } else {
-            expectedCount = resolutionContext.types.nominalTypeParameterSymbols(for: typeConstructorSymbolID).count
+        let isTypeAlias = symbols.symbol(typeConstructorSymbolID)?.kind == .typeAlias
+        let aliasParameterCount = symbols.typeAliasTypeParameters(for: typeConstructorSymbolID).count
+        let nominalParameterCount = resolutionContext.types.nominalTypeParameterSymbols(for: typeConstructorSymbolID).count
+        let lessThanRange = tokens[typeArgumentsStart].range
+
+        struct ParsedArgument {
+            let bodyTokens: [Token]
+            let isSingleStar: Bool
+            let parsed: TypeRefParserCore.TypeRefParseResult?
+            let bodyState: UInt8
+            let variance: UInt8
+            let sourceRange: SourceRange?
         }
-        if arguments.count != expectedCount {
-            diagnostics.error(
-                "KSWIFTK-SEMA-0495",
-                "Type argument count mismatch for annotation class \(annotation.name): expected \(expectedCount), got \(arguments.count).",
-                range: tokens[typeArgumentsStart].range
+
+        let parsedArguments: [ParsedArgument] = arguments.map { argument in
+            var bodyTokens = argument
+            var variance: UInt8 = 0
+            if let first = bodyTokens.first,
+               first.kind == .keyword(.in) || first.kind == .softKeyword(.out)
+            {
+                variance = first.kind == .keyword(.in) ? 1 : 2
+                bodyTokens.removeFirst()
+            }
+            let isSingleStar = bodyTokens.count == 1 && bodyTokens[0].kind == .symbol(.star)
+            let parsed: TypeRefParserCore.TypeRefParseResult?
+            if bodyTokens.isEmpty || isSingleStar {
+                parsed = nil
+            } else {
+                parsed = TypeRefParserCore.parseTypeRefPrefix(
+                    ArraySlice(bodyTokens),
+                    interner: interner,
+                    astArena: ast.arena,
+                    options: .declaration
+                )
+            }
+            let bodyState: UInt8
+            if bodyTokens.isEmpty {
+                bodyState = 0
+            } else if isSingleStar {
+                bodyState = 2
+            } else if let parsed {
+                bodyState = parsed.consumed == bodyTokens.count ? 2 : 3
+            } else {
+                bodyState = 1
+            }
+            return ParsedArgument(
+                bodyTokens: bodyTokens,
+                isSingleStar: isSingleStar,
+                parsed: parsed,
+                bodyState: bodyState,
+                variance: variance,
+                sourceRange: argument.first?.range
             )
         }
 
-        for argument in arguments {
-            var argumentTokens = argument
-            if let first = argumentTokens.first,
-               first.kind == .keyword(.in) || first.kind == .softKeyword(.out)
-            {
-                argumentTokens.removeFirst()
+        // A variance-only argument is an empty type argument after removing
+        // its projection prefix; retaining the prefix range gives its diagnostic
+        // the same source location as the original Swift implementation.
+
+        let plan = LeanParser.annotationTypeArgumentPlan(
+            isTypeAlias: isTypeAlias,
+            aliasParameterCount: aliasParameterCount,
+            nominalParameterCount: nominalParameterCount,
+            lessThanRange: lessThanRange,
+            arguments: parsedArguments.map {
+                (variance: $0.variance, bodyState: $0.bodyState, isSingleStar: $0.isSingleStar, range: $0.sourceRange)
             }
-            if argumentTokens.count == 1, argumentTokens[0].kind == .symbol(.star) { continue }
-            guard !argumentTokens.isEmpty,
-                  let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                      ArraySlice(argumentTokens),
-                      interner: interner,
-                      astArena: ast.arena,
-                      options: .declaration,
-                      diagnostics: diagnostics
-                  ),
-                  parsed.consumed == argumentTokens.count
-            else {
+        ) ?? {
+            let expectedCount = isTypeAlias ? aliasParameterCount : nominalParameterCount
+            let decisions = parsedArguments.map { argument -> LeanAnnotationTypeArgumentDecision in
+                let action: LeanAnnotationTypeArgumentDecision.Action
+                if argument.isSingleStar { action = .skip }
+                else if argument.bodyState == 2 { action = .resolve }
+                else { action = .invalid }
+                return LeanAnnotationTypeArgumentDecision(action: action, range: argument.sourceRange)
+            }
+            return LeanAnnotationTypeArgumentPlan(
+                expectedCount: expectedCount,
+                hasArityMismatch: arguments.count != expectedCount,
+                lessThanRange: lessThanRange,
+                arguments: decisions
+            )
+        }()
+
+        if plan.hasArityMismatch {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0495",
+                "Type argument count mismatch for annotation class \(annotation.name): expected \(plan.expectedCount), got \(arguments.count).",
+                range: plan.lessThanRange
+            )
+        }
+
+        for (argument, decision) in zip(parsedArguments, plan.arguments) {
+            switch decision.action {
+            case .skip:
+                continue
+            case .invalid:
+                if !argument.bodyTokens.isEmpty, !argument.isSingleStar {
+                    _ = TypeRefParserCore.parseTypeRefPrefix(
+                        ArraySlice(argument.bodyTokens),
+                        interner: interner,
+                        astArena: ast.arena,
+                        options: .declaration,
+                        diagnostics: diagnostics
+                    )
+                }
                 diagnostics.error(
                     "KSWIFTK-SEMA-0495",
                     "Invalid type argument for annotation class \(annotation.name).",
-                    range: argument.first?.range
+                    range: decision.range
                 )
                 continue
-            }
-            _ = resolveTypeRef(
-                parsed.ref,
-                ast: ast,
-                symbols: symbols,
-                types: resolutionContext.types,
-                interner: interner,
-                sourceManager: resolutionContext.sourceManager,
-                localTypeParameters: resolutionContext.localTypeParameters,
-                relativeOwnerFQName: resolutionContext.enclosingFQName,
-                currentPackageFQName: file.packageFQName,
-                imports: file.imports,
-                diagnostics: diagnostics,
-                usageRange: tokens[typeArgumentsStart].range
-            )
-        }
-    }
-
-    private func splitAnnotationTypeArguments(_ tokens: [Token]) -> [[Token]] {
-        var result: [[Token]] = []
-        var current: [Token] = []
-        var angleDepth = 0
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        for token in tokens {
-            let kind = token.kind
-            let topLevel = angleDepth == 0 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 && templateDepth == 0
-            if topLevel, kind == .symbol(.comma) {
-                result.append(current)
-                current = []
-                continue
-            }
-            current.append(token)
-            let inExpressionGroup = parenDepth > 0 || bracketDepth > 0 || braceDepth > 0 || templateDepth > 0
-            if !inExpressionGroup {
-                if kind == .symbol(.lessThan) { angleDepth += 1 }
-                else if kind == .symbol(.greaterThan) { angleDepth = max(0, angleDepth - 1) }
-            }
-            switch kind {
-            case .symbol(.lParen): parenDepth += 1
-            case .symbol(.rParen): parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket): bracketDepth += 1
-            case .symbol(.rBracket): bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            case .templateExprStart: templateDepth += 1
-            case .templateExprEnd: templateDepth = max(0, templateDepth - 1)
-            default: break
+            case .resolve:
+                guard let parsed = argument.parsed,
+                      parsed.consumed == argument.bodyTokens.count else { continue }
+                _ = resolveTypeRef(
+                    parsed.ref,
+                    ast: ast,
+                    symbols: symbols,
+                    types: resolutionContext.types,
+                    interner: interner,
+                    sourceManager: resolutionContext.sourceManager,
+                    localTypeParameters: resolutionContext.localTypeParameters,
+                    relativeOwnerFQName: resolutionContext.enclosingFQName,
+                    currentPackageFQName: file.packageFQName,
+                    imports: file.imports,
+                    diagnostics: diagnostics,
+                    usageRange: plan.lessThanRange
+                )
             }
         }
-        if !current.isEmpty { result.append(current) }
-        return result
     }
 
     private func isExpectDeclaration(_ decl: Decl?) -> Bool {
