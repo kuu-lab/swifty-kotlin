@@ -1,0 +1,467 @@
+@testable import CompilerCore
+import Foundation
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct BoundedLinkedHashMapConstructorInferenceTests {
+    @Test func nestedMapUpperBoundInfersLinkedHashMapTypeArguments() throws {
+        let ctx = try semaContext(from: """
+        fun <T, K, M : MutableMap<in K, MutableList<T>>>
+            Iterable<T>.tryGroupByTo(destination: M, key: (T) -> K): M = destination
+
+        class InferenceResult<out V, out E>(val value: V)
+
+        fun <T, K, E, M : MutableMap<in K, MutableList<T>>> Iterable<T>.tryGroupByToWrapped(
+            destination: M,
+            key: (T) -> InferenceResult<K, E>
+        ): InferenceResult<M, E> = InferenceResult(destination)
+
+        fun <T, K, V, E, M : MutableMap<in K, MutableList<V>>> Iterable<T>.tryGroupByToWrapped(
+            destination: M,
+            key: (T) -> InferenceResult<K, E>,
+            value: (T) -> InferenceResult<V, E>
+        ): InferenceResult<M, E> = InferenceResult(destination)
+
+        fun <T, K, E> Iterable<T>.wrappedTryGroupBy(
+            key: (T) -> InferenceResult<K, E>
+        ): InferenceResult<Map<K, List<T>>, E> =
+            tryGroupByToWrapped(LinkedHashMap(), key)
+
+        fun <T, K, V, E> Iterable<T>.wrappedTryGroupBy(
+            key: (T) -> InferenceResult<K, E>,
+            value: (T) -> InferenceResult<V, E>
+        ): InferenceResult<Map<K, List<V>>, E> =
+            tryGroupByToWrapped(LinkedHashMap(), key, value)
+
+        fun <T, K> Iterable<T>.tryGroupBy(key: (T) -> K) =
+            tryGroupByTo(LinkedHashMap(), key)
+
+        fun <T, K> Iterable<T>.tryGroupByWithExplicitConstructorArguments(key: (T) -> K) =
+            tryGroupByTo(LinkedHashMap<K, MutableList<T>>(), key)
+
+        fun <T, K> Iterable<T>.tryGroupByWithExplicitHelperArguments(key: (T) -> K) =
+            tryGroupByTo<T, K, LinkedHashMap<K, MutableList<T>>>(LinkedHashMap(), key)
+
+        fun <T, K> Iterable<T>.invalidTryGroupBy(key: (T) -> K) =
+            tryGroupByTo(LinkedHashMap<K, String>(), key)
+
+        fun <T, C : MutableCollection<in T>> Iterable<T>.consumeCollection(destination: C): C = destination
+        fun <T> Iterable<T>.arrayListControl() = consumeCollection(ArrayList())
+        """, expecting: [.error(count: 1)])
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+
+        let sema = try #require(ctx.sema)
+        #expect(errors.count == 1, "Expected only the incompatible value type to fail: \(errors)")
+
+        let tryGroupBy = try #require(ctx.symbol("tryGroupBy"))
+        let signature = try #require(sema.symbols.functionSignature(for: tryGroupBy))
+        guard case let .classType(inferredMapType) = sema.types.kind(of: signature.returnType) else {
+            Issue.record("Expected tryGroupBy to infer a LinkedHashMap return type")
+            return
+        }
+        let linkedHashMapFQName = ["kotlin", "collections", "LinkedHashMap"].map(ctx.interner.intern)
+        let mutableListFQName = ["kotlin", "collections", "MutableList"].map(ctx.interner.intern)
+        #expect(sema.symbols.symbol(inferredMapType.classSymbol)?.fqName == linkedHashMapFQName)
+        guard inferredMapType.args.count == 2,
+              case let .invariant(inferredValueType) = inferredMapType.args[1],
+              case let .classType(inferredListType) = sema.types.kind(of: inferredValueType)
+        else {
+            Issue.record("Expected LinkedHashMap<K, MutableList<T>>")
+            return
+        }
+        #expect(sema.symbols.symbol(inferredListType.classSymbol)?.fqName == mutableListFQName)
+    }
+}
+
+@Suite
+struct BoundedTypeParameterLambdaReturnInferenceTests {
+    @Test func testBoundedTypeParameterInfersFromNullableLambdaBody() throws {
+        let source = """
+        fun <R : Any> String.firstTransformed(transform: (Char) -> R?): R? {
+            var i = 0
+            while (i < length) {
+                val transformed = transform(this[i])
+                if (transformed != null) return transformed
+                i++
+            }
+            return null
+        }
+
+        fun main() {
+            println("abc".firstTransformed { c -> if (c == 'b') 1 else null })
+            println("abc".firstTransformed { c -> if (c == 'b') c else null })
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path])
+            try runSema(ctx)
+            assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
+            assertNoDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
+            #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        }
+    }
+
+    @Test func testBoundedTypeParameterStillRejectsBodyOutsideUpperBound() throws {
+        let source = """
+        fun <R : Number> pick(transform: (Int) -> R): R = transform(1)
+
+        fun main() {
+            println(pick { "not a number" })
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        #expect(ctx.diagnostics.hasError, "Expected a diagnostic for a body outside R's upper bound")
+    }
+}
+
+@Suite
+struct TreeCollectionComparatorResolutionTests {
+    @Test
+    func jvmTreeSetAndTreeMapComparatorOverridesResolve() throws {
+        let source = """
+        fun <T> compareBy(selector: (T) -> Comparable<*>?): Comparator<T> = null!!
+
+        fun main() {
+            val ts = java.util.TreeSet(compareBy<Int> { it })
+            println(ts.comparator())
+            val tm: java.util.TreeMap<Int, Int> = java.util.TreeMap(compareBy<Int> { it })
+            println(tm.comparator())
+        }
+        """
+        let context = makeContextFromSource(source, emit: .jvmJar)
+        try JVMPreparationPhase().run(context)
+        try runSema(context)
+
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected JVM TreeSet/TreeMap comparator overrides to resolve: \(errors)")
+    }
+}
+
+@Suite
+struct DistinctSingletonIdentityTests {
+    @Test(arguments: ["===", "!=="])
+    func rejectsDistinctAnonymousObjectTypes(op: String) throws {
+        let context = try semaContext(from: """
+        fun comparisons() {
+            val first = object { val x = 1 }
+            val second = object { val x = 1 }
+            val same = first
+            first \(op) second
+            same \(op) first
+            first == second
+        }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "Only distinct anonymous object types should be rejected: \(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" })
+        #expect(errors.first?.message.contains("unrelated anonymous object types") == true)
+    }
+
+    @Test(arguments: ["===", "!=="])
+    func rejectsDistinctSingletonTypesExceptSharedNull(op: String) throws {
+        let context = try semaContext(from: """
+        object A
+        object B
+        typealias AliasA = A
+        fun direct() = A \(op) B
+        fun parameters(a: A, b: B) = a \(op) b
+        fun aliases(a: AliasA, b: B) = a \(op) b
+        fun leftNullable(a: A?, b: B) = a \(op) b
+        fun rightNullable(a: A, b: B?) = a \(op) b
+        fun bothNullable(a: A?, b: B?) = a \(op) b
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 5, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" && $0.message.contains("unrelated singleton types") })
+    }
+
+    @Test(arguments: ["===", "!=="])
+    func preservesSameSingletonNullWidenedAndSmartCastTypes(op: String) throws {
+        let context = try semaContext(from: """
+        sealed class Base
+        object A: Base()
+        object B: Base()
+        fun same(a: A, b: A) = a \(op) b
+        fun sharedNull(a: A?, b: B?) = a \(op) b
+        fun nullRight(a: A) = a \(op) null
+        fun erased(a: Any, b: Any) = a \(op) b
+        fun base(a: Base, b: Base) = a \(op) b
+        fun cast() = (A as Any) \(op) (B as Any)
+        fun narrowed(a: Any, b: Any): Boolean {
+            if (a is A && b is B) return a \(op) b
+            return false
+        }
+        """)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct FixedFactoryMemberFallbackTests {
+    @Test(arguments: ["Token", "makeToken"])
+    func fixedFactoryArgumentFallsThroughInapplicableMember(factory: String) throws {
+        let ctx = makeContext("""
+        class Token(val value: Int)
+        fun \(factory)(): Token = Token(1)
+        class Receiver { fun pick(value: Int): Int = 0 }
+        fun Receiver.pick(value: Token): Int = value.value
+        fun use(receiver: Receiver): Int = receiver.pick(\(factory)())
+        """)
+        try runToKIR(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("pick")
+        }
+        #expect(calls.count == 1)
+        #expect(calls.allSatisfy {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == [ctx.interner.intern("pick")]
+                && sema.symbols.functionSignature(for: $0.chosenCallee)?.receiverType != nil
+        })
+    }
+
+    @Test
+    func genericFactoryStillReceivesApplicableMemberContext() throws {
+        let ctx = makeContext("""
+        class Box<T>
+        fun <T> makeBox(): Box<T> = Box<T>()
+        class Receiver { fun pick(value: Box<String>): Int = 1 }
+        fun Receiver.pick(value: Box<Int>): Int = 2
+        fun use(receiver: Receiver): Int = receiver.pick(makeBox())
+        """)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let calls = sema.bindings.callBindings.values.filter {
+            sema.symbols.symbol($0.chosenCallee)?.name == ctx.interner.intern("pick")
+        }
+        #expect(calls.count == 1)
+        #expect(calls.allSatisfy {
+            sema.symbols.symbol($0.chosenCallee)?.fqName == [
+                ctx.interner.intern("Receiver"), ctx.interner.intern("pick"),
+            ]
+        })
+    }
+
+    @Test
+    func fixedFactoryCannotSatisfyIncompatibleMemberWithoutExtension() throws {
+        let ctx = makeContext("""
+        class Token(val value: Int)
+        fun makeToken(): Token = Token(1)
+        class Receiver { fun pick(value: Int): Int = 0 }
+        fun use(receiver: Receiver): Int = receiver.pick(makeToken())
+        """)
+        try runSema(ctx)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
+    }
+
+    private func makeContext(_ source: String) -> CompilationContext {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        return ctx
+    }
+}
+
+@Suite
+struct HiddenDeprecationFactoryTests {
+    @Test
+    func hiddenFactoryDoesNotShadowConstructor() throws {
+        let source = """
+        class Token(val value: Int)
+        @Deprecated("compatibility", level = DeprecationLevel.HIDDEN)
+        fun Token(value: Int): Token = Token(value)
+        fun read(): Int = Token(7).value
+        """
+        let ctx = try semaContext(from: [source], includeStdlib: false)
+        assertNoDiagnostic("KSWIFTK-SEMA-DEPRECATED", in: ctx)
+        #expect(!ctx.diagnostics.hasError)
+    }
+
+    @Test
+    func hiddenConstructorDoesNotConflictWithFactory() throws {
+        _ = try semaContext(from: """
+        class Token @Deprecated("compatibility", level = DeprecationLevel.HIDDEN) constructor(val value: Int)
+        fun Token(value: Int): Token = null as Token
+        """, includeStdlib: false)
+    }
+
+    @Test
+    func hiddenFunctionCannotBeCalled() throws {
+        let source = """
+        @Deprecated("compatibility", level = DeprecationLevel.HIDDEN)
+        fun removed(): Int = 7
+        fun main() { println(removed()) }
+        """
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: false)
+        #expect(ctx.diagnostics.hasError)
+    }
+}
+
+@Suite
+struct AssociatePrivateSubclassPairInferenceTests {
+    private func semaErrors(_ source: String, allowDefaultStdlibLibrary: Bool = false) throws -> [String] {
+        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+        let ctx = makeContextFromSource(source, emit: .executable, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        if allowDefaultStdlibLibrary { #expect(ctx.options.stdlibLibraryPath != nil) }
+        try runSema(ctx)
+        return ctx.diagnostics.diagnostics
+            .filter { $0.severity == .error }
+            .map { "\($0.code): \($0.message)" }
+    }
+
+    @Test(arguments: [false, true])
+    func unrelatedAssociateValuesStillJoinToAny(allowDefaultStdlibLibrary: Bool) throws {
+        let errors = try semaErrors("""
+        class Solver {
+            private abstract class Module(val name: String)
+            private class A : Module("a")
+            private class Other(val label: String)
+
+            fun probe(flag: Boolean): String {
+                val modules = listOf(flag).associate {
+                    if (it) "module" to A() else "other" to Other("other")
+                }
+                return modules.values.joinToString { it.name }
+            }
+        }
+        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        #expect(
+            errors.contains { $0.contains("Unresolved") && $0.contains("'name'") },
+            "Unrelated values must not gain Module.name: \(errors)"
+        )
+    }
+}
+
+@Suite
+struct ArrayMemberSourceBackedValidationTests {
+    private func runSemaOn(_ source: String, includeStdlib: Bool = true) -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: includeStdlib)
+        do {
+            try runSema(ctx)
+        } catch {
+        }
+        return ctx
+    }
+
+    @Test func mismatchedCopyIntoDestinationIsRejected() {
+        let ctx = runSemaOn("""
+        fun main() {
+            val a = arrayOf(1, 2)
+            val dst = arrayOf("x", "y")
+            a.copyInto(dst)
+        }
+        """)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func copyIntoPrimitiveDestinationIsRejected() {
+        let ctx = runSemaOn("""
+        fun main() {
+            val a = arrayOf(1, 2)
+            val dst = IntArray(2)
+            a.copyInto(dst)
+        }
+        """)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func mismatchedCopyOfSizeIsRejected() {
+        let ctx = runSemaOn("""
+        fun main() {
+            val a = arrayOf(1, 2)
+            println(a.copyOf("x"))
+        }
+        """)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func mismatchedCopyOfRangeBoundsAreRejected() {
+        let ctx = runSemaOn("""
+        fun main() {
+            val a = arrayOf(1, 2)
+            println(a.copyOfRange("x", 1))
+        }
+        """)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func mismatchedContainsElementIsRejected() {
+        for decl in ["arrayOf(1, 2)", "intArrayOf(1, 2)"] {
+            let ctx = runSemaOn("""
+            fun main() {
+                val a = \(decl)
+                println(a.contains("x"))
+            }
+            """)
+            #expect(ctx.diagnostics.hasError, "\(decl) diagnostics: \(ctx.diagnostics.diagnostics)")
+        }
+    }
+
+    @Test func validCallsStillCompile() {
+        let ctx = runSemaOn("""
+        fun main() {
+            val a = arrayOf(1, 2)
+            val dst = arrayOf(0, 0)
+            a.copyInto(dst)
+            println(a.copyOf(4))
+            println(a.copyOfRange(0, 1))
+            println(a.contains(2))
+            println(a.contains(9))
+            val star: Array<*> = arrayOf(1)
+            val anyDst: Array<Any?> = arrayOf("x", "y")
+            star.copyInto(anyDst)
+            val ia = intArrayOf(1, 2)
+            println(ia.contains(2))
+            val idst = IntArray(2)
+            ia.copyInto(idst)
+        }
+        """)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "diagnostics: \(ctx.diagnostics.diagnostics)"
+        )
+    }
+
+    @Test func fallbackCopyOfAndRangePreserveGenericAndPrimitiveArrayTypes() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>, numbers: IntArray) {
+            val genericCopy: Array<String> = strings.copyOf()
+            val genericRange: Array<String> = strings.copyOfRange(0, 1)
+            val primitiveCopy: IntArray = numbers.copyOf()
+            val primitiveRange: IntArray = numbers.copyOfRange(0, 1)
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func fallbackRejectsCopyOfSizeTypeMismatchWithoutBundledExtensions() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>) {
+            strings.copyOf("x")
+        }
+        """, includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func fallbackRejectsCopyOfRangeBoundTypeMismatchWithoutBundledExtensions() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>) {
+            strings.copyOfRange("x", 1)
+        }
+        """, includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func userDefinedCopyOfExtensionWinsOverArrayFallback() {
+        let ctx = runSemaOn("""
+        fun Array<String>.copyOf(label: String): String = label
+        fun verify(strings: Array<String>): String = strings.copyOf("user")
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+}
