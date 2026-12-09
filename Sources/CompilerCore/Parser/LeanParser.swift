@@ -63,6 +63,10 @@ enum LeanParser {
     ) -> Int32
     typealias OverloadQuery = @convention(c) (UnsafeRawPointer, UInt8, Int, Int, Int) -> UInt64
     typealias SelectOverload = @convention(c) (Int, Int, UnsafeRawPointer, OverloadQuery) -> UInt64
+    typealias MemberCallBindingQuery = @convention(c) (UnsafeRawPointer, UInt8, UInt64, UInt64) -> UInt64
+    typealias ComputeMemberCallBinding = @convention(c) (
+        UInt64, UInt64, UInt8, UInt8, UInt64, UnsafeRawPointer, MemberCallBindingQuery
+    ) -> UInt64
     typealias ComputeOverrideDefaultProvider = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
     typealias MethodDescriptor = @convention(c) (UnsafePointer<UInt8>?, Int, UnsafeMutablePointer<Int>?) -> Int
 
@@ -157,6 +161,7 @@ enum LeanParser {
 
         let propagateConstraintBounds: PropagateConstraintBounds
         let selectOverload: SelectOverload
+        let memberCallBinding: ComputeMemberCallBinding
         let overrideDefaultProvider: ComputeOverrideDefaultProvider
         let overrideDefaultProviderBatch: LeanBatchCall.EntryPoint?
         let methodDescriptor: MethodDescriptor
@@ -267,6 +272,14 @@ enum LeanParser {
     private static let readWhereClauseToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         return tokens.indices.contains(index) ? syntaxPolicyTokenCode(tokens[index].kind).rawValue : TokenCode.eof.rawValue
+    }
+
+    private static let readWhereClauseNameToken: ReadToken = { state, index in
+        let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
+        guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
+        let kind = tokens[index].kind
+        let isConstraintName = kind.isLabelName && TypeRefParserCore.isTypeLikeNameToken(kind)
+        return syntaxPolicyTokenCode(kind).rawValue | (isConstraintName ? 512 : 0)
     }
 
     private static let readLambdaParameterToken: ReadToken = { state, index in
@@ -441,6 +454,7 @@ enum LeanParser {
 
                   let propagateConstraintBounds = dlsym(handle, "kswiftk_lean_parser_propagate_constraint_bounds"),
                   let selectOverload = dlsym(handle, "kswiftk_lean_parser_select_overload"),
+                  let memberCallBinding = dlsym(handle, "kswiftk_lean_parser_member_call_binding"),
                   let overrideDefaultProvider = dlsym(handle, "kswiftk_lean_parser_override_default_provider"),
                   let methodDescriptor = dlsym(handle, "kswiftk_lean_parser_method_descriptor"),
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
@@ -478,6 +492,7 @@ enum LeanParser {
 
                 propagateConstraintBounds: unsafeBitCast(propagateConstraintBounds, to: PropagateConstraintBounds.self),
                 selectOverload: unsafeBitCast(selectOverload, to: SelectOverload.self),
+                memberCallBinding: unsafeBitCast(memberCallBinding, to: ComputeMemberCallBinding.self),
                 overrideDefaultProvider: unsafeBitCast(overrideDefaultProvider, to: ComputeOverrideDefaultProvider.self),
                 overrideDefaultProviderBatch: dlsym(handle, "kswiftk_lean_batch_override_default_provider").map {
                     unsafeBitCast($0, to: LeanBatchCall.EntryPoint.self)
@@ -746,7 +761,7 @@ enum LeanParser {
     }
 
     static func reachableGraphNodeOrder(_ successors: [[Int]]) -> [Int]? {
-        guard let bindings else { return nil }
+        guard bindings != nil else { return nil }
         var input = [UInt64(successors.count)]
         for row in successors {
             input.append(UInt64(row.count))
@@ -1042,6 +1057,29 @@ enum LeanParser {
         }
     }
 
+    static func memberCallBinding(
+        root: UInt64,
+        ownerLimit: UInt64,
+        nullableReceiver: Bool,
+        nameIsNullOrEmpty: Bool,
+        argumentCount: UInt64,
+        context: UnsafeRawPointer,
+        query: MemberCallBindingQuery
+    ) -> UInt64 {
+        guard let bindings else {
+            preconditionFailure("Lean member call binding is unavailable")
+        }
+        return bindings.memberCallBinding(
+            root,
+            ownerLimit,
+            nullableReceiver ? 1 : 0,
+            nameIsNullOrEmpty ? 1 : 0,
+            argumentCount,
+            context,
+            query
+        )
+    }
+
     static func overrideDefaultProviderBatch(
         _ input: [UInt64], outputCapacity: Int, version: UInt32 = LeanBatchCall.abiVersion
     ) -> Result<[UInt64], LeanBatchCall.Failure> {
@@ -1120,7 +1158,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let unavailable = JVMFrontendError(
             message: "Unable to run the bundled Lean Kotlin metadata decoder. \(runtimeRebuildInstructions)"
         )
-        guard let bindings else { throw unavailable }
+        guard bindings != nil else { throw unavailable }
         let budget = max(limit, 0)
         var units: [UInt16] = []
         for chunk in chunks {
@@ -1259,6 +1297,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case controlFlowCondition, whereClauseStart, whereClauseBoundEnd
         case pendingInfixOperator, barePropertyAccessor
         case blockRecovery = 49
+        case whereClauseName = 57
     }
 
     struct PendingInfixScan: Equatable {
@@ -1470,8 +1509,33 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         tokenArrayLookahead(tokens, from: offset, operation: .whereClauseBoundEnd, diagnostics: diagnostics)
     }
 
-    static func tokenArrayLookahead(
+    static func nextWhereClauseName(
+        in tokens: [Token], from start: Int, diagnostics: DiagnosticEngine?
+    ) -> (index: Int, hasColon: Bool)? {
+        guard let encoded = whereClauseLookahead(
+            tokens, from: start, operation: .whereClauseName, reader: readWhereClauseNameToken, diagnostics: diagnostics
+        ) else { return nil }
+        let index = encoded / 2
+        let hasColon = encoded % 2 == 1
+        guard index >= start, index < tokens.count, !hasColon || index + 1 < tokens.count else {
+            reportUnavailable(diagnostics, at: tokens.last?.rangeIfAvailable)
+            return nil
+        }
+        return (index, hasColon)
+    }
+
+    private static func tokenArrayLookahead(
         _ tokens: [Token], from start: Int, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
+    ) -> Int? {
+        guard let index = whereClauseLookahead(tokens, from: start, operation: operation, diagnostics: diagnostics),
+              index <= tokens.count
+        else { return nil }
+        return index
+    }
+
+    private static func whereClauseLookahead(
+        _ tokens: [Token], from start: Int, operation: LookaheadOperation,
+        reader: ReadToken = readWhereClauseToken, diagnostics: DiagnosticEngine?
     ) -> Int? {
         let failureRange = tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : tokens.last?.rangeIfAvailable
         guard start >= 0, start <= tokens.count, let bindings else {
@@ -1482,16 +1546,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
             withUnsafePointer(to: buffer) { pointer in
                 let state = UnsafeMutableRawPointer(mutating: pointer)
                 let encoded = bindings.lookahead(
-                    state, readWhereClauseToken, tokens.count, start, operation.rawValue, 0
+                    state, reader, tokens.count, start, operation.rawValue, 0
                 )
                 guard encoded != UInt.max else {
                     reportUnavailable(diagnostics, at: failureRange)
                     return nil
                 }
-                guard encoded > 0, let index = Int(exactly: encoded - 1), index <= tokens.count else {
-                    return nil
-                }
-                return index
+                return encoded == 0 ? nil : Int(exactly: encoded - 1)
             }
         }
         return tokens.withUnsafeBufferPointer(run)
@@ -1891,7 +1952,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     ) -> LocalDestructuringPlan? {
         let afterKeyword = startIndex + 1
         guard tokens.indices.contains(afterKeyword) else { return nil }
-        guard let bindings else {
+        guard bindings != nil else {
             reportUnavailable(diagnostics, at: tokens[afterKeyword].rangeIfAvailable)
             return nil
         }

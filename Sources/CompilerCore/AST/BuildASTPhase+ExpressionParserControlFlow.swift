@@ -1501,7 +1501,6 @@ extension BuildASTPhase.ExpressionParser {
     /// — which diagnostics fire and how far the closing-paren skip consumes —
     /// come from the Lean scan.
     private func leanParseCatchParameter() -> (paramName: InternedString?, paramType: TypeRefID?)? {
-        let scanCap = 4096
         let startIndex = index
         guard matches(.symbol(.lParen)) else {
             // Encode just the current token so the scan reproduces the
