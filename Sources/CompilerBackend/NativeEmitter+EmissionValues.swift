@@ -3,32 +3,6 @@ import CompilerCore
 
 extension NativeEmitter.FunctionEmissionContext {
 
-    func assignmentTargets(for instruction: KIRInstruction) -> [KIRExprID] {
-        switch instruction {
-        case let .constValue(result, _),
-             let .binary(_, _, _, result),
-             let .unary(_, _, result),
-             let .nullAssert(_, result):
-            return [result]
-        case let .call(_, _, _, result, _, thrownResult, _, _),
-             let .virtualCall(_, _, _, _, result, _, thrownResult, _):
-            let directTargets = result.map { [$0] } ?? []
-            let thrownTargets = thrownResult.map { [$0] } ?? []
-            return directTargets + thrownTargets
-        case let .copy(_, to):
-            return [to]
-        case let .loadGlobal(result, _):
-            return [result]
-        case .jump, .label, .jumpIfEqual, .jumpIfNotNull,
-             .storeGlobal, .rethrow, .returnIfEqual, .returnUnit, .returnValue,
-             .beginBlock, .endBlock, .nop, .nonLocalReturn,
-             .beginFinallyGuard, .endFinallyGuard,
-             .beginNonLocalReturnScope, .endNonLocalReturnScope, .resumeNonLocalReturn,
-             .beginFinallyCleanup, .endFinallyCleanup:
-            return []
-        }
-    }
-
     func isStringAggregateExpr(_ id: KIRExprID) -> Bool {
         stringAggregateBridge.isStringAggregateType(module.arena.exprType(id))
     }
