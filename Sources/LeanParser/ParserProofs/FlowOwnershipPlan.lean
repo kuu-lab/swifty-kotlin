@@ -15,10 +15,10 @@ def eligibleRootPositions (families : Array Family) (escaped : Array Nat) (sites
   let mut escapedSet : Std.HashSet Nat := {}
   for value in escaped do
     escapedSet := escapedSet.insert value
-  let mut sitesByFamily : Std.HashMap Nat (Array LiveOut) := {}
+  let mut sitesByFamily : Std.HashMap Nat (List LiveOut) := {}
   for site in sites do
-    sitesByFamily := sitesByFamily.insert site.familyIndex
-      ((sitesByFamily.getD site.familyIndex #[]).push site)
+    let familySites : List LiveOut := sitesByFamily.getD site.familyIndex []
+    sitesByFamily := sitesByFamily.insert site.familyIndex (site :: familySites)
   let mut eligible := #[]
   for index in [0:families.size] do
     let family := families.getD index ⟨0, #[]⟩
@@ -26,7 +26,8 @@ def eligibleRootPositions (families : Array Family) (escaped : Array Nat) (sites
     for alias in family.aliases do
       aliasSet := aliasSet.insert alias
     let escapes := family.aliases.any escapedSet.contains
-    let outstanding := (sitesByFamily.getD index #[]).any fun site =>
+    let familySites : List LiveOut := sitesByFamily.getD index []
+    let outstanding := familySites.any fun site =>
       site.values.any fun value =>
         value != family.root && aliasSet.contains value
     if !escapes && !outstanding then
