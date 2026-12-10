@@ -11,13 +11,36 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
+        // STDLIB-pipeline §5 / KSP-441〜447: If the resolved callee is a bundled
+        // Kotlin source declaration, only a confirmed RuntimeSequenceBox may
+        // enter the runtime bridge path. A source object, a non-Sequence
+        // receiver, or unknown provenance must keep the original source call;
+        // static `Sequence` type alone is not enough to select a bridge.
+        if isSourceBacked(symbol: symbol, ctx: ctx),
+           let receiverID = arguments.first,
+           state.sequenceRuntimeRepresentation(of: receiverID) != .runtimeBox {
+            return false
+        }
+
+        let sequenceDeclName = sequenceExtensionSimpleName(
+            symbol: symbol,
+            sema: ctx.sema,
+            interner: ctx.interner
+        )
+        let sequencePlusMinusName = sequenceDeclName ?? callee
+        let isSequencePlusMinusCall = sequencePlusMinusName == lookup.plusMemberName
+            || sequencePlusMinusName == lookup.plusElementName
+            || sequencePlusMinusName == lookup.minusMemberName
+            || sequencePlusMinusName == lookup.minusElementName
+
     if callee == lookup.kkListAsSequenceName || callee == lookup.kkArrayAsSequenceName
         || callee == lookup.kkSequenceMapName || callee == lookup.kkSequenceFilterName
         || callee == lookup.kkSequenceFlatMapName
         || callee == lookup.kkSequenceFlatMapIndexedName
         || callee == lookup.kkSequenceConstrainOnceName
         || callee == lookup.kkSequenceShuffledName || callee == lookup.kkSequenceShuffledRandomName
-        || callee == lookup.kkSequencePlusName || callee == lookup.kkSequenceMinusName
+        || ((callee == lookup.kkSequencePlusName || callee == lookup.kkSequenceMinusName)
+            && !isSequencePlusMinusCall)
         || callee == lookup.kkSequenceTakeName || callee == lookup.kkSequenceDropName
         || callee == lookup.kkSequenceTakeWhileName || callee == lookup.kkSequenceDropWhileName
     {
@@ -26,11 +49,6 @@ extension CollectionLiteralConstructionLoweringPass {
         return true
     }
 
-    let sequenceDeclName = sequenceExtensionSimpleName(
-        symbol: symbol,
-        sema: ctx.sema,
-        interner: ctx.interner
-    )
     let symbolOperation: LeanSequencePipelineRewritePlanner.Operation?
     if sequenceDeclName == lookup.takeName {
         symbolOperation = .take
@@ -120,12 +138,6 @@ extension CollectionLiteralConstructionLoweringPass {
         }
         if let result { state.sequenceExprIDs.insert(result.rawValue) }
         return true
-    }
-
-    if isSourceBacked(symbol: symbol, ctx: ctx),
-       let receiverID,
-       state.sequenceRuntimeRepresentation(of: receiverID) != .runtimeBox {
-        return false
     }
 
     if callee == lookup.asSequenceName, arguments.count == 1 {
@@ -261,69 +273,106 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    let sequencePlusMinusCallees = SequencePlusMinusRuntimeCallees(
-        plus: lookup.kkSequencePlusName,
-        minus: lookup.kkSequenceMinusName,
-        ofSingle: lookup.kkSequenceOfSingleName
-    )
+    let sequencePlusMinusOperation: LeanSequencePlusMinusRewritePlanner.Operation?
+    if sequencePlusMinusName == lookup.plusMemberName {
+        sequencePlusMinusOperation = .plus
+    } else if sequencePlusMinusName == lookup.plusElementName {
+        sequencePlusMinusOperation = .plusElement
+    } else if sequencePlusMinusName == lookup.minusMemberName {
+        sequencePlusMinusOperation = .minus
+    } else if sequencePlusMinusName == lookup.minusElementName {
+        sequencePlusMinusOperation = .minusElement
+    } else {
+        sequencePlusMinusOperation = nil
+    }
 
-    if callee == lookup.plusMemberName, arguments.count == 2 {
+    if let operation = sequencePlusMinusOperation, arguments.count == 2 {
         let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            let argID = arguments[1]
-            // Only sequence/list/array are supported by
-            // kk_sequence_plus at the ABI level (not Set/Map).
-            let isArgCollection = state.listExprIDs.contains(argID.rawValue)
-                || state.sequenceExprIDs.contains(argID.rawValue)
-                || state.arrayExprIDs.contains(argID.rawValue)
+        let argumentID = arguments[1]
+        classifyTrackedExprByStaticType(
+            argumentID,
+            module: module,
+            sema: ctx.sema,
+            lookup: lookup,
+            state: &state
+        )
+        let argument: LeanSequencePlusMinusRewritePlanner.Argument
+        if state.sequenceExprIDs.contains(argumentID.rawValue)
+            || state.sequenceTypeExprIDs.contains(argumentID.rawValue) {
+            argument = .sequence
+        } else if state.listExprIDs.contains(argumentID.rawValue) {
+            argument = .list
+        } else if state.arrayExprIDs.contains(argumentID.rawValue) {
+            argument = .array
+        } else if state.setExprIDs.contains(argumentID.rawValue) {
+            argument = .set
+        } else if state.mapExprIDs.contains(argumentID.rawValue) {
+            argument = .map
+        } else {
+            argument = .element
+        }
+        let plan = LeanSequencePlusMinusRewritePlanner.decide(
+            operation: operation,
+            receiverIsTracked: state.sequenceExprIDs.contains(receiverID.rawValue),
+            argument: argument,
+            hasResult: result != nil
+        )
+        let sequencePlusMinusCallees = SequencePlusMinusRuntimeCallees(
+            plus: lookup.kkSequencePlusName,
+            minus: lookup.kkSequenceMinusName,
+            ofSingle: lookup.kkSequenceOfSingleName
+        )
+
+        switch plan.action {
+        case .notApplicable:
+            return false
+        case .preserveSourceCall:
+            loweredBody.append(instruction)
+        case .plusCollection:
             emitSequencePlusMinusRewrite(
                 operation: .plus,
                 receiver: receiverID,
-                argument: argID,
-                argumentIsCollection: isArgCollection,
+                argument: argumentID,
+                argumentIsCollection: true,
                 result: result,
                 arena: module.arena,
                 callees: sequencePlusMinusCallees,
                 instructions: &loweredBody
             )
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
-    if callee == lookup.plusElementName, arguments.count == 2 {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequencePlusElementName, arguments: arguments, result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
-    if callee == lookup.minusMemberName || callee == lookup.minusElementName, arguments.count == 2 {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            let argID = arguments[1]
-            let isArgCollection = state.listExprIDs.contains(argID.rawValue)
-                || state.sequenceExprIDs.contains(argID.rawValue)
-                || state.arrayExprIDs.contains(argID.rawValue)
-            let rewriteResult = emitSequencePlusMinusRewrite(
+        case .plusSingleElement:
+            emitSequencePlusMinusRewrite(
+                operation: .plus,
+                receiver: receiverID,
+                argument: argumentID,
+                argumentIsCollection: false,
+                result: result,
+                arena: module.arena,
+                callees: sequencePlusMinusCallees,
+                instructions: &loweredBody
+            )
+        case .plusElement:
+            loweredBody.append(.call(
+                callee: lookup.kkSequencePlusElementName,
+                arguments: arguments,
+                result: result,
+                canThrow: false
+            ))
+        case .minusElement:
+            emitSequencePlusMinusRewrite(
                 operation: .minus,
                 receiver: receiverID,
-                argument: argID,
-                argumentIsCollection: isArgCollection,
+                argument: argumentID,
+                argumentIsCollection: false,
                 result: result,
                 arena: module.arena,
                 callees: sequencePlusMinusCallees,
                 instructions: &loweredBody
             )
-            guard case .emitted = rewriteResult else {
-                loweredBody.append(instruction)
-                return true
-            }
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
         }
+        if plan.tracksSequenceResult, let result {
+            state.sequenceExprIDs.insert(result.rawValue)
+        }
+        return true
     }
 
         return false
@@ -345,6 +394,9 @@ extension CollectionLiteralConstructionLoweringPass {
                 guard let closureRaw = info.captureArguments.first else {
                     preconditionFailure("Lean sequence pipeline plan expected a lambda capture")
                 }
+                return (fnPtrExpr, closureRaw)
+            }
+            if closureContext == nil, let closureRaw = info.captureArguments.first {
                 return (fnPtrExpr, closureRaw)
             }
             let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: intType)
