@@ -232,7 +232,7 @@ extension CoroutineLoweringPass {
             let graph = rootedOrder.map { expression in
                 successors[expression].map { rootedIndexByExpression[$0] }.sorted()
             }
-            guard let reachable = LeanParser.coroutineReachableBlockOrder(graph),
+            guard let reachable = LeanParser.reachableGraphNodeOrder(graph),
                   reachable.allSatisfy({ graph.indices.contains($0) })
             else { return nil }
             let family = Set(reachable.map { expressions[rootedOrder[$0]] })

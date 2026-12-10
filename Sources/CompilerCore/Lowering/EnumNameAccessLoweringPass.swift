@@ -205,54 +205,74 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         arena: KIRArena,
         interner: StringInterner
     ) -> [KIRInstruction]? {
-        guard case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction,
-              symbol == nil
-        else {
+        guard case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction else {
             return nil
         }
-        let calleeName = interner.resolve(callee)
-        let prefix: String
-        if arguments.count == 1, calleeName.hasPrefix(EnumPropertyHelperNames.getterPrefix) {
-            prefix = EnumPropertyHelperNames.getterPrefix
-        } else if arguments.count == 2, calleeName.hasPrefix(EnumPropertyHelperNames.setterPrefix) {
-            prefix = EnumPropertyHelperNames.setterPrefix
-        } else {
-            return nil
+        guard let parseOutcome = LeanParser.enumConstructorPropertyParse(
+            callee: interner.resolve(callee),
+            argumentCount: arguments.count,
+            symbolIsNil: symbol == nil
+        ) else {
+            preconditionFailure("Lean enum constructor-property parser did not return a valid result")
         }
-
-        let remainder = String(interner.resolve(callee).dropFirst(prefix.count))
-        guard let separatorIndex = remainder.firstIndex(of: "$"),
-              let classID = Int32(remainder[..<separatorIndex]),
-              !remainder[remainder.index(after: separatorIndex)...].isEmpty
-        else {
-            return nil
-        }
-        let propertyName = interner.intern(String(remainder[remainder.index(after: separatorIndex)...]))
-        let classSymbol = SymbolID(rawValue: classID)
-        guard let classSym = sema.symbols.symbol(classSymbol),
-              classSym.kind == .enumClass
-        else {
+        guard case let .match(placeholder) = parseOutcome else {
             return nil
         }
 
-        let propSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [propertyName])
-            .first { id in
-                sema.symbols.symbol(id).map { $0.kind == .property } ?? false
+        let classSymbol = SymbolID(rawValue: Int32(bitPattern: placeholder.classIDBits))
+        let classSym = sema.symbols.symbol(classSymbol)
+        let classIsEnum = classSym?.kind == .enumClass
+        let propertyName = interner.intern(placeholder.propertyName)
+        let helperName = interner.intern(placeholder.helperName)
+        var propertyTypeAvailable = false
+        var propertyType = sema.types.anyType
+        var helperSymbol: SymbolID?
+
+        if classIsEnum, let classSym {
+            let propSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [propertyName])
+                .first { id in
+                    sema.symbols.symbol(id).map { $0.kind == .property } ?? false
+                }
+            if let propSymbol, let resolvedPropertyType = sema.symbols.propertyType(for: propSymbol) {
+                propertyTypeAvailable = true
+                propertyType = resolvedPropertyType
             }
-        let propType = propSymbol.flatMap { sema.symbols.propertyType(for: $0) } ?? sema.types.anyType
+            helperSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [helperName])
+                .first { id in
+                    sema.symbols.symbol(id).map { $0.kind == .function } ?? false
+                }
+        }
 
         // The placeholder callee embeds the caller-side class symbol rawValue,
-        // which is re-assigned across .kklib boundaries. The synthesized helper
-        // is registered under a stable, ID-free name scoped by the enum fqName.
-        let helperName = interner.intern("\(prefix)\(interner.resolve(propertyName))")
-        let helperSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [helperName])
-            .first { id in
-                sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-            }
-        guard let helperSymbol else { return nil }
+        // which is re-assigned across .kklib boundaries. Lean parses that ID
+        // only for the local lookup and emits the stable, ID-free helper name
+        // scoped by the enum fqName. Missing owner/helper resolution is a
+        // proven no-rewrite plan, so the original instruction is preserved.
+        guard let plan = LeanParser.enumConstructorPropertyRewritePlan(
+            access: placeholder.access,
+            classIsEnum: classIsEnum,
+            helperFound: helperSymbol != nil,
+            resultExists: result != nil,
+            propertyTypeAvailable: propertyTypeAvailable,
+            propertyType: propertyType,
+            anyType: sema.types.anyType,
+            unitType: sema.types.unitType
+        ) else {
+            preconditionFailure("Lean enum constructor-property planner did not return a valid result")
+        }
+        guard plan.rewrite, let helperSymbol else { return nil }
 
-        let isSetter = prefix == EnumPropertyHelperNames.setterPrefix
-        let targetResult = result ?? arena.appendTemporary(type: isSetter ? sema.types.unitType : propType)
+        let targetResult: KIRExprID
+        if plan.useExistingResult {
+            guard let result else {
+                preconditionFailure("Lean enum constructor-property planner selected a missing result")
+            }
+            targetResult = result
+        } else {
+            targetResult = arena.appendTemporary(
+                type: TypeID(rawValue: Int32(bitPattern: plan.resultTypeBits))
+            )
+        }
         return [.call(
             symbol: helperSymbol,
             callee: helperName,

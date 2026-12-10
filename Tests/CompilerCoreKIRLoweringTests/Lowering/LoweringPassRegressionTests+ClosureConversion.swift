@@ -199,6 +199,19 @@ extension LoweringPassRegressionTests {
         #expect(callees.contains(RuntimeCall.objectNew.name),
             "Expected closure object allocation via kk_object_new")
 
+        let allocationCall = try #require(loweredMain.body.first { instruction in
+            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else {
+                return false
+            }
+            return callee == interner.intern(RuntimeCall.objectNew.name)
+        })
+        guard case let .call(_, _, allocationArguments, _, _, _, _, _) = allocationCall else {
+            Issue.record("Expected kk_object_new call instruction")
+            return
+        }
+        try #require(allocationArguments.count == 2)
+        #expect(module.arena.expr(allocationArguments[1]) == .intLiteral(5_555_204_954_746_078))
+
         #expect(callees.contains(RuntimeCall.arraySet.name),
             "Expected capture storage via kk_array_set")
 

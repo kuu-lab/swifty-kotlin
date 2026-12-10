@@ -26,9 +26,13 @@ package struct MavenCoordinate: Hashable, Sendable, CustomStringConvertible {
     }
 
     package init?(parsing text: String) {
-        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty && !$0.contains("/") }) else { return nil }
-        self.init(module: MavenModuleID(group: parts[0], artifact: parts[1]), version: parts[2])
+        guard let parts = LeanParser.splitMavenCoordinate(text) else { return nil }
+        let group = String(parts.group)
+        let artifact = String(parts.artifact)
+        let version = String(parts.version)
+        // Foundation's substring search can match a slash inside a Character, depending on the host.
+        guard !group.contains("/"), !artifact.contains("/"), !version.contains("/") else { return nil }
+        self.init(module: MavenModuleID(group: group, artifact: artifact), version: version)
     }
 
     package var description: String { "\(module):\(version)" }
