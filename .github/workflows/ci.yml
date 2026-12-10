@@ -1,13 +1,12 @@
 name: CI
 
 # Minimal gate for pull requests and the merge queue: repository checks, Lean
-# proof checking, and a single debug build of every source and test target.
-# A per-target build matrix was measured to add ~180 runner-minutes per PR
-# while surfacing the same shared-dependency compile errors, so the full
-# build is consolidated into one job. SmokeTests moved out of the PR gate to
-# keep the merge queue fast; the full verification suite (all test targets
-# including SmokeTests and the kotlinc diff corpus at -O0/-O2) runs once
-# every morning in nightly-full.yml.
+# proof checking, and a debug build of every source and test target plus Lean
+# regression checks. Shared core targets build once in `build-core`, then three
+# parallel shards build only their own test targets and run their Lean checks
+# without recompiling `CompilerCore`/`CompilerBackend`; Runtime targets build
+# independently from t=0 in `runtime-tests`. SmokeTests and the full test/diff
+# suite run every morning in nightly-full.yml.
 
 on:
   pull_request:
@@ -35,6 +34,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Verify remote Action pins
         run: python3 Scripts/check_action_pins.py
+      - name: Verify CI test shard coverage
+        run: python3 Scripts/check_ci_test_shards.py
       - name: Validate atomicfu pinned declaration evidence
         run: |
           python3 Scripts/check_atomicfu_api_reference.py
@@ -103,13 +104,55 @@ jobs:
           fi
           exit $jscpd_exit
 
-  swift-checks:
-    name: Build all targets
+  runtime-tests:
+    name: Build Runtime targets & script tests
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 30
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
+      KSWIFTK_CI_TEST_TARGETS: RuntimeTests,RuntimeTestsParallel
       SWIFT_BUILD_SYSTEM: native
+      SWIFT_TEST_BUILD_TARGETS: RuntimeTests RuntimeTestsParallel
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare Linux runner
+        uses: ./.github/actions/setup-self-hosted
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Show toolchain versions
+        run: swift --version
+      - name: Check Runtime ABI snapshots and link fixture
+        run: bash Scripts/check_runtime_abi_snapshot.sh
+      - name: Run script regression tests
+        run: bash Scripts/test_all.sh
+      - name: Configure build parallelism
+        run: |
+          worker_count="$(nproc)"
+          if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to detect a positive logical CPU count: $worker_count" >&2
+            exit 1
+          fi
+          {
+            echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
+            echo "SWIFT_TEST_WORKERS=$worker_count"
+          } >> "$GITHUB_ENV"
+          echo "Detected $worker_count logical CPUs"
+      - name: Build Runtime and Runtime test targets
+        run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+
+  build-core:
+    name: Build core targets
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      KSWIFTK_CI_TEST_TARGETS: none
+      SWIFT_BUILD_DEFAULT_PRODUCTS: "1"
+      SWIFT_BUILD_SYSTEM: native
+      SWIFT_TEST_BUILD_TARGETS: CompilerTestSupport TestStdlibCache
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,10 +171,105 @@ jobs:
         run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
-      - name: Check Runtime ABI snapshots and link fixture
-        run: bash Scripts/check_runtime_abi_snapshot.sh
-      - name: Run script regression tests
-        run: bash Scripts/test_all.sh
+      - name: Pin source timestamps for cross-job incremental reuse
+        run: bash Scripts/pin_source_mtimes.sh
+      - name: Configure build parallelism
+        run: |
+          worker_count="$(nproc)"
+          if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to detect a positive logical CPU count: $worker_count" >&2
+            exit 1
+          fi
+          {
+            echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
+            echo "SWIFT_TEST_WORKERS=$worker_count"
+          } >> "$GITHUB_ENV"
+          echo "Detected $worker_count logical CPUs"
+      - name: Build core Swift targets
+        run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Package core build outputs
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          tar --posix -I 'zstd -T0 -1' -cf "$RUNNER_TEMP/core-build.tar.zst" \
+            .build \
+            Sources/CompilerCore/LeanParserResources \
+            Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift \
+            Sources/CompilerCore/Parser/GeneratedLeanBindings.swift \
+            Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean \
+            Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean \
+            Sources/LeanParser/Bridge/TypedDispatch.c \
+            Sources/LeanParser/Bridge/TypedScalar.c
+          ls -lh "$RUNNER_TEMP/core-build.tar.zst"
+      - name: Upload core build artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: core-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/core-build.tar.zst
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  swift-tests:
+    name: Build & check (${{ matrix.name }})
+    needs: [build-core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Backend tests
+            test_targets: CompilerBackendTests
+            lean_check_modules: CompilerBackendTests
+            needs_lean: false
+          - name: Sema & KIR tests
+            test_targets: CompilerCoreSemaTests,CompilerCoreKIRLoweringTests
+            lean_check_modules: CompilerCoreSemaTests,CompilerCoreKIRLoweringTests
+            needs_lean: false
+          - name: Core, Frontend, LSP & CLI tests
+            test_targets: CompilerCoreFrontendTests,CompilerCoreTests,LSPServerTests,KSwiftKCLITests
+            lean_check_modules: CompilerCoreFrontendTests,CompilerCoreTests,LSPServerTests,KSwiftKCLITests
+            needs_lean: true
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      KSWIFTK_CI_TEST_TARGETS: ${{ matrix.test_targets }}
+      LEAN_CHECK_MODULES: ${{ matrix.lean_check_modules }}
+      SWIFT_BUILD_SYSTEM: native
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Prepare Linux runner
+        uses: ./.github/actions/setup-self-hosted
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Setup Lean
+        if: ${{ matrix.needs_lean }}
+        uses: ./.github/actions/setup-lean
+      - name: Setup Lean parser cache
+        if: ${{ matrix.needs_lean }}
+        uses: ./.github/actions/setup-lean-cache
+        with:
+          save: "false"
+      - name: Download core build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Restore core build outputs and pin source timestamps
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          rm -rf .build Sources/CompilerCore/LeanParserResources
+          tar -I 'zstd -d' -xf "$RUNNER_TEMP/core-build.tar.zst"
+          rm -f "$RUNNER_TEMP/core-build.tar.zst"
+          bash Scripts/pin_source_mtimes.sh
       - name: Configure build and test parallelism
         run: |
           worker_count="$(nproc)"
@@ -158,6 +296,8 @@ jobs:
             echo 'set -e'
             echo 'worker_count="$(nproc)"'
             echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native'
+            echo "export KSWIFTK_CI_TEST_TARGETS='${KSWIFTK_CI_TEST_TARGETS}'"
+            echo "export LEAN_CHECK_MODULES='${LEAN_CHECK_MODULES}'"
             echo 'bash Scripts/build_lean.sh'
             echo "bash Scripts/build_swift_tests.sh -j \"\$worker_count\" $SWIFT_XSWIFTC_FLAGS"
             echo "bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
@@ -171,7 +311,7 @@ jobs:
   # jobs above only requires updating this job's `needs`, not the ruleset.
   ci-gate:
     name: CI gate
-    needs: [repository-checks, swift-checks, lean-proofs]
+    needs: [repository-checks, lean-proofs, runtime-tests, build-core, swift-tests]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5

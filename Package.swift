@@ -7,6 +7,16 @@ import Foundation
 // total job time reduction for the CompilerCore test shards.
 let optimizeCompilerCore = ProcessInfo.processInfo.environment["KSWIFTK_OPTIMIZE_COMPILER_CORE"] == "1"
 
+let ciSelectedTestTargets: Set<String>? = {
+    guard let raw = ProcessInfo.processInfo.environment["KSWIFTK_CI_TEST_TARGETS"], !raw.isEmpty else {
+        return nil
+    }
+    if raw == "none" {
+        return []
+    }
+    return Set(raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty })
+}()
+
 // `-enable-testing` is required for `@testable import CompilerCore` from
 // GoldenHarnessSupport in release builds. Optionally add `-O` in debug when CI
 // requests it to keep test-shard build times low.
@@ -16,6 +26,76 @@ let compilerCoreSwiftSettings: [SwiftSetting] = {
         settings.append(.unsafeFlags(["-O"], .when(configuration: .debug)))
     }
     return settings
+}()
+
+let allTestTargets: [Target] = [
+    .testTarget(
+        name: "CompilerCoreTests",
+        dependencies: ["CompilerCore", "CompilerTestSupport", "GoldenHarnessSupport", "GoldenHarnessWorker", "TestStdlibCache"],
+        path: "Tests/CompilerCoreTests",
+        exclude: [
+            "GoldenCases",
+            "Klib/Fixtures",
+            "Fixtures/KUU-2210",
+            "Fixtures/KUU-2415",
+        ]
+    ),
+    .testTarget(
+        name: "CompilerCoreFrontendTests",
+        dependencies: ["CompilerCore", "CompilerTestSupport", "RuntimeABI"],
+        path: "Tests/CompilerCoreFrontendTests"
+    ),
+    .testTarget(
+        name: "CompilerCoreSemaTests",
+        dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
+        path: "Tests/CompilerCoreSemaTests",
+        exclude: [
+            "Fixtures",
+        ]
+    ),
+    .testTarget(
+        name: "CompilerCoreKIRLoweringTests",
+        dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
+        path: "Tests/CompilerCoreKIRLoweringTests"
+    ),
+    .testTarget(
+        name: "CompilerBackendTests",
+        dependencies: ["CompilerBackend", "CompilerCore", "CompilerTestSupport", "TestStdlibCache"],
+        path: "Tests/CompilerBackendTests",
+        exclude: [
+            "Fixtures",
+        ]
+    ),
+    .testTarget(
+        name: "RuntimeTests",
+        dependencies: ["Runtime", "RuntimeABI"],
+        path: "Tests/RuntimeTests"
+    ),
+    .testTarget(
+        name: "RuntimeTestsParallel",
+        dependencies: ["Runtime", "RuntimeABI"],
+        path: "Tests/RuntimeTestsParallel"
+    ),
+    .testTarget(
+        name: "KSwiftKCLITests",
+        dependencies: ["KSwiftKCLI", "CompilerCore", "CompilerBackend"],
+        path: "Tests/KSwiftKCLITests"
+    ),
+    .testTarget(
+        name: "LSPServerTests",
+        dependencies: ["LSPServer", "CompilerCore"],
+        path: "Tests/LSPServerTests"
+    ),
+]
+
+let activeTestTargets: [Target] = {
+    guard let selected = ciSelectedTestTargets else { return allTestTargets }
+    let known = Set(allTestTargets.map(\.name))
+    let unknown = selected.subtracting(known).sorted()
+    if !unknown.isEmpty {
+        fatalError("Unknown KSWIFTK_CI_TEST_TARGETS entries: \(unknown.joined(separator: ", "))")
+    }
+    return allTestTargets.filter { selected.contains($0.name) }
 }()
 
 let package = Package(
@@ -132,63 +212,6 @@ let package = Package(
             name: "Runtime",
             dependencies: ["RuntimeABI", "RuntimeCAtomics", "CSQLite"]
         ),
-        .testTarget(
-            name: "CompilerCoreTests",
-            dependencies: ["CompilerCore", "CompilerTestSupport", "GoldenHarnessSupport", "GoldenHarnessWorker", "TestStdlibCache"],
-            path: "Tests/CompilerCoreTests",
-            exclude: [
-                "GoldenCases",
-                "Klib/Fixtures",
-                "Fixtures/KUU-2210",
-                "Fixtures/KUU-2415",
-            ]
-        ),
-        .testTarget(
-            name: "CompilerCoreFrontendTests",
-            dependencies: ["CompilerCore", "CompilerTestSupport", "RuntimeABI"],
-            path: "Tests/CompilerCoreFrontendTests"
-        ),
-        .testTarget(
-            name: "CompilerCoreSemaTests",
-            dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
-            path: "Tests/CompilerCoreSemaTests",
-            exclude: [
-                "Fixtures",
-            ]
-        ),
-        .testTarget(
-            name: "CompilerCoreKIRLoweringTests",
-            dependencies: ["CompilerCore", "CompilerTestSupport", "TestStdlibCache", "RuntimeABI"],
-            path: "Tests/CompilerCoreKIRLoweringTests"
-        ),
-        .testTarget(
-            name: "CompilerBackendTests",
-            dependencies: ["CompilerBackend", "CompilerCore", "CompilerTestSupport", "TestStdlibCache"],
-            path: "Tests/CompilerBackendTests",
-            exclude: [
-                "Fixtures",
-            ]
-        ),
-        .testTarget(
-            name: "RuntimeTests",
-            dependencies: ["Runtime", "RuntimeABI"],
-            path: "Tests/RuntimeTests"
-        ),
-        .testTarget(
-            name: "RuntimeTestsParallel",
-            dependencies: ["Runtime", "RuntimeABI"],
-            path: "Tests/RuntimeTestsParallel"
-        ),
-        .testTarget(
-            name: "KSwiftKCLITests",
-            dependencies: ["KSwiftKCLI", "CompilerCore", "CompilerBackend"],
-            path: "Tests/KSwiftKCLITests"
-        ),
-        .testTarget(
-            name: "LSPServerTests",
-            dependencies: ["LSPServer", "CompilerCore"],
-            path: "Tests/LSPServerTests"
-        )
-    ],
+    ] + activeTestTargets,
     swiftLanguageModes: [.v6]
 )
