@@ -155,7 +155,6 @@ jobs:
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       KSWIFTK_CI_TEST_TARGETS: none
-      KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
       SWIFT_BUILD_DEFAULT_PRODUCTS: "1"
       SWIFT_BUILD_SYSTEM: native
       SWIFT_TEST_BUILD_TARGETS: CompilerTestSupport TestStdlibCache
@@ -242,7 +241,6 @@ jobs:
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       KSWIFTK_CI_TEST_TARGETS: ${{ matrix.test_targets }}
-      KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
       LEAN_CHECK_MODULES: ${{ matrix.lean_check_modules }}
       SWIFT_BUILD_SYSTEM: native
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
@@ -302,7 +300,7 @@ jobs:
             echo '('
             echo 'set -e'
             echo 'worker_count="$(nproc)"'
-            echo 'export KSWIFTK_CI_FAST_BUILD=1 KSWIFTK_OPTIMIZE_COMPILER_CORE=1 SWIFT_BUILD_SYSTEM=native'
+            echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native'
             echo "export KSWIFTK_CI_TEST_TARGETS='${KSWIFTK_CI_TEST_TARGETS}'"
             echo "export LEAN_CHECK_MODULES='${LEAN_CHECK_MODULES}'"
             echo 'bash Scripts/build_lean.sh'

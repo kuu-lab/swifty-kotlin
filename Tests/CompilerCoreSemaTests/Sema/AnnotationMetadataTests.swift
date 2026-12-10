@@ -301,7 +301,6 @@ struct AnnotationRetentionMetadataTests {
 
     @Test
     func exportPreservesBinaryAndCanonicalizesProducerAliases() throws {
-        TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.annotation.Retention as Keep
         import kotlin.annotation.AnnotationRetention.BINARY as Bin
@@ -313,7 +312,7 @@ struct AnnotationRetentionMetadataTests {
         @SourceMark @BinaryMark @DefaultMark @Hidden class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
@@ -342,7 +341,6 @@ struct AnnotationRetentionMetadataTests {
 
     @Test
     func nestedClassifiersPrecedeImportsAndRootPackages() throws {
-        TestStdlibCache.shared.prepare()
         let root = """
         package Holder
         @Retention(AnnotationRetention.BINARY) annotation class Mark
@@ -365,7 +363,7 @@ struct AnnotationRetentionMetadataTests {
         @Visible class RuntimeTagged
         """
         try withTemporaryFiles(contents: [root, imported, source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
