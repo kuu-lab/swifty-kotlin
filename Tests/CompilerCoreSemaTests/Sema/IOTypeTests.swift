@@ -34,7 +34,7 @@ struct IOBufferContractTests {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { directory.deleteLastPathComponent() }
         let result = try JSONDecoder().decode(Index.self, from: Data(contentsOf:
-            directory.appendingPathComponent("Scripts/kotlinx_io_upstream/buffer/api-shapes.expected.json")))
+            directory.appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/buffer-api-shapes.expected.json")))
         try #require(result.schemaVersion == 1 && result.ledger_count == 218)
         try #require(result.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(result.functions.count == 30 && result.context_properties.count == 3)
@@ -237,7 +237,7 @@ struct IONumericAPIContractTests {
 
     @Test(arguments: [false, true])
     func commonNumericAndArrayMetadataMatchesOfficialSource(library: Bool) throws {
-        let fixture = root().appendingPathComponent("Scripts/kotlinx_io_upstream/numeric/api-shapes.expected.json")
+        let fixture = root().appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/numeric-api-shapes.expected.json")
         let pinned = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         try #require(pinned.schemaVersion == 1)
         try #require(pinned.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")

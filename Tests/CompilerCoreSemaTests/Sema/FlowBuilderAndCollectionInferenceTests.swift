@@ -277,6 +277,202 @@ struct FlowBuilderInferenceTests {
     }
 }
 
+@Suite
+struct ContinuationFactoryTypeInferenceTests {
+    @Test
+    func infersContinuationTypeFromResultAssignment() throws {
+        let source = """
+        import kotlin.coroutines.*
+        val s: suspend () -> Int = { 5 }
+        fun create() {
+            var result: Result<Int>? = null
+            s.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
+        }
+        """
+        let ctx = try semaContext(from: source)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "\(errors)")
+        let sema = try #require(ctx.sema)
+        let call = try call(named: "Continuation", path: ctx.inputPath(), in: ctx)
+        guard case let .classType(continuationType) = sema.types.kind(
+            of: try #require(sema.bindings.exprType(for: call))
+        ) else {
+            Issue.record("Expected the Continuation factory to have a nominal type")
+            return
+        }
+        #expect(continuationType.args == [.invariant(sema.types.intType)])
+        #expect(sema.bindings.callBinding(for: call)?.substitutedTypeArguments == [sema.types.intType])
+    }
+
+    private func call(named name: String, path: String, in ctx: CompilationContext) throws -> ExprID {
+        let ast = try #require(ctx.ast)
+        let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(calleeName, _) = ast.arena.expr(callee)
+            else { return false }
+            return ctx.interner.resolve(calleeName) == name
+        }
+        #expect(calls.count == 1)
+        return try #require(calls.first)
+    }
+}
+
+@Suite
+struct ContinuationSourceContractTests {
+    @Test
+    func sourceContractUsesDefaultResumeWithImplementation() throws {
+        let source = """
+        import kotlin.coroutines.*
+        class Missing : Continuation<Int> {
+            override val context = EmptyCoroutineContext
+        }
+        """
+        let ctx = try semaContext(from: [source])
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func sourceContractAcceptsBothMembersAndResumeExtensions() throws {
+        let source = """
+        import kotlin.coroutines.*
+        class Complete : Continuation<Int> {
+            override val context = EmptyCoroutineContext
+            override fun resumeWith(result: Result<Int>) { println(result.getOrThrow()) }
+        }
+        fun probe(continuation: Continuation<Int>) {
+            continuation.resume(7)
+            continuation.resumeWithException(IllegalStateException("failed"))
+        }
+        """
+        let ctx = try semaContext(from: [source])
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+/// KUU-1466: Channel factories require a channels import even inside a
+/// receiver lambda supplied to the bundled select DSL.
+@Suite
+struct SelectChannelFactoryVisibilityTests {
+    @Test(arguments: [false, true])
+    func unimportedChannelFactoryRemainsUnresolvedInsideSelect(
+        allowDefaultStdlibLibrary: Bool
+    ) throws {
+        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(
+            from: """
+        import kotlinx.coroutines.*
+        import kotlinx.coroutines.selects.*
+
+        fun probe() = runBlocking {
+            val outside = Channel<Int>(1)
+            select<Int> {
+                val channel = Channel<Int>(1)
+                channel.onReceive { it }
+            }
+        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        let unresolvedChannelCalls = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0023" && $0.message.contains("Channel")
+        }
+        #expect(
+            unresolvedChannelCalls.count == 2,
+            "Expected both Channel factories to be unresolved without the channels import, got: \(ctx.diagnostics.diagnostics)"
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func importedChannelFactoryResolvesInsideSelect(
+        allowDefaultStdlibLibrary: Bool
+    ) throws {
+        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+        let ctx = try semaContext(
+            from: """
+        import kotlinx.coroutines.*
+        import kotlinx.coroutines.channels.*
+        import kotlinx.coroutines.selects.*
+
+        fun probe() = runBlocking {
+            val outside = Channel<Int>(1)
+            select<Int> {
+                val channel = Channel<Int>(1)
+                channel.onReceive { it }
+            }
+        }
+        """,
+            emit: .executable,
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct ReceiveCatchingInlineTypeInferenceTests {
+    @Test
+    func genericExtensionCallbackKeepsItsReceiverInputType() throws {
+        let ctx = try semaContext(
+            from: """
+        class LetInput {
+            fun value(): Int = 1
+        }
+
+        private inline fun <T, R> T.letLike(block: (T) -> R): R = block(this)
+
+        fun readValue(input: LetInput): Int = input.letLike { it.value() }
+        """,
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Expected the extension receiver to specialize the callback input, got: \(errors.map { "\($0.code): \($0.message)" })"
+        )
+    }
+
+    @Test
+    func inlineReceiveImplUsesExpectedReturnForResultOnlyFactory() throws {
+        let ctx = try semaContext(
+            from: """
+        // Mirrors the relevant bundled ChannelResult generic shape while keeping
+        // this regression focused on inference rather than stdlib loading. The
+        // `closed` parameter type is opaque because only its result-only `T` matters.
+        class ChannelResult<out T> {
+            companion object {
+                fun <T> success(value: T): ChannelResult<T> = ChannelResult()
+                fun <T> closed(cause: Any?): ChannelResult<T> = ChannelResult()
+            }
+        }
+
+        class BufferedChannel<E> {
+            private inline fun <R> receiveImpl(
+                onElementRetrieved: (E) -> R,
+                onSuspend: (Any?, Int, Long) -> R,
+                onClosed: () -> R,
+                onNoWaiterSuspend: (Any?, Int, Long) -> R
+            ): R = onClosed()
+
+            suspend fun receiveCatching(): ChannelResult<E> = receiveImpl(
+                onElementRetrieved = { element -> ChannelResult.success(element) },
+                onSuspend = { _, _, _ -> null!! },
+                onClosed = { ChannelResult.closed(null) },
+                onNoWaiterSuspend = { _, _, _ -> null!! }
+            )
+        }
+        """,
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Expected receiveImpl's callback result to infer as ChannelResult<E>, got: \(errors.map { "\($0.code): \($0.message)" })"
+        )
+    }
+}
+
 /// KUU-1351: `onErrorReturn`/`onErrorResume`/`delayEach` are not
 /// kotlinx-coroutines `Flow` operators (kotlinx has `catch`/`retry`/`retryWhen`
 /// for error handling and `debounce`/`sample`/`onEach`+`delay` for timing).
