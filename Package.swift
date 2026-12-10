@@ -140,6 +140,10 @@ let package = Package(
             name: "CSHA256",
             cSettings: [.unsafeFlags(["-O2"])]
         ),
+        .target(
+            name: "SHA256Support",
+            dependencies: ["CSHA256"]
+        ),
         .systemLibrary(
             name: "CSQLite",
             providers: [
@@ -148,7 +152,7 @@ let package = Package(
         ),
         .target(
             name: "CompilerCore",
-            dependencies: ["RuntimeABI", "CSHA256"],
+            dependencies: ["RuntimeABI", "SHA256Support"],
             resources: [
                 .copy("Stdlib"),
                 .copy("LeanParserResources"),

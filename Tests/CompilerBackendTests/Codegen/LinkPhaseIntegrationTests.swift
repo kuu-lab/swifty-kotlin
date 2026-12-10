@@ -258,7 +258,7 @@ struct LinkPhaseIntegrationTests {
 
     @Test
     func testLinkPhaseLinksPrelinkedStdlibWithoutAddingRuntimeObjects() throws {
-        let target = defaultTargetTriple()
+        let target = CompilerTestSupport.defaultTargetTriple()
         guard target.vendor == "apple", target.os == "macosx" else { return }
 
         let stdlibPath = try testStdlibArtifactPath()

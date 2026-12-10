@@ -130,16 +130,21 @@ else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
 
-ir_compile_flags=(-fPIC -O2 -I "$lean_prefix/include")
-ir_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include")
-bridge_compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir")
-bridge_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir")
-if [[ $(uname -s) == Darwin ]]; then
-    ir_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
-    ir_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
-    bridge_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
-    bridge_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
-fi
+set_c_compile_flags() {
+    local opt_level="$1"
+    ir_compile_flags=(-fPIC "$opt_level" -I "$lean_prefix/include")
+    ir_compile_key_flags=(-fPIC "$opt_level" -I "<lean_prefix>/include")
+    bridge_compile_flags=(-fPIC "$opt_level" -I "$lean_prefix/include" -I "$source_dir")
+    bridge_compile_key_flags=(-fPIC "$opt_level" -I "<lean_prefix>/include" -I "$source_dir")
+    if [[ $(uname -s) == Darwin ]]; then
+        ir_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
+        ir_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
+        bridge_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
+        bridge_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
+    fi
+}
+c_opt_level="${LEAN_C_OPT_LEVEL:--O2}"
+set_c_compile_flags "$c_opt_level"
 
 compile_config_key() {
     local scope=${1:-bridge}
@@ -304,18 +309,19 @@ fi
 
 bridge_sources=("$source_dir/Bridge.c" ${bridges[@]+"${bridges[@]}"} "$runtime_modules")
 
-ir_config_hash=$(compile_config_key ir)
-bridge_config_hash=$(compile_config_key bridge)
-ir_obj_dir="$object_cache_root/ir-$ir_config_hash"
-bridge_obj_dir="$object_cache_root/bridge-$bridge_config_hash"
-mkdir -p "$ir_obj_dir" "$bridge_obj_dir"
-objects=()
-compile_triples="$build_dir/compile_triples.nul"
-object_plan="$build_dir/object_plan.tsv"
-: > "$compile_triples"
-missing_count=0
-python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "${#bridge_sources[@]}" \
-    "${bridge_sources[@]}" "${generated[@]}" > "$object_plan" <<'PY'
+plan_c_objects() {
+    ir_config_hash=$(compile_config_key ir)
+    bridge_config_hash=$(compile_config_key bridge)
+    ir_obj_dir="$object_cache_root/ir-$ir_config_hash"
+    bridge_obj_dir="$object_cache_root/bridge-$bridge_config_hash"
+    mkdir -p "$ir_obj_dir" "$bridge_obj_dir"
+    objects=()
+    compile_triples="$build_dir/compile_triples.nul"
+    object_plan="$build_dir/object_plan.tsv"
+    : > "$compile_triples"
+    missing_count=0
+    python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "${#bridge_sources[@]}" \
+        "${bridge_sources[@]}" "${generated[@]}" > "$object_plan" <<'PY'
 import hashlib
 import os
 import sys
@@ -346,13 +352,22 @@ for obj_dir, wanted in wanted_by_dir.items():
         if os.path.isfile(path) and path not in wanted:
             os.remove(path)
 PY
-while IFS=$'\t' read -r is_missing kind src obj; do
-    objects+=("$obj")
-    if [[ "$is_missing" == "1" ]]; then
-        printf '%s\0%s\0%s\0' "$kind" "$src" "$obj" >> "$compile_triples"
-        missing_count=$((missing_count + 1))
-    fi
-done < "$object_plan"
+    while IFS=$'\t' read -r is_missing kind src obj; do
+        objects+=("$obj")
+        if [[ "$is_missing" == "1" ]]; then
+            printf '%s\0%s\0%s\0' "$kind" "$src" "$obj" >> "$compile_triples"
+            missing_count=$((missing_count + 1))
+        fi
+    done < "$object_plan"
+}
+
+plan_c_objects
+if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" && -z "${LEAN_C_OPT_LEVEL:-}" && "$c_opt_level" != "-O0" ]] \
+    && (( missing_count > 50 )); then
+    c_opt_level="-O0"
+    set_c_compile_flags "$c_opt_level"
+    plan_c_objects
+fi
 
 compile_script="$build_dir/compile_one.sh"
 {
@@ -374,8 +389,8 @@ compile_script="$build_dir/compile_one.sh"
 if (( missing_count > 0 )); then
     xargs -0 -n 3 -P "$c_jobs" bash "$compile_script" < "$compile_triples"
 fi
-printf 'Lean parser C objects: %d reused, %d compiled\n' \
-    "$((${#objects[@]} - missing_count))" "$missing_count"
+printf 'Lean parser C objects (%s): %d reused, %d compiled\n' \
+    "$c_opt_level" "$((${#objects[@]} - missing_count))" "$missing_count"
 
 for old_object_dir in "$object_cache_root"/*; do
     [[ -d "$old_object_dir" && "$old_object_dir" != "$ir_obj_dir" && "$old_object_dir" != "$bridge_obj_dir" ]] || continue
