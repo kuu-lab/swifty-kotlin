@@ -41,6 +41,9 @@ def stopsLinearFlow (kind : FlowKind) : Bool :=
 def endsFallthrough (kind : FlowKind) : Bool :=
   stopsLinearFlow kind || kind = .conditionalJump
 
+def isLeader (previous current : FlowKind) : Bool :=
+  startsBlock current || endsFallthrough previous
+
 def markInstruction (entries : List (Nat × Nat)) (marks : List Bool)
     (instruction : FlowInstruction) (index : Nat) : List Bool :=
   let markedLabel :=

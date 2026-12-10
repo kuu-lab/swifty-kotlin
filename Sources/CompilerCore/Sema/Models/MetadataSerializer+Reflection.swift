@@ -7,31 +7,53 @@ extension MetadataEncoder {
         interner: StringInterner,
         inlineFunctionSymbols: Set<SymbolID>
     ) -> MetadataRecord {
-        let isNominal = Self.nominalKinds.contains(symbol.kind)
-        let layout = isNominal ? symbols.nominalLayout(for: symbol.id) : nil
-        let superFQNames = isNominal ? symbols.directSupertypes(for: symbol.id).compactMap {
+        let policy = LeanParser.runtimeReflectionRecordPolicy
+        let inputs = policy.recordInputs(for: symbol.kind)
+        let layout = inputs == .nominal ? symbols.nominalLayout(for: symbol.id) : nil
+        let superFQNames = inputs == .nominal ? symbols.directSupertypes(for: symbol.id).compactMap {
             symbols.symbol($0)?.fqName.map { interner.resolve($0) }.joined(separator: ".")
         } : []
-        let isCallable = symbol.kind == .function || symbol.kind == .constructor
-        let indexedShape = isCallable ? symbols.importedMemberIndexShape(for: symbol.id) : nil
-        let signature: FunctionSignature?
-        if !isCallable {
-            signature = nil
-        } else if indexedShape != nil {
-            signature = symbols.functionSignatureIfKnown(for: symbol.id)
-        } else {
-            signature = symbols.functionSignature(for: symbol.id)
+        let callable: (arity: Int, isSuspend: Bool, isInline: Bool)?
+        switch inputs {
+        case .nominal, .none:
+            callable = nil
+        case .function, .constructor:
+            let indexedShape = symbols.importedMemberIndexShape(for: symbol.id)
+            let signature: FunctionSignature?
+            switch policy.signatureLookup(hasIndex: indexedShape != nil) {
+            case .knownOnly:
+                signature = symbols.functionSignatureIfKnown(for: symbol.id)
+            case .materialize:
+                signature = symbols.functionSignature(for: symbol.id)
+            }
+            let projection = policy.callableProjection(
+                hasIndex: indexedShape != nil,
+                hasSignature: signature != nil,
+                signatureSuspend: signature?.isSuspend ?? false,
+                symbolSuspend: symbol.flags.contains(.suspendFunction),
+                inlineSymbol: inlineFunctionSymbols.contains(symbol.id)
+            )
+            let arity: Int
+            switch projection.aritySource {
+            case .signature:
+                arity = signature!.parameterTypes.count
+            case .index:
+                arity = indexedShape!.arity
+            case .zero:
+                arity = 0
+            }
+            callable = (arity, projection.isSuspend, projection.isInline)
         }
         return MetadataRecord(
             kind: symbol.kind,
             visibility: symbol.visibility,
-            constructorVisibilityInherited: symbol.kind == .constructor
+            constructorVisibilityInherited: inputs == .constructor
                 && symbol.flags.contains(.constructorVisibilityInherited),
             mangledName: "",
             fqName: symbol.fqName.map { interner.resolve($0) }.joined(separator: "."),
-            arity: signature?.parameterTypes.count ?? indexedShape?.arity ?? 0,
-            isSuspend: signature?.isSuspend ?? (indexedShape != nil && symbol.flags.contains(.suspendFunction)),
-            isInline: (signature != nil || indexedShape != nil) && inlineFunctionSymbols.contains(symbol.id),
+            arity: callable?.arity ?? 0,
+            isSuspend: callable?.isSuspend ?? false,
+            isInline: callable?.isInline ?? false,
             declaredFieldCount: layout?.instanceFieldCount,
             declaredInstanceSizeWords: layout?.instanceSizeWords,
             superFQName: superFQNames.isEmpty ? nil : superFQNames.joined(separator: ","),

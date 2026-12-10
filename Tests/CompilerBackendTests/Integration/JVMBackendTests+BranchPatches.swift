@@ -90,17 +90,17 @@ extension JVMBackendTests {
 
     private func legacyBranchPatch(_ code: Data, wide: Bool, opcodePC: Int, targetPC: Int?) throws -> Data {
         guard code.count <= 65_535 else { throw JVMEmissionError.limit("JVM method bytecode exceeds 65535 bytes.") }
-        var operand = JVMBytes()
+        let operand: Data
         if wide {
             guard let targetPC, targetPC < code.count else { throw JVMEmissionError.limit("JVM branch target is missing or outside method code.") }
-            operand.u4(UInt32(bitPattern: Int32(targetPC - opcodePC)))
+            operand = withUnsafeBytes(of: Int32(targetPC - opcodePC).bigEndian) { Data($0) }
         } else {
             guard let targetPC, let delta = Int16(exactly: targetPC - opcodePC) else { throw JVMEmissionError.limit("JVM inline default expression exceeds the branch limit.") }
-            operand.u2(UInt16(bitPattern: delta))
+            operand = withUnsafeBytes(of: delta.bigEndian) { Data($0) }
         }
         let start = opcodePC + 1
         var patched = code
-        patched.replaceSubrange(start..<(start + operand.data.count), with: operand.data)
+        patched.replaceSubrange(start..<(start + operand.count), with: operand)
         return patched
     }
 }
