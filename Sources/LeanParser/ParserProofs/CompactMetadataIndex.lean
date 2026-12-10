@@ -57,6 +57,52 @@ def scanStrings (input : Input) (stringsEnd remaining cursor : Nat) :
       else none
     else none
 
+private def scanStringsRev (input : Input) (stringsEnd : Nat) (remaining cursor : Nat)
+    (acc : List StringRange) : Option (List StringRange × Nat) :=
+  match remaining with
+  | 0 => if cursor = stringsEnd then some (acc.reverse, cursor) else none
+  | remaining + 1 =>
+    if cursor + 4 ≤ stringsEnd then
+      let length := littleEndian input cursor 4
+      let start := cursor + 4
+      if length ≤ stringsEnd - start then
+        let finish := start + length
+        scanStringsRev input stringsEnd remaining finish ({ start, finish } :: acc)
+      else none
+    else none
+
+private theorem scanStringsRev_eq (input : Input) (stringsEnd remaining cursor : Nat)
+    (acc : List StringRange) :
+    scanStringsRev input stringsEnd remaining cursor acc =
+      (scanStrings input stringsEnd remaining cursor).map (fun (ranges, endCursor) =>
+        (acc.reverse ++ ranges, endCursor)) := by
+  induction remaining generalizing cursor acc with
+  | zero => simp [scanStringsRev, scanStrings]
+  | succ remaining ih =>
+    by_cases prefixFits : cursor + 4 ≤ stringsEnd
+    · by_cases lengthFits : littleEndian input cursor 4 ≤ stringsEnd - (cursor + 4)
+      · simp only [scanStringsRev, scanStrings, prefixFits, lengthFits, ↓reduceIte, ih]
+        cases scanned : scanStrings input stringsEnd remaining (cursor + 4 + littleEndian input cursor 4)
+        · simp [scanned]
+        · rename_i tail
+          cases tail
+          simp [scanned, List.reverse_cons, List.append_assoc]
+      · simp [scanStringsRev, scanStrings, prefixFits, lengthFits]
+    · simp [scanStringsRev, scanStrings, prefixFits]
+
+private def scanStringsTR (input : Input) (stringsEnd remaining cursor : Nat) :
+    Option (List StringRange × Nat) :=
+  scanStringsRev input stringsEnd remaining cursor []
+
+@[csimp] private theorem scanStrings_eq_scanStringsTR : @scanStrings = @scanStringsTR := by
+  funext input stringsEnd remaining cursor
+  rw [scanStringsTR, scanStringsRev_eq]
+  cases scanStrings input stringsEnd remaining cursor
+  · rfl
+  · rename_i result
+    cases result
+    rfl
+
 /-- Scans the compact v3 index header and string table. `tableStart` is the
     first 80-byte record and `bodyStart` is the first metadata body byte. -/
 def scan (input : Input) : Option ScanSuccess :=

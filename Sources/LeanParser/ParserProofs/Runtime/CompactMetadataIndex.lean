@@ -21,10 +21,13 @@ structure Result where
   bodyStart : UInt64
   stringRanges : Array UInt64
 
-private def rangeWords : List StringRange → List UInt64
-  | [] => []
-  | range :: rest =>
-    UInt64.ofNat range.start :: UInt64.ofNat range.finish :: rangeWords rest
+private def rangeWordsRev : List StringRange → List UInt64 → List UInt64
+  | [], acc => acc.reverse
+  | range :: rest, acc =>
+    rangeWordsRev rest (UInt64.ofNat range.finish :: UInt64.ofNat range.start :: acc)
+
+private def rangeWords (ranges : List StringRange) : List UInt64 :=
+  rangeWordsRev ranges []
 
 -- @describe word
 def run (input : Input) : Result :=

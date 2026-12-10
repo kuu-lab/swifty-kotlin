@@ -93,8 +93,7 @@ enum CompactMetadataIndex {
     static let visibilities: [Visibility] = [.internal, .private, .protected, .public]
 
     static func append<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
-        var littleEndian = value.littleEndian
-        withUnsafeBytes(of: &littleEndian) { data.append(contentsOf: $0) }
+        CompactIndexScalarCodec.append(value, to: &data)
     }
 
     static let recordBatchSize = 1024
@@ -130,9 +129,9 @@ enum CompactMetadataIndex {
 
         func record(at offset: Int, bodySize: UInt64, stringCount: UInt32) -> CompactMetadataRecordDecodeInput {
             func word(_ index: Int) -> UInt64 {
-                UInt64(littleEndian: raw.loadUnaligned(
-                    fromByteOffset: offset + index * MemoryLayout<UInt64>.size, as: UInt64.self
-                ))
+                CompactIndexScalarCodec.integer(
+                    UInt64.self, from: raw, at: offset + index * MemoryLayout<UInt64>.size
+                )
             }
             return CompactMetadataRecordDecodeInput(
                 word0: word(0), word1: word(1),

@@ -1,5 +1,5 @@
-import CSHA256
 import Foundation
+import SHA256Support
 
 #if canImport(CryptoKit)
 import CryptoKit
@@ -63,11 +63,7 @@ public struct FileFingerprint: Equatable, Codable {
     }
 
     static func cSHA256(_ data: Data) -> [UInt8] {
-        var digest = [UInt8](repeating: 0, count: 32)
-        data.withUnsafeBytes { input in
-            kswiftk_sha256(input.bindMemory(to: UInt8.self).baseAddress, input.count, &digest)
-        }
-        return digest
+        CSHA256Support.digest(data)
     }
 
     private static func fileMtimeNanos(path: String) -> Int64 {
