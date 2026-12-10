@@ -1,0 +1,1 @@
+run_lean_check '^CompilerBackendTests\.LinkPhaseIntegrationTests/(testLinkPhaseUsesCompatiblePrelinkedStdlibAndFallsBackWhenStale|testLinkPhaseUsesDirectoryObjectsWhenManifestHasNoUsableObjects|testLinkPhaseLinksPrelinkedStdlibWithoutAddingRuntimeObjects)' "$@"
