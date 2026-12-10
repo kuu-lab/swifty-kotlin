@@ -246,7 +246,14 @@ extension JVMFunctionBuilder {
                 instructions.append(.referenceCompare(op == .identityEqual ? .equal : .notEqual, left, right, result)); return result
             }
         }
-        if [.equal, .notEqual].contains(op), let result = try nullableFloatingEquality(op, left, right) { return result }
+        if op == .equal || op == .notEqual {
+            guard let equalityPlan = LeanJVMNullableFloatingEquality.plan(op: op, left: left.type, right: right.type) else {
+                throw fail("Lean JVM nullable floating equality planner is unavailable.", id)
+            }
+            if case let .nullableIEEE(primitive, inverted) = equalityPlan {
+                return try nullableFloatingEquality(primitive, inverted: inverted, left: left, right: right)
+            }
+        }
         let comparison = [BinaryOp.equal, .notEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual].contains(op)
         guard comparison || [BinaryOp.add, .subtract, .multiply, .divide, .modulo, .bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr].contains(op) else { throw fail("Unsupported JVM binary operator.", id) }
         if comparison, [.equal, .notEqual].contains(op), left.type == right.type,
@@ -416,16 +423,9 @@ extension JVMFunctionBuilder {
 }
 
 extension JVMFunctionBuilder {
-    /// Statically floating-point nullable operands retain IEEE equality;
-    /// values erased to Any continue to use wrapper/Object equality.
-    func nullableFloatingEquality(_ op: BinaryOp, _ left: JVMValue, _ right: JVMValue) throws -> JVMValue? {
-        let floating: [(JVMValueType, String)] = [(.float, "java/lang/Float"), (.double, "java/lang/Double")]
-        guard let (primitive, wrapper) = floating.first(where: { primitive, wrapper in
-            (left.type == primitive || left.type.referenceName == wrapper) &&
-            (right.type == primitive || right.type.referenceName == wrapper) &&
-            (left.type.referenceName != nil || right.type.referenceName != nil)
-        }) else { return nil }
-        _ = wrapper
+    /// Emit the null-aware IEEE equality selected by Lean. Values erased to
+    /// Any never reach this helper and keep wrapper/Object equality.
+    func nullableFloatingEquality(_ primitive: JVMValueType, inverted: Bool, left: JVMValue, right: JVMValue) throws -> JVMValue {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let a = try convert(left, to: object), b = try convert(right, to: object)
         let null = try constant(.null, object), checkA = try value(.boolean), checkB = try value(.boolean)
@@ -435,7 +435,7 @@ extension JVMFunctionBuilder {
         let x = try convert(a, to: primitive), y = try convert(b, to: primitive)
         instructions.append(.binary(.equal, x, y, result)); jump(end)
         mark(nullCase); instructions.append(.binary(.equal, a, b, result)); mark(end)
-        if op == .notEqual { instructions.append(.unary(.not, result, result)) }
+        if inverted { instructions.append(.unary(.not, result, result)) }
         return result
     }
 
