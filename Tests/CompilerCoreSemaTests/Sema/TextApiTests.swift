@@ -67,7 +67,7 @@ struct ByteStringAPIShapeTests {
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Scripts/kotlinx_io_upstream/bytestring/api-shapes.expected.json")
+            .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/bytestring-api-shapes.expected.json")
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         #expect(index.schemaVersion == 1)
         #expect(index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
