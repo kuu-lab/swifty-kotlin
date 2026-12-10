@@ -210,10 +210,7 @@ public enum StdlibSemaSnapshotArchive {
     }
 
     static func fingerprint(_ data: Data) -> String {
-        var first: UInt64 = 0xcbf29ce484222325
-        for byte in data {
-            first = (first ^ UInt64(byte)) &* 0x100000001b3
-        }
+        let first = StableFNV1a64.digest(bytes: data)
         let second = requireLeanResult(
             LeanParser.runScan(StdlibSnapshotFingerprintInput(bytes: Array(data)))
         ).secondLane

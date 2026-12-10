@@ -113,6 +113,56 @@ struct InlineErasedLambdaABITests {
     }
 
     @Test
+    func importedLambdaReturnSelectionUsesParameterOrderAndOnlyFallsBackWithoutASymbol() {
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let symbols = SymbolTable()
+        let diagnostics = DiagnosticEngine()
+        let sema = makeSemaModule(symbols: symbols, types: types, diagnostics: diagnostics).ctx
+        let ctx = makeKIRContext(
+            moduleName: "ImportedLambdaReturnSelection", interner: interner, sema: sema, diagnostics: diagnostics
+        )
+        let ordinary = KIRParameter(symbol: SymbolID(rawValue: 42), type: types.intType)
+        let firstSymbol = SymbolID(rawValue: 0)
+        let secondSymbol = SymbolID(rawValue: .min)
+        let genericSymbol = SymbolID(rawValue: 43)
+        let genericType = types.make(.typeParam(TypeParamType(symbol: genericSymbol)))
+        let typeVariable = TypeVarID(rawValue: 0)
+        let substitution = InlineTypeSubstitution(
+            substitution: [typeVariable: types.longType],
+            typeVarBySymbol: [genericSymbol: typeVariable]
+        )
+
+        func callback(_ symbol: SymbolID, returning returnType: TypeID) -> KIRParameter {
+            KIRParameter(symbol: symbol, type: types.make(.functionType(FunctionType(
+                params: [], returnType: returnType
+            ))))
+        }
+
+        func select(_ params: [KIRParameter], invoking symbol: SymbolID?) -> TypeID? {
+            let target = KIRFunction(
+                symbol: SymbolID(rawValue: 40), name: interner.intern("invokeCallbacks"),
+                params: params, returnType: types.unitType, body: [], isSuspend: false, isInline: true
+            )
+            return InlineErasedLambdaABI.importedLambdaInvokeReturnType(
+                inlineTarget: target, invokedParameter: symbol, typeSubstitution: substitution, ctx: ctx
+            )
+        }
+
+        let first = callback(firstSymbol, returning: types.stringType)
+        let second = callback(secondSymbol, returning: genericType)
+        let duplicate = callback(firstSymbol, returning: types.booleanType)
+        #expect(select([ordinary], invoking: nil) == nil)
+        #expect(select([ordinary, second], invoking: nil) == types.longType)
+        #expect(select([ordinary, first], invoking: firstSymbol) == types.stringType)
+        #expect(select([ordinary, first], invoking: ordinary.symbol) == nil)
+        #expect(select([first, second], invoking: nil) == nil)
+        #expect(select([first, second], invoking: secondSymbol) == types.longType)
+        #expect(select([first, second], invoking: .invalid) == nil)
+        #expect(select([first, duplicate], invoking: firstSymbol) == types.stringType)
+    }
+
+    @Test
     func detectsOnlyImportedHigherOrderInlineBodies() {
         let interner = StringInterner()
         let symbols = SymbolTable()

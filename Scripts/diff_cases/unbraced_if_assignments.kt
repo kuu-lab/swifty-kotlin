@@ -23,6 +23,12 @@ private fun comparison(flag: Boolean, input: Int): Boolean {
     return value
 }
 
+private fun template(outer: Boolean, input: Int): String {
+    var value = ""
+    if (outer) value = "${if (input > 0) 1 else 2}" else value = "outer"
+    return value
+}
+
 fun main() {
     println(choose(true))
     println(choose(false))
@@ -41,4 +47,7 @@ fun main() {
     println(comparison(true, 1))
     println(comparison(false, -1))
     println(comparison(false, 1))
+    println(template(true, 1))
+    println(template(true, -1))
+    println(template(false, 1))
 }

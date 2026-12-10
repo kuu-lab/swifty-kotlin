@@ -482,7 +482,7 @@ extension CoroutineLoweringPass {
 
     func reachableBlockOrder(cfgBlocks: [CFGBlock]) -> [Int] {
         guard !cfgBlocks.isEmpty else { return [] }
-        return requireLeanResult(LeanParser.coroutineReachableBlockOrder(cfgBlocks.map(\.successors)))
+        return requireLeanResult(LeanParser.reachableGraphNodeOrder(cfgBlocks.map(\.successors)))
     }
 
     struct CallInfo {
