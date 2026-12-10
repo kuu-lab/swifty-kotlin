@@ -13,13 +13,13 @@ private def baseInput : ParserProofs.FlowBuilderRewriteInput := {
   hasResult := true
 }
 
-example : ParserProofs.selectedBridge { baseInput with callee := .flow } = .flow := by
+example : ParserProofs.flowBuilderSelectedBridge { baseInput with callee := .flow } = .flow := by
   rfl
 
-example : ParserProofs.selectedBridge { baseInput with callee := .channelFlow } = .none := by
+example : ParserProofs.flowBuilderSelectedBridge { baseInput with callee := .channelFlow } = .none := by
   rfl
 
-example : ParserProofs.selectedBridge {
+example : ParserProofs.flowBuilderSelectedBridge {
     baseInput with
     callee := .channelFlow
     hasSymbol := true
@@ -30,7 +30,7 @@ example : ParserProofs.selectedBridge {
   } = .channelFlow := by
   rfl
 
-example : ParserProofs.selectedBridge {
+example : ParserProofs.flowBuilderSelectedBridge {
     baseInput with
     callee := .callbackFlow
     hasSymbol := true
@@ -41,7 +41,7 @@ example : ParserProofs.selectedBridge {
   } = .callbackFlow := by
   rfl
 
-example : ParserProofs.selectedBridge {
+example : ParserProofs.flowBuilderSelectedBridge {
     baseInput with
     callee := .channelFlow
     hasSymbol := true
@@ -50,7 +50,7 @@ example : ParserProofs.selectedBridge {
   } = .none := by
   rfl
 
-example : ParserProofs.selectedBridge {
+example : ParserProofs.flowBuilderSelectedBridge {
     baseInput with
     callee := .flow
     hasSymbol := true
@@ -59,7 +59,7 @@ example : ParserProofs.selectedBridge {
   } = .none := by
   rfl
 
-example : ParserProofs.selectedBridge {
+example : ParserProofs.flowBuilderSelectedBridge {
     baseInput with
     callee := .flow
     hasSymbol := true
@@ -70,16 +70,16 @@ example : ParserProofs.selectedBridge {
   } = .none := by
   rfl
 
-example : ParserProofs.selectedBridge { baseInput with callee := .channelFlowBridge } = .channelFlow := by
+example : ParserProofs.flowBuilderSelectedBridge { baseInput with callee := .channelFlowBridge } = .channelFlow := by
   rfl
 
-example : ParserProofs.selectedBridge { baseInput with callee := .callbackFlowBridge } = .callbackFlow := by
+example : ParserProofs.flowBuilderSelectedBridge { baseInput with callee := .callbackFlowBridge } = .callbackFlow := by
   rfl
 
-example : ParserProofs.selectedBridge { baseInput with callee := .channelFlowBridge, argumentCount := 2 } = .none := by
+example : ParserProofs.flowBuilderSelectedBridge { baseInput with callee := .channelFlowBridge, argumentCount := 2 } = .none := by
   rfl
 
-example : ParserProofs.selectedBridge { baseInput with callee := .flow, argumentCount := 0 } = .none := by
+example : ParserProofs.flowBuilderSelectedBridge { baseInput with callee := .flow, argumentCount := 0 } = .none := by
   rfl
 
 example : (ParserProofs.flowBuilderRewriteDecision { baseInput with callee := .flow }).trackResultAsFlow = true := by

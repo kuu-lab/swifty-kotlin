@@ -43,18 +43,18 @@ structure FlowBuilderRewriteDecision where
   trackResultAsFlow : Bool
   deriving DecidableEq, Repr
 
-def hasRealDeclaration (input : FlowBuilderRewriteInput) : Bool :=
+def flowBuilderHasRealDeclaration (input : FlowBuilderRewriteInput) : Bool :=
   input.symbolResolved &&
     (!input.symbolSynthetic ||
       (input.symbolSourceBacked &&
         (input.externalLink == .none || input.externalLink == .sourceBacked)))
 
-def selectedBridge (input : FlowBuilderRewriteInput) : FlowBuilderBridge :=
+def flowBuilderSelectedBridge (input : FlowBuilderRewriteInput) : FlowBuilderBridge :=
   if input.argumentCount != 1 then
     .none
   else
     match input.callee with
-    | .flow => if hasRealDeclaration input then .none else .flow
+    | .flow => if flowBuilderHasRealDeclaration input then .none else .flow
     | .channelFlow =>
         if input.hasSymbol && input.externalLink == .channelFlowBridge then .channelFlow else .none
     | .callbackFlow =>
@@ -64,7 +64,7 @@ def selectedBridge (input : FlowBuilderRewriteInput) : FlowBuilderBridge :=
     | .other => .none
 
 def flowBuilderRewriteDecision (input : FlowBuilderRewriteInput) : FlowBuilderRewriteDecision :=
-  let bridge := selectedBridge input
+  let bridge := flowBuilderSelectedBridge input
   let rewrites := bridge != .none
   {
     bridge := bridge
@@ -76,16 +76,16 @@ theorem unresolved_flow_builder_uses_runtime_bridge (input : FlowBuilderRewriteI
     (callee : input.callee = .flow)
     (arity : input.argumentCount = 1)
     (unresolved : input.symbolResolved = false) :
-    selectedBridge input = .flow := by
-  simp [selectedBridge, callee, arity, hasRealDeclaration, unresolved]
+    flowBuilderSelectedBridge input = .flow := by
+  simp [flowBuilderSelectedBridge, callee, arity, flowBuilderHasRealDeclaration, unresolved]
 
 theorem real_flow_builder_declaration_is_preserved (input : FlowBuilderRewriteInput)
     (callee : input.callee = .flow)
     (arity : input.argumentCount = 1)
     (resolved : input.symbolResolved = true)
     (notSynthetic : input.symbolSynthetic = false) :
-    selectedBridge input = .none := by
-  simp [selectedBridge, callee, arity, hasRealDeclaration, resolved, notSynthetic]
+    flowBuilderSelectedBridge input = .none := by
+  simp [flowBuilderSelectedBridge, callee, arity, flowBuilderHasRealDeclaration, resolved, notSynthetic]
 
 theorem synthetic_source_flow_declaration_is_preserved (input : FlowBuilderRewriteInput)
     (callee : input.callee = .flow)
@@ -94,44 +94,44 @@ theorem synthetic_source_flow_declaration_is_preserved (input : FlowBuilderRewri
     (synthetic : input.symbolSynthetic = true)
     (sourceBacked : input.symbolSourceBacked = true)
     (link : input.externalLink = .none ∨ input.externalLink = .sourceBacked) :
-    selectedBridge input = .none := by
-  simp [selectedBridge, callee, arity, hasRealDeclaration, resolved, synthetic, sourceBacked, link]
+    flowBuilderSelectedBridge input = .none := by
+  simp [flowBuilderSelectedBridge, callee, arity, flowBuilderHasRealDeclaration, resolved, synthetic, sourceBacked, link]
 
 theorem channel_flow_requires_matching_resolved_link (input : FlowBuilderRewriteInput)
     (callee : input.callee = .channelFlow)
     (arity : input.argumentCount = 1)
     (hasSymbol : input.hasSymbol = true)
     (link : input.externalLink = .channelFlowBridge) :
-    selectedBridge input = .channelFlow := by
-  simp [selectedBridge, callee, arity, hasSymbol, link]
+    flowBuilderSelectedBridge input = .channelFlow := by
+  simp [flowBuilderSelectedBridge, callee, arity, hasSymbol, link]
 
 theorem callback_flow_requires_matching_resolved_link (input : FlowBuilderRewriteInput)
     (callee : input.callee = .callbackFlow)
     (arity : input.argumentCount = 1)
     (hasSymbol : input.hasSymbol = true)
     (link : input.externalLink = .callbackFlowBridge) :
-    selectedBridge input = .callbackFlow := by
-  simp [selectedBridge, callee, arity, hasSymbol, link]
+    flowBuilderSelectedBridge input = .callbackFlow := by
+  simp [flowBuilderSelectedBridge, callee, arity, hasSymbol, link]
 
 theorem flow_builder_ignores_unresolved_shadow (input : FlowBuilderRewriteInput)
     (callee : input.callee = .channelFlow)
     (arity : input.argumentCount = 1)
     (noSymbol : input.hasSymbol = false) :
-    selectedBridge input = .none := by
-  simp [selectedBridge, callee, arity, noSymbol]
+    flowBuilderSelectedBridge input = .none := by
+  simp [flowBuilderSelectedBridge, callee, arity, noSymbol]
 
 theorem one_argument_is_required (input : FlowBuilderRewriteInput)
     (arity : input.argumentCount ≠ 1) :
-    selectedBridge input = .none := by
-  simp [selectedBridge, arity]
+    flowBuilderSelectedBridge input = .none := by
+  simp [flowBuilderSelectedBridge, arity]
 
 theorem bridge_rewrite_appends_environment_and_tracks_result (input : FlowBuilderRewriteInput)
-    (bridge : selectedBridge input ≠ .none) :
+    (bridge : flowBuilderSelectedBridge input ≠ .none) :
     (flowBuilderRewriteDecision input).appendEnvironmentArgument = true := by
   simp [flowBuilderRewriteDecision, bridge]
 
 theorem bridge_result_is_tracked_only_when_present (input : FlowBuilderRewriteInput)
-    (bridge : selectedBridge input ≠ .none) :
+    (bridge : flowBuilderSelectedBridge input ≠ .none) :
     (flowBuilderRewriteDecision input).trackResultAsFlow = input.hasResult := by
   simp [flowBuilderRewriteDecision, bridge]
 
