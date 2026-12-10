@@ -760,7 +760,7 @@ enum LeanParser {
         return runScan(ControlFlowBlocksInput(words: input))?.output
     }
 
-    static func coroutineReachableBlockOrder(_ successors: [[Int]]) -> [Int]? {
+    static func reachableGraphNodeOrder(_ successors: [[Int]]) -> [Int]? {
         guard bindings != nil else { return nil }
         var input = [UInt64(successors.count)]
         for row in successors {
