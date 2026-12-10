@@ -30,17 +30,18 @@ def lean_scan_operation(function, inputs, outputs, key):
                   "      arr := arr.push (((readWord ctx (2 + j / 8).toUInt64) >>> (8 * (j % 8)).toUInt64) &&& 255).toUInt8",
                   "    let byteArray := ByteArray.mk arr"]
     packed = "byteCount" if wordlist else "(byteCount + 7) / 8"
-    lean = [f"  | {key} =>",
-            "    let byteCount := (readWord ctx 1).toNat",
-            f"    let packedWords := {packed}",
-            f"    if size.toNat != 2 + packedWords + {nfixed} then return 0xffffffffffffffff"] + decode + [
-            f"    let result := {function} {{",
-            f"      {byte_field} := byteArray"]
+    lean = [f"@[export kswiftk_typed_op_{key}]",
+            f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
+            "  let byteCount := (readWord ctx 1).toNat",
+            f"  let packedWords := {packed}",
+            f"  if size.toNat != 2 + packedWords + {nfixed} then return 0xffffffffffffffff"] + [line[2:] for line in decode] + [
+            f"  let result := {function} {{",
+            f"    {byte_field} := byteArray"]
     for index, (field, typ) in enumerate(fixed):
         word = f"(readWord ctx (2 + packedWords + {index}).toUInt64)"
         value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
-        lean.append(f"      {field} := {value}")
-    lean.append("    }")
+        lean.append(f"    {field} := {value}")
+    lean.append("  }")
     array_out = [typ == "Array UInt64" for _, typ in outputs]
     if any(array_out):
         if sum(array_out) != 1 or not array_out[-1]:
@@ -52,18 +53,18 @@ def lean_scan_operation(function, inputs, outputs, key):
             word = f"(if {word} then 1 else 0)"
         elif typ != "UInt64":
             if typ == "Nat":
-                lean.append(f"      if {word} >= 2^64 then return 0xffffffffffffffff")
+                lean.append(f"  if {word} >= 2^64 then return 0xffffffffffffffff")
             word += ".toUInt64"
-        lean.append(f"    writeWord ctx ({index} : UInt64) {word}")
+        lean.append(f"  writeWord ctx ({index} : UInt64) {word}")
     nfixedout = len(fixed_out)
     if any(array_out):
         afield = outputs[-1][0]
-        lean.append(f"    let outCount := result.{afield}.size")
-        lean.append("    for j in [0:outCount] do")
-        lean.append(f"      writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
-        lean.append(f"    return (({nfixedout} + outCount) : Nat).toUInt64")
+        lean.append(f"  let outCount := result.{afield}.size")
+        lean.append("  for j in [0:outCount] do")
+        lean.append(f"    writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
+        lean.append(f"  return (({nfixedout} + outCount) : Nat).toUInt64")
     else:
-        lean.append(f"    return ({no} : UInt64)")
+        lean.append(f"  return ({no} : UInt64)")
     return lean
 
 
@@ -77,29 +78,30 @@ def lean_fixed_variable_operation(function, inputs, outputs, key):
     if sum(array_out) != 1 or not array_out[-1]:
         raise ValueError(f"Array UInt64 output must be the only array output and come last in {function}")
     fixed_out = outputs[:-1]
-    lean = [f"  | {key} =>",
-            f"    if size.toNat != 1 + {ni} then return 0xffffffffffffffff",
-            f"    let result := {function} {{"]
+    lean = [f"@[export kswiftk_typed_op_{key}]",
+            f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
+            f"  if size.toNat != 1 + {ni} then return 0xffffffffffffffff",
+            f"  let result := {function} {{"]
     for index, (field, typ) in enumerate(inputs):
         word = f"(readWord ctx (1 + {index}).toUInt64)"
         value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
-        lean.append(f"      {field} := {value}")
-    lean.append("    }")
+        lean.append(f"    {field} := {value}")
+    lean.append("  }")
     for index, (field, typ) in enumerate(fixed_out):
         word = f"result.{field}"
         if typ == "Bool":
             word = f"(if {word} then 1 else 0)"
         elif typ != "UInt64":
             if typ == "Nat":
-                lean.append(f"      if {word} >= 2^64 then return 0xffffffffffffffff")
+                lean.append(f"  if {word} >= 2^64 then return 0xffffffffffffffff")
             word += ".toUInt64"
-        lean.append(f"    writeWord ctx ({index} : UInt64) {word}")
+        lean.append(f"  writeWord ctx ({index} : UInt64) {word}")
     nfixedout = len(fixed_out)
     afield = outputs[-1][0]
-    lean.append(f"    let outCount := result.{afield}.size")
-    lean.append("    for j in [0:outCount] do")
-    lean.append(f"      writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
-    lean.append(f"    return (({nfixedout} + outCount) : Nat).toUInt64")
+    lean.append(f"  let outCount := result.{afield}.size")
+    lean.append("  for j in [0:outCount] do")
+    lean.append(f"    writeWord ctx ({nfixedout} + j).toUInt64 (result.{afield}.getD j 0)")
+    lean.append(f"  return (({nfixedout} + outCount) : Nat).toUInt64")
     return lean
 
 
@@ -112,26 +114,28 @@ def lean_operation(function, inputs, outputs, key):
         return lean_scan_operation(function, inputs, outputs, key)
     if any(typ == "Array UInt64" for _, typ in outputs):
         return lean_fixed_variable_operation(function, inputs, outputs, key)
-    lean = [f"  | {key} =>", f"    if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
-             f"    let count := (size.toNat - 1) / {ni}", "    for i in [0:count] do"]
+    lean = [f"@[export kswiftk_typed_op_{key}]",
+            f"def op_{key} (ctx : USize) (size : UInt64) : IO UInt64 := do",
+            f"  if (size.toNat - 1) % {ni} != 0 then return 0xffffffffffffffff",
+            f"  let count := (size.toNat - 1) / {ni}", "  for i in [0:count] do"]
     fields = []
     for index, (field, typ) in enumerate(inputs):
         word = f"(readWord ctx (1 + i * {ni} + {index}).toUInt64)"
         value = {"Bool": f"({word} == 1)", "UInt64": word}.get(typ, f"{word}.to{typ}")
         fields.append(f"{field} := {value}")
-    lean.append(f"      let result := {function} {{")
-    lean.extend(f"        {field}" for field in fields)
-    lean.append("      }")
+    lean.append(f"    let result := {function} {{")
+    lean.extend(f"      {field}" for field in fields)
+    lean.append("    }")
     for index, (field, typ) in enumerate(outputs):
         word = f"result.{field}"
         if typ == "Bool":
             word = f"(if {word} then 1 else 0)"
         elif typ != "UInt64":
             if typ == "Nat":
-                lean.append(f"      if {word} >= 2^64 then return 0xffffffffffffffff")
+                lean.append(f"    if {word} >= 2^64 then return 0xffffffffffffffff")
             word += ".toUInt64"
-        lean.append(f"      writeWord ctx (i * {no} + {index}).toUInt64 {word}")
-    lean.append(f"    return (count * {no}).toUInt64")
+        lean.append(f"    writeWord ctx (i * {no} + {index}).toUInt64 {word}")
+    lean.append(f"  return (count * {no}).toUInt64")
 
     return lean
 
@@ -270,19 +274,15 @@ def swift_operation(name, inputs, outputs, key):
     return swift
 
 
+DISPATCH_SHARDS = 8
+
+
 def generate(operations, out):
-    word_param = "size" if any(op["abi"] == "word" for op in operations) else "_size"
     generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
-    lean = ["import " + op["function"].rsplit(".", 1)[0] for op in operations if op["abi"] == "word"]
-    lean += ['namespace ParserProofs.Runtime.TypedDispatch',
-         'set_option maxHeartbeats 0',
-         '@[extern "kswiftk_lean_word_plan_read_input"]',
-         'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
-         '@[extern "kswiftk_lean_word_plan_write_output"]',
-         'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit',
-         '@[export kswiftk_typed_compute]',
-         'def compute (ctx : USize) (' + word_param + ' : UInt64) : IO UInt64 := do',
-         '  match readWord ctx 0 with']
+    shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
+    shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
+    c_decls = ['#include "../BridgeSupport.h"', ""]
+    c_cases = []
     swift = []
     seen = set()
     for op in operations:
@@ -295,15 +295,41 @@ def generate(operations, out):
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
-            lean.extend(lean_operation(function, inputs, outputs, key))
+            shard = key % DISPATCH_SHARDS
+            mod = function.rsplit(".", 1)[0]
+            if mod not in shard_imports[shard]:
+                shard_imports[shard].append(mod)
+            shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
+            c_decls.append(f"extern lean_object *kswiftk_typed_op_{key}(size_t, uint64_t, lean_object *);")
+            c_cases.append(f"    case {key}ULL: return kswiftk_typed_op_{key};")
         elif op["abi"] == "scalar":
             key = None
         else:
             raise ValueError(f"unknown ABI {op['abi']}")
         swift.extend(swift_operation(function.split(".")[-2], inputs, outputs, key))
 
-    lean += ["  | _ => return 0xffffffffffffffff", "end ParserProofs.Runtime.TypedDispatch"]
-    (out / "TypedDispatch.lean").write_text("\n".join(lean) + "\n")
+    for shard in range(DISPATCH_SHARDS):
+        lean = ["import " + mod for mod in shard_imports[shard]]
+        lean += [f"namespace ParserProofs.Runtime.TypedDispatch{shard}"]
+        if shard_defs[shard]:
+            lean += ['@[extern "kswiftk_lean_word_plan_read_input"]',
+                     'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
+                     '@[extern "kswiftk_lean_word_plan_write_output"]',
+                     'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit']
+            lean.extend(shard_defs[shard])
+        lean += [f"end ParserProofs.Runtime.TypedDispatch{shard}"]
+        (out / f"TypedDispatch{shard}.lean").write_text("\n".join(lean) + "\n")
+
+    c_lines = c_decls + [
+        "",
+        "kswiftk_lean_word_plan_compute kswiftk_typed_lookup(uint64_t key) {",
+        "    switch (key) {",
+    ] + c_cases + [
+        "    default: return NULL;",
+        "    }",
+        "}",
+    ]
+    (out / "TypedDispatch.c").write_text("\n".join(c_lines) + "\n")
     (out / "Generated.swift").write_text("\n".join(swift) + "\n")
 
 
