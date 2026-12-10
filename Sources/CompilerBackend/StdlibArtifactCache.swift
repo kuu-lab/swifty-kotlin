@@ -50,48 +50,129 @@ public enum StdlibArtifactCache {
     ) throws -> String {
         let fileManager = FileManager.default
         let environment = ProcessInfo.processInfo.environment
+        return try resolveOrBuild(
+            target: target,
+            profile: profile,
+            environment: environment,
+            fileManager: fileManager
+        )
+    }
 
-        if let explicit = environment["KSWIFTK_STDLIB_LIBRARY"], !explicit.isEmpty {
-            switch validateArtifact(at: explicit, target: target, profile: profile) {
-            case .valid:
-                return normalizedPath(explicit)
-            case let .invalid(reason):
-                throw Error.explicitArtifactInvalid(path: explicit, reason: reason)
+    static func resolveOrBuild(
+        target: TargetTriple,
+        profile: StdlibProfile,
+        environment: [String: String],
+        fileManager: FileManager = .default
+    ) throws -> String {
+        return try resolveOrBuildWithPlan(
+            explicitArtifactPath: environment["KSWIFTK_STDLIB_LIBRARY"],
+            fileManager: fileManager,
+            packagedCandidatePaths: { packagedArtifactCandidates(profile: profile) },
+            validateArtifact: { validateArtifact(at: $0, target: target, profile: profile) },
+            cacheDirectory: {
+                if let override = environment["KSWIFTK_STDLIB_CACHE_DIR"], !override.isEmpty {
+                    return URL(fileURLWithPath: override)
+                }
+                return fileManager.urls(for: .cachesDirectory, in: .userDomainMask).first
+            },
+            buildFromCache: { cacheDirectory in
+                try resolveOrBuildCached(
+                    target: target,
+                    cacheDirectory: cacheDirectory,
+                    fileManager: fileManager,
+                    profile: profile
+                ) { outputBase in
+                    try StdlibArtifactBuilder.build(
+                        outputBase: outputBase,
+                        target: target,
+                        includeRuntimePrelink: true,
+                        profile: profile
+                    )
+                }
             }
-        }
+        )
+    }
 
-        for candidate in packagedArtifactCandidates(profile: profile) {
-            guard fileManager.fileExists(atPath: candidate) else { continue }
-            if case .valid = validateArtifact(at: candidate, target: target, profile: profile) {
-                return normalizedPath(candidate)
-            }
-        }
+    package static func resolveOrBuildWithPlan(
+        explicitArtifactPath: String?,
+        fileManager: FileManager,
+        packagedCandidatePaths: () -> [String],
+        validateArtifact: (String) -> ValidationResult,
+        cacheDirectory: () -> URL?,
+        buildFromCache: (URL) throws -> String
+    ) throws -> String {
+        let explicitPath = explicitArtifactPath.flatMap { $0.isEmpty ? nil : $0 }
+        var explicitStatus: LeanStdlibExplicitArtifactStatus = explicitPath == nil ? .absent : .pending
+        var explicitFailureReason: String?
+        var packagedCandidates: [String] = []
+        var packagedCandidatesLoaded = false
+        var packagedStatuses: [LeanStdlibPackagedArtifactStatus] = []
+        var cacheStatus: LeanStdlibCacheDirectoryStatus = .pending
+        var resolvedCacheDirectory: URL?
 
-        let cacheDirectory: URL
-        if let override = environment["KSWIFTK_STDLIB_CACHE_DIR"], !override.isEmpty {
-            cacheDirectory = URL(fileURLWithPath: override)
-        } else {
-            guard let cachesURL = fileManager.urls(
-                for: .cachesDirectory,
-                in: .userDomainMask
-            ).first else {
+        while true {
+            let action = LeanStdlibArtifactResolutionPlanner.nextAction(
+                explicitStatus: explicitStatus,
+                candidateCount: packagedCandidatesLoaded ? packagedCandidates.count : nil,
+                packageStatuses: packagedStatuses,
+                cacheStatus: cacheStatus
+            )
+            switch action {
+            case .invalidInput:
+                throw Error.buildFailed("Lean returned an invalid stdlib artifact resolution action")
+            case .inspectExplicit:
+                guard let explicitPath else {
+                    throw Error.buildFailed("Lean requested validation for an absent explicit stdlib artifact")
+                }
+                switch validateArtifact(explicitPath) {
+                case .valid:
+                    explicitStatus = .valid
+                case let .invalid(reason):
+                    explicitStatus = .invalid
+                    explicitFailureReason = reason
+                }
+            case .useExplicit:
+                guard let explicitPath else {
+                    throw Error.buildFailed("Lean selected an absent explicit stdlib artifact")
+                }
+                return normalizedPath(explicitPath)
+            case .rejectExplicit:
+                guard let explicitPath else {
+                    throw Error.buildFailed("Lean rejected an absent explicit stdlib artifact")
+                }
+                throw Error.explicitArtifactInvalid(
+                    path: explicitPath,
+                    reason: explicitFailureReason ?? "artifact validation failed"
+                )
+            case .loadPackagedCandidates:
+                packagedCandidates = packagedCandidatePaths()
+                packagedCandidatesLoaded = true
+            case let .inspectPackaged(index):
+                guard packagedCandidates.indices.contains(index) else {
+                    throw Error.buildFailed("Lean selected an unavailable packaged stdlib candidate")
+                }
+                let candidate = packagedCandidates[index]
+                if !fileManager.fileExists(atPath: candidate) {
+                    packagedStatuses.append(.missing)
+                } else if case .valid = validateArtifact(candidate) {
+                    packagedStatuses.append(.valid)
+                } else {
+                    packagedStatuses.append(.invalid)
+                }
+            case let .usePackaged(index):
+                guard packagedCandidates.indices.contains(index) else {
+                    throw Error.buildFailed("Lean selected an unavailable packaged stdlib candidate")
+                }
+                return normalizedPath(packagedCandidates[index])
+            case .resolveCacheDirectory:
+                resolvedCacheDirectory = cacheDirectory()
+                cacheStatus = resolvedCacheDirectory == nil ? .unavailable : .available
+            case .buildFromCache:
+                guard let resolvedCacheDirectory else { throw Error.cacheDirectoryUnavailable }
+                return try buildFromCache(resolvedCacheDirectory)
+            case .cacheUnavailable:
                 throw Error.cacheDirectoryUnavailable
             }
-            cacheDirectory = cachesURL
-        }
-
-        return try resolveOrBuildCached(
-            target: target,
-            cacheDirectory: cacheDirectory,
-            fileManager: fileManager,
-            profile: profile
-        ) { outputBase in
-            try StdlibArtifactBuilder.build(
-                outputBase: outputBase,
-                target: target,
-                includeRuntimePrelink: true,
-                profile: profile
-            )
         }
     }
 
@@ -222,33 +303,18 @@ public enum StdlibArtifactCache {
         executablePath: String? = nil,
         profile: StdlibProfile = .full
     ) -> [String] {
-        let artifactFileName = profile.artifactFileName
+        let candidateRelativePaths = LeanStdlibArtifactResolutionPlanner.candidateRelativePaths(profile: profile)
         var candidates: [String] = []
-
-        func append(_ url: URL) {
-            let path = url.standardizedFileURL.path
-            if !candidates.contains(path) {
-                candidates.append(path)
-            }
-        }
-
         let executableURL = executablePath.map { URL(fileURLWithPath: $0) } ?? resolvedExecutableURL()
         if let executableURL {
-            let resolvedExecutable = executableURL.resolvingSymlinksInPath()
+            let resolvedExecutable = executableURL.resolvingSymlinksInPath().standardizedFileURL
             let binDirectory = resolvedExecutable.deletingLastPathComponent()
-            let prefixDirectory = binDirectory.deletingLastPathComponent()
-
-            append(binDirectory.appendingPathComponent(artifactFileName))
-            append(binDirectory.appendingPathComponent("stdlib", isDirectory: true)
-                .appendingPathComponent(artifactFileName))
-            append(binDirectory.appendingPathComponent("KSwiftK_CompilerCore.resources", isDirectory: true)
-                .appendingPathComponent(artifactFileName))
-            append(binDirectory.appendingPathComponent("KSwiftK_CompilerCore.bundle/Contents/Resources", isDirectory: true)
-                .appendingPathComponent(artifactFileName))
-            append(binDirectory.appendingPathComponent("CompilerCore_CompilerCore.resources", isDirectory: true)
-                .appendingPathComponent(artifactFileName))
-            append(prefixDirectory.appendingPathComponent("lib/kswiftk/stdlib", isDirectory: true)
-                .appendingPathComponent(artifactFileName))
+            for relativePath in candidateRelativePaths {
+                let url = URL(fileURLWithPath: relativePath, relativeTo: binDirectory).standardizedFileURL
+                if !candidates.contains(url.path) {
+                    candidates.append(url.path)
+                }
+            }
         }
 
         return candidates
@@ -306,7 +372,7 @@ public enum StdlibArtifactCache {
         URL(fileURLWithPath: path).standardizedFileURL.path
     }
 
-    private enum ValidationResult {
+    package enum ValidationResult {
         case valid
         case invalid(String)
     }
@@ -344,34 +410,24 @@ public enum StdlibArtifactCache {
             return .invalid("manifest.json is not valid JSON")
         }
 
-        guard let formatVersion = manifest["formatVersion"] as? Int,
-              (formatVersion == 1 || formatVersion == 2)
-        else {
-            return .invalid("manifest formatVersion must be 1 or 2")
-        }
-        guard manifest["moduleName"] as? String == "KSwiftKStdlib" else {
-            return .invalid("manifest moduleName must be KSwiftKStdlib")
-        }
-        guard manifest["libraryKind"] as? String == "stdlib" else {
-            return .invalid("manifest libraryKind must be stdlib")
-        }
-        guard manifest["kotlinLanguageVersion"] as? String == kotlinLanguageVersion else {
-            return .invalid("manifest kotlinLanguageVersion is incompatible")
-        }
-        guard manifest["compilerVersion"] as? String == compilerVersion else {
-            return .invalid("manifest compilerVersion is incompatible")
-        }
-
         let targetString = "\(target.arch)-\(target.vendor)-\(target.os)"
-        guard manifest["target"] as? String == targetString else {
-            return .invalid("manifest target does not match \(targetString)")
-        }
-        let declaredProfile = (manifest["stdlibProfile"] as? String).flatMap { StdlibProfile(rawValue: $0) } ?? .full
-        guard declaredProfile == profile else {
-            return .invalid("manifest stdlibProfile '\(declaredProfile.rawValue)' does not match requested '\(profile.rawValue)'")
-        }
-        guard manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash(profile: profile) else {
-            return .invalid("manifest stdlibManifestHash does not match bundled sources")
+        let compatibility = LeanStdlibArtifactCompatibility.evaluate(
+            formatVersion: manifest["formatVersion"] as? Int,
+            moduleName: manifest["moduleName"] as? String,
+            libraryKind: manifest["libraryKind"] as? String,
+            kotlinLanguageVersion: manifest["kotlinLanguageVersion"] as? String,
+            expectedKotlinLanguageVersion: kotlinLanguageVersion,
+            compilerVersion: manifest["compilerVersion"] as? String,
+            expectedCompilerVersion: compilerVersion,
+            target: manifest["target"] as? String,
+            expectedTarget: targetString,
+            profile: manifest["stdlibProfile"] as? String,
+            requestedProfile: profile.rawValue,
+            stdlibManifestHash: manifest["stdlibManifestHash"] as? String,
+            expectedManifestHash: BundledStdlib.manifestHash(profile: profile)
+        )
+        guard let formatVersion = compatibility.formatVersion else {
+            return .invalid(compatibility.reason ?? "unknown compatibility failure")
         }
 
         guard let metadata = manifest["metadata"] as? String,

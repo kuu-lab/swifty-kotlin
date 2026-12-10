@@ -8,6 +8,7 @@ inductive FlowKind where
   | jump
   | conditionalJump
   | terminal
+  | blockMarker
 deriving Repr, DecidableEq
 
 structure FlowInstruction where
@@ -34,8 +35,14 @@ def isBranch (kind : FlowKind) : Bool :=
 def startsBlock (kind : FlowKind) : Bool :=
   kind = .label
 
+def stopsLinearFlow (kind : FlowKind) : Bool :=
+  kind = .jump || kind = .terminal
+
 def endsFallthrough (kind : FlowKind) : Bool :=
-  kind = .jump || kind = .conditionalJump || kind = .terminal
+  stopsLinearFlow kind || kind = .conditionalJump
+
+def isLeader (previous current : FlowKind) : Bool :=
+  startsBlock current || endsFallthrough previous
 
 def markInstruction (entries : List (Nat × Nat)) (marks : List Bool)
     (instruction : FlowInstruction) (index : Nat) : List Bool :=

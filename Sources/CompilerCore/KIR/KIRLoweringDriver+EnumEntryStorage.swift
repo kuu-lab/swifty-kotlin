@@ -977,20 +977,25 @@ extension KIRLoweringDriver {
         // Enum defaults are evaluated here rather than through the ordinary
         // constructor's fixed-width ABI mask. This also keeps defaults beyond
         // bit 63 and defaults that read earlier parameters intact.
-        let suppliedParameters = Set(binding.parameterMapping.values)
         let isVararg = OverloadResolver.normalizeFlags(
             signature.valueParameterIsVararg,
             count: signature.parameterTypes.count
         )
-        let defaultedParameters = Set(signature.parameterTypes.indices.filter { index in
-            !suppliedParameters.contains(index)
-                && (!isVararg[index] || parameters.indices.contains(index) && parameters[index].defaultValue != nil)
-        })
+        let hasDefault = signature.parameterTypes.indices.map { index in
+            parameters.indices.contains(index) && parameters[index].defaultValue != nil
+        }
+        let defaultEvaluationOrder = LeanEnumEntryConstructorInitializationPlanner.authoritativeDefaultEvaluationOrder(
+            parameterCount: signature.parameterTypes.count,
+            suppliedParameterIndices: Array(binding.parameterMapping.values),
+            isVararg: isVararg,
+            hasDefault: hasDefault
+        )
+        let defaultedParameters = Set(defaultEvaluationOrder)
         for (index, value) in argumentValues.enumerated() where !defaultedParameters.contains(index) {
             guard signature.valueParameterSymbols.indices.contains(index) else { continue }
             ctx.setLocalValue(value, for: signature.valueParameterSymbols[index])
         }
-        for index in defaultedParameters.sorted() where parameters.indices.contains(index) {
+        for index in defaultEvaluationOrder where parameters.indices.contains(index) {
             let value: KIRExprID
             if let defaultExpr = parameters[index].defaultValue {
                 value = lowerExpr(defaultExpr, shared: shared, emit: &body)
@@ -1089,82 +1094,84 @@ extension KIRLoweringDriver {
 
     func insertEnumLazyInitTriggers(arena: KIRArena, sema: SemaModule, interner: StringInterner) {
         let lazyInits = ctx.enumLazyInitByOwner
-        var companionLazyInits: [SymbolID: (symbol: SymbolID, name: InternedString)] = [:]
-        var enumLazyInitByCompanionLazyInit: [SymbolID: (symbol: SymbolID, name: InternedString)] = [:]
-        // A companion is initialized after its enclosing enum. Other nested
-        // objects have independent initialization and must not trigger it.
-        // KUU-3823/KUU-3827: `companion {}` blocks initialize inside the same
-        // <clinit> — map the `$CompanionBlocks` ensure-init alongside the
-        // named companion's so a block-member access also prepends the enum's
-        // `$enumEnsureInit$` (entries first) and entry references on
-        // storage-free enums still trigger the block initializers.
-        for enumSymbol in sema.symbols.allSymbols() where enumSymbol.kind == .enumClass {
-            for companionSymbol in [
-                sema.symbols.companionObjectSymbolIfKnown(for: enumSymbol.id),
-                sema.symbols.companionBlockObjectSymbol(for: enumSymbol.id, interner: interner),
-            ].compactMap({ $0 }) {
-                let companionLazyInit: (symbol: SymbolID, name: InternedString)?
-                if let lazyInit = ctx.objectLazyInit(for: companionSymbol) {
-                    companionLazyInit = (lazyInit.ensureInitSymbol, lazyInit.ensureInitName)
-                } else if let importedInit = sema.symbols.objectLazyInitializerSymbol(for: companionSymbol),
-                          let importedSymbol = sema.symbols.symbol(importedInit)
-                {
-                    companionLazyInit = (importedInit, importedSymbol.name)
-                } else {
-                    companionLazyInit = nil
-                }
-                guard let companionLazyInit else { continue }
-                if companionLazyInits[enumSymbol.id] == nil {
-                    companionLazyInits[enumSymbol.id] = companionLazyInit
-                }
-                if let enumLazyInit = lazyInits[enumSymbol.id] {
-                    enumLazyInitByCompanionLazyInit[companionLazyInit.symbol] = enumLazyInit
+        var entryTriggerByOwner = lazyInits.mapValues {
+            EnumLazyInitTrigger.entry(enumInit: $0.symbol, companionInit: nil, blockInit: nil)
+        }
+        var enumInitByCompanionInit: [SymbolID: SymbolID] = [:]
+        var initializerNames: [SymbolID: InternedString] = [:]
+        for initializer in lazyInits.values {
+            initializerNames[initializer.symbol] = initializer.name
+        }
+
+        func companionInitializer(for object: SymbolID?) -> SymbolID? {
+            guard let object else { return nil }
+            if let local = ctx.objectLazyInit(for: object) {
+                initializerNames[local.ensureInitSymbol] = local.ensureInitName
+                return local.ensureInitSymbol
+            }
+            guard let imported = sema.symbols.objectLazyInitializerSymbol(for: object),
+                  let symbol = sema.symbols.symbol(imported)
+            else { return nil }
+            initializerNames[imported] = symbol.name
+            return imported
+        }
+
+        for owner in sema.symbols.allSymbols() where owner.kind == .enumClass {
+            let companion = companionInitializer(
+                for: sema.symbols.companionObjectSymbolIfKnown(for: owner.id)
+            )
+            let block = companionInitializer(
+                for: sema.symbols.companionBlockObjectSymbol(for: owner.id, interner: interner)
+            )
+            guard companion != nil || block != nil else { continue }
+            let enumInit = lazyInits[owner.id]?.symbol
+            entryTriggerByOwner[owner.id] = .entry(enumInit: enumInit, companionInit: companion, blockInit: block)
+            if let enumInit {
+                for initializer in [companion, block].compactMap({ $0 }) {
+                    enumInitByCompanionInit[initializer] = enumInit
                 }
             }
         }
-        guard !lazyInits.isEmpty || !companionLazyInits.isEmpty else { return }
-        let ensureInitSymbols = Set(lazyInits.values.map(\.symbol))
-        var ownerByEntry: [SymbolID: SymbolID] = [:]
-        func enumOwnerForEntry(_ symbol: SymbolID) -> SymbolID? {
-            if let cached = ownerByEntry[symbol] { return cached == .invalid ? nil : cached }
-            let owner = sema.symbols.symbol(symbol)
-                .flatMap { sema.symbols.enumOwnerSymbol(for: $0) } ?? .invalid
-            ownerByEntry[symbol] = owner
-            guard owner != .invalid,
-                  lazyInits[owner] != nil || companionLazyInits[owner] != nil
-            else { return nil }
-            return owner
+
+        guard !entryTriggerByOwner.isEmpty else { return }
+        let enumInitializerSymbols = Set(lazyInits.values.map(\.symbol))
+        var entryTriggerCache: [SymbolID: EnumLazyInitTrigger?] = [:]
+        func trigger(forEntry symbol: SymbolID) -> EnumLazyInitTrigger? {
+            if let cached = entryTriggerCache[symbol] { return cached }
+            let trigger = sema.symbols.symbol(symbol)
+                .flatMap { sema.symbols.enumOwnerSymbol(for: $0) }
+                .flatMap { entryTriggerByOwner[$0] }
+            entryTriggerCache.updateValue(trigger, forKey: symbol)
+            return trigger
         }
+
         let unitType = sema.types.unitType
         let intType = sema.types.intType
         arena.transformFunctions { function in
-            guard !ensureInitSymbols.contains(function.symbol) else { return function }
-            var needsRewrite = false
-            for instruction in function.body {
+            let triggers: [(index: Int, trigger: EnumLazyInitTrigger)] = function.body.enumerated().compactMap {
+                index, instruction in
                 switch instruction {
                 case let .constValue(_, .symbolRef(symbol)), let .loadGlobal(_, symbol):
-                    if let owner = enumOwnerForEntry(symbol) {
-                        let needsCompanionInit = companionLazyInits[owner].map {
-                            $0.symbol != function.symbol
-                        } ?? false
-                        if lazyInits[owner] != nil || needsCompanionInit {
-                            needsRewrite = true
-                        }
-                    }
+                    return trigger(forEntry: symbol).map { (index, $0) }
                 case let .call(symbol?, _, _, _, _, _, _, _):
-                    if enumLazyInitByCompanionLazyInit[symbol] != nil {
-                        needsRewrite = true
-                    }
+                    return enumInitByCompanionInit[symbol].map { (index, .companionCall(enumInit: $0)) }
                 default:
-                    break
+                    return nil
                 }
-                if needsRewrite { break }
             }
-            guard needsRewrite else { return function }
+            let insertions = requireLeanResult(LeanParser.enumLazyInitTriggerPlan(
+                function: function.symbol,
+                isEnumInitializer: enumInitializerSymbols.contains(function.symbol),
+                triggers: triggers
+            ))
+            guard !insertions.isEmpty else { return function }
+            var remainingInsertions = insertions.makeIterator()
+            var next = remainingInsertions.next()
             var newBody: [KIRInstruction] = []
             var newLocations: [SourceRange?] = []
             var guardStack: [FinallyGuardThrowContext?] = []
-            newBody.reserveCapacity(function.body.count + 4)
+            newBody.reserveCapacity(function.body.count + insertions.count)
+            newLocations.reserveCapacity(function.body.count + insertions.count)
 
             func appendInitializerCall(
                 symbol: SymbolID,
@@ -1212,46 +1219,19 @@ extension KIRLoweringDriver {
                 default:
                     break
                 }
-                let referenced: SymbolID? = switch instruction {
-                case let .constValue(_, .symbolRef(symbol)), let .loadGlobal(_, symbol):
-                    symbol
-                default:
-                    nil
-                }
-                if case let .call(symbol?, _, _, _, _, _, _, _) = instruction,
-                   let enumLazyInit = enumLazyInitByCompanionLazyInit[symbol],
-                   enumLazyInit.symbol != function.symbol
-                {
+                while let insertion = next, insertion.index == index {
                     appendInitializerCall(
-                        symbol: enumLazyInit.symbol,
-                        name: enumLazyInit.name,
+                        symbol: insertion.initializer,
+                        name: requireLeanResult(initializerNames[insertion.initializer]),
                         result: arena.appendTemporary(type: unitType),
                         location: location
                     )
-                }
-                if let referenced, let owner = enumOwnerForEntry(referenced) {
-                    if let lazyInit = lazyInits[owner] {
-                        appendInitializerCall(
-                            symbol: lazyInit.symbol,
-                            name: lazyInit.name,
-                            result: arena.appendTemporary(type: unitType),
-                            location: location
-                        )
-                    }
-                    if let companionInit = companionLazyInits[owner],
-                       companionInit.symbol != function.symbol
-                    {
-                        appendInitializerCall(
-                            symbol: companionInit.symbol,
-                            name: companionInit.name,
-                            result: arena.appendTemporary(type: unitType),
-                            location: location
-                        )
-                    }
+                    next = remainingInsertions.next()
                 }
                 newBody.append(instruction)
                 newLocations.append(location)
             }
+            precondition(next == nil, "Invalid instruction index in Lean enum lazy initializer plan")
             var updated = function
             updated.replaceBody(newBody, locations: newLocations)
             return updated
