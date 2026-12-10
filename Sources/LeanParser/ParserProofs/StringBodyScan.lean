@@ -1,3 +1,4 @@
+import ParserProofs.LexerEscapes
 import ParserProofs.Runtime.LexerByteScans
 import ParserProofs.TemplateIdentifier
 
@@ -9,9 +10,6 @@ abbrev SBEvent := Nat × Nat × Nat
    0: text, 1: closing quote, 2: escape, 3: invalid escape, 4: newline,
    5: braced interpolation, 6: simple name (includes the name except for a
    backticked name, where the caller scans from end), 7: unterminated string. -/
-
-def sbIsSimpleEscape (b : UInt8) : Bool :=
-  b == 0x6E || b == 0x74 || b == 0x72 || b == 0x22 || b == 0x27 || b == 0x5C || b == 0x24 || b == 0x62
 
 private def sbFinish (pos segStart : Nat) (event : SBEvent) (acc : List SBEvent) : List SBEvent :=
   let acc := if pos > segStart then (0, segStart, pos) :: acc else acc
@@ -39,7 +37,7 @@ private def sbFinish (pos segStart : Nat) (event : SBEvent) (acc : List SBEvent)
           sbScan read scalarAt limit stop segment ((kind, pos, stop) :: acc)
         else
           let stop := pos + 2
-          let (kind, segment) := if sbIsSimpleEscape next then (2, segStart) else (3, stop)
+          let (kind, segment) := if (LexerEscapes.simpleEscape next.toNat).isSome then (2, segStart) else (3, stop)
           sbScan read scalarAt limit stop segment ((kind, pos, stop) :: acc)
       else
         sbFinish limit segStart (7, limit, limit) ((2, pos, pos + 1) :: acc)
