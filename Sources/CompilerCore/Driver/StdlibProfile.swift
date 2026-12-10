@@ -55,23 +55,23 @@ public enum StdlibProfile: String, CaseIterable, Sendable {
     }
 
     public static func isExcludedFromMinimal(package: String) -> Bool {
-        let decisions = requireLeanResult(LeanParser.stdlibPackageInclusions(
-            profile: 1,
-            exactExcluded: minimalExcludedExactPackages.sorted(),
-            prefixExcluded: minimalExcludedPackagePrefixes,
-            packages: [package]
-        ))
-        return !decisions[0]
+        !minimal.includes(package: package)
+    }
+
+    func includes(source contents: Data) -> Bool {
+        sourcePackage(in: contents).includes
     }
 
     static func declaredPackage(in contents: Data) -> String {
-        guard let text = String(data: contents, encoding: .utf8) else { return "" }
-        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
-            guard line.hasPrefix("package ") else { continue }
-            return line.dropFirst("package ".count)
-                .trimmingCharacters(in: .whitespaces)
-                .trimmingCharacters(in: CharacterSet(charactersIn: ";"))
-        }
-        return ""
+        full.sourcePackage(in: contents).package
+    }
+
+    private func sourcePackage(in contents: Data) -> (package: String, includes: Bool) {
+        requireLeanResult(LeanParser.stdlibSourcePackage(
+            profile: self == .full ? 0 : 1,
+            exactExcluded: self == .full ? [] : Self.minimalExcludedExactPackages.sorted(),
+            prefixExcluded: self == .full ? [] : Self.minimalExcludedPackagePrefixes,
+            contents: contents
+        ))
     }
 }
