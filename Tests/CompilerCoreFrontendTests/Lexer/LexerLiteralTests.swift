@@ -537,4 +537,79 @@ struct StringBodyScanLeanTests {
             Token(kind: .eof, range: range(5, 5)),
         ])
     }
+
+    @Test
+    func unicodeAndBacktickedTemplatesUseByteRanges() {
+        let (tokens, diagnostics) = lex(#""$π2 $𐐀 $`a b` $🧪 \$π ${x}""#)
+        #expect(tokens == [
+            Token(kind: .stringQuote, range: range(0, 1)),
+            Token(kind: .templateSimpleNameStart, range: range(1, 2)),
+            Token(kind: .identifier(interner.intern("π2")), range: range(2, 5)),
+            Token(kind: .stringSegment(interner.intern(" ")), range: range(5, 6)),
+            Token(kind: .templateSimpleNameStart, range: range(6, 7)),
+            Token(kind: .identifier(interner.intern("𐐀")), range: range(7, 11)),
+            Token(kind: .stringSegment(interner.intern(" ")), range: range(11, 12)),
+            Token(kind: .templateSimpleNameStart, range: range(12, 13)),
+            Token(kind: .backtickedIdentifier(interner.intern("a b")), range: range(13, 18)),
+            Token(kind: .stringSegment(interner.intern(#" $🧪 \$π "#)), range: range(18, 30)),
+            Token(kind: .templateExprStart, range: range(30, 32)),
+            Token(kind: .identifier(interner.intern("x")), range: range(32, 33)),
+            Token(kind: .templateExprEnd, range: range(33, 34)),
+            Token(kind: .stringQuote, range: range(34, 35)),
+            Token(kind: .eof, range: range(35, 35)),
+        ])
+        #expect(diagnostics.diagnostics.isEmpty)
+    }
+
+    @Test
+    func unterminatedBacktickedTemplateConsumesThroughEOF() {
+        let (tokens, diagnostics) = lex("\"a$`name\nb\"")
+        #expect(diagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0002", "KSWIFTK-LEX-0002"])
+        #expect(diagnostics.diagnostics.map(\.primaryRange) == [range(3, 11), range(0, 11)])
+        #expect(tokens == [
+            Token(kind: .stringQuote, range: range(0, 1)),
+            Token(kind: .stringSegment(interner.intern("a")), range: range(1, 2)),
+            Token(kind: .templateSimpleNameStart, range: range(2, 3)),
+            Token(kind: .backtickedIdentifier(interner.intern("name\nb\"")), range: range(3, 11)),
+            Token(kind: .eof, range: range(11, 11)),
+        ])
+    }
+
+    @Test
+    func invalidUnicodeEscapeAndUnterminatedTemplateKeepDiagnosticRanges() {
+        let (tokens, diagnostics) = lex(#""\uXX00$π$`a"#)
+        #expect(diagnostics.diagnostics.map(\.code) == [
+            "KSWIFTK-LEX-0003", "KSWIFTK-LEX-0002", "KSWIFTK-LEX-0002",
+        ])
+        #expect(diagnostics.diagnostics.map(\.primaryRange) == [range(1, 13), range(11, 13), range(0, 13)])
+        #expect(tokens == [
+            Token(kind: .stringQuote, range: range(0, 1)),
+            Token(kind: .templateSimpleNameStart, range: range(7, 8)),
+            Token(kind: .identifier(interner.intern("π")), range: range(8, 10)),
+            Token(kind: .templateSimpleNameStart, range: range(10, 11)),
+            Token(kind: .backtickedIdentifier(interner.intern("a")), range: range(11, 13)),
+            Token(kind: .eof, range: range(13, 13)),
+        ])
+    }
+
+    @Test
+    func longStringTemplateScanResumesPastLongName() throws {
+        let text = String(repeating: "a", count: 70_000)
+        let name = "π" + text
+        let body = text + "$" + name + "$`b c`\""
+        let bytes = Data(body.utf8)
+        let first = try #require(LeanParser.stringBodyScan(in: bytes, at: 0))
+        #expect(first.map(\.type) == [0, 6])
+        #expect(first.last?.start == text.utf8.count)
+        #expect(first.last?.end == text.utf8.count + 1 + name.utf8.count)
+
+        let (tokens, diagnostics) = lex("\"" + body)
+        #expect(tokens.map(\.kind) == [
+            .stringQuote, .stringSegment(interner.intern(text)),
+            .templateSimpleNameStart, .identifier(interner.intern(name)),
+            .templateSimpleNameStart, .backtickedIdentifier(interner.intern("b c")),
+            .stringQuote, .eof,
+        ])
+        #expect(diagnostics.diagnostics.isEmpty)
+    }
 }

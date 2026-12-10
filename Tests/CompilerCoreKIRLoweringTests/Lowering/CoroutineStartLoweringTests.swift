@@ -104,15 +104,15 @@ struct AsyncStartModeLoweringTests {
 struct CoroutineReachabilityTests {
     @Test
     func leanBridgeHandlesEmptyGraphAndSelfLoop() throws {
-        #expect(try #require(LeanParser.coroutineReachableBlockOrder([])) == [])
-        #expect(try #require(LeanParser.coroutineReachableBlockOrder([[0]])) == [0])
-        #expect(LeanParser.coroutineReachableBlockOrder([[1]]) == nil)
+        #expect(try #require(LeanParser.reachableGraphNodeOrder([])) == [])
+        #expect(try #require(LeanParser.reachableGraphNodeOrder([[0]])) == [0])
+        #expect(LeanParser.reachableGraphNodeOrder([[1]]) == nil)
     }
 
     @Test
     func leanBridgeReturnsReachableBlocksInSourceOrderAcrossJoinAndLoop() throws {
         let successors = [[3, 1], [3], [2], [4, 4], [1]]
-        let order = try #require(LeanParser.coroutineReachableBlockOrder(successors))
+        let order = try #require(LeanParser.reachableGraphNodeOrder(successors))
 
         #expect(order == [0, 1, 3, 4])
     }
