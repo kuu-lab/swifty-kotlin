@@ -21,8 +21,7 @@ extension JVMBackendTests {
             let compilation = try compile(
                 source,
                 root: root,
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
+                mode: mode
             )
             #expect(compilation.0 == 0, "\(compilation.1.map(\.message))")
 
@@ -49,8 +48,7 @@ extension JVMBackendTests {
             let invalid = try compile(
                 "fun main() { println(sequenceOf(\"not numeric\").sum()) }",
                 root: root,
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
+                mode: mode
             )
             #expect(invalid.0 != 0)
             #expect(invalid.1.contains { $0.code == "KSWIFTK-SEMA-0024" })

@@ -9,7 +9,7 @@ private struct AnnotationTargetResolutionContext {
     var hasInferredBodies = false
     var enclosingFQName: [InternedString] = []
     var lexicalEnclosingFQNames: [[InternedString]] = []
-    var localTypeParameters: [InternedString: SymbolID] = [:]
+    var typeParameterOwner: SymbolID?
 
     func within(_ owner: [InternedString]) -> Self {
         var nested = self
@@ -449,9 +449,7 @@ extension DataFlowSemaPhase {
         }
         var memberResolutionContext = resolutionContext.within(ownerSymbol?.fqName ?? [])
         if let symbolID {
-            memberResolutionContext.localTypeParameters = localTypeParameters(
-                for: symbolID, symbols: symbols, types: resolutionContext.types
-            )
+            memberResolutionContext.typeParameterOwner = symbolID
         }
 
         let isJvmRecord = decl.annotations.contains { annotation in
@@ -1096,58 +1094,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func localTypeParameters(
-        for symbolID: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> [InternedString: SymbolID] {
-        var chain: [SymbolID] = []
-        var current: SymbolID? = symbolID
-        while let id = current {
-            chain.append(id)
-            current = symbols.parentSymbol(for: id)
-        }
-        var result: [InternedString: SymbolID] = [:]
-        func add(_ parameter: SymbolID) {
-            guard let name = symbols.symbol(parameter)?.name else { return }
-            result[name] = parameter
-        }
-        func isNominalBoundary(_ id: SymbolID) -> Bool {
-            guard let symbol = symbols.symbol(id) else { return false }
-            if symbol.flags.contains(.localDeclSynthetic) { return false }
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                return true
-            default:
-                return false
-            }
-        }
-        func addTypeParameters(of id: SymbolID) {
-            for parameter in types.nominalTypeParameterSymbols(for: id) { add(parameter) }
-            if symbols.symbol(id)?.kind == .typeAlias {
-                for parameter in symbols.typeAliasTypeParameters(for: id) { add(parameter) }
-            }
-            if let signature = symbols.functionSignature(for: id) {
-                for parameter in signature.typeParameterSymbols { add(parameter) }
-            }
-        }
-        guard let first = chain.first else { return result }
-        addTypeParameters(of: first)
-        var child = first
-        var index = 1
-        while index < chain.count {
-            let parent = chain[index]
-            let childCapturesParent = isNominalBoundary(child)
-                ? symbols.symbol(child)?.flags.contains(.innerClass) == true
-                : true
-            if !childCapturesParent { break }
-            addTypeParameters(of: parent)
-            child = parent
-            index += 1
-        }
-        return result
-    }
-
     private func validateTypeAnnotationTypeArguments(
         annotation: AnnotationNode,
         annotationSymbolID: SymbolID,
@@ -1234,6 +1180,12 @@ extension DataFlowSemaPhase {
             )
         }
 
+        let localTypeParameters = resolutionContext.typeParameterOwner.map { owner in
+            requireLeanResult(LeanParser.typeAnnotationParameters(
+                for: owner, symbols: symbols, types: resolutionContext.types
+            ))
+        } ?? [:]
+
         // A variance-only argument is an empty type argument after removing
         // its projection prefix; retaining the prefix range gives its diagnostic
         // the same source location as the original Swift implementation.
@@ -1301,7 +1253,7 @@ extension DataFlowSemaPhase {
                     types: resolutionContext.types,
                     interner: interner,
                     sourceManager: resolutionContext.sourceManager,
-                    localTypeParameters: resolutionContext.localTypeParameters,
+                    localTypeParameters: localTypeParameters,
                     relativeOwnerFQName: resolutionContext.enclosingFQName,
                     currentPackageFQName: file.packageFQName,
                     imports: file.imports,

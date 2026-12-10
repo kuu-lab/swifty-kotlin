@@ -218,47 +218,90 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    if callee == lookup.flatMapName || callee == lookup.flatMapIndexedName,
+    let flatMapOperation = sequenceFlatMapOperation(
+        symbol: symbol,
+        callee: callee,
+        sema: ctx.sema,
+        interner: ctx.interner,
+        lookup: lookup
+    )
+    if let operation = flatMapOperation,
        arguments.count == 2 || arguments.count == 3
     {
         let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue),
-           !state.arrayExprIDs.contains(receiverID.rawValue)
-        {
-            let arity = callee == lookup.flatMapIndexedName ? 2 : 1
-            let kkName = lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: arity) ?? callee
-            let expanded = expandSequenceLambdaArgument(
-                lambdaExpr: arguments[1],
-                module: module,
-                ctx: ctx,
-                loweredBody: &loweredBody
+        let callableInfo = module.arena.callableValueInfo(for: arguments[1])
+        let callbackForm: LeanSequenceFlatMapPlanner.CallbackForm =
+            arguments.count == 3 || (callableInfo != nil && callableInfo?.isFunctionValueBox == false)
+            ? .expandedCalleeEnvironment
+            : .packedFunctionValue
+        let plan = LeanSequenceFlatMapPlanner.authoritativePlan(
+            operation: operation,
+            callbackForm: callbackForm,
+            receiverIsSequence: state.sequenceExprIDs.contains(receiverID.rawValue),
+            receiverIsArray: state.arrayExprIDs.contains(receiverID.rawValue),
+            isSequenceStdlibFunction: isSequenceFlatMapFunction(
+                symbol: symbol,
+                operation: operation,
+                sema: ctx.sema,
+                interner: ctx.interner
             )
-            loweredBody.append(.call(callee: kkName, arguments: [receiverID, expanded.fnPtr, expanded.closureRaw], result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
+        )
+        guard plan.action != .preserve else { return false }
 
-    if callee == lookup.flatMapName,
-       arguments.count == 2 || arguments.count == 3
-    {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlatMapName, arguments: arguments, result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
+        let fnPtr: KIRExprID
+        let closureRaw: KIRExprID
+        switch plan.action {
+        case .preserve:
+            return false
+        case .unpackPackedFunctionValue:
+            let intType = ctx.sema?.types.intType
+            fnPtr = module.arena.appendTemporary(type: intType)
+            closureRaw = module.arena.appendTemporary(type: intType)
+            loweredBody.append(.call(
+                callee: ctx.interner.intern("kk_function_value_fn_ptr"),
+                arguments: [arguments[1]],
+                result: fnPtr,
+                canThrow: false
+            ))
+            loweredBody.append(.call(
+                callee: ctx.interner.intern("kk_function_value_closure_raw"),
+                arguments: [arguments[1]],
+                result: closureRaw,
+                canThrow: false
+            ))
+        case .useExpandedCalleeEnvironment:
+            if arguments.count == 3 {
+                fnPtr = arguments[1]
+                closureRaw = arguments[2]
+            } else {
+                let expanded = expandSequenceLambdaArgument(
+                    lambdaExpr: arguments[1],
+                    module: module,
+                    ctx: ctx,
+                    loweredBody: &loweredBody
+                )
+                fnPtr = expanded.fnPtr
+                closureRaw = expanded.closureRaw
+            }
         }
-    }
 
-    if callee == lookup.flatMapIndexedName,
-       arguments.count == 2 || arguments.count == 3
-    {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlatMapIndexedName, arguments: arguments, result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
+        let runtimeCallee = lookup.collectionHOFRuntimeName(
+            ownerKind: .sequence,
+            callee: operation == .flatMap ? lookup.flatMapName : lookup.flatMapIndexedName,
+            arity: operation == .flatMapIndexed ? 2 : 1
+        ) ?? (operation == .flatMap
+            ? lookup.kkSequenceFlatMapName
+            : lookup.kkSequenceFlatMapIndexedName)
+        loweredBody.append(.call(
+            callee: runtimeCallee,
+            arguments: [receiverID, fnPtr, closureRaw],
+            result: result,
+            canThrow: false
+        ))
+        if let result, plan.resultIsSequence {
+            state.sequenceExprIDs.insert(result.rawValue)
         }
+        return true
     }
 
     if callee == lookup.shuffledName, arguments.count == 1 || arguments.count == 2 {
@@ -413,5 +456,53 @@ extension CollectionLiteralConstructionLoweringPass {
             loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
         }
         return (lambdaExpr, zeroExpr)
+    }
+
+    private func isSequenceFlatMapFunction(
+        symbol: SymbolID?,
+        operation: LeanSequenceFlatMapPlanner.Operation,
+        sema: SemaModule?,
+        interner: StringInterner
+    ) -> Bool {
+        guard let symbol,
+              let sema,
+              let declaration = sema.symbols.symbol(symbol)
+        else {
+            return true
+        }
+        let name = operation == .flatMap ? "flatMap" : "flatMapIndexed"
+        let expectedName = interner.intern(name)
+        return declaration.kind == .function
+            && declaration.name == expectedName
+            && declaration.fqName == [
+                interner.intern("kotlin"),
+                interner.intern("sequences"),
+                expectedName,
+            ]
+    }
+
+    private func sequenceFlatMapOperation(
+        symbol: SymbolID?,
+        callee: InternedString,
+        sema: SemaModule?,
+        interner: StringInterner,
+        lookup: CollectionLiteralLookupTables
+    ) -> LeanSequenceFlatMapPlanner.Operation? {
+        if callee == lookup.flatMapName { return .flatMap }
+        if callee == lookup.flatMapIndexedName { return .flatMapIndexed }
+
+        guard let symbol,
+              let sema,
+              let declaration = sema.symbols.symbol(symbol),
+              declaration.kind == .function,
+              declaration.fqName.count == 3,
+              declaration.fqName[0] == interner.intern("kotlin"),
+              declaration.fqName[1] == interner.intern("sequences")
+        else {
+            return nil
+        }
+        if declaration.name == lookup.flatMapName { return .flatMap }
+        if declaration.name == lookup.flatMapIndexedName { return .flatMapIndexed }
+        return nil
     }
 }

@@ -281,33 +281,19 @@ final class LinkPhase: CompilerPhase {
               ),
               let function = kir.arena.function(for: symbol)
         else { return nil }
-        let takesArguments: Bool
-        if function.params.isEmpty {
-            takesArguments = false
-        } else {
-            guard function.params.count == 1, let types, let symbols,
-                  let signature = symbols.functionSignature(for: symbol),
-                  signature.receiverType == nil, signature.contextReceiverTypes.isEmpty,
-                  signature.typeParameterSymbols.isEmpty, !signature.isSuspend,
-                  case let .classType(arrayType) = types.kind(of: function.params[0].type),
-                  arrayType.nullability == .nonNull,
-                  symbols.symbol(arrayType.classSymbol)?.fqName == KnownCompilerNames(interner: interner).kotlinArrayFQName,
-                  arrayType.args.count == 1
-            else { return nil }
-            let elementType: TypeID
-            switch arrayType.args[0] {
-            case let .invariant(type), let .out(type): elementType = type
-            case .in, .star: return nil
-            }
-            guard elementType == types.stringType else { return nil }
-            takesArguments = true
-        }
+        guard let mode = ExecutableEntryPointSignaturePlanner.resolveMode(
+            function: function,
+            signature: symbols?.functionSignature(for: symbol),
+            interner: interner,
+            symbols: symbols,
+            types: types
+        ) else { return nil }
         return (
             CodegenSymbolSupport.cFunctionSymbol(
                 for: function, interner: interner, moduleName: moduleName,
                 symbols: symbols, fileFacadeNamesByFileID: fileFacadeNamesByFileID
             ),
-            takesArguments
+            mode == .stringArray
         )
     }
 

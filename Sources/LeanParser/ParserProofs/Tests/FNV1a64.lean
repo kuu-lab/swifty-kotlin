@@ -10,6 +10,9 @@ example : fnv1a64 offsetBasis "hello".toUTF8.data = 0xa430d84680aabd0b := by nat
 example : fnv1a64 offsetBasis "é".toUTF8.data = 0x0ac21707b7181e01 := by native_decide
 example : fnv1a64 offsetBasis "🍣".toUTF8.data = 0xff468238753ed62c := by native_decide
 example : fnv1a64 offsetBasis "leading-zero-200".toUTF8.data = 0x0fc5ecb561a3e7f9 := by native_decide
+example : fnv1a64 offsetBasis "example.Foo".toUTF8.data = 0x27a0a962a1eb591f := by native_decide
+example : fnv1a64 offsetBasis "kk_closure_obj_2".toUTF8.data = 0xde13bc6df1fb6cde := by native_decide
+example : fnv1a64 offsetBasis "unsafe/name with spaces".toUTF8.data = 0x78014f5f2c42f088 := by native_decide
 
 example :
     fnv1a64 offsetBasis (("__bundled_src/Δ.kt".toUTF8.data ++ #[0x00, 0xFF]) ++ "KSwiftK".toUTF8.data) =
