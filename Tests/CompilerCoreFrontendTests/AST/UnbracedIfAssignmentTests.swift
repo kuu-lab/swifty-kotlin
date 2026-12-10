@@ -93,6 +93,35 @@ struct UnbracedIfAssignmentTests {
     }
 
     @Test
+    func templateIfKeepsItsElseAndTheEnclosingElse() throws {
+        let context = makeContextFromSource(#"""
+        fun choose(outer: Boolean, input: Int) {
+            var value = ""
+            if (outer) value = "${if (input > 0) 1 else 2}" else value = "outer"
+        }
+        """#)
+        try runFrontend(context)
+        #expect(!context.diagnostics.hasError)
+        let (ast, branch) = try parsedIf(in: context)
+        guard case let .ifExpr(_, thenID, elseID, _) = branch,
+              case let .localAssign(_, thenValue, _) = ast.arena.expr(thenID),
+              case let .stringTemplate(parts, _) = ast.arena.expr(thenValue),
+              case let .expression(nestedID) = parts.first,
+              case let .ifExpr(_, _, nestedElseID, _) = ast.arena.expr(nestedID),
+              let elseID,
+              case .localAssign = ast.arena.expr(elseID)
+        else {
+            Issue.record("Expected a template in the then assignment and a separate else assignment")
+            return
+        }
+        let nestedElse = try #require(nestedElseID)
+        guard case .intLiteral(2, _) = ast.arena.expr(nestedElse) else {
+            Issue.record("Expected the else inside the template to belong to the nested if")
+            return
+        }
+    }
+
+    @Test
     func newlineElseAfterSemicolonStaysAttachedToUnbracedIf() throws {
         let context = makeContextFromSource("""
         fun choose() {
