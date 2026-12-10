@@ -1,5 +1,2 @@
-(
-    cd Sources/LeanParser
-    "$lake_bin" env "$lean_bin" --run ../../Tests/Formal/JVMInstructionLengthVectors.lean
-)
-run_lean_check '^CompilerCoreTests\.JVMReifiedClonesTests/' "$@"
+run_lean_oracle_check JVMInstructionLengthVectors.lean KSWIFTK_JVM_INSTRUCTION_LENGTH_VECTORS_ORACLE \
+    '^CompilerCoreTests\.JVMReifiedClonesTests/' "$@"
