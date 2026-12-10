@@ -71,4 +71,12 @@ example : cbDecide [] 0 0 10 0 0 = false := by native_decide
 example : cbDecide [] 0 0 9 0 128 = true := by native_decide
 example : cbDecide [] 0 0 9 0 0 = false := by native_decide
 
+
+-- The fused runtime scan preserves delimiter depth and the last two token words.
+example : (cbScanPrevious [268, 5]).last = 5 := by native_decide
+example : (cbScanPrevious [268, 5]).penultimate = 268 := by native_decide
+example : (cbScanPrevious [5, 7]).hasUnclosed = false := by native_decide
+example : (cbScanPrevious [5, 0]).hasUnclosed = true := by native_decide
+example : (cbScanPrevious [9, 19, 17]).hasUnclosed = true := by native_decide
+
 end ParserProofs.Tests

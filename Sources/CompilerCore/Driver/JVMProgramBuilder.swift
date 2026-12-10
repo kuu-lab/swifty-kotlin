@@ -1171,12 +1171,6 @@ final class JVMFunctionBuilder {
             }
             mark(end)
             return nil
-            let object = try property.getter.isStatic && property.getter.parameters.isEmpty
-                ? constant(.null, .reference("java/lang/Object", nullable: true))
-                : requireValue(receiver)
-            let result = try requireValue(rhs)
-            try writeProperty(property, receiver: object, value: result, at: id, initializing: reference.name == "<init>" || initializingObject, special: isSuper(receiver), superReceiver: receiver)
-            return nil
         case let .memberCompoundAssign(op, receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }
             let object = try property.getter.isStatic && property.getter.parameters.isEmpty
