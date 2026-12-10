@@ -787,7 +787,8 @@ final class DataFlowSemaPhase: CompilerPhase {
         // `fun emit(): BufferedSink` with `emit(): Buffer`), and the
         // nominal-subtype walk only bridges those symbols through the links
         // this phase establishes.
-        withSubPhaseTiming("validateExpectActualMatching", timer: ctx.phaseTimer) {
+        let expectActualCandidates = withSubPhaseTiming("validateExpectActualMatching", timer: ctx.phaseTimer) {
+            let candidates = ExpectActualCandidates(symbols: symbols)
             validateExpectActualMatching(
                 ast: ast,
                 symbols: symbols,
@@ -795,8 +796,10 @@ final class DataFlowSemaPhase: CompilerPhase {
                 diagnostics: ctx.diagnostics,
                 interner: ctx.interner,
                 commonModuleMode: ctx.options.isCommonModule,
+                candidates: candidates,
                 deferredInferredTypePairs: &ctx.deferredExpectActualTypePairs
             )
+            return candidates
         }
         withSubPhaseTiming("validateOpenFinalOverride", timer: ctx.phaseTimer) {
             validateOpenFinalOverride(
@@ -865,6 +868,7 @@ final class DataFlowSemaPhase: CompilerPhase {
                 ast: ast, symbols: symbols, bindings: bindings, types: types,
                 diagnostics: ctx.diagnostics, interner: ctx.interner,
                 sourceManager: ctx.sourceManager,
+                expectActualCandidates: expectActualCandidates,
                 fullValueClassesEnabled: ctx.options.fullValueClassesEnabled
             )
         }

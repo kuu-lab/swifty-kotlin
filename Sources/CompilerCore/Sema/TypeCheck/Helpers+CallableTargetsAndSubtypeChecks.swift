@@ -413,113 +413,80 @@ extension TypeCheckHelpers {
         enclosingInferenceParameters: Set<SymbolID> = [],
         sema: SemaModule
     ) -> SymbolID? {
-        let sorted = candidates.sorted(by: { $0.rawValue < $1.rawValue })
-        guard !sorted.isEmpty else {
-            return nil
-        }
-        let deferredInferenceParameters = sorted.count == 1 ? enclosingInferenceParameters : []
-        guard let expectedType else {
-            return sorted.count == 1 ? sorted[0] : nil
-        }
+        let deferredInferenceParameters = candidates.count == 1 ? enclosingInferenceParameters : []
+        var exactType: TypeID?
+        var relaxedType: TypeID?
+        var expectedFunction: FunctionType?
 
-        let expectedFunctionType: TypeID? = if case .functionType = sema.types.kind(of: expectedType) {
-            expectedType
-        } else if let samFT = samFunctionType(for: expectedType, sema: sema) {
-            sema.types.make(.functionType(samFT))
-        } else {
-            nil
-        }
-        guard let expectedFunctionType else {
-            guard let expectedCallableReferenceReturnType else {
-                return sorted.count == 1 ? sorted[0] : nil
-            }
-            let matching = sorted.filter { symbolID in
-                guard let signature = sema.symbols.functionSignature(for: symbolID) else { return false }
-                return contextualCallableReferenceBinding(
-                    for: signature,
-                    targetSymbol: symbolID,
-                    bindReceiver: bindReceiver,
-                    boundReceiver: boundReceiverType.map { (symbolID, $0) },
-                    unboundReceiverType: unboundReceiverType,
-                    expectedFunctionType: nil,
-                    expectedCallableReferenceReturnType: expectedCallableReferenceReturnType,
-                    interner: interner,
-                    availableContextReceiverTypes: availableContextReceiverTypes,
-                    enclosingInferenceParameters: deferredInferenceParameters,
-                    sema: sema
-                ) != nil
-            }
-            if matching.count == 1 { return matching[0] }
-            return matching.isEmpty && sorted.count == 1 ? sorted[0] : nil
-        }
-        guard case let .functionType(expectedFunction) = sema.types.kind(of: expectedFunctionType) else {
-            return nil
-        }
-        let matchingExpectedType = sema.types.typeContainsAnyTypeParam(expectedFunction.returnType)
-            ? sema.types.make(.functionType(FunctionType(
-                contextReceivers: expectedFunction.contextReceivers,
-                receiver: expectedFunction.receiver,
-                params: expectedFunction.params,
-                returnType: sema.types.nullableAnyType,
-                isSuspend: expectedFunction.isSuspend,
-                isCallableReference: expectedFunction.isCallableReference,
-                nullability: expectedFunction.nullability,
-                throws: expectedFunction.throws
-            )))
-            : expectedFunctionType
-        func matches(_ expected: TypeID) -> [SymbolID] {
-            sorted.filter { symbolID in
-                guard let signature = sema.symbols.functionSignature(for: symbolID) else {
-                    return false
+        return LeanParser.chooseCallableReferenceTarget(
+            candidates: candidates,
+            expectedContext: {
+                guard let expectedType else { return .unconstrained }
+                let functionType: TypeID
+                if case .functionType = sema.types.kind(of: expectedType) {
+                    functionType = expectedType
+                } else if let sam = self.samFunctionType(for: expectedType, sema: sema) {
+                    functionType = sema.types.make(.functionType(sam))
+                } else {
+                    return expectedCallableReferenceReturnType == nil ? .unconstrained : .returnOnly
                 }
-                return contextualCallableReferenceBinding(
+                guard case let .functionType(function) = sema.types.kind(of: functionType) else {
+                    return .invalid
+                }
+                exactType = functionType
+                expectedFunction = function
+                guard sema.types.typeContainsAnyTypeParam(function.returnType) else { return .function }
+                let relaxed = sema.types.make(.functionType(FunctionType(
+                    contextReceivers: function.contextReceivers,
+                    receiver: function.receiver,
+                    params: function.params,
+                    returnType: sema.types.nullableAnyType,
+                    isSuspend: function.isSuspend,
+                    isCallableReference: function.isCallableReference,
+                    nullability: function.nullability,
+                    throws: function.throws
+                )))
+                guard relaxed != functionType else { return .function }
+                relaxedType = relaxed
+                return .functionWithRelaxedReturn
+            },
+            probe: { probe, symbolID in
+                guard let signature = sema.symbols.functionSignature(for: symbolID) else { return .none }
+                let functionType: TypeID? = switch probe {
+                case .returnOnly: nil
+                case .exactFunction: exactType
+                case .relaxedReturn: relaxedType
+                }
+                guard let binding = self.contextualCallableReferenceBinding(
                     for: signature,
                     targetSymbol: symbolID,
                     bindReceiver: bindReceiver,
                     boundReceiver: boundReceiverType.map { (symbolID, $0) },
                     unboundReceiverType: unboundReceiverType,
-                    expectedFunctionType: expected,
-                    postponedReturnTypeParameter: postponedReturnTypeParameter,
+                    expectedFunctionType: functionType,
+                    expectedCallableReferenceReturnType: probe == .returnOnly ? expectedCallableReferenceReturnType : nil,
+                    postponedReturnTypeParameter: probe == .returnOnly ? nil : postponedReturnTypeParameter,
                     interner: interner,
                     availableContextReceiverTypes: availableContextReceiverTypes,
                     enclosingInferenceParameters: deferredInferenceParameters,
                     sema: sema
-                ) != nil
+                ) else { return .none }
+                switch (binding.requiresAdapter, signature.typeParameterSymbols.isEmpty) {
+                case (false, true): return .directConcrete
+                case (false, false): return .directGeneric
+                case (true, true): return .adapterConcrete
+                case (true, false): return .adapterGeneric
+                }
+            },
+            allowsUnmatched: { symbolID in
+                guard let expectedFunction else { return false }
+                return expectedFunction.params.contains { sema.types.typeContainsAnyTypeParam($0) }
+                    || (expectedFunction.receiver.map { sema.types.typeContainsAnyTypeParam($0) } ?? false)
+                    || sema.symbols.functionSignature(for: symbolID).map {
+                        !$0.reifiedTypeParameterIndices.isEmpty
+                    } == true
             }
-        }
-        let contextualMatches = matches(expectedFunctionType)
-        let matching = contextualMatches.isEmpty && matchingExpectedType != expectedFunctionType
-            ? matches(matchingExpectedType) : contextualMatches
-        func isAdapter(_ symbolID: SymbolID) -> Bool {
-            guard let signature = sema.symbols.functionSignature(for: symbolID) else { return false }
-            return contextualCallableReferenceBinding(
-                for: signature,
-                targetSymbol: symbolID,
-                bindReceiver: bindReceiver,
-                boundReceiver: boundReceiverType.map { (symbolID, $0) },
-                unboundReceiverType: unboundReceiverType,
-                expectedFunctionType: expectedFunctionType,
-                postponedReturnTypeParameter: postponedReturnTypeParameter,
-                interner: interner,
-                availableContextReceiverTypes: availableContextReceiverTypes,
-                enclosingInferenceParameters: deferredInferenceParameters,
-                sema: sema
-            )?.requiresAdapter == true
-        }
-        if let matched = matching.first(where: {
-            !isAdapter($0) && sema.symbols.functionSignature(for: $0)?.typeParameterSymbols.isEmpty == true
-        }) ?? matching.first(where: { !isAdapter($0) }) ?? matching.first(where: {
-            sema.symbols.functionSignature(for: $0)?.typeParameterSymbols.isEmpty == true
-        }) ?? matching.first {
-            return matched
-        }
-        let hasUnresolvedInput = expectedFunction.params.contains {
-            sema.types.typeContainsAnyTypeParam($0)
-        } || (expectedFunction.receiver.map { sema.types.typeContainsAnyTypeParam($0) } ?? false)
-        let singleReifiedTarget = sorted.count == 1 && sorted.first.flatMap {
-            sema.symbols.functionSignature(for: $0)
-        }.map { !$0.reifiedTypeParameterIndices.isEmpty } == true
-        return sorted.count == 1 && (hasUnresolvedInput || singleReifiedTarget) ? sorted.first : nil
+        )
     }
 
     func contextualCallableFunctionType(
