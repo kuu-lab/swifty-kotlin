@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.AnnotationSymbolResolutionLeanTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.AnnotationSymbolResolutionLeanTests/' "$@"

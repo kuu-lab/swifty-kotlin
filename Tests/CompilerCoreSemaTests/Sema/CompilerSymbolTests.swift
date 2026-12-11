@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct WellKnownSymbolsTests {
-    private static let fixture = SemaFixture(surface: "well-known symbols")
+    private static let fixture = SemaFixture(surface: "well-known symbols", includeStdlib: true)
 
     @Test
     func resolvesRepresentativeSymbolsByExactSymbolID() throws {
@@ -233,7 +233,7 @@ struct KsSymbolNameSemaTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // === interfaceBodylessFunctionDoesNotRequireBody ===
@@ -285,7 +285,7 @@ struct KsSymbolNameSemaTests {
 
     @Test
     func bundledKsSymbolNameCanBindToProperty() throws {
-        let ctx = try semaContext(from: "fun read(pair: Pair<Int, String>): Int = pair.first\n")
+        let ctx = try semaContext(from: "fun read(pair: Pair<Int, String>): Int = pair.first\n", includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let pairFQName = ["kotlin", "Pair"].map(ctx.interner.intern)

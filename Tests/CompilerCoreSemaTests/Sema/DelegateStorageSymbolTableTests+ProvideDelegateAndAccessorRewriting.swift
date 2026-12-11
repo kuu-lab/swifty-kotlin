@@ -53,7 +53,7 @@ private func sharedPropertyDelegationRawCtx() throws -> CompilationContext {
         """,
     ]
 
-    let ctx = try kirContext(from: sources, emit: .kirDump)
+    let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
     PropertyDelegationSharedContext.raw = ctx
     return ctx
 }
@@ -104,7 +104,7 @@ private func sharedPropertyDelegationLoweredCtx() throws -> CompilationContext {
 
     var result: CompilationContext?
     try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+        let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
         try runToKIR(ctx)
         try LoweringPhase().run(ctx)
         result = ctx
@@ -234,7 +234,7 @@ extension DelegateStorageSymbolTableTests {
             val x: Int by MyDelegate()
         }
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
 
         // Before lowering, verify provideDelegate exists in a constructor.
         let moduleBeforeLowering = try #require(ctx.kir)

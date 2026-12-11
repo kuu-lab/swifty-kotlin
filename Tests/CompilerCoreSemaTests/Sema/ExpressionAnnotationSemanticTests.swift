@@ -116,7 +116,7 @@ private enum ExpressionAnnotationStdlibFixture {
 
 func makeExpressionAnnotationContext(inputs: [String]) throws -> CompilationContext {
     let library = try ExpressionAnnotationStdlibFixture.libraryPath()
-    return makeCompilationContext(inputs: inputs, stdlibLibraryPath: library)
+    return makeCompilationContext(inputs: inputs, includeStdlib: true, stdlibLibraryPath: library)
 }
 
 @Suite

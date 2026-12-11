@@ -1,4 +1,4 @@
-import ParserProofs.EntryPointSelection
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.EntryPointSelection
 
