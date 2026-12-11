@@ -1,5 +1,3 @@
-import Foundation
-
 public enum AnnotationRetentionKind: String, Codable {
     case source = "SOURCE"
     case binary = "BINARY"
@@ -19,48 +17,13 @@ func resolvedAnnotationRetention(
     }), let argument = retention.arguments.first else {
         return .runtime
     }
-    switch retentionArgumentValue(argument).split(separator: ".").last {
-    case "SOURCE": return .source
-    case "BINARY": return .binary
-    default: return .runtime
-    }
-}
-
-private func retentionArgumentValue(_ argument: String) -> String {
-    var value = (argument.split(separator: "=", maxSplits: 1).last.map(String.init) ?? argument)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-    while value.first == "(", value.last == ")" {
-        var depth = 0
-        var wrapsWholeValue = true
-        for character in value.dropLast() {
-            if character == "(" { depth += 1 }
-            if character == ")" { depth -= 1 }
-            if depth <= 0 { wrapsWholeValue = false; break }
-        }
-        guard wrapsWholeValue, depth == 1 else { break }
-        value = String(value.dropFirst().dropLast()).trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-    return value
+    return LeanParser.annotationRetentionKind(argument)
 }
 
 func canonicalRetentionArguments(
     _ arguments: [String], file: ASTFile?, interner: StringInterner
 ) -> [String] {
-    arguments.map { argument in
-        let parts = argument.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-        let value = retentionArgumentValue(argument)
-        // An entry import only changes a bare identifier. A qualified enum
-        // entry keeps its meaning even if an import alias shadows its last part.
-        guard !value.contains("."), let imported = file?.imports.first(where: {
-            ($0.alias.map(interner.resolve) ?? $0.path.last.map(interner.resolve)) == value
-                && $0.path.count == 4
-                && $0.path.starts(with: KnownCompilerNames(interner: interner).kotlinAnnotationAnnotationRetentionFQName)
-        }), let importedEntry = imported.path.last else { return argument }
-        let entry = interner.resolve(importedEntry)
-        guard entry != value, ["SOURCE", "BINARY", "RUNTIME"].contains(entry) else { return argument }
-        let canonical = "kotlin.annotation.AnnotationRetention." + entry
-        return parts.count == 2 ? String(parts[0]) + "=" + canonical : canonical
-    }
+    LeanParser.canonicalAnnotationRetentionArguments(arguments, imports: file?.imports ?? [], interner: interner)
 }
 
 extension DataFlowSemaPhase {

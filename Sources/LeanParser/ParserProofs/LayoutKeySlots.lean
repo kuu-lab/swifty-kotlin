@@ -1,4 +1,4 @@
-import ParserProofs.JSONRPCFrame
+import ParserProofs.LSPDiagnostics
 
 set_option warningAsError true
 

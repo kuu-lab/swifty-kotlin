@@ -36,12 +36,14 @@ struct JVMAssembler {
     mutating func finish() throws -> Data {
         guard code.data.count <= 65_535 else { throw JVMEmissionError.limit("JVM method bytecode exceeds 65535 bytes.") }
         for fixup in fixups {
-            let operand = try plannedOperand(at: fixup.offset, label: fixup.target, wide: true)
+            var operand = JVMBytes()
+            operand.u4(try plannedOperand(at: fixup.offset, label: fixup.target, wide: true))
             writeOperand(operand, after: fixup.offset)
         }
         for fixup in shortFixups {
-            let operand = try plannedOperand(at: fixup.offset, label: fixup.target, wide: false)
-            writeOperand(UInt16(operand), after: fixup.offset)
+            var operand = JVMBytes()
+            operand.u2(UInt16(try plannedOperand(at: fixup.offset, label: fixup.target, wide: false)))
+            writeOperand(operand, after: fixup.offset)
         }
         return code.data
     }
@@ -58,11 +60,8 @@ struct JVMAssembler {
         }
     }
 
-    private mutating func writeOperand<T: FixedWidthInteger>(_ operand: T, after offset: Int) {
-        withUnsafeBytes(of: operand.bigEndian) { bytes in
-            for (index, byte) in bytes.enumerated() {
-                code.data[offset + 1 + index] = byte
-            }
-        }
+    private mutating func writeOperand(_ operand: JVMBytes, after offset: Int) {
+        let start = offset + 1
+        code.data.replaceSubrange(start..<(start + operand.data.count), with: operand.data)
     }
 }

@@ -7,7 +7,7 @@ import RuntimeABI
 @Suite
 struct IterableRangeNullableContainsTests {
     @Test func progressionAndRangeInterfacesAreSourceBacked() throws {
-        let ctx = try semaContext(from: "fun main() {}")
+        let ctx = try semaContext(from: "fun main() {}", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
 
@@ -39,7 +39,7 @@ struct IterableRangeNullableContainsTests {
         fun checkChar(range: CharRange, value: Char?): Boolean = range.contains(value)
         fun checkUInt(range: UIntRange, value: UInt?): Boolean = range.contains(value)
         fun checkULong(range: ULongRange, value: ULong?): Boolean = range.contains(value)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -62,7 +62,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func allFourUpstreamDeclarationsArePresent() throws {
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols.lookupAll(fqName: ["kotlin", "ranges", "contains"].map(ctx.interner.intern))
@@ -92,7 +92,7 @@ struct IterableRangeNullableContainsTests {
             "fun bad(range: IntRange, value: String?): Boolean = range.contains(value)",
             "fun bad(range: IntRange, value: String?): Boolean = value in range"
         ] {
-            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError, "\(source)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0009" })
         }
@@ -107,7 +107,7 @@ struct IterableRangeNullableContainsTests {
             return element in range
         }
         fun test(range: IntRange): Boolean = closed(range, null)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -135,7 +135,7 @@ struct IterableRangeNullableContainsTests {
         operator fun Box.contains(value: Int?): Boolean = false
         fun explicit(box: Box, value: Int?): Boolean = box.contains(value)
         fun implicit(box: Box, value: Int?): Boolean = value in box
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -155,7 +155,7 @@ struct IterableRangeNullableContainsTests {
     }
 
     @Test func genericExtensionBodiesCallRangeMemberInsteadOfRecursing() throws {
-        let ctx = try semaContext(from: "fun main() {}")
+        let ctx = try semaContext(from: "fun main() {}", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -194,7 +194,7 @@ struct IterableRangeNullableContainsTests {
             if (value != null) return consume(value)
             return 0L
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -232,7 +232,7 @@ struct IterableFilterFindBindingTests {
             \(factory).find { it > 1 }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -269,7 +269,7 @@ struct IterableFactoryNamedArgumentTests {
         "Iterable { listOf(1).iterator() }",
     ])
     func factoryResolvesToCanonicalSourceWithKotlinParameterName(expression: String) throws {
-        let ctx = try semaContext(from: "fun probe(): Iterable<Int> = \(expression)")
+        let ctx = try semaContext(from: "fun probe(): Iterable<Int> = \(expression)", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -309,7 +309,7 @@ struct IterableIteratorSourceMigrationTests {
         let source = """
         fun probe(values: Iterable<Int>): Iterator<Int> = values.iterator()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "Iterable", "iterator"].map(ctx.interner.intern)
@@ -357,7 +357,7 @@ struct IterableFilterNotNullVarianceTests {
             println(listOf(1, 2).filterNotNull())
             println(listOf(1, null).filterNotNull())
         }
-        """, allowDefaultStdlibLibrary: useLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected both List receivers to resolve with library=\(useLibrary): \(errors)")
@@ -373,7 +373,7 @@ struct IterableBoundedAccumulatorInferenceTests {
         fun <S, T : S> Iterable<T>.aggregate(operation: (S, T) -> S): S = iterator().next()
         fun sum(values: List<Int>): Int = values.aggregate { acc, x -> acc + x }
         fun setSum(values: Set<Int>): Int = values.aggregate { acc, x -> acc + x }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

@@ -448,16 +448,10 @@ extension LambdaLowerer {
         }
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(declaringParameters)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (index, arg) in lifted.enumerated() where declaringParameters.indices.contains(index) {
-            guard let typeVar = typeVarBySymbol[declaringParameters[index]] else { continue }
-            switch arg {
-            case let .invariant(type), let .out(type), let .in(type):
-                substitution[typeVar] = type
-            case .star:
-                continue
-            }
-        }
+        let substitution = requireLeanResult(LeanParser.liftedTypeArgumentSubstitution(
+            variables: declaringParameters.map { typeVarBySymbol[$0] },
+            arguments: lifted
+        ))
         guard !substitution.isEmpty else { return propertyType }
         return sema.types.substituteTypeParameters(
             in: propertyType,
