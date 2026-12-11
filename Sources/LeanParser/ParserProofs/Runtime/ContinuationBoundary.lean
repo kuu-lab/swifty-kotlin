@@ -14,7 +14,7 @@ structure Decision where
 -- @describe word
 @[inline] def run (request : Request) : Decision :=
   let scan := ParserProofs.cbScanPrevious request.previous
-  ⟨ParserProofs.cbDecideWithUnclosed scan.last scan.penultimate scan.hasUnclosed
+  ⟨ParserProofs.cbDecideWithUnclosed scan.last scan.penultimate scan.hasUnclosed scan.hasDoWhilePrefix
     request.nextFirst.toNat request.nextSecond.toNat request.oracle.toNat⟩
 
 end ParserProofs.Runtime.ContinuationBoundary

@@ -49,9 +49,29 @@ example : cbDecide [] 7 0 14 0 264 = true := by native_decide
 example : cbDecide [] 7 0 14 0 8 = false := by native_decide
 example : cbDecide [] 0 0 14 0 264 = false := by native_decide
 
--- do-while: bit 4 = 16.
-example : cbDecide [] 0 0 3 0 16 = true := by native_decide
-example : cbDecide [] 0 0 3 0 0 = false := by native_decide
+-- The do-while prefix scanner accepts `do` after zero or more label pairs.
+example : cbIsDoWhileExpressionPrefix [] = false := by native_decide
+example : cbIsDoWhileExpressionPrefix [4] = true := by native_decide
+example : cbIsDoWhileExpressionPrefix [4, 9, 19] = true := by native_decide
+example : cbIsDoWhileExpressionPrefix [11, 1, 4] = true := by native_decide
+example : cbIsDoWhileExpressionPrefix [11, 1, 11, 1, 4] = true := by native_decide
+example : cbIsDoWhileExpressionPrefix [256 + 11, 1, 4] = true := by native_decide
+
+-- Non-label and malformed prefixes are rejected, including a trailing label
+-- without `do`.
+example : cbIsDoWhileExpressionPrefix [0, 4] = false := by native_decide
+example : cbIsDoWhileExpressionPrefix [11, 4] = false := by native_decide
+example : cbIsDoWhileExpressionPrefix [11, 1] = false := by native_decide
+example : cbIsDoWhileExpressionPrefix [11, 1, 11] = false := by native_decide
+
+-- do-while continuation is derived from the token classes; retired oracle
+-- bit 4 (16) has no effect.
+example : cbDecide [4, 9, 19] 19 9 3 0 0 = true := by native_decide
+example : cbDecide [11, 1, 4, 9, 19] 19 9 3 0 0 = true := by native_decide
+example : cbDecide [11, 1, 11, 1, 4, 9, 19] 19 9 3 0 0 = true := by native_decide
+example : cbDecide [0, 4] 4 0 3 0 0 = false := by native_decide
+example : cbDecide [11, 4] 4 11 3 0 0 = false := by native_decide
+example : cbDecide [] 0 0 3 0 16 = false := by native_decide
 
 -- Label at next line start is a hard boundary even with continuation bits.
 example : cbDecide [] 0 0 11 1 32 = false := by native_decide
