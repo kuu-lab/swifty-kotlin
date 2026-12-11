@@ -1,4 +1,142 @@
+import ParserProofs.CLIArguments
+
 set_option warningAsError true
+
+
+namespace ParserProofs.AllOpenSelection
+
+structure Entity where
+  kind : Nat
+  parentPlusOne : Nat
+  isPrivate : Bool
+  flags : Nat
+  annotations : List String
+  deriving Repr
+
+def kindClass := 0
+def kindFunction := 1
+def kindProperty := 2
+def flagFinal := 1
+def flagSynthetic := 2
+def flagImported := 4
+def flagPrecomputed := 8
+
+def hasFlag (flags flag : Nat) : Bool := (flags / flag) % 2 == 1
+
+def hasTrigger (triggers : List String) (entity : Entity) : Bool :=
+  entity.annotations.any fun annotation => triggers.contains annotation
+
+def eligibleClass (triggers : List String) (entity : Entity) : Bool :=
+  entity.kind == kindClass &&
+  !hasFlag entity.flags flagSynthetic &&
+  !hasFlag entity.flags flagImported &&
+  !hasFlag entity.flags flagPrecomputed &&
+  hasTrigger triggers entity
+
+def classIndexes (triggers : List String) (entities : List Entity) : List Nat :=
+  (List.range entities.length).filter fun index =>
+    match entities[index]? with
+    | some entity => eligibleClass triggers entity
+    | none => false
+
+def openableMemberKind (kind : Nat) : Bool :=
+  kind == kindClass || kind == kindFunction || kind == kindProperty
+
+def directMemberOf (classes : List Nat) (entity : Entity) : Bool :=
+  entity.parentPlusOne != 0 && classes.contains (entity.parentPlusOne - 1)
+
+def eligibleMember (classes : List Nat) (entity : Entity) : Bool :=
+  directMemberOf classes entity &&
+  openableMemberKind entity.kind &&
+  !entity.isPrivate &&
+  !hasFlag entity.flags flagFinal &&
+  !hasFlag entity.flags flagSynthetic &&
+  !hasFlag entity.flags flagImported
+
+def memberIndexes (classes : List Nat) (entities : List Entity) : List Nat :=
+  (List.range entities.length).filter fun index =>
+    match entities[index]? with
+    | some entity => eligibleMember classes entity
+    | none => false
+
+def selectOpen (triggers : List String) (entities : List Entity) : List Nat :=
+  let classes := classIndexes triggers entities
+  classes ++ memberIndexes classes entities
+
+def entity (kind parentPlusOne : Nat) (isPrivate : Bool) (flags : Nat) (annotations : List String) : Entity :=
+  ⟨kind, parentPlusOne, isPrivate, flags, annotations⟩
+
+theorem annotated_class_and_direct_members_selected_instance :
+    selectOpen ["com.example.Entity"] [
+      entity kindClass 0 false 0 ["com.example.Entity"],
+      entity kindFunction 1 false 0 [],
+      entity kindProperty 1 false 0 [],
+      entity kindClass 1 false 0 []
+    ] = [0, 1, 2, 3] := by native_decide
+
+theorem unannotated_private_final_imported_and_synthetic_excluded_instance :
+    selectOpen ["com.example.Entity"] [
+      entity kindClass 0 false 0 ["com.example.Entity"],
+      entity kindClass 0 false 0 [],
+      entity kindFunction 2 false 0 [],
+      entity kindFunction 1 true 0 [],
+      entity kindFunction 1 false flagFinal [],
+      entity kindFunction 1 false flagSynthetic [],
+      entity kindFunction 1 false flagImported []
+    ] = [0] := by native_decide
+
+theorem precomputed_class_excluded_and_member_precomputed_preserved_instance :
+    selectOpen ["com.example.Entity"] [
+      entity kindClass 0 false flagPrecomputed ["com.example.Entity"],
+      entity kindClass 0 false 0 ["com.example.Entity"],
+      entity kindFunction 2 false flagPrecomputed []
+    ] = [1, 2] := by native_decide
+
+theorem nested_member_order_instance :
+    selectOpen ["com.example.Entity"] [
+      entity kindClass 0 false 0 ["com.example.Entity"],
+      entity kindClass 1 false 0 [],
+      entity kindFunction 2 false 0 []
+    ] = [0, 1] := by native_decide
+
+end ParserProofs.AllOpenSelection
+
+
+namespace ParserProofs.NoArgOverlap
+
+structure ConstructorInput where
+  parameterCount : Nat
+  defaultFlags : List Bool
+  isPrimary : Bool
+  deriving Repr
+
+def boolAt (flags : List Bool) (index : Nat) : Bool :=
+  match flags[index]? with
+  | some true => true
+  | _ => false
+
+def allParametersDefaulted (parameterCount : Nat) (flags : List Bool) : Bool :=
+  (List.range parameterCount).all fun index => boolAt flags index
+
+def shouldSkip (ctors : List ConstructorInput) : Bool :=
+  ctors.any (fun ctor => ctor.parameterCount == 0) ||
+  ctors.any (fun ctor => ctor.isPrimary && allParametersDefaulted ctor.parameterCount ctor.defaultFlags)
+
+theorem zero_arg_and_all_default_primary_skip_instance :
+    shouldSkip [⟨0, [], false⟩] ∧
+    shouldSkip [⟨2, [true, true], true⟩] := by native_decide
+
+theorem secondary_or_missing_defaults_do_not_skip_instance :
+    !shouldSkip [⟨2, [true, true], false⟩] ∧
+    !shouldSkip [⟨3, [true, true], true⟩] ∧
+    !shouldSkip [⟨1, [], true⟩] := by native_decide
+
+theorem mixed_constructors_use_any_match_instance :
+    shouldSkip [⟨2, [true, false], true⟩, ⟨0, [], false⟩] ∧
+    !shouldSkip [⟨2, [true, false], true⟩, ⟨1, [false], false⟩] := by native_decide
+
+end ParserProofs.NoArgOverlap
+
 
 namespace ParserProofs.PowerAssertCaptures
 
@@ -407,3 +545,233 @@ example :
       [⟨1, 8⟩, ⟨2, 13⟩] := by native_decide
 
 end ParserProofs.PowerAssertCaptures
+
+
+namespace ParserProofs.PluginOptions
+
+open ParserProofs.CLIArguments
+
+def pluginPrefix : List UInt8 := [0x70, 0x6c, 0x75, 0x67, 0x69, 0x6e, 0x3a]
+def colonByte : UInt8 := 0x3a
+def equalsByte : UInt8 := 0x3d
+
+def findByteLoop (bytes : List UInt8) (pos finish : Nat) (needle : UInt8) : Nat → Option Nat
+  | 0 => none
+  | fuel + 1 =>
+    if pos < finish then
+      if bytes.getD pos 0 == needle then
+        some pos
+      else
+        findByteLoop bytes (pos + 1) finish needle fuel
+    else
+      none
+
+def findByte (bytes : List UInt8) (start : Nat) (needle : UInt8) : Option Nat :=
+  findByteLoop bytes start bytes.length needle (bytes.length + 1)
+
+structure PluginOption where
+  pluginID : List UInt8
+  key : List UInt8
+  value : List UInt8
+  deriving Repr, BEq
+
+/-- Parse exactly the legacy shape `plugin:<id>:<key>=<value>`. Only the
+    first colon and first equals sign are delimiters; later ones remain part
+    of the key or value. Empty keys, values, and IDs retain legacy behavior. -/
+def parseFlag (bytes : List UInt8) : Option PluginOption :=
+  if bytes.take pluginPrefix.length != pluginPrefix then
+    none
+  else
+    match findByte bytes pluginPrefix.length colonByte with
+    | none => none
+    | some colon =>
+      match findByte bytes (colon + 1) equalsByte with
+      | none => none
+      | some equals =>
+        some {
+          pluginID := slice bytes pluginPrefix.length (colon - pluginPrefix.length)
+          key := slice bytes (colon + 1) (equals - colon - 1)
+          value := slice bytes (equals + 1) (bytes.length - equals - 1)
+        }
+
+def collectValid : List (List UInt8) → List PluginOption → List PluginOption
+  | [], acc => acc.reverse
+  | flag :: rest, acc =>
+    match parseFlag flag with
+    | some option => collectValid rest (option :: acc)
+    | none => collectValid rest acc
+
+def serializeOption (option : PluginOption) : List UInt8 :=
+  appendFrame (appendFrame (appendFrame [] option.pluginID) option.key) option.value
+
+def serializeOptions (options : List PluginOption) : List UInt8 := Id.run do
+  let mut words := (writeU64 options.length).toArray
+  for option in options do
+    for byte in serializeOption option do
+      words := words.push byte
+  return words.toList
+
+def plan (bytes : List UInt8) : List UInt8 :=
+  match parseInput bytes with
+  | some flags => serializeOptions (collectValid flags [])
+  | none => []
+
+def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (List UInt8)) :=
+  match parseInput bytes with
+  | none => none
+  | some flags =>
+    some ((collectValid flags []).filterMap fun option =>
+      if option.pluginID == pluginID && option.key == key then some option.value else none)
+
+def repeatedFixture : List UInt8 :=
+  encodeInput [
+    asciiBytes "plugin:example:annotation=first",
+    asciiBytes "not-a-plugin",
+    asciiBytes "plugin:other:annotation=ignored",
+    asciiBytes "plugin:example:annotation=second=with=equals:and:colon",
+    asciiBytes "plugin:example:annotation="
+  ]
+
+theorem repeated_values_preserve_input_order_instance :
+    valuesFor repeatedFixture (asciiBytes "example") (asciiBytes "annotation") =
+      some [asciiBytes "first", asciiBytes "second=with=equals:and:colon", asciiBytes ""] := by
+  native_decide
+
+theorem empty_key_and_id_are_preserved_instance :
+    valuesFor (encodeInput [asciiBytes "plugin::=empty=key"])
+      (asciiBytes "") (asciiBytes "") = some [asciiBytes "empty=key"] := by
+  native_decide
+
+theorem incomplete_flags_do_not_contribute_instance :
+    valuesFor (encodeInput [
+      asciiBytes "plugin:example-no-option-separator",
+      asciiBytes "plugin:example:key-without-equals",
+      asciiBytes "plugin:example:key=value"
+    ]) (asciiBytes "example") (asciiBytes "key") = some [asciiBytes "value"] := by
+  native_decide
+
+theorem malformed_input_is_rejected_instance :
+    plan [1, 2, 3] = [] := by native_decide
+
+end ParserProofs.PluginOptions
+
+/-
+KUU-5011: serializer required-field inspection and default-value masks.
+
+Given the element count and per-element optional flags, produces the
+`all`/`optional`/`required` masks the generated deserializer uses, plus the
+missing-field decision and the default-constructor bitmask for a given
+`seen` mask. Masks are computed over Nat bit operations; the host maps them
+onto signed 32-bit ints (at most 31 elements, so bit 31 never participates
+except in the count >= 32 case where allMask is all ones).
+-/
+
+namespace ParserProofs
+
+/-- allMask: bits 0..<count set, or all ones when count >= 32. -/
+def smAllMask (count : Nat) : Nat :=
+  if count >= 32 then 0xFFFFFFFF else (1 <<< count) - 1
+
+/-- optionalMask: bits of the elements carrying a default value. -/
+def smOptionalMask (count : Nat) (hasDefault : Nat → Bool) : Nat :=
+  (List.range count).foldl (fun acc i => if hasDefault i then acc ||| (1 <<< i) else acc) 0
+
+/-- requiredMask: elements without defaults, within allMask. -/
+def smRequiredMask (allMask optionalMask : Nat) : Nat :=
+  allMask - (allMask &&& optionalMask)
+
+/-- Missing-field decision: some required bit is unread. -/
+def smMissing (seen requiredMask : Nat) : Bool :=
+  (seen &&& requiredMask) != requiredMask
+
+/-- Default-constructor bitmask: optional bits that were not read. -/
+def smDefaults (seen optionalMask : Nat) : Nat :=
+  optionalMask - (seen &&& optionalMask)
+
+/-- Full plan from element count + optional flags. -/
+def smPlan (count : Nat) (hasDefault : Nat → Bool) : Nat × Nat × Nat :=
+  let all := smAllMask count
+  let optional := smOptionalMask count hasDefault
+  (all, optional, smRequiredMask all optional)
+
+end ParserProofs
+
+/-
+KUU-5010: serialization plugin property selection and SerialName shaping.
+
+Input model: each child declaration of the class carries
+- eligibility bits (property kind, non-synthetic, non-static, non-Transient)
+- its fallback property name (interned id)
+- the first arguments of its `@SerialName` annotations, in order, as byte
+  lists (host guarantees ASCII; non-ASCII input is rejected upstream and the
+  host falls back).
+
+The scan selects eligible children preserving declaration order, picks the
+first shaping-successful annotation argument, and applies the shaping rule:
+trim ASCII whitespace, remove every `value=` occurrence, trim again, then
+unquote when wrapped in `"`, else use the trimmed text when non-empty.
+Shaping failure (empty result) falls back to the property name.
+-/
+
+namespace ParserProofs
+
+structure SPChild where
+  eligible : Bool
+  nameId : Nat
+  snArgs : List (List Nat)
+  deriving Repr, DecidableEq
+
+def spIsWS (b : Nat) : Bool := b == 32 || b == 9 || b == 10 || b == 13
+
+def spTrim (bytes : List Nat) : List Nat :=
+  let rec dropWhileWS : List Nat → List Nat
+    | [] => []
+    | x :: xs => if spIsWS x then dropWhileWS xs else x :: xs
+  dropWhileWS (dropWhileWS bytes.reverse).reverse
+
+/-- Remove every occurrence of `value=` (the bytes of "value=").
+    Fuel-bounded; the recursion consumes at least one byte per step, so
+    `bytes.length + 1` always suffices. -/
+def spStripValueEqF (fuel : Nat) (bytes : List Nat) : List Nat :=
+  let needle := [118, 97, 108, 117, 101, 61] -- "value="
+  match fuel with
+  | 0 => []
+  | n + 1 =>
+    match bytes with
+    | [] => []
+    | x :: rest =>
+      if needle.isPrefixOf bytes then spStripValueEqF n (bytes.drop 6)
+      else x :: spStripValueEqF n rest
+
+def spStripValueEq (bytes : List Nat) : List Nat := spStripValueEqF (bytes.length + 1) bytes
+
+def spShape (bytes : List Nat) : Option (List Nat) :=
+  let trimmed := spTrim (spStripValueEq (spTrim bytes))
+  if trimmed.length >= 2 && trimmed.head? == some 34 && trimmed.getLast? == some 34 then
+    some ((trimmed.drop 1).dropLast)
+  else if trimmed.isEmpty then none
+  else some trimmed
+
+/-- Only the first annotation argument participates; an empty shaped
+    result keeps the property name, matching the host fallback. -/
+def spSelectName (nameId : Nat) (args : List (List Nat)) : List Nat ⊕ Nat :=
+  match args.head? with
+  | none => .inr nameId
+  | some a =>
+    match spShape a with
+    | some shaped => .inl shaped
+    | none => .inr nameId
+
+structure SPSelection where
+  nameId : Nat
+  serialBytes : Option (List Nat)
+  deriving Repr, DecidableEq
+
+def spScan (children : List SPChild) : List SPSelection :=
+  children.filterMap (fun c =>
+    if !c.eligible then none
+    else match spSelectName c.nameId c.snArgs with
+      | .inl bytes => some ⟨c.nameId, some bytes⟩
+      | .inr id => some ⟨id, none⟩)
+
+end ParserProofs

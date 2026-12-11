@@ -289,6 +289,24 @@ def swift_operation(name, inputs, outputs, key):
 
 DISPATCH_SHARDS = 8
 
+# Keep generated operation imports aligned with the Lean file that contains each namespace.
+RUNTIME_MODULE_IMPORTS = {
+    "ParserProofs.Runtime.AllOpenSelection": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
+    "ParserProofs.Runtime.NoArgOverlap": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
+    "ParserProofs.Runtime.PowerAssertCaptures": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
+    "ParserProofs.Runtime.PluginOptions": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
+    "ParserProofs.Runtime.SerializerMask": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
+    "ParserProofs.Runtime.SerializerProperties": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
+    "ParserProofs.Runtime.HiltViewModelCallPlan": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.HiltViewModelClasspath": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.HiltViewModelMethodIdentity": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.MetroEntrySelection": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.MetroQualifierKey": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.GlanceActivityActionCall": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.GlanceActivityActionTarget": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+    "ParserProofs.Runtime.ComposeMaskPlan": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
+}
+
 
 def generate(operations, out):
     generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
@@ -309,7 +327,8 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            namespace = function.rsplit(".", 1)[0]
+            mod = RUNTIME_MODULE_IMPORTS.get(namespace, namespace)
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
