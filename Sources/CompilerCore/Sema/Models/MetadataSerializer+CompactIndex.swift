@@ -96,8 +96,7 @@ enum CompactMetadataIndex {
     static let visibilities: [Visibility] = [.public, .private, .internal, .protected]
 
     static func append<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
-        var littleEndian = value.littleEndian
-        withUnsafeBytes(of: &littleEndian) { data.append(contentsOf: $0) }
+        CompactIndexScalarCodec.append(value, to: &data)
     }
 
     private static let parallelChunkSize = 1024
@@ -109,7 +108,7 @@ enum CompactMetadataIndex {
         let raw: UnsafeRawBufferPointer
 
         func integer<T: FixedWidthInteger>(_ type: T.Type, at offset: Int) -> T {
-            T(littleEndian: raw.loadUnaligned(fromByteOffset: offset, as: T.self))
+            CompactIndexScalarCodec.integer(type, from: raw, at: offset)
         }
 
         func string(_ range: Range<Int>) -> String? {
@@ -188,15 +187,13 @@ enum CompactMetadataIndex {
                           lengthValue <= UInt64(bodySize) - offsetValue
                     else { return nil }
                     let idsStart = base + 32
-                    for field in 0 ..< 12 {
-                        guard shared.integer(UInt32.self, at: idsStart + field * 4) < strings.count
-                        else { return nil }
-                    }
+                    let ids = (0 ..< 12).map { shared.integer(UInt32.self, at: idsStart + $0 * 4) }
+                    guard ids.allSatisfy({ $0 < strings.count }) else { return nil }
                     func string(_ field: Int) -> String {
-                        strings[Int(shared.integer(UInt32.self, at: idsStart + field * 4))]
+                        strings[Int(ids[field])]
                     }
                     func optionalString(_ field: Int) -> String? {
-                        let id = shared.integer(UInt32.self, at: idsStart + field * 4)
+                        let id = ids[field]
                         return id == 0 ? nil : strings[Int(id)]
                     }
                     guard !string(0).isEmpty else { return nil }

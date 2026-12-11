@@ -1,0 +1,305 @@
+@testable import CompilerCore
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct ChannelSendElementTypeTests {
+    @Test(arguments: [false, true])
+    func validSendsUseElementAndProjectedTypes(useArtifact: Bool) throws {
+        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+        let source = """
+        import kotlinx.coroutines.channels.Channel
+        suspend fun valid(
+            ints: Channel<Int>, value: Int,
+            nullable: Channel<String?>, maybeText: String?,
+            projected: Channel<in String>, text: String
+        ) {
+            ints.send(value)
+            nullable.send(maybeText)
+            nullable.send(element = null)
+            projected.send(text)
+        }
+        suspend fun safe(ch: Channel<Int>?, value: Int) { ch?.send(value) }
+        suspend fun <T> generic(ch: Channel<T>, value: T) { ch.send(value) }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [false, true])
+    func invalidElementAndProjectedSendsAreRejected(useArtifact: Bool) throws {
+        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+        let source = """
+        import kotlinx.coroutines.channels.Channel
+        suspend fun invalidElement(ch: Channel<Int>) { ch.send("wrong") }
+        suspend fun invalidNull(ch: Channel<Int>) { ch.send(null) }
+        suspend fun invalidOut(ch: Channel<out String>) { ch.send("wrong") }
+        suspend fun invalidStar(ch: Channel<*>) { ch.send("wrong") }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(
+                inputs: [path],
+                includeStdlib: true,
+                stdlibLibraryPath: artifact,
+                allowDefaultStdlibLibrary: false
+            )
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errorLines = Set(errors.compactMap { diagnostic in
+                diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+            })
+            #expect(errorLines == [2, 3, 4, 5], "\(errors)")
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func sendRetainsSuspendAndOrdinaryOverloadBehavior(useArtifact: Bool) throws {
+        let artifact = try stdlibArtifact(useArtifact: useArtifact)
+        try withTemporaryFile(contents: """
+        package channel.send.visibility
+        import kotlinx.coroutines.channels.Channel
+        private fun Channel<Int>.send(value: String) {}
+        suspend fun extensionOverload(ch: Channel<Int>) { ch.send("extension") }
+        """) { extensionPath in
+            try withTemporaryFile(contents: """
+            package channel.send.visibility
+            import kotlinx.coroutines.channels.Channel
+            fun privateExtensionIsInvisible(ch: Channel<Int>) { ch.send("extension") }
+            fun sendNeedsSuspendContext(ch: Channel<Int>) { ch.send(1) }
+            """) { callPath in
+                let ctx = makeCompilationContext(
+                    inputs: [extensionPath, callPath],
+                    includeStdlib: true,
+                    stdlibLibraryPath: artifact,
+                    allowDefaultStdlibLibrary: false
+                )
+                try runSema(ctx)
+                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                let errorLines = Set(errors.compactMap { diagnostic in
+                    diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+                })
+                let suspendErrors = errors.filter {
+                    $0.code == "KSWIFTK-SEMA-0308"
+                        && $0.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } == 4
+                }
+                #expect(errorLines == [3, 4], "\(errors)")
+                #expect(suspendErrors.count == 1, "\(errors)")
+            }
+        }
+    }
+
+    private func stdlibArtifact(useArtifact: Bool) throws -> String? {
+        guard useArtifact else { return nil }
+        TestStdlibCache.shared.prepare()
+        return try #require(CompilerOptions.defaultStdlibLibraryPath, "Expected a fresh stdlib artifact")
+    }
+}
+
+@Suite
+struct ChannelUpperBoundMemberTests {
+    private func compile(_ source: String, useArtifact: Bool) throws -> CompilationContext {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        var result: CompilationContext?
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(
+                inputs: [path],
+                emit: .executable,
+                includeStdlib: true,
+                allowDefaultStdlibLibrary: useArtifact
+            )
+            try runSema(ctx)
+            result = ctx
+        }
+        return try #require(result)
+    }
+
+    @Test(arguments: [false, true])
+    func channelUpperBoundMembersUseReadableElementTypesAndKeepControls(useArtifact: Bool) throws {
+        let ctx = try compile("""
+        import kotlinx.coroutines.channels.Channel
+
+        suspend fun <C : Channel<Int>> allowed(ch: C): Int = ch.receive()
+        suspend fun <C : Channel<out Int>> outProjection(ch: C): Int = ch.receive()
+        suspend fun <C : Channel<*>> starProjection(ch: C): Any? = ch.receive()
+        suspend fun <C : Channel<in Int>> inProjection(ch: C): Any? = ch.receive()
+        fun <C : Any> nonChannel(ch: C) { ch.receive() }
+        fun <C : Channel<Int>> nonSuspend(ch: C) { ch.receive() }
+        """, useArtifact: useArtifact)
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = memberCallExprIDs(
+            named: "receive",
+            in: ast,
+            path: ctx.options.inputs[0],
+            ctx: ctx,
+            interner: ctx.interner
+        )
+        #expect(calls.count == 6)
+        guard calls.count == 6 else { return }
+
+        #expect(calls.prefix(4).map { sema.bindings.exprType(for: $0) } == [
+            sema.types.intType,
+            sema.types.intType,
+            sema.types.nullableAnyType,
+            sema.types.nullableAnyType,
+        ])
+        for call in calls.prefix(4) {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            #expect(sema.symbols.functionSignature(for: chosen)?.isSuspend == true)
+        }
+
+        #expect(sema.bindings.callBinding(for: calls[4]) == nil,
+                "A non-Channel upper bound must not gain receive()")
+        let nonSuspendCallee = try #require(sema.bindings.callBinding(for: calls[5])?.chosenCallee)
+        #expect(sema.symbols.functionSignature(for: nonSuspendCallee)?.isSuspend == true)
+
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0308" },
+                "A Channel-bound receive call must still require a suspend context: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.code == "KSWIFTK-SEMA-0002" || $0.code == "KSWIFTK-SEMA-0024"
+        }, "The non-Channel control must reject receive(): \(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct ChannelIteratorElementTypeTests {
+    @Test(arguments: [false, true])
+    func iterationPreservesElementTypes(useLibrary: Bool) throws {
+        let library = try stdlibLibraryPath(useLibrary: useLibrary)
+        let ctx = try semaContext(
+            from: """
+        import kotlinx.coroutines.channels.*
+        fun probe(ints: Channel<Int>, strings: ReceiveChannel<String>, nullable: Channel<String?>, stars: Channel<*>) {
+            for (value in ints) { val result: Int = value }
+            for (value in strings) { val result: String = value }
+            for (value in nullable) { val result: String? = value }
+            for (value in stars) { val result: Any? = value }
+            val nextInt: Int = ints.iterator().next()
+            val nextString: String = strings.iterator().next()
+            val nextNullable: String? = nullable.iterator().next()
+            val nextStar: Any? = stars.iterator().next()
+        }
+        """,
+            includeStdlib: true,
+            stdlibLibraryPath: library
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [false, true])
+    func iterationRejectsIncorrectElementType(useLibrary: Bool) throws {
+        let library = try stdlibLibraryPath(useLibrary: useLibrary)
+        try withTemporaryFile(contents: """
+        package negative.loop
+        import kotlinx.coroutines.channels.*
+        fun probeLoop(ints: Channel<Int>) {
+            for (value in ints) { val result: String = value }
+        }
+        """) { loopPath in
+            try withTemporaryFile(contents: """
+            package negative.direct
+            import kotlinx.coroutines.channels.*
+            fun probeNext(ints: Channel<Int>) {
+                val result: String = ints.iterator().next()
+            }
+            """) { nextPath in
+                let ctx = makeCompilationContext(inputs: [loopPath, nextPath], includeStdlib: true, stdlibLibraryPath: library)
+                try runSema(ctx)
+                for path in [loopPath, nextPath] {
+                    let file = try #require(ctx.sourceManager.fileID(forPath: path))
+                    #expect(ctx.diagnostics.diagnostics.contains {
+                        $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468" && $0.primaryRange?.start.file == file
+                    }, "Expected an initializer type mismatch in \(path): \(ctx.diagnostics.diagnostics)")
+                }
+            }
+        }
+    }
+
+    private func stdlibLibraryPath(useLibrary: Bool) throws -> String? {
+        guard useLibrary else { return nil }
+        TestStdlibCache.shared.prepare()
+        return try #require(CompilerOptions.defaultStdlibLibraryPath, "Expected a prepared stdlib artifact")
+    }
+}
+
+@Suite
+struct ChannelReceiveElementTypeTests {
+    @Test(arguments: [false, true])
+    func readsPreserveElementAndProjectionTypes(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+        let source = """
+        import kotlinx.coroutines.channels.Channel
+        import kotlinx.coroutines.channels.ReceiveChannel
+        class UserTypes {
+            class Channel<T> { fun receive(): String = "custom" }
+        }
+        fun ordinary(ch: UserTypes.Channel<Int>): String = ch.receive()
+        suspend fun number(ch: Channel<Int>): Int = ch.receive()
+        suspend fun nullable(ch: Channel<String?>): String? = ch.receive()
+        suspend fun projected(ch: Channel<out String>): String = ch.receive()
+        suspend fun consumed(ch: Channel<in String>): Any? = ch.receive()
+        suspend fun star(ch: Channel<*>): Any? = ch.receive()
+        suspend fun safe(ch: Channel<Int>?): Int? = ch?.receive()
+        suspend fun alias(ch: ReceiveChannel<String>): String = ch.receive()
+        suspend fun <T> generic(ch: Channel<T>): T = ch.receive()
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test(arguments: [false, true])
+    func nullableAndUnknownElementsCannotBeReadAsNonNull(useArtifact: Bool) throws {
+        if useArtifact { TestStdlibCache.shared.prepare() }
+        let artifact = useArtifact ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+        let source = """
+        suspend fun nullable(ch: kotlinx.coroutines.channels.Channel<String?>): String = ch.receive()
+        suspend fun consumed(ch: kotlinx.coroutines.channels.Channel<in String>): String? = ch.receive()
+        suspend fun star(ch: kotlinx.coroutines.channels.Channel<*>): String = ch.receive()
+        suspend fun typeArgs(ch: kotlinx.coroutines.channels.Channel<Int>) = ch.receive<String>()
+        suspend fun property(ch: kotlinx.coroutines.channels.Channel<Int>) = ch.receive
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errorLines = Set(errors.compactMap { diagnostic in
+                diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
+            })
+            #expect(errorLines == [1, 2, 3, 4, 5], "\(errors)")
+        }
+    }
+}
+
+@Suite
+struct ChannelSendChannelSubtypeTests {
+    @Test(arguments: [true, false])
+    func assignmentPreservesElementTypeAndVariance(valid: Bool) throws {
+        let pairs = valid ? [
+            ("Channel<Int>", "SendChannel<Int>"),
+            ("Channel<Any>", "SendChannel<String>"),
+            ("Channel<Int>", "SendChannel<*>"),
+            ("Channel<Int>", "SendChannel<Int>?"),
+            ("Channel<Int>?", "SendChannel<Int>?"),
+        ] : [
+            ("Channel<String>", "SendChannel<Any>"),
+            ("Channel<Int>", "SendChannel<String>"),
+            ("Channel<Int>?", "SendChannel<Int>"),
+            ("SendChannel<Int>", "Channel<Int>"),
+            ("Channel<String>", "Channel<Any>"),
+        ]
+        let source = "import kotlinx.coroutines.channels.*\n" + pairs.enumerated().map { index, pair in
+            "fun convert\(index)(channel: \(pair.0)): \(pair.1) = channel"
+        }.joined(separator: "\n")
+        let ctx = try semaContext(from: source, expecting: valid ? [] : [.error("KSWIFTK-SEMA-0469", count: pairs.count)], includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        if valid {
+            #expect(errors.isEmpty, "\(errors)")
+        } else {
+            #expect(errors.count == pairs.count, "\(errors)")
+            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0469" }, "\(errors)")
+        }
+    }
+}

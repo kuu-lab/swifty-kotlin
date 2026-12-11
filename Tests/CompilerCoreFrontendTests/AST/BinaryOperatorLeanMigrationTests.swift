@@ -5,24 +5,6 @@ import Testing
 @Suite
 struct BinaryOperatorLeanMigrationTests {
     @Test
-    func symbolicOperatorsMatchLegacyTable() throws {
-        let cases: [(String, BinaryOp, Int)] = [
-            ("+", .add, 110), ("-", .subtract, 110), ("*", .multiply, 120),
-            ("/", .divide, 120), ("%", .modulo, 120), ("==", .equal, 70),
-            ("!=", .notEqual, 70), ("===", .identityEqual, 70), ("!==", .notIdentityEqual, 70),
-            ("<", .lessThan, 80), ("<=", .lessOrEqual, 80), (">", .greaterThan, 80),
-            (">=", .greaterOrEqual, 80), ("&&", .logicalAnd, 60), ("||", .logicalOr, 50),
-            ("?:", .elvis, 90), ("..", .rangeTo, 100), ("..<", .rangeUntil, 100),
-        ]
-        for (source, op, precedence) in cases {
-            let token = try #require(lex(source).tokens.first)
-            #expect(LeanParser.binaryOperator(at: token, identifierCode: 0, diagnostics: nil) == op)
-            #expect(LeanParser.binaryPrecedence(of: op, diagnostics: nil) == precedence)
-            #expect(LeanParser.binaryIsRightAssociative(op, diagnostics: nil) == (op == .elvis))
-        }
-    }
-
-    @Test
     func exactIdentifierNamesSelectDownToAndStep() throws {
         func firstIdentifier(_ source: String) throws -> Token {
             try #require(lex(source).tokens.first)

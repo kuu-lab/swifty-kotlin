@@ -17,7 +17,7 @@ import Testing
             val a = \(name)(coroutineContext) { val context: CC = ctx }
             val b = this.\(name)(coroutineContext) { val context: CC = ctx }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -37,7 +37,7 @@ import Testing
         interface Source
         fun Source.readCodePointValue(): Int = 42
         fun Source.readUtf8ExactCharacters(): Int = readCodePointValue()
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -54,7 +54,7 @@ import Testing
     /// the callee's receiver argument.
     @Test func bareSyntheticMemberPropertyBindsImplicitReceiverCall() throws {
         let source = KotlinSourceFixtures.implicitReceiverSyntheticMemberProperty
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
@@ -106,7 +106,7 @@ import Testing
             c.run { m }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let refs = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
@@ -136,7 +136,7 @@ import Testing
             l.run { count }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         for member in ["first", "count"] {
@@ -158,7 +158,7 @@ import Testing
         interface Other
         fun Source.readCodePointValue(): Int = 42
         fun Other.readUtf8ExactCharacters(): Int = readCodePointValue()
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -179,7 +179,7 @@ import Testing
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "unrelated ChannelJob extension polluted Job receiver lookup: \(errors)")
         guard errors.isEmpty else { return }
@@ -225,7 +225,7 @@ import Testing
         fun <T, R> scopeOf(receiver: T, block: T.() -> R): R = receiver.block()
         fun String.firstCode(): Int = 1
         fun viaNullable(s: String?): Int = scopeOf(s) { firstCode() }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" })
     }
 
@@ -239,7 +239,7 @@ import Testing
         fun viaNullableExt(): Int = scopeOf(null as String?) { safeCode() }
         fun viaNonNull(): Int = scopeOf("ab") { firstCode() }
         fun String.outer(): Int = scopeOf(null as String?) { firstCode() }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
