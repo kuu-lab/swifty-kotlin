@@ -91,7 +91,7 @@ def graphemeClusterLoop : List Char → List Char → List (List Char) → List 
       graphemeClusterLoop rest [char] (prependGraphemeCluster clustersRev currentRev)
 
 def graphemeClusters (text : String) : List (List Char) :=
-  (graphemeClusterLoop text.data [] []).reverse
+  (graphemeClusterLoop text.toList [] []).reverse
 
 def prependVersionToken (tokensRev : List VersionToken) (charsRev : List Char) (isDigit : Bool) : List VersionToken :=
   if charsRev == [] then tokensRev else ⟨charsRev.reverse, isDigit⟩ :: tokensRev
@@ -118,7 +118,7 @@ def lowerNFCC (chars : List Char) : List Char :=
   normalizeNFCChars (chars.flatMap lowerScalars)
 
 def tokenKeyBytes (chars : List Char) : List UInt8 :=
-  (lowerNFCC chars).asString.toUTF8.data.toList
+  (String.ofList (lowerNFCC chars)).toUTF8.data.toList
 
 def intMaxValue : Nat := 9223372036854775807
 
@@ -173,7 +173,7 @@ theorem non_ascii_utf8_bytes_are_preserved_instance :
     encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by native_decide
 
 theorem integer_overflow_keeps_word_encoding_instance :
-    encodeVersion (String.mk (List.replicate 25 '9')) =
-      [.word (String.mk (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
+    encodeVersion (String.ofList (List.replicate 25 '9')) =
+      [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
 
 end ParserProofs.MavenVersion

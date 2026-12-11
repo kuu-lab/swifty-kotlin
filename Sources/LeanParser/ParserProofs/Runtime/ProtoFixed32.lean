@@ -35,7 +35,7 @@ theorem parse_fixed32 (input : ProtoFields.Input) (position field : Nat) :
         .ok ⟨littleEndian32 input.read position, position, 4, position + 4⟩
       else .error .truncatedFixed32 := by
   simp only [ProtoFields.parseValue, show (5 : Nat) ≠ 0 by decide,
-    show (5 : Nat) ≠ 1 by decide, show (5 : Nat) ≠ 2 by decide, if_false, if_true]
+    show (5 : Nat) ≠ 1 by decide, show (5 : Nat) ≠ 2 by decide, ite_false, ite_true]
   split
   · let parsed (value : Nat) : Except ProtoFields.ScanError ProtoFields.ParsedValue :=
       .ok ⟨value, position, 4, position + 4⟩
@@ -54,12 +54,12 @@ theorem run_success (input : ScanInput) (fits : 4 ≤ input.bytes.size) :
   have valueBound : littleEndian32 (asFieldInput input.bytes).read 0 < 2 ^ 32 := by
     simp [littleEndian32, asFieldInput]
     omega
-  rw [run, parse_fixed32, if_pos (show 0 + 4 ≤ (asFieldInput input.bytes).count from fits)]
+  rw [run, parse_fixed32, ite_eq_left (show 0 + 4 ≤ (asFieldInput input.bytes).count from fits)]
   exact ⟨rfl, rfl, UInt32.toNat_ofNat_of_lt' valueBound⟩
 
 theorem run_truncated (input : ScanInput) (short : input.bytes.size < 4) :
     run input = ⟨false, 0, 0⟩ := by
-  rw [run, parse_fixed32, if_neg (show ¬ 0 + 4 ≤ (asFieldInput input.bytes).count
+  rw [run, parse_fixed32, ite_eq_right (show ¬ 0 + 4 ≤ (asFieldInput input.bytes).count
     from Nat.not_le.mpr short)]
 
 end ParserProofs.Runtime.ProtoFixed32

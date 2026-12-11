@@ -90,7 +90,7 @@ theorem first_subtype_index_is_ordered_match (receiverSubtypes : List Bool) (ind
           ∀ prior ∈ before, (!prior.1) = true := by
   intro found
   unfold firstSubtypeIndex at found
-  rw [Option.map_eq_some'] at found
+  rw [Option.map_eq_some_iff] at found
   obtain ⟨entry, matched, indexEq⟩ := found
   refine ⟨entry, indexEq, ?_⟩
   exact (first_subtype_search_order receiverSubtypes entry).mp matched

@@ -27,7 +27,7 @@ private theorem mark_lookup (nodes : List Nat) (mask : Array Bool) (node : Nat) 
       by_cases hb : node < mask.size
       · simp [hb]
       · have hm : mask[node]? = none := getElem?_neg _ _ hb
-        simp [hb, hm]
+        simp [hb]
     · simp [h, Ne.symm h]
 
 def peel (graph : Graph) (nodes : List Nat) : List Nat :=
@@ -217,9 +217,9 @@ def detect (graph : Graph) : List Nat :=
 theorem detect_iff_not_accessible (graph : Graph) (node : Nat) (valid : node < graph.size) :
     node ∈ detect graph ↔ ¬ Acc (edge graph) node := by
   by_cases checked : validRanks graph (candidateRanks graph) = true
-  · simp only [detect, detectWithWorklist, checked, if_true]
+  · simp only [detect, detectWithWorklist, checked, ite_true]
     simpa [List.mem_range, valid] using verifiedRanks_iff_not_accessible checked node valid
-  · simpa only [detect, detectWithWorklist, checked, if_false] using
+  · simpa only [detect, detectWithWorklist, checked, Bool.false_eq_true, ite_false] using
       peeling_iff_not_accessible graph node valid
 
 end ParserProofs.TypeAliasCycles

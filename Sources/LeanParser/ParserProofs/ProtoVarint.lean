@@ -89,12 +89,12 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
     by_cases inBounds : offset < input.count
     · by_cases valid : input.read offset < lastByteLimit
       · have terminal : ¬ 128 ≤ input.read offset := by omega
-        simp only [decodeFrom, inBounds, if_true, valid, Specification]
+        simp only [decodeFrom, inBounds, ite_true, valid, Specification]
         refine ⟨[], input.read offset, .step inBounds .empty, ?_⟩
         simp [valid, LEB128.decodeUnsigned, terminal, widthLimit]
-      · simp only [decodeFrom, inBounds, if_true, valid, if_false, Specification]
+      · simp only [decodeFrom, inBounds, ite_true, valid, ite_false, Specification]
         exact ⟨[], input.read offset, .step inBounds .empty, by simp, rfl, by omega, by simp⟩
-    · simp only [decodeFrom, inBounds, if_false, Specification]
+    · simp only [decodeFrom, inBounds, ite_false, Specification]
       exact ⟨[], .empty, by simp, by simp, by simp, by omega⟩
   | succ slots ih =>
     by_cases inBounds : offset < input.count
@@ -104,7 +104,7 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
           simp only [widthLimit]
           omega
         have notContinued : ¬ 128 ≤ input.read offset := by omega
-        simp only [decodeFrom, inBounds, if_true, terminal, Specification]
+        simp only [decodeFrom, inBounds, ite_true, terminal, Specification]
         refine ⟨[], input.read offset, .step inBounds .empty, ?_⟩
         simp [terminal, LEB128.decodeUnsigned, notContinued, valueBound]
       · have continued : 128 ≤ input.read offset := by omega
@@ -113,7 +113,7 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
         | success tail next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, last, path, allContinued, lengthBound, lastBound, value, bound, atNext⟩ := tailSpec
-          simp only [decodeFrom, inBounds, if_true, terminal, if_false, result, Specification]
+          simp only [decodeFrom, inBounds, ite_true, terminal, ite_false, result, Specification]
           refine ⟨input.read offset :: continuedBytes, last, .step inBounds path,
             by simpa [continued] using allContinued, by simpa using lengthBound,
             by simpa using lastBound, ?_, ?_, ?_⟩
@@ -125,7 +125,7 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
         | truncated next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, path, allContinued, lengthBound, atNext, atEnd⟩ := tailSpec
-          simp only [decodeFrom, inBounds, if_true, terminal, if_false, result, Specification]
+          simp only [decodeFrom, inBounds, ite_true, terminal, ite_false, result, Specification]
           refine ⟨input.read offset :: continuedBytes, .step inBounds path,
             by simpa [continued] using allContinued, by simpa using lengthBound, ?_, atEnd⟩
           simp only [List.length_cons]
@@ -133,10 +133,10 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
         | overflow next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, last, path, allContinued, length, lastBound, atNext⟩ := tailSpec
-          simp only [decodeFrom, inBounds, if_true, terminal, if_false, result, Specification]
+          simp only [decodeFrom, inBounds, ite_true, terminal, ite_false, result, Specification]
           exact ⟨input.read offset :: continuedBytes, last, .step inBounds path, by simpa [continued] using allContinued,
             by simpa using length, lastBound, by omega⟩
-    · simp only [decodeFrom, inBounds, if_false, Specification]
+    · simp only [decodeFrom, inBounds, ite_false, Specification]
       exact ⟨[], .empty, by simp, by simp, by simp, by omega⟩
 
 theorem decode_spec (input : Input) : Specification input 2 0 9 (decode input) :=
@@ -194,16 +194,16 @@ theorem decodeFrom_encodeUnsigned (path : Reads input offset (LEB128.encodeUnsig
   induction slots generalizing offset n with
   | zero =>
     have small : n < 2 := fits
-    rw [LEB128.encodeUnsigned.eq_1, if_pos (show n < 128 by omega)] at path ⊢
+    rw [LEB128.encodeUnsigned.eq_1, ite_eq_left (show n < 128 by omega)] at path ⊢
     obtain ⟨inBounds, byte, _⟩ := path.split
     simp [decodeFrom, inBounds, byte, small]
   | succ slots ih =>
     by_cases small : n < 128
-    · rw [LEB128.encodeUnsigned.eq_1, if_pos small] at path ⊢
+    · rw [LEB128.encodeUnsigned.eq_1, ite_eq_left small] at path ⊢
       obtain ⟨inBounds, byte, _⟩ := path.split
       simp [decodeFrom, inBounds, byte, small]
     · have encoded : LEB128.encodeUnsigned n = (n % 128 + 128) :: LEB128.encodeUnsigned (n / 128) := by
-        rw [LEB128.encodeUnsigned.eq_1, if_neg small]
+        rw [LEB128.encodeUnsigned.eq_1, ite_eq_right small]
       rw [encoded] at path ⊢
       obtain ⟨inBounds, byte, tail⟩ := path.split
       have tailFits : n / 128 < widthLimit 2 slots := by
@@ -211,9 +211,9 @@ theorem decodeFrom_encodeUnsigned (path : Reads input offset (LEB128.encodeUnsig
         omega
       have continued : 128 ≤ n % 128 + 128 := by omega
       have value := LEB128.decodeUnsigned_encodeUnsigned n
-      rw [encoded, LEB128.decodeUnsigned, if_pos continued, LEB128.decodeUnsigned_encodeUnsigned] at value
-      simp only [decodeFrom, inBounds, if_true, byte, show ¬ n % 128 + 128 < 128 by omega,
-        if_false, ih tail tailFits, value, List.length_cons]
+      rw [encoded, LEB128.decodeUnsigned, ite_eq_left continued, LEB128.decodeUnsigned_encodeUnsigned] at value
+      simp only [decodeFrom, inBounds, ite_true, byte, show ¬ n % 128 + 128 < 128 by omega,
+        ite_false, ih tail tailFits, value, List.length_cons]
       congr 1
       omega
 

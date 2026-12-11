@@ -192,7 +192,7 @@ theorem scanEndIndexWithinInput
         simp [scanBody, within, token]
         exact ⟨by omega, upper⟩
     · have atEnd : cursor = input.count := by omega
-      simp [scanBody, within, atEnd]
+      simp [scanBody, atEnd]
 
 theorem scanFuelDoesNotExhaust
     (input : Input) (delimiter : QuoteKind) (cursor depth fuel : Nat)

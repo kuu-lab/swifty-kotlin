@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_deflate_back_reference_tables_compute(
-    size_t context, uint64_t input_count, lean_object *world);
+    size_t context, uint64_t input_count);
 
 uint64_t kswiftk_lean_parser_deflate_back_reference_tables(uint64_t *output, size_t capacity) {
     return kswiftk_lean_bridge_run_word_plan(NULL, 0, output, capacity,

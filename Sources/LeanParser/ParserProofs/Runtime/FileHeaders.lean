@@ -130,7 +130,7 @@ theorem fileSeparatorsStopAtFirstNonSemicolon
     (stop : (input.get point).kind ≠ .semicolon)
     (first : ∀ index, start ≤ index → index < point → (input.get index).kind = .semicolon) :
     fileSeparatorEnd input item start = point := by
-  rw [fileSeparatorEnd, if_neg itemAllowsSeparators]
+  rw [fileSeparatorEnd, ite_eq_right itemAllowsSeparators]
   apply scanToStopStopsAtFirst lower (by omega)
   · simp [stop]
   · intro index beginAt beforeStop
@@ -200,14 +200,14 @@ theorem importRunFinishesOneGroup (boundary : item ≠ .importHeader) (length : 
     cases item <;> simp_all [countFinishedImportGroups, advanceImportGroup]
   | succ length ih =>
     simpa only [List.replicate_succ, List.cons_append, countFinishedImportGroups, advanceImportGroup,
-      Bool.false_eq_true, if_false, Nat.zero_add] using ih (pending := true)
+      Bool.false_eq_true, ite_false, Nat.zero_add] using ih (pending := true)
 
 theorem fileEOFClosesPendingImportGroup (pending : Bool) :
     advanceImportGroup pending .eof = ⟨false, false, pending⟩ := rfl
 
 theorem fileEOFFinishesExactlyPendingGroup (pending : Bool) :
     countFinishedImportGroups pending [.eof] = (if pending then 1 else 0) := by
-  simp [countFinishedImportGroups, fileEOFClosesPendingImportGroup]
+  cases pending <;> rfl
 
 def advanceFilePlacementFlags (flags : UInt8) (node : FileItem) : UInt8 :=
   let state : FilePlacement := ⟨flags &&& 1 != 0, flags &&& 2 != 0, flags &&& 8 != 0⟩

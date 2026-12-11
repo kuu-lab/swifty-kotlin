@@ -31,6 +31,6 @@ theorem canBeNull_iff (nodes : Array Node) (stable flowNonNull : Bool) :
         ∀ index, CoroutineReachability.Reachable (dependencies nodes) index →
           forcesNonNullAt nodes index = false := by
   cases stable <;> cases flowNonNull <;>
-    simp [canBeNull, List.any_eq_true, CoroutineReachability.mem_blockOrder]
+    simp [canBeNull, CoroutineReachability.mem_blockOrder]
 
 end ParserProofs.ClassRefReceiverNullability

@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_callable_reference_target_compute(
-    size_t context, size_t count, lean_object *world);
+    size_t context, size_t count);
 
 typedef struct {
     const uint32_t *candidates;
@@ -16,24 +16,21 @@ uint32_t kswiftk_lean_callable_reference_read_candidate(size_t context, size_t i
     return io->candidates[index];
 }
 
-lean_object *kswiftk_lean_callable_reference_expected_context(size_t context, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_callable_reference_expected_context(size_t context) {
     const callable_reference_io *io = (const callable_reference_io *)context;
     return lean_io_result_mk_ok(lean_box(io->expected_context(io->swift_context)));
 }
 
 lean_object *kswiftk_lean_callable_reference_probe_binding(
-    size_t context, uint8_t probe, uint32_t candidate, lean_object *world
+    size_t context, uint8_t probe, uint32_t candidate
 ) {
-    (void)world;
     const callable_reference_io *io = (const callable_reference_io *)context;
     return lean_io_result_mk_ok(lean_box(io->probe_binding(io->swift_context, probe, candidate)));
 }
 
 lean_object *kswiftk_lean_callable_reference_allows_unmatched(
-    size_t context, uint32_t candidate, lean_object *world
+    size_t context, uint32_t candidate
 ) {
-    (void)world;
     const callable_reference_io *io = (const callable_reference_io *)context;
     return lean_io_result_mk_ok(lean_box(io->allows_unmatched(io->swift_context, candidate)));
 }
@@ -55,5 +52,5 @@ uint64_t kswiftk_lean_parser_choose_callable_reference_target(
         .allows_unmatched = allows_unmatched,
     };
     return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_callable_reference_target_compute(
-        (size_t)&io, count, lean_io_mk_world()));
+        (size_t)&io, count));
 }

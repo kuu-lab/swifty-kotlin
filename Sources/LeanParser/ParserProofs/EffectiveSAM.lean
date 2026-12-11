@@ -55,6 +55,6 @@ theorem owners_use_nominal_subtyping (owner : Nat → Option Nat) (isSubtype : N
     (newPresent : owner candidate = some newOwner) (oldPresent : owner existing = some oldOwner) :
     Id.run (preferNewOwner (fun i => pure (owner i)) (fun a b => pure (isSubtype a b))
       candidate existing) = isSubtype newOwner oldOwner := by
-  simp [preferNewOwner, newPresent, oldPresent, Id.run]
+  simp [preferNewOwner, newPresent, oldPresent, Id.run, bind, pure]
 
 end ParserProofs.EffectiveSAM

@@ -350,7 +350,7 @@ private theorem instructionsFrom_covers {code pc decoded fuel result}
       simp [instructionsFrom] at h
       cases h
       exact initial
-    · simp [instructionsFrom, atEnd, Bind.bind, Option.bind_eq_some, Pure.pure, Option.some.injEq] at h
+    · simp [instructionsFrom, atEnd, Bind.bind, Option.bind_eq_some_iff] at h
       obtain ⟨next, hnext, hrest⟩ := h
       obtain ⟨start, progresses, _⟩ := instruction_bounds hnext
       apply ih (pc := next.endPC) (decoded := decoded.push next) _ hrest
@@ -368,7 +368,7 @@ theorem member_resolves {pool index ref} (h : member pool index = some ref) :
       poolEntry pool (payload % 65536) 12 = some nameAndType ∧
       poolEntry pool (nameAndType / 65536) 1 = some ref.name ∧
       poolEntry pool (nameAndType % 65536) 1 = some ref.descriptor := by
-  simp only [member, Bind.bind, Option.bind_eq_some, Pure.pure, Option.some.injEq] at h
+  simp only [member, Bind.bind, Option.bind_eq_some_iff, Pure.pure, Option.some.injEq] at h
   obtain ⟨payload, hPayload, ownerName, hOwnerName, owner, hOwner,
     nameAndType, hNameAndType, name, hName, descriptor, hDescriptor, rfl⟩ := h
   exact ⟨payload, ownerName, nameAndType, hPayload, hOwnerName, hOwner,
@@ -376,7 +376,7 @@ theorem member_resolves {pool index ref} (h : member pool index = some ref) :
 
 theorem stringIndex_resolves {pool index utf8} (h : stringIndex pool index = some utf8) :
     poolEntry pool index 8 = some utf8 ∧ ∃ spelling, poolEntry pool utf8 1 = some spelling := by
-  simp only [stringIndex, Bind.bind, Option.bind_eq_some, Pure.pure, Option.some.injEq] at h
+  simp only [stringIndex, Bind.bind, Option.bind_eq_some_iff, Pure.pure, Option.some.injEq] at h
   obtain ⟨ref, href, spelling, hspelling, rfl⟩ := h
   exact ⟨href, spelling, hspelling⟩
 
@@ -390,7 +390,7 @@ theorem site_uses_instruction_bounds {code pool operation literal placeholder si
     (h : makeSite code pool operation literal placeholder = some site) :
     site.start = operation.pc ∧ site.endPC = placeholder.endPC ∧
     site.placeholderOpcode = placeholder.opcode := by
-  simp only [makeSite, Bind.bind, Option.bind_eq_some, Pure.pure, Option.some.injEq] at h
+  simp only [makeSite, Bind.bind, Option.bind_eq_some_iff, Pure.pure, Option.some.injEq] at h
   obtain ⟨_, _, _, _, _, _, rfl⟩ := h
   exact ⟨rfl, rfl, rfl⟩
 
@@ -419,6 +419,6 @@ theorem site_spans_marker {code pool operation literal placeholder site} {invoke
 
 theorem collectSites_keeps_duplicates (site : Site) (middle : List Event) :
     collectSites (.site site :: middle ++ [.site site]) = [site] ++ collectSites middle ++ [site] := by
-  simp [collectSites, List.append_assoc]
+  simp [collectSites]
 
 end ParserProofs.JVMReifiedBody

@@ -40,7 +40,7 @@ def suppressionApplies (entries : List SuppressionEntry) (queryFile queryStart q
 theorem position_comparison_exact (entry : SuppressionEntry) (qf qs qe : Nat) :
     rangeContains entry qf qs qe = true
       ↔ entry.file = qf ∧ entry.startOff ≤ qs ∧ qe ≤ entry.endOff := by
-  simp [rangeContains, Bool.and_eq_true, Nat.ble_eq, beq_iff_eq, and_assoc]
+  simp [rangeContains, Bool.and_eq_true, beq_iff_eq, and_assoc]
 
 /-- A different file is never contained — suppressions cannot leak across
     files. -/

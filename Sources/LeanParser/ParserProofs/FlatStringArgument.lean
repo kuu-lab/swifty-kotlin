@@ -40,7 +40,7 @@ theorem expandFrom_valid_blocks : ∀ (isString : List Bool) (start : Nat),
     cases head
     · simp only [expandFrom, validBlocks]
       exact ih (start + 1)
-    · simp only [expandFrom, validBlocks]
+    · simp only [expandFrom]
       exact ⟨rfl, rfl, rfl, ih (start + 1)⟩
 
 theorem expandArguments_valid_blocks (isString : List Bool) :

@@ -797,7 +797,7 @@ theorem repeated_type_discards_classifiers (lookup : Lookup Id) (anyType input :
     walk lookup anyType useReified input types parameters classifiers (fuel + 1) = .unknown := by
   rw [walk]
   change (if types.contains (lookup.normalize input) then Plan.unknown else _) = Plan.unknown
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 end ParserProofs.RuntimeArrayComponent
 
@@ -1533,7 +1533,7 @@ def spDeclaredPackage (source : List UInt64) : SPBytes :=
   | none => []
   | some suffix =>
     let chars := trimMatching suffix.toList foundationWhitespace
-    utf8 (String.mk (trimMatching chars (· == ';')))
+    utf8 (String.ofList (trimMatching chars (· == ';')))
 
 theorem spDeclaredPackage_first_match_concrete :
     spDeclaredPackage

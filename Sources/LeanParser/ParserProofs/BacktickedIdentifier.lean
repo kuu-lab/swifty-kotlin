@@ -31,16 +31,16 @@ theorem scanStopsAtFirstDelimiterOrDiagnosesAtEOF
     by_cases closes : readByte position = delimiter
     · simp [scan, closes]
       omega
-    · simp only [scan, if_neg closes]
+    · simp only [scan, ite_eq_right closes]
       specialize ih (position + 1)
       by_cases diagnose : (scan readByte (position + 1) remaining).needsDiagnostic = true
-      · simp only [diagnose, if_true] at ih ⊢
+      · simp only [diagnose, ite_true] at ih ⊢
         refine ⟨by omega, ?_⟩
         intro i start before
         rcases Nat.eq_or_lt_of_le start with rfl | later
         · exact closes
         · exact ih.2 i (by omega) before
-      · simp only [diagnose, if_false] at ih ⊢
+      · simp only [diagnose] at ih ⊢
         obtain ⟨afterStart, inBounds, delimiterAtEnd, beforeDelimiter⟩ := ih
         refine ⟨by omega, by omega, delimiterAtEnd, ?_⟩
         intro i start before

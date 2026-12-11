@@ -6,10 +6,8 @@ typedef struct {
     parse_bracket_element_fn parse_bracket_element;
 } bracket_literal_callbacks;
 
-extern lean_object *kswiftk_lean_scan_bracket_literal(size_t context, size_t count, size_t start,
-                                                      lean_object *world);
-lean_object *kswiftk_lean_parse_bracket_element(size_t context, size_t index, lean_object *world) {
-    (void)world;
+extern lean_object *kswiftk_lean_scan_bracket_literal(size_t context, size_t count, size_t start);
+lean_object *kswiftk_lean_parse_bracket_element(size_t context, size_t index) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
     bracket_literal_callbacks *feature = (bracket_literal_callbacks *)callbacks->feature;
     return lean_io_result_mk_ok(lean_box_uint64(feature->parse_bracket_element(callbacks->state, index)));
@@ -26,5 +24,5 @@ uint64_t kswiftk_lean_parser_scan_bracket_literal(void *state, read_token_fn rea
         .state = state, .read_token = read_token, .feature = &feature
     };
     return kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_scan_bracket_literal((size_t)&callbacks, count, start, lean_io_mk_world()));
+        kswiftk_lean_scan_bracket_literal((size_t)&callbacks, count, start));
 }

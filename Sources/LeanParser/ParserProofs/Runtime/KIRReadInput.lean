@@ -169,7 +169,7 @@ def encodeInput (input : ParserProofs.KIRReadInput.Input) : Array UInt64 := Id.r
       |>.push expression.value.tag |>.push expression.value.payload
   words := words.push (UInt64.ofNat input.instructions.size)
   for instruction in input.instructions do
-    words := ((words.push (UInt64.ofNat instruction.opcode.toCtorIdx)).push (index instruction.label))
+    words := ((words.push (UInt64.ofNat instruction.opcode.ctorIdx)).push (index instruction.label))
       |>.push (UInt64.ofNat instruction.operands.size)
     for operand in instruction.operands do
       words := words.push (index operand)

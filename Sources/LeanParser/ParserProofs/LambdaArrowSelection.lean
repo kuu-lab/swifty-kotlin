@@ -94,7 +94,7 @@ theorem selectLastValidCandidateNoneMeansNoValidCandidate :
       · simp [headValid] at result
         rcases List.mem_cons.mp membership with equality | tailMembership
         · subst equality
-          exact eq_false_of_ne_true headValid
+          exact Bool.eq_false_of_ne_true headValid
         · exact ih tailMiss candidate tailMembership
 
 theorem selectLastValidCandidateHitIsValid

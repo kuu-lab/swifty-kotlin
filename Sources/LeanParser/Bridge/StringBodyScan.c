@@ -3,7 +3,7 @@
 typedef uint32_t (*classify_scalar_fn)(const uint8_t *, size_t);
 typedef void (*emit_event_fn)(void *, size_t, size_t, size_t);
 
-extern lean_object *kswiftk_lean_string_body_scan_compute(size_t context, size_t count, lean_object *world);
+extern lean_object *kswiftk_lean_string_body_scan_compute(size_t context, size_t count);
 
 typedef struct {
     const uint8_t *bytes;
@@ -26,8 +26,7 @@ uint32_t kswiftk_lean_string_body_scan_scalar_at(size_t context, size_t index) {
 }
 
 lean_object *kswiftk_lean_string_body_scan_write(size_t context, size_t kind, size_t start,
-                                                size_t end, lean_object *world) {
-    (void)world;
+                                                size_t end) {
     const string_body_scan_io *io = (const string_body_scan_io *)context;
     io->emit(io->output, kind, start, end);
     return lean_io_result_mk_ok(lean_box(0));
@@ -38,7 +37,7 @@ int32_t kswiftk_lean_parser_string_body_scan(const uint8_t *bytes, size_t count,
     if (!kswiftk_lean_bridge_prepare_thread()) return 0;
     string_body_scan_io io = {.bytes = bytes, .count = count, .classify = classify,
                               .output = output, .emit = emit};
-    lean_object *result = kswiftk_lean_string_body_scan_compute((size_t)&io, count, lean_io_mk_world());
+    lean_object *result = kswiftk_lean_string_body_scan_compute((size_t)&io, count);
     bool success = lean_io_result_is_ok(result);
     lean_dec_ref(result);
     return success;

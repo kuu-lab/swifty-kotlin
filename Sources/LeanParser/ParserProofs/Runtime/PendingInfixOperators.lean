@@ -63,7 +63,7 @@ theorem matchingOpenStopsAtAdjacentOpening
     matchingOpen input index openingKind closingKind = some (index + 1) := by
   unfold matchingOpen
   have closingWithin : index < input.count := by omega
-  simp only [if_pos closingWithin]
+  simp only [ite_eq_left closingWithin]
   have fuelPositive : 0 < input.count - index - 1 := by omega
   cases fuelEq : input.count - index - 1 with
   | zero => omega
@@ -176,7 +176,7 @@ theorem pendingInfixRunStopsAtFirstOther
       ⟨pendingInfixParity runLength, index⟩ := by
   unfold scanPendingInfixRun
   have notFinished : ¬ index ≥ input.count := by omega
-  simp only [notFinished, if_false]
+  simp only [notFinished, ite_false]
   by_cases label : (input.get index).identifierLike && index + 1 < input.count &&
       (input.get (index + 1)).kind == .at
   · exact (noLabel label).elim

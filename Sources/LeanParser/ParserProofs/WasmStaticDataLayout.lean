@@ -98,9 +98,14 @@ theorem finish_spec {cursor : Nat} {plan : HeapLayout}
 
 theorem finish_rejects_iff (cursor : Nat) :
     finish cursor = none ↔ maxMemoryPages < initialPages (alignHeap cursor) := by
-  simp [finish, initialPages, alignHeap, heapBaseLimit, maxMemoryPages, initialHeapPages,
-    pageSize, heapAlignment]
-  omega
+  unfold finish initialPages alignHeap heapBaseLimit maxMemoryPages initialHeapPages
+    pageSize heapAlignment
+  have h : (cursor + (16 - 1)) / 16 * 16 / 65536 = (cursor + 15) / 65536 := by
+    rw [show (16 - 1 : Nat) = 15 by rfl, Nat.mul_comm,
+      show (65536 : Nat) = 16 * 4096 by rfl,
+      Nat.mul_div_mul_left _ _ (by decide), Nat.div_div_eq_div_mul]
+  rw [h]
+  split <;> simp <;> omega
 
 theorem placement_fits_words {cursor length : Nat} {plan : Placement}
     (h : place cursor length = some plan) :

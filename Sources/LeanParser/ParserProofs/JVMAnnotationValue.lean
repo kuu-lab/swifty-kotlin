@@ -136,7 +136,7 @@ theorem signed_constant_i64 (input : ByteInput) (pos : Nat) :
 theorem one_index_shape (input : ByteInput) (pos : Nat) (kind : Kind)
     (h₁ : kind ≠ .enumEntry) (h₂ : kind ≠ .annotation) :
     payload input pos kind = (readWord input pos 2).map (fun first => (pos + 2, first, 0)) := by
-  cases kind <;> simp_all [payload, Option.map, Option.bind_eq_bind, bind, pure] <;>
+  cases kind <;> simp_all [payload, Option.map, bind, pure] <;>
     cases readWord input pos 2 <;> rfl
 
 theorem enum_shape (input : ByteInput) (pos : Nat) :
@@ -158,7 +158,7 @@ theorem annotation_requires_child_depth (input : ByteInput) (pos name : Nat)
     (entries : Array Entry) (inBounds : pos < input.size) (tag : input.byteAt pos = 64) :
     scanValue input false 1 pos name entries = none := by
   rw [scanValue]
-  simp only [Nat.not_le_of_lt inBounds, ↓reduceIte, tag, kindForTag, Option.bind_eq_bind, bind]
+  simp only [Nat.not_le_of_lt inBounds, ↓reduceIte, tag, kindForTag, bind]
   cases h : payload input (pos + 1) .annotation <;> simp [Option.bind, h]
 
 theorem truncated_word (input : ByteInput) (pos width : Nat) (h : input.size < pos + width) :
@@ -176,7 +176,7 @@ theorem invalid_tag (input : ByteInput) (skip : Bool) (fuel pos name : Nat)
   | zero => rfl
   | succ fuel =>
     rw [scanValue]
-    split <;> simp [h, Option.bind_eq_bind, bind]
+    split <;> simp [h, bind]
 
 theorem truncated_payload (input : ByteInput) (skip : Bool) (fuel pos name : Nat)
     (entries : Array Entry) (kind : Kind)
@@ -187,7 +187,7 @@ theorem truncated_payload (input : ByteInput) (skip : Bool) (fuel pos name : Nat
   | zero => rfl
   | succ fuel =>
     rw [scanValue]
-    split <;> simp [tag, truncated, Option.bind_eq_bind, bind]
+    split <;> simp [tag, truncated, bind]
 
 private def fixture (bytes : Array UInt8) : ByteInput :=
   ⟨bytes.size, fun index => bytes[index]!⟩

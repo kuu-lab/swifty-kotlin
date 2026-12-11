@@ -4,8 +4,8 @@ private def functionPrefix := "Lkotlin/jvm/functions/Function"
 
 private def loweredCarrier (logical : String) : Option String := do
   let suffix ← logical.dropPrefix? functionPrefix
-  let digits ← suffix.dropSuffix? ";".toSubstring
-  if digits.bsize > 2 then failure
+  let digits ← suffix.dropSuffix? ";"
+  if digits.utf8ByteSize > 2 then failure
   let arity ← digits.toNat?
   if arity + 2 > 22 || digits.toString != toString arity then failure
   return functionPrefix ++ toString (arity + 2) ++ ";"

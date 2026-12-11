@@ -236,24 +236,24 @@ theorem scanFrom_success_properties (input : Input) (position endPosition : Nat)
   | zero =>
     rw [scanFrom] at success
     by_cases atEnd : input.count ≤ position
-    · rw [if_pos atEnd] at success
+    · rw [ite_eq_left atEnd] at success
       simp at success
       obtain ⟨entriesEmpty, endIsPosition⟩ := success
       subst entries
       subst endPosition
       exact ⟨Nat.le_refl _, positionBound, .nil position, by simp⟩
-    · rw [if_neg atEnd] at success
+    · rw [ite_eq_right atEnd] at success
       contradiction
   | succ fuel ih =>
     rw [scanFrom] at success
     by_cases atEnd : input.count ≤ position
-    · rw [if_pos atEnd] at success
+    · rw [ite_eq_left atEnd] at success
       simp at success
       obtain ⟨entriesEmpty, endIsPosition⟩ := success
       subst entries
       subst endPosition
       exact ⟨Nat.le_refl _, positionBound, .nil position, by simp⟩
-    · rw [if_neg atEnd] at success
+    · rw [ite_eq_right atEnd] at success
       cases tagResult : readVarint input position with
       | error error =>
         simp only [tagResult] at success
@@ -263,9 +263,9 @@ theorem scanFrom_success_properties (input : Input) (position endPosition : Nat)
         simp only [tagResult] at success
         have tagBounds := readVarint_success_bounds input position tag afterTag positionBound tagResult
         by_cases invalidTag : tag / 8 = 0 ∨ 0x1FFFFFFF < tag / 8
-        · rw [if_pos invalidTag] at success
+        · rw [ite_eq_left invalidTag] at success
           contradiction
-        · rw [if_neg invalidTag] at success
+        · rw [ite_eq_right invalidTag] at success
           cases valueResult : parseValue input afterTag (tag / 8) (tag % 8) with
           | error error =>
             simp only [valueResult] at success

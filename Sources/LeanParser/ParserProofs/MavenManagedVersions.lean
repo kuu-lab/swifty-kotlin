@@ -49,13 +49,13 @@ theorem mvInherited_without_explicit_blocks_bom
     (module : MVModule) (inheritedVersion bomVersion : MVBytes) :
     mvLookup module (mvMerge [(module, inheritedVersion)] [] [[(module, bomVersion)]]) =
       some inheritedVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup]
 
 theorem mvFirst_imported_bom_wins
     (module : MVModule) (firstVersion secondVersion : MVBytes) :
     mvLookup module (mvMerge [] [] [[(module, firstVersion)], [(module, secondVersion)]]) =
       some firstVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup]
 
 private def mvBytes (text : String) : MVBytes := text.toUTF8.toList
 private def mvModule (group artifact : String) : MVModule := (mvBytes group, mvBytes artifact)

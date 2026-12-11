@@ -1,7 +1,6 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_library_manifest_schema_compute(size_t context, uint64_t input_count,
-                                                                lean_object *world);
+extern lean_object *kswiftk_lean_library_manifest_schema_compute(size_t context, uint64_t input_count);
 
 uint64_t kswiftk_lean_parser_library_manifest_schema(const uint64_t *input, size_t input_count,
                                                     uint64_t *output, size_t capacity) {

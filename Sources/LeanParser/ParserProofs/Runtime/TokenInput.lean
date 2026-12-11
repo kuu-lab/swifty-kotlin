@@ -317,7 +317,7 @@ theorem skipAnglesThroughPath
   induction path with
   | empty => simp
   | @next index angles depth nextAngles nextDepth steps lastAngles lastDepth step rest ih =>
-    simpa [Nat.add_right_comm steps 1 work, Nat.add_right_comm index 1 steps, skipAngles, step] using ih
+    simpa [Nat.add_right_comm steps 1 work, Nat.add_assoc, Nat.add_comm 1 steps, skipAngles, step] using ih
 
 theorem skipAnglesDoesNotPassEOF
     (input : Input) (eofIndex : Nat) (eof : (input.get eofIndex).kind = .eof)

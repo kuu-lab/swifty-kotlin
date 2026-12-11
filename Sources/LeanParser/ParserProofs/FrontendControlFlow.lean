@@ -56,7 +56,7 @@ theorem apply_indexed_entries (xs : List InstructionKind) (pairs : List (Instruc
       exact valid q (by simp [member])
     simp only [List.map_cons]
     rw [ih tailValid]
-    simp [instructionAtEntry, positive, headLookup]
+    simp [instructionAtEntry, headLookup]
 
 
 theorem zipIdx_filtered_fst (xs : List InstructionKind) :
@@ -115,16 +115,15 @@ theorem normalize_no_blocks (xs : List InstructionKind) :
     cases member with
     | inl keptMember => exact kept_no_blocks xs instruction keptMember
     | inr appended =>
-      simp at appended
       simp [appended, isBlock]
 
 theorem normalize_terminates (xs : List InstructionKind) :
     terminates (normalize xs) = true := by
   unfold normalize
   by_cases terminal : terminates (kept xs) = true
-  · rw [if_pos terminal]
+  · rw [ite_eq_left terminal]
     exact terminal
-  · rw [if_neg terminal]
+  · rw [ite_eq_right terminal]
     unfold terminates
     rw [List.getLast?_append]
     simp [isReturn]
@@ -792,7 +791,7 @@ theorem dbsScanList_bounded (l : List Nat) (state : DBSState) (acc : Nat) :
 theorem dbsScanBody_bounded (words : List Nat) :
     dbsScanBody words ≤ words.length := by
   have h := dbsScanList_bounded words DBSState.zero 0
-  simpa using h
+  simpa [dbsScanBody] using h
 
 end ParserProofs
 
@@ -1103,7 +1102,7 @@ def confirmedAtExits (exits : List Bool) : Bool :=
 /-- A single uninitialized exit defeats confirmation. -/
 theorem uninitialized_exit_defeats (before : List Bool) (after : List Bool) :
     confirmedAtExits (before ++ [false] ++ after) = false := by
-  simp [confirmedAtExits, List.all_eq_true]
+  simp [confirmedAtExits]
 
 /-- An exit where the variable is absent (different or missing symbol) is
     encoded as `false` — absence defeats confirmation exactly like an
@@ -2171,7 +2170,7 @@ theorem wbScanLoop_bounded (remaining : List Nat) (scan : Nat) (depth : WBBDepth
 theorem wbScanBodyEnd_bounded (words : List Nat) :
     wbScanBodyEnd words ≤ words.length := by
   have h := wbScanLoop_bounded words 0 WBBDepth.zero []
-  simpa using h
+  simpa [wbScanBodyEnd] using h
 
 /-- The scan is monotone in its absolute scan position: recursive calls only
     move forward, and every immediate stop returns the current position. -/

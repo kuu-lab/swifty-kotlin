@@ -51,7 +51,7 @@ def memberMatches [Monad m] (lookup : Lookup m) (owner : UInt32) (expectedKind :
 theorem memberMatches_rejects_different_kind (lookup : Lookup Id) (owner member : UInt32)
     (expectedKind kind : UInt8) (different : expectedKind ≠ kind) :
     memberMatches lookup owner expectedKind member kind = false := by
-  simp [memberMatches, bne_iff_ne, different]
+  simp [memberMatches, bne_iff_ne, different, pure]
 
 theorem memberMatches_checks_parent (lookup : Lookup Id) (owner member : UInt32) (kind : UInt8) :
     memberMatches lookup owner kind member kind = true ↔ lookup.parent member = some owner := by

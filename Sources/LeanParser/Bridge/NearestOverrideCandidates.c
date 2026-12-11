@@ -10,12 +10,10 @@ typedef struct {
     read_override_member read;
 } nearest_override_io;
 
-extern lean_object *kswiftk_lean_nearest_override_compute(size_t context, uint32_t owner,
-                                                        lean_object *world);
+extern lean_object *kswiftk_lean_nearest_override_compute(size_t context, uint32_t owner);
 
 lean_object *kswiftk_lean_nearest_override_read_members(size_t context, uint32_t owner,
-                                                       uint8_t want_matches, lean_object *world) {
-    (void)world;
+                                                       uint8_t want_matches) {
     nearest_override_io *io = (nearest_override_io *)context;
     size_t count = io->load(io->swift_context, owner, want_matches);
     lean_object *members = lean_mk_empty_array_with_capacity(lean_usize_to_nat(count));
@@ -33,7 +31,7 @@ int32_t kswiftk_lean_parser_nearest_override_candidates(uint32_t owner, void *sw
         return 0;
     }
     nearest_override_io io = {.swift_context = swift_context, .load = load, .read = read};
-    lean_object *result = kswiftk_lean_nearest_override_compute((size_t)&io, owner, lean_io_mk_world());
+    lean_object *result = kswiftk_lean_nearest_override_compute((size_t)&io, owner);
     bool ok = lean_io_result_is_ok(result);
     if (ok) {
         lean_object *candidates = lean_io_result_get_value(result);

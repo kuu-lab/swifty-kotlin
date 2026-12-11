@@ -24,7 +24,7 @@ def quote (text : String) : String :=
 example : quote "" = "\"\"" := by native_decide
 
 example :
-    quote (String.mk ((List.range 32).map Char.ofNat)) =
+    quote (String.ofList ((List.range 32).map Char.ofNat)) =
       ("\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u000F" ++
         "\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001A\\u001B\\u001C\\u001D\\u001E\\u001F\"") := by
   native_decide
@@ -369,7 +369,7 @@ theorem oversizedFrameDiscardsHeaderThenBody (bytes : ByteInput) (bodyStart cont
     (maxBody : Int) (oversized : Int.ofNat contentLength > maxBody) :
     bodyPlan bytes bodyStart contentLength maxBody = discardFramePlan bodyStart contentLength := by
   unfold bodyPlan
-  rw [if_pos oversized]
+  rw [ite_eq_left oversized]
 
 theorem overflowingFrameTerminates (bytes : ByteInput) (bodyStart contentLength : Nat)
     (maxBody : Int)
@@ -377,7 +377,7 @@ theorem overflowingFrameTerminates (bytes : ByteInput) (bodyStart contentLength 
     (overflow : swiftIntMaxInt - Int.ofNat bodyStart < Int.ofNat contentLength) :
     bodyPlan bytes bodyStart contentLength maxBody = terminatePlan 2 := by
   unfold bodyPlan
-  rw [if_neg notOversized, if_pos overflow]
+  rw [ite_eq_right notOversized, ite_eq_left overflow]
 
 theorem consumedFrameUsesExactTotal (bytes : ByteInput) (bodyStart contentLength : Nat)
     (maxBody : Int)
@@ -387,7 +387,7 @@ theorem consumedFrameUsesExactTotal (bytes : ByteInput) (bodyStart contentLength
     bodyPlan bytes bodyStart contentLength maxBody =
       consumeFramePlan bodyStart contentLength (bodyStart + contentLength) := by
   unfold bodyPlan
-  rw [if_neg notOversized, if_neg noOverflow, if_neg available]
+  rw [ite_eq_right notOversized, ite_eq_right noOverflow, ite_eq_right available]
 
 theorem needBodyPlanRequiresMissingBytes (bytes : ByteInput) (bodyStart contentLength total : Nat)
     (maxBody : Int)
@@ -396,22 +396,22 @@ theorem needBodyPlanRequiresMissingBytes (bytes : ByteInput) (bodyStart contentL
     total = bodyStart + contentLength ∧ bytes.size < total := by
   unfold bodyPlan at planned
   by_cases oversized : Int.ofNat contentLength > maxBody
-  · rw [if_pos oversized] at planned
+  · rw [ite_eq_left oversized] at planned
     injection planned with actionEq _ _ _
     contradiction
-  · rw [if_neg oversized] at planned
+  · rw [ite_eq_right oversized] at planned
     by_cases overflow : swiftIntMaxInt - Int.ofNat bodyStart < Int.ofNat contentLength
-    · rw [if_pos overflow] at planned
+    · rw [ite_eq_left overflow] at planned
       injection planned with actionEq _ _ _
       contradiction
-    · rw [if_neg overflow] at planned
+    · rw [ite_eq_right overflow] at planned
       by_cases missing : bytes.size < bodyStart + contentLength
-      · rw [if_pos missing] at planned
+      · rw [ite_eq_left missing] at planned
         injection planned with _ totalEq _ _
         constructor
         · exact totalEq.symm
         · omega
-      · rw [if_neg missing] at planned
+      · rw [ite_eq_right missing] at planned
         injection planned with actionEq _ _ _
         contradiction
 
@@ -422,20 +422,20 @@ theorem consumePlanIsWithinInput (bytes : ByteInput) (bodyStart contentLength to
     total = bodyStart + contentLength ∧ total ≤ bytes.size := by
   unfold bodyPlan at planned
   by_cases oversized : Int.ofNat contentLength > maxBody
-  · rw [if_pos oversized] at planned
+  · rw [ite_eq_left oversized] at planned
     injection planned with actionEq _ _ _
     contradiction
-  · rw [if_neg oversized] at planned
+  · rw [ite_eq_right oversized] at planned
     by_cases overflow : swiftIntMaxInt - Int.ofNat bodyStart < Int.ofNat contentLength
-    · rw [if_pos overflow] at planned
+    · rw [ite_eq_left overflow] at planned
       injection planned with actionEq _ _ _
       contradiction
-    · rw [if_neg overflow] at planned
+    · rw [ite_eq_right overflow] at planned
       by_cases missing : bytes.size < bodyStart + contentLength
-      · rw [if_pos missing] at planned
+      · rw [ite_eq_left missing] at planned
         injection planned with actionEq _ _ _
         contradiction
-      · rw [if_neg missing] at planned
+      · rw [ite_eq_right missing] at planned
         injection planned with _ firstEq secondEq totalEq
         constructor
         · exact totalEq.symm

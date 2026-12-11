@@ -29,7 +29,7 @@ theorem diagnostics_follow_candidate_order (members : List Member)
     (noVararg : members.any (fun member => member.isCandidate && member.hasVararg) = false) :
     diagnosticTargets members =
       (members.zipIdx.filter fun (member, _) => member.isCandidate).map Prod.snd := by
-  simp only [diagnosticTargets, noVararg, Bool.false_eq_true, if_false]
+  simp only [diagnosticTargets, noVararg, Bool.false_eq_true, ite_false]
   generalize members.zipIdx = indexed
   induction indexed with
   | nil => rfl

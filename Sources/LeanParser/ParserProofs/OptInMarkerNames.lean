@@ -30,7 +30,7 @@ private def scan (fuel : Nat) (chars : List Char) (seen : Std.HashSet String)
       match afterClassSuffix suffix with
       | none => scan fuel suffix seen names
       | some tail =>
-        let name := String.mk (char :: continuation)
+        let name := String.ofList (char :: continuation)
         if seen.contains name then scan fuel tail seen names
         else scan fuel tail (seen.insert name) (names.push name)
     else

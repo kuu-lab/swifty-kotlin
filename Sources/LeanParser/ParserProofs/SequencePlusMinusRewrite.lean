@@ -63,7 +63,7 @@ theorem sequencePlusWithoutReceiverIsNotApplicable
     (hasResult : Bool) :
     (selectSequencePlusMinusPlan false operation argument hasResult).action = .notApplicable := by
   cases operation <;> cases argument <;> cases hasResult <;>
-    simp [selectSequencePlusMinusPlan, isRuntimeCollectionArgument]
+    simp [selectSequencePlusMinusPlan]
 
 theorem sequencePlusSetPreservesSourceCall (hasResult : Bool) :
     (selectSequencePlusMinusPlan true .plus .set hasResult).action = .preserveSourceCall := rfl
@@ -80,7 +80,7 @@ theorem sequenceMinusMapUsesSingleElement (hasResult : Bool) :
 theorem explicitElementOperationsStayElements (argument : SequencePlusMinusArgument) (hasResult : Bool) :
     (selectSequencePlusMinusPlan true .plusElement argument hasResult).action = .plusElement ∧
     (selectSequencePlusMinusPlan true .minusElement argument hasResult).action = .minusElement := by
-  cases argument <;> cases hasResult <;> simp [selectSequencePlusMinusPlan, isRuntimeCollectionArgument]
+  cases argument <;> cases hasResult <;> simp [selectSequencePlusMinusPlan]
 
 theorem preservedSourceCallDoesNotTrackResult (operation : SequencePlusMinusOperation) (argument : SequencePlusMinusArgument) :
     (selectSequencePlusMinusPlan true operation argument true).action = .preserveSourceCall →

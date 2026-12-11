@@ -28,7 +28,7 @@ theorem candidateIndex (kinds : List BranchKind) (pairedCount index : Nat) :
   simp only [candidates]
   split <;> rename_i condition
   · simp [List.mem_zipIdx_iff_getElem?, condition.1, condition.2]
-  · simp [condition]
+  · simp
     exact fun hasLong allCompatible _ => condition ⟨hasLong, allCompatible⟩
 
 end ParserProofs.LongBranchLiteralCandidates

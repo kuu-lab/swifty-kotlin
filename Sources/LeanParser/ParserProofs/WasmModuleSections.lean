@@ -44,12 +44,12 @@ private theorem readUnsigned_append (value : Nat) (tail : List Nat) :
   induction value using encodeUnsigned.induct with
   | case1 value copy small =>
     change value < 128 at small
-    rw [encodeUnsigned.eq_1, if_pos small]
+    rw [encodeUnsigned.eq_1, ite_eq_left small]
     simp [readUnsigned, small]
   | case2 value copy large ih =>
     change ¬value < 128 at large
     change readUnsigned (encodeUnsigned (value / 128) ++ tail) = some (value / 128, tail) at ih
-    rw [encodeUnsigned.eq_1, if_neg large]
+    rw [encodeUnsigned.eq_1, ite_eq_right large]
     have more : ¬value % 128 + 128 < 128 := by omega
     simp [readUnsigned, more, ih, Nat.mod_add_div]
 

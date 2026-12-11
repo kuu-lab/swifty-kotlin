@@ -15,14 +15,14 @@ structure AccessorInput where
   deriving Repr
 
 def upperFirst (text : String) : String :=
-  match text.data with
+  match text.toList with
   | [] => text
-  | first :: rest => (upperScalars first ++ rest).asString
+  | first :: rest => String.ofList (upperScalars first ++ rest)
 
 def lowerFirst (text : String) : String :=
-  match text.data with
+  match text.toList with
   | [] => text
-  | first :: rest => (lowerScalars first ++ rest).asString
+  | first :: rest => String.ofList (lowerScalars first ++ rest)
 
 def startsWithChars (pfx value : List Char) : Bool :=
   pfx.length <= value.length && value.take pfx.length == pfx
@@ -41,7 +41,7 @@ def stripMatchingPrefix (name pfx : List Char) : Option String :=
     | first :: _ =>
       if isUpperScalar first || pfx.reverse.head? == some '_' || first == '_' then
         let cleaned := dropUnderscores remainder
-        if cleaned == [] then none else some (lowerFirst cleaned.asString)
+        if cleaned == [] then none else some (lowerFirst (String.ofList cleaned))
       else
         none
 
@@ -49,12 +49,12 @@ def stripPrefixes (name : String) (prefixes : List String) : String :=
   match prefixes with
   | [] => name
   | pfx :: rest =>
-    match stripMatchingPrefix name.data pfx.data with
+    match stripMatchingPrefix name.toList pfx.toList with
     | some stripped => stripped
     | none => stripPrefixes name rest
 
 def hasBooleanIsPrefix (baseName : String) : Bool :=
-  match baseName.data with
+  match baseName.toList with
   | 'i' :: 's' :: first :: _ => isUpperScalar first
   | _ => false
 
@@ -62,12 +62,12 @@ def makeGetterName (baseName : String) (isBoolean fluent noIsPrefix : Bool) : St
   if fluent then
     baseName
   else if isBoolean && !noIsPrefix then
-    if hasBooleanIsPrefix baseName then baseName else ("is".data ++ (upperFirst baseName).data).asString
+    if hasBooleanIsPrefix baseName then baseName else String.ofList ("is".toList ++ (upperFirst baseName).toList)
   else
-    ("get".data ++ (upperFirst baseName).data).asString
+    String.ofList ("get".toList ++ (upperFirst baseName).toList)
 
 def makeSetterName (baseName : String) (fluent : Bool) : String :=
-  if fluent then baseName else ("set".data ++ (upperFirst baseName).data).asString
+  if fluent then baseName else String.ofList ("set".toList ++ (upperFirst baseName).toList)
 
 def accessorNames (input : AccessorInput) : String × String :=
   let baseName := stripPrefixes input.propertyName input.prefixes

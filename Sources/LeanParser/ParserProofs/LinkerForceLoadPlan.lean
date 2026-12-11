@@ -54,11 +54,11 @@ theorem lfKept_arguments_preserve_input_order (arguments : List LFArgument) :
   | case4 path tail notFlag ih =>
       cases tail with
       | nil =>
-          rw [lfPlan.eq_2, if_neg notFlag]
+          rw [lfPlan.eq_2, ite_eq_right notFlag]
           simp [lfPlan]
       | cons path₁ tail₁ =>
-          rw [lfPlan.eq_3, if_neg notFlag]
-          exact .cons₂ path ih
+          rw [lfPlan.eq_3, ite_eq_right notFlag]
+          exact .cons_cons path ih
 
 theorem lfEmpty_arguments_are_valid :
     lfPlan [] = ⟨true, [], []⟩ := by

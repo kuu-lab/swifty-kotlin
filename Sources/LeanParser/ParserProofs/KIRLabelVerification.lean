@@ -73,7 +73,7 @@ private theorem failureStream_sublist (defined : Labels) (inlineOnly : Bool)
   | cons instruction rest ih =>
     simp only [failureStream]
     split
-    · exact .cons₂ instruction (ih _)
+    · exact .cons_cons instruction (ih _)
     · exact .cons instruction (ih _)
 
 theorem verify_preserves_instruction_order (instructions : List Instruction)

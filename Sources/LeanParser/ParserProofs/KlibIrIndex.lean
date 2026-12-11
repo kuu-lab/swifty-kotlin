@@ -52,7 +52,7 @@ private theorem scanSizes_properties {chunkSize sizes offset reversedOffsets res
         List.pairwise_cons.mpr ⟨fun value member => nextBound value (List.mem_cons_of_mem _ member), ordered⟩
       obtain ⟨resultBound, resultOrder, payload, length⟩ := ih nextBound nextOrder success
       exact ⟨resultBound, resultOrder, by simpa [Nat.add_assoc] using payload,
-        by simpa [Nat.add_right_comm] using length⟩
+        by simp only [List.length_cons] at length ⊢; omega⟩
 
 private theorem scanSizes_complete {chunkSize sizes offset reversedOffsets}
     (nonnegative : ∀ size ∈ sizes, 0 ≤ size)
@@ -67,7 +67,7 @@ private theorem scanSizes_complete {chunkSize sizes offset reversedOffsets}
     have nextFits : offset + size.toNat ≤ chunkSize := by omega
     have restNonnegative : ∀ value ∈ rest, 0 ≤ value := fun value member =>
       nonnegative value (List.mem_cons_of_mem _ member)
-    rw [scanSizes, if_neg (by omega)]
+    rw [scanSizes, ite_eq_right (by omega)]
     exact ih restNonnegative fits
 
 theorem accepted_offsets {chunkSize headerSize sizes result}

@@ -49,7 +49,7 @@ theorem memCandidates {call : Call} {symbol : UInt64} :
       call.isSafe = false ∧ ∃ effect ∈ call.effects, symbol ∈ effect.initializedSymbols call := by
   cases safe : call.isSafe <;>
     simp [candidates, safe, Std.HashSet.mem_iff_contains,
-      Std.HashSet.contains_ofList, List.contains_iff_mem]
+      Std.HashSet.contains_ofList]
 
 theorem candidatesNodup (call : Call) : (candidates call).Nodup := by
   unfold candidates

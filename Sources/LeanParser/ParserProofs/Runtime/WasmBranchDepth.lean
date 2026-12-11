@@ -22,7 +22,7 @@ theorem searchNoneOfNoMatches
   | zero => rfl
   | succ count ih =>
     change (if reader count = target then some depth else search reader target count (depth + 1)) = none
-    rw [if_neg (absent count (by omega))]
+    rw [ite_eq_right (absent count (by omega))]
     apply ih (depth + 1)
     intro index beforeEnd
     exact absent index (by omega)
@@ -47,7 +47,7 @@ theorem searchFoundIsNearest
       refine ⟨count, by omega, by omega, atEnd, ?_⟩
       intro inner afterMatch beforeEnd
       omega
-    · rw [if_neg atEnd] at found
+    · rw [ite_eq_right atEnd] at found
       obtain ⟨index, beforeEnd, position, matched, nearest⟩ := ih (depth + 1) result found
       refine ⟨index, by omega, by omega, matched, ?_⟩
       intro inner afterMatch beforeEnd

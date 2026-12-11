@@ -128,7 +128,7 @@ theorem bodylessAccessorAcceptedIff :
       isAccessorKeyword token = true ∧
         (allowsBodyless = true ∨ (visibility = true ∧ token.setterKeyword = true)) ∧
         endsBodylessAccessor follower = true := by
-  simp [acceptsAccessor, and_assoc]
+  simp [acceptsAccessor]
 
 theorem localBodylessAccessorRequiresVisibleSetter
     (accessor : isAccessorKeyword token = true) :

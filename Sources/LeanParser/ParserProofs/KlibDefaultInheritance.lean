@@ -42,15 +42,15 @@ theorem select_preserves_direct_defaults
     (root : Nat) (target : Signature)
     (found : signatures[root]?.join = some target) (direct : target.hasDefault = true) :
     select candidates signatures root = none := by
-  simp only [select, Option.bind_eq_bind, found, Option.some_bind, resolveDefaultProvider,
-    Option.map, Option.getD, direct, if_true, Option.none_bind]
+  simp only [select, Option.bind_eq_bind, found, Option.bind_some, resolveDefaultProvider,
+    Option.map, Option.getD, direct, ite_true, Option.bind_none]
 
 theorem select_applies_matching_arity
     (candidates : Array (List Nat)) (signatures : Array (Option Signature))
     (root owner : Nat) (updated : Signature)
     (hit : select candidates signatures root = some (owner, updated)) :
     ∃ source, signatures[owner]?.join = some source ∧ source.flagCount = updated.arity := by
-  simp only [select, Option.bind_eq_bind, Option.bind_eq_some] at hit
+  simp only [select, Option.bind_eq_bind, Option.bind_eq_some_iff] at hit
   obtain ⟨target, _, provider, _, providerSignature, _, source, found, applied⟩ := hit
   split at applied
   next matched =>

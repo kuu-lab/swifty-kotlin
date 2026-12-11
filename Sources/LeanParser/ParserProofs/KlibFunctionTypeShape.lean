@@ -80,7 +80,7 @@ theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
     (parsed : parseShape units = some ⟨arity, false⟩) :
     arity < 256 ∧ units = functionPrefix ++ arityUnits arity := by
   by_cases function : hasPrefix functionPrefix units = true
-  · rw [parseShape, if_pos function] at parsed
+  · rw [parseShape, ite_eq_left function] at parsed
     cases parsedArity : parseArity (units.drop functionPrefix.length) with
     | none =>
       rw [parsedArity] at parsed
@@ -99,9 +99,9 @@ theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
           units = units.take functionPrefix.length ++ units.drop functionPrefix.length := by
             exact (List.take_append_drop functionPrefix.length units).symm
           _ = functionPrefix ++ arityUnits value := by rw [prefixUnits, generated]
-  · rw [parseShape, if_neg function] at parsed
+  · rw [parseShape, ite_eq_right function] at parsed
     by_cases suspend : hasPrefix suspendPrefix units = true
-    · rw [if_pos suspend] at parsed
+    · rw [ite_eq_left suspend] at parsed
       cases parsedAritySuspend : parseArity (units.drop suspendPrefix.length) with
       | none =>
         rw [parsedAritySuspend] at parsed
@@ -111,7 +111,7 @@ theorem function_shape_accepted_generated {units : List Nat} {arity : Nat}
         injection parsed with shapeEq
         injection shapeEq with _ suspendEq
         contradiction
-    · rw [if_neg suspend] at parsed
+    · rw [ite_eq_right suspend] at parsed
       contradiction
 
 /-- Accepted suspend-classifier shapes are exactly a valid generated prefix and
@@ -120,7 +120,7 @@ theorem suspend_shape_accepted_generated {units : List Nat} {arity : Nat}
     (parsed : parseShape units = some ⟨arity, true⟩) :
     arity < 256 ∧ units = suspendPrefix ++ arityUnits arity := by
   by_cases function : hasPrefix functionPrefix units = true
-  · rw [parseShape, if_pos function] at parsed
+  · rw [parseShape, ite_eq_left function] at parsed
     cases parsedArityFunction : parseArity (units.drop functionPrefix.length) with
     | none =>
       rw [parsedArityFunction] at parsed
@@ -130,9 +130,9 @@ theorem suspend_shape_accepted_generated {units : List Nat} {arity : Nat}
       injection parsed with shapeEq
       injection shapeEq with _ suspendEq
       contradiction
-  · rw [parseShape, if_neg function] at parsed
+  · rw [parseShape, ite_eq_right function] at parsed
     by_cases suspend : hasPrefix suspendPrefix units = true
-    · rw [if_pos suspend] at parsed
+    · rw [ite_eq_left suspend] at parsed
       cases parsedArity : parseArity (units.drop suspendPrefix.length) with
       | none =>
         rw [parsedArity] at parsed
@@ -151,7 +151,7 @@ theorem suspend_shape_accepted_generated {units : List Nat} {arity : Nat}
             units = units.take suspendPrefix.length ++ units.drop suspendPrefix.length := by
               exact (List.take_append_drop suspendPrefix.length units).symm
             _ = suspendPrefix ++ arityUnits value := by rw [prefixUnits, generated]
-    · rw [if_neg suspend] at parsed
+    · rw [ite_eq_right suspend] at parsed
       contradiction
 
 /-- All 512 valid `(arity, isSuspend)` pairs round-trip through name generation

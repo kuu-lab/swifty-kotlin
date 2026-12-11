@@ -102,12 +102,12 @@ theorem upperFlowsRightToLeft (isSubtype : IsSubtype) (bounds : Bounds) (edge : 
 theorem otherLowerRowsUnchanged (isSubtype : IsSubtype) (bounds : Bounds) (edge : Edge)
     (index : Nat) (other : index ≠ edge.right) :
     (transfer isSubtype bounds edge).1.lower[index]? = bounds.lower[index]? := by
-  simp [transfer, Array.getElem?_setIfInBounds, Ne.symm other]
+  simp [transfer, Ne.symm other]
 
 theorem otherUpperRowsUnchanged (isSubtype : IsSubtype) (bounds : Bounds) (edge : Edge)
     (index : Nat) (other : index ≠ edge.left) :
     (transfer isSubtype bounds edge).1.upper[index]? = bounds.upper[index]? := by
-  simp [transfer, Array.getElem?_setIfInBounds, Ne.symm other]
+  simp [transfer, Ne.symm other]
 
 theorem mergeMarkPreservesDeclaration (marks : List (TypeKey × Origin))
     (type : TypeKey) (origin : Origin) (declared : marks.lookup type = some .declared) :

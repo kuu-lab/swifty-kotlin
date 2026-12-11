@@ -48,7 +48,7 @@ theorem balancedDelimiterAdvancesNestedClose
     intro same
     apply notOpening
     rw [closeToken, same]
-  simp [balancedDelimiterTail, closeToken, notOpening, different, Nat.ne_of_gt nested]
+  simp [balancedDelimiterTail, closeToken, different, Nat.ne_of_gt nested]
 
 theorem balancedDelimiterStopsAtOuterClose
     (closeToken : (input.get index).kind = closing)
@@ -58,7 +58,7 @@ theorem balancedDelimiterStopsAtOuterClose
     intro same
     apply notOpening
     rw [closeToken, same]
-  simp [balancedDelimiterTail, closeToken, notOpening, different]
+  simp [balancedDelimiterTail, closeToken, different]
 
 theorem balancedDelimiterAdvancesOther
     (notOpening : (input.get index).kind ≠ opening)
@@ -86,7 +86,7 @@ theorem balancedDelimiterConsumesThroughClose
     cases remaining with
     | zero => omega
     | succ rest =>
-      simp [scanBalancedDelimiter, openToken, balancedDelimiterTail, closeToken, notOpening, different, countEq]
+      simp [scanBalancedDelimiter, openToken, balancedDelimiterTail, closeToken, different, countEq]
 
 @[export kswiftk_lean_balanced_delimiter]
 def scanBalancedDelimiterFrom (context count start : USize) (opening closing : UInt8) : IO UInt64 := do

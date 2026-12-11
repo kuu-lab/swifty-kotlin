@@ -49,7 +49,7 @@ theorem accepted_iff_supported_prefix (input : List UInt8) :
         kkBoxPrefix <+: input ∨
         kkIntNarrowPrefix <+: input ∨
         kkLongNarrowPrefix <+: input := by
-  simp [isTailResultConversionCallee, conversionPrefixes, List.any_eq_true, List.isPrefixOf_iff_prefix]
+  simp [isTailResultConversionCallee, conversionPrefixes, List.isPrefixOf_iff_prefix]
 
 theorem valid_conversion_forwards :
     classifyCall (kkOpCastPrefix ++ "_static".toUTF8.toList) false false false true true = .forwardDerivedResult := by

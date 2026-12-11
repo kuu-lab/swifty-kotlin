@@ -60,7 +60,7 @@ theorem getD_set {α : Type} (values : Array α) (index target : Nat) (value fal
     (values.set index value hIndex).getD target fallback =
       if index = target then value else values.getD target fallback := by
   by_cases hTarget : target < values.size
-  · simp [Array.getD, hTarget, Array.getElem_set, hIndex]
+  · simp [Array.getD, hTarget, Array.getElem_set]
   · have hNe : index ≠ target := by
       intro hEq
       subst target
@@ -139,7 +139,7 @@ theorem stateLe_antisymm (program : Program) {left right : State program}
       have hBA := hRight instruction hInstruction value hValue
       cases hLeftBit : stateBit left.val instruction value <;>
         cases hRightBit : stateBit right.val instruction value <;>
-        simp_all [stateBit, hInstruction, hValue]
+        simp_all [stateBit]
 
 theorem transferBit_mono (program : Program) {left right : State program}
     (hLeft : stateLe program left right) (instruction value : Nat)
@@ -147,7 +147,7 @@ theorem transferBit_mono (program : Program) {left right : State program}
     (hLive : transferBit program left.val instruction value = true) :
     transferBit program right.val instruction value = true := by
   unfold transferBit at hLive ⊢
-  simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true] at hLive ⊢
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hLive ⊢
   rcases hLive with hUse | ⟨hNotDef, hOutLeft⟩
   · exact Or.inl hUse
   · right

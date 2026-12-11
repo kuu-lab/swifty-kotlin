@@ -281,7 +281,7 @@ theorem rmIntern_valid (bytes : List UInt8) (state : RMInternState)
   | some index => simpa [rmIntern, found] using valid
   | none =>
       intro needle
-      simp only [rmIntern, found, Std.HashMap.getElem?_insert, Array.push_toList, rmFindIndex_append,
+      simp only [rmIntern, found, Std.HashMap.getElem?_insert, Array.toList_push, rmFindIndex_append,
         ← valid needle, Nat.zero_add, Array.length_toList]
       by_cases equal : bytes = needle
       · subst needle
@@ -430,10 +430,10 @@ private theorem scanStringsRev_eq (input : Input) (stringsEnd remaining cursor :
     · by_cases lengthFits : littleEndian input cursor 4 ≤ stringsEnd - (cursor + 4)
       · simp only [scanStringsRev, scanStrings, prefixFits, lengthFits, ↓reduceIte, ih]
         cases scanned : scanStrings input stringsEnd remaining (cursor + 4 + littleEndian input cursor 4)
-        · simp [scanned]
+        · simp
         · rename_i tail
           cases tail
-          simp [scanned, List.reverse_cons, List.append_assoc]
+          simp [List.reverse_cons, List.append_assoc]
       · simp [scanStringsRev, scanStrings, prefixFits, lengthFits]
     · simp [scanStringsRev, scanStrings, prefixFits]
 
@@ -1182,7 +1182,7 @@ theorem suppliedHashCompletes (manifest : Manifest) (target hash : String)
     (isStdlib : Bool) (profile : Profile) :
     plan manifest target isStdlib (some hash) ≠ .needsHash profile := by
   cases isStdlib <;> cases h : nonempty manifest.stdlibHash <;> simp [plan, h, Id.run]
-  split <;> simp [Id.run]
+  split <;> simp
 
 theorem warningOnlyAccepted :
     accepted [.missingLanguageVersion, .missingLibraryTarget, .emptyCompilerVersion] = true := by
@@ -1263,7 +1263,7 @@ def scanStepInv : ScanState → Prop
     (∀ n ∈ stack, ∀ c ∈ n, c ≠ semiB ∧ c ≠ ltB ∧ c ≠ dotB) ∧
     (∀ r ∈ refs, ∀ c ∈ r, c ≠ semiB ∧ c ≠ ltB ∧ c ≠ dotB)
 
-private def emptyNameInv : ∀ c' ∈ ([] : List UInt8), c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB :=
+private theorem emptyNameInv : ∀ c' ∈ ([] : List UInt8), c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB :=
   fun _ hc' => nomatch hc'
 
 theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : scanStepInv (scanStep st c) := by
@@ -1284,26 +1284,26 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
           subst hh
           exact hn
         | inr hh => exact hs n hh
-      · simp only [hl, ite_false]
+      · simp only [hl]
         by_cases ht : (c == tB) = true
         · simp only [ht, ite_true]
           exact ⟨hn, hs, hr⟩
-        · simp only [ht, ite_false]
+        · simp only [ht]
           by_cases hg : (c == gtB) = true
           · simp only [hg, ite_true]
             by_cases h0 : (depth == 0) = true
             · simp only [h0, ite_true]
               exact ⟨hn, hs, hr⟩
-            · simp only [h0, ite_false]
+            · simp only [h0]
               exact ⟨hn, hs, hr⟩
-          · simp only [hg, ite_false]
+          · simp only [hg]
             exact ⟨hn, hs, hr⟩
     | inTypeVar =>
       simp only
       by_cases hsb : (c == semiB || c == colonB) = true
       · simp only [hsb, ite_true]
         exact ⟨hn, hs, hr⟩
-      · simp only [hsb, ite_false]
+      · simp only [hsb]
         exact ⟨hn, hs, hr⟩
     | inClass =>
       simp only
@@ -1326,7 +1326,7 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
         · by_cases he : name.isEmpty = true
           · simp only [he, ite_true]
             exact hr
-          · simp only [he, ite_false]
+          · simp only [he]
             intro r hmem
             simp at hmem
             cases hmem with
@@ -1335,7 +1335,7 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
               intro c' hc'
               exact hn c' (List.mem_reverse.mp hc')
             | inr hh => exact hr r hh
-      · simp only [hsb, ite_false]
+      · simp only [hsb]
         by_cases hlt : (c == ltB) = true
         · simp only [hlt, ite_true]
           constructor
@@ -1345,7 +1345,7 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
           · by_cases he : name.isEmpty = true
             · simp only [he, ite_true]
               exact hr
-            · simp only [he, ite_false]
+            · simp only [he]
               intro r hmem
               simp at hmem
               cases hmem with
@@ -1354,7 +1354,7 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
                 intro c' hc'
                 exact hn c' (List.mem_reverse.mp hc')
               | inr hh => exact hr r hh
-        · simp only [hlt, ite_false]
+        · simp only [hlt]
           by_cases hd : (c == dotB) = true
           · simp only [hd, ite_true]
             refine ⟨?_, hs, hr⟩
@@ -1365,7 +1365,7 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
               subst hh
               exact ⟨by decide, by decide, by decide⟩
             | inr hh => exact hn c' hh
-          · simp only [hd, ite_false]
+          · simp only [hd]
             refine ⟨?_, hs, hr⟩
             intro c' hc'
             simp at hc'
@@ -1393,7 +1393,7 @@ theorem emit_inv (st : ScanState) (m : ScanMode) (h : scanStepInv st) : scanStep
     by_cases he : name.isEmpty = true
     · simp only [he, ite_true]
       exact ⟨emptyNameInv, hs, hr⟩
-    · simp only [he, ite_false]
+    · simp only [he]
       refine ⟨emptyNameInv, hs, ?_⟩
       intro r hmem
       simp at hmem

@@ -58,6 +58,6 @@ theorem unboundDefers (file scope : UInt64) (count : Nat)
 theorem enclosingContainsOwner (parent : UInt64 → Id UInt64) (owner : UInt64)
     (fuel : Nat) (known : owner ≠ absent) :
     enclosingContains parent owner (fuel + 1) owner = true := by
-  simp [enclosingContains, known, pure, bind]
+  simp [enclosingContains, known, pure]
 
 end ParserProofs.LateinitIsInitialized

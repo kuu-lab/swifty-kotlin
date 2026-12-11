@@ -89,7 +89,7 @@ theorem linked_hash_map_source_iff (original : Shape) (arity : Nat) (constructor
     (candidateSource (m := Id) original arity constructor = some .linkedHashMap) ↔
       (match original with | .any => True | _ => False) ∧ arity = 2 ∧ constructor = true := by
   cases original with
-  | any => by_cases h : arity = 2 <;> cases constructor <;> simp [candidateSource, h]
+  | any => by_cases h : arity = 2 <;> cases constructor <;> simp [candidateSource, h, bind, pure]
   | nullableAny | other => simp [candidateSource]
   | nominal symbol originalArity =>
     by_cases h : originalArity = arity

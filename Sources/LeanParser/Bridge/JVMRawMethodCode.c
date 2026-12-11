@@ -2,10 +2,10 @@
 
 typedef uint8_t (*match_name_fn)(void *, uint16_t);
 typedef void (*emit_row_fn)(void *, size_t, size_t, size_t, size_t);
-typedef lean_object *(*scanner_fn)(size_t, size_t, size_t, lean_object *);
+typedef lean_object *(*scanner_fn)(size_t, size_t, size_t);
 
-extern lean_object *kswiftk_lean_jvm_raw_method_scan(size_t, size_t, size_t, lean_object *);
-extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t, lean_object *);
+extern lean_object *kswiftk_lean_jvm_raw_method_scan(size_t, size_t, size_t);
+extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t);
 
 typedef struct {
     const uint8_t *bytes;
@@ -31,9 +31,7 @@ uint8_t kswiftk_lean_jvm_raw_matches_name(size_t context, uint16_t name) {
     return scan->matches_name(scan->state, name);
 }
 
-lean_object *kswiftk_lean_jvm_raw_write_word(size_t context, size_t index, size_t value,
-                                             lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_jvm_raw_write_word(size_t context, size_t index, size_t value) {
     raw_scan *scan = (raw_scan *)context;
     if (index >= 6) {
         scan->invalid = true;
@@ -43,9 +41,7 @@ lean_object *kswiftk_lean_jvm_raw_write_word(size_t context, size_t index, size_
     return lean_io_result_mk_ok(lean_box(0));
 }
 
-lean_object *kswiftk_lean_jvm_raw_emit_row(size_t context, size_t a, size_t b, size_t c, size_t d,
-                                           lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_jvm_raw_emit_row(size_t context, size_t a, size_t b, size_t c, size_t d) {
     raw_scan *scan = (raw_scan *)context;
     scan->emit_row(scan->state, a, b, c, d);
     return lean_io_result_mk_ok(lean_box(0));
@@ -59,7 +55,7 @@ static uint64_t run_scan(scanner_fn scanner, const uint8_t *bytes, size_t start,
     raw_scan scan = {.bytes = bytes, .limit = limit, .state = state, .matches_name = match_name,
                      .emit_row = emit_row, .words = words, .invalid = false};
     uint64_t status = kswiftk_lean_bridge_unpack_uint64(
-        scanner((size_t)&scan, start, limit, lean_io_mk_world()));
+        scanner((size_t)&scan, start, limit));
     return scan.invalid ? UINT64_MAX : status;
 }
 

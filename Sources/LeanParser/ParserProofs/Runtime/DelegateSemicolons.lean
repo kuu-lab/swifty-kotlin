@@ -37,7 +37,7 @@ theorem retainedDelegateIndicesInOrder :
     rw [List.range'_succ, retainedDelegateIndices]
     split
     · exact .cons _ ih
-    · exact .cons₂ _ ih
+    · exact .cons_cons _ ih
 
 theorem delegateSpanEndAtOrAfterStart : index ≤ delegateExpressionSpanEnd input index depth fuel := by
   induction fuel generalizing index depth with

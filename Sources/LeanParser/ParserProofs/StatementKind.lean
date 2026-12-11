@@ -80,7 +80,7 @@ theorem sk_other_never_call (leadClass : Nat) (children : List Nat)
     (h : leadClass ≠ 4) (h1 : leadClass ≠ 1) (h2 : leadClass ≠ 2) (h3 : leadClass ≠ 3) :
     skClassify leadClass children = .statement := by
   unfold skClassify skCandidate
-  simp [h, h1, h2, h3]
+  simp
   rfl
 
 end ParserProofs

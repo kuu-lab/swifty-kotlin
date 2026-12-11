@@ -57,7 +57,7 @@ theorem encodeSorted_pcs (pcs : List Nat) :
 theorem sorted_sortPCs (pcs : List Nat) :
     (sortPCs pcs).Pairwise (fun a b => decide (a ≤ b) = true) := by
   unfold sortPCs
-  apply List.sorted_mergeSort
+  apply List.pairwise_mergeSort
   · intro a b c h1 h2
     have ab : a ≤ b := of_decide_eq_true h1
     have bc : b ≤ c := of_decide_eq_true h2

@@ -100,7 +100,7 @@ theorem planCall_some_iff (body : Array Instruction) (function stub : UInt64)
       else call.callee = some function) ∧
       isTailContinuation body call = true ∧ planArguments call.argumentCount parameterCount = plan := by
   by_cases h : call.callee = some stub <;>
-    simp [planCall, canReenter, h, List.all_eq_true, Bool.and_eq_true, List.isEmpty_iff, and_assoc]
+    simp [planCall, canReenter, h, List.all_eq_true, Bool.and_eq_true, and_assoc]
 
 def planCalls (body : Array Instruction) (function stub : UInt64) (parameterCount : Nat)
     (calls : List CallSite) : List (Nat × ArgumentPlan) :=

@@ -244,7 +244,7 @@ theorem relocate_eq_self_of_above (rows : List Row) (m lowest : Int) (rest : Lis
   unfold relocate
   rw [h]
   show (if lowest ≤ m then rows.map (rewriteRow (assignIDs (lowest :: rest) (m + 1))) else rows) = rows
-  rw [if_neg (by omega)]
+  rw [ite_eq_right (by omega)]
 
 /-- Domain characterization: an id enters the relocation set only because
 some instruction references it as a plain target or definition, or because
@@ -261,7 +261,7 @@ theorem mem_collectIDs_cases {id : Int} {rows : List Row}
     · rename_i hnone
       rcases List.mem_singleton.mp hid with rfl
       refine Or.inl ⟨⟨.jump, _⟩, hrow, ?_⟩
-      simp only [maxTargetOf, hnone, Option.isNone_none, if_true]
+      simp only [maxTargetOf, hnone, Option.isNone_none, ite_true]
     · rename_i external hext
       split at hid
       · rename_i contained

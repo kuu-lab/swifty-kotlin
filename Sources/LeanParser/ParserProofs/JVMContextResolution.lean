@@ -22,7 +22,7 @@ def resolve [Monad m] (probe : Query → m Bool) (hasBoundSymbol : Bool)
 theorem boundReceiverWins (probe : Query → Bool) (scopeCount implicitCount : Nat)
     (available : probe .boundReceiver = true) :
     resolve (m := Id) probe true scopeCount implicitCount = true := by
-  simp [resolve, available]
+  simp [resolve, available, bind, pure]
 
 theorem absentSymbolSkipsBoundLookup (probe : Query → Bool) (scopeCount implicitCount : Nat) :
     resolve (m := Id) probe false scopeCount implicitCount =

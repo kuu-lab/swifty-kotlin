@@ -127,7 +127,8 @@ private theorem scan_size (input : Input) (limits : Limits) (remaining offset to
       obtain ⟨entry, next⟩ := pair
       rw [scan, step] at success
       have size := ih next (total + entry.uncompressedSize) (earlier.push entry) success
-      simpa [Nat.add_right_comm] using size
+      simp only [Array.size_push] at size
+      omega
 
 theorem decode_entry_count_bounded (input : Input) (limits : Limits)
     (entries : Array (Entry input.size)) (success : decode input limits = .ok entries) :
@@ -161,7 +162,7 @@ theorem last_matching_entry_wins (matchesName : α → Bool) (earlier suffix : L
     (matchesEntry : matchesName entry = true) (later : ∀ other ∈ suffix, matchesName other = false) :
     (earlier ++ [entry] ++ suffix).foldl (updateLookup matchesName) none = some entry := by
   simp only [List.foldl_append, List.foldl_cons, List.foldl_nil, updateLookup, matchesEntry,
-    if_true]
+    ite_true]
   induction suffix with
   | nil => rfl
   | cons head tail ih =>

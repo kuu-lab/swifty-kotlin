@@ -37,14 +37,7 @@ private theorem bytes_push (out : ByteArray) (b : UInt8) :
 
 private theorem bytes_append (out payload : ByteArray) :
     bytes (out ++ payload) = bytes out ++ bytes payload := by
-  obtain ⟨out⟩ := out
-  obtain ⟨payload⟩ := payload
-  change (out.extract 0 out.size ++ payload.extract 0 (0 + payload.size) ++
-      out.extract (out.size + min payload.size (payload.size - 0)) out.size).toList =
-    out.toList ++ payload.toList
-  have tail : out.extract (out.size + min payload.size (payload.size - 0)) out.size = #[] :=
-    Array.extract_eq_empty_of_le (by omega)
-  simp [tail]
+  simp [bytes, ByteArray.data_append]
 
 private theorem bytes_appendLEB (out : ByteArray) (encoded : List Nat) :
     bytes (appendLEB out encoded) = bytes out ++ lebBytes encoded := by
@@ -119,10 +112,10 @@ private theorem unsigned_bytes_recover (n : Nat) :
     (lebBytes (encodeUnsigned n)).map UInt8.toNat = encodeUnsigned n := by
   induction n using encodeUnsigned.induct with
   | case1 n copy small =>
-    rw [encodeUnsigned.eq_1, if_pos small]
-    simp [lebBytes, UInt8.toNat_ofNat, Nat.mod_eq_of_lt (show n < 256 by omega)]
+    rw [encodeUnsigned.eq_1, ite_eq_left small]
+    simp [lebBytes, Nat.mod_eq_of_lt (show n < 256 by omega)]
   | case2 n copy large ih =>
-    rw [encodeUnsigned.eq_1, if_neg large]
+    rw [encodeUnsigned.eq_1, ite_eq_right large]
     have byteBound : n % 128 + 128 < 256 := by omega
     simp [lebBytes, UInt8.toNat_ofNat, Nat.mod_eq_of_lt byteBound] at ih ⊢
     exact ih
@@ -131,10 +124,10 @@ private theorem signed_bytes_recover (n : Int) :
     (lebBytes (encodeSigned n)).map UInt8.toNat = encodeSigned n := by
   induction n using encodeSigned.induct with
   | case1 n copy chunk next terminal =>
-    rw [encodeSigned.eq_1, if_pos terminal]
-    simp [lebBytes, UInt8.toNat_ofNat, Nat.mod_eq_of_lt (show (n % 128).toNat < 256 by omega)]
+    rw [encodeSigned.eq_1, ite_eq_left terminal]
+    simp [lebBytes, Nat.mod_eq_of_lt (show (n % 128).toNat < 256 by omega)]
   | case2 n copy chunk next nonterminal ih =>
-    rw [encodeSigned.eq_1, if_neg nonterminal]
+    rw [encodeSigned.eq_1, ite_eq_right nonterminal]
     have byteBound : (n % 128).toNat + 128 < 256 := by omega
     simp [lebBytes, UInt8.toNat_ofNat, Nat.mod_eq_of_lt byteBound] at ih ⊢
     exact ih

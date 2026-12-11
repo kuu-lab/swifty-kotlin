@@ -37,8 +37,8 @@ theorem run_accepts_exactly (input : Input) :
   by_cases h2 : input.width = 2 <;> by_cases h4 : input.width = 4
   · have : (2 : UInt64) = 4 := h2.symm.trans h4
     contradiction
-  · by_cases hv : input.value.toNat < 65536 <;> simp [run, h2, h4, hv]
-  · by_cases hv : input.value.toNat < 4294967296 <;> simp [run, h2, h4, hv]
+  · by_cases hv : input.value.toNat < 65536 <;> simp [run, h2, hv]
+  · by_cases hv : input.value.toNat < 4294967296 <;> simp [run, h4, hv]
   · simp [run, h2, h4]
 
 end ParserProofs.Runtime.JVMClassfileScalar

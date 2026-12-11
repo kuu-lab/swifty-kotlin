@@ -229,14 +229,13 @@ def bytes (array : ByteArray) : List UInt8 :=
   array.data.toList
 
 private theorem bytes_append (a b : ByteArray) : bytes (a ++ b) = bytes a ++ bytes b := by
-  change bytes (b.copySlice 0 a a.size b.size false) = _
-  simp [bytes, ByteArray.copySlice, ByteArray.size, Array.extract_empty_of_size_le_start]
+  simp [bytes, ByteArray.data_append]
 
 private theorem bytes_push (a : ByteArray) (b : UInt8) : bytes (a.push b) = bytes a ++ [b] := by
   simp [bytes, ByteArray.push]
 
 private theorem bytes_length (a : ByteArray) : (bytes a).length = a.size := by
-  simp [bytes, ByteArray.size]
+  simp only [bytes, Array.length_toList, ByteArray.size]
 
 private theorem bytes_injective {a b : ByteArray} (h : bytes a = bytes b) : a = b := by
   cases a
@@ -256,7 +255,6 @@ private def decimalStep (acc : Nat) (byte : UInt8) : Nat :=
 private theorem decimalStep_digit (acc digit : Nat) (h : digit < 10) :
     decimalStep acc (UInt8.ofNat (48 + digit)) = acc * 10 + digit := by
   simp [decimalStep, UInt8.toNat_ofNat, Nat.mod_eq_of_lt (show 48 + digit < 256 by omega)]
-  omega
 
 private theorem digitsCore_value (fuel size : Nat) (suffix : List Char) (h : size < fuel) :
     ((Nat.toDigitsCore 10 fuel size suffix).flatMap String.utf8EncodeChar).foldl decimalStep 0 =
@@ -300,8 +298,7 @@ private theorem digitsCore_noColon (fuel size : Nat) (suffix : List Char)
 
 private theorem lengthDigits_bytes (size : Nat) :
     bytes (lengthDigits size) = (Nat.toDigitsCore 10 (size + 1) size []).flatMap String.utf8EncodeChar := by
-  change (((Nat.toDigitsCore 10 (size + 1) size []).flatMap String.utf8EncodeChar).toArray).toList = _
-  simp
+  simp [lengthDigits, bytes, Nat.repr, Nat.toDigits, String.toUTF8, String.toByteArray_ofList, List.utf8Encode]
 
 private theorem lengthDigits_value (size : Nat) :
     (bytes (lengthDigits size)).foldl decimalStep 0 = size := by
@@ -366,7 +363,7 @@ private theorem take_header (header payload : List UInt8) (clean : (58 : UInt8) 
   | nil => simp
   | cons byte rest ih =>
     simp only [List.mem_cons, not_or] at clean
-    simp [List.takeWhile_cons, Ne.symm clean.1, ih clean.2]
+    simp [Ne.symm clean.1, ih clean.2]
 
 private theorem cons_eq {a b : ByteArray} {as bs : List ByteArray}
     (h : encodeBytes (a :: as) = encodeBytes (b :: bs)) : a = b ∧ encodeBytes as = encodeBytes bs := by
@@ -426,7 +423,7 @@ theorem fnv1a64_cons (state : UInt64) (byte : UInt8) (rest : Array UInt8) :
 
 theorem fnv1a64_append (state : UInt64) (left right : Array UInt8) :
     fnv1a64 state (left ++ right) = fnv1a64 (fnv1a64 state left) right := by
-  simp [fnv1a64, Array.foldl_append]
+  simp [fnv1a64]
 
 theorem fnv1a64_push (state : UInt64) (bytes : Array UInt8) (byte : UInt8) :
     fnv1a64 state (bytes.push byte) = step (fnv1a64 state bytes) byte := by

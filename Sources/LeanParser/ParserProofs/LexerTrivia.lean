@@ -41,7 +41,7 @@ theorem scanRun_spec (keep : Nat → Bool) (start fuel : Nat) :
       omega
     | true =>
       obtain ⟨lower, upper, consumed, stop⟩ := ih (start + 1)
-      rw [scanRun, if_pos (by simp [step])]
+      rw [scanRun, ite_eq_left (by simp [step])]
       refine ⟨by omega, by omega, ?_, fun h => stop (by omega)⟩
       intro i fromStart beforeEnd
       rcases Nat.eq_or_lt_of_le fromStart with same | later
@@ -69,7 +69,7 @@ def scan (read : Nat → UInt8) (count start : Nat) : Scan :=
 theorem scan_crlf {read : Nat → UInt8} (next : start + 1 < count)
     (cr : read start = 0x0D) (lf : read (start + 1) = 0x0A) :
     scan read count start = ⟨.newline, start + 2⟩ := by
-  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, cr, lf]
+  simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, cr, lf]
 
 theorem scan_lf {read : Nat → UInt8} (inBounds : start < count)
     (lf : read start = 0x0A) : scan read count start = ⟨.newline, start + 1⟩ := by
@@ -100,12 +100,12 @@ theorem scan_lineComment {read : Nat → UInt8} (next : start + 1 < count)
     (slash : read start = 0x2F) (secondSlash : read (start + 1) = 0x2F) :
     scan read count start =
       ⟨.lineComment, scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2))⟩ := by
-  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, slash, secondSlash]
+  simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, slash, secondSlash]
 
 theorem scan_blockComment {read : Nat → UInt8} (next : start + 1 < count)
     (slash : read start = 0x2F) (star : read (start + 1) = 0x2A) :
     scan read count start = ⟨.blockComment, start⟩ := by
-  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, slash, star]
+  simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, slash, star]
 
 theorem scan_spaces {read : Nat → UInt8} (inBounds : start < count) (space : read start = 0x20) :
     scan read count start =
@@ -135,8 +135,8 @@ theorem scan_nontrivia {read : Nat → UInt8}
       have kindEq : classify start (read start) (read (start + 1)) = .stop := by
         unfold classify
         simp only [beq_iff_eq, Bool.and_eq_true, Bool.or_eq_true, and_assoc]
-        simp only [if_neg space, if_neg tab, if_neg (not_or.mpr ⟨cr, lf⟩),
-          if_neg notShebang, if_neg notLine, if_neg notBlock]
+        simp only [ite_eq_right space, ite_eq_right tab, ite_eq_right (not_or.mpr ⟨cr, lf⟩),
+          ite_eq_right notShebang, ite_eq_right notLine, ite_eq_right notBlock]
       simp [scan, scanWith, inBounds, next, kindEq]
     · simp [scan, scanWith, classify, inBounds, next, space, tab, cr, lf]
   · simp [scan, scanWith, inBounds]
@@ -153,7 +153,7 @@ theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < 
   have bound : start + 2 + (count - (start + 2)) = count := by omega
   have endEq : (scan read count start).endOffset =
       scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2)) := by
-    simp only [scan, scanWith, inBounds, next, if_true] at comment ⊢
+    simp only [scan, scanWith, inBounds, next, ite_true] at comment ⊢
     rcases comment with comment | comment <;> simp [comment]
   dsimp only
   rw [endEq]

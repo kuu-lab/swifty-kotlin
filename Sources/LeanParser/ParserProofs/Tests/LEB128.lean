@@ -13,8 +13,8 @@ private theorem unsigned_byte_lt {bytes : List Nat} (canonical : CanonicalUnsign
     rcases List.mem_cons.mp member with rfl | member
     · exact canonical.1
     · by_cases continues : 128 ≤ first
-      · exact ih ((if_pos continues ▸ canonical.2).2.2) member
-      · simp [if_neg continues ▸ canonical.2] at member
+      · exact ih ((ite_eq_left continues ▸ canonical.2).2.2) member
+      · simp [ite_eq_right continues ▸ canonical.2] at member
 
 private theorem signed_byte_lt {bytes : List Nat} (canonical : CanonicalSigned bytes)
     {byte : Nat} (member : byte ∈ bytes) : byte < 256 := by
@@ -24,8 +24,8 @@ private theorem signed_byte_lt {bytes : List Nat} (canonical : CanonicalSigned b
     rcases List.mem_cons.mp member with rfl | member
     · exact canonical.1
     · by_cases continues : 128 ≤ first
-      · exact ih ((if_pos continues ▸ canonical.2).2.1) member
-      · simp [if_neg continues ▸ canonical.2] at member
+      · exact ih ((ite_eq_left continues ▸ canonical.2).2.1) member
+      · simp [ite_eq_right continues ▸ canonical.2] at member
 
 private theorem unpack_words (bytes : List Nat) (fits : bytes.length ≤ 10)
     (validBytes : ∀ byte ∈ bytes, byte < 256) :
@@ -67,11 +67,11 @@ private theorem terminal_byte_sign (n : Int) :
     64 ≤ (encodeSigned n).getLast?.getD 0 ↔ n < 0 := by
   induction n using encodeSigned.induct with
   | case1 n copy chunk next terminal =>
-    rw [encodeSigned.eq_1, if_pos terminal]
+    rw [encodeSigned.eq_1, ite_eq_left terminal]
     simp
     omega
   | case2 n copy chunk next nonterminal ih =>
-    rw [encodeSigned.eq_1, if_neg nonterminal]
+    rw [encodeSigned.eq_1, ite_eq_right nonterminal]
     have tailNotEmpty := encodeSigned_ne_nil next
     cases h : encodeSigned next with
     | nil => exact (tailNotEmpty h).elim

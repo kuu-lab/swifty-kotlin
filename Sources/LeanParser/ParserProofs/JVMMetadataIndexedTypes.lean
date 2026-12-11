@@ -71,7 +71,7 @@ theorem expansionPreservesShape {Payload : Type} {load : Reference → Option (S
     pure (Expanded.node node.payload (node.explicitlyNullable || inheritedNullable) children)
     : OptionT Id (Expanded Payload)).run = _
   rw [loaded]
-  simp only [bind, OptionT.bind, OptionT.mk, OptionT.run, Id.run, pure, OptionT.pure]
+  simp only [bind, OptionT.bind, OptionT.mk, OptionT.run, pure, OptionT.pure]
   rfl
 
 theorem indexedExpansionPreservesShape

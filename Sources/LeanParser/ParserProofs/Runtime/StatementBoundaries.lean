@@ -118,7 +118,7 @@ theorem scanToStopSpec (stopAt : Nat → Bool) (index remaining : Nat) :
       intro visited lower upper
       omega
     | false =>
-      simp only [scanToStop, hit, Bool.false_eq_true, if_false]
+      simp only [scanToStop, hit, Bool.false_eq_true, ite_false]
       obtain ⟨lower, upper, skipped, stopped⟩ := ih (index + 1)
       refine ⟨by omega, by omega, ?_, ?_⟩
       · intro visited beginAt beforeStop
@@ -171,7 +171,7 @@ theorem skipToSynchronizationPointStopsAtFirst
     (first : ∀ visited, index ≤ visited → visited < point →
       synchronizationPointAt input inBlock visited = false) :
     skipToSynchronizationPoint input inBlock index = point := by
-  rw [skipToSynchronizationPoint, if_neg ordinary]
+  rw [skipToSynchronizationPoint, ite_eq_right ordinary]
   exact scanToSynchronizationPointStopsAtFirst lower (by omega) hit first
 
 theorem scanToSynchronizationPointDoesNotConsumeEOF
@@ -375,7 +375,7 @@ theorem headerAliasPresentIff :
         (input.get (start + 1)).kind ≠ .eof ∧ (input.get (start + 1)).identifierLike = true := by
   by_cases alias : allowAlias = true ∧ (input.get start).kind = .asKeyword <;>
     by_cases name : (input.get (start + 1)).kind ≠ .eof ∧ (input.get (start + 1)).identifierLike = true <;>
-    simp [headerAliasLength, alias, name, ← and_assoc]
+    simp [headerAliasLength, alias, name]
 
 theorem headerAliasMissingIff :
     headerAliasLength input allowAlias start = 1 ↔
@@ -384,7 +384,7 @@ theorem headerAliasMissingIff :
   by_cases alias : allowAlias = true ∧ (input.get start).kind = .asKeyword <;>
     by_cases eof : (input.get (start + 1)).kind = .eof <;>
     cases name : (input.get (start + 1)).identifierLike <;>
-    simp [headerAliasLength, alias, eof, name, ← and_assoc]
+    simp [headerAliasLength, alias, eof, name]
 
 theorem headerTailConsumesTerminatorIff :
     headerTailEnd input allowAlias start = start + headerAliasLength input allowAlias start + 1 ↔

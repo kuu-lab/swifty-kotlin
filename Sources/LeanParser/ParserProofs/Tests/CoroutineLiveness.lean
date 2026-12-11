@@ -26,7 +26,7 @@ theorem rowWeight_bound (row : Array Bool) : ∀ size, rowWeight row size ≤ si
   | zero => simp [rowWeight]
   | succ size ih =>
       have hBit : (if row.getD size false then 1 else 0) ≤ 1 := by
-        cases hValue : row.getD size false <;> simp [hValue] <;> omega
+        cases hValue : row.getD size false <;> simp <;> omega
       simp only [rowWeight]
       omega
 
@@ -192,7 +192,7 @@ theorem replaceInstructionState_preserves_other_row (program : Program) (state :
     (hDifferent : instruction.val ≠ index) :
     (replaceInstructionState program state instruction).val.getD index #[] =
       state.val.getD index #[] := by
-  simp [replaceInstructionState, getD_set, hDifferent]
+  simp [replaceInstructionState, hDifferent]
 
 theorem reverseSweepAux_preserves_later_row (program : Program) :
     ∀ count (hCount : count ≤ program.instructionCount) (state : State program)
@@ -459,15 +459,15 @@ theorem fixedProgress_least (program : Program) (candidate : State program)
 
 theorem captureUsedAfterSuspendIsLiveOut :
     stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 2 = true := by
-  decide
+  decide +kernel
 
 theorem killedValueIsNotLiveBeforeBranch :
     stateBit (solve branchLoopCaptureProgram) 0 1 = false := by
-  decide
+  decide +kernel
 
 theorem loopValueReachesBackedge :
     stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 2 0 = true := by
-  decide
+  decide +kernel
 
 theorem branchLoopCaptureSolverIsFixed :
     stepState branchLoopCaptureProgram (fixedProgress branchLoopCaptureProgram).val =

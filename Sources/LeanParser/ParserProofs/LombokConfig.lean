@@ -28,16 +28,16 @@ def trimRight (chars : List Char) : List Char :=
   (trimLeft chars.reverse).reverse
 
 def trim (text : String) : String :=
-  (trimRight (trimLeft text.data)).asString
+  String.ofList (trimRight (trimLeft text.toList))
 
 def lowerAscii (char : Char) : Char :=
   let n := char.toNat
   if 65 <= n && n <= 90 then Char.ofNat (n + 32) else char
 
 def parseBool (text : String) : Option Bool :=
-  let lowered := (trim text).data.map lowerAscii
-  if lowered == "true".data then some true
-  else if lowered == "false".data then some false
+  let lowered := (trim text).toList.map lowerAscii
+  if lowered == "true".toList then some true
+  else if lowered == "false".toList then some false
   else none
 
 def boolValue (text : String) (current : Bool) : Bool :=
@@ -87,20 +87,20 @@ def applyAssignment (config : Config) (keyText valueText : String) : Config :=
 
 def applyLine (config : Config) (rawLine : String) : Config :=
   let line := trim rawLine
-  if line == "" || line.data.head? == some '#' then
+  if line == "" || line.toList.head? == some '#' then
     config
   else
-    match splitPlusEq line.data with
+    match splitPlusEq line.toList with
     | some (keyChars, valueChars) =>
-      let key := trim keyChars.asString
-      let value := trim valueChars.asString
+      let key := trim (String.ofList keyChars)
+      let value := trim (String.ofList valueChars)
       if key == "lombok.accessors.prefix" && value != "" then
         { config with accessorsPrefix := config.accessorsPrefix ++ [value] }
       else
         config
     | none =>
-      match splitEq line.data with
-      | some (keyChars, valueChars) => applyAssignment config keyChars.asString valueChars.asString
+      match splitEq line.toList with
+      | some (keyChars, valueChars) => applyAssignment config (String.ofList keyChars) (String.ofList valueChars)
       | none => config
 
 def applyLines (config : Config) (lines : List String) : Config :=

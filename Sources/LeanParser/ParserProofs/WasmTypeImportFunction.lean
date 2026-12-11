@@ -44,12 +44,12 @@ private theorem readUnsigned_append (value : Nat) (tail : List Nat) :
   induction value using LEB128.encodeUnsigned.induct with
   | case1 n copy small =>
     change n < 128 at small
-    rw [LEB128.encodeUnsigned.eq_1, if_pos small]
+    rw [LEB128.encodeUnsigned.eq_1, ite_eq_left small]
     simp [readUnsigned, small]
   | case2 n copy large ih =>
     change ¬ n < 128 at large
     change readUnsigned (encodeUnsigned (n / 128) ++ tail) = some (n / 128, tail) at ih
-    rw [LEB128.encodeUnsigned.eq_1, if_neg large]
+    rw [LEB128.encodeUnsigned.eq_1, ite_eq_right large]
     simp [readUnsigned, show ¬ n % 128 + 128 < 128 by omega, ih]
     omega
 

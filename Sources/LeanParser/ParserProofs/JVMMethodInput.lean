@@ -24,7 +24,7 @@ def scalarKind : List Char → Option SlotKind
   | ['D'] => some .double
   | 'L' :: name =>
     match name.reverse with
-    | ';' :: reversed => if internalName (String.mk reversed.reverse) then some .reference else none
+    | ';' :: reversed => if internalName (String.ofList reversed.reverse) then some .reference else none
     | _ => none
   | _ => none
 
