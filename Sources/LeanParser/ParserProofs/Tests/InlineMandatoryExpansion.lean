@@ -1,4 +1,4 @@
-import ParserProofs.InlineMandatoryExpansion
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs.Tests.InlineMandatoryExpansion
 
