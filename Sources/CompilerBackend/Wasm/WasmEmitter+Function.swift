@@ -749,13 +749,15 @@ final class WasmFunctionEmission {
             return
         }
 
-        if WasmRuntimeHelpers.isInlineCallee(name) {
+        let boxUnboxClassification = WasmRuntimeHelpers.boxUnboxClassificationIfCandidate(for: name)
+        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification) {
             for argument in arguments { resolveValue(argument) }
             WasmRuntimeHelpers.emitInlineCallee(
                 name: name,
                 code: &code,
                 ctx: ctx,
-                emission: self
+                emission: self,
+                boxUnboxClassification: boxUnboxClassification
             )
             emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
             return
