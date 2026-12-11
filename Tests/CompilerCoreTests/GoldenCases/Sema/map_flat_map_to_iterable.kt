@@ -2,7 +2,7 @@
 // returning Iterable<R> resolves the Iterable overload, sees the entry as
 // Map.Entry<K, V>, and returns the same mutable destination C. Destination
 // identity, append order, and call counts are executed by
-// Scripts/diff_cases/stdlib_kotlin_collections_Map_flat.kt.
+
 fun flatMapIterable(
     source: Map<String, Int>,
     destination: MutableList<Any>

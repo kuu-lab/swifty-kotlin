@@ -4,9 +4,9 @@
 // return / property types, `LinkedHashSet()` constructor and `linkedSetOf`
 // factory inference, nested type arguments, upper bound, extension receiver,
 // and Set / MutableSet compatibility. Subclassing is verified separately in
-// linkedhashset_inheritance.kt; mutation and membership behavior are executed
-// by Scripts/diff_cases/ksp627_collection_aliases.kt and
-// bug196_linkedhashset_subclass.kt.
+// linkedhashset_inheritance.kt.
+
+
 
 fun processLinkedSet(set: LinkedHashSet<String>) {}
 

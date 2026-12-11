@@ -1,4 +1,4 @@
-// JAVA_FLAGS: -Dfile.encoding=UTF-8
+
 import java.nio.charset.Charset
 
 // forName must initialize Charsets even before any constant is read by main.

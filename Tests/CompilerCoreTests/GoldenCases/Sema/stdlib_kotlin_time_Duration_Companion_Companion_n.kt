@@ -8,7 +8,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.Duration.Companion.seconds
 
-// KUU-1597 Sema owner: pin numeric Duration companion extension overloads and convert signature; value parity stays in Scripts/diff_cases/stdlib_kotlin_time_Duration_Companion_Companion_n.kt.
+// KUU-1597 Sema owner: pin numeric Duration companion extension overloads and convert signature.
 @OptIn(kotlin.time.ExperimentalTime::class)
 fun main() {
     val values: List<Duration> = listOf(

@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 fun main() {
     val nullable: Array<Int?> = arrayOf(1, 2)
     val nonNull: Array<Int> = nullable.requireNoNulls()

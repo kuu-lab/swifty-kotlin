@@ -1,5 +1,5 @@
 // KUU-2039: Java category values, Byte constants, and UTF-16 widths.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 import java.lang.Character
 import java.lang.Character as JavaCharacter
 

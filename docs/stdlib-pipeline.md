@@ -194,7 +194,7 @@ public fun ByteArray.decodeToString(): String = __stringFromUtf8(this, 0, size)
 
 方針: 通常のユーザーコンパイルは全 emit mode で事前コンパイル済み `.kklib` を既定経路にし、
 `--stdlib-from-source` を明示したデバッグ実行だけが bundled Kotlin source を注入する。
-`diff_kotlinc.sh` は shard ごとに stdlib を事前ビルドし、全 candidate compile から共有する。
+`diff_kotlinc.sh` は1回の実行で candidate stdlib を一度だけビルドし、その実行内のケース間で共有する。
 移行効果は計測で確認し、基準を満たさない場合は CI の切り替えを完了扱いにしない。
 
 `kswiftc` の既定artifact解決は次の順序で行う。
@@ -275,28 +275,21 @@ consumer の Kotlin ソースどおりに保持される。
 無視し、`0/false/no/off` は無効、`1/true/yes/on` は有効とする。認識できない値は次の変数に
 進み、どちらも指定がなければ無効になる。出力・例外の比較では Native の既定値と `java`（`-ea`
 なし）、Native の `KK_ASSERTIONS_ENABLED=1` と `java -ea` をそれぞれ対応させる。
-diff ケースは `// JAVA_FLAGS: -ea` を書くだけでよく、harness が候補側の実行に
-`KK_ASSERTIONS_ENABLED=1` を渡して対応づける。O0/O2 および source/artifact によって
-この契約は変わらない。
-
 コンパイル時指定として `kswiftc -Xassertions=always-enable|always-disable|jvm|legacy`
 （kotlinc と同じ綴り。`-ea` / `-da` も別名として受ける）がある（KUU-3817）。
 `always-enable` / `always-disable` は生成される entry wrapper が Kotlin `main` の前に
 `kk_assertions_set_enabled` を呼んでプロセス状態を上書きするため、環境変数より
 コンパイル時指定が優先される。`jvm` / `legacy`（既定）は従来どおり環境変数に委ねる。
-`// KSWIFTC_FLAGS: -Xassertions=always-enable` と `// KOTLINC_FLAGS:` を組み合わせれば
-kotlinc と同じ `-Xassertions` 設定を差分ケースにも持たせられる
-（`Scripts/diff_cases/assert_always_enable.kt` / `assert_always_disable.kt` 参照）。
+`-Xassertions` は compiler API と実行テストで検証する。kotlinc E2E suite は per-file compiler flag metadata を持たず、既定設定での挙動を比較する。
 
 Golden ハーネスはケースの `stdlib-profile` を優先する。`source` はソース注入、`artifact` は
 渡された artifact、`no-stdlib` は stdlib なしで実行する。spec 無しケースもテストハーネスが
 共有 artifact を渡す既存経路を利用するが、artifact が渡されない直接実行の source fallback は
 維持する。プロセスの既定 artifact で明示的な source profile を上書きしない。
 
-`diff_kotlinc.sh` では、shard 内で `kswiftc --stdlib-only --emit library` によって1 回だけ stdlib を `.kklib` 化し、
-各ケースを `--no-stdlib --stdlib-library <artifact>` で共有する。artifact は実行時に `DIFF_ARTIFACT_ROOT`
-（デフォルト `.artifacts/diff_kotlinc`）配下に生成され、リポジトリにはコミットしない。これにより
-case あたりの stdlib 再コンパイルを回避する。
+`diff_kotlinc.sh` は `kswiftc --stdlib-only --emit library` で stdlib を1回だけ `.kklib` 化し、
+実行中のケース間で共有する。artifact は `.build/diff-kotlinc/` に置く。kotlinc の正解結果は毎回その場で実行し、
+期待値 snapshot や reference jar cache は保存しない。
 
 1. 現状 (~2,300 行) は毎回フロントエンドに乗せる。`PhaseTimer` の
    `TOTAL` を使い、同じ入力・compiler・emit/options で source-injected と
@@ -307,8 +300,7 @@ case あたりの stdlib 再コンパイルを回避する。
    `Scripts/measurement_cases/bundled_stdlib_injection.kt` を使った基準値中央値 **3472.27ms**、
    トリガー = 中央値 **≥ 3572.27ms**）。compiler binary、入力、emit mode、frontend flags のいずれかが
    変わる場合は基準値を再計測する。
-3. `diff_kotlinc.sh` では `.kklib` 共有を使い、PoC ケースの candidate compile 合計/中央値を baseline 比 50% 以上、
-   full shard wall time を baseline 比 20% 以上削減できない場合は CI 切り替えを完了扱いにしない。
+3. diff runner の対象を高価値な end-to-end 相互作用と再現バグに絞り、単体構文や compiler diagnostics の比較を含めない。
 4. キャッシュの段階案（トリガー後に選択）:
    - **案 A: pre-parse キャッシュ** — コンパイラビルド時に bundled .kt をトークン列/AST へ
      シリアライズし同梱（`IncrementalCompilationCache` の仕組みを流用）。実装コスト小
@@ -343,8 +335,7 @@ case あたりの stdlib 再コンパイルを回避する。
   §4 の決定的順序（辞書順・ユーザーより先）は不変条件
 - stdlib ソース自身に diagnostics が出る状態はコンパイラのバグとして扱う
   （warning 含めゼロを CI で enforcing にする）
-- `diff_kotlinc.sh`: 移行した各 API に対応する diff ケースを `Scripts/diff_cases/` に**必ず追加**する。
-  kotlinc と意図的に挙動を変えない限り `// SKIP-DIFF` は使わない
+- `diff_kotlinc.sh`: 機能同士の相互作用と `kotlinc` との差が再現したバグをドメインスイートに追加する。不正入力は `compile_fail/` で両コンパイラの拒否だけを確認する。構文仕様や単体型規則は Lean / Golden 側で固定する。
 
 実装ステータス（2026-10-04、RF-GOLDEN-008 時点）:
 
@@ -357,8 +348,7 @@ case あたりの stdlib 再コンパイルを回避する。
   対象指定ケースの `section stdlib-targets` と `GoldenHarnessInventoryTests` の全量ゲートが担保する
 - Diagnostics golden / CLI diagnostics は `DiagnosticEngine.render` / `renderJSON` が source location、
   severity、code、message で render 時ソートする
-- `Scripts/diff_kotlinc.sh` は `find | sort` の case discovery、interleaved sharding、parallel worker logs の
-  input-order replay で report / console output の順序を安定化している
+- `Scripts/diff_kotlinc.sh` は `.kt` を辞書順に実行し、compile acceptance、process exit code、stdout を比較する。
 
 ## 9. 合成スタブ 3 分類棚卸し (RF-STUB-001)
 
@@ -390,7 +380,7 @@ fiction audit ダンプを起点に棚卸し）:
 | `HeaderHelpers+SyntheticCloseableStubs.swift` | 277 | (b) | `Closeable`/`use` common surface; move to Kotlin source before deleting. |
 | `HeaderHelpers+SyntheticCoercionStubs.swift` | 360 | (c) | **KSP-1544 (KUU-588) で (c) 確定（2026-09-16。ゲート G は CI 待ち、`[x]` 化は TODO.md 側）**: (b) 分は全て source-backed 化済み — range/coercion（`coerceIn`/`coerceAtLeast`/`coerceAtMost`）は `ranges/RangeCoercion.kt`、`Float.toByte()/toShort()`・`Double.toByte()/toShort()` は `Numbers.kt`（`toInt().toX()` 合成 + `warningSince=1.3`/`errorSince=1.5` の error-level deprecated メタデータで本家と同じく未抑制呼び出しは error）。残置 (c) は Int×9 / Long×9 / `Double.toFloat` の言語コア・プリミティブ cast（KSP-1531 分類表どおり lowering が `kk_*` へ直接写像する ABI/residual 面。`kk_int_to_int` identity 登録を含む）。併せて dead code として `kotlin.math` package bootstrap（Math bucket の `ensureSyntheticPackageHierarchy` が常に先行するため到達不能）と `syntheticDeprecatedAnnotationsForCoercion`（`toChar` 専用だが登録対象が既に 0 件）を削除。 |
 | `HeaderHelpers+SyntheticCollectionFactoryStubs.swift` | 0 (deleted) | (b) migrated | **完了・ファイル削除済み**（KSP-699）。KSP-627 で typealias 4 + `LinkedHashSet` を `Stdlib/kotlin/collections/CollectionAliases.kt` へ移行済み（旧 `+SyntheticCollectionTypeAliases.swift`、272行）。残っていた factory 関数 bootstrap stub 19 件のうち `arrayListOf` 以外は既に bundled source で skip されており、最後の `arrayListOf` を `CollectionFactories.kt` へ移行して登録ごと削除した（`hashSetOf`/`hashMapOf` は `hash.kt`、`linkedSetOf`/`linkedMapOf` は `linked.kt`）。呼び出し側は共有 factory lowering 経路を維持（要素 boxing と runtime タグのため）。 |
-| `HeaderHelpers+SyntheticCollectionTypeFallbacks.swift` | 1061 | (c) | **KSP-1542 完了（2026-09-16、PR #6784）**: `Collection`/`Iterable`/`Iterator` 系の nominal 宣言は KSP-700（PR #6837）などの bundled Kotlin source を正規経路とし、この Swift ファイルは `--no-stdlib`/precompiled metadata 用 fallback と、runtime box の itable 未登録を迂回する (c) bridge 残余を保持する。`Collection.E`/`Iterable.E`/`Iterator.T` は既存 symbol を再利用して source header collection との孤立化・重複を防ぐ。`__kk_collection_isEmpty`/`__kk_collection_size`/`kk_op_contains`/`__kk_collection_containsAll`/`kk_list_iterator`/`kk_iterable_iterator`/`__kk_mutable_collection_*`/`kk_iterator_hasNext`/`kk_iterator_next` は残置する。`kk_list_random`/`kk_list_randomOrNull` も KSP-1509（PR #6818）後なお no-stdlib/precompiled fallback が参照するため維持する。Set-backed interface dispatch の回帰は `Scripts/diff_cases/collection_interface_set_backed_dispatch.kt` で固定し、PR #6784 の Swift test/Backend/Runtime/CLI/LSP/Repository/kotlinc Diff の全 CI shard が green であることを確認済み。 |
+| `HeaderHelpers+SyntheticCollectionTypeFallbacks.swift` | 1061 | (c) | **KSP-1542 完了（2026-09-16、PR #6784）**: `Collection`/`Iterable`/`Iterator` 系の nominal 宣言は KSP-700（PR #6837）などの bundled Kotlin source を正規経路とし、この Swift ファイルは `--no-stdlib`/precompiled metadata 用 fallback と、runtime box の itable 未登録を迂回する (c) bridge 残余を保持する。`Collection.E`/`Iterable.E`/`Iterator.T` は既存 symbol を再利用して source header collection との孤立化・重複を防ぐ。`__kk_collection_isEmpty`/`__kk_collection_size`/`kk_op_contains`/`__kk_collection_containsAll`/`kk_list_iterator`/`kk_iterable_iterator`/`__kk_mutable_collection_*`/`kk_iterator_hasNext`/`kk_iterator_next` は残置する。`kk_list_random`/`kk_list_randomOrNull` も KSP-1509（PR #6818）後なお no-stdlib/precompiled fallback が参照するため維持する。Set-backed interface dispatch の回帰は `Scripts/diff_cases/collections_jvm.kt` で固定し、PR #6784 の Swift test/Backend/Runtime/CLI/LSP/Repository/kotlinc Diff の全 CI shard が green であることを確認済み。 |
 | `HeaderHelpers+SyntheticComparableResiduals.swift` | 56 | (c) | **KSP-700 で (c) 確定（2026-09-15）**: 旧 `+SyntheticComparableAndCollectionStubs.swift` の3分割先の一つ。`Comparable<in T>`/`compareTo` は bundled Kotlin source（`Comparable.kt`、KSP-797）で完結し、この行の型シェル lookup は `--no-stdlib`/precompiled-metadata フォールバックのみ。残る呼び出し先（`HeaderHelpers+SyntheticComparableHelpers.swift`）は Int/Double 等プリミティブ型を `Comparable<Self>` へ symbol-table レベルで適合させる処理で、プリミティブが宣言可能な supertype list を持たないコンパイラ組込型である以上 Kotlin source で代替できない。Range の型パラメータ境界は KSP-714 により bundled Kotlin declarations が保持する。 |
 | `HeaderHelpers+SyntheticComparableHelpers.swift` | 117 | (c) | 上記の呼び出し先。`setupPrimitiveComparableImplementations`（Int/Long/Double/Float/Char/Boolean/UInt/ULong/UByte/UShort を `Comparable<Self>` へ適合、Companion anchor 込み）。言語コアの組込宣言に相当し KSP-700 後も (c) 恒久残留。KUU-586 で `registerSyntheticPrimitiveCompanionAnchors`（旧 `+SyntheticMathStubs.swift` の Byte/Long/Short nominal + Companion anchor）を移設——同一の `ensureSyntheticPrimitiveCompanionSymbol` 実装を共用する。 |
 | `HeaderHelpers+SyntheticCollectionResiduals.swift` | 176 | (c) | **(c) 確定**: `registerSyntheticCollectionStubs` は orchestrator。登録対象（RandomAccess/Iterable/Collection/AbstractCollection/MutableIterable/MutableCollection/AbstractMutableCollection/List/AbstractList/MutableList/Map/MutableMap/Sequence）の公開 API は bundled Kotlin source へ移行完了しており、残る内容は `--no-stdlib` / precompiled metadata 向け fallback と、ランタイム box 配線用の claimable stub のみ。 |
@@ -555,8 +545,7 @@ The reason codes are:
 > masks the result regardless of dirty input bits). Fixed by routing to the
 > existing `kk_long_to_uint`, which already truncates via
 > `UInt32(truncatingIfNeeded:)` on the same raw-register representation — no
-> new Runtime/RuntimeABI surface. Regression: `Scripts/diff_cases/
-> unsigned_conversions.kt`, `CodegenBackendNumericBoundariesTests.
+> new Runtime/RuntimeABI surface. Regression: `Scripts/diff_cases/strings_numbers.kt`, `CodegenBackendNumericBoundariesTests.
 > testNumericBoundaryULongToUIntTruncates`.
 
 The table is grounded in the current implementations. `RuntimeNumericCoercion`
@@ -770,8 +759,8 @@ Swift `KKContinuation` の dispatcher wrapper は wrapper 自身の再 intercept
 
 移行に伴い generic 高階関数 `fun <T> f(action: () -> T): T` が Unit 本体ラムダから `T` を推論できないコンパイラバグ
 （`KSWIFTK-TYPE-0001`/`KSWIFTK-SEMA-0002`）を同 PR で修正した。ただし `launch { }` 本体からキャプチャ付き suspend 呼び出しを
-行う経路は coroutine lowering の feature gap（`KSWIFTK-CORO-0003`, BUG-049）が残るため、`Scripts/diff_cases/coroutine_mutex_semaphore.kt`
-は引き続き SKIP-DIFF（DEBT-DIFF-003）。
+行う経路は coroutine lowering の feature gap（`KSWIFTK-CORO-0003`, BUG-049）が残るため、`Scripts/diff_cases/coroutines_channels.kt`
+で Mutex / Semaphore と structured concurrency の挙動を kotlinc と比較する。
 
 #### (b) 候補と KSP-499 完了結果 — 103 関数 + 新規実装分
 
@@ -857,7 +846,7 @@ Atomic の内訳:
   `@KsSymbolName("kk_callback_flow_create")` ブリッジ付き宣言へ移行。per-collection runtime channel に backing された
   cold flow として実装し、`send`/`trySend`/`close` が real API 形で解決される。suspend `ProducerScope` receiver は
   launcher continuation ABI を使うため、`CallTypeChecker` はオーバーロード解決後に bundled 宣言が選ばれた場合のみ
-  lambda をマークする（同名のユーザー関数は通常 ABI を維持）。`Scripts/diff_cases/flow_builders.kt` の `SKIP-DIFF` も解除済み。
+  lambda をマークする（同名のユーザー関数は通常 ABI を維持）。`Scripts/diff_cases/coroutines_flow.kt` が channelFlow/callbackFlow の再利用結果を比較する。
 - `__kk_flow_emit_with_timestamp`（1関数）: 用途未確認。将来の `debounce`/`sample` 系実装が必要とする可能性があるため
   KSP-499 後も internal compatibility bridge として保持
 
@@ -866,7 +855,7 @@ Atomic の内訳:
 各 M フェーズ（および RF-STDLIB-004/005 の縦切り）は同一手順で回す。
 **完了条件は「.kt 実配線 + 合成スタブ削除 + runtime 関数削除または `__kk_*` 降格」**（RF-STDLIB-008）。
 
-1. 対象 API の diff ケースを `Scripts/diff_cases/` に追加し、現行実装で green を確認する（挙動の固定）
+1. 相互作用または既知の不一致を `Scripts/diff_cases/<domain>.kt` のケースに追加し、kotlinc E2E で挙動を固定する
 2. `.kt` を書く（配置・命名は §6）。ランタイム依存点は `@KsSymbolName` ブリッジで宣言する。
    `Sources/CompilerCore/Stdlib/kotlin/` 配下に置くだけで自動配線される（除外リスト機構は KSP-505 で撤廃済み）
 3. 優先規則（§5）により Kotlin 版が解決されることを確認し、**同一 PR で**対応する
@@ -1121,8 +1110,7 @@ Swift に残ってよいのは (1) 言語コアの組込宣言（Any/Nothing/プ
 3. **性能エスケープハッチは実測必須**: ベンチ数値（KSP-INF-007 の基盤）を添付できない限り、
    性能を理由とした Swift 残留・(c) 分類を認めない。
 
-4. **二重 oracle**: 移行タスクは diff_kotlinc ケースに加え、bundled .kt を実行して期待値比較する
-   自己完結テスト（KSP-INF-006）を必須にする（テンプレート T 手順7）。
+4. **Oracle**: Kotlin の E2E 挙動差分は `kotlinc` 実行結果と比較する。ABI 境界は生成コードで検証し、純粋ロジックは Lean の証明と仕様テストで扱う。
 5. **Capability Matrix**: 言語機能ブロッカーは KSP-CAP-* として独立起票し、各移行タスクは必要 CAP を
    「前提」に宣言する。「〜が駄目なら中断」文言は CAP 参照へ置換する（ブロッカー先行の原則）。
 6. **(c) 分類の理由コードと再審査**: (c) には理由コード（言語コア / 機構 / syscall / 性能）を付与し、
@@ -1169,7 +1157,7 @@ JVM diff oracle の jar 選択は import 検出で行う（`requires_kotlinx_io`
 io 0.9.1 / coroutines 1.10.2 の取得・checksum・手動 classpath の設定は
 [`Scripts/README.md`](../Scripts/README.md) を参照。`kotlinx.coroutines.test` は core jar
 だけでは提供されないため、test artifact が必要な reference ケースは手動 classpath で
-依存一式を供給する。縮退 API を使うケースは candidate-only テストで範囲を固定する。
+依存一式を供給する。
 
 ### 構造逸脱台帳（§13-8）
 

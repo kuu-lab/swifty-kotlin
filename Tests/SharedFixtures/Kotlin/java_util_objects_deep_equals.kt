@@ -1,5 +1,5 @@
 // KUU-2068: KotlinPoet's annotation-default comparison needs this JVM facade.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 import java.util.Objects
 import java.util.Objects as JavaObjects
 

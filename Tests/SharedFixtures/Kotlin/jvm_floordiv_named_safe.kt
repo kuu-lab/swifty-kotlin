@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 private fun divisor(): Int { print("arg:"); return 3 }
 
 fun main() {

@@ -14,8 +14,8 @@
 `run_matrix.py` 経由で全 native-compat fixture を選択する。
 JVM 用の `diff_kotlinc.sh` に原ケースを再投入する方式は採らない。
 古い原形は `diagnostics/original.kt` と reference evidence に保存済みである。
-各専用 run は現在の diff case を `original-diff-case.kt` に保存し、
-`inputs.json` に hash を記録する。歴史的原形と混同しない。
+各専用 run は監査済みの移設前 snapshot を `original-diff-case.kt` に保存し、
+`inputs.json` に hash を記録する。
 
 | 呼出し先 | 選択・実行範囲 | 証拠 |
 |---|---|---|

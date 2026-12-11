@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin Sequence flatMapTo/flatMapIndexedTo result types and a custom receiver overload; destination effects stay in Scripts/diff_cases/stdlib_kotlin_sequences_Sequence_flat.kt.
+// KUU-1597 Sema owner: pin Sequence flatMapTo/flatMapIndexedTo result types and a custom receiver overload.
 class UserSequence(private val values: Sequence<Int>) : Sequence<Int> {
     override fun iterator(): Iterator<Int> = values.iterator()
 }

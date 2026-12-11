@@ -1,4 +1,4 @@
-// JAVA_FLAGS: -Dfile.encoding=UTF-8
+
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.charset.Charset

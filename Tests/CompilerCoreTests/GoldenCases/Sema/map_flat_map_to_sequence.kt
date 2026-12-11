@@ -1,8 +1,8 @@
 // RF-FIXTURE-018: Map<K,V>.flatMapTo(destination, transform) — a transform
 // returning Sequence<R> (including a constrainOnce() chain) resolves the
 // Sequence overload and returns the same mutable destination C.
-// Scripts/diff_cases/stdlib_kotlin_collections_Map_flat.kt executes the
-// one-shot / exception scenarios.
+
+
 fun flatMapSequence(
     source: Map<String, Int>,
     destination: MutableList<Any>

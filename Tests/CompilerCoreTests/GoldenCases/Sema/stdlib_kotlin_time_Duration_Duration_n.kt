@@ -2,7 +2,7 @@ import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.Duration.Companion.milliseconds
 
-// KUU-1597 Sema owner: pin Duration arithmetic, conversion overloads, and toComponents callback arities; formatted values stay in Scripts/diff_cases/stdlib_kotlin_time_Duration_Duration_n.kt.
+// KUU-1597 Sema owner: pin Duration arithmetic, conversion overloads, and toComponents callback arities.
 fun main() {
     val duration: Duration = 1_500.milliseconds
     val scaled: Duration = duration * 1.5

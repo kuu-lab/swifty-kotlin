@@ -1,6 +1,6 @@
 import kotlin.reflect.KProperty0
 
-// KUU-1597 Sema owner: pin property-reference, delegated getValue, and lateinit isInitialized resolution; observed values stay in Scripts/diff_cases/stdlib_kotlin_KProperty0_n.kt.
+// KUU-1597 Sema owner: pin property-reference, delegated getValue, and lateinit isInitialized resolution.
 var sourceValue: Int = 7
 val delegatedValue by ::sourceValue
 lateinit var lateinitValue: String

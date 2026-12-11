@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin MutableMap.MutableEntry-to-Map.Entry covariance, destructuring, and setValue resolution; values and mutation are exercised in Scripts/diff_cases/stdlib_kotlin_collections_MutableMap_n_n.kt.
+// KUU-1597 Sema owner: pin MutableMap.MutableEntry-to-Map.Entry covariance, destructuring, and setValue resolution.
 private fun <K, V> readOnly(entry: MutableMap.MutableEntry<K, V>): Map.Entry<K, V> = entry
 
 private fun show(entry: MutableMap.MutableEntry<String, Int>): Pair<String, Int> {

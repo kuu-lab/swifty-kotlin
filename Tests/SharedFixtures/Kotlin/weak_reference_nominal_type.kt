@@ -1,4 +1,4 @@
-// DIFF_CANDIDATE_ONLY_EXPECTED_OUTPUT: weak_reference_nominal_type.expected.stdout
+
 @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
 import kotlin.native.ref.WeakReference

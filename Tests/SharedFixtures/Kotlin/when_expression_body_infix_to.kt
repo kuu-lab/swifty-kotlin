@@ -1,6 +1,6 @@
-// DIFF_JVM
+
 // KUU-1927: keep the when suffix and following declarations in their own bodies.
-// KOTLINC_FLAGS: -jvm-target 17
+
 class WhenToDemo1894 {
     private fun choose(flag: Boolean): Pair<Int, Int> = when (flag) {
         true -> 1

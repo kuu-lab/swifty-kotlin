@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 private fun Long.floorDiv(value: Int): Int = value + 100
 
 fun main() {

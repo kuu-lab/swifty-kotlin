@@ -1,5 +1,5 @@
 // KUU-2067: KotlinPoet's accessor modifier set needs EnumSet.noneOf(Class<E>).
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 import java.util.EnumSet
 import java.util.EnumSet as ModifierSet
 

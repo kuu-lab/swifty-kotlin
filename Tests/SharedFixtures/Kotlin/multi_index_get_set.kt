@@ -1,5 +1,5 @@
 // KUU-2075: Multi-index operators must call the selected overload.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 operator fun Array<String>.get(a: Int, b: Int) = this[a + b]
 operator fun Array<String>.set(a: Int, b: Int, value: String) { this[a + b] = value }
 operator fun <T> List<T>.get(a: Int, b: Int): T = this[a + b]

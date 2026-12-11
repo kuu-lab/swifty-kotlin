@@ -1,7 +1,7 @@
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-// KUU-1597 Sema owner: pin Clock.Companion/System singleton types and custom Clock.now; identity/current-time values stay in Scripts/diff_cases/stdlib_kotlin_time_Clock_n_n.kt.
+// KUU-1597 Sema owner: pin Clock.Companion/System singleton types and custom Clock.now.
 class FixedClock : Clock {
     override fun now(): Instant = Instant.fromEpochMilliseconds(1234L)
 }

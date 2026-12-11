@@ -1,8 +1,0 @@
-null
-bad input
-null
-null
-null
-null
-character:bad input
-exception:other

@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 fun main() {
     // KUU-3918: Regex.matches is `infix` in the Kotlin stdlib.
     val digits = Regex("[0-9]+")

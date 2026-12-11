@@ -2,7 +2,7 @@
 import kotlin.coroutines.*
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 
-// KUU-1597 Sema owner: pin SafeContinuation constructors, context, and result APIs; state-machine behavior stays in Scripts/diff_cases/stdlib_kotlin_coroutines_SafeContinuation_SafeContinuation_n.kt.
+// KUU-1597 Sema owner: pin SafeContinuation constructors, context, and result APIs.
 fun main() {
     val completion: Continuation<Int> = Continuation(EmptyCoroutineContext) {}
     val withValue: SafeContinuation<Int> = SafeContinuation(completion, 42)

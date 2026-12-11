@@ -7,7 +7,7 @@
 // necessarily a LinkedHashMap) is covered by the Diagnostics golden case
 // linkedhashmap_mutablemap_argument_rejected.kt. Updates, lookups, entries
 // HOFs, iteration and the `is HashMap`/`is LinkedHashMap` runtime identity are
-// executed by Scripts/diff_cases/linkedhashmap_alias.kt and map_entries_hof.kt.
+
 
 fun processLinkedMap(map: LinkedHashMap<String, Int>) {}
 

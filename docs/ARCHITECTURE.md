@@ -246,8 +246,7 @@ Tests/
 ### Synthetic member link tests
 
 `Tests/CompilerCoreTests/Sema/*SyntheticMemberLinkTests*.swift` と `*SourceMigrationTests*` / メンバー単位 `*FunctionTests*` の簿記テスト群は 2026-09 に撤去済み。
-stdlib メンバーの挙動カバレッジは `Scripts/diff_cases/`（JVM kotlinc との実行差分）と GoldenCases が担い、JVM 参照側で比較できない API は `// SKIP-DIFF (DEBT-DIFF-001)` ケースとして残す。
-新しい stdlib メンバーを追加するときは、シンボル内部をピンする単体テストではなく diff_cases / golden ケースを足す。
+stdlib の E2E 挙動差分は `Scripts/diff_cases/` のドメインスイートで JVM `kotlinc` と比較し、型・構文の仕様は GoldenCases と Lean の証明で固定する。`compile_fail/` は不正コードのコンパイル拒否一致だけを確認する。kotlinc を oracle にできない候補専用ケースはこのスイートに入れない。
 
 ### Codegen 実行テスト資産 (fixture 駆動)
 
@@ -440,9 +439,9 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 | `refactoring-metrics` | `Scripts/loc_report.sh`（artifact `refactoring-metrics-<run id>`） |
 | `build-release-kswiftc` | `swift build -c release --product kswiftc` を 1 回だけ実行し `kswiftc-release-<run id>` artifact にする |
 | `verify-js-annotations` | release `kswiftc` artifact を使い、JS annotation の fixture を 4 分割して source/artifact × O0/O2 で実行。artifact `js-annotations-evidence-<run id>-shard-<0–3>` |
-| `verify-diff` | release `kswiftc` を展開し、JDK 21 + kotlinc 2.4.20 で `Scripts/diff_kotlinc.sh` を O0 は 4 シャード、O2 は 8 シャードに分けて実行。O0 shard 1 は `Scripts/diff_diagnostics.sh` も実行。失敗時は `kotlinc-diff-regression-<run id>-<O0\|O2>-shard-<n>` artifact |
-| `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` マーカー付きケースを `kswiftc --emit jar` + `java -Xverify:all -cp` で実行し kotlinc 参照と diff。JVM stdlib jar を `Scripts/validate_jvm_stdlib.py` で静的検証。artifact `kotlinc-diff-jvm-<run id>` |
-| `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` マーカー付きケースを `kswiftc --target wasm32-wasi` + `node:wasi` / `wasmtime`（engine マトリクス）で実行し kotlinc 参照と diff。artifact `kotlinc-diff-wasm-<run id>-<engine>` |
+| `verify-diff` | JDK 21 + kotlinc 2.4.20 と release `kswiftc` でドメインスイートを O0 / O2 で一度ずつ実行し、`compile_fail/` は両コンパイラの拒否一致を確認 |
+| `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` 付きスイートを kotlinc 参照と実行比較し、JVM stdlib jar も静的検証 |
+| `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` 付きスイートを `node:wasi` / `wasmtime` で kotlinc 参照と実行比較 |
 | `audits` | `build-debug-tests` のバンドルを `--skip-build` で再利用し、`Scripts/dead_code_audit.sh` と `DUMP_SURFACE=1` の `FictionAuditDumpTests` を実行。artifact `nightly-audits-<run id>` |
 
 セットアップアクション（`.github/actions/`）:
@@ -471,7 +470,7 @@ CI では `swift-checks`（`ci.yml`）と `build-debug-tests` / `verify-core` / 
 
 ### CI 失敗時のデバッグ（短い手順）
 
-- **kotlinc diff が落ちた場合**: `verify-diff` ジョブの **Summary**（`Scripts/diff_kotlinc_ci_summary.sh` が生成）と **Artifacts**（`kotlinc-diff-regression-<run id>-shard-<n>`、TSV と失敗ケースディレクトリ）を確認。全文ログでは `FAIL ` で検索。`gh run view <id> --log-failed` だけでは、`continue-on-error` により diff 本体のステップが「失敗扱い」にならず **差分ログが出ない**ことがある。
+- **kotlinc diff が落ちた場合**: `verify-diff` / `verify-jvm-diff` / `verify-wasm` のジョブログで `FAIL ` と最初の compile / stdout 差分を確認する。
 - **テスト / スモーク**: 各 verify ジョブの Summary（"Reproduce hints"）にローカル再現用コマンドを記載。`jscpd` 失敗時も `repository-checks` の Summary を確認。
 
 ---
@@ -525,7 +524,7 @@ CI では `swift-checks`（`ci.yml`）と `build-debug-tests` / `verify-core` / 
 |---|---|---|
 | フェーズ単体テスト | `Tests/CompilerCore{Frontend,Sema,KIRLowering}Tests/{Phase}/`（Lexer/Parser/AST→Frontend、Sema、KIR/Lowering→KIRLowering） | `bash Scripts/swift_test.sh --filter {TestClass}` |
 | ゴールデンテスト | `Tests/CompilerCoreTests/GoldenCases/` | `bash Scripts/swift_test.sh --filter Golden` |
-| kotlinc 回帰テスト | `Scripts/diff_cases/*.kt` | `bash Scripts/diff_kotlinc.sh Scripts/diff_cases` |
+| kotlinc E2E 差分 | `Scripts/diff_cases/*.kt` と `compile_fail/` | `bash Scripts/diff_kotlinc.sh Scripts/diff_cases` |
 | Codegen 実行テスト (fixture) | `Tests/CompilerBackendTests/Fixtures/<領域>/<ケース>/{*.kt,expected.txt}` | `bash Scripts/swift_test.sh --filter CodegenBackendFixtureTests` |
 | E2E スモークテスト | `Tests/CompilerCoreTests/Integration/SmokeTests.swift` | `bash Scripts/swift_test.sh --filter SmokeTests` |
 
