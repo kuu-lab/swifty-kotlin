@@ -20,7 +20,7 @@ struct CoroutineAPIShapeTests {
         fun dispatchNeeded(context: CoroutineContext): Boolean = isDispatchNeeded(context)
         fun dispatcherMethod(dispatcher: CoroutineDispatcher, context: CoroutineContext): Boolean =
             dispatcher.isDispatchNeeded(context)
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -36,7 +36,7 @@ struct CoroutineAPIShapeTests {
         } catch (_: Throwable) {
             exception
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -52,7 +52,7 @@ struct CoroutineAPIShapeTests {
         } catch (_: Throwable) {
             exception
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -64,7 +64,7 @@ struct CoroutineAPIShapeTests {
 
         fun recover(exception: Throwable, continuation: Continuation<*>): Throwable =
             recoverStackTrace(exception, continuation)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)], allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
                 "\(ctx.diagnostics.diagnostics)")
     }
@@ -90,7 +90,7 @@ struct CoroutineAPIShapeTests {
             val recovered = kotlinx.coroutines.internal.recoverStackTrace(exception)
             return recovered
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -100,7 +100,7 @@ struct CoroutineAPIShapeTests {
         import kotlinx.coroutines.Job
         fun f() = Job()
         fun child(parent: Job?) = Job(parent)
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -130,7 +130,7 @@ struct CoroutineAPIShapeTests {
             job.getCancellationException()
             job.join()
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
@@ -191,7 +191,7 @@ struct CoroutineAPIShapeTests {
             val receiver: CoroutineScope = this
             println(receiver.coroutineContext)
         }
-        """, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        """, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         if useArtifact {
             #expect(ctx.options.stdlibLibraryPath != nil, "Expected the test stdlib artifact to be loaded")
         }
@@ -241,7 +241,7 @@ struct CoroutineContextElementKeySourceTests {
             override val key: CoroutineContext.Key<*> = Wrong
         }
         """
-        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: useLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: useLibrary)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: useLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
         if useLibrary { #expect(context.options.stdlibLibraryPath != nil) }
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
@@ -272,7 +272,7 @@ struct CoroutineContextElementKeySourceTests {
             val removed: CoroutineContext = context.minusKey(Key)
             val combined: CoroutineContext = context.plus(Element())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let context = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext"))
@@ -322,7 +322,7 @@ struct CoroutineContextElementKeySourceTests {
             val explicitId: CoroutineId? = coroutineContext[CoroutineId.Key]
         }
         """
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: useLibrary)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -362,7 +362,7 @@ struct CoroutineContextElementKeySourceTests {
         }
         fun lookup(value: Lookup): Item? = value[Item]
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -378,7 +378,7 @@ struct CoroutineContextElementKeySourceTests {
         }
         fun lookup(value: Lookup): Item? = value[Item]
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -394,7 +394,7 @@ struct CoroutineContextElementKeySourceTests {
         ElementMemberExpectation(name: "minusKey", expectedKind: .function),
     ])
     func elementMembersHaveOneSourceOwner(expectation: ElementMemberExpectation) throws {
-        let ctx = try semaContext(from: "import kotlin.coroutines.CoroutineContext")
+        let ctx = try semaContext(from: "import kotlin.coroutines.CoroutineContext", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "CoroutineContext", "Element", expectation.name].map(ctx.interner.intern)
@@ -424,7 +424,7 @@ struct CoroutineContextElementKeySourceTests {
 
         fun key(item: AbstractCoroutineContextElement): CoroutineContext.Key<*> = item.key
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "AbstractCoroutineContextElement", "key"].map(ctx.interner.intern)
@@ -457,7 +457,7 @@ struct CoroutineContextElementKeySourceTests {
         class Item : \(testCase.qualifier).Marker
         fun marker(): \(testCase.qualifier).Marker = Item()
         """
-        let ctx = try semaContext(from: [declaration, source])
+        let ctx = try semaContext(from: [declaration, source], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let marker = try #require(ctx.symbol("nested.Outer.Marker"))
@@ -480,7 +480,7 @@ struct CoroutineContextElementKeySourceTests {
         class Item : collision.Marker
         fun marker(): collision.Marker = Item()
         """
-        let ctx = try semaContext(from: [imported, qualified, source])
+        let ctx = try semaContext(from: [imported, qualified, source], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let marker = try #require(ctx.symbol("collision.Marker"))

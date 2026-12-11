@@ -43,7 +43,7 @@ struct LoweringInstructionLocationParityTests {
             println(risky(4))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "LocParity", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "LocParity", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         var functionCount = 0
@@ -235,7 +235,7 @@ struct NativeCInteropUseContentsLoweringTests {
             return value.useContents { this }
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "UseContentsLowering", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "UseContentsLowering", emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 

@@ -11,7 +11,7 @@ extension JVMBackendTests {
         fun kClassInt(callback: (kotlin.reflect.KClass<Int>) -> Unit) {}
         fun arrayInString(callback: (Array<in String>) -> Unit) {}
         fun arrayString(callback: (Array<String>) -> Unit) {}
-        """)
+        """, includeStdlib: true)
         let sema = try #require(context.sema)
 
         func callbackType(_ functionName: String) throws -> TypeID {
@@ -101,7 +101,7 @@ extension JVMBackendTests {
         fun oneArgument(callback: (String) -> Unit) {}
         fun twoArguments(callback: (String, Int) -> Unit) {}
         fun threeArguments(callback: (String, Int, Boolean) -> Unit) {}
-        """)
+        """, includeStdlib: true)
         let sema = try #require(context.sema)
 
         func callbackType(_ functionName: String) throws -> TypeID {

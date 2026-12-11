@@ -17,7 +17,7 @@ struct WhenExhaustivenessSuppressionTests {
         for source: String,
         expecting expected: [ExpectedDiagnostic] = []
     ) throws -> CompilationContext {
-        try semaContext(from: [source], expecting: expected)
+        try semaContext(from: [source], expecting: expected, includeStdlib: true)
     }
 
     @Test func noElseInWhenSuppressesSealedWhenOnFunction() throws {
@@ -268,7 +268,7 @@ struct WhenCallableReferenceInvocationTests {
                 else -> throw IllegalArgumentException("x")
             }(value.substring(2))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -287,7 +287,7 @@ struct WhenCallableReferenceInvocationTests {
             "42" -> ::parse
             else -> ::other
         })(value)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -314,7 +314,7 @@ struct WhenCallableReferenceInvocationTests {
         }
         fun multiAnyFirst(flag: Int) = (when (flag) { 0 -> ::multi; 1 -> ::anyOther; else -> ::intOther })(1)
         fun multiIntFirst(flag: Int) = (when (flag) { 0 -> ::multi; 1 -> ::intOther; else -> ::anyOther })(1)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -337,7 +337,7 @@ struct WhenCallableReferenceInvocationTests {
         fun rejectCondition() = (if (missing) ::maybe else ::fixedInt)(1)
         fun rejectBranch() = (if (true) ::maybe else ::absent)(1)
         fun rejectArgument(flag: Boolean) = (if (flag) ::maybe else ::fixedInt)(missingArg)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let errorLines = Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
@@ -364,7 +364,7 @@ struct WhenCallableReferenceInvocationTests {
         """,
     ])
     func stillRejectsInvalidControls(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected an error for: \(source)")
     }
 }

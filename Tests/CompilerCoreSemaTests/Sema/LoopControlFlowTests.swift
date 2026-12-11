@@ -296,7 +296,7 @@ struct ForLoopVariableTypeAnnotationTests {
         "fun main() { for (c: CharSequence in \"abc\") println(c) }",
     ])
     func mismatchedLoopVariableTypeIsRejected(_ source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
@@ -308,7 +308,7 @@ struct ForLoopVariableTypeAnnotationTests {
         "fun main() { for (i: Int in 1..3) println(i) }",
     ])
     func matchingOrSupertypeLoopVariableTypeIsAccepted(_ source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
@@ -320,7 +320,7 @@ struct ForLoopVariableTypeAnnotationTests {
                 i
             }
         }
-        """#)
+        """#, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let loopIndex = try #require(ast.arena.exprs.indices.first { index in
             if case .forExpr = ast.arena.exprs[index] { return true }

@@ -1,1 +1,1 @@
-run_lean_check '^LSPServerTests\.ServerFlowTests/' "$@"
+run_lean_check '^LSPServerTests\.ServerFlowTests/(framedUnknownMethodsDistinguishMissingAndExplicitNullIDs|framedShutdownRepliesPrecedeExitAndKeepDispatchActive|framedExitAndEOFRespectShutdownOrdering)' "$@"

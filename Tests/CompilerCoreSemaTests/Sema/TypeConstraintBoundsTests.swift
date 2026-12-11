@@ -36,7 +36,7 @@ struct TypeConstraintBoundsTests {
             val box = Box<Int?>(null)
             val member: String? = box.echo<String?>(null)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -132,7 +132,7 @@ struct TypeConstraintBoundsTests {
         let ctx = try semaContext(from: """
         \(declaration)
         fun probe() = bounded<Int?>(null)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-BOUND"
         }, "\(ctx.diagnostics.diagnostics)")
@@ -143,7 +143,7 @@ struct TypeConstraintBoundsTests {
         fun <T : Comparable<T>> select(element: () -> T): T? = element()
         fun unsignedValue(): UInt? = select { 1u }
         fun signedValue(): Int? = select { 1 }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -213,7 +213,7 @@ struct TypeConstraintBoundsTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // upperBoundViolationEmitsBoundDiagnostic
@@ -288,7 +288,7 @@ struct TypeConstraintBoundsTests {
             = v.toString()
         """
 
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try requireTestValue(ctx.ast, "Missing AST")
@@ -385,7 +385,7 @@ struct TypeConstraintBoundsTests {
             }
             """
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }
 
@@ -404,7 +404,7 @@ struct TypeConstraintBoundsTests {
             }
             fun <T> h(t: T) where T : Comparable<T> = t
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -416,7 +416,7 @@ struct TypeConstraintBoundsTests {
             fun <T> f(t: T): T where T : Comparable<T> = t
             f(NotComparable())
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.severity == .error },
             "Expected a bound-constraint error, got: \(ctx.diagnostics.diagnostics)"
