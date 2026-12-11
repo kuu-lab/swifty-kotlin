@@ -1,9 +1,15 @@
-import Crypto
-import CryptoKit
-import Dispatch
 import Foundation
-import Glibc
 import SHA256Support
+#if canImport(CryptoKit)
+import CryptoKit
+#elseif canImport(Crypto)
+import Crypto
+#endif
+#if canImport(Darwin)
+import Dispatch
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 package enum AndroidBuildTool {
     package static func run(
@@ -245,9 +251,7 @@ public extension CompilerDriver {
     }
 }
 
-#if canImport(CryptoKit)
-#elseif canImport(Crypto)
-#endif
+
 
 public struct FileFingerprint: Equatable, Codable {
     public let path: String
@@ -374,9 +378,7 @@ public struct IncrementalFrontendState: Codable {
     }
 }
 
-#if canImport(Darwin)
-#elseif canImport(Glibc)
-#endif
+
 
 /// Marked `@unchecked Sendable` because the result is produced on the spawned
 /// thread and consumed on the caller thread; the join back to the caller
