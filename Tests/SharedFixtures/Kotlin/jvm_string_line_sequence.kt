@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 import kotlin.sequences.Sequence
 
 private class TrackingCharSequence(private val value: String) : CharSequence {

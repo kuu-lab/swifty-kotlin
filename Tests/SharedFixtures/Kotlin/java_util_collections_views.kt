@@ -1,4 +1,4 @@
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 // KUU-2059: four Collections methods used by KotlinPoet at
 // https://github.com/square/kotlinpoet/tree/4003e9aa402b50c65a2d809a2b43c7dfd8c7183e
 // JVM oracle: Kotlin 2.3.10, -Xjdk-release=17. Copies are separate controls.

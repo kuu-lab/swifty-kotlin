@@ -1,5 +1,5 @@
 // KUU-2002: CharArray Int selectors and the original Day14 score shape.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 class CharArraySumOfGrid {
     private fun Array<CharArray>.score(): Int =
         mapIndexed { y, row ->

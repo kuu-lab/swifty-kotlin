@@ -1,5 +1,5 @@
 // KUU-2144: local constructor properties must expose their packed array type.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
 typealias Count = Int

@@ -1,4 +1,4 @@
-// DIFF_CANDIDATE_ONLY_EXPECTED_OUTPUT: stdlib_kotlin_native_IncorrectDereferenceException_n_n.expected.stdout
+
 // JVM kotlinc has no kotlin.native reference API for this fixture.
 @file:Suppress("DEPRECATION_ERROR")
 

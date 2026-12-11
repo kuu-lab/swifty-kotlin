@@ -61,14 +61,14 @@ git diff -- Tests/CompilerCoreTests/GoldenCases
 ### kotlinc 回帰差分
 
 ```bash
-bash Scripts/diff_kotlinc.sh Scripts/diff_cases/hello.kt  # 単一ケース
+bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt  # 単一スイート
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases            # 全ケース
 DIFF_BACKEND=jvm bash Scripts/diff_kotlinc.sh Scripts/diff_cases/foo.kt   # JVM バックエンドレーン（`// DIFF_JVM` マーカー対象。wasm は DIFF_BACKEND=wasm）
 ```
 
-CI で diff が落ちたとき: GitHub 上はジョブ **Summary** と **Artifacts**（TSV・失敗ケースディレクトリ）を優先。`gh run view RUN_ID --log-failed` だけだと、kotlinc diff ステップは `continue-on-error` のため **本体ログが含まれない**ことがある。全文ログでは `FAIL ` を grep。
+CI で diff が落ちたとき: nightly の kotlinc diff は `FAIL <file>` と最終 `Summary` をジョブログへ出す。ケース用の TSV / failure artifact は作らない。`gh run view RUN_ID --log-failed` で該当 step を確認する。
 
-CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 全件）とその JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付きケースのみ）、JS annotation evidence、dead-code / fiction audit。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する（失敗 artifact 名は `kotlinc-diff-regression-<run id>-{O0,O2}-shard-<n>`）。
+CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）、JS annotation evidence、dead-code / fiction audit。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
 
 ### リファクタ PR のゲート
 
@@ -86,7 +86,7 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 
 このリポジトリのゲートは人間の待ち時間より長いので、完了を待ってブロックしない。
 
-- **長時間ゲートはサブエージェントに出す。** `bash Scripts/diff_kotlinc.sh Scripts/diff_cases`（約 1400 ケース、30 分超、PASS/FAIL はケース単位で出るがサマリは最後）や `bash Scripts/swift_test.sh` の全テストは、サブエージェントに渡してその間に別の作業を進める。脱線や文脈不足が見えたら介入する。
+- **長時間ゲートはサブエージェントに出す。** `bash Scripts/swift_test.sh` の全テストは、サブエージェントに渡してその間に別の作業を進める。kotlinc diff corpus は 19 実行スイートと 10 個の compile-reject 入力に整理した。脱線や文脈不足が見えたら介入する。
 - **ただし同じ worktree で `swift build` / `swift test` を重ねない。** 同一 worktree での `swift build` と `swift test --skip-build` の同時実行は 0 CPU で停止し、重量 `swift test` を 2 本同時に起動すると `.outputUnavailable` の偽フレークが出る実績がある。並行させるなら別 worktree か、ビルドを伴わない作業にする。
 - **仕様準拠の判定は新しい文脈のサブエージェントに任せる。** RF 系ゲートやゴールデン更新が妥当かは、自己批評よりも、変更の意図を知らないサブエージェントに「[`docs/spec.md`](docs/spec.md) / ゴールデン差分と実装が一致しているか」を検証させた方が精度が高い。差分が大きい更新では、まとめて最後に見るのではなく途中で一度挟む。
 
@@ -202,7 +202,7 @@ CI の [`.github/actions/setup-llvm/action.yml`](.github/actions/setup-llvm/acti
 ```bash
 swift build
 bash Scripts/swift_test.sh --filter SmokeTests -Xswiftc -swift-version -Xswiftc 6
-.build/debug/kswiftc Scripts/diff_cases/hello.kt -o /tmp/hello && /tmp/hello
+.build/debug/kswiftc Scripts/measurement_cases/hello.kt -o /tmp/hello && /tmp/hello
 ```
 
 - **スモーク**: `SmokeTests` はドライバ・KIR・LLVM オブジェクト生成まで（約 3 分、初回はテスト用バイナリのビルド込み）。

@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 private fun Long.mod(label: String): String = "$label:$this"
 private fun Int.mod(value: Int): Int = value + 80
 

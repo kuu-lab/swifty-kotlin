@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 import kotlin.time.Instant
 import kotlin.time.isDistantFuture
 import kotlin.time.isDistantPast

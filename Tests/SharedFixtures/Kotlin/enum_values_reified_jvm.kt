@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 enum class Color { RED, BLUE }
 enum class Larger { FIRST, SECOND, THIRD }
 enum class Empty

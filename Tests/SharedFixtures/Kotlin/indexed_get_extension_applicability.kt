@@ -1,5 +1,5 @@
 // KUU-2001: Inapplicable members must not hide operator get extensions.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 data class Point(val x: Int, val y: Int)
 data class ConcretePoint(val x: Int, val y: Int)
 data class Vertex<T>(val value: T)

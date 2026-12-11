@@ -1,5 +1,5 @@
-// DIFF_CANDIDATE_ONLY: kotlin.native.concurrent.Worker has no JVM kotlinc oracle.
-// DIFF_CANDIDATE_ONLY_EXPECTED_OUTPUT: kuu2685_mutable_state_flow_concurrency.expected.stdout
+
+
 @file:Suppress("DEPRECATION_ERROR")
 @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
 

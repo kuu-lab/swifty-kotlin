@@ -11,11 +11,8 @@
 | `summarize_stdlib_timings.py` | – | Summarize opt-in stdlib artifact build durations and overlap across processes |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
 | `js_annotations/run_ci.py` | ✓ | JVM-independent annotation/view/reflection source/artifact O0/O2 matrix, runner regressions, and KUU-1480 evidence; see [handoff](../docs/js-annotations-ci-evidence.md) |
-| `diff_kotlinc.sh` | ✓ | Behavioral diff of `kswiftc` vs `kotlinc` over `diff_cases/`, plus candidate-only output checks for target-specific cases; persists failure artifacts |
+| `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
 | `real_programs/run.py` | – | Run the [23 pinned public Kotlin consumers](real_programs/round1/README.md) against Kotlin 2.3.10 and native O0/O2 with one fresh shared stdlib; compare exit code, stdout, and stderr |
-| `run_candidate_only.sh` | ✓ | Compile one Kotlin case without a JVM reference and compare stdout with its `.expected` file |
-| `diff_diagnostics.sh` | ✓ | Diagnostic differential over `diagnostic_cases/`: compile acceptance and normalized error line sets |
-| `diff_kotlinc_ci_summary.sh` | ✓ | Render the diff TSV report as a markdown step summary with embedded diffs |
 | `loc_report.sh` | – | Refactoring guard metrics as TSV (LoC by directory, `kk_` literals, TODO/FIXME counts) |
 | `dead_code_audit.sh` | – | Audit `@_cdecl kk_*` runtime symbols unreachable from the compiler |
 | `benchmark_stdlib_hof.sh` | – | Runtime micro-benchmark harness over `benchmark_cases/` (median wall-clock per case) |
@@ -28,7 +25,7 @@
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
 | `check_atomicfu_api_reference.py` | – | Verify the pinned kotlinx.atomicfu 0.33.0 KLIB/JVM snapshots, target-aware declaration index, and unsupported API names |
 | `generate_atomicfu_api_index.py` | – | Build the deterministic per-declaration common/native API ledger with source provenance, visibility, overloads, and annotations (`--output PATH` writes it for inspection) |
-| `lib/common.sh` | (sourced) | Shared helpers: worker detection, interleaved sharding, filter chunking, case-name sanitizing, diff-tooling preflight, case-directive parsing, artifact-collision avoidance |
+| `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, build-slot coordination, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
 
 ## Lean regression checks
@@ -212,35 +209,6 @@ sudo xcode-select -s /Applications/Xcode.app
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer bash Scripts/swift_test.sh ...
 ```
 
-## Candidate-only diff cases
-
-Some cases have no JVM `kotlinc` reference target. Mark these in the Kotlin
-source with `// DIFF_CANDIDATE_ONLY_FROM_SOURCE`, add a sibling `.expected`
-file or ordered `// EXPECT-STDOUT:` lines containing the expected stdout,
-then run the case without kotlinc or a JDK reference. The
-candidate compiles bundled stdlib sources with the case rather than using a
-precompiled artifact, preserving internal source-backed declarations:
-
-```bash
-bash Scripts/diff_kotlinc.sh --candidate-only Scripts/diff_cases/stdlib_kotlin_concurrent_AtomicIntArray_n_n.kt
-```
-
-Regular differential runs execute these cases in the same source mode, in
-both serial and parallel runs. Expected-stdout oracles that do not need
-bundled sources use `// DIFF_CANDIDATE_ONLY_EXPECTED_OUTPUT: <sidecar>` and
-also run in the regular lane. The separate `run_candidate_only.sh` lane
-owns `// CANDIDATE-ONLY` cases with `.expected.stderr` compile-diagnostics
-sidecars (and any remaining `.expected.stdout` ones). Run `bash
-Scripts/test_diff_kotlinc_candidate_from_source.sh` to verify discovery,
-source compilation, and exclusion from that lane.
-
-A source-only case whose bundled-source compile has a measured exceptional
-cost may set `// DIFF_CANDIDATE_ONLY_FROM_SOURCE_COMPILE_TIMEOUT: <seconds>`.
-This is a per-case minimum: the effective compile timeout is the greater of
-the marker and the configured `DIFF_COMPILE_TIMEOUT` or `--compile-timeout`.
-Use it only with evidence that the case needs more time; runtime timeout is
-unchanged. Failure artifacts record the effective compile timeout.
-
 ## Runtime ABI link validation
 
 Validate compiler runtime link names against `RuntimeABISpec`:
@@ -334,358 +302,41 @@ bash Scripts/swift_test.sh --filter Golden
 bash Scripts/swift_test.sh --filter Golden
 ```
 
-## Candidate-only Kotlin cases
+## kotlinc E2E diff
 
-Cases marked `// CANDIDATE-ONLY` under `Scripts/diff_cases/` do not use the JVM
-`kotlinc` reference. The runner compiles each case and any supplied support
-sources into one candidate module, runs the native executable, and compares
-output against its sibling `.expected.stdout`, `.expected.stderr`, or
-`.expected` file:
-
-```bash
-bash Scripts/run_candidate_only.sh Scripts/diff_cases
-```
-
-The runner reuses `.artifacts/diff_kotlinc/KSwiftKStdlib.kklib` when present.
-Set `KSWIFTK_STDLIB_LIBRARY` to reuse another prebuilt artifact.
-
-## kotlinc diff workflow
-
-Run one case:
-
-```bash
-bash Scripts/diff_kotlinc.sh Scripts/diff_cases/hello.kt
-```
-
-The stdlib artifact build has its own 600-second timeout, independent of the
-120-second per-case compile timeout. Override it with `--stdlib-timeout <seconds>`
-or `DIFF_STDLIB_COMPILE_TIMEOUT`; a timeout is reported separately from a
-compiler failure. The same setting is forwarded to candidate-only runs.
-
-For a case without a JVM reference target, add
-`// DIFF_CANDIDATE_ONLY_EXPECTED_OUTPUT: <sidecar-filename>` to the `.kt` file
-and store its expected stdout in a regular sidecar file beside the source. The
-harness compiles and runs that case with `kswiftc` and compares stdout to the
-sidecar. A direct invocation of that case does not require or invoke kotlinc or
-Java; a directory run uses this
-mode only for marked cases and keeps the JVM comparison for other cases.
-
-Run all tracked regression cases:
+`Scripts/diff_cases/` contains language-domain suites. Each normal `.kt` file
+runs independent `caseXxx()` functions from `main()` and prints one
+`[case_name] <result>` line per case. `compile_fail/` has one invalid program
+per file; it passes when both compilers reject the program. The runner compares
+compile acceptance, process exit code, and stdout. It does not compare
+compiler diagnostics or use committed expected-output snapshots.
 
 ```bash
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
+bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
-Cases that cannot use the JVM reference compiler can opt into candidate-only
-execution with `// DIFF_CANDIDATE_ONLY` and exactly one
-`// DIFF_EXPECT_STDOUT: <expected line>` directive. The harness compiles and runs
-the case with `kswiftc`, then compares stdout (with a trailing newline) against
-the expected line. It does not invoke `kotlinc` or `java` when every selected
-case is candidate-only; in a mixed run, those tools are used only by the other
-cases. Run a candidate-only file directly to verify it without JVM tooling:
+The default backend is native. `DIFF_BACKEND=jvm` runs suites marked
+`// DIFF_JVM`; `DIFF_BACKEND=wasm` runs `// DIFF_WASM` cases. The JVM lane
+checks collection dispatch, numeric boxing, and erased interface dispatch; the
+native lane also covers Java interop, while WASM checks unsigned progression
+boundaries.
+Catch expected exceptions in Kotlin and print the exception class in the case
+result so the comparison stays on program output.
 
-```bash
-bash Scripts/diff_kotlinc.sh Scripts/diff_cases/stdlib_kotlin_native_concurrent_ThreadLocal_n_n.kt
-```
-
-For the audited `js_annotations.kt` migration, use the dedicated native lane:
-
-```bash
-KSWIFTK_OPTIMIZE_COMPILER_CORE=1 swift build --product kswiftc
-KOTLINC=/not-used JAVA_BIN=/not-used python3 Scripts/js_annotations/run_ci.py
-```
-
-Pass `--kswiftc .build/out/Products/Debug/kswiftc` for the Xcode build layout.
-This runs all 27 native fixtures across source injection/fresh `.kklib` and
-O0/O2, preserving failures, timeouts, and unexecuted cases in evidence artifacts.
-PR CI owns the fast runner regressions; `nightly-full.yml` owns the real matrix
-in `verify-js-annotations`. See [runner commands](js_annotations/README.md) and
-[coverage and SKIP-removal handoff](../docs/js-annotations-ci-evidence.md). The current
-SKIP remains until the full evidence is ready; this does not run the JVM diff.
-
-`diff_kotlinc.sh` detects imports in the target file or recursively in a target
-directory and downloads JVM reference jars from Maven Central:
-
-| Import | Artifact | Default version |
-|---|---|---|
-| `kotlinx.coroutines` | `kotlinx-coroutines-core-jvm` | 1.11.0 |
-| `kotlinx.io` | `kotlinx-io-core-jvm` | 0.9.2 |
-| `kotlinx.io.bytestring` | Both io core and `kotlinx-io-bytestring-jvm` | 0.9.2 |
-| `kotlinx.atomicfu` | `atomicfu-jvm` | 0.33.0 |
-| `kotlinx.serialization` | `kotlinx-serialization-json-jvm` + `kotlinx-serialization-core-jvm` | 1.13.0 |
-
-Cases using multiple libraries receive all their dependencies, including
-atomicfu wildcard, individual, and alias imports. This import
-detection is the equivalent of a `requires_kotlinx_io` header; no extra header
-is needed. An explicit `--kotlinc-classpath` / `KOTLINC_CLASSPATH` bypasses all
-automatic downloads, so supply every required jar in that classpath.
-Cases using only fully qualified atomicfu expressions can supply the pinned
-jar with `--kotlinc-classpath`.
-You can control the cached path and version with:
-
-```bash
-export KOTLINC_COROUTINES_VERSION=1.11.0
-export KOTLINC_KOTLINX_IO_VERSION=0.9.2
-export KOTLINC_ATOMICFU_VERSION=0.33.0
-export KOTLINC_DEP_DIR=/path/to/.runtime-build/deps
-```
-
-Downloads are checksum-verified. For versions without a checksum baked into
-the script, also set:
-
-```bash
-export KOTLINC_COROUTINES_SHA256=<expected sha256 of the jar>
-export KOTLINC_KOTLINX_IO_SHA256=<expected sha256 of the io core jar>
-export KOTLINC_KOTLINX_IO_BYTESTRING_SHA256=<expected sha256 of the bytestring jar>
-export KOTLINC_ATOMICFU_SHA256=<expected sha256 of the atomicfu jar>
-```
-
-Override individual cached paths with `KOTLINC_COROUTINES_JAR`,
-`KOTLINC_KOTLINX_IO_JAR`, `KOTLINC_KOTLINX_IO_BYTESTRING_JAR`, and
-`KOTLINC_ATOMICFU_JAR`.
-Run `bash Scripts/test_diff_kotlinc_dependencies.sh` to check dependency
-selection without downloading jars or building the compiler.
-
-The atomicfu reference is the real Maven Central `atomicfu-jvm:0.33.0` jar,
-SHA-256 `cdc94bfe4f739a0121860e61977d5c1e6a3d53c21f2471493393ba9e900d394e`.
-Unknown versions require an explicit checksum. Both downloaded and cached jars
-are verified before use. The scalar reference runs without the atomicfu plugin:
-
-```bash
-atomicfu_jar=/path/to/atomicfu-jvm-0.33.0.jar
-printf '%s  %s\n' cdc94bfe4f739a0121860e61977d5c1e6a3d53c21f2471493393ba9e900d394e "$atomicfu_jar" | sha256sum -c
-kotlinc Scripts/atomicfu_native_reference/atomicfu_scalar.kt -classpath "$atomicfu_jar" -include-runtime -d /tmp/atomicfu-reference.jar
-java -cp "/tmp/atomicfu-reference.jar:$atomicfu_jar" Atomicfu_scalarKt > /tmp/atomicfu-reference.out
-diff -u Scripts/atomicfu_native_reference/atomicfu_scalar.expected /tmp/atomicfu-reference.out
-```
-
-This reference fixture is outside `diff_cases`: candidate-side atomicfu support
-has its own implementation tickets. A reference pass does not establish
-KSwiftK atomic behavior or Kotlin/Native compatibility.
-
-A case can use `// DIFF_EXPECTED_OUTPUT: <relative-path>` when kotlinc is not a
-usable oracle. The runner compiles and runs only kswiftc, then compares stdout
-to that fixture. When the target is this single case, JVM tooling is not
-required; directory runs still configure JVM tooling for their ordinary diff
-cases.
-
-Successful non-script reference compilations are reused across runs via
-`KOTLINC_REF_CACHE_DIR` (default: `.runtime-build/kotlinc-ref-cache`, so a
-second full run skips the per-case kotlinc compile entirely). Set it to
-another directory to relocate the cache, or to empty to disable:
-
-```bash
-KOTLINC_REF_CACHE_DIR=/tmp/kswiftk-kotlinc-refs \
-  bash Scripts/diff_kotlinc.sh Scripts/diff_cases   # relocate
-KOTLINC_REF_CACHE_DIR= \
-  bash Scripts/diff_kotlinc.sh Scripts/diff_cases   # disable
-```
-
-Each cached jar is keyed by the source name and contents, extra compiler
-flags, Kotlin compiler version, JDK version, and classpath contents.
-Script-style cases still execute through `kotlinc -script` on every run.
-Note that `--clean-runtime-cache` removes `.runtime-build` and therefore
-also the default reference cache. It also clears the runtime-object cache shared across worktrees
-(`~/Library/Caches/kswiftk/runtime-build`, or `$KSWIFTK_RUNTIME_CACHE_DIR`).
-
-kotlinc invocations run with `-XX:TieredStopAtLevel=1` (C1-only JIT,
-~15-20% faster for these short-lived compiles) prepended to `JAVA_OPTS`;
-caller-provided `JAVA_OPTS` flags still win on conflict. Override or
-disable with `DIFF_KOTLINC_JAVA_OPTS` (empty disables). The plain `java`
-runs of reference jars are unaffected (`java` does not read `JAVA_OPTS`).
-Reference `java` runs disable HotSpot perf-data collection by default with
-`-XX:-UsePerfData`, preventing parallel CI workers from turning a locked
-`hsperfdata` diagnostic into a false stdout mismatch. Override with
-`DIFF_REFERENCE_JAVA_FLAGS` (set it empty to disable the default).
-
-Emit a machine-readable report (TSV) for CI tooling:
-
-```bash
-bash Scripts/diff_kotlinc.sh --report /tmp/diff_report.tsv Scripts/diff_cases
-```
-
-Omit `PASS` lines in logs (CI uses `DIFF_LOG_PASS=0`):
-
-```bash
-DIFF_LOG_PASS=0 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-```
-
-Pass additional arguments to each candidate `kswiftc` invocation with
-`DIFF_KSWIFTC_FLAGS`. The per-shard stdlib artifact remains at the default
-optimization level, while the case under test receives these flags; CI uses
-this to keep the baseline and optimized lanes separate:
-
-```bash
-DIFF_KSWIFTC_FLAGS="-O2" bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-```
-
-A single case can append candidate-only flags with `// KSWIFTC_FLAGS: <flags>`,
-the counterpart of `// KOTLINC_FLAGS:` on the reference side — e.g.
-`// KSWIFTC_FLAGS: -Xassertions=always-enable` paired with
-`// KOTLINC_FLAGS: -Xassertions=always-enable` bakes the same `kotlin.assert`
-mode into both compiled artifacts (see `assert_always_enable.kt`).
-
-In CI, the diff corpus (at both `-O0` and `-O2`) runs only in the daily full
-verification, `.github/workflows/nightly-full.yml`; pull requests and the merge
-queue do not run it. Trigger that workflow with `workflow_dispatch` on a branch
-to run the corpus before merging.
-
-### Backend diff lanes (JVM / WASM)
-
-`DIFF_BACKEND` (or `--backend`) switches the candidate side to a different
-backend while the kotlinc/JVM reference stays unchanged:
-
-```bash
-DIFF_BACKEND=jvm   bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-DIFF_BACKEND=wasm DIFF_ENGINE=node     bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-DIFF_BACKEND=wasm DIFF_ENGINE=wasmtime bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-```
-
-Directory sweeps are opt-in per case: only files carrying `// DIFF_JVM`
-(resp. `// DIFF_WASM`) run in that lane; everything else reports
-`SKIP ... (DIFF_BACKEND=...)`, and a sweep that ends up running zero cases
-fails instead of reporting a vacuous pass. Naming a single `.kt` file runs
-it without a marker. Candidate-only case kinds (`DIFF_CANDIDATE_ONLY*`,
-`CANDIDATE-ONLY`, `DIFF_CANDIDATE_ONLY_FROM_SOURCE`) stay native-only.
-The native lane runs every case unless it carries
-`// DIFF_SKIP_NATIVE: <reason>`, for backend-lane fixtures whose kotlinc
-reference native cannot match by design (e.g. JVM-only reflection classes).
-Unlike `// SKIP-DIFF`, the other lanes still run it; `--force-run-skipped`
-runs it natively.
-
-- `jvm` compiles each case with `--emit jar --classpath <jvm stdlib jar>` and
-  runs `java -Xverify:all -cp case.jar:stdlib.jar <Main-Class>` (the class is
-  read from the candidate jar manifest). The shared stdlib jar is built once
-  per run under `DIFF_ARTIFACT_ROOT` (reuse an existing one with
-  `DIFF_JVM_STDLIB_JAR`).
-- `wasm` compiles each case with `--target wasm32-wasi` (override via
-  `DIFF_WASM_TARGET`; the bundled stdlib still compiles from source inline)
-  and runs the module through `DIFF_ENGINE`: `node` (node:wasi via
-  `Scripts/wasi_node_runner.mjs`) or `wasmtime` (`wasmtime run`). Engine
-  binaries resolve from `NODE_BIN` / `WASMTIME_BIN`.
-
-Nightly runs both lanes: `verify-jvm-diff` and `verify-wasm` (a per-engine
-`node`/`wasmtime` matrix).
-
-You can control parallel execution. The worker count is set by `--jobs <n>`
-(or the equivalent `DIFF_WORKERS` env var); `0` means serial. By default the
-script runs in parallel with one worker per CPU:
-
-```bash
-# Set the worker count explicitly (0 = serial)
-bash Scripts/diff_kotlinc.sh --jobs 4 Scripts/diff_cases
-DIFF_WORKERS=4 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-
-# Disable parallel execution
-bash Scripts/diff_kotlinc.sh --no-parallel Scripts/diff_cases
-DIFF_PARALLEL=0 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-```
-
-`DIFF_PARALLEL` is a boolean toggle (`0` = serial, `1` = parallel, the
-default). Setting it to a number greater than 1 is deprecated — it prints a
-warning and is treated as `DIFF_WORKERS`.
-
-`DIFF_WORKERS` parallelizes within one machine. To split the case
-set across several machines (CI shards the regression this way; the current
-shard count is the diff-regression matrix in `.github/workflows/nightly-full.yml`),
-use interleaved sharding — case `i` runs only when `i % count == index`:
-
-```bash
-# 4 shards; each prints/reports only its ~1/4 of the cases.
-DIFF_SHARD_INDEX=0 DIFF_SHARD_COUNT=4 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-DIFF_SHARD_INDEX=1 DIFF_SHARD_COUNT=4 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-# ...and shards 2, 3 on other machines. Combine with --jobs for per-machine parallelism.
-
-# Equivalent flags
-bash Scripts/diff_kotlinc.sh --shard-index 0 --shard-count 4 Scripts/diff_cases
-```
-
-Sharding and `DIFF_WORKERS` compose: a shard still runs its slice across the
-configured workers. `DIFF_SHARD_COUNT=1` (the default) disables sharding.
-
-Render a markdown summary from that report:
-
-```bash
-bash Scripts/diff_kotlinc_ci_summary.sh --report /tmp/diff_report.tsv --summary /tmp/step_summary.md
-```
-
-## Diagnostic differential workflow
-
-`diff_diagnostics.sh` is the first-stage diagnostic oracle. It compares only
-whether `kotlinc` and `kswiftc` accept the source and, when both reject it, the
-normalized set of source line numbers containing an error diagnostic. Diagnostic
-wording and diagnostic codes are deliberately outside this contract.
-
-The dedicated `Scripts/diagnostic_cases/` directory keeps negative cases out of
-the behavioral `diff_kotlinc.sh` run. Use `// EXPECT-REJECT` for a case that
-must be rejected by both compilers; acceptance is the default and can be stated
-explicitly with `// EXPECT-ACCEPT`.
-
-A case may pass extra flags to `kotlinc` with `// KOTLINC_FLAGS: <flags>`.
-Fixtures are treated as untrusted input: the flag list is validated against an
-allowlist of language-feature and diagnostic toggles (e.g. `-Xfeature`,
-`-Xfeature=mode`, `-XXLanguage:+Feature`, `-jvm-target 21`, `-opt-in=<fqname>`)
-before `kotlinc` runs. Options that load JVM code or reshape the compiler
-environment — `-Xplugin`, plugin `-P`, `-J`, `@argfile`, `-classpath` and
-friends — fail the case without invoking the compiler.
-
-```bash
-bash Scripts/diff_diagnostics.sh Scripts/diagnostic_cases
-bash Scripts/diff_diagnostics.sh --report /tmp/diagnostics.tsv Scripts/diagnostic_cases
-bash Scripts/diff_diagnostics.sh --self-test
-```
-
-The harness requires JDK 21 or newer by default, matching the CI Kotlin 2.4.20
-lane. For local toolchains that are intentionally different, set
-`DIFF_REQUIRE_JDK21=0` and record that limitation with the result.
-
-Cases marked `// DIFF_CANDIDATE_ONLY` bypass kotlinc compilation and execution.
-Add one `// DIFF_EXPECT_OUTPUT: <line>` directive for each expected stdout line;
-repeated directives represent multiline output, and an empty directive represents
-an empty line. The candidate must compile, exit successfully, and match those
-lines exactly. This path is for cases where a JVM reference target cannot model
-the input, such as same-module `expect`/`actual` declarations.
-
-## Precompiled stdlib artifact for diff runs
-
-`diff_kotlinc.sh` resolves a validated stdlib `.kklib` once per shard and references it
-from each candidate compile. A compiler supporting `--cached-stdlib-path` reuses a
-content-keyed artifact based on the compiler executable, bundled resources, loaded libraries,
-target, and process environment. Cache hits are validated by the compiler;
-unknown identity falls back to a fresh build. Older compilers also build a fresh artifact.
-The cache is under the compiler's user caches directory (or `KSWIFTK_STDLIB_CACHE_DIR`).
-Fresh artifacts are created under `DIFF_ARTIFACT_ROOT` and are never committed.
-Diff runs bypass a global compiler daemon by default so artifact generation and case
-compilation use the same requested compiler. Set `DIFF_USE_DAEMON=1` to opt into a
-daemon; automatic cache reuse is then disabled because its compiler may differ.
-
-```bash
-# Default: resolve a validated artifact and use it for all cases
-bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-
-# When the test specifically needs a freshly built artifact
-DIFF_REUSE_STDLIB_CACHE=0 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/hello.kt
-
-# Reuse an existing artifact (useful for local debugging or repro scripts)
-DIFF_STDLIB_LIBRARY=/path/to/KSwiftKStdlib.kklib bash Scripts/diff_kotlinc.sh Scripts/diff_cases
-bash Scripts/diff_kotlinc.sh --stdlib-library /path/to/KSwiftKStdlib.kklib Scripts/diff_cases
-
-# Build a stdlib artifact manually
-.build/debug/kswiftc --stdlib-only --emit library -o /tmp/KSwiftKStdlib.kklib
-# Then compile a user file against it
-.build/debug/kswiftc --no-stdlib --stdlib-library /tmp/KSwiftKStdlib.kklib Scripts/diff_cases/hello.kt -o /tmp/hello
-```
-
-The artifact manifest records `libraryKind: stdlib` and `stdlibManifestHash` so
-mismatched compiler/stdlib versions are rejected with `KSWIFTK-LIB-0021` / `KSWIFTK-LIB-0022`.
-An explicitly supplied `--stdlib-library` remains the caller's responsibility;
-the cache identity check applies to automatically resolved artifacts only.
+Nightly CI pins Kotlin 2.4.20 and JDK 21. The two coroutine suites use the
+checksum-verified kotlinx-coroutines 1.11.0 JVM jar, cached under `.build/`.
+The candidate stdlib is built once per runner invocation, or supplied through
+`DIFF_STDLIB_LIBRARY`, `DIFF_JVM_STDLIB_JAR`, or `DIFF_WASM_STDLIB`.
+`DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
+candidate flags and process timeouts. `Scripts/measurement_cases/` owns the
+small `hello.kt` input used by stdlib injection measurements; it is not part
+of the differential corpus.
 
 ## CI test sharding
 
-`shard_swift_tests.sh` splits one test target across several CI jobs using the
-same interleaved rule as `diff_kotlinc.sh` sharding. XCTest and Swift Testing
-targets can shard documented test specifiers per method (`--mode dynamic`,
+`shard_swift_tests.sh` splits one test target across several CI jobs. XCTest
+and Swift Testing targets can shard documented test specifiers per method (`--mode dynamic`,
 backed by `swift test list`); targets that cannot be listed reliably can shard
 per-suite with source-estimated test weights (`--mode static`, backed by source
 scanning). Dynamic mode can exclude suites that need separate execution:
@@ -760,13 +411,3 @@ bash Scripts/ktor_build.sh                  # fetch + compile all modules
 bash Scripts/ktor_build.sh --no-fetch        # reuse an existing checkout
 bash Scripts/ktor_build.sh --module ktor_io  # compile a single module
 ```
-
-## diff_run_interpreter.sh
-
-`kswiftc --run`（KIR インタプリタ、未対応プログラムは native へフォールバック）と、通常コンパイルした実行ファイルの stdout / 終了コードを比較する。ケースごとに `[interpreted]` か `[fallback (理由)]` を表示する。
-
-```bash
-bash Scripts/diff_run_interpreter.sh Scripts/diff_cases/hello.kt [more.kt ...]
-```
-
-インタプリタが扱うのは Int / Boolean / String、制御フロー、ユーザー関数呼び出し、トップレベル変数、`print`/`println` のみ（`Sources/CompilerCore/Driver/KIRInterpreter.swift`）。それ以外の runtime / stdlib 呼び出しは実行前の静的解析でフォールバックし、0 除算・深い再帰など値依存の脱出は出力をバッファしたまま native 再実行へ切り替える。

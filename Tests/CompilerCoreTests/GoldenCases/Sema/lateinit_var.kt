@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin lateinit property access and isInitialized reference resolution; initialization failure/state transitions stay in Scripts/diff_cases/lateinit_var.kt.
+// KUU-1597 Sema owner: pin lateinit property access and isInitialized reference resolution.
 class Config {
     lateinit var name: String
 

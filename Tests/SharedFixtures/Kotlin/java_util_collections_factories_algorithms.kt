@@ -1,4 +1,4 @@
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 import java.util.Collections
 import java.util.Random
 
