@@ -121,7 +121,7 @@ struct LLVMOptimizationRegressionTests {
     func annotatedSecondaryConstructorsKeepTheirDelegation(optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/annotated_constructor_delegation.kt"), encoding: .utf8)
+        let source = try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/annotated_constructor_delegation.kt"), encoding: .utf8)
         try assertOutput(source, moduleName: "AnnotatedConstructorDelegation", expected: "7\n2\n9\n",
                          optimization: try #require(OptimizationLevel(rawValue: optimization)))
     }
@@ -352,7 +352,7 @@ struct LLVMOptimizationRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu_989_arraylist_member_bridge.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_989_arraylist_member_bridge.kt"
         ), encoding: .utf8)
         try assertOutput(
             source,
@@ -399,7 +399,7 @@ struct LLVMOptimizationRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu_1157_abstract_mutable_map_putall.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_1157_abstract_mutable_map_putall.kt"
         ), encoding: .utf8)
         try assertOutput(
             source,
@@ -522,7 +522,7 @@ struct LLVMOptimizationRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu_994_nested_constructor_properties.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_994_nested_constructor_properties.kt"
         ), encoding: .utf8)
         try assertOutput(
             source,

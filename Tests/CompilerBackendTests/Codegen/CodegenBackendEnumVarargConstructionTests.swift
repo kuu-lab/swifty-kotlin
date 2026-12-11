@@ -65,7 +65,7 @@ struct CodegenBackendEnumVarargConstructionTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/enum_entry_vararg_constructor.kt"
+            "Tests/SharedFixtures/Kotlin/enum_entry_vararg_constructor.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

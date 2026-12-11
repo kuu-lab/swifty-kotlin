@@ -14,7 +14,7 @@ struct CodegenBackendStringMapIndexedNotNullMixedResultTests {
     func preservesMixedResultValuesAndRuntimeTypes(optimization: Int, allowDefaultStdlibLibrary: Bool) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/string_map_indexed_not_null_mixed_char_int.kt"
+            "Tests/SharedFixtures/Kotlin/string_map_indexed_not_null_mixed_char_int.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

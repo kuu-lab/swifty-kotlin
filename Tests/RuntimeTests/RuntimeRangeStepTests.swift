@@ -230,7 +230,7 @@ struct RuntimeRangeStepTests {
     // bridges; toUIntArray() was removed outright instead — it isn't a
     // real UIntRange member in Kotlin (confirmed via diff_kotlinc.sh).
     // Either way their kk_uint_range_* Runtime bridges were deleted — see
-    // Scripts/diff_cases/uint_range.kt for the equivalent compiler-level
+    // Tests/SharedFixtures/Kotlin/uint_range.kt for the equivalent compiler-level
     // coverage (stdlib-pipeline.md §13-4's dual-oracle requirement).
 
     @Test func testUIntRangeIteratorUsesUnsignedIterator() {

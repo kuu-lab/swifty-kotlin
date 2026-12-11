@@ -14,7 +14,7 @@ extension JVMBackendTests {
                 .deletingLastPathComponent()
                 .deletingLastPathComponent()
             let source = try String(
-                contentsOf: repository.appendingPathComponent("Scripts/diff_cases/jvm_string_line_sequence.kt"),
+                contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/jvm_string_line_sequence.kt"),
                 encoding: .utf8
             )
             try source.write(to: root.appendingPathComponent("hello.kt"), atomically: true, encoding: .utf8)

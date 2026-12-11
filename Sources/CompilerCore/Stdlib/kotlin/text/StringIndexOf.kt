@@ -10,7 +10,7 @@ package kotlin.text
 // the JVM native fast path (clamps startIndex into range and still reports a trivial
 // match); ignoreCase=true mirrors the generic loop-based path (an out-of-range startIndex
 // yields an empty scan range, so no match is reported). Verified against kotlinc 2.4.10;
-// see Scripts/diff_cases/string_lookup_ignorecase.kt and string_contains.kt.
+// see Tests/SharedFixtures/Kotlin/string_lookup_ignorecase.kt and string_contains.kt.
 //
 // `lastIndexOf`'s upstream default startIndex is `lastIndex` (= length - 1). Rather than
 // use it as a default-parameter expression (unreliable on a CharSequence-typed receiver;

@@ -59,7 +59,7 @@ struct MultiIndexOperatorTests {
     func multiIndexGetSet(fromSource: Bool, optimization: Int) throws {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let input = repository.appendingPathComponent("Scripts/diff_cases/multi_index_get_set.kt").path
+        let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/multi_index_get_set.kt").path
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }

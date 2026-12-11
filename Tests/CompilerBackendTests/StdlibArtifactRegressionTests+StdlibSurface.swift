@@ -12,7 +12,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/java_util_regex_pattern_matcher.kt"
+            "Tests/SharedFixtures/Kotlin/java_util_regex_pattern_matcher.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -79,7 +79,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/unit_return_singleton.kt"
+            "Tests/SharedFixtures/Kotlin/unit_return_singleton.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory

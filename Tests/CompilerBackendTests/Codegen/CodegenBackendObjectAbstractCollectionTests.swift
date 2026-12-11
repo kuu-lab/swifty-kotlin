@@ -13,7 +13,7 @@ struct CodegenBackendObjectAbstractCollectionTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixture = root.appendingPathComponent("Scripts/diff_cases/object_abstract_collection_inherited_members.kt")
+        let fixture = root.appendingPathComponent("Tests/SharedFixtures/Kotlin/object_abstract_collection_inherited_members.kt")
         try assertKotlinOutput(
             String(contentsOf: fixture, encoding: .utf8),
             moduleName: "ObjectAbstractCollectionMembers",

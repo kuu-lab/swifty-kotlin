@@ -10,7 +10,7 @@ struct ResourceHelpersExecutionTests {
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let resourceRoot = temporaryRoot.appendingPathComponent("resources", isDirectory: true)
         let workingDirectory = temporaryRoot.appendingPathComponent("working", isDirectory: true)
-        let resourceURL = resourceRoot.appendingPathComponent("Scripts/diff_cases/hello.txt")
+        let resourceURL = resourceRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/hello.txt")
         defer { try? FileManager.default.removeItem(at: temporaryRoot) }
 
         try FileManager.default.createDirectory(

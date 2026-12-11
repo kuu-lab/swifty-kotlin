@@ -83,12 +83,6 @@ struct CodegenBackendFixtureTests {
             .appendingPathComponent("Fixtures", isDirectory: true)
     }()
 
-    private static let diffCasesRoot: URL = fixturesRoot
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Scripts/diff_cases", isDirectory: true)
-
     private func discoverFixtures() throws -> [Fixture] {
         let fm = FileManager.default
         let root = Self.fixturesRoot
@@ -112,22 +106,6 @@ struct CodegenBackendFixtureTests {
                 .filter { $0.hasSuffix(".kt") }
                 .sorted()
             let relativePath = url.path.replacingOccurrences(of: root.path + "/", with: "")
-
-            let diffCaseURL = url.appendingPathComponent("diff_case.txt")
-            if ktFiles.isEmpty, fm.fileExists(atPath: diffCaseURL.path) {
-                let name = try String(contentsOf: diffCaseURL, encoding: .utf8)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let expected = try String(contentsOf: expectedURL, encoding: .utf8)
-                    .replacingOccurrences(of: "\r\n", with: "\n")
-                fixtures.append(
-                    Fixture(
-                        sourcePath: Self.diffCasesRoot.appendingPathComponent(name).path,
-                        expected: expected,
-                        relativePath: relativePath
-                    )
-                )
-                continue
-            }
 
             guard ktFiles.count == 1 else {
                 Issue.record(

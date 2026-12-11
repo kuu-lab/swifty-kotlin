@@ -12,7 +12,7 @@ struct CodegenBackendWhenInfixExpressionBodyTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/when_expression_body_infix_to.kt"
+            "Tests/SharedFixtures/Kotlin/when_expression_body_infix_to.kt"
         ), encoding: .utf8)
         let artifact = stdlibFromSource ? nil : try testStdlibArtifactPath()
         try withTemporaryFile(contents: source) { path in

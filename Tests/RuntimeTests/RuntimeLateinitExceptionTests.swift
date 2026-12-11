@@ -83,7 +83,7 @@ struct RuntimeLateinitExceptionTests {
 
         // Kotlin renders a Throwable as "<qualified class name>: <message>", so a
         // stdlib exception keeps its `kotlin.` package prefix (verified against
-        // kotlinc by Scripts/diff_cases/lateinit_exception_println.kt).
+        // kotlinc by Tests/SharedFixtures/Kotlin/lateinit_exception_println.kt).
         #expect(
             rendered
                 == "kotlin.UninitializedPropertyAccessException: lateinit property name has not been initialized"

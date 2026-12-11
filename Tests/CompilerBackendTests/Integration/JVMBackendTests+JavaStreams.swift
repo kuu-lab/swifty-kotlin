@@ -13,7 +13,7 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Scripts/diff_cases/charsequence_streams_cross_kind.kt")
+        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/charsequence_streams_cross_kind.kt")
         let source = try String(contentsOf: fixture, encoding: .utf8)
         try assertJVM(source,
                       "chars-before=0,0,0,0,0\nchars-first=66.0\nchars-after=2,1,1,1,1\npoints-before=0\npoints-sum=128578.0\npoints-after=3\n",

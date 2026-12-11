@@ -10,7 +10,7 @@ struct ScopeCallablePropertyPriorityTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
     private func fixture() throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/scope_callable_property_priority.kt"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/scope_callable_property_priority.kt"), encoding: .utf8)
     }
 
     @Test
@@ -21,7 +21,7 @@ struct ScopeCallablePropertyPriorityTests {
         let input = directory.appendingPathComponent("consumer.kt").path
         let output = directory.appendingPathComponent("consumer").path
         let source = try String(
-            contentsOf: repository.appendingPathComponent("Scripts/diff_cases/kuu_2921_with_scope_callable_property.kt"),
+            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/kuu_2921_with_scope_callable_property.kt"),
             encoding: .utf8
         )
         try source.write(toFile: input, atomically: true, encoding: .utf8)

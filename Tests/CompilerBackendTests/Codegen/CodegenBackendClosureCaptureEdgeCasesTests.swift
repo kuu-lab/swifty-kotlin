@@ -36,7 +36,7 @@ struct CodegenBackendClosureCaptureEdgeCasesTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         return try String(
-            contentsOf: repository.appendingPathComponent("Scripts/diff_cases/\(name)"),
+            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(name)"),
             encoding: .utf8
         )
     }

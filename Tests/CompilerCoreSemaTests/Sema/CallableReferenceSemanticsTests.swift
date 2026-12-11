@@ -325,7 +325,7 @@ struct CallableReferenceMemberExtensionFallbackTests {
     @Test(arguments: [false, true])
     func selectsApplicableMemberOrExtension(fromSource: Bool) throws {
         let fixture = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/callable_ref_overloaded_member_expected_type.kt"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/callable_ref_overloaded_member_expected_type.kt"), encoding: .utf8)
         let source = fixture + """
 
         interface Visible

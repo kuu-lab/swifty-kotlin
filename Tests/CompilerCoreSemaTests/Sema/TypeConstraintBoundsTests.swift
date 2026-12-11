@@ -322,7 +322,7 @@ struct TypeConstraintBoundsTests {
 
 
 
-    // DEBT-SEMA-002 (migrated from Scripts/diff_cases/error_type_inference.kt / DEBT-DIFF-006):
+    // DEBT-SEMA-002 (migrated from Tests/SharedFixtures/Kotlin/error_type_inference.kt / DEBT-DIFF-006):
     // `where T : Int, T : String` combines two mutually exclusive class bounds. kotlinc 2.4.0 rejects the
     // declaration itself:
     //   error: upper bounds of 'T' have an empty intersection.

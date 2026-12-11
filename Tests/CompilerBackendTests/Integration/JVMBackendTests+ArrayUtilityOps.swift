@@ -12,9 +12,9 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Scripts/diff_cases/array_utility_ops.kt")
+        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_utility_ops.kt")
         let expected = try String(
-            contentsOf: repository.appendingPathComponent("Scripts/diff_cases/array_utility_ops.expected"),
+            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_utility_ops.expected"),
             encoding: .utf8
         )
         let source = try String(contentsOf: fixture, encoding: .utf8)

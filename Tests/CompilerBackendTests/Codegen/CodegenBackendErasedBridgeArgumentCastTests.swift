@@ -13,7 +13,7 @@ struct CodegenBackendErasedBridgeArgumentCastTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         return try String(
-            contentsOf: root.appendingPathComponent("Scripts/diff_cases/\(filename).kt"),
+            contentsOf: root.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(filename).kt"),
             encoding: .utf8
         )
     }

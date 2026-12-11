@@ -902,7 +902,7 @@ struct RuntimeFlowTests {
     // KSP-674: kk_flow_of / kk_flow_empty / kk_flow_as_flow removed. flowOf /
     // emptyFlow / Iterable.asFlow are now Kotlin source; their end-to-end
     // behavior is covered by CodegenBackend integration tests and the
-    // Scripts/diff_cases/flow_builders.kt kotlinc diff case. The cold
+    // Tests/SharedFixtures/Kotlin/flow_builders.kt kotlinc diff case. The cold
     // fixed-value flow primitive (RuntimeFlowHandle fixedValues / emitter) that
     // backed them is still exercised via runtimeFlowOf(...) below and the
     // zip/merge/combine/share_in tests.
@@ -1020,7 +1020,7 @@ struct RuntimeFlowTests {
     }
 
     // KSP-676: MutableStateFlow / StateFlow / Flow.stateIn are bundled Kotlin
-    // source now; behavior is covered by Scripts/diff_cases/state_flow_kotlin.kt
+    // source now; behavior is covered by Tests/SharedFixtures/Kotlin/state_flow_kotlin.kt
     // and StdlibArtifactRegressionTests instead of runtime-handle tests.
 
     @Test func testCatchConsumesUpstreamFailure() {
