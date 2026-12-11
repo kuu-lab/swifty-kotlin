@@ -141,7 +141,7 @@ func buildASTModule(
 ) throws -> (ASTModule, CompilationContext) {
     let ctx: CompilationContext
     if includeStdlib {
-        ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: false)
+        ctx = makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: false)
     } else {
         let fakePath = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
@@ -157,7 +157,7 @@ func buildASTModule(
 func makeSharedKIRContext(sources: [String]) throws -> CompilationContext {
     var result: CompilationContext?
     try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try runToKIR(ctx)
         result = ctx
     }

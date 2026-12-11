@@ -230,7 +230,7 @@ struct FictionAuditDumpTests {
             return
         }
 
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
         let allSymbols = sema.symbols.allSymbols()
         let syntheticSymbols = allSymbols.filter {

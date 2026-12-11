@@ -31,7 +31,7 @@ struct ExpectActualTypeShapeLeanMigrationTests {
                 ): KClass<U> = type
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         try runSema(ctx)
 
@@ -59,7 +59,7 @@ struct ExpectActualTypeShapeLeanMigrationTests {
                 actual fun accept(block: () -> Unit) {}
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         try runSema(ctx)
 

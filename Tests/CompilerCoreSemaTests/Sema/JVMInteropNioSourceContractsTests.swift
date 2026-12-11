@@ -46,7 +46,7 @@ struct JVMInteropNioSourceContractsTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], emit: emit, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], emit: emit, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try #require(ctx.options.stdlibLibraryPath == artifact && ctx.options.includeStdlib == !library)
         guard let artifact else { return (ctx, nil) }

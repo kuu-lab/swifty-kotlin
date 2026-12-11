@@ -109,6 +109,7 @@ func makeContextFromSource(
 func makeContextFromSources(
     _ sources: [String],
     moduleName: String = "TestModule",
+    includeStdlib: Bool = true,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let tempDir = FileManager.default.temporaryDirectory
@@ -119,6 +120,7 @@ func makeContextFromSources(
     let ctx = makeCompilationContext(
         inputs: fakePaths,
         moduleName: moduleName,
+        includeStdlib: includeStdlib,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
     for (path, source) in zip(fakePaths, sources) {
@@ -147,6 +149,7 @@ func makeKIRContext(
     let ctx = makeCompilationContext(
         inputs: [],
         moduleName: moduleName,
+        includeStdlib: true,
         interner: interner,
         diagnostics: diagnostics,
         allowDefaultStdlibLibrary: false
@@ -176,6 +179,7 @@ func runLowering(
         inputs: [],
         moduleName: moduleName,
         emit: emit,
+        includeStdlib: true,
         interner: interner,
         diagnostics: diagnostics,
         allowDefaultStdlibLibrary: false

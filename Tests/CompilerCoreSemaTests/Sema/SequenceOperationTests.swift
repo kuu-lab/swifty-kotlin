@@ -24,7 +24,7 @@ struct SequenceAssociationSourceMigrationTests {
             val with: Map<T, T> = values.seqAssociateWith(valueSelector = { it })
             val withTo: MutableMap<Any?, Any?> = values.seqAssociateWithTo(destination, valueSelector = { it })
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -111,7 +111,8 @@ struct SequenceExtensionReceiverInferenceTests {
             "fun case\(index)() { \(statement) }"
         }.joined(separator: "\n")
         _ = try semaContext(
-            from: declarations + "\n" + functions
+            from: declarations + "\n" + functions,
+            includeStdlib: true
         )
     }
 
@@ -126,7 +127,7 @@ struct SequenceExtensionReceiverInferenceTests {
                 accept(s.first())
             }
         }
-        """)
+        """, includeStdlib: true)
     }
 
     @Test
@@ -140,7 +141,7 @@ struct SequenceExtensionReceiverInferenceTests {
             }
             accept(s.first())
         }
-        """)
+        """, includeStdlib: true)
     }
 }
 
@@ -160,7 +161,7 @@ struct SequenceFactoryLifecycleTests {
             val values = \(expression)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -186,7 +187,7 @@ struct SequenceFactoryLifecycleTests {
         "val values = generateSequence<Int?> { 1 as Int? }",
     ])
     func nullableGeneratorStillRejectsIncompatibleTypes(statement: String) throws {
-        let ctx = try semaContext(from: "fun probe() { \(statement) }", expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: "fun probe() { \(statement) }", expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected rejection of \(statement)")
     }
 
@@ -196,7 +197,7 @@ struct SequenceFactoryLifecycleTests {
         "Sequence { listOf(1).iterator() }",
     ])
     func factoryUsesCanonicalSourceAndIteratorParameter(expression: String) throws {
-        let ctx = try semaContext(from: "fun probe(): Sequence<Int> = \(expression)")
+        let ctx = try semaContext(from: "fun probe(): Sequence<Int> = \(expression)", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -232,7 +233,7 @@ struct SequenceFactoryLifecycleTests {
         ("generateSequence<Int>(seedFunction = { throw IllegalStateException(\"retry\") }, nextFunction = { null })", ["seedFunction", "nextFunction"]),
     ])
     func generatorOverloadsKeepCanonicalSourceAndParameterNames(expression: String, parameters: [String]) throws {
-        let ctx = try semaContext(from: "fun probe(): Sequence<Int> = \(expression)")
+        let ctx = try semaContext(from: "fun probe(): Sequence<Int> = \(expression)", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -259,7 +260,7 @@ struct SequenceFactoryLifecycleTests {
         fun <T : Any> probe(seed: () -> T?, next: (T) -> T?): Sequence<T> =
             generateSequence(seedFunction = seed, nextFunction = next)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -284,7 +285,7 @@ struct SequenceFactoryLifecycleTests {
     ])
     func nullableYieldAllUsesCanonicalScopeAndParameterNames(argument: String, parameter: String) throws {
         let source = "suspend fun SequenceScope<String?>.probe(values: \(argument)) { this.yieldAll(\(parameter) = values) }"
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -321,7 +322,7 @@ struct SequenceFirstSourceMigrationTests {
             val transformed: String = values.seqFirstNotNullOf(transform = { if (it == null) null else "hit" })
             val transformedOrNull: String? = values.seqFirstNotNullOfOrNull(transform = { if (it == null) null else "hit" })
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -420,7 +421,7 @@ struct SequenceLastFunctionTests {
         fun finalMatchingOrNull(values: Sequence<Int>): Int? {
             return values.lastOrNull { it > 1 }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(

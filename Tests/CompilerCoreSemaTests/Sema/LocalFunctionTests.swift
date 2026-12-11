@@ -76,7 +76,7 @@ struct LocalFunctionOptInTests {
             let artifactPath = try #require(CompilerOptions.defaultStdlibLibraryPath)
             #expect(FileManager.default.fileExists(atPath: artifactPath))
         }
-        let context = try CompilerTestSupport.semaContext(from: source, allowDefaultStdlibLibrary: usingKklib)
+        let context = try CompilerTestSupport.semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: usingKklib)
         return context
     }
 
@@ -173,7 +173,7 @@ struct LocalFunctionValueNameCollisionTests {
             foo()
             return s
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -208,7 +208,7 @@ struct LocalFunctionValueNameCollisionTests {
             fun a(a: Any) = a === 1.1 is Double
             return if (a(true)) "OK" else "Fail"
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -250,7 +250,7 @@ struct LocalFunctionValueNameCollisionTests {
             fun f(f: () -> String) = f()
             return f({ "OK" })
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -291,7 +291,7 @@ struct LocalFunctionValueNameCollisionTests {
             fun cd(k: Int): Int = if (k <= 0) 0 else cd(k - 1)
             return cd(n)
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -331,7 +331,7 @@ struct LocalVariableCallableReferenceTests {
             var nm = 3
             val p = ::nm
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
@@ -341,7 +341,7 @@ struct LocalVariableCallableReferenceTests {
             val nm = 3
             val p = ::nm
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
@@ -350,7 +350,7 @@ struct LocalVariableCallableReferenceTests {
         fun takesParam(x: Int) {
             val p = ::x
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
@@ -363,7 +363,7 @@ struct LocalVariableCallableReferenceTests {
             var shadowed = 9
             val p = ::shadowed
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -393,7 +393,7 @@ struct LocalVariableCallableReferenceTests {
                 val p = ::nm
             }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -421,7 +421,7 @@ struct LocalVariableCallableReferenceTests {
             fun localFn() = 1
             val f = ::localFn
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
