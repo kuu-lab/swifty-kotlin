@@ -1,4 +1,4 @@
-import ParserProofs.ExplicitImportTier
+import ParserProofs.SemaLookupImport
 
 set_option warningAsError true
 

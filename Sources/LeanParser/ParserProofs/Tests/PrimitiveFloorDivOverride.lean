@@ -1,4 +1,4 @@
-import ParserProofs.PrimitiveFloorDivOverride
+import ParserProofs.SemaOverrideDispatch
 
 namespace ParserProofs.Tests.PrimitiveFloorDivOverride
 

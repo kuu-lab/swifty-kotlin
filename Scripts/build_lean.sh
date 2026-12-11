@@ -65,7 +65,7 @@ source_fingerprint() {
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean';
+        { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedDispatch.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
@@ -74,6 +74,11 @@ source_fingerprint() {
 library_fingerprints() (
     cd "$1" && "${hash[@]}" "${libraries[@]}"
 )
+
+if [[ ${1:-} == --print-source-fingerprint ]]; then
+    source_fingerprint
+    exit 0
+fi
 
 if [[ ${1:-} == --verify ]]; then
     for artifact in "${libraries[@]}"; do
@@ -250,15 +255,15 @@ binding_output TypedScalar.c "$source_dir/Bridge/TypedScalar.c"
 binding_output GeneratedLeanBindings.swift "$binding_swift"
 if [[ "$binding_mode" == --generate-bindings ]]; then exit 0; fi
 
-library_modules=()
+(cd "$source_dir" && "$lean_prefix/bin/lake" build ParserRuntime)
 generated=()
-for module in "$source_dir"/ParserProofs/*.lean "$source_dir"/ParserProofs/Runtime/*.lean; do
-    relative=${module#"$source_dir"/}
-    mod_name=${relative%.lean}
-    library_modules+=("${mod_name//\//.}")
-    generated+=("$source_dir/.lake/build/ir/${relative%.lean}.c")
-done
-(cd "$source_dir" && "$lean_prefix/bin/lake" build "${library_modules[@]}")
+while IFS= read -r ir_path; do
+    [[ -n "$ir_path" ]] && generated+=("$ir_path")
+done < <(python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --format ir)
+if (( ${#generated[@]} == 0 )); then
+    echo "error: No Lean runtime IR files discovered for ParserRuntime." >&2
+    exit 1
+fi
 
 # Initialize every runtime module so a feature bridge in Bridge/*.c needs no edit to Bridge.c.
 # Lean module initializers are idempotent, so modules that Bridge.c already initializes are harmless.

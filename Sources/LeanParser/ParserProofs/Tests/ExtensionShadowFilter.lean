@@ -1,4 +1,4 @@
-import ParserProofs.ExtensionShadowFilter
+import ParserProofs.SemaReceiverExtension
 
 namespace ParserProofs.Tests.ExtensionShadowFilter
 

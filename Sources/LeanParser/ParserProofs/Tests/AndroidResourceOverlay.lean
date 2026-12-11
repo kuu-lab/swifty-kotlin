@@ -1,4 +1,4 @@
-import ParserProofs.AndroidResourceOverlay
+import ParserProofs.Android
 
 namespace ParserProofs.Tests.AndroidResourceOverlay
 
