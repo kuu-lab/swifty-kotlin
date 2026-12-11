@@ -33,7 +33,8 @@ func makeCompilationContext(
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
     stdlibLibraryPath: String? = nil,
-    allowDefaultStdlibLibrary: Bool = false
+    allowDefaultStdlibLibrary: Bool = false,
+    reuseBundledStdlib: Bool = false
 ) -> CompilationContext {
     let destination = outputPath ?? FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
@@ -52,6 +53,10 @@ func makeCompilationContext(
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
+    if reuseBundledStdlib, interner == nil, diagnostics == nil,
+       let context = StdlibSemaSnapshot.makeContext(options: options) {
+        return context
+    }
     return CompilationContext(
         options: options,
         sourceManager: SourceManager(),
