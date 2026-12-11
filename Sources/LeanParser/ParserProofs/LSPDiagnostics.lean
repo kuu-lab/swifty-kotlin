@@ -1,3 +1,38 @@
+namespace ParserProofs.DiagnosticJSON
+
+private def appendEscapedScalar (acc : String) (scalar : Char) : String :=
+  match scalar with
+  | '"' => acc ++ "\\\""
+  | '\\' => acc ++ "\\\\"
+  | '\x08' => acc ++ "\\b"
+  | '\x0C' => acc ++ "\\f"
+  | '\n' => acc ++ "\\n"
+  | '\r' => acc ++ "\\r"
+  | '\t' => acc ++ "\\t"
+  | _ =>
+    if scalar.val < 0x20 then
+      let n := scalar.toNat
+      let high := Nat.digitChar (n / 16)
+      let low := (Nat.digitChar (n % 16)).toUpper
+      ((acc ++ "\\u00").push high).push low
+    else
+      acc.push scalar
+
+def quote (text : String) : String :=
+  (text.foldl appendEscapedScalar "\"").push '"'
+
+example : quote "" = "\"\"" := by native_decide
+
+example :
+    quote (String.mk ((List.range 32).map Char.ofNat)) =
+      ("\"\\u0000\\u0001\\u0002\\u0003\\u0004\\u0005\\u0006\\u0007\\b\\t\\n\\u000B\\f\\r\\u000E\\u000F" ++
+        "\\u0010\\u0011\\u0012\\u0013\\u0014\\u0015\\u0016\\u0017\\u0018\\u0019\\u001A\\u001B\\u001C\\u001D\\u001E\\u001F\"") := by
+  native_decide
+
+example : quote "é/é/日本語/😀/\"/\\" = "\"é/é/日本語/😀/\\\"/\\\\\"" := by native_decide
+
+end ParserProofs.DiagnosticJSON
+
 set_option warningAsError true
 
 namespace ParserProofs.JSONRPCFrame
@@ -437,3 +472,58 @@ example :
   native_decide
 
 end ParserProofs.JSONRPCFrame
+
+/-!
+# LSP edit range selection (KUU-4944)
+
+Models `declarationModifierInsertionRange` and `constModifierRemovalRange`
+in `LSPServer/Features/CodeActionFeature.swift`.
+
+- **override insertion**: the first token that belongs to the diagnostic's
+  file, lies inside the diagnostic range, and is `fun`/`val`/`var` — the
+  insertion point is its start.
+- **const removal**: the first `const` token in the file inside the
+  diagnostic range, but only when the *next* token (in file order, no range
+  requirement) is a `var` in the same file. When the gap between them is
+  horizontal whitespace only, the removal extends to the `var`'s start;
+  otherwise it ends at the `const`'s end.
+
+File membership, diagnostic containment, and gap whitespace-ness are
+host-computed per token (the gap oracle at index `i` describes the text
+between token `i`'s end and token `i+1`'s start).
+
+Token classes: 0 other, 1 fun, 2 val, 3 var, 4 const.
+-/
+
+namespace ParserProofs
+
+structure LSPEditToken where
+  cls : Nat
+  fileMatch : Nat
+  inRange : Nat
+  gapWS : Nat
+  startPos : Nat
+  endPos : Nat
+  deriving Repr
+
+/-- First in-file, in-range fun/val/var start position, if any. -/
+def overrideInsertion : List LSPEditToken → Option Nat
+  | [] => none
+  | t :: rest =>
+    if t.fileMatch == 1 && t.inRange == 1 && (t.cls == 1 || t.cls == 2 || t.cls == 3) then
+      some t.startPos
+    else overrideInsertion rest
+
+/-- First in-file, in-range `const` whose next token is an in-file `var`. -/
+def constRemoval : List LSPEditToken → Option (Nat × Nat)
+  | [] => none
+  | [_] => none
+  | t :: nxt :: rest =>
+    if t.fileMatch == 1 && t.inRange == 1 && t.cls == 4 then
+      if nxt.cls == 3 && nxt.fileMatch == 1 then
+        let endPos := if t.gapWS == 1 then nxt.startPos else t.endPos
+        some (t.startPos, endPos)
+      else none
+    else constRemoval (nxt :: rest)
+
+end ParserProofs

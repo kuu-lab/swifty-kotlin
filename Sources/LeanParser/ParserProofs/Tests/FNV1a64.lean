@@ -1,4 +1,4 @@
-import ParserProofs.FNV1a64
+import ParserProofs.Hashing
 
 namespace ParserProofs.Tests.FNV1a64
 
