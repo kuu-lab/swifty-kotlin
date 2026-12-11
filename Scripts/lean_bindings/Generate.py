@@ -291,14 +291,15 @@ DISPATCH_SHARDS = 8
 
 
 def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+    generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
     swift = []
     seen = set()
-    for op in operations:
+    for operation in operations:
+        op = operation["signature"]
         signature = json.dumps([1, op], sort_keys=True, separators=(",", ":")).encode()
         key = int.from_bytes(hashlib.sha256(signature).digest()[:8], "big")
         if key in seen:
@@ -309,7 +310,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
