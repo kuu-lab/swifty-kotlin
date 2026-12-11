@@ -1,6 +1,9 @@
+import Std.Data.HashSet
 import ParserProofs.ArraySourceBackedCandidates
 
 namespace ParserProofs.Runtime.ArraySourceBackedCandidatesScan
+
+open ParserProofs.ArraySourceBackedCandidates
 
 structure Input where
   values : Array UInt64
@@ -11,6 +14,57 @@ structure Result where
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
   values.getD index 0
+
+private structure SignatureKey where
+  isSuspend : Bool
+  receiverType : UInt64
+  contextReceiverTypes : Array UInt64
+  parameterTypes : Array UInt64
+  deriving BEq
+
+private def mixHash (hash value : UInt64) : UInt64 :=
+  (hash ^^^ value) * 1099511628211
+
+private def hashWords (seed : UInt64) (values : Array UInt64) : UInt64 :=
+  values.foldl mixHash seed
+
+private instance : Hashable SignatureKey where
+  hash key :=
+    let base : UInt64 := 14695981039346656037
+    let withSuspend := mixHash base (if key.isSuspend then 1 else 0)
+    let withReceiver := mixHash withSuspend key.receiverType
+    let contextSeed := mixHash withReceiver (UInt64.ofNat key.contextReceiverTypes.size)
+    let withContexts := hashWords contextSeed key.contextReceiverTypes
+    let parameterSeed := mixHash withContexts (UInt64.ofNat key.parameterTypes.size)
+    hashWords parameterSeed key.parameterTypes
+
+private def signatureKey (candidate : Candidate) : SignatureKey := {
+  isSuspend := candidate.isSuspend,
+  receiverType := candidate.receiverType,
+  contextReceiverTypes := candidate.contextReceiverTypes,
+  parameterTypes := candidate.parameterTypes
+}
+
+private def collectFast (request : Request) : Array UInt64 := Id.run do
+  let mut userSymbols : Std.HashSet UInt64 := {}
+  let mut matchingSignatures : Std.HashSet SignatureKey := {}
+  let mut output : Array UInt64 :=
+    Array.mkEmpty (request.userCandidates.length + request.sourceCandidates.length)
+  for user in request.userCandidates do
+    userSymbols := userSymbols.insert user.symbol
+    if !user.hasTypeParameters && !user.hasVararg && user.labelMatches then
+      matchingSignatures := matchingSignatures.insert (signatureKey user)
+    output := output.push user.symbol
+  for source in request.sourceCandidates do
+    let signatureSuppressed :=
+      request.suppressMatchingCharArraySumOf &&
+        source.parameterTypes.size == 1 &&
+        !source.hasTypeParameters &&
+        !source.hasVararg &&
+        matchingSignatures.contains (signatureKey source)
+    if !userSymbols.contains source.symbol && !signatureSuppressed then
+      output := output.push source.symbol
+  return output
 
 private def readValues (values : Array UInt64) (start count : Nat) : Array UInt64 :=
   (List.range count).map (fun offset => inputAt values (start + offset)) |>.toArray
@@ -74,6 +128,6 @@ def run (input : Input) : Result :=
   match decodeRequest input.values with
   | none => ⟨0, #[]⟩
   | some request =>
-      ⟨1, (ParserProofs.ArraySourceBackedCandidates.collect request).toArray⟩
+      ⟨1, collectFast request⟩
 
 end ParserProofs.Runtime.ArraySourceBackedCandidatesScan
