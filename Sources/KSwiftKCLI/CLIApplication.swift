@@ -280,3 +280,10 @@ enum CLIWatchMode {
         })
     }
 }
+@main
+private enum KSwiftKCLIMain {
+    static func main() {
+        let args = Array(ProcessInfo.processInfo.arguments.dropFirst())
+        exit(CLIApplication.run(args: args))
+    }
+}
