@@ -345,17 +345,12 @@ section lemmas
 theorem mem_classSupertypesOf {owner : OwnerFacts} {target : Nat}
     (membership : target ∈ classSupertypesOf owner) :
     ∃ superKind, (target, superKind) ∈ owner.supers ∧ superKind = kindClass := by
-  simp only [classSupertypesOf, List.mem_map, List.mem_filter] at membership
-  rcases membership with ⟨⟨superSymbol, superKind⟩, ⟨inSupers, kindIsClass⟩, fstEq⟩
-  change superSymbol = target at fstEq
-  subst fstEq
-  exact ⟨superKind, inSupers, beq_iff_eq.mp kindIsClass⟩
+  grind [classSupertypesOf]
 
 theorem eligibleCandidate_typeKind {owner : Nat} {candidate : ClassifierCandidate}
     (eligible : eligibleCandidate owner candidate = true) :
     isTypeKind candidate.kind = true := by
-  simp only [eligibleCandidate, Bool.and_eq_true] at eligible
-  exact eligible.1.1
+  grind [eligibleCandidate]
 
 theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
     (visibility : candidate.visibility = visibilityProtected) :
@@ -365,26 +360,14 @@ theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
 theorem scanTier_preserves_visited_membership (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (symbol : Nat) (inside : symbol ∈ visited) :
     symbol ∈ (scanTier owners visited nextOwners found).visited := by
-  induction owners generalizing visited nextOwners found with
-  | nil => simpa [scanTier] using inside
-  | cons owner rest ih =>
-    simp only [scanTier]
-    split
-    · next => exact ih _ _ _ inside
-    · next => exact ih _ _ _ (List.mem_cons_of_mem owner.symbol inside)
+  induction owners generalizing visited nextOwners found <;> grind [scanTier]
 
 theorem scanTier_marks_fresh_owner_visited (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (owner : OwnerFacts) (rest : List OwnerFacts)
     (shape : owners = owner :: rest) :
     owner.symbol ∈ (scanTier owners visited nextOwners found).visited := by
   subst shape
-  simp only [scanTier]
-  split
-  · next seen =>
-    exact scanTier_preserves_visited_membership rest visited nextOwners found owner.symbol seen
-  · next =>
-    exact scanTier_preserves_visited_membership rest (owner.symbol :: visited) _ _
-      owner.symbol List.mem_cons_self
+  grind [scanTier, scanTier_preserves_visited_membership]
 
 /-- Every symbol scanTier appends to `found` is an accessible, eligible
 candidate of one of the tier's owners: the walk never invent matches, so a
@@ -397,32 +380,7 @@ theorem scanTier_found_is_accessible_eligible
         candidate.symbol = symbol ∧
           eligibleCandidate owner.symbol candidate = true ∧
             accessibleCandidate candidate = true := by
-  induction owners generalizing visited nextOwners found with
-  | nil =>
-    simp only [scanTier] at membership
-    exact Or.inl membership
-  | cons owner rest ih =>
-    simp only [scanTier] at membership
-    split at membership
-    · next =>
-      rcases ih _ _ _ membership with inl | inr
-      · exact Or.inl inl
-      · rcases inr with ⟨owner', owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-        exact Or.inr ⟨owner', List.mem_cons_of_mem owner owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-    · next =>
-      rcases ih _ _ _ membership with inl | inr
-      · simp only [List.mem_append, List.mem_map] at inl
-        rcases inl with inl | ⟨cand', cand'_mem, sym⟩
-        · exact Or.inl inl
-        · refine Or.inr ⟨owner, List.mem_cons_self, cand', ?_, sym, ?_, ?_⟩
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.1.1
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.1.2
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.2
-      · rcases inr with ⟨owner', owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-        exact Or.inr ⟨owner', List.mem_cons_of_mem owner owner'_mem, candidate, cand_mem, sym, elig, acc⟩
+  induction owners generalizing visited nextOwners found <;> grind [scanTier]
 
 end lemmas
 

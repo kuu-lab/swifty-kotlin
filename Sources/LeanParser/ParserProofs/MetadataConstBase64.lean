@@ -1,5 +1,3 @@
-import Std.Tactic.BVDecide
-
 namespace ParserProofs.MetadataConstBase64
 
 private def pad : UInt8 := 61
@@ -70,38 +68,94 @@ private def decodeLoop : List UInt8 → List UInt8 → Option (List UInt8)
 def decode (payload : List UInt8) : Option (List UInt8) := decodeLoop payload []
 
 private theorem sextet_alphabet (n : UInt8) (h : n < 64) : sextet (alphabet n) = some n := by
-  unfold alphabet sextet
-  repeat' first | split | split at *
-  all_goals first | rfl | (exfalso; bv_decide) | (congr 1; bv_decide)
+  grind (splits := 16) [alphabet, sextet]
 
 private theorem alphabet_ne_pad (n : UInt8) : (alphabet n == pad) = false := by
-  apply beq_eq_false_iff_ne.mpr
-  unfold alphabet pad
-  split <;> bv_decide
+  grind [alphabet, pad]
+
+private theorem or_lt_64 {x y : UInt8} (hx : x < 64) (hy : y < 64) : (x ||| y) < 64 := by
+  change (x ||| y).toNat < 64
+  rw [UInt8.toNat_or]
+  exact Nat.or_lt_two_pow (show x.toNat < 2 ^ 6 from hx) (show y.toNat < 2 ^ 6 from hy)
 
 private theorem sextet_first (a : UInt8) : sextet (alphabet (first a)) = some (first a) :=
-  sextet_alphabet _ (by unfold first; bv_decide)
+  sextet_alphabet _ (by
+    change (a >>> 2).toNat < 64
+    have := a.toNat_lt
+    simp [UInt8.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
+    omega)
 
 private theorem sextet_second (a b : UInt8) : sextet (alphabet (second a b)) = some (second a b) :=
-  sextet_alphabet _ (by unfold second; bv_decide)
+  sextet_alphabet _ (by
+    unfold second
+    apply or_lt_64
+    · change (((a &&& 3) <<< 4)).toNat < 64
+      have h3 : (a.toNat &&& 3) ≤ 3 := Nat.and_le_right
+      simp [UInt8.toNat_shiftLeft, UInt8.toNat_and, Nat.shiftLeft_eq]
+      omega
+    · change (b >>> 4).toNat < 64
+      have := b.toNat_lt
+      simp [UInt8.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
+      omega)
 
 private theorem sextet_third (b c : UInt8) : sextet (alphabet (third b c)) = some (third b c) :=
-  sextet_alphabet _ (by unfold third; bv_decide)
+  sextet_alphabet _ (by
+    unfold third
+    apply or_lt_64
+    · change (((b &&& 15) <<< 2)).toNat < 64
+      have h15 : (b.toNat &&& 15) ≤ 15 := Nat.and_le_right
+      simp [UInt8.toNat_shiftLeft, UInt8.toNat_and, Nat.shiftLeft_eq]
+      omega
+    · change (c >>> 6).toNat < 64
+      have := c.toNat_lt
+      simp [UInt8.toNat_shiftRight, Nat.shiftRight_eq_div_pow]
+      omega)
 
 private theorem sextet_fourth (c : UInt8) : sextet (alphabet (fourth c)) = some (fourth c) :=
-  sextet_alphabet _ (by unfold fourth; bv_decide)
+  sextet_alphabet _ (by
+    change (c &&& 63).toNat < 64
+    have h63 : (c.toNat &&& 63) ≤ 63 := Nat.and_le_right
+    simp [UInt8.toNat_and]
+    omega)
+
+private theorem mask3_u8_fin : ∀ j : Fin 8, (3#8).getLsbD j.val = decide (j.val < 2) := by decide
+private theorem mask15_u8_fin : ∀ j : Fin 8, (15#8).getLsbD j.val = decide (j.val < 4) := by decide
+private theorem mask63_u8_fin : ∀ j : Fin 8, (63#8)[j.val] = decide (j.val < 6) := by decide
+
+private theorem mask3_u8 (i : Nat) : (3#8).getLsbD i = decide (i < 2) := by
+  by_cases h : i < 8
+  · exact mask3_u8_fin ⟨i, h⟩
+  · have hge : 8 ≤ i := by omega
+    simp [BitVec.getLsbD_of_ge _ _ hge]
+    omega
+
+private theorem mask15_u8 (i : Nat) : (15#8).getLsbD i = decide (i < 4) := by
+  by_cases h : i < 8
+  · exact mask15_u8_fin ⟨i, h⟩
+  · have hge : 8 ≤ i := by omega
+    simp [BitVec.getLsbD_of_ge _ _ hge]
+    omega
+
+private theorem mask63_u8 (i : Nat) (hi : i < 8) : (63#8)[i] = decide (i < 6) :=
+  mask63_u8_fin ⟨i, hi⟩
 
 private theorem byte1_roundTrip (a b : UInt8) : byte1 (first a) (second a b) = a := by
-  unfold byte1 first second
-  bv_decide
+  apply UInt8.eq_of_toBitVec_eq
+  ext i hi
+  simp [byte1, first, second, mask3_u8]
+  grind
 
 private theorem byte2_roundTrip (a b c : UInt8) : byte2 (second a b) (third b c) = b := by
-  unfold byte2 second third
-  bv_decide
+  apply UInt8.eq_of_toBitVec_eq
+  ext i hi
+  simp [byte2, second, third, mask15_u8]
+  grind
 
 private theorem byte3_roundTrip (b c : UInt8) : byte3 (third b c) (fourth c) = c := by
-  unfold byte3 third fourth
-  bv_decide
+  apply UInt8.eq_of_toBitVec_eq
+  ext i hi
+  simp [byte3, third, fourth, mask63_u8]
+  grind
 
 private theorem encodeLoop_acc (bytes acc : List UInt8) :
     encodeLoop bytes acc = acc.reverse ++ encodeLoop bytes [] := by

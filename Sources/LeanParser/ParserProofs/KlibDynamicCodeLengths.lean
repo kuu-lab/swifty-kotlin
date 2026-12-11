@@ -50,36 +50,23 @@ def dclExpand (target position previous symbol extra : Nat) : DclExpansion :=
 
 theorem dclExpand16_at_start_rejected (target previous extra : Nat) :
     dclExpand target 0 previous 16 extra = .error .repeatWithNoPreviousLength := by
-  unfold dclExpand
-  have notLiteral : ¬ 16 ≤ 15 := by omega
-  simp [notLiteral]
+  grind [dclExpand]
 
 theorem dclExpand16_success_exact_output
     {target position previous extra : Nat} {appended : List Nat}
     (expanded : dclExpand target position previous 16 extra = .success appended) :
     appended = List.replicate (extra + 3) previous := by
-  by_cases atStart : position = 0
-  · simp [dclExpand, atStart] at expanded
-  · by_cases fits : position + (extra + 3) ≤ target
-    · simp [dclExpand, atStart, fits] at expanded
-      exact expanded.symm
-    · simp [dclExpand, atStart, fits] at expanded
+  grind [dclExpand]
 
 theorem dclExpand17_success_exact_output {target position previous extra : Nat} {appended : List Nat}
     (expanded : dclExpand target position previous 17 extra = .success appended) :
     appended = List.replicate (extra + 3) 0 := by
-  by_cases fits : position + (extra + 3) ≤ target
-  · simp [dclExpand, fits] at expanded
-    exact expanded.symm
-  · simp [dclExpand, fits] at expanded
+  grind [dclExpand]
 
 theorem dclExpand18_success_exact_output {target position previous extra : Nat} {appended : List Nat}
     (expanded : dclExpand target position previous 18 extra = .success appended) :
     appended = List.replicate (extra + 11) 0 := by
-  by_cases fits : position + (extra + 11) ≤ target
-  · simp [dclExpand, fits] at expanded
-    exact expanded.symm
-  · simp [dclExpand, fits] at expanded
+  grind [dclExpand]
 
 /-- A successful token expansion never carries the intermediate output position
     beyond the declared literal+distance length count. Literal tokens rely on
@@ -90,38 +77,7 @@ theorem dclExpand_success_within_target
     (positionWithin : position < target)
     (expanded : dclExpand target position previous symbol extra = .success appended) :
     position + appended.length ≤ target := by
-  by_cases literal : symbol ≤ 15
-  · simp [dclExpand, literal] at expanded
-    rw [← expanded]
-    simp
-    omega
-  · by_cases is16 : symbol = 16
-    · subst symbol
-      by_cases atStart : position = 0
-      · simp [dclExpand, atStart] at expanded
-      · by_cases fits : position + (extra + 3) ≤ target
-        · simp [dclExpand, atStart, fits] at expanded
-          rw [← expanded]
-          simp
-          exact fits
-        · simp [dclExpand, atStart, fits] at expanded
-    · by_cases is17 : symbol = 17
-      · subst symbol
-        by_cases fits : position + (extra + 3) ≤ target
-        · simp [dclExpand, fits] at expanded
-          rw [← expanded]
-          simp
-          exact fits
-        · simp [dclExpand, fits] at expanded
-      · by_cases is18 : symbol = 18
-        · subst symbol
-          by_cases fits : position + (extra + 11) ≤ target
-          · simp [dclExpand, fits] at expanded
-            rw [← expanded]
-            simp
-            exact fits
-          · simp [dclExpand, fits] at expanded
-        · simp [dclExpand, literal, is16, is17, is18] at expanded
+  grind [dclExpand]
 
 /-- Applying a token to a forward-order length vector is exactly expansion of
     that token followed by concatenation. -/
@@ -136,17 +92,7 @@ theorem dclApplyToken_success_within_target
     (positionWithin : lengths.length < target)
     (applied : dclApplyToken target lengths symbol extra = .ok next) :
     next.length ≤ target := by
-  unfold dclApplyToken at applied
-  cases expansion : dclExpand target lengths.length (lengths.getLast?.getD 0) symbol extra with
-  | success appended =>
-    rw [expansion] at applied
-    cases applied
-    have within := dclExpand_success_within_target positionWithin expansion
-    simp [List.length_append]
-    omega
-  | error error =>
-    rw [expansion] at applied
-    cases applied
+  grind [dclApplyToken, → dclExpand_success_within_target]
 
 /-- Batch specification used by proofs: processing stops as soon as the target
     length is reached, reports incomplete input when tokens run out early, and
@@ -178,30 +124,12 @@ theorem dclRunTokens_complete_length
     (ran : dclRunTokens target tokens lengths = .complete final) :
     final.length = target := by
   induction tokens generalizing lengths with
-  | nil =>
-    rw [dclRunTokens] at ran
-    by_cases atTarget : lengths.length = target
-    · simp [atTarget] at ran
-      rw [← ran]
-      exact atTarget
-    · simp [atTarget] at ran
+  | nil => grind [dclRunTokens]
   | cons token rest ih =>
-    rw [dclRunTokens] at ran
-    by_cases atTarget : lengths.length = target
-    · simp [atTarget] at ran
-      rw [← ran]
-      exact atTarget
-    · simp [atTarget] at ran
-      obtain ⟨symbol, extra⟩ := token
-      cases expansion : dclApplyToken target lengths symbol extra with
-      | ok next =>
-        rw [expansion] at ran
-        have ltTarget : lengths.length < target := by omega
-        have nextWithin := dclApplyToken_success_within_target ltTarget expansion
-        exact ih nextWithin ran
-      | error error =>
-        rw [expansion] at ran
-        cases ran
+    by_cases h : lengths.length = target
+    · grind [dclRunTokens]
+    · have : lengths.length < target := by omega
+      grind [dclRunTokens, → dclApplyToken_success_within_target]
 
 /-- The zero-repeat examples pin down the RFC 1951 repeat widths. -/
 theorem dcl_zero_repeat_widths :

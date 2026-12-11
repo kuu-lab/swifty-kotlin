@@ -130,69 +130,7 @@ theorem scanEndIndexWithinInput
     (interpolations : Interpolations) (valid : cursor ≤ input.count) :
     cursor ≤ (scanBody input delimiter cursor depth interpolations fuel).endIndex ∧
       (scanBody input delimiter cursor depth interpolations fuel).endIndex ≤ input.count := by
-  induction fuel generalizing cursor depth interpolations with
-  | zero => simp [scanBody, valid]
-  | succ fuel ih =>
-    by_cases within : cursor < input.count
-    · cases token : input.read cursor with
-      | quote kind =>
-        by_cases matching : depth == 0 && kind == delimiter
-        · simp [scanBody, within, token, matching]
-          omega
-        · have nested := ih (cursor + 1) depth interpolations (by omega)
-          have step :
-              scanBody input delimiter cursor depth interpolations (fuel + 1) =
-                scanBody input delimiter (cursor + 1) depth interpolations fuel := by
-            simp [scanBody, within, token, matching]
-          rw [step]
-          constructor
-          · omega
-          · exact nested.2
-      | templateExpressionStart =>
-        let nextInterpolations :=
-          if depth == 0 then { interpolations with expression := true } else interpolations
-        have nested := ih (cursor + 1) (depth + 1) nextInterpolations (by omega)
-        have step :
-            scanBody input delimiter cursor depth interpolations (fuel + 1) =
-              scanBody input delimiter (cursor + 1) (depth + 1) nextInterpolations fuel := by
-          simp [scanBody, within, token, nextInterpolations]
-        rw [step]
-        constructor
-        · omega
-        · exact nested.2
-      | templateExpressionEnd =>
-        let nextDepth := if depth == 0 then 0 else depth - 1
-        have nested := ih (cursor + 1) nextDepth interpolations (by omega)
-        have step :
-            scanBody input delimiter cursor depth interpolations (fuel + 1) =
-              scanBody input delimiter (cursor + 1) nextDepth interpolations fuel := by
-          simp [scanBody, within, token, nextDepth]
-        rw [step]
-        constructor
-        · omega
-        · exact nested.2
-      | templateSimpleNameStart =>
-        let nextInterpolations :=
-          if depth == 0 then { interpolations with simpleName := true } else interpolations
-        have nested := ih (cursor + 1) depth nextInterpolations (by omega)
-        have step :
-            scanBody input delimiter cursor depth interpolations (fuel + 1) =
-              scanBody input delimiter (cursor + 1) depth nextInterpolations fuel := by
-          simp [scanBody, within, token, nextInterpolations]
-        rw [step]
-        constructor
-        · omega
-        · exact nested.2
-      | eof =>
-        simp [scanBody, within, token]
-        omega
-      | other =>
-        have nested := ih (cursor + 1) depth interpolations (by omega)
-        rcases nested with ⟨lower, upper⟩
-        simp [scanBody, within, token]
-        exact ⟨by omega, upper⟩
-    · have atEnd : cursor = input.count := by omega
-      simp [scanBody, atEnd]
+  induction fuel generalizing cursor depth interpolations <;> grind [scanBody]
 
 theorem scanFuelDoesNotExhaust
     (input : Input) (delimiter : QuoteKind) (cursor depth fuel : Nat)
@@ -200,39 +138,6 @@ theorem scanFuelDoesNotExhaust
     (valid : cursor ≤ input.count)
     (enough : input.count - cursor + 1 ≤ fuel) :
     (scanBody input delimiter cursor depth interpolations fuel).stop ≠ .fuelExhausted := by
-  induction fuel generalizing cursor depth interpolations with
-  | zero => omega
-  | succ fuel ih =>
-    by_cases within : cursor < input.count
-    · cases token : input.read cursor with
-      | quote kind =>
-        by_cases matching : depth == 0 && kind == delimiter
-        · simp [scanBody, within, token, matching]
-        · have nested := ih (cursor + 1) depth interpolations (by omega) (by omega)
-          simpa [scanBody, within, token, matching] using nested
-      | templateExpressionStart =>
-        let nextInterpolations :=
-          if depth == 0 then { interpolations with expression := true } else interpolations
-        have nested := ih (cursor + 1) (depth + 1) nextInterpolations (by omega) (by omega)
-        simpa [scanBody, within, token, nextInterpolations] using nested
-      | templateExpressionEnd =>
-        let nextDepth := if depth == 0 then 0 else depth - 1
-        have nested := ih (cursor + 1) nextDepth interpolations (by omega) (by omega)
-        simpa [scanBody, within, token, nextDepth] using nested
-      | templateSimpleNameStart =>
-        let nextInterpolations :=
-          if depth == 0 then { interpolations with simpleName := true } else interpolations
-        have nested := ih (cursor + 1) depth nextInterpolations (by omega) (by omega)
-        simpa [scanBody, within, token, nextInterpolations] using nested
-      | eof =>
-        by_cases zero : depth = 0
-        · simp [scanBody, within, token, zero]
-        · simp [scanBody, within, token, zero]
-      | other =>
-        have nested := ih (cursor + 1) depth interpolations (by omega) (by omega)
-        simpa [scanBody, within, token] using nested
-    · by_cases zero : depth = 0
-      · simp [scanBody, within, zero]
-      · simp [scanBody, within, zero]
+  induction fuel generalizing cursor depth interpolations <;> grind [scanBody]
 
 end ParserProofs.StringLiteralScan
