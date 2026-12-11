@@ -1,4 +1,4 @@
-import ParserProofs.ProtoVarint
+import ParserProofs.Proto
 
 namespace ParserProofs.Runtime.KlibUVarint
 

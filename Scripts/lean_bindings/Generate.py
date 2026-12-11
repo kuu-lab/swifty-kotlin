@@ -290,8 +290,14 @@ def swift_operation(name, inputs, outputs, key):
 DISPATCH_SHARDS = 8
 
 
-def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+def generate(descriptions, out):
+    operations = sorted(
+        (description["operation"] for description in descriptions),
+        key=lambda operation: operation["function"],
+    )
+    # Module paths determine Lean imports. Operation identities depend only on the ABI schema.
+    modules = {description["operation"]["function"]: description["module"] for description in descriptions}
+    generate_scalars([op for op in operations if op["abi"] == "scalar"], modules, out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
@@ -309,7 +315,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = modules[function]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
