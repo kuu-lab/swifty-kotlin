@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.WatchIncremental
+import ParserProofs.Runtime.IncrementalCacheRuntime
 
 namespace ParserProofs.Tests.WatchIncremental
 

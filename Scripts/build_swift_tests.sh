@@ -67,19 +67,20 @@ kswiftk_build_with_retry() {
 # products are named `<Target>-test-runner`; select the build system via
 # SWIFT_BUILD_SYSTEM (default: native).
 build_targets="${SWIFT_TEST_BUILD_TARGETS:-}"
+build_default_products="${SWIFT_BUILD_DEFAULT_PRODUCTS:-}"
 build_system="${SWIFT_BUILD_SYSTEM:-}"
 
 declare -a swift_build_args=("$@")
 
 # Optional CI-only speed knobs. These are intentionally opt-in via an env var
 # so local developer builds keep debug info by default. Note:
-# --disable-index-store cannot be combined with swift build --build-tests on
-# Linux because XCTest test discovery reads the index store; disabling it
-# causes "error: index store path does not exist" for the discovered-tests
-# target. -debug-info-format none is safe and reduces object file size/I/O.
+# --disable-index-store cannot be combined with `swift build --build-tests` on
+# Linux (even with --disable-xctest) because the native build system still runs
+# index-based test discovery for `all-discovered-tests.swift` and fails with
+# "error: index store path does not exist".
 if [[ "${KSWIFTK_CI_FAST_BUILD:-}" == "1" ]]; then
     echo "build_swift_tests.sh: enabling fast build flags." >&2
-    swift_build_args+=(-debug-info-format none)
+    kswiftk_append_fast_build_flags swift_build_args "$SCRIPT_DIR/.." build
 fi
 
 # Make sure any selected build system is applied to every invocation.
@@ -97,7 +98,17 @@ kswiftk_setup_compile_cache_env
 # not invalidated.
 kswiftk_append_compile_cache_flags swift_build_args
 
-if [[ -z "$build_targets" ]]; then
+if [[ "$build_default_products" == "1" ]]; then
+    echo "build_swift_tests.sh: building default products." >&2
+    kswiftk_build_with_retry "${swift_build_args[@]}"
+    if [[ -n "$build_targets" ]]; then
+        echo "build_swift_tests.sh: building additional targets: $build_targets" >&2
+        for target in $build_targets; do
+            echo "build_swift_tests.sh: building --target ${target}" >&2
+            kswiftk_build_with_retry --target "${target}" "${swift_build_args[@]}"
+        done
+    fi
+elif [[ -z "$build_targets" ]]; then
     # The legacy native build system produces a single PackageTests bundle.
     # We must build all test targets together with --build-tests so that
     # subsequent `swift test --skip-build` invocations can find the bundle.

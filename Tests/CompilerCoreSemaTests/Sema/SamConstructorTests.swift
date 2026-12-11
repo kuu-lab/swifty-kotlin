@@ -11,7 +11,7 @@ struct SamConstructorFactoryResolutionTests {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
-            inputs: [path], stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
+            inputs: [path], includeStdlib: true, stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
             allowDefaultStdlibLibrary: false
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
@@ -275,6 +275,93 @@ struct SamConstructorFactoryResolutionTests {
     }
 }
 
+@Suite
+struct ContractIntrinsicResolutionTests {
+    @Test
+    func normalContractOverloadsUseTheirResolvedDeclarations() throws {
+        let source = """
+        package kuu2457
+
+        open class Foo(open val x: Boolean)
+        class Bar : Foo(false) { val y = "OK" }
+
+        fun contract(value: Foo) = value
+        fun contract(value: String) = value
+        fun contract(value: String, suffix: Boolean) = value
+
+        fun box(): String {
+            val temp = if (true) contract(Bar()) else Bar()
+            val oneArgumentResult: String = contract("OK")
+            val twoArgumentResult: String = contract("OK", false)
+            return (temp as Bar).y + if (oneArgumentResult == twoArgumentResult) "" else "FAIL"
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let contractName = ctx.interner.intern("contract")
+        let userContractSymbols = Set(sema.symbols.lookupAll(fqName: [
+            ctx.interner.intern("kuu2457"), contractName,
+        ]))
+        let userContractCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard let range = ast.arena.exprRange(exprID),
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .call(callee, _, _, _) = ast.arena.expr(exprID),
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  name == contractName,
+                  let binding = sema.bindings.callBinding(for: exprID),
+                  userContractSymbols.contains(binding.chosenCallee)
+            else {
+                return nil
+            }
+            return exprID
+        }
+        #expect(userContractCalls.count == 3)
+        #expect(userContractCalls.allSatisfy {
+            sema.bindings.stdlibSpecialCallKind(for: $0) == nil
+        })
+    }
+
+    @Test
+    func trueContractIntrinsicKeepsEffectAnalysisAndCompilerOnlyLowering() throws {
+        let source = """
+        import kotlin.contracts.*
+
+        @OptIn(ExperimentalContracts::class)
+        fun isText(value: Any?): Boolean {
+            contract { returns(true) implies (value is String) }
+            return value is String
+        }
+
+        fun probe(value: Any?) {
+            if (isText(value)) println(value.length)
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let intrinsicCalls = sema.bindings.stdlibSpecialCallKinds.keys.filter { exprID in
+            guard let range = ast.arena.exprRange(exprID) else { return false }
+            return ctx.sourceManager.path(of: range.start.file) == ctx.inputPath()
+                && sema.bindings.stdlibSpecialCallKind(for: exprID) == .contract
+        }
+        let intrinsicCall = try #require(intrinsicCalls.first)
+        let intrinsicCallee = try #require(sema.bindings.callBinding(for: intrinsicCall)?.chosenCallee)
+        #expect(sema.symbols.symbol(intrinsicCallee)?.fqName.map(ctx.interner.resolve) == [
+            "kotlin", "contracts", "contract",
+        ])
+    }
+}
+
 /// Generic SAM constructor type arguments can be inferred from the lambda body's result.
 @Suite
 struct SamConstructorReturnTypeInferenceTests {
@@ -358,6 +445,7 @@ struct SamConstructorReturnTypeInferenceTests {
             let stdlibLibrary = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(
                 inputs: paths,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibLibrary,
                 allowDefaultStdlibLibrary: false
             )
@@ -454,7 +542,7 @@ struct SamLambdaUnitCoercionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "AtomicRef inside a Unit SAM should type-check: \(errors)")
@@ -473,7 +561,7 @@ struct SamLambdaUnitCoercionTests {
         fun consume(action: Action): Action = action
         fun make(): Action = \(expression)
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unit SAM should discard the body's value: \(errors)")
@@ -491,7 +579,7 @@ struct SamLambdaUnitCoercionTests {
         fun consume(action: IntAction): IntAction = action
         fun make(): IntAction = \(expression)
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -508,7 +596,7 @@ struct SamLambdaUnitCoercionTests {
             return DisposableHandle { ref.compareAndSet(handler, 42) }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }

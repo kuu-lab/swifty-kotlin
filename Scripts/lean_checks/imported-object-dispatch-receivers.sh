@@ -1,0 +1,2 @@
+run_lean_check '^CompilerCoreSemaTests\.ImportedObjectDispatchReceiverTests/(javaCompanionWinsWithinAnImportWhileEarlierImportsKeepTheirPriority)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ImportedObjectDispatchReceiverTests/(ordinaryCallsBindTheImportedObjectForInheritedMembersAndAliasedAccessors|ordinaryJavaStaticCallsBindTheImportedCompanion)' "$@"

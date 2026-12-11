@@ -39,7 +39,7 @@ struct JavaIOCloseableConformanceTests {
         fun writer(w: Writer) { useCloseable(w) }
         fun bufferedWriter(w: BufferedWriter) { useCloseable(w) }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "diagnostics: \(ctx.diagnostics.diagnostics)"
@@ -57,7 +57,7 @@ struct JavaIOCloseableConformanceTests {
         fun callOnAutoCloseable(a: java.lang.AutoCloseable) { a.close() }
         fun viaParam(s: InputStream) { callOnCloseable(s); callOnAutoCloseable(s) }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "diagnostics: \(ctx.diagnostics.diagnostics)"

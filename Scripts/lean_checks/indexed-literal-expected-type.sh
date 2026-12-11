@@ -1,0 +1,2 @@
+run_lean_check '^CompilerCoreSemaTests\.IndexedLiteralExpectedTypeLeanMigrationTests/(missingSymbolResolution)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.IndexedLiteralExpectedTypeLeanMigrationTests/(contextualPrimitiveSet|contextualGates|viewPrimitiveSetAndGates|semaGetLongIndex|semaGetMultiIndexPosition|semaSetLongIndexByteValue|semaOverloadedCandidatesDoNotAdapt|semaUncheckedCastViewAssignment)' "$@"
