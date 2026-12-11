@@ -6,7 +6,8 @@ import json
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
 
 
-def generate_scalars(operations, out):
+def generate_scalars(operations, out, binding_modules):
+    imports = dict.fromkeys(binding_modules[op["function"]] for op in operations)
     lean = []
     c = ['#include "BridgeSupport.h"']
     swift = []
@@ -25,7 +26,6 @@ def generate_scalars(operations, out):
         feature = function.split(".")[-2]
         schema = json.dumps(["scalar-v1", op], sort_keys=True, separators=(",", ":"))
         symbol = "kswiftk_scalar_" + hashlib.sha256(schema.encode()).hexdigest()[:16]
-        lean.insert(0, "import " + function.rsplit(".", 1)[0])
         params = " ".join(f"({field} : {typ})" for field, typ in inputs)
         fields = ", ".join(f"{field} := {field}" for field, _ in inputs)
 
@@ -82,6 +82,6 @@ def generate_scalars(operations, out):
         swift.append(f"        guard let {member} = {name}Scalar(resolve: resolve) else {{ return nil }}")
         swift.append(f"        self.{member} = {member}")
     swift += ["    }", "}"]
-    (out / "TypedScalar.lean").write_text("\n".join(lean) + "\n")
+    (out / "TypedScalar.lean").write_text("\n".join([f"import {module}" for module in imports] + lean) + "\n")
     (out / "TypedScalar.c").write_text("\n".join(c) + "\n")
     (out / "Scalar.swift").write_text("\n".join(swift) + "\n")

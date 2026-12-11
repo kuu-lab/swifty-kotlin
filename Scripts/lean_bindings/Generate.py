@@ -290,8 +290,8 @@ def swift_operation(name, inputs, outputs, key):
 DISPATCH_SHARDS = 8
 
 
-def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+def generate(operations, out, binding_modules):
+    generate_scalars([op for op in operations if op["abi"] == "scalar"], out, binding_modules)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
@@ -309,7 +309,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = binding_modules[function]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
@@ -347,4 +347,6 @@ def generate(operations, out):
 
 
 if __name__ == "__main__":
-    generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]))
+    with Path(sys.argv[2]).open() as manifest:
+        binding_modules = dict(line.rstrip("\n").split("\t") for line in manifest)
+    generate([json.loads(line) for line in sys.stdin if line.strip()], Path(sys.argv[1]), binding_modules)

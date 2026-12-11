@@ -189,6 +189,8 @@ generate_bindings() {
     local modules=()
     local describes=()
     local lean_file mod_name line spec abi fn rest
+    local binding_modules="$build_dir/binding-modules.tsv"
+    : > "$binding_modules"
     while IFS= read -r lean_file; do
         mod_name=$(basename "$lean_file" .lean)
         local file_matches=0
@@ -203,6 +205,7 @@ generate_bindings() {
                 fn="ParserProofs.Runtime.$mod_name.run"
             fi
             describes+=("#describe $abi $fn")
+            printf '%s\tParserProofs.Runtime.%s\n' "$fn" "$mod_name" >> "$binding_modules"
             file_matches=$((file_matches + 1))
         done < <(grep -E '^-- @describe ' "$lean_file" || true)
         if (( file_matches > 0 )); then
@@ -227,7 +230,7 @@ generate_bindings() {
         printf '%s\n' "${describes[@]}"
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
-    python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
+    python3 -B "$binding_tools/Generate.py" "$build_dir" "$binding_modules" < "$build_dir/schema.jsonl"
     cat "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
 }
 binding_output() {
