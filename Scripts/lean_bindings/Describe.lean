@@ -24,8 +24,13 @@ private def describeRecord (name : Name) : MetaM Json := do
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "{name} must come from an imported module"
+  let moduleName := env.allImportedModuleNames[moduleIdx]!
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
     | throwError "expected one record parameter and one record result"
   let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+    ("module", toJson moduleName.toString),
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
   IO.println schema.compress

@@ -291,7 +291,10 @@ DISPATCH_SHARDS = 8
 
 
 def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+    # Source modules can change without changing the ABI schema or generated symbol IDs.
+    modules = {op["function"]: op.pop("module") for op in operations}
+    operations = sorted(operations, key=lambda op: op["function"])
+    generate_scalars([op for op in operations if op["abi"] == "scalar"], modules, out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
@@ -309,7 +312,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = modules[function]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
