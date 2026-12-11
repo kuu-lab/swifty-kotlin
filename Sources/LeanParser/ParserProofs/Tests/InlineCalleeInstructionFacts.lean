@@ -1,4 +1,4 @@
-import ParserProofs.InlineCalleeInstructionFacts
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs.Tests.InlineCalleeInstructionFacts
 

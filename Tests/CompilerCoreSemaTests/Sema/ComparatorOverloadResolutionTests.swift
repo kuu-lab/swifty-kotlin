@@ -60,7 +60,7 @@ struct ComparatorOverloadResolutionTests {
             println(comparator.compare(P(2, 1), P(1, 2)))
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = KnownCompilerNames(interner: ctx.interner)
@@ -208,7 +208,7 @@ struct ComparatorOverloadResolutionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "Expected comparator tests to type-check without diagnostics: \(ctx.diagnostics.diagnostics)")
@@ -657,7 +657,7 @@ struct ComparatorOverloadResolutionTests {
             rows.sortedWith(compareBy<Row>({ it.group }, { it.name }, { it.name.length }))
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected implicit `it` to resolve from the explicit type argument, got: \(errors)")
@@ -674,7 +674,7 @@ struct ComparatorOverloadResolutionTests {
             pick<Int>({ it }, { it + 1 })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected implicit `it` to resolve in both lambdas, got: \(errors)")
@@ -686,7 +686,7 @@ struct ComparatorOverloadResolutionTests {
             compareValuesBy("a", "bb") { it.length }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected the compared strings to type implicit `it`, got: \(errors)")
@@ -722,7 +722,7 @@ struct ComparatorOverloadResolutionTests {
             val pq = PriorityQueue<String>(compareByDescending { it.length })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected the constructor's Comparator<String> parameter to type implicit `it`, got: \(errors)")
@@ -734,7 +734,7 @@ struct ComparatorOverloadResolutionTests {
             val pq = java.util.PriorityQueue<Int>(compareBy { -it })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
 

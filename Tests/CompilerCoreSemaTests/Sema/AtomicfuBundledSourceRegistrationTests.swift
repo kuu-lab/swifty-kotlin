@@ -68,6 +68,7 @@ struct AtomicfuBundledSourceRegistrationTests {
             stdlib = nil
         }
         let ctx = makeCompilationContext(inputs: [path.path],
+            includeStdlib: true,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false)
         let provenance: [String: Any] = ["input": path.path,
             "stdlib": stdlib ?? "SOURCE", "include_stdlib": ctx.options.includeStdlib,

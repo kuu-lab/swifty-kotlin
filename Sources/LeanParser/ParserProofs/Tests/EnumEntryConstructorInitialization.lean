@@ -1,4 +1,4 @@
-import ParserProofs.EnumEntryConstructorInitialization
+import ParserProofs.Enum
 
 namespace ParserProofs.Tests.EnumEntryConstructorInitialization
 

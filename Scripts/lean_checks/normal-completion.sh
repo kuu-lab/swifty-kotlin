@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.NormalCompletionLeanTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.NormalCompletionLeanTests/' "$@"

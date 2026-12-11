@@ -14,7 +14,7 @@ struct CancellableContinuationLoweringTests {
                 7
             }
         """
-        let ctx = try loweringContext(from: source, moduleName: "CapturedContinuation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CapturedContinuation", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let wrapper = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let function = try LoweringTestRuntime.loweredSuspendFunction(for: wrapper, in: module, interner: ctx.interner)
@@ -70,7 +70,7 @@ struct CancellableContinuationLoweringTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ExceptionAlias", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ExceptionAlias", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let failures = KIRVerifier.verify(module: module, symbols: ctx.sema?.symbols, interner: ctx.interner)
@@ -88,7 +88,7 @@ struct CancellableContinuationLoweringTests {
                 7
             }
         """
-        let ctx = try loweringContext(from: source, moduleName: "InlineSuspend", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "InlineSuspend", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let inlineBody = try #require(module.inlineBodiesBeforeCoroutineLowering[function.symbol])
@@ -300,7 +300,7 @@ struct MutexContinuationLoweringTests {
 struct UninterceptedStartCapturedClosureLoweringTests {
     @Test
     func testStandaloneStartMarkersIncludeUnusedContextSlot() throws {
-        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object)
+        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object, includeStdlib: true)
         let module = try #require(ctx.kir)
         let expectedArities = [
             LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_no_receiver"): 3,
@@ -320,7 +320,7 @@ struct UninterceptedStartCapturedClosureLoweringTests {
     }
 
     private func mainCallees(for source: String) throws -> [String] {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToLowering(ctx)
         let module = try #require(ctx.kir)
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)

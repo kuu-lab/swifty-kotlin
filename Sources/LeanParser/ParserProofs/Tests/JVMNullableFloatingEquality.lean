@@ -1,4 +1,4 @@
-import ParserProofs.JVMNullableFloatingEquality
+import ParserProofs.JVMNumeric
 
 namespace ParserProofs.Tests.JVMNullableFloatingEquality
 

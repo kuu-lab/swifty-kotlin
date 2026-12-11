@@ -35,13 +35,9 @@ final class DataFlowSemaPhase: CompilerPhase {
         capturesImportedStdlibSnapshot = capturingImportedStdlibSnapshot
     }
 
-    func run(_ ctx: CompilationContext) throws {
-        guard let ast = ctx.ast else {
-            throw CompilerPipelineError.invalidInput("No AST available for semantic analysis.")
-        }
-
-        let setupStart = ctx.phaseTimer.map { _ in DispatchTime.now().uptimeNanoseconds }
-
+    func prepareModule(
+        ctx: CompilationContext, ast: ASTModule
+    ) -> (SemaModule, [Int32: FileScope], [DeclID: SymbolID]) {
         let cachedImportSnapshot = KklibSemaSession.cachedSnapshot(options: ctx.options)
         let symbols = cachedImportSnapshot?.makeSymbols() ?? SymbolTable()
         let types = cachedImportSnapshot?.makeTypes(symbols: symbols) ?? TypeSystem()
@@ -247,31 +243,46 @@ final class DataFlowSemaPhase: CompilerPhase {
                 )
             }
         }
+        return (sema, fileScopes, predeclaredEarlyHeaders)
+    }
+
+    func run(_ ctx: CompilationContext) throws {
+        guard let ast = ctx.ast else {
+            throw CompilerPipelineError.invalidInput("No AST available for semantic analysis.")
+        }
+
+        let setupStart = ctx.phaseTimer.map { _ in DispatchTime.now().uptimeNanoseconds }
+        let snapshot = ctx.stdlibSemaSnapshot.flatMap { $0.canRestoreSema(in: ast) ? $0 : nil }
+        let reuseBundledHeaders = snapshot?.canRestoreHeaders(in: ast) == true
+        let (sema, fileScopes, predeclaredEarlyHeaders) = if let snapshot {
+            snapshot.restoreSema(phase: self, ctx: ctx, ast: ast, reuseBundledHeaders: reuseBundledHeaders)
+        } else {
+            prepareModule(ctx: ctx, ast: ast)
+        }
+        let symbols = sema.symbols
+        let types = sema.types
+        let bindings = sema.bindings
+        let bundledIndex = sema.bundledIndex
         if capturesImportedStdlibSnapshot {
-            sema.bundledIndex = bundledIndex
             ctx.storeSema(sema)
             return
         }
-        // Keep overlap diagnostics as an explicit guard test helper. Emitting
-        // them during normal Sema pollutes user diagnostics for unaffected code.
-        // Enum header synthesis runs during bundled header collection rather
-        // than synthetic stub registration, so expose the same bundled index
-        // while headers are collected for source-backed enum API skip guards.
-        let previousBundledIndex = BundledSyntheticStubRegistration.bundledIndex
-        BundledSyntheticStubRegistration.bundledIndex = bundledIndex
         if let setupStart {
             ctx.phaseTimer?.recordSubPhase(
                 "sema-setup", startTime: setupStart, endTime: DispatchTime.now().uptimeNanoseconds
             )
         }
+        let filesToCollect = reuseBundledHeaders
+            ? ast.sortedFiles.filter { snapshot?.contains($0.fileID) != true }
+            : ast.sortedFiles
         withSubPhaseTiming("collectAllHeaders", timer: ctx.phaseTimer) {
             collectAllHeaders(
                 ast: ast, fileScopes: fileScopes,
                 symbols: symbols, types: types, bindings: bindings, ctx: ctx,
-                predeclared: predeclaredEarlyHeaders
+                predeclared: predeclaredEarlyHeaders,
+                files: filesToCollect, bundledIndex: bundledIndex
             )
         }
-        BundledSyntheticStubRegistration.bundledIndex = previousBundledIndex
         // Validate before normalization erases projections in function aliases.
         for alias in symbols.allSymbols() where alias.kind == .typeAlias
             && !alias.flags.contains(.importedLibrary)
@@ -334,13 +345,6 @@ final class DataFlowSemaPhase: CompilerPhase {
             moduleName: ctx.options.moduleName,
             interner: ctx.interner
         )
-        // KSP-499 Stage 3: keep the bundled declaration index reachable via
-        // `sema.bundledIndex` for the rest of the compilation (body
-        // type-checking, KIR lowering) — the transient
-        // `BundledSyntheticStubRegistration` thread-local used above is
-        // already cleared by `registerSyntheticDelegateStubs`'s own `defer`
-        // once header registration finished.
-        sema.bundledIndex = bundledIndex
         withSubPhaseTiming("runValidationPasses", timer: ctx.phaseTimer) {
             runValidationPasses(ast: ast, symbols: symbols, bindings: bindings, types: types, ctx: ctx, sema: sema)
         }
@@ -572,8 +576,16 @@ final class DataFlowSemaPhase: CompilerPhase {
         ast: ASTModule, fileScopes: [Int32: FileScope],
         symbols: SymbolTable, types: TypeSystem, bindings: BindingTable,
         ctx: CompilationContext,
-        predeclared initialPredeclared: [DeclID: SymbolID] = [:]
+        predeclared initialPredeclared: [DeclID: SymbolID] = [:],
+        files: [ASTFile]? = nil,
+        bundledIndex: BundledDeclarationIndex? = nil
     ) {
+        let previousBundledIndex = BundledSyntheticStubRegistration.bundledIndex
+        if let bundledIndex {
+            BundledSyntheticStubRegistration.bundledIndex = bundledIndex
+        }
+        defer { BundledSyntheticStubRegistration.bundledIndex = previousBundledIndex }
+
         // Collect bundled/residual stdlib headers before user headers so that
         // source-backed stdlib declarations (e.g. `kotlin.experimental`
         // annotation classes) are registered before user signatures that
@@ -581,7 +593,7 @@ final class DataFlowSemaPhase: CompilerPhase {
         // keeps resolution independent of the order in which the SourceManager
         // assigned file IDs (the driver injects bundled sources first, but test
         // harnesses may add user sources first).
-        let orderedFiles = ast.sortedFiles.sorted { lhs, rhs in
+        let orderedFiles = (files ?? ast.sortedFiles).sorted { lhs, rhs in
             let lhsBundled = ctx.sourceManager.origin(of: lhs.fileID)?.isBundledStdlib == true
             let rhsBundled = ctx.sourceManager.origin(of: rhs.fileID)?.isBundledStdlib == true
             if lhsBundled != rhsBundled {

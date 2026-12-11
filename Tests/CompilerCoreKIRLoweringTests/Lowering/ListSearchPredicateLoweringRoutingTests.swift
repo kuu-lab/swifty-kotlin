@@ -132,7 +132,7 @@ struct ListSearchPredicateLoweringRoutingTests {
     /// to source-backed extensions in ListSearchHOF.kt.
     @Test
     func listSearchPredicateCalleesResolveToCanonicalSources() throws {
-        let ctx = try kirContext(from: Self.listSearchSource, moduleName: "ListSearchRoutingSymbols", emit: .kirDump)
+        let ctx = try kirContext(from: Self.listSearchSource, moduleName: "ListSearchRoutingSymbols", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -276,7 +276,7 @@ struct ListSearchPredicateLoweringRoutingTests {
             println(r.contains(5))
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "NonListSearchRewrites", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "NonListSearchRewrites", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
