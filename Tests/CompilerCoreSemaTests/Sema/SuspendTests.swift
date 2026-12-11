@@ -33,7 +33,7 @@ struct SuspendCancellableCoroutineInferenceTests {
                 TestStdlibCache.shared.prepare()
                 library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             }
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let ast = try #require(ctx.ast)
@@ -256,7 +256,7 @@ struct SuspendExtensionCallableReferenceTests {
         }
         @OptIn(ExperimentalCoroutinesApi::class)
         fun main() { \(body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -272,7 +272,7 @@ struct SuspendExtensionCallableReferenceTests {
         suspend fun <T> T.body() {}
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -288,7 +288,7 @@ struct SuspendExtensionCallableReferenceTests {
         fun consume(before: () -> Unit = {}, body: suspend Scope.() -> Unit) {}
         \(other)
         fun main() { consume(body = Scope::body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -309,7 +309,7 @@ struct SuspendExtensionCallableReferenceTests {
         suspend fun Scope.withArgument(value: Int) {}
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -328,7 +328,7 @@ struct SuspendFunction0IntrinsicSourceTests {
 
         fun <T> start(function: suspend () -> T, completion: Continuation<T>): Any? =
             function.startCoroutineUninterceptedOrReturn(completion)
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
@@ -432,7 +432,8 @@ struct SuspendFunctionInvokeCallableReferenceTests {
             val check2 = g is KFunction1<*, *>
             val check3 = i is KFunction1<*, *>
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
@@ -448,7 +449,8 @@ struct SuspendFunctionInvokeCallableReferenceTests {
             val wrongArity: KSuspendFunction2<Int, Int, Int> = ::foo
         }
         """,
-            expecting: [.error(atLeast: true)]
+            expecting: [.error(atLeast: true)],
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.hasError)
     }

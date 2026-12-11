@@ -1,1 +1,2 @@
-run_lean_check '^CompilerCoreSemaTests\.SuspensionContextLeanMigrationTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.SuspensionContextLeanMigrationTests/(typedBridgeFoldsNestedLambdasInOuterToInnerOrder|typedBridgeRejectsMalformedLambdaFlags)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.SuspensionContextLeanMigrationTests/(noStdlibPositiveFixtureKeepsSuspendAndInlineContextsAccepted|noStdlibNegativeFixtureKeepsNonInlineBoundariesRejected|noStdlibCoroutineContextFixtureKeepsPropertyDiagnosticEntryAndCode)' "$@"

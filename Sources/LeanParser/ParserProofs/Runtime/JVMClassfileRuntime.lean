@@ -1,5 +1,5 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.JVMReifiedBody
+import ParserProofs.JVMReified
 
 set_option warningAsError true
 

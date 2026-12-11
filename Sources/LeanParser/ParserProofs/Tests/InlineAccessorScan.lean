@@ -1,4 +1,4 @@
-import ParserProofs.InlineAccessorScan
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs.Tests
 

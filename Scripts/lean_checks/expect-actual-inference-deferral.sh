@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.ExpectActualCompatibilityTests/inferenceDeferral' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ExpectActualCompatibilityTests/inferenceDeferral' "$@"

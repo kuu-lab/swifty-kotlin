@@ -18,7 +18,7 @@ struct ClosureMutationSmartCastTests {
                 if (outBuffer != null) out.append(outBuffer.readString())
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -133,7 +133,7 @@ struct ClosureMutationSmartCastTests {
             var s: Any = "hi"
             \(body)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
     }
 
@@ -153,7 +153,7 @@ struct ClosureMutationSmartCastTests {
             var s: Any = "hi"
             \(body)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -169,7 +169,8 @@ struct ClosureMutationSmartCastTests {
                 if (s is String) println(s.length)
             }
             """,
-            expecting: inlineCall ? [] : [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)]
+            expecting: inlineCall ? [] : [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)],
+            includeStdlib: true
         )
         if inlineCall {
             #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -186,7 +187,7 @@ struct ClosureMutationSmartCastTests {
             if (s != null) println(s.length)
             println(cap)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 }

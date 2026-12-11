@@ -28,7 +28,7 @@ struct FunctionNNominalResolutionTests {
         }
         """
 
-        let context = try semaContext(from: source)
+        let context = try semaContext(from: source, includeStdlib: true)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
@@ -80,7 +80,7 @@ struct FunctionNNominalResolutionTests {
         }
         """
 
-        let context = try semaContext(from: source)
+        let context = try semaContext(from: source, includeStdlib: true)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
@@ -154,7 +154,7 @@ struct FunctionParameterDefaultArgumentTests {
             val host: Host? = Host()
             \(validCalls.joined(separator: "\n"))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -170,7 +170,7 @@ struct FunctionParameterDefaultArgumentTests {
             source += "\nfun invalid\(index)() { \(call) }\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         for (call, range) in zip(calls, ranges) {
             let code = switch call {
             case "l { it + \"!\" }", "L { it }", "l()": "KSWIFTK-SEMA-0480"

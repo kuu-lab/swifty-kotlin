@@ -161,7 +161,7 @@ struct ImplicitPrimitiveConversionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -214,7 +214,7 @@ struct ImplicitPrimitiveConversionTests {
         fun Short.shortThis(): UShort = this.toUShort()
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
 
@@ -267,7 +267,7 @@ struct ImplicitPrimitiveConversionTests {
             ("shortUByte", LoweringTestRuntime.name("int_to_ubyte")),
         ]
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
 
@@ -302,7 +302,7 @@ struct ImplicitPrimitiveConversionTests {
         fun ULong.idULong(): ULong = toULong()
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for name in [
@@ -325,7 +325,7 @@ struct ImplicitPrimitiveConversionTests {
             "fun Boolean.invalid(): Int = toInt()",
             "fun Byte.invalidArity(): UInt = toUInt(1)",
         ] {
-            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError, "\(source) must remain invalid")
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(!errors.isEmpty, "\(source) must be rejected")
