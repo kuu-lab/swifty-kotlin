@@ -5,7 +5,6 @@ import sys
 from pathlib import Path
 
 from Scalar import generate_scalars
-from RuntimeModule import runtime_import_module
 
 
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
@@ -292,14 +291,15 @@ DISPATCH_SHARDS = 8
 
 
 def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+    generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
     swift = []
     seen = set()
-    for op in operations:
+    for operation in operations:
+        op = operation["signature"]
         signature = json.dumps([1, op], sort_keys=True, separators=(",", ":")).encode()
         key = int.from_bytes(hashlib.sha256(signature).digest()[:8], "big")
         if key in seen:
@@ -310,7 +310,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = runtime_import_module(function)
+            mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
