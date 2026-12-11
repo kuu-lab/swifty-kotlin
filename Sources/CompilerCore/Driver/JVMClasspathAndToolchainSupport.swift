@@ -1,6 +1,9 @@
+#if canImport(Darwin)
 import Darwin
-import Foundation
+#elseif canImport(Glibc)
 import Glibc
+#endif
+import Foundation
 
 private let continuationType = JVMValueType.reference("kotlin/coroutines/Continuation", nullable: false)
 private let coroutineObject = JVMValueType.reference("java/lang/Object", nullable: true)
@@ -134,9 +137,7 @@ extension JVMFunctionBuilder {
     }
 }
 
-#if canImport(Darwin)
-#elseif canImport(Glibc)
-#endif
+
 
 enum JVMJDKClasspathCache {
     static func load(
