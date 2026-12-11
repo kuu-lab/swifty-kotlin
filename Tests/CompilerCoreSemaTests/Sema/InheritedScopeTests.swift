@@ -116,9 +116,51 @@ struct InheritedLiteralAndMemberScopeTests {
         #expect(choseReceiverExtension, "An applicable receiver extension precedes the same-tier top-level function")
     }
 
+    private static let negativeSources: [String] = [
+        """
+        package rejectedcontract
+        interface BaseReader { fun read(target: String, count: Long): Long }
+        interface ChildReader : BaseReader { fun read(target: ByteArray, start: Int = 0): Int }
+        fun ordinaryIntIsNotLong(reader: ChildReader, count: Int) { reader.read("sink", count) }
+        """,
+        """
+        package rejectedcontract
+        interface ByteBase { fun read(target: String, count: Byte): Int }
+        interface ByteChild : ByteBase { fun read(target: Int, start: Int = 0): Int }
+        fun outOfRange(reader: ByteChild) { reader.read("sink", 128) }
+        """,
+        """
+        package rejectedcontract
+        interface ByteBase { fun read(target: String, count: Byte): Int }
+        interface ByteChild : ByteBase { fun read(target: Int, start: Int = 0): Int }
+        fun explicitLongDoesNotNarrow(reader: ByteChild) { reader.read("sink", 1L) }
+        """,
+        """
+        package rejectedcontract
+        fun choose(value: Int): String = "top-string"
+        class Priority {
+            fun choose(value: Int): Int = 1
+            fun check() { val result: String = choose(1) }
+        }
+        fun Priority.choose(value: Int): String = "extension-string"
+        """,
+        """
+        package rejectedcontract
+        interface Left
+        interface Right
+        class Both : Left, Right
+        fun ambiguous(value: Both): String = "top-both"
+        class AmbiguousPriority {
+            fun ambiguous(value: Left): String = "left"
+            fun ambiguous(value: Right): String = "right"
+            fun check(value: Both) { ambiguous(value) }
+        }
+        """,
+    ]
+
     @Test(arguments: [false, true], [0, 1, 2, 3, 4])
     func typedInputsRangesSuffixesAndMemberPriorityRemainRejected(library: Bool, index: Int) throws {
-        let source = try fixture("Scripts/compiler_fixtures/overload_scope/negative-\(index).kt")
+        let source = Self.negativeSources[index]
         let ctx = try context([source], library: library)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
