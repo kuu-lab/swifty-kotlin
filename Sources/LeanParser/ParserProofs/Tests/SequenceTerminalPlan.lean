@@ -1,4 +1,4 @@
-import ParserProofs.SequenceTerminalPlan
+import ParserProofs.Sequence
 
 namespace ParserProofs.SequenceTerminalPlan.Tests
 

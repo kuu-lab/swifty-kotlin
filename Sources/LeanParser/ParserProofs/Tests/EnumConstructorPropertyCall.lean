@@ -1,4 +1,4 @@
-import ParserProofs.EnumConstructorPropertyCall
+import ParserProofs.Enum
 
 namespace ParserProofs.Tests.EnumConstructorPropertyCall
 
