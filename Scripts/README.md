@@ -320,7 +320,9 @@ The default backend is native. `DIFF_BACKEND=jvm` runs suites marked
 `// DIFF_JVM`; `DIFF_BACKEND=wasm` runs `// DIFF_WASM` cases. The JVM lane
 checks collection dispatch, numeric boxing, and erased interface dispatch; the
 native lane also covers Java interop, while WASM checks unsigned progression
-boundaries.
+boundaries and tracks the known `IntArray.joinToString` mismatch as an XFAIL.
+`// XFAIL: reason` allows only a stdout mismatch when both programs compile and
+exit successfully; matching output reports XPASS and fails the run.
 Catch expected exceptions in Kotlin and print the exception class in the case
 result so the comparison stays on program output.
 
