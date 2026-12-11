@@ -9,7 +9,7 @@ struct JavaThreadLocalTests {
     // dispatch behavior is covered by the backend source/artifact matrix.
     @Test func sourceBackedJavaSignatures() throws {
         try withTemporaryFile(contents: "fun main() { val local = ThreadLocal<String>() }") { path in
-            let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: false)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: false)
             try runFrontend(ctx)
             try DataFlowSemaPhase().run(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -41,7 +41,7 @@ struct JavaThreadLocalTests {
     ])
     func invalidOverridesAreRejected(source: String, diagnosticCode: String) throws {
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: false)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: false)
             try runFrontend(ctx)
             try? DataFlowSemaPhase().run(ctx)
             #expect(ctx.diagnostics.diagnostics.contains {
@@ -130,7 +130,7 @@ struct JavaCharacterTests {
         fun maxCodePoint(): Int = \(name).MAX_CODE_POINT
         """
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: false)
+            let context = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: false)
             try runFrontend(context)
             try DataFlowSemaPhase().run(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -183,7 +183,7 @@ struct JavaDoubleTests {
         fun javaInfinity(): Double = java.lang.Double.POSITIVE_INFINITY
         fun sameInfinity(): Boolean = kotlinInfinity() == javaInfinity()
         """
-        let context = try semaContext(from: source, allowDefaultStdlibLibrary: false)
+        let context = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
         let sema = try #require(context.sema)
@@ -207,7 +207,7 @@ struct JavaDoubleTests {
     func kotlinDoubleDoesNotExposeJavaLangStaticMethods(_ call: String) throws {
         let source = "fun probe() = Double.\(call)"
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], allowDefaultStdlibLibrary: false)
+            let context = makeCompilationContext(inputs: [path], includeStdlib: true, allowDefaultStdlibLibrary: false)
             try runSema(context)
             #expect(context.diagnostics.hasError, "Expected Double.\(call) to be rejected")
         }
@@ -227,7 +227,7 @@ struct JavaDoubleTests {
         fun parseDouble(): Double = java.lang.Double.parseDouble("1.0")
         fun toString(): String = java.lang.Double.toString(1.0)
         """
-        let context = try semaContext(from: source, allowDefaultStdlibLibrary: false)
+        let context = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }
@@ -274,7 +274,7 @@ struct JavaUtilArraysSortComparatorTests {
             Arrays.parallelSort(parallelRanged, 1, 3) { first, second -> second - first }
             println(Arrays.toString(parallelRanged))
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -291,7 +291,7 @@ struct JavaNioFilesSourceTests {
         import java.nio.file.Paths
         fun path(): Path = Paths.get("parts", "input.txt")
         fun bytes(path: Path): ByteArray = Files.readAllBytes(path)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let sema = try #require(context.sema)
         for name in ["Path", "Paths", "Files"] {
@@ -312,7 +312,7 @@ struct JavaNioFilesSourceTests {
         import java.nio.file.Files
         import java.nio.file.Paths
         fun main() { println(\(expression)) }
-        """)
+        """, includeStdlib: true)
         do {
             try runSema(context)
         } catch {
@@ -342,7 +342,7 @@ struct JavaBase64AndCharsetAvailabilityTests {
             return "$encoded:${decoded.size}:${utf8.name()}:${available.containsKey(\"UTF-8\")}"
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected Java Base64 and charset APIs to resolve: \(errors)")
     }
@@ -353,7 +353,7 @@ struct JavaLangReflectModifierTests {
     @Test
     func modifierConstantsResolveFromBundledSourceStdlib() throws {
         let source = try diffCaseSource("java_reflect_modifier.kt", file: #filePath)
-        let context = try semaContext(from: source)
+        let context = try semaContext(from: source, includeStdlib: true)
 
         #expect(
             !context.diagnostics.hasError,

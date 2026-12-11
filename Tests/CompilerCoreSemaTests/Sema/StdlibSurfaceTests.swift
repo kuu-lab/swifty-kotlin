@@ -10,6 +10,16 @@ import RuntimeABI
 struct StdlibSemaSnapshotArchiveTests {
     private let target = TargetTriple.hostDefault()
 
+    @Test
+    func fingerprintKeepsKnownCompositeHashVector() {
+        let data = Data("FNV fingerprint".utf8) + Data([0x00, 0xFF]) + Data("probe".utf8)
+
+        #expect(
+            StdlibSemaSnapshotArchive.fingerprint(data)
+                == "22-dcf9d90996563182-6ad5d0993b2d0cc0"
+        )
+    }
+
     // MARK: - load gating
 
     @Test
@@ -222,7 +232,7 @@ struct StdlibSpecialCallRegistryTests {
                 println(index)
             }
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError), "resolve: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -373,7 +383,7 @@ struct StdlibSurfaceSpecTests {
     }
 
     @Test func testCollectionHOFSpecRuntimeLinksMatchRegisteredSyntheticMembers() throws {
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
 
         let cases: [(ownerKind: StdlibSurfaceOwnerKind, ownerFQName: [String], memberName: String, arity: Int)] = [
@@ -437,7 +447,7 @@ struct StdlibSurfaceSpecTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let diagnostics = diagnosticSummary(in: ctx)
         #expect(
             !ctx.diagnostics.hasError,

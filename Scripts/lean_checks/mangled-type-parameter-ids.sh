@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.MangledTypeParameterIDsLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.MangledTypeParameterIDsLeanMigrationTests/' "$@"

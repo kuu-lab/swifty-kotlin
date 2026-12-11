@@ -15,7 +15,7 @@ struct JavaUtilArraysHashCodeTests {
 
     private func fixture(_ name: String) -> URL {
         repository
-            .appendingPathComponent("Scripts/reference_cases/KUU-2388")
+            .appendingPathComponent("Tests/CompilerBackendTests/Fixtures/KUU-2388")
             .appendingPathComponent(name)
     }
 

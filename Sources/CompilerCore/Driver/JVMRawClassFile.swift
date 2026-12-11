@@ -6,6 +6,7 @@ public struct JVMRawConstantPool: Sendable {
     /// Entry bytes (tag included) by constant index. Index 0 and the second
     /// slot of a long/double entry are empty.
     public private(set) var entries: [Data] = [Data()]
+    private var reifiedScanEntries: [UInt64] = [0]
 
     struct Invalid: Error {}
 
@@ -38,16 +39,45 @@ public struct JVMRawConstantPool: Sendable {
             default: throw Invalid()
             }
             try need(size)
-            pool.entries.append(Data(bytes[offset..<offset + size]))
+            let entry = bytes[offset..<offset + size]
+            pool.entries.append(Data(entry))
+            pool.reifiedScanEntries.append(Self.reifiedScanEntry(entry, tag: tag))
             offset += size
             index += 1
             if tag == 5 || tag == 6 {
                 guard index < count else { throw Invalid() }
                 pool.entries.append(Data())
+                pool.reifiedScanEntries.append(0)
                 index += 1
             }
         }
         return (pool, offset)
+    }
+
+    fileprivate func scanReifiedBody(_ code: [UInt8]) -> JVMReifiedBodyScanResult? {
+        let words = code.map(UInt64.init) + reifiedScanEntries
+        return LeanParser.runScan(
+            JVMReifiedBodyScanInput(words: words, codeSize: UInt64(code.count)),
+            capacityBoost: 2 * (code.count / 3)
+        )
+    }
+
+    private static func reifiedScanEntry(_ entry: ArraySlice<UInt8>, tag: UInt8) -> UInt64 {
+        let payload: UInt64
+        switch tag {
+        case 1:
+            switch String(decoding: entry.dropFirst(3), as: UTF8.self) {
+            case JVMReifiedBody.markerOwner: payload = 1
+            case JVMReifiedBody.markerName: payload = 2
+            case JVMReifiedBody.needClassReificationName: payload = 3
+            default: payload = 0
+            }
+        case 3, 7...12:
+            payload = entry.dropFirst().reduce(0) { ($0 << 8) | UInt64($1) }
+        default:
+            return 0
+        }
+        return UInt64(tag) << 32 | payload
     }
 
     public var count: Int { entries.count }
@@ -103,33 +133,16 @@ public enum JVMBytecode {
     /// The byte length of the instruction at `pc`, or nil if `code` is malformed.
     public static func length(of code: [UInt8], at pc: Int) -> Int? {
         guard code.indices.contains(pc) else { return nil }
-        let length: Int
-        switch code[pc] {
-        case 0x00...0x0F, 0x1A...0x35, 0x3B...0x83, 0x85...0x98, 0xAC...0xB1, 0xBE, 0xBF, 0xC2, 0xC3: length = 1
-        case 0x10, 0x12, 0x15...0x19, 0x36...0x3A, 0xA9, 0xBC: length = 2
-        case 0x11, 0x13, 0x14, 0x84, 0x99...0xA8, 0xB2...0xB8, 0xBB, 0xBD, 0xC0, 0xC1, 0xC6, 0xC7: length = 3
-        case 0xC5: length = 4
-        case 0xB9, 0xBA, 0xC8, 0xC9: length = 5
-        case 0xC4:
-            guard code.indices.contains(pc + 1) else { return nil }
-            length = code[pc + 1] == 0x84 ? 6 : 4
-        case 0xAA:
-            let base = (pc + 4) & ~3
-            guard let low = int32(code, base + 4), let high = int32(code, base + 8), high >= low else { return nil }
-            length = base + 12 + (Int(high) - Int(low) + 1) * 4 - pc
-        case 0xAB:
-            let base = (pc + 4) & ~3
-            guard let pairs = int32(code, base + 4), pairs >= 0 else { return nil }
-            length = base + 8 + Int(pairs) * 8 - pc
-        default: return nil
-        }
-        return pc + length <= code.count ? length : nil
-    }
-
-    private static func int32(_ code: [UInt8], _ at: Int) -> Int32? {
-        guard at >= 0, at + 4 <= code.count else { return nil }
-        let raw = UInt32(code[at]) << 24 | UInt32(code[at + 1]) << 16 | UInt32(code[at + 2]) << 8 | UInt32(code[at + 3])
-        return Int32(bitPattern: raw)
+        let alignedStart = pc & ~3
+        // A switch at pc can read through the last byte of its aligned header.
+        let header = code[alignedStart..<min(code.count, alignedStart + 16)]
+        let input = JVMInstructionLengthScanInput(
+            code: header.map(UInt64.init),
+            pc: UInt64(pc - alignedStart),
+            codeSize: UInt64(code.count - alignedStart)
+        )
+        guard let result = LeanParser.runScan(input), result.length != 0 else { return nil }
+        return Int(result.length)
     }
 }
 
@@ -180,27 +193,11 @@ public struct JVMRawCode: Sendable {
 
     /// Parses the attribute payload that starts at `offset` (after the attribute header).
     static func parse(_ bytes: [UInt8], at start: Int, size: Int, pool: JVMRawConstantPool) throws -> JVMRawCode {
-        var offset = start
-        let end = start + size
-        func u1() throws -> Int { guard offset < end else { throw Invalid() }; defer { offset += 1 }; return Int(bytes[offset]) }
-        func u2() throws -> Int { let high = try u1(); return high << 8 | (try u1()) }
-        func u4() throws -> Int { let high = try u2(); return high << 16 | (try u2()) }
-        let maxStack = try u2(), maxLocals = try u2(), length = try u4()
-        guard length > 0, offset + length <= end else { throw Invalid() }
-        let code = Array(bytes[offset..<offset + length])
-        offset += length
-        var exceptions: [(start: UInt16, end: UInt16, handler: UInt16, type: UInt16)] = []
-        for _ in 0..<(try u2()) {
-            exceptions.append((UInt16(try u2()), UInt16(try u2()), UInt16(try u2()), UInt16(try u2())))
-        }
-        var stackMap: Data?
-        for _ in 0..<(try u2()) {
-            let name = try u2(), attributeSize = try u4()
-            guard offset + attributeSize <= end else { throw Invalid() }
-            if pool.utf8(name) == "StackMapTable" { stackMap = Data(bytes[offset..<offset + attributeSize]) }
-            offset += attributeSize
-        }
-        return JVMRawCode(maxStack: UInt16(maxStack), maxLocals: UInt16(maxLocals), code: code, exceptions: exceptions, stackMapTable: stackMap)
+        guard let layout = LeanParser.scanJVMRawCode(bytes, at: start, size: size, pool: pool) else { throw Invalid() }
+        return JVMRawCode(
+            maxStack: layout.maxStack, maxLocals: layout.maxLocals, code: Array(bytes[layout.code]),
+            exceptions: layout.exceptions, stackMapTable: layout.stackMap.map { Data(bytes[$0]) }
+        )
     }
 }
 
@@ -251,60 +248,44 @@ public struct JVMReifiedBody: Sendable {
             pool = try JVMRawConstantPool.parse(classBytes, at: 8).pool
         }
         let code = try JVMRawCode.parse(classBytes, at: codeOffset, size: codeSize, pool: pool)
-        var sites: [Site] = []
-        var unsupported: String?
-        var needsClassReification = false
-        var previous: [Int] = []
-        var pc = 0
-        while pc < code.code.count {
-            guard let length = JVMBytecode.length(of: code.code, at: pc) else { throw JVMRawCode.Invalid() }
-            let opcode = code.code[pc]
-            if opcode == JVMBytecode.invokedynamic { unsupported = "invokedynamic" }
-            if opcode == JVMBytecode.invokestatic, let reference = pool.memberReference(Self.index(code.code, pc + 1)) {
-                if reference.owner == Self.markerOwner, reference.name == Self.markerName {
-                    if let site = Self.site(code.code, pool: pool, markerStart: previous.count >= 2 ? previous[previous.count - 2] : nil,
-                                            stringStart: previous.last, invoke: pc, invokeLength: length) {
-                        sites.append(site)
-                    } else {
-                        unsupported = unsupported ?? "an unrecognized reifiedOperationMarker call"
-                    }
-                } else if reference.owner == Self.markerOwner, reference.name == Self.needClassReificationName {
-                    needsClassReification = true
-                }
-            }
-            previous.append(pc)
-            pc += length
+        guard let scan = pool.scanReifiedBody(code.code),
+              let status = ScanStatus(rawValue: scan.status),
+              scan.sites.count.isMultiple(of: 5) else { throw JVMRawCode.Invalid() }
+
+        let sites: [Site] = try stride(from: 0, to: scan.sites.count, by: 5).map { index in
+            let words = scan.sites
+            guard let identifier = pool.utf8(Int(words[index + 3])) else { throw JVMRawCode.Invalid() }
+            return Site(
+                start: Int(words[index]),
+                end: Int(words[index + 1]),
+                operation: Int(Int64(bitPattern: words[index + 2])),
+                identifier: identifier,
+                placeholderOpcode: UInt8(words[index + 4])
+            )
         }
-        let requiresReification = !sites.isEmpty || needsClassReification
-        if needsClassReification { unsupported = unsupported ?? "a lambda or object that needs class reification" }
-        return Analysis(pool: pool, code: code, sites: sites, unsupported: requiresReification ? unsupported : nil, requiresReification: requiresReification)
+        return Analysis(
+            pool: pool,
+            code: code,
+            sites: sites,
+            unsupported: status.unsupported,
+            requiresReification: status != .noReification
+        )
     }
 
-    private static func index(_ code: [UInt8], _ at: Int) -> Int {
-        Int(code[at]) << 8 | Int(code[at + 1])
-    }
+    private enum ScanStatus: UInt8 {
+        case noReification = 0
+        case supported = 1
+        case invalidMarker = 2
+        case classReification = 3
+        case invokeDynamic = 4
 
-    private static func site(
-        _ code: [UInt8], pool: JVMRawConstantPool, markerStart: Int?, stringStart: Int?, invoke: Int, invokeLength: Int
-    ) -> Site? {
-        guard let markerStart, let stringStart,
-              let operation = integerPush(code, at: markerStart, pool: pool),
-              code[stringStart] == 0x12 || code[stringStart] == 0x13,
-              let identifier = pool.string(code[stringStart] == 0x12 ? Int(code[stringStart + 1]) : index(code, stringStart + 1)),
-              let placeholderLength = JVMBytecode.length(of: code, at: invoke + invokeLength) else { return nil }
-        let placeholder = invoke + invokeLength
-        return Site(start: markerStart, end: placeholder + placeholderLength, operation: operation,
-                    identifier: identifier, placeholderOpcode: code[placeholder])
-    }
-
-    private static func integerPush(_ code: [UInt8], at pc: Int, pool: JVMRawConstantPool) -> Int? {
-        switch code[pc] {
-        case 0x02...0x08: return Int(code[pc]) - 0x03
-        case 0x10: return Int(Int8(bitPattern: code[pc + 1]))
-        case 0x11: return Int(Int16(bitPattern: UInt16(code[pc + 1]) << 8 | UInt16(code[pc + 2])))
-        case 0x12: return pool.integer(Int(code[pc + 1])).map(Int.init)
-        case 0x13: return pool.integer(index(code, pc + 1)).map(Int.init)
-        default: return nil
+        var unsupported: String? {
+            switch self {
+            case .noReification, .supported: nil
+            case .invalidMarker: "an unrecognized reifiedOperationMarker call"
+            case .classReification: "a lambda or object that needs class reification"
+            case .invokeDynamic: "invokedynamic"
+            }
         }
     }
 }

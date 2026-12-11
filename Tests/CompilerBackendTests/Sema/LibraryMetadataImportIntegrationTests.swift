@@ -919,7 +919,7 @@ struct LibraryMetadataImportIntegrationTests {
         class Derived: Base
         """
 
-        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump)
+        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump, includeStdlib: true)
 
         let sema = try #require(semaCtx.sema)
         let base = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Base"].map(semaCtx.interner.intern))

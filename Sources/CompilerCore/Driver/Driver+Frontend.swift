@@ -5,6 +5,7 @@ func runFrontendSyntaxPhases(_ context: CompilationContext) throws {
     try LexPhase().run(context)
     try ParsePhase().run(context)
     try BuildASTPhase().run(context)
+    context.stdlibSemaSnapshot?.restoreSyntax(in: context)
 }
 
 public enum FrontendContinuationPolicy: Sendable {
