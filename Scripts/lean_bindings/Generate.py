@@ -291,7 +291,10 @@ DISPATCH_SHARDS = 8
 
 
 def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+    # File moves must preserve the generated binding order and ABI identifiers.
+    operations = sorted(operations, key=lambda op: op["function"])
+    defining_modules = {op["function"]: op.pop("module") for op in operations}
+    generate_scalars([op for op in operations if op["abi"] == "scalar"], defining_modules, out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
@@ -309,7 +312,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = defining_modules[function]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))

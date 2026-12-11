@@ -277,6 +277,14 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
         fi
         printf 'extern lean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world);\n' "$name"
     done
+    # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
+    while read -r previous current; do
+        printf '\nlean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world) {\n' "$previous"
+        printf '    return initialize_ParserProofs_Runtime_%s(builtin, world);\n}\n' "$current"
+    done <<'EOF'
+WasmBranchDepth WasmLoweringRuntime
+WasmStaticDataLayoutFFI WasmSectionsRuntime
+EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
         printf '    result = initialize_ParserProofs_Runtime_%s(1, lean_io_mk_world());\n' "$(basename "$module" .lean)"
