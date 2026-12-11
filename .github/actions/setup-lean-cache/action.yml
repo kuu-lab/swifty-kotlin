@@ -27,8 +27,8 @@ runs:
       id: key
       shell: bash
       run: |
-        lean_hash="${{ hashFiles('Sources/LeanParser/**', 'Scripts/build_lean.sh', 'Scripts/lean_bindings/**') }}"
-        schema="v2"
+        lean_hash="${{ hashFiles('Sources/LeanParser/**', '!Sources/LeanParser/ParserProofs/Tests/**', 'Scripts/build_lean.sh', 'Scripts/lean_bindings/**') }}"
+        schema="v3"
         prefix="lean-parser-${schema}-${{ runner.os }}-${{ runner.arch }}-"
         primary="${prefix}${lean_hash}"
 
@@ -43,7 +43,6 @@ runs:
         path: |
           Sources/LeanParser/.lake/build
           Sources/CompilerCore/LeanParserResources
-          Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
           Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
           Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean
           Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean
@@ -60,7 +59,6 @@ runs:
         path: |
           Sources/LeanParser/.lake/build
           Sources/CompilerCore/LeanParserResources
-          Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
           Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
           Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean
           Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean

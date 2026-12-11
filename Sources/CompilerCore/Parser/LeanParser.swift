@@ -407,6 +407,37 @@ enum LeanParser {
         }
     }
 
+    static func resourceDirectories(from bundles: [Bundle]) -> [URL] {
+        var seen = Set<String>()
+        var candidates: [(directory: URL, modified: Date, priority: Int)] = []
+        for (index, bundle) in bundles.enumerated() {
+            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources") else {
+                continue
+            }
+            let key = directory.standardizedFileURL.path
+            guard seen.insert(key).inserted else {
+                continue
+            }
+            let buildIDURL = directory.appendingPathComponent(".build-id")
+            guard let stamp = try? String(contentsOf: buildIDURL, encoding: .utf8),
+                  !stamp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                continue
+            }
+            let modified = (try? buildIDURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            candidates.append((directory: directory, modified: modified, priority: index))
+        }
+        return candidates
+            .sorted { lhs, rhs in
+                if lhs.modified != rhs.modified {
+                    return lhs.modified > rhs.modified
+                }
+                return lhs.priority < rhs.priority
+            }
+            .map(\.directory)
+    }
+
     static let bindings: Bindings? = {
         #if os(macOS)
         let library = "liblean_parser.dylib"
@@ -417,11 +448,8 @@ enum LeanParser {
         // SwiftPM can retain an older copy of the resource bundle inside an incremental XCTest build.
         let sibling = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent(embedded.bundleURL.lastPathComponent))
-        for bundle in [embedded, sibling].compactMap({ $0 }) {
-            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources"),
-                  let stamp = try? String(contentsOf: directory.appendingPathComponent(".build-id"), encoding: .utf8),
-                  stamp == LeanParserBuildIdentity.fingerprint + "\n",
-                  let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
+        for directory in resourceDirectories(from: [sibling, embedded].compactMap { $0 }) {
+            guard let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
             else {
                 continue
             }
@@ -460,7 +488,8 @@ enum LeanParser {
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
-                return nil
+                dlclose(handle)
+                continue
             }
             return Bindings(
                 library: LibraryHandle(raw: handle),

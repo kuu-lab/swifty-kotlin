@@ -38,11 +38,7 @@ esac
 resource_dir=Sources/CompilerCore/LeanParserResources
 fingerprint_file="$resource_dir/.lean-parser-fingerprint"
 build_id="$resource_dir/.build-id"
-swift_identity=Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
-
-swift_identity_source() {
-    printf 'enum LeanParserBuildIdentity {\n    static let fingerprint = "%s"\n}\n' "$1"
-}
+legacy_swift_identity=Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
 
 hash_sorted_paths() {
     local batch=() path
@@ -65,7 +61,7 @@ source_fingerprint() {
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { find "$source_dir/ParserProofs" -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean';
+        { find "$source_dir/ParserProofs" -path "$source_dir/ParserProofs/Tests" -prune -o -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean' -print;
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedDispatch.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
@@ -74,6 +70,11 @@ source_fingerprint() {
 library_fingerprints() (
     cd "$1" && "${hash[@]}" "${libraries[@]}"
 )
+
+if [[ ${1:-} == --print-source-fingerprint ]]; then
+    source_fingerprint
+    exit 0
+fi
 
 if [[ ${1:-} == --verify ]]; then
     for artifact in "${libraries[@]}"; do
@@ -89,9 +90,7 @@ if [[ ${1:-} == --verify ]]; then
         exit 1
     fi
     current_id=$("${hash[@]}" < "$fingerprint_file" | cut -d ' ' -f 1)
-    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" ||
-          ! -s "$swift_identity" || $(<"$swift_identity") != "$(swift_identity_source "$current_id")" ||
-          ! -s "$binding_swift" ]]; then
+    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" || ! -s "$binding_swift" ]]; then
         echo 'error: Stale Lean parser build identity. Run bash Scripts/build_lean.sh.' >&2
         exit 1
     fi
@@ -401,9 +400,6 @@ for artifact in "${libraries[@]}"; do
     mv "$build_dir/$artifact" "$resource_dir/$artifact"
 done
 printf '%s\n' "$compiled_id" > "$build_dir/build-id"
-swift_identity_source "$compiled_id" > "$build_dir/LeanParserBuildIdentity.swift"
-if ! cmp -s "$build_dir/LeanParserBuildIdentity.swift" "$swift_identity"; then
-    mv "$build_dir/LeanParserBuildIdentity.swift" "$swift_identity"
-fi
+rm -f "$legacy_swift_identity"
 mv "$build_dir/build-id" "$build_id"
 mv "$build_dir/fingerprint" "$fingerprint_file"
