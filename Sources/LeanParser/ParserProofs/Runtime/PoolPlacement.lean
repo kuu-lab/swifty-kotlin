@@ -1,4 +1,4 @@
-import ParserProofs.JVMConstantPool
+import ParserProofs.JVMClassfile
 
 namespace ParserProofs.Runtime.PoolPlacement
 

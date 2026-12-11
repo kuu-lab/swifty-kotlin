@@ -26,6 +26,11 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
     | throwError "expected one record parameter and one record result"
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported binding function: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
-    ("input", ← describeRecord arg), ("output", ← describeRecord result)]
+    ("input", ← describeRecord arg), ("output", ← describeRecord result),
+    ("module", toJson moduleName.toString)]
   IO.println schema.compress

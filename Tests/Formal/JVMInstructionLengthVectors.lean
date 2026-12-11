@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMInstructionLengthScan
+import ParserProofs.Runtime.JVMClassfileRuntime
 
 open ParserProofs.Runtime.JVMInstructionLengthScan
 
