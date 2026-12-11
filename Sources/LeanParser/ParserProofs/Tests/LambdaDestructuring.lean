@@ -1,4 +1,4 @@
-import ParserProofs.LambdaDestructuring
+import ParserProofs.Lambda
 
 namespace ParserProofs.Tests.LambdaDestructuring
 
