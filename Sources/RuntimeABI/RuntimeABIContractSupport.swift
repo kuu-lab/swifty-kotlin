@@ -188,7 +188,7 @@ public extension RuntimeABISpec {
     }
 }
 
-private let abi = RuntimeABISectionBuilder("Delegate")
+private let abiDelegateFunctions = RuntimeABISectionBuilder("Delegate")
 private let abiCoroutine = RuntimeABISectionBuilder("Coroutine")
 
 public extension RuntimeABISpec {
@@ -199,11 +199,11 @@ public extension RuntimeABISpec {
     static let suspendFunctionInvoke3Spec: RuntimeABIFunctionSpec = abiCoroutine.th("kk_suspend_function_invoke_3", "functionRaw arg1 arg2 arg3 continuation outThrown")
 
     static let delegateFunctions: [RuntimeABIFunctionSpec] = [
-        abi.nt("__kk_lazy_sync_lock", "handle"),
-        abi.nt("__kk_lazy_sync_unlock", "handle"),
-        abi.nt("kk_function_value_tag_arity", "functionRaw functionTypePayload"),
-        abi.th("kk_function_invoke", "functionRaw arg outThrown"),
-        abi.th("kk_function_invoke_0", "functionRaw outThrown"),
+        abiDelegateFunctions.nt("__kk_lazy_sync_lock", "handle"),
+        abiDelegateFunctions.nt("__kk_lazy_sync_unlock", "handle"),
+        abiDelegateFunctions.nt("kk_function_value_tag_arity", "functionRaw functionTypePayload"),
+        abiDelegateFunctions.th("kk_function_invoke", "functionRaw arg outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_0", "functionRaw outThrown"),
         suspendFunctionInvokeSpec,
         suspendFunctionInvoke0Spec,
         suspendFunctionInvoke2Spec,
@@ -212,144 +212,144 @@ public extension RuntimeABISpec {
         abiCoroutine.th("kk_suspend_function_invoke_4", "functionRaw arg1 arg2 arg3 arg4 continuation outThrown"),
         abiCoroutine.th("kk_suspend_function_invoke_5", "functionRaw arg1 arg2 arg3 arg4 arg5 continuation outThrown"),
         abiCoroutine.th("kk_suspend_function_invoke_6", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 continuation outThrown"),
-        abi.th("kk_function_invoke_2", "functionRaw arg1 arg2 outThrown"),
-        abi.th("kk_function_invoke_3", "functionRaw arg1 arg2 arg3 outThrown"),
-        abi.th("kk_function_invoke_4", "functionRaw arg1 arg2 arg3 arg4 outThrown"),
-        abi.th("kk_function_invoke_5", "functionRaw arg1 arg2 arg3 arg4 arg5 outThrown"),
-        abi.th("kk_function_invoke_6", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 outThrown"),
-        abi.th("kk_function_invoke_7", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 outThrown"),
-        abi.th("kk_function_invoke_8", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 outThrown"),
-        abi.th("kk_function_invoke_9", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 outThrown"),
-        abi.th("kk_function_invoke_10", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 outThrown"),
-        abi.th("kk_function_invoke_11", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 outThrown"),
-        abi.th("kk_function_invoke_12", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 outThrown"),
-        abi.th("kk_function_invoke_13", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 outThrown"),
-        abi.th("kk_function_invoke_14", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 outThrown"),
-        abi.th("kk_function_invoke_15", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 outThrown"),
-        abi.th("kk_function_invoke_16", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 outThrown"),
-        abi.th("kk_function_invoke_17", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 outThrown"),
-        abi.th("kk_function_invoke_18", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 outThrown"),
-        abi.th("kk_function_invoke_19", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 outThrown"),
-        abi.th("kk_function_invoke_20", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 arg20 outThrown"),
-        abi.th("kk_function_invoke_21", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 arg20 arg21 outThrown"),
-        abi.th("kk_function_invoke_22", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 arg20 arg21 arg22 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_2", "functionRaw arg1 arg2 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_3", "functionRaw arg1 arg2 arg3 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_4", "functionRaw arg1 arg2 arg3 arg4 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_5", "functionRaw arg1 arg2 arg3 arg4 arg5 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_6", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_7", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_8", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_9", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_10", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_11", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_12", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_13", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_14", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_15", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_16", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_17", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_18", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_19", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_20", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 arg20 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_21", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 arg20 arg21 outThrown"),
+        abiDelegateFunctions.th("kk_function_invoke_22", "functionRaw arg1 arg2 arg3 arg4 arg5 arg6 arg7 arg8 arg9 arg10 arg11 arg12 arg13 arg14 arg15 arg16 arg17 arg18 arg19 arg20 arg21 arg22 outThrown"),
     ] + [
-        abi.th("kk_function_create_0", "bodyRaw closureRaw outThrown"),
-        abi.th("kk_function_create_1", "bodyRaw closureRaw outThrown"),
-        abi.nt("kk_function_value_fn_ptr", "functionRaw"),
-        abi.nt("kk_function_value_closure_raw", "functionRaw"),
-        abi.th("kk_function_create_2", "bodyRaw closureRaw outThrown"),
-        abi.th("kk_function_create_3", "bodyRaw closureRaw outThrown"),
-        abi.th("kk_function_create_4", "bodyRaw closureRaw outThrown"),
-        abi.th("kk_function_create_5", "bodyRaw closureRaw outThrown"),
-        abi.th("kk_function_create_6", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.th("kk_function_create_0", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.th("kk_function_create_1", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.nt("kk_function_value_fn_ptr", "functionRaw"),
+        abiDelegateFunctions.nt("kk_function_value_closure_raw", "functionRaw"),
+        abiDelegateFunctions.th("kk_function_create_2", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.th("kk_function_create_3", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.th("kk_function_create_4", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.th("kk_function_create_5", "bodyRaw closureRaw outThrown"),
+        abiDelegateFunctions.th("kk_function_create_6", "bodyRaw closureRaw outThrown"),
     ]
 }
 
-private let abi = RuntimeABISectionBuilder("Enum")
+private let abiEnumFunctions = RuntimeABISectionBuilder("Enum")
 
 public extension RuntimeABISpec {
     static let enumFunctions: [RuntimeABIFunctionSpec] = [
-        abi.nt("kk_enum_hash_code", "ordinal classID"),
-        abi.nt("kk_enum_compareTo", "ordinal otherOrdinal"),
+        abiEnumFunctions.nt("kk_enum_hash_code", "ordinal classID"),
+        abiEnumFunctions.nt("kk_enum_compareTo", "ordinal otherOrdinal"),
     ]
 }
 
-private let abi = RuntimeABISectionBuilder("Reflection")
+private let abiReflectionFunctions = RuntimeABISectionBuilder("Reflection")
 
 public extension RuntimeABISpec {
     static let kParameterFunctions: [RuntimeABIFunctionSpec] = [
-        abi.nt("__kk_kparameter_set_array_component", "parameterRaw component"),
+        abiReflectionFunctions.nt("__kk_kparameter_set_array_component", "parameterRaw component"),
         // KUU-1364: the 4th argument is a RuntimeKParameterFlags bitmask
         // (bit0 = isOptional, bit1 = isVararg) — the signature is unchanged
         // so older artifacts keep passing 0/1 and simply lack the vararg bit.
-        abi.nt("__kk_kparameter_create_typed", "index nameRaw typeRaw flags kind typeToken callableOwner"),
-        abi.nt("__kk_kparameter_set_type", "parameterRaw typeRaw"),
-        abi.nt("__kk_kparameter_get_index", "handle"),
-        abi.nt("__kk_kparameter_get_name", "handle"),
-        abi.nt("__kk_kparameter_get_type", "handle"),
-        abi.nt("__kk_kparameter_is_optional", "handle"),
-        abi.nt("__kk_kparameter_get_kind", "handle"),
-        abi.nt("__kk_kparameter_is_vararg", "handle"),
-        abi.nt("__kk_kparameter_is_runtime", "raw"),
-        abi.th("__kk_kparameter_get_annotations_typed", "parameterRaw outThrown"),
+        abiReflectionFunctions.nt("__kk_kparameter_create_typed", "index nameRaw typeRaw flags kind typeToken callableOwner"),
+        abiReflectionFunctions.nt("__kk_kparameter_set_type", "parameterRaw typeRaw"),
+        abiReflectionFunctions.nt("__kk_kparameter_get_index", "handle"),
+        abiReflectionFunctions.nt("__kk_kparameter_get_name", "handle"),
+        abiReflectionFunctions.nt("__kk_kparameter_get_type", "handle"),
+        abiReflectionFunctions.nt("__kk_kparameter_is_optional", "handle"),
+        abiReflectionFunctions.nt("__kk_kparameter_get_kind", "handle"),
+        abiReflectionFunctions.nt("__kk_kparameter_is_vararg", "handle"),
+        abiReflectionFunctions.nt("__kk_kparameter_is_runtime", "raw"),
+        abiReflectionFunctions.th("__kk_kparameter_get_annotations_typed", "parameterRaw outThrown"),
     ]
 
     static let kFunctionFunctions: [RuntimeABIFunctionSpec] = [
-        abi.nt("__kk_kcallable_register_annotation_factory", "callableRaw fqNameRaw argsEncodedRaw argCount factory"),
-        abi.th("__kk_kcallable_get_annotations_typed", "callableRaw outThrown"),
-        abi.nt("__kk_kcallable_register_single_annotation", "callableRaw fqNameRaw argsEncodedRaw argCount"),
-        abi.nt("__kk_kcallable_register", "raw invoker environment parameters typeParameters flags visibility setterInvoker setterParameters"),
-        abi.nt("__kk_kcallable_register_return_type", "raw returnTypeKTypeRaw"),
-        abi.nt("__kk_kcallable_set_visibility", "raw visibilityOrdinal"),
-        abi.nt("__kk_kcallable_is_runtime", "raw"),
-        abi.nt("__kk_kcallable_get_metadata", "raw member"),
-        abi.th("__kk_kcallable_call", "raw arguments outThrown"),
-        abi.th("__kk_kcallable_call_by", "raw arguments outThrown"),
-        abi.th("__kk_java_class_get_constructor", "classRaw parameterTypesRaw outThrown"),
-        abi.th("__kk_java_constructor_new_instance", "constructorRaw argumentsRaw outThrown"),
-        abi.nt("__kk_kfunction_create", "nameRaw arity returnTypeRaw flags fnPtr closureRaw"),
-        abi.nt("__kk_kfunction_create_full", "nameRaw arity returnTypeRaw flags fnPtr closureRaw paramListRaw typeStringRaw"),
-        abi.nt("__kk_kcallable_get_name", "handle"),
-        abi.nt("__kk_kcallable_get_return_type", "handle"),
-        abi.nt("__kk_kfunction_is_suspend", "handle"),
+        abiReflectionFunctions.nt("__kk_kcallable_register_annotation_factory", "callableRaw fqNameRaw argsEncodedRaw argCount factory"),
+        abiReflectionFunctions.th("__kk_kcallable_get_annotations_typed", "callableRaw outThrown"),
+        abiReflectionFunctions.nt("__kk_kcallable_register_single_annotation", "callableRaw fqNameRaw argsEncodedRaw argCount"),
+        abiReflectionFunctions.nt("__kk_kcallable_register", "raw invoker environment parameters typeParameters flags visibility setterInvoker setterParameters"),
+        abiReflectionFunctions.nt("__kk_kcallable_register_return_type", "raw returnTypeKTypeRaw"),
+        abiReflectionFunctions.nt("__kk_kcallable_set_visibility", "raw visibilityOrdinal"),
+        abiReflectionFunctions.nt("__kk_kcallable_is_runtime", "raw"),
+        abiReflectionFunctions.nt("__kk_kcallable_get_metadata", "raw member"),
+        abiReflectionFunctions.th("__kk_kcallable_call", "raw arguments outThrown"),
+        abiReflectionFunctions.th("__kk_kcallable_call_by", "raw arguments outThrown"),
+        abiReflectionFunctions.th("__kk_java_class_get_constructor", "classRaw parameterTypesRaw outThrown"),
+        abiReflectionFunctions.th("__kk_java_constructor_new_instance", "constructorRaw argumentsRaw outThrown"),
+        abiReflectionFunctions.nt("__kk_kfunction_create", "nameRaw arity returnTypeRaw flags fnPtr closureRaw"),
+        abiReflectionFunctions.nt("__kk_kfunction_create_full", "nameRaw arity returnTypeRaw flags fnPtr closureRaw paramListRaw typeStringRaw"),
+        abiReflectionFunctions.nt("__kk_kcallable_get_name", "handle"),
+        abiReflectionFunctions.nt("__kk_kcallable_get_return_type", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_is_suspend", "handle"),
         // KUU-1357: KFunction modifier flags packed in the create/tag `flags`
         // argument (bit1=inline, bit2=operator, bit3=infix, bit4=external).
-        abi.nt("__kk_kfunction_is_inline", "handle"),
-        abi.nt("__kk_kfunction_is_operator", "handle"),
-        abi.nt("__kk_kfunction_is_infix", "handle"),
-        abi.nt("__kk_kfunction_is_external", "handle"),
-        abi.nt("__kk_kfunction_get_parameters", "handle"),
-        abi.nt("__kk_kfunction_get_value_parameters", "handle"),
-        abi.nt("__kk_kfunction_get_type", "handle"),
-        abi.th("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
-        abi.nt("__kk_kconstructor_set_parameter_type", "constructorRaw index typeToken"),
-        abi.nt("__kk_kconstructor_set_jvm_visibility", "constructorRaw visibilityOrdinal"),
+        abiReflectionFunctions.nt("__kk_kfunction_is_inline", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_is_operator", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_is_infix", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_is_external", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_get_parameters", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_get_value_parameters", "handle"),
+        abiReflectionFunctions.nt("__kk_kfunction_get_type", "handle"),
+        abiReflectionFunctions.th("__kk_kconstructor_create", "nameRaw arity returnTypeRaw fnPtr isPrimary visibilityRaw declaringClassRaw"),
+        abiReflectionFunctions.nt("__kk_kconstructor_set_parameter_type", "constructorRaw index typeToken"),
+        abiReflectionFunctions.nt("__kk_kconstructor_set_jvm_visibility", "constructorRaw visibilityOrdinal"),
     ]
 
     static let callableRefFunctions: [RuntimeABIFunctionSpec] = [
-        abi.nt("__kk_function_copy_description", "source target", ret: .void),
-        abi.nt("__kk_function_set_description", "value descriptionRaw identity", ret: .void),
-        abi.nt("kk_callable_ref_tag_kfunction", "callable name returnType arity flags"),
-        abi.nt("__kk_callable_ref_set_identity", "callable targetRaw capturesRaw", ret: .void),
-        abi.nt("__kk_function_value_set_callable_ref_identity", "callable targetRaw capturesRaw arity kind flags", ret: .void),
-        abi.nt("__kk_reflection_member_set_identity", "member targetRaw returnTypeRaw arity kind flags", ret: .void),
-        abi.nt("__kk_callable_adapter_set_identity", "callable samInterfaceTypeID targetRaw capturesRaw arity flags returnTypeRaw", ret: .void),
-        abi.nt("__kk_sam_adapter_set_identity", "callable interfaceTypeID targetRaw capturesRaw arity flags", ret: .void),
-        abi.nt("kk_callable_ref_tag_kproperty", "callable name returnType arity"),
+        abiReflectionFunctions.nt("__kk_function_copy_description", "source target", ret: .void),
+        abiReflectionFunctions.nt("__kk_function_set_description", "value descriptionRaw identity", ret: .void),
+        abiReflectionFunctions.nt("kk_callable_ref_tag_kfunction", "callable name returnType arity flags"),
+        abiReflectionFunctions.nt("__kk_callable_ref_set_identity", "callable targetRaw capturesRaw", ret: .void),
+        abiReflectionFunctions.nt("__kk_function_value_set_callable_ref_identity", "callable targetRaw capturesRaw arity kind flags", ret: .void),
+        abiReflectionFunctions.nt("__kk_reflection_member_set_identity", "member targetRaw returnTypeRaw arity kind flags", ret: .void),
+        abiReflectionFunctions.nt("__kk_callable_adapter_set_identity", "callable samInterfaceTypeID targetRaw capturesRaw arity flags returnTypeRaw", ret: .void),
+        abiReflectionFunctions.nt("__kk_sam_adapter_set_identity", "callable interfaceTypeID targetRaw capturesRaw arity flags", ret: .void),
+        abiReflectionFunctions.nt("kk_callable_ref_tag_kproperty", "callable name returnType arity"),
     ]
 }
 
-private let abi = RuntimeABISectionBuilder("Delegate")
+private let abiKPropertyStubSupport = RuntimeABISectionBuilder("Delegate")
 
 public extension RuntimeABISpec {
     static let kPropertyStubFunctions: [RuntimeABIFunctionSpec] = [
-        abi.nt("__kk_kproperty_stub_create", "nameStr returnTypeStr"),
-        abi.nt("__kk_kproperty_stub_create_cached", "nameStr returnTypeStr identityStr"),
-        abi.nt("__kk_kproperty_stub_create_cached_typed", "nameRaw returnTypeRaw identityRaw returnTypeKTypeRaw arity isMutable"),
-        abi.nt("__kk_kproperty_stub_create_local", "nameStr returnTypeStr identityStr isMutable"),
-        abi.nt("__kk_kproperty_stub_create_member", "nameRaw returnTypeRaw arity isMutable"),
-        abi.nt("__kk_kproperty_stub_set_delegate", "handle delegateRaw"),
-        abi.th("__kk_kproperty0_get", "raw interfaceTypeID methodSlot outThrown"),
-        abi.th("__kk_kproperty_get_delegate", "raw interfaceTypeID methodSlot arg0 arg1 arity outThrown"),
+        abiKPropertyStubSupport.nt("__kk_kproperty_stub_create", "nameStr returnTypeStr"),
+        abiKPropertyStubSupport.nt("__kk_kproperty_stub_create_cached", "nameStr returnTypeStr identityStr"),
+        abiKPropertyStubSupport.nt("__kk_kproperty_stub_create_cached_typed", "nameRaw returnTypeRaw identityRaw returnTypeKTypeRaw arity isMutable"),
+        abiKPropertyStubSupport.nt("__kk_kproperty_stub_create_local", "nameStr returnTypeStr identityStr isMutable"),
+        abiKPropertyStubSupport.nt("__kk_kproperty_stub_create_member", "nameRaw returnTypeRaw arity isMutable"),
+        abiKPropertyStubSupport.nt("__kk_kproperty_stub_set_delegate", "handle delegateRaw"),
+        abiKPropertyStubSupport.th("__kk_kproperty0_get", "raw interfaceTypeID methodSlot outThrown"),
+        abiKPropertyStubSupport.th("__kk_kproperty_get_delegate", "raw interfaceTypeID methodSlot arg0 arg1 arity outThrown"),
     ]
 }
 
-private let abi = RuntimeABISectionBuilder("NumericConversion")
+private let abiNumericConversion = RuntimeABISectionBuilder("NumericConversion")
 private let coroutineABI = RuntimeABISectionBuilder("Coroutine")
 
 private let arraySpecialBridgeFunctions: [RuntimeABIFunctionSpec] = [
-    abi.th("kk_bits_to_double", "value", ret: .double),
-    abi.th("kk_bits_to_float", "value", ret: .float),
-    abi.th("kk_double_to_bits", "value:double"),
-    abi.th("kk_float_to_bits", "value:float"),
+    abiNumericConversion.th("kk_bits_to_double", "value", ret: .double),
+    abiNumericConversion.th("kk_bits_to_float", "value", ret: .float),
+    abiNumericConversion.th("kk_double_to_bits", "value:double"),
+    abiNumericConversion.th("kk_float_to_bits", "value:float"),
 ]
 
 private let minMaxFloatDoubleBridgeFunctions: [RuntimeABIFunctionSpec] = [
-    abi.nt("kk_min_float", "aBits bBits"),
-    abi.nt("kk_max_float", "aBits bBits"),
-    abi.nt("kk_min_double", "aBits bBits"),
-    abi.nt("kk_max_double", "aBits bBits"),
+    abiNumericConversion.nt("kk_min_float", "aBits bBits"),
+    abiNumericConversion.nt("kk_max_float", "aBits bBits"),
+    abiNumericConversion.nt("kk_min_double", "aBits bBits"),
+    abiNumericConversion.nt("kk_max_double", "aBits bBits"),
 ]
 
 private let coroutineOnlyBridgeFunctions: [RuntimeABIFunctionSpec] = [
