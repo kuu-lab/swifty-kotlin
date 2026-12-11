@@ -1,4 +1,6 @@
 import Init.Omega
+import ParserProofs.NominalLayoutOrder
+import ParserProofs.OverrideDefaultProvider
 
 set_option warningAsError true
 
@@ -236,3 +238,150 @@ theorem signature_gate_examples :
   decide
 
 end ParserProofs.KlibCompatibility
+
+namespace ParserProofs.KlibDefaultInheritance
+
+structure Signature where
+  arity : Nat
+  flagCount : Nat
+  hasDefault : Bool
+  knownOwner : Option Nat
+  deriving Inhabited
+
+def select (candidates : Array (List Nat)) (signatures : Array (Option Signature))
+    (root : Nat) : Option (Nat × Signature) := do
+  let target ← signatures[root]?.join
+  let hasDefault := fun id => ((signatures[id]?.join).map (·.hasDefault)).getD false
+  let bases := fun id => candidates.getD id []
+  let provider ← resolveDefaultProvider bases hasDefault (fun id => !(bases id).isEmpty)
+    signatures.size root
+  let providerSignature ← signatures[provider]?.join
+  let owner := providerSignature.knownOwner.getD provider
+  let source ← signatures[owner]?.join
+  if source.flagCount = target.arity then
+    some (owner, { target with flagCount := source.flagCount, hasDefault := source.hasDefault,
+                               knownOwner := some owner })
+  else
+    none
+
+def plan (candidates : Array (List Nat)) (initial : Array (Option Signature))
+    (roots : Array Nat) : Array (Option Nat) := Id.run do
+  let mut signatures := initial
+  let mut owners := Array.emptyWithCapacity roots.size
+  for root in roots do
+    if let some (owner, signature) := select candidates signatures root then
+      signatures := signatures.setIfInBounds root (some signature)
+      owners := owners.push (some owner)
+    else
+      owners := owners.push none
+  return owners
+
+theorem select_preserves_direct_defaults
+    (candidates : Array (List Nat)) (signatures : Array (Option Signature))
+    (root : Nat) (target : Signature)
+    (found : signatures[root]?.join = some target) (direct : target.hasDefault = true) :
+    select candidates signatures root = none := by
+  simp only [select, Option.bind_eq_bind, found, Option.some_bind, resolveDefaultProvider,
+    Option.map, Option.getD, direct, if_true, Option.none_bind]
+
+theorem select_applies_matching_arity
+    (candidates : Array (List Nat)) (signatures : Array (Option Signature))
+    (root owner : Nat) (updated : Signature)
+    (hit : select candidates signatures root = some (owner, updated)) :
+    ∃ source, signatures[owner]?.join = some source ∧ source.flagCount = updated.arity := by
+  simp only [select, Option.bind_eq_bind, Option.bind_eq_some] at hit
+  obtain ⟨target, _, provider, _, providerSignature, _, source, found, applied⟩ := hit
+  split at applied
+  next matched =>
+    simp only [Option.some.injEq, Prod.mk.injEq] at applied
+    rcases applied with ⟨rfl, rfl⟩
+    exact ⟨source, found, matched⟩
+  next => contradiction
+
+end ParserProofs.KlibDefaultInheritance
+
+namespace ParserProofs.KlibDependencyOrder
+
+structure Module where
+  name : Nat
+  dependencies : Array Nat
+  deriving Inhabited
+
+def plan (modules : Array Module) (emptyName : Nat) (implicitStdlib : Option Nat) : List Nat := Id.run do
+  let mut firstByName : Std.HashMap Nat Nat := {}
+  let mut roots := #[]
+  for i in [:modules.size] do
+    let name := modules[i]!.name
+    if !firstByName.contains name then
+      firstByName := firstByName.insert name i
+      roots := roots.push i
+
+  let mut graph : Array (List Nat) := #[]
+  let mut edge := modules.size
+  for module in modules do
+    let mut children := []
+    for dependency in module.dependencies do
+      if dependency != emptyName then
+        match firstByName[dependency]? with
+        | some target => children := target :: children
+        | none =>
+          -- Each missing edge has its own leaf so postorder preserves warning order and repeats.
+          if some dependency != implicitStdlib then
+            children := edge :: children
+      edge := edge + 1
+    graph := graph.push children.reverse
+
+  return (NominalLayoutOrder.plan (fun node => graph[node]?.getD []) roots.toList edge edge).order
+
+end ParserProofs.KlibDependencyOrder
+
+namespace ParserProofs.KlibExternalConstructor
+
+inductive ArgumentStorage where
+  | current
+  | pre240
+  | regular
+  deriving DecidableEq
+
+def argumentStorage (hasCurrent hasPre240 : Bool) : ArgumentStorage :=
+  if hasCurrent then .current else if hasPre240 then .pre240 else .regular
+
+inductive Compatibility where
+  | unknown
+  | subtype
+  | mismatch
+  deriving DecidableEq
+
+def applicable (argumentCount : Nat) (parameterCount : Option Nat)
+    (compatibility : Nat → Compatibility) : Bool :=
+  parameterCount == some argumentCount &&
+    (List.range argumentCount).all fun index => compatibility index != .mismatch
+
+def selectUnique (candidateCount : Nat) (isApplicable : Nat → Bool) : Option Nat :=
+  match (List.range candidateCount).filter isApplicable with
+  | [index] => some index
+  | _ => none
+
+theorem current_precedes_pre240 (hasPre240 : Bool) :
+    argumentStorage true hasPre240 = .current := rfl
+
+theorem pre240_precedes_regular : argumentStorage false true = .pre240 := rfl
+
+theorem regular_when_others_empty : argumentStorage false false = .regular := rfl
+
+theorem applicable_iff (argumentCount : Nat) (parameterCount : Option Nat)
+    (compatibility : Nat → Compatibility) :
+    applicable argumentCount parameterCount compatibility = true ↔
+      parameterCount = some argumentCount ∧
+        ∀ index < argumentCount, compatibility index ≠ .mismatch := by
+  simp [applicable, List.all_eq_true]
+
+theorem selectUnique_iff (candidateCount index : Nat) (isApplicable : Nat → Bool) :
+    selectUnique candidateCount isApplicable = some index ↔
+      (List.range candidateCount).filter isApplicable = [index] := by
+  unfold selectUnique
+  cases (List.range candidateCount).filter isApplicable with
+  | nil => simp
+  | cons first rest => cases rest <;> simp
+
+end ParserProofs.KlibExternalConstructor
