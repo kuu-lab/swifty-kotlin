@@ -85,36 +85,7 @@ theorem mem_dedupAdjacent (id : Int) (ids : List Int) :
   induction ids with
   | nil => rfl
   | cons x xs ih =>
-    simp only [dedupAdjacent]
-    split
-    · rename_i hhead
-      rw [ih]
-      constructor
-      · intro h
-        exact List.mem_cons_of_mem _ h
-      · intro h
-        rcases List.mem_cons.mp h with heq | htail
-        · subst heq
-          have hmem : id ∈ dedupAdjacent xs := by
-            cases hh : dedupAdjacent xs with
-            | nil => simp [hh] at hhead
-            | cons z zs =>
-              have hzx : z = id := by
-                simp [hh, List.head?] at hhead
-                exact hhead
-              subst hzx
-              exact List.mem_cons_self
-          exact ih.mp hmem
-        · exact htail
-    · constructor
-      · intro h
-        rcases List.mem_cons.mp h with heq | htail
-        · exact heq ▸ List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (ih.mp htail)
-      · intro h
-        rcases List.mem_cons.mp h with heq | htail
-        · exact heq ▸ List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (ih.mpr htail)
+    cases hh : dedupAdjacent xs <;> grind [dedupAdjacent]
 
 /-- The sorted, duplicate-free label id set of the stream, mirroring the
 `Set<Int32>` collection plus `sorted()` of the Swift implementation. -/
@@ -139,34 +110,14 @@ theorem assignIDs_target_bounds {id t : Int} {ids : List Int} {next : Int}
     next ≤ t ∧ t < next + ids.length := by
   induction ids generalizing next with
   | nil => simp [assignIDs] at h
-  | cons head rest ih =>
-    rw [assignIDs] at h
-    rcases List.mem_cons.mp h with heq | htail
-    · cases heq
-      simp only [List.length_cons]
-      omega
-    · obtain ⟨lo, hi⟩ := ih htail
-      simp only [List.length_cons]
-      omega
+  | cons head rest ih => grind [assignIDs]
 
 theorem assignIDs_target_unique {a b t : Int} {ids : List Int} {next : Int}
     (ha : (a, t) ∈ assignIDs ids next) (hb : (b, t) ∈ assignIDs ids next) :
     a = b := by
   induction ids generalizing next with
   | nil => simp [assignIDs] at ha
-  | cons head rest ih =>
-    rw [assignIDs] at ha hb
-    rcases List.mem_cons.mp ha with haeq | htail
-    · rcases List.mem_cons.mp hb with hbeq | hbtail
-      · cases haeq; cases hbeq; rfl
-      · cases haeq
-        obtain ⟨lo, _⟩ := assignIDs_target_bounds hbtail
-        omega
-    · rcases List.mem_cons.mp hb with hbeq | hbtail
-      · cases hbeq
-        obtain ⟨lo, _⟩ := assignIDs_target_bounds htail
-        omega
-      · exact ih htail hbtail
+  | cons head rest ih => grind [assignIDs, → assignIDs_target_bounds]
 
 private theorem lookup_mem {entries : List (Int × Int)}
     (h : entries.lookup source = some target) :
@@ -219,32 +170,20 @@ def relocate (rows : List Row) (existingMax : Option Int) : List Row :=
 
 theorem relocate_length (rows : List Row) (existingMax : Option Int) :
     (relocate rows existingMax).length = rows.length := by
-  simp only [relocate]
-  split
-  · rfl
-  · split
-    · rfl
-    · split
-      · simp
-      · rfl
+  cases existingMax <;> grind [relocate]
 
 theorem relocate_eq_self_of_none (rows : List Row) :
-    relocate rows none = rows := by
-  simp [relocate]
+    relocate rows none = rows := rfl
 
 theorem relocate_eq_self_of_empty (rows : List Row) (m : Int)
     (h : collectIDs rows = []) :
     relocate rows (some m) = rows := by
-  simp only [relocate]
-  rw [h]
+  grind [relocate]
 
 theorem relocate_eq_self_of_above (rows : List Row) (m lowest : Int) (rest : List Int)
     (h : collectIDs rows = lowest :: rest) (above : m < lowest) :
     relocate rows (some m) = rows := by
-  unfold relocate
-  rw [h]
-  show (if lowest ≤ m then rows.map (rewriteRow (assignIDs (lowest :: rest) (m + 1))) else rows) = rows
-  rw [ite_eq_right (by omega)]
+  grind [relocate]
 
 /-- Domain characterization: an id enters the relocation set only because
 some instruction references it as a plain target or definition, or because
@@ -254,24 +193,7 @@ theorem mem_collectIDs_cases {id : Int} {rows : List Row}
     (∃ row ∈ rows, maxTargetOf row = some id) ∨ id ∈ locallyDefined rows := by
   rw [mem_collectIDs] at h
   obtain ⟨⟨k, t⟩, hrow, hid⟩ := List.mem_flatMap.mp h
-  cases k <;> simp only [rowIDs] at hid
-  · rcases List.mem_singleton.mp hid with rfl
-    exact Or.inl ⟨⟨.labelDef, _⟩, hrow, rfl⟩
-  · split at hid
-    · rename_i hnone
-      rcases List.mem_singleton.mp hid with rfl
-      refine Or.inl ⟨⟨.jump, _⟩, hrow, ?_⟩
-      simp only [maxTargetOf, hnone, Option.isNone_none, ite_true]
-    · rename_i external hext
-      split at hid
-      · rename_i contained
-        rcases List.mem_singleton.mp hid with rfl
-        right
-        rw [List.contains_iff_mem] at contained
-        exact contained
-      · simp at hid
-  · rcases List.mem_singleton.mp hid with rfl
-    exact Or.inl ⟨⟨.plainTarget, _⟩, hrow, rfl⟩
+  cases k <;> grind [rowIDs, maxTargetOf]
 
 /-- Coverage in the other direction: every locally defined label is part of
 the relocation set, so definitions and their references are relocated

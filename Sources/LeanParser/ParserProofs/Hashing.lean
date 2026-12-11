@@ -1,5 +1,4 @@
 import Std
-import Std.Tactic.BVDecide
 
 /-!
 # CRC-32 (KUU-4950)
@@ -359,11 +358,8 @@ theorem append_utf8_part (material : ByteArray) (part : String) :
 
 private theorem take_header (header payload : List UInt8) (clean : (58 : UInt8) ∉ header) :
     (header ++ 58 :: payload).takeWhile (· != 58) = header := by
-  induction header with
-  | nil => simp
-  | cons byte rest ih =>
-    simp only [List.mem_cons, not_or] at clean
-    simp [Ne.symm clean.1, ih clean.2]
+  rw [List.takeWhile_append_of_pos (by grind)]
+  simp
 
 private theorem cons_eq {a b : ByteArray} {as bs : List ByteArray}
     (h : encodeBytes (a :: as) = encodeBytes (b :: bs)) : a = b ∧ encodeBytes as = encodeBytes bs := by
@@ -600,16 +596,13 @@ theorem sigma_words (x : UInt32) :
     (bigSigma1 x).toBitVec = (x.toBitVec.rotateRight 6 ^^^ x.toBitVec.rotateRight 11 ^^^
       x.toBitVec.rotateRight 25) := by
   refine ⟨?_, ?_, ?_, ?_⟩ <;>
-    simp only [smallSigma0, smallSigma1, bigSigma0, bigSigma1, rotr,
-      UInt32.toBitVec_xor, UInt32.toBitVec_or, UInt32.toBitVec_shiftRight,
-      UInt32.toBitVec_shiftLeft, BitVec.rotateRight_def] <;> bv_decide
+    (ext i; simp [smallSigma0, smallSigma1, bigSigma0, bigSigma1, rotr]; grind)
 
 theorem boolean_words (x y z : UInt32) :
     (choose x y z).toBitVec = ((x.toBitVec &&& y.toBitVec) ||| (~~~x.toBitVec &&& z.toBitVec)) ∧
     (majority x y z).toBitVec =
       ((x.toBitVec &&& y.toBitVec) ||| (x.toBitVec &&& z.toBitVec) ||| (y.toBitVec &&& z.toBitVec)) := by
-  constructor <;> simp only [choose, majority, UInt32.toBitVec_xor, UInt32.toBitVec_and,
-    UInt32.toBitVec_not] <;> bv_decide
+  constructor <;> (ext i; simp [choose, majority]; grind)
 
 theorem schedule_word_mod32 (w16 w15 w7 w2 : UInt32) :
     (scheduleWord w16 w15 w7 w2).toNat =
@@ -670,34 +663,26 @@ theorem padding_layout (length : Nat) :
     (tailSize = 64 ∨ tailSize = 128) ∧
     remaining + 1 + zeros + 8 = tailSize ∧
     (length + 1 + zeros) % 64 = 56 ∧ zeros < 64 := by
-  dsimp [paddedTailSize]
-  split <;> omega
+  grind [paddedTailSize]
 
 theorem tailByte_message (read : Nat → UInt8) (length offset : Nat) (h : offset < length % 64) :
     tailByte read length (length % 64) offset = read (length - length % 64 + offset) := by
-  simp [tailByte, h]
+  grind [tailByte]
 
 theorem tailByte_marker (read : Nat → UInt8) (length : Nat) :
     tailByte read length (length % 64) (length % 64) = 0x80 := by
-  simp [tailByte]
+  grind [tailByte]
 
 theorem tailByte_zero (read : Nat → UInt8) (length offset : Nat)
     (afterMarker : length % 64 < offset)
     (beforeLength : offset < paddedTailSize (length % 64) - 8) :
     tailByte read length (length % 64) offset = 0 := by
-  simp [tailByte, beforeLength, Nat.not_lt_of_ge (Nat.le_of_lt afterMarker), Nat.ne_of_gt afterMarker]
+  grind [tailByte]
 
 theorem tailByte_length (read : Nat → UInt8) (length : Nat) (i : Fin 8) :
     tailByte read length (length % 64) (paddedTailSize (length % 64) - 8 + i.val) =
       lengthByte (encodeLength length) i.val := by
-  have h : length % 64 < paddedTailSize (length % 64) - 8 := by
-    unfold paddedTailSize
-    split <;> omega
-  have afterMarker : length % 64 < paddedTailSize (length % 64) - 8 + i.val := by omega
-  have atOrAfterLength : ¬paddedTailSize (length % 64) - 8 + i.val <
-      paddedTailSize (length % 64) - 8 := by omega
-  simp [tailByte, Nat.not_lt_of_ge (Nat.le_of_lt afterMarker), Nat.ne_of_gt afterMarker,
-    atOrAfterLength, Nat.add_sub_cancel_left]
+  grind [tailByte, paddedTailSize]
 
 theorem length_word (length : Nat) : (encodeLength length).toNat = (length * 8) % 2^64 :=
   UInt64.toNat_ofNat'
@@ -707,17 +692,16 @@ theorem length_big_endian (bits : UInt64) :
       (lengthByte bits 2).toBitVec ++ (lengthByte bits 3).toBitVec ++
       (lengthByte bits 4).toBitVec ++ (lengthByte bits 5).toBitVec ++
       (lengthByte bits 6).toBitVec ++ (lengthByte bits 7).toBitVec) = bits.toBitVec := by
-  simp only [lengthByte, UInt64.toBitVec_toUInt8, UInt64.toBitVec_shiftRight,
-    UInt64.toBitVec_ofNat']
-  bv_decide
+  ext i
+  simp [lengthByte]
+  grind
 
 theorem word_big_endian (word : UInt32) :
     (encodeWord word).map UInt8.toBitVec =
       [word.toBitVec.extractLsb' 24 8, word.toBitVec.extractLsb' 16 8,
        word.toBitVec.extractLsb' 8 8, word.toBitVec.extractLsb' 0 8] := by
-  simp only [encodeWord, List.map_cons, List.map_nil, List.cons.injEq, UInt32.toBitVec_toUInt8,
-    UInt32.toBitVec_shiftRight]
-  exact ⟨by bv_decide, by bv_decide, by bv_decide, by bv_decide⟩
+  simp only [encodeWord, List.map_cons, List.map_nil, List.cons.injEq, and_true]
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> (ext i; simp)
 
 theorem digest_output_size (s : State) : (digestBytes s).length = 32 := by
   simp [digestBytes, stateWords, encodeWord]

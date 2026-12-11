@@ -1270,110 +1270,18 @@ theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : s
   cases st with
   | mk mode depth name stack refs =>
     obtain ⟨hn, hs, hr⟩ := h
-    unfold scanStep scanStepInv
-    cases mode with
-    | outside =>
-      simp only
-      by_cases hl : (c == lB) = true
-      · simp only [hl, ite_true]
-        refine ⟨emptyNameInv, ?_, hr⟩
-        intro n hmem
-        simp at hmem
-        cases hmem with
-        | inl hh =>
-          subst hh
-          exact hn
-        | inr hh => exact hs n hh
-      · simp only [hl]
-        by_cases ht : (c == tB) = true
-        · simp only [ht, ite_true]
-          exact ⟨hn, hs, hr⟩
-        · simp only [ht]
-          by_cases hg : (c == gtB) = true
-          · simp only [hg, ite_true]
-            by_cases h0 : (depth == 0) = true
-            · simp only [h0, ite_true]
-              exact ⟨hn, hs, hr⟩
-            · simp only [h0]
-              exact ⟨hn, hs, hr⟩
-          · simp only [hg]
-            exact ⟨hn, hs, hr⟩
-    | inTypeVar =>
-      simp only
-      by_cases hsb : (c == semiB || c == colonB) = true
-      · simp only [hsb, ite_true]
-        exact ⟨hn, hs, hr⟩
-      · simp only [hsb]
-        exact ⟨hn, hs, hr⟩
-    | inClass =>
-      simp only
-      by_cases hsb : (c == semiB) = true
-      · simp only [hsb, ite_true]
-        have hdrop : ∀ n ∈ stack.drop 1, ∀ c' ∈ n, c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB := by
-          intro n hmem
-          exact hs n (List.mem_of_mem_drop hmem)
-        have hhead : ∀ c' ∈ stack.getD 0 [], c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB := by
-          intro c' hc'
-          cases stack with
-          | nil => nomatch hc'
-          | cons top rest =>
-            simp [List.getD] at hc'
-            exact hs top (by simp) c' hc'
-        constructor
-        · exact hhead
-        constructor
-        · exact hdrop
-        · by_cases he : name.isEmpty = true
-          · simp only [he, ite_true]
-            exact hr
-          · simp only [he]
-            intro r hmem
-            simp at hmem
-            cases hmem with
-            | inl hh =>
-              subst hh
-              intro c' hc'
-              exact hn c' (List.mem_reverse.mp hc')
-            | inr hh => exact hr r hh
-      · simp only [hsb]
-        by_cases hlt : (c == ltB) = true
-        · simp only [hlt, ite_true]
-          constructor
-          · exact hn
-          constructor
-          · exact hs
-          · by_cases he : name.isEmpty = true
-            · simp only [he, ite_true]
-              exact hr
-            · simp only [he]
-              intro r hmem
-              simp at hmem
-              cases hmem with
-              | inl hh =>
-                subst hh
-                intro c' hc'
-                exact hn c' (List.mem_reverse.mp hc')
-              | inr hh => exact hr r hh
-        · simp only [hlt]
-          by_cases hd : (c == dotB) = true
-          · simp only [hd, ite_true]
-            refine ⟨?_, hs, hr⟩
-            intro c' hc'
-            simp at hc'
-            cases hc' with
-            | inl hh =>
-              subst hh
-              exact ⟨by decide, by decide, by decide⟩
-            | inr hh => exact hn c' hh
-          · simp only [hd]
-            refine ⟨?_, hs, hr⟩
-            intro c' hc'
-            simp at hc'
-            cases hc' with
-            | inl hh =>
-              subst hh
-              exact ⟨by simp_all, by simp_all, by simp_all⟩
-            | inr hh => exact hn c' hh
+    cases mode <;> simp only [scanStep, scanStepInv]
+    · split
+      · grind [emptyNameInv]
+      · split <;> grind
+    · grind
+    · have hhead : ∀ c' ∈ stack.getD 0 [], c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB := by
+        cases stack <;> grind
+      have hdrop : ∀ n ∈ stack.drop 1, ∀ c' ∈ n, c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB :=
+        fun n hmem => hs n (List.mem_of_mem_drop hmem)
+      split
+      · grind
+      · split <;> grind [semiB, ltB, dotB, dollarB]
 
 theorem foldl_inv (init : ScanState) (h0 : scanStepInv init) :
     ∀ (bytes : List UInt8), scanStepInv (bytes.foldl scanStep init) := by
@@ -1385,24 +1293,8 @@ theorem foldl_inv (init : ScanState) (h0 : scanStepInv init) :
     exact ih (scanStep init b) (scanStep_preserves init b h0)
 
 theorem emit_inv (st : ScanState) (m : ScanMode) (h : scanStepInv st) : scanStepInv (emit st m) := by
-  cases st with
-  | mk mode depth name stack refs =>
-    obtain ⟨hn, hs, hr⟩ := h
-    unfold emit scanStepInv
-    simp only
-    by_cases he : name.isEmpty = true
-    · simp only [he, ite_true]
-      exact ⟨emptyNameInv, hs, hr⟩
-    · simp only [he]
-      refine ⟨emptyNameInv, hs, ?_⟩
-      intro r hmem
-      simp at hmem
-      cases hmem with
-      | inl hh =>
-        subst hh
-        intro c' hc'
-        exact hn c' (List.mem_reverse.mp hc')
-      | inr hh => exact hr r hh
+  cases st
+  grind [emit, scanStepInv, emptyNameInv]
 
 theorem finalizeScan_inv (st : ScanState) (h : scanStepInv st) : scanStepInv (finalizeScan st) := by
   unfold finalizeScan
