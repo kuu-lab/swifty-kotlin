@@ -9,9 +9,9 @@ typedef struct {
 
 extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t context);
 
-lean_object *kswiftk_lean_classifier_lookup_query(size_t context, uint8_t operation) {
+uint8_t kswiftk_lean_classifier_lookup_query(size_t context, uint8_t operation) {
     const classifier_lookup_callbacks *callbacks = (const classifier_lookup_callbacks *)context;
-    return lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, operation)));
+    return callbacks->query(callbacks->state, operation);
 }
 
 uint64_t kswiftk_lean_parser_classifier_lookup(const void *state, classifier_lookup_query_fn query) {

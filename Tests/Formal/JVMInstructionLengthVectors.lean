@@ -38,7 +38,7 @@ def main : IO Unit := do
   let mut count := fixedVectors.length
   for pc in [0:12] do
     for (operand, width) in [(0x15, 4), (0x84, 6)] do
-      let code := Array.replicate pc 0 ++ #[0xc4, operand] ++ Array.replicate (width - 2) 0
+      let code : Array UInt64 := Array.replicate pc 0 ++ #[0xc4, operand.toUInt64] ++ Array.replicate (width - 2) 0
       for remaining in [0:width + 1] do
         check s!"wide {operand}" (code.extract 0 (pc + remaining)) pc (if remaining == width then width else 0)
         count := count + 1
