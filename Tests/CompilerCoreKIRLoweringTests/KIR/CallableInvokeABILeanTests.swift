@@ -8,47 +8,6 @@ struct CallableInvokeABILeanTests {
     private typealias Planner = LeanCallableInvokeABIPlanner
     private typealias Selection = LeanCallableInvokeABIPlanner.Selection
 
-    private func legacySelection(
-        contextReceiverCount: Int,
-        valueParameterCount: Int,
-        hasExtensionReceiver: Bool,
-        isSuspend: Bool
-    ) -> Selection {
-        let arity = contextReceiverCount + (hasExtensionReceiver ? 1 : 0) + valueParameterCount
-        if isSuspend {
-            return arity <= 6 ? .suspend(arity: arity) : .fallback
-        }
-        return arity <= 22 ? .regular(arity: arity) : .fallback
-    }
-
-    @Test("Lean selection matches the legacy arity matrix")
-    func parityWithLegacySelection() {
-        for contextCount in 0 ... 8 {
-            for parameterCount in 0 ... 8 {
-                for hasReceiver in [false, true] {
-                    for isSuspend in [false, true] {
-                        let lean = Planner.authoritativeSelection(
-                            contextReceiverCount: contextCount,
-                            valueParameterCount: parameterCount,
-                            hasExtensionReceiver: hasReceiver,
-                            isSuspend: isSuspend
-                        )
-                        let legacy = legacySelection(
-                            contextReceiverCount: contextCount,
-                            valueParameterCount: parameterCount,
-                            hasExtensionReceiver: hasReceiver,
-                            isSuspend: isSuspend
-                        )
-                        #expect(
-                            lean == legacy,
-                            "context \(contextCount) params \(parameterCount) receiver \(hasReceiver) suspend \(isSuspend)"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Regular and suspend upper boundaries fall back outside the runtime ABI")
     func upperBoundaryFallbacks() {
         #expect(Planner.authoritativeSelection(

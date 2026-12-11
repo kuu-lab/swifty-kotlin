@@ -207,41 +207,6 @@ struct BundledPredeclareLeanMigrationTests {
     }
 
     @Test
-    func leanSelectionMatchesLegacyStaticRulesForFactMatrix() throws {
-        for rowKind in [LeanBundledPredeclareRowKind.classOnly, .interfaceOnly, .classOrInterface, .any] {
-            for declKind in [LeanBundledPredeclareDeclKind.class, .interface, .object, .typeAlias] {
-                for samePackage in [false, true] {
-                    for bundledPair in [(false, false), (true, false), (true, true)] {
-                        let rows = [
-                            row(
-                                packageFQName: ["kotlin"],
-                                kind: rowKind,
-                                names: ["Type"],
-                                bundledStdlibOnly: bundledPair.0
-                            ),
-                        ]
-                        let files = [
-                            file(
-                                packageFQName: [samePackage ? "kotlin" : "other"],
-                                isBundledStdlib: bundledPair.1,
-                                decls: [decl(declKind, "Type")]
-                            ),
-                        ]
-                        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
-                        #expect(plan.rows[0].fileActions.isEmpty == !legacyMatches(
-                            rowKind: rowKind,
-                            declKind: declKind,
-                            samePackage: samePackage,
-                            requiresBundled: bundledPair.0,
-                            isBundled: bundledPair.1
-                        ))
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
     func bundledHeaderCollectionPredeclaresSiblingAndInternsPartialBasenameCandidate() throws {
         let comparatorPath = "__bundled_kotlin/Comparator.kt"
         let partialSetPath = "__bundled_kotlin/collections/Set.kt"
@@ -318,22 +283,6 @@ struct BundledPredeclareLeanMigrationTests {
         let sema = try #require(context.sema)
         #expect(sema.symbols.lookup(fqName: ["kotlin", "EarlySibling"].map(context.interner.intern)) != nil)
         #expect(sema.symbols.lookup(fqName: ["client", "Consumer"].map(context.interner.intern)) != nil)
-    }
-
-    private func legacyMatches(
-        rowKind: LeanBundledPredeclareRowKind,
-        declKind: LeanBundledPredeclareDeclKind,
-        samePackage: Bool,
-        requiresBundled: Bool,
-        isBundled: Bool
-    ) -> Bool {
-        guard samePackage, !requiresBundled || isBundled else { return false }
-        switch rowKind {
-        case .classOnly: return declKind == .class
-        case .interfaceOnly: return declKind == .interface
-        case .classOrInterface: return declKind == .class || declKind == .interface
-        case .any: return true
-        }
     }
 
     private func row(

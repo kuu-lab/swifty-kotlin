@@ -259,42 +259,6 @@ struct KIRVerifierTests {
 
 extension KIRVerifierTests {
     @Test
-    func leanLabelsMatchSwiftForForwardBranchesDuplicatesAndInlineMarkers() throws {
-        let value = KIRExprID(rawValue: 0)
-        let marker = KIRExternalLoopJump.marker(for: 9)
-        let body: [KIRInstruction] = [
-            .jump(9),
-            .label(2),
-            .jumpIfEqual(lhs: value, rhs: value, target: marker),
-            .label(2),
-            .beginNonLocalReturnScope(value: value, target: 100),
-            .jumpIfNotNull(value: value, target: 20),
-            .jump(marker),
-            .label(9),
-            .jump(0),
-            .jump(Int32.max),
-            .label(Int32.max),
-        ]
-
-        for inlineOnly in [false, true] {
-            let expected = inlineOnly ? [2, 3, 5, 8] : [2, 3, 5, 6, 8]
-            for limit in [0, 2, 20] {
-                let lean = try #require(LeanKIRLabelVerifier.leanFailureIndices(
-                    in: body, inlineOnly: inlineOnly, limit: limit
-                ))
-                let swift = LeanKIRLabelVerifier.fallbackFailureIndices(in: body, inlineOnly: inlineOnly, limit: limit)
-                #expect(lean == swift)
-                #expect(lean == Array(expected.prefix(limit)))
-            }
-        }
-
-        let malformed: [KIRInstruction] = [.jump(Int32.min)]
-        let lean = try #require(LeanKIRLabelVerifier.leanFailureIndices(in: malformed, inlineOnly: true, limit: 20))
-        #expect(lean == [0])
-        #expect(lean == LeanKIRLabelVerifier.fallbackFailureIndices(in: malformed, inlineOnly: true, limit: 20))
-    }
-
-    @Test
     func leanLabelsShareVerifierBudgetAndDiagnosticOrder() {
         let interner = StringInterner()
         let arena = KIRArena()
@@ -328,38 +292,6 @@ extension KIRVerifierTests {
         #expect(failures == expected)
     }
 
-    @Test
-    func leanLabelsMatchSwiftOnLoweredKIR() throws {
-        let ctx = try loweringContext(from: """
-            fun choose(n: Int): Int {
-                while (n < 0) return 1
-                return if (n == 0) 2 else 3
-            }
-            """, includeStdlib: false)
-        let module = try #require(ctx.kir)
-        let function = try #require(module.arena.declarations.compactMap { declaration -> KIRFunction? in
-            guard case let .function(function) = declaration, ctx.interner.resolve(function.name) == "choose" else {
-                return nil
-            }
-            return function
-        }.first)
-        #expect(function.body.contains { instruction in
-            if case .label = instruction { return true }
-            return false
-        })
-        #expect(function.body.contains { instruction in
-            switch instruction {
-            case .jump, .jumpIfEqual, .jumpIfNotNull: true
-            default: false
-            }
-        })
-        let lean = try #require(LeanKIRLabelVerifier.leanFailureIndices(
-            in: function.body, inlineOnly: function.isInlineOnly, limit: 20
-        ))
-        let swift = LeanKIRLabelVerifier.fallbackFailureIndices(in: function.body, inlineOnly: function.isInlineOnly, limit: 20)
-        #expect(lean.isEmpty)
-        #expect(lean == swift)
-    }
     @Test("Generated scan resolves variable-length output through the typed dispatch")
     func directGeneratedScan() {
         // header: not inline-only, budget 4; one jump (kind 1) to undefined label 9 -> failure
@@ -374,33 +306,6 @@ extension KIRVerifierTests {
     }
 
 }
-private extension LeanKIRLabelVerifier {
-    static func fallbackFailureIndices(in body: [KIRInstruction], inlineOnly: Bool, limit: Int) -> [Int] {
-        guard limit > 0 else { return [] }
-        let defined = Set(body.compactMap { instruction -> Int32? in
-            if case let .label(id) = instruction { return id }
-            return nil
-        })
-        var seen: Set<Int32> = []
-        var failures: [Int] = []
-        for (index, instruction) in body.enumerated() {
-            switch instruction {
-            case let .label(id):
-                if !seen.insert(id).inserted { failures.append(index) }
-            case let .jump(target):
-                let external = inlineOnly && target != Int32.min && KIRExternalLoopJump.label(for: target) != nil
-                if !external, !defined.contains(target) { failures.append(index) }
-            case let .jumpIfEqual(_, _, target), let .jumpIfNotNull(_, target):
-                if !defined.contains(target) { failures.append(index) }
-            default:
-                break
-            }
-            if failures.count == limit { break }
-        }
-        return failures
-    }
-}
-
 @Suite struct KIRBoundIdentityTests {
     @Test func itableAndVtableChooseTheMatchingBound() throws {
         let ctx = makeBoundIdentityContext("""

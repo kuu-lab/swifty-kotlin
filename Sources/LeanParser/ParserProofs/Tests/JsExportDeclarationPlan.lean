@@ -1,5 +1,5 @@
-import ParserProofs.Runtime.JsExportDeclarationPlan
-import ParserProofs.Runtime.JsExportFunctionChecks
+import ParserProofs.Runtime.PlatformInteropRuntime
+import ParserProofs.Runtime.PlatformInteropRuntime
 
 namespace ParserProofs.Tests.JsExportDeclarationPlan
 

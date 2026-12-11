@@ -1,4 +1,4 @@
-import ParserProofs.FloatingPointRangeContains
+import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Tests.FloatingPointRangeContains
 
