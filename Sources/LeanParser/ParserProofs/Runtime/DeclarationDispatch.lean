@@ -1,7 +1,7 @@
 import ParserProofs.Runtime.BarePropertyAccessors
 import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FileHeaders
-import ParserProofs.Runtime.PendingInfixOperators
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.FrontendDeclarationsRuntime
 import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime
 import ParserProofs.Runtime.FunctionTypeHeaders
