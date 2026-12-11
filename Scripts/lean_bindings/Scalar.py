@@ -6,12 +6,12 @@ import json
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
 
 
-def generate_scalars(descriptions, out):
+def generate_scalars(operations, out):
     lean = []
     c = ['#include "BridgeSupport.h"']
     swift = []
-    for entry in descriptions:
-        op = entry["schema"]
+    for operation in operations:
+        op = operation["signature"]
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
         if any(typ not in WIDTH for _, typ in inputs + outputs):
@@ -26,6 +26,7 @@ def generate_scalars(descriptions, out):
         feature = function.split(".")[-2]
         schema = json.dumps(["scalar-v1", op], sort_keys=True, separators=(",", ":"))
         symbol = "kswiftk_scalar_" + hashlib.sha256(schema.encode()).hexdigest()[:16]
+        lean.insert(0, "import " + operation["module"])
         params = " ".join(f"({field} : {typ})" for field, typ in inputs)
         fields = ", ".join(f"{field} := {field}" for field, _ in inputs)
 
@@ -72,7 +73,7 @@ def generate_scalars(descriptions, out):
                   "        guard raw != .max else { return nil }",
                   f"        return {feature}Result(" + ", ".join(decoded) + ")",
                   "    }", "}"]
-    names = [entry["schema"]["function"].split(".")[-2] for entry in descriptions]
+    names = [op["signature"]["function"].split(".")[-2] for op in operations]
     swift += ["", "struct LeanScalarBindings: Sendable {"]
     for name in names:
         swift.append(f"    let {name[0].lower() + name[1:]}: {name}Scalar")
@@ -82,7 +83,6 @@ def generate_scalars(descriptions, out):
         swift.append(f"        guard let {member} = {name}Scalar(resolve: resolve) else {{ return nil }}")
         swift.append(f"        self.{member} = {member}")
     swift += ["    }", "}"]
-    imports = dict.fromkeys("import " + entry["module"] for entry in reversed(descriptions))
-    (out / "TypedScalar.lean").write_text("\n".join([*imports, *lean]) + "\n")
+    (out / "TypedScalar.lean").write_text("\n".join(lean) + "\n")
     (out / "TypedScalar.c").write_text("\n".join(c) + "\n")
     (out / "Scalar.swift").write_text("\n".join(swift) + "\n")
