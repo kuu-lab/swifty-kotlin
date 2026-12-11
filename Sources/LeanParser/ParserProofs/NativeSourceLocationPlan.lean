@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.NativeSourceLocationPlan
@@ -24,7 +26,7 @@ structure Input where
   sourceManagerAvailable : Bool
   functionRange : Option SourcePosition
   instructionRanges : Array (Option SourcePosition)
-  debugFileIDs : Array UInt64
+  debugFileIDs : Std.HashSet UInt64
 
 structure InstructionPlan where
   debugPosition : PositionChoice

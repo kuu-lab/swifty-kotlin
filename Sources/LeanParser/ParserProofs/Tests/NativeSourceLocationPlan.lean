@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import ParserProofs.NativeSourceLocationPlan
 
 open ParserProofs.NativeSourceLocationPlan
@@ -11,7 +12,7 @@ example :
       sourceManagerAvailable := true
       functionRange := some functionPosition
       instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := #[1, 2]
+      debugFileIDs := Std.HashSet.ofList [1, 2]
     }
     let result := plan input
     result.functionPosition = .function ∧ result.functionFile = .function ∧
@@ -27,7 +28,7 @@ example :
       sourceManagerAvailable := true
       functionRange := some functionPosition
       instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := #[1, 2]
+      debugFileIDs := Std.HashSet.ofList [1, 2]
     }
     let result := plan input
     result.instructions[0]!.debugPosition = .function ∧
@@ -42,7 +43,7 @@ example :
       sourceManagerAvailable := false
       functionRange := some functionPosition
       instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := #[1, 2]
+      debugFileIDs := Std.HashSet.ofList [1, 2]
     }
     let result := plan input
     result.functionPosition = .none ∧ result.functionFile = .defaultFile ∧
@@ -58,7 +59,7 @@ example :
       sourceManagerAvailable := true
       functionRange := some functionPosition
       instructionRanges := #[some firstInstructionPosition]
-      debugFileIDs := #[2]
+      debugFileIDs := Std.HashSet.ofList [2]
     }
     let result := plan input
     result.functionFile = .defaultFile ∧

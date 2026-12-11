@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import ParserProofs.NativeSourceLocationPlan
 
 set_option warningAsError true
@@ -51,7 +52,8 @@ def run (input : Input) : Result :=
   if words.size != positionStart + 3 * positionCount then ⟨0, #[]⟩ else
   let sourceManagerAvailable := wordAt words 0 != 0
   let functionRange := positionAt words 1
-  let debugFileIDs := (Array.range debugFileCount).map fun index => wordAt words (7 + index)
+  let debugFileIDs : Std.HashSet UInt64 :=
+    (Array.range debugFileCount).foldl (fun ids index => ids.insert (wordAt words (7 + index))) {}
   let instructionRanges := (Array.range positionCount).map fun index =>
     positionAt words (positionStart + 3 * index)
   let decision := ParserProofs.NativeSourceLocationPlan.plan {
