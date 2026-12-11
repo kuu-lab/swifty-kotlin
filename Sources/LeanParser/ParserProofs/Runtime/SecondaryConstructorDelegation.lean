@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.BalancedDelimiters
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 
 namespace ParserProofs.Runtime.SecondaryConstructorDelegation
 

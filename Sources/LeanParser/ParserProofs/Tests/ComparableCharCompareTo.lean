@@ -1,4 +1,4 @@
-import ParserProofs.ComparableCharCompareTo
+import ParserProofs.FrontendLiterals
 
 set_option warningAsError true
 

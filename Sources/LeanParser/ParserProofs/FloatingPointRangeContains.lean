@@ -1,4 +1,4 @@
-import ParserProofs.BinaryOperators
+import ParserProofs.FrontendOperators
 
 namespace ParserProofs.FloatingPointRangeContains
 

@@ -1,5 +1,5 @@
 import ParserProofs.AnonymousFunctionStart
-import ParserProofs.Runtime.BalancedDelimiters
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 
 /-!
 FFI wrapper for anonymous-function literal start lookahead.

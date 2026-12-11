@@ -5,7 +5,7 @@ import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.CallArgumentPrefix
-import ParserProofs.Runtime.PendingInfixOperators
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.WhereClauseScans
 import ParserProofs.Runtime.FunctionTypeHeaders
 

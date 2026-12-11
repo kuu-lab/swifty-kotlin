@@ -1,4 +1,4 @@
-import ParserProofs.BacktickedIdentifier
+import ParserProofs.FrontendLexer
 
 namespace ParserProofs.DeclarationIdentifiers
 
