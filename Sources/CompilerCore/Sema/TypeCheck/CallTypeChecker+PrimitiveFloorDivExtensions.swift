@@ -6,7 +6,18 @@ extension CallTypeChecker {
         locals: LocalBindings
     ) -> Bool {
         let receiver = request.sema.types.makeNonNullable(lookupReceiverType)
-        guard case .primitive = request.sema.types.kind(of: receiver) else { return false }
+        let receiverIsPrimitive: Bool
+        if case .primitive = request.sema.types.kind(of: receiver) {
+            receiverIsPrimitive = true
+        } else {
+            receiverIsPrimitive = false
+        }
+        guard receiverIsPrimitive else {
+            return requireLeanResult(LeanParser.primitiveFloorDivHasUserExtension(
+                receiverIsPrimitive: false,
+                candidateWords: []
+            ))
+        }
         let candidates = collectExtensionCallCandidates(
             named: request.calleeName,
             memberLookupType: lookupReceiverType,
@@ -23,19 +34,47 @@ extension CallTypeChecker {
             },
             requiresInfix: request.ctx.ast.arena.isInfixCall(request.id)
         )
+        let kotlinPackage = request.interner.intern("kotlin")
         return candidates.contains { candidate in
-            guard let symbol = request.sema.symbols.symbol(candidate),
-                  request.ctx.visibilityChecker.isAccessible(
-                      symbol, fromFile: request.ctx.currentFileID, enclosingClass: request.ctx.enclosingClassSymbol
-                  ),
-                  extensionCandidateMatchesCallShape(
-                      candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
-                  )
-            else { return false }
-            if let file = symbol.declSite?.start.file, let origin = driver.sourceManager?.origin(of: file) {
-                return origin == .user
+            let candidateWord: UInt64
+            guard let symbol = request.sema.symbols.symbol(candidate) else {
+                candidateWord = LeanParser.primitiveFloorDivOverrideCandidateWord(
+                    symbolFound: false,
+                    accessible: false,
+                    callShapeMatches: false,
+                    originKnown: false,
+                    originIsUser: false,
+                    fqNameFirstIsKotlin: false
+                )
+                return requireLeanResult(LeanParser.primitiveFloorDivHasUserExtension(
+                    receiverIsPrimitive: true,
+                    candidateWords: [candidateWord]
+                ))
             }
-            return symbol.fqName.first != request.interner.intern("kotlin")
+            let accessible = request.ctx.visibilityChecker.isAccessible(
+                symbol, fromFile: request.ctx.currentFileID, enclosingClass: request.ctx.enclosingClassSymbol
+            )
+            let callShapeMatches = accessible && extensionCandidateMatchesCallShape(
+                candidate, request: request, argumentTypes: argTypes, receiverType: lookupReceiverType
+            )
+            var originKnown = false
+            var originIsUser = false
+            if let file = symbol.declSite?.start.file, let origin = driver.sourceManager?.origin(of: file) {
+                originKnown = true
+                originIsUser = origin == .user
+            }
+            candidateWord = LeanParser.primitiveFloorDivOverrideCandidateWord(
+                symbolFound: true,
+                accessible: accessible,
+                callShapeMatches: callShapeMatches,
+                originKnown: originKnown,
+                originIsUser: originIsUser,
+                fqNameFirstIsKotlin: symbol.fqName.first == kotlinPackage
+            )
+            return requireLeanResult(LeanParser.primitiveFloorDivHasUserExtension(
+                receiverIsPrimitive: true,
+                candidateWords: [candidateWord]
+            ))
         }
     }
 }
