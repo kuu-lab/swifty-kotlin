@@ -68,7 +68,7 @@ DIFF_BACKEND=jvm bash Scripts/diff_kotlinc.sh Scripts/diff_cases/foo.kt   # JVM 
 
 CI で diff が落ちたとき: GitHub 上はジョブ **Summary** と **Artifacts**（TSV・失敗ケースディレクトリ）を優先。`gh run view RUN_ID --log-failed` だけだと、kotlinc diff ステップは `continue-on-error` のため **本体ログが含まれない**ことがある。全文ログでは `FAIL ` を grep。
 
-CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 全件）とその JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付きケースのみ）、JS annotation evidence、bounded mutation fuzzer + crash corpus replay、dead-code / fiction audit、kotlinx-io 上流リファレンス（JVM / Native）と Apple candidate ゲート。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する（失敗 artifact 名は `kotlinc-diff-regression-<run id>-{O0,O2}-shard-<n>`）。
+CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 全件）とその JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付きケースのみ）、JS annotation evidence、dead-code / fiction audit。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する（失敗 artifact 名は `kotlinc-diff-regression-<run id>-{O0,O2}-shard-<n>`）。
 
 ### リファクタ PR のゲート
 
@@ -142,7 +142,6 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - `Sources/CompilerCore/Stdlib/kotlin/`（`kotlinx/` も同階層） — Kotlin ソース化された stdlib。`Bundle.module` リソースとして同梱。docs では `Stdlib/kotlin/...` と短縮表記する（[`docs/stdlib-pipeline.md`](docs/stdlib-pipeline.md)）
 - `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ
 - `Tests/RuntimeTestsParallel` — 並列実行できる Runtime テストの分離ターゲット（`RuntimeTests` 本体は CI で直列実行）
-- `Tests/CrashCorpus` — テストターゲットではないフィクスチャ。mutation fuzzer の最小化クラッシュ入力（`.expect` 付き）
 
 詳細なディレクトリマップ・フェーズ仕様・タスク別ナビゲーションは → [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
 

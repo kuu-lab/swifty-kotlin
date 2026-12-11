@@ -36,24 +36,40 @@ Oracle bits (LSB first):
 
 namespace ParserProofs
 
-/-- Depth scan for unclosed statement delimiters: paren/bracket/brace/template
-    (angle deliberately ignored, matching the host). -/
-def cbUnclosedAux : List Nat → Nat → Nat → Nat → Nat → Bool
-  | [], p, b, br, t => p > 0 || b > 0 || br > 0 || t > 0
-  | c :: rest, p, b, br, t =>
-    match c % 256 with
-    | 5 => cbUnclosedAux rest (p + 1) b br t
-    | 7 => cbUnclosedAux rest (p - 1) b br t
-    | 16 => cbUnclosedAux rest p (b + 1) br t
-    | 8 => cbUnclosedAux rest p (b - 1) br t
-    | 9 => cbUnclosedAux rest p b (br + 1) t
-    | 19 => cbUnclosedAux rest p b (br - 1) t
-    | 17 => cbUnclosedAux rest p b br (t + 1)
-    | 18 => cbUnclosedAux rest p b br (t - 1)
-    | _ => cbUnclosedAux rest p b br t
+/-- One-pass scan facts for the previous statement group. Delimiter depth
+    uses the same saturating counter rules as the original scan; the last two
+    token words are retained for the line-end checks. -/
+structure CBPreviousScan where
+  last : Nat
+  penultimate : Nat
+  parens : Nat
+  brackets : Nat
+  braces : Nat
+  templates : Nat
+
+def CBPreviousScan.hasUnclosed (scan : CBPreviousScan) : Bool :=
+  scan.parens > 0 || scan.brackets > 0 || scan.braces > 0 || scan.templates > 0
+
+def cbStepPreviousScan (scan : CBPreviousScan) (token : Nat) : CBPreviousScan :=
+  let scan := { scan with penultimate := scan.last, last := token }
+  match token % 256 with
+  | 5 => { scan with parens := scan.parens + 1 }
+  | 7 => { scan with parens := scan.parens - 1 }
+  | 16 => { scan with brackets := scan.brackets + 1 }
+  | 8 => { scan with brackets := scan.brackets - 1 }
+  | 9 => { scan with braces := scan.braces + 1 }
+  | 19 => { scan with braces := scan.braces - 1 }
+  | 17 => { scan with templates := scan.templates + 1 }
+  | 18 => { scan with templates := scan.templates - 1 }
+  | _ => scan
+
+/-- Depth and token-tail scan for unclosed statement delimiters:
+    paren/bracket/brace/template (angle deliberately ignored, matching the host). -/
+def cbScanPrevious (prevClasses : List Nat) : CBPreviousScan :=
+  prevClasses.foldl cbStepPreviousScan ⟨0, 0, 0, 0, 0, 0⟩
 
 def cbHasUnclosedDelimiter (prevClasses : List Nat) : Bool :=
-  cbUnclosedAux prevClasses 0 0 0 0
+  (cbScanPrevious prevClasses).hasUnclosed
 
 def cbBit (oracle : Nat) (n : Nat) : Bool :=
   (oracle / (2 ^ n)) % 2 == 1
@@ -66,10 +82,12 @@ def cbLineEndContinues (prevLast prevPrev : Nat) : Bool :=
   let endsWithLabelRef := lastClass == 11 && (prevPrev % 256) == 1
   (!endsWithLabelRef && lastIsBinop && lastClass != 13) || lastClass == 5 || lastClass == 6
 
-/-- The boundary combination. `prevLast`/`prevPrev` are the classes of the
-    last two previous-group tokens (0 when absent); `nextFirst`/`nextSecond`
-    the first two next-line tokens (0 when absent). -/
-def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond oracle : Nat) : Bool :=
+/-- The boundary combination with the delimiter scan fact supplied by the
+    caller. `prevLast`/`prevPrev` are the classes of the last two previous-group
+    tokens (0 when absent); `nextFirst`/`nextSecond` the first two next-line
+    tokens (0 when absent). -/
+def cbDecideWithUnclosed (prevLast prevPrev : Nat) (hasUnclosed : Bool)
+    (nextFirst nextSecond oracle : Nat) : Bool :=
   -- 1. `@label` followed by a loop keyword continues.
   if (prevLast % 256) == 1 && (prevPrev % 256) == 11 && (nextFirst == 2 || nextFirst == 3 || nextFirst == 4) then
     true
@@ -78,7 +96,7 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
   else if cbLineEndContinues prevLast prevPrev then
     true
   -- 3. Unclosed delimiters force a merge.
-  else if cbHasUnclosedDelimiter prevClasses then
+  else if hasUnclosed then
     true
   -- 4. Host-context oracle continuations.
   else if cbBit oracle 0 || cbBit oracle 1 || cbBit oracle 2 then
@@ -106,5 +124,12 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
     true
   else
     false
+
+/-- The boundary combination. `prevLast`/`prevPrev` are the classes of the
+    last two previous-group tokens (0 when absent); `nextFirst`/`nextSecond`
+    the first two next-line tokens (0 when absent). -/
+def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond oracle : Nat) : Bool :=
+  cbDecideWithUnclosed prevLast prevPrev (cbHasUnclosedDelimiter prevClasses)
+    nextFirst nextSecond oracle
 
 end ParserProofs
