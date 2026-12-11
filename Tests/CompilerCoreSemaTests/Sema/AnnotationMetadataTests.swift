@@ -65,7 +65,7 @@ struct TypedAnnotationMetadataTests {
             let factory = try #require(record.factorySymbol)
             #expect(sema.bindings.annotationFactoryExpressions[factory] != nil)
             let records = MetadataEncoder().buildRecords(symbols: sema.symbols, types: sema.types, moduleName: "Factories",
-                interner: context.interner, functionLinkNames: [factory: "kk_fn_factory_actual_link"])
+                interner: context.interner, functionLinkNames: [factory: "kk_fn_factory_actual_link"], includeSynthetic: false)
             #expect(records.first { $0.fqName == "factorycases.Tagged" }?.annotations.first {
                 $0.annotationFQName == "factorycases.Named"
             }?.factoryLinkName == "kk_fn_factory_actual_link")
@@ -301,7 +301,6 @@ struct AnnotationRetentionMetadataTests {
 
     @Test
     func exportPreservesBinaryAndCanonicalizesProducerAliases() throws {
-        TestStdlibCache.shared.prepare()
         let source = """
         import kotlin.annotation.Retention as Keep
         import kotlin.annotation.AnnotationRetention.BINARY as Bin
@@ -313,7 +312,7 @@ struct AnnotationRetentionMetadataTests {
         @SourceMark @BinaryMark @DefaultMark @Hidden class Tagged
         """
         try withTemporaryFiles(contents: [source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)
@@ -323,7 +322,7 @@ struct AnnotationRetentionMetadataTests {
             let encoder = MetadataEncoder()
             let records = encoder.buildRecords(
                 symbols: sema.symbols, types: sema.types, moduleName: "RetentionProducer",
-                interner: context.interner, functionLinkNames: [:]
+                interner: context.interner, functionLinkNames: [:], includeSynthetic: false
             )
             let decoded = MetadataDecoder().decode(encoder.serialize(records))
             let exported = try #require(decoded.first { $0.fqName == "Tagged" })
@@ -342,7 +341,6 @@ struct AnnotationRetentionMetadataTests {
 
     @Test
     func nestedClassifiersPrecedeImportsAndRootPackages() throws {
-        TestStdlibCache.shared.prepare()
         let root = """
         package Holder
         @Retention(AnnotationRetention.BINARY) annotation class Mark
@@ -365,7 +363,7 @@ struct AnnotationRetentionMetadataTests {
         @Visible class RuntimeTagged
         """
         try withTemporaryFiles(contents: [root, imported, source]) { paths in
-            let context = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: true)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: false)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
             let sema = try #require(context.sema)

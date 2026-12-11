@@ -26,7 +26,7 @@ while IFS= read -r lean_file; do
     fi
     count=$((count + 1))
   done < <(grep -E '^-- @describe ' "$lean_file" || true)
-done < <(find "$RUNTIME_DIR" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
+done < <(find "$RUNTIME_DIR" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
 
 if (( count == 0 )); then
   echo "FAIL: no -- @describe directives found under $RUNTIME_DIR" >&2

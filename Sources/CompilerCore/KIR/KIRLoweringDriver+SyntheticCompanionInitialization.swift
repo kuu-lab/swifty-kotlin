@@ -6,47 +6,17 @@ extension KIRLoweringDriver {
         let arena = shared.arena
         let interner = shared.interner
 
-        var companionSymbols: Set<SymbolID> = []
-        for expression in arena.expressions {
-            guard case let .symbolRef(companionSymbol) = expression,
-                  let companion = sema.symbols.symbol(companionSymbol),
-                  companion.kind == .object,
-                  companion.flags.contains(.synthetic),
-                  !companion.flags.contains(.expectDeclaration),
-                  sema.symbols.externalLinkNameIfKnown(for: companionSymbol) == nil,
-                  let ownerSymbol = sema.symbols.parentSymbolIfKnown(for: companionSymbol),
-                  let owner = sema.symbols.symbol(ownerSymbol),
-                  owner.kind == .class || owner.kind == .interface || owner.kind == .enumClass,
-                  sema.symbols.companionObjectSymbol(for: ownerSymbol) == companionSymbol
-            else {
-                continue
-            }
-            companionSymbols.insert(companionSymbol)
-        }
+        let synthesisPlan = LeanParser.referencedSyntheticCompanionPlan(
+            sema: sema,
+            arena: arena,
+            interner: interner
+        )
+        guard !synthesisPlan.isEmpty else { return [] }
 
-        guard !companionSymbols.isEmpty else { return [] }
-
-        var existingGlobals: Set<SymbolID> = []
-        var existingNominalTypes: Set<SymbolID> = []
-        for declaration in arena.declarations {
-            switch declaration {
-            case let .global(global):
-                existingGlobals.insert(global.symbol)
-            case let .nominalType(nominal):
-                existingNominalTypes.insert(nominal.symbol)
-            case .function:
-                break
-            }
-        }
-
-        let sortedCompanions = companionSymbols.sorted { lhs, rhs in
-            let lhsName = sema.symbols.symbol(lhs)?.fqName.map(interner.resolve).joined(separator: ".") ?? ""
-            let rhsName = sema.symbols.symbol(rhs)?.fqName.map(interner.resolve).joined(separator: ".") ?? ""
-            return lhsName < rhsName
-        }
         var declIDs: [KIRDeclID] = []
 
-        for companionSymbol in sortedCompanions where !existingGlobals.contains(companionSymbol) {
+        for planEntry in synthesisPlan {
+            let companionSymbol = planEntry.symbol
             guard sema.symbols.symbol(companionSymbol) != nil else { continue }
             let companionType = sema.types.make(.classType(ClassType(
                 classSymbol: companionSymbol,
@@ -54,16 +24,13 @@ extension KIRLoweringDriver {
                 nullability: .nonNull
             )))
 
-            if !existingNominalTypes.contains(companionSymbol) {
+            if planEntry.emitNominalType {
                 declIDs.append(arena.appendDecl(.nominalType(KIRNominalType(symbol: companionSymbol))))
-                existingNominalTypes.insert(companionSymbol)
             }
             declIDs.append(arena.appendDecl(.global(KIRGlobal(
                 symbol: companionSymbol,
                 type: companionType
             ))))
-            existingGlobals.insert(companionSymbol)
-
             let initializerSymbol = ctx.allocateSyntheticGeneratedSymbol()
             let initializerName = interner.intern("__kk_synthetic_companion_init_\(companionSymbol.rawValue)")
             var body: KIRLoweringEmitContext = [.beginBlock]

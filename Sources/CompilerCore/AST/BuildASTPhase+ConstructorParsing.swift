@@ -128,42 +128,22 @@ extension BuildASTPhase {
         astArena: ASTArena
     ) -> ConstructorDelegationCall? {
         let tokens = collectTokens(from: nodeID, in: arena)
-        guard let parenIndex = constructorParameterOpenParenIndex(in: tokens, interner: interner) else {
+        guard let parenIndex = constructorParameterOpenParenIndex(in: tokens, interner: interner),
+              let delegation = LeanParser.scanSecondaryConstructorDelegation(
+                  tokens, parameterOpen: parenIndex, diagnostics: diagnostics
+              )
+        else {
             return nil
         }
-        var index = skipBalancedBracket(in: tokens, from: parenIndex, open: .symbol(.lParen), close: .symbol(.rParen))
-
-        guard index < tokens.count else { return nil }
-
-        if tokens[index].kind == .symbol(.colon) {
-            index += 1
-        }
-
-        guard index < tokens.count else { return nil }
-
-        let kind: ConstructorDelegationKind
-        if tokens[index].kind == .keyword(.this) {
-            kind = .this
-            index += 1
-        } else if tokens[index].kind == .keyword(.super) {
-            kind = .super_
-            index += 1
-        } else {
-            return nil
-        }
-
-        let range = tokens[index - 1].range
 
         var args: [CallArgument] = []
-        if index < tokens.count, tokens[index].kind == .symbol(.lParen) {
-            let afterParen = skipBalancedBracket(in: tokens, from: index, open: .symbol(.lParen), close: .symbol(.rParen))
-            let argTokens = Array(tokens[(index + 1)..<afterParen])
+        if let argumentRange = delegation.arguments {
             let parser = ExpressionParser(
-                tokens: argTokens, interner: interner, astArena: astArena, diagnostics: diagnostics
+                tokens: Array(tokens[argumentRange]), interner: interner, astArena: astArena, diagnostics: diagnostics
             )
             args = parser.parseCallArguments()
         }
 
-        return ConstructorDelegationCall(kind: kind, args: args, range: range)
+        return ConstructorDelegationCall(kind: delegation.kind, args: args, range: tokens[delegation.keywordIndex].range)
     }
 }
