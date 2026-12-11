@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+from RuntimeModuleMap import runtime_module_for_function
 from Scalar import generate_scalars
 
 
@@ -309,7 +310,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = runtime_module_for_function(function)
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
