@@ -46,7 +46,7 @@ def clsArr (arr : List Nat) (i : Nat) : Nat := arr.getD i 0
 -- proof: when found, the result is a while token at a valid index
 theorem dwsfound_is_while :
     dwsFindWhile (clsArr [0, 4, 1, 5, 1]) 5 0 = some 4 ∧
-    clsArr [0, 4, 1, 5, 1] 4 = 1 := by native_decide
+    clsArr [0, 4, 1, 5, 1] 4 = 1 := by decide
 
 -- proof: progress — found index is strictly after start
 theorem dwsfound_after_start :

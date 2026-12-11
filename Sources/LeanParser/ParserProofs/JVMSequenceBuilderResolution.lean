@@ -150,15 +150,15 @@ private def stdlibCandidate (name terminal : Nat) : Candidate :=
 theorem resolve_accepts_sequence_and_iterator_factories :
     resolve fixtureEnv [stdlibCandidate 40 30] = some 40
     ∧ resolve fixtureEnv [stdlibCandidate 41 31] = some 41 := by
-  native_decide
+  decide
 
 theorem resolve_rejects_conflicting_factory_names :
     resolve fixtureEnv [stdlibCandidate 40 30, stdlibCandidate 41 30] = none := by
-  native_decide
+  decide
 
 theorem resolve_accepts_repeated_factory_name :
     resolve fixtureEnv [stdlibCandidate 40 30, stdlibCandidate 40 31] = some 40 := by
-  native_decide
+  decide
 
 theorem resolve_rejects_non_synthetic_user_candidate_before_later_stdlib_candidate :
     resolve fixtureEnv [
@@ -173,7 +173,7 @@ theorem resolve_rejects_non_synthetic_user_candidate_before_later_stdlib_candida
         fqName2 := 30 },
       stdlibCandidate 40 30
     ] = none := by
-  native_decide
+  decide
 
 theorem resolve_ignores_synthetic_user_and_nonfunction_candidates :
     resolve fixtureEnv [
@@ -197,6 +197,6 @@ theorem resolve_ignores_synthetic_user_and_nonfunction_candidates :
         fqName2 := 0 },
       stdlibCandidate 40 30
     ] = some 40 := by
-  native_decide
+  decide
 
 end ParserProofs.JVMSequenceBuilderResolution

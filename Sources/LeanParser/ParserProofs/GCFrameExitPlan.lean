@@ -35,12 +35,12 @@ theorem frame_leave_count_matches_exit_count (rootFrameInstalled handoffReturn e
 theorem frame_leave_before_shadow_pop (handoffReturn exceptional : Bool) :
     (plan true handoffReturn exceptional).events.idxOf .frameLeave <
       (plan true handoffReturn exceptional).events.idxOf .shadowPop := by
-  native_decide +revert
+  decide +revert
 
 theorem shadow_pop_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .shadowPop <
       (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .returnValue := by
-  cases rootFrameInstalled <;> native_decide +revert
+  cases rootFrameInstalled <;> decide +revert
 
 theorem root_frame_exit_count_matches_frame_presence (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).rootFrameExitCount =

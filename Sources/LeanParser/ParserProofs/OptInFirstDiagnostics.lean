@@ -38,6 +38,6 @@ theorem first_occurrence_wins_in_input_order_instance :
     choose [7,0,0,0, 7,0,0,1, 3,0,0,1, 7,0,0,0] 4 = [0,0,2,1] := by native_decide
 
 theorem malformed_input_has_no_plan_instance :
-    choose [1,0,0] 1 = [] := by native_decide
+    choose [1,0,0] 1 = [] := by decide
 
 end ParserProofs.OptInFirstDiagnostics

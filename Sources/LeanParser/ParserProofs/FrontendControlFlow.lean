@@ -1060,22 +1060,22 @@ def fhScanForHeaderBoundary (suffix : List Nat) : FHScanResult :=
 
 theorem fh_empty_stops_at_eof :
     fhScanForHeaderBoundary [] = { stop := .eof, stopOffset := 0, commaOffsets := [] } := by
-  native_decide
+  decide
 
 theorem fh_nested_in_is_not_outer_boundary :
     fhScanForHeaderBoundary [2 ^ 1, 2 ^ 0, 2 ^ 2, 2 ^ 0] =
       { stop := .inKeyword, stopOffset := 3, commaOffsets := [] } := by
-  native_decide
+  decide
 
 theorem fh_nested_comma_is_not_reported :
     fhScanForHeaderBoundary [2 ^ 1, 2 ^ 8, 2 ^ 2, 2 ^ 0] =
       { stop := .inKeyword, stopOffset := 3, commaOffsets := [] } := by
-  native_decide
+  decide
 
 theorem fh_outer_comma_position_is_preserved :
     fhScanForHeaderBoundary [2 ^ 8, 0, 2 ^ 0] =
       { stop := .inKeyword, stopOffset := 2, commaOffsets := [0] } := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -2218,7 +2218,7 @@ def wbArrowOnly : Nat := 512
 
 theorem wb_guarded_else_arrow :
     wbGuardedElseScan [wbArrowOnly] WBBDepth.zero = true := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -2394,11 +2394,11 @@ theorem wh_empty_suffix_is_not_header : whStartsBranchHeader [] = false := by
 
 theorem wh_else_arrow_is_header :
     whStartsBranchHeader [2 ^ 34, 2 ^ 9] = true := by
-  native_decide
+  decide
 
 theorem wh_nested_arrow_is_not_header_stop :
     whStartsBranchHeader [2 ^ 0 + 2 ^ 38, 2 ^ 9, 2 ^ 1] = false := by
-  native_decide
+  decide
 
 end ParserProofs
 

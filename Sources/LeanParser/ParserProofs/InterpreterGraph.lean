@@ -97,13 +97,13 @@ theorem unreachable_unsupported_instruction_is_ignored_instance :
       ⟨false, [⟨0,0,0⟩]⟩,
       ⟨false, [⟨5,0,0⟩]⟩
     ] 0 = success := by
-  native_decide
+  decide
 
 theorem direct_failure_reports_first_instruction_instance :
     analyze [
       ⟨false, [⟨0,0,0⟩, ⟨5,0,0⟩, ⟨4,0,99⟩]⟩
     ] 0 = failure 0 1 5 0 := by
-  native_decide
+  decide
 
 theorem mutual_recursion_terminates_instance :
     analyze [

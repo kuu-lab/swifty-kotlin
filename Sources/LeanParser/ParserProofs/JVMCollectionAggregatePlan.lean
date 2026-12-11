@@ -176,24 +176,24 @@ theorem iterable_int_sum_selects_int_accumulator :
     (plan validNumericInput).elementType = some .int ∧
     (plan validNumericInput).accumulatorType = some .int ∧
     (plan validNumericInput).usesCounter = false := by
-  native_decide
+  decide
 
 theorem collection_short_sum_widens_to_int :
     (plan { validNumericInput with expressionOwner := .collection, elementType := some .short }).accumulatorType =
       some .int := by
-  native_decide
+  decide
 
 theorem collection_ubyte_sum_accumulates_in_uint :
     (plan { validNumericInput with elementType := some .ubyte }).accumulatorType = some .uint ∧
     (plan { validNumericInput with elementType := some .ushort }).accumulatorType = some .uint := by
-  native_decide
+  decide
 
 theorem average_uses_double_counter_and_empty_nan :
     let averageInput := { validNumericInput with operation := .average, elementType := some .long }
     (plan averageInput).accumulatorType = some .double ∧
     (plan averageInput).usesCounter = true ∧
     (plan averageInput).emptyAverageIsNaN = true := by
-  native_decide
+  decide
 
 theorem int_range_average_uses_int_elements :
     let rangeInput := { validNumericInput with
@@ -205,11 +205,11 @@ theorem int_range_average_uses_int_elements :
     (plan rangeInput).selection = .numericAggregate ∧
     (plan rangeInput).elementType = some .int ∧
     (plan rangeInput).accumulatorType = some .double := by
-  native_decide
+  decide
 
 theorem int_range_sum_is_not_this_intrinsic :
     (plan { validNumericInput with expressionOwner := .intRange }).rejection = .unsupportedOwner := by
-  native_decide
+  decide
 
 theorem projections_and_element_types_reject_in_production_order :
     (plan { validNumericInput with projection := .input }).rejection = .rejectedProjection ∧
@@ -217,20 +217,20 @@ theorem projections_and_element_types_reject_in_production_order :
     (plan { validNumericInput with elementNullability := .nullable }).rejection = .nullableElement ∧
     (plan { validNumericInput with elementType := none }).rejection = .nonPrimitiveElement ∧
     (plan { validNumericInput with elementType := some .char }).rejection = .unsupportedElementType := by
-  native_decide
+  decide
 
 theorem running_reduce_selection_and_callback_shape :
     (plan validRunningReduceInput).selection = .runningReduce ∧
     (plan validRunningReduceInput).callbackRejected = false ∧
     (plan { validRunningReduceInput with callbackShape := .otherArity }).callbackRejected = true ∧
     (plan { validRunningReduceInput with callbackShape := .notFunction }).callbackRejected = true := by
-  native_decide
+  decide
 
 theorem running_reduce_rejections :
     (plan { validRunningReduceInput with argumentCount := 0 }).rejection = .invalidArgumentCount ∧
     (plan { validRunningReduceInput with firstArgumentIsSpread := true }).rejection = .spreadArgument ∧
     (plan { validRunningReduceInput with typeOwner := .intRange }).rejection = .unsupportedOwner ∧
     (plan { validRunningReduceInput with isExtension := true }).rejection = .extensionCall := by
-  native_decide
+  decide
 
 end ParserProofs.JVMCollectionAggregatePlan

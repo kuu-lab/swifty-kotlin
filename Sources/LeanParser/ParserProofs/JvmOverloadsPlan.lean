@@ -79,22 +79,22 @@ theorem alternating_positions_partition_instance :
       [⟨[0,1,2,3], [4]⟩,
        ⟨[0,1,3], [2,4]⟩,
        ⟨[1,3], [0,2,4]⟩] := by
-  native_decide
+  decide
 
 theorem required_parameters_remain_in_order_instance :
     overloadPlans [0,1,0,1,0] =
       [⟨[0,1,2,4], [3]⟩,
        ⟨[0,2,4], [1,3]⟩] := by
-  native_decide
+  decide
 
 theorem trailing_and_leading_defaults_instance :
     overloadPlans [1,0,0,1] =
       [⟨[0,1,2], [3]⟩,
        ⟨[1,2], [0,3]⟩] := by
-  native_decide
+  decide
 
 theorem no_defaults_has_no_wrappers :
     overloadPlans [0,0,0] = [] := by
-  native_decide
+  decide
 
 end ParserProofs.JvmOverloadsPlan

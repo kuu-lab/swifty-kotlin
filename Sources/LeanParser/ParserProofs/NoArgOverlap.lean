@@ -22,15 +22,15 @@ def shouldSkip (ctors : List ConstructorInput) : Bool :=
 
 theorem zero_arg_and_all_default_primary_skip_instance :
     shouldSkip [⟨0, [], false⟩] ∧
-    shouldSkip [⟨2, [true, true], true⟩] := by native_decide
+    shouldSkip [⟨2, [true, true], true⟩] := by decide
 
 theorem secondary_or_missing_defaults_do_not_skip_instance :
     !shouldSkip [⟨2, [true, true], false⟩] ∧
     !shouldSkip [⟨3, [true, true], true⟩] ∧
-    !shouldSkip [⟨1, [], true⟩] := by native_decide
+    !shouldSkip [⟨1, [], true⟩] := by decide
 
 theorem mixed_constructors_use_any_match_instance :
     shouldSkip [⟨2, [true, false], true⟩, ⟨0, [], false⟩] ∧
-    !shouldSkip [⟨2, [true, false], true⟩, ⟨1, [false], false⟩] := by native_decide
+    !shouldSkip [⟨2, [true, false], true⟩, ⟨1, [false], false⟩] := by decide
 
 end ParserProofs.NoArgOverlap

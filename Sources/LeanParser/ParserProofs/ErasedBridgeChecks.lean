@@ -121,31 +121,31 @@ theorem nullable_intermediate_accepts_null_instance :
       ⟨2, .typeParam, true, 11, some 3⟩,
       ⟨3, .other, false, 0, none⟩
     ] 1 = true := by
-  native_decide
+  decide
 
 theorem nonnull_terminal_does_not_accept_null_instance :
     acceptsNull [
       ⟨1, .typeParam, false, 10, some 2⟩,
       ⟨2, .other, false, 0, none⟩
     ] 1 = false := by
-  native_decide
+  decide
 
 theorem nullable_terminal_accepts_null_and_has_no_check_type_instance :
     acceptsNull [⟨1, .other, true, 0, none⟩] 1 = true ∧
     barrierCheckType [⟨1, .other, true, 0, none⟩] 1 = none := by
-  native_decide
+  decide
 
 theorem self_reference_defaults_to_nullable_and_no_check_type_instance :
     acceptsNull [⟨1, .typeParam, false, 10, some 1⟩] 1 = true ∧
     barrierCheckType [⟨1, .typeParam, false, 10, some 1⟩] 1 = none := by
-  native_decide
+  decide
 
 theorem nonnull_terminal_is_check_type_instance :
     barrierCheckType [
       ⟨1, .typeParam, false, 10, some 2⟩,
       ⟨2, .other, false, 0, none⟩
     ] 1 = some 2 := by
-  native_decide
+  decide
 
 theorem nullable_intermediate_does_not_end_barrier_check_instance :
     barrierCheckType [
@@ -153,6 +153,6 @@ theorem nullable_intermediate_does_not_end_barrier_check_instance :
       ⟨2, .typeParam, true, 11, some 3⟩,
       ⟨3, .other, false, 0, none⟩
     ] 1 = some 3 := by
-  native_decide
+  decide
 
 end ParserProofs.ErasedBridgeChecks

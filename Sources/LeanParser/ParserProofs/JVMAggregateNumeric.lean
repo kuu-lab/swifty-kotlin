@@ -82,12 +82,12 @@ theorem ulong_sum_stays_ulong :
 
 theorem char_and_boolean_are_not_sum_elements :
     numericPlan false .char = none ∧ numericPlan false .boolean = none := by
-  native_decide
+  decide
 
 theorem unsigned_types_are_not_average_elements :
     numericPlan true .ubyte = none ∧ numericPlan true .ushort = none ∧
     numericPlan true .uint = none ∧ numericPlan true .ulong = none := by
-  native_decide
+  decide
 
 theorem average_plan_shape (element : Element) (plan : NumericPlan) :
     numericPlan true element = some plan →

@@ -16,7 +16,7 @@ private def nameLT (lhs rhs : Nat) : Bool :=
 
 example : plan true nameLT hooks = ([2, 3, 4, 0], [3, 0, 5]) := by native_decide
 
-example : plan false nameLT hooks = ([0, 1, 2, 3, 4], [0, 1, 3, 5]) := by native_decide
+example : plan false nameLT hooks = ([0, 1, 2, 3, 4], [0, 1, 3, 5]) := by decide
 
 example : plan true nameLT [] = ([], []) := by native_decide
 

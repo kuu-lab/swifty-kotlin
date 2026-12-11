@@ -61,15 +61,15 @@ def decide (input : PatchInput) : PatchAction :=
 theorem same_checkcast_opcode_distinguishes_cast_and_safe_cast (nullableType marker : Bool) :
     decide ⟨1, 0xC0, 0, true, nullableType, marker, true, false⟩ ≠
       decide ⟨2, 0xC0, 0, true, nullableType, marker, true, false⟩ := by
-  cases nullableType <;> cases marker <;> native_decide
+  cases nullableType <;> cases marker <;> decide
 
 theorem unsupported_operation_rejected :
     decide ⟨5, 0xC0, 0, true, false, false, true, false⟩ = .rejectUnsupportedForm := by
-  native_decide
+  decide
 
 theorem typeOf_preserves_array_and_null_stack_rejections :
     decide ⟨6, 0x01, 1, true, false, false, true, false⟩ = .rejectTypeOfArray ∧
     decide ⟨6, 0x01, 0, true, false, false, true, true⟩ = .rejectTypeOfNullStackMap := by
-  native_decide
+  decide
 
 end ParserProofs.ReifiedPatchPlan

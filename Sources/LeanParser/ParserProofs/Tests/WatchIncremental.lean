@@ -9,22 +9,22 @@ private def args (strings : List String) : List (List UInt8) :=
   strings.map asciiBytes
 
 example : shouldAppend false (args ["-Xfrontend", "", "incremental"]) = true := by
-  native_decide
+  decide
 
 example : shouldAppend false (args ["-Xfrontend", "-Xfrontend", "incremental"]) = false := by
-  native_decide
+  decide
 
 example : shouldAppend false (args ["--incremental-cache"]) = false := by
-  native_decide
+  decide
 
 example : parseInput (encodeInput (args ["", "日本語", "-Xfrontend", "no-incremental"])) =
     some (args ["", "日本語", "-Xfrontend", "no-incremental"]) := by
-  native_decide
+  decide
 
 example : parseInput (encodeInput (args ["input.kt"]) ++ [0]) = none := by
-  native_decide
+  decide
 
 example : parseInput ((encodeInput (args ["input.kt"])).take 20) = none := by
-  native_decide
+  decide
 
 end ParserProofs.Tests.WatchIncremental

@@ -304,7 +304,7 @@ theorem canonical_decision_matrix :
     plan ⟨true, 11, 10, 10, 11, 0⟩ = .doubleDirect ∧
     plan ⟨true, 12, 10, 10, 11, 0⟩ = .none ∧
     plan ⟨false, 10, 10, 10, 11, 0⟩ = .none := by
-  native_decide
+  decide
 
 end ParserProofs.FloatingPointRangeContains
 
@@ -556,26 +556,26 @@ def encodeOverloadPlans (params : List Parameter) (versionCount : Nat) (includeJ
 theorem unversioned_parameters_are_retained_instance :
   overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨2,true,false⟩] 2 false =
     [⟨[0], true⟩, ⟨[0,1], true⟩] := by
-  native_decide
+  decide
 
 theorem duplicate_indices_prefer_default_preserving_plan_instance :
   overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩] 1 true =
     [⟨[0], true⟩] := by
-  native_decide
+  decide
 
 theorem duplicate_jvm_overload_plans_are_unified_instance :
   overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨2,true,false⟩] 2 true =
     [⟨[0], true⟩, ⟨[0,1], true⟩] := by
-  native_decide
+  decide
 
 theorem shifted_default_positions_reject_version_plan_instance :
   overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨0,true,false⟩] 1 true =
     [⟨[0,1], false⟩, ⟨[0], false⟩] := by
-  native_decide
+  decide
 
 theorem invalid_versioned_vararg_has_no_plans :
     overloadPlans [⟨1,true,true⟩] 1 false = [] := by
-  native_decide
+  decide
 
 end ParserProofs.IntroducedAtPlans
 
@@ -837,7 +837,7 @@ theorem family_arities_instance :
       expectedArgumentCount .elementAtOrElse = 2 ∧
       expectedArgumentCount .elementAtOrNull = 1 ∧
       expectedArgumentCount .other = 0 := by
-  native_decide
+  decide
 
 theorem arity_acceptance_requires_applicable_exact_count (kind : CalleeKind) (facts : ReceiverFacts) :
     (selectPlan kind facts).arityAccepted = true ↔

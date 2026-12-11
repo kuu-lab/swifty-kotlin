@@ -44,11 +44,11 @@ theorem placeholder_has_integer_entry_size :
 
 theorem dynamic_entries_use_equal_size_placeholder :
     seedEntry [17, 1, 2, 3, 4] = placeholderEntry ∧
-    seedEntry [18, 1, 2, 3, 4] = placeholderEntry := by native_decide
+    seedEntry [18, 1, 2, 3, 4] = placeholderEntry := by decide
 
 theorem ordinary_wide_and_reserved_entries_are_copied :
     seedEntries [[5, 0, 0, 0, 0, 0, 0, 0, 1], [], [1, 0, 1, 120]] =
-      [[5, 0, 0, 0, 0, 0, 0, 0, 1], [], [1, 0, 1, 120]] := by native_decide
+      [[5, 0, 0, 0, 0, 0, 0, 0, 1], [], [1, 0, 1, 120]] := by decide
 
 theorem duplicate_and_empty_entries_are_not_indexed :
     firstOccurrenceFlags [[3, 0, 0, 0, 1], [], [3, 0, 0, 0, 1], [1, 0, 1, 120]] =

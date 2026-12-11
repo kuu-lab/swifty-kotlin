@@ -65,15 +65,15 @@ theorem conversion_without_result_rejected :
 
 theorem virtual_conversion_rejected :
     classifyCall kkOpCastPrefix true false false true true = .reject := by
-  native_decide
+  decide
 
 theorem symbolic_conversion_rejected :
     classifyCall kkOpCastPrefix false true false true true = .reject := by
-  native_decide
+  decide
 
 theorem suspend_conversion_rejected :
     classifyCall kkOpCastPrefix false false true true true = .reject := by
-  native_decide
+  decide
 
 theorem suspended_token_is_tracked_even_without_result :
     classifyCall suspendedTokenName false false false false false = .suspendedToken := by
@@ -81,7 +81,7 @@ theorem suspended_token_is_tracked_even_without_result :
 
 theorem suspended_token_requires_direct_safe_call :
     classifyCall suspendedTokenName false true false false false = .reject := by
-  native_decide
+  decide
 
 theorem accepts_supported_prefix_extensions :
     isTailResultConversionCallee (kkOpCastPrefix ++ "_static".toUTF8.toList) = true ∧

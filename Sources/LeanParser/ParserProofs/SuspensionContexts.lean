@@ -70,13 +70,13 @@ theorem later_suspend_overrides_earlier_boundary :
     allowsSuspension false [
       { suppliesSuspension := false, inheritsInline := false },
       { suppliesSuspension := true, inheritsInline := false }
-    ] = true := by native_decide
+    ] = true := by decide
 
 theorem later_boundary_overrides_earlier_suspend :
     allowsSuspension true [
       { suppliesSuspension := true, inheritsInline := false },
       { suppliesSuspension := false, inheritsInline := false }
-    ] = false := by native_decide
+    ] = false := by decide
 
 theorem inline_boundary_inherits_current_state :
     allowsSuspension true [
@@ -84,6 +84,6 @@ theorem inline_boundary_inherits_current_state :
     ] = true ∧
     allowsSuspension false [
       { suppliesSuspension := false, inheritsInline := true }
-    ] = false := by native_decide
+    ] = false := by decide
 
 end ParserProofs.SuspensionContexts

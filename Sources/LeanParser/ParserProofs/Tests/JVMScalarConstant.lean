@@ -121,7 +121,7 @@ example : planAt [lit "kotlin", lit "Integer"] "MAX_VALUE" = none := by native_d
 example : planAt [lit "kotlin", lit "Boolean"] "MAX_VALUE" = none := by native_decide
 example : planAt [lit "kotlin", lit "String"] "MAX_VALUE" = none := by native_decide
 example : planAt [lit "foo", lit "Int"] "MAX_VALUE" = none := by native_decide
-example : planAt [] "MAX_VALUE" = none := by native_decide
+example : planAt [] "MAX_VALUE" = none := by decide
 example : planAt (kotlinType "Int") "max_value" = none := by native_decide
 example : planAt (kotlinType "Int") "Max_Value" = none := by native_decide
 example : planAt (kotlinType "Int") "MAX_VALUE " = none := by native_decide

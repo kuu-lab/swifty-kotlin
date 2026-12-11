@@ -7,16 +7,16 @@ open ParserProofs.EntryPointSelection
 example : choose [
     ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩,
     ⟨true, true, true, asciiBytes "script", asciiBytes "pkg.Script"⟩
-  ] none = some 1 := by native_decide
+  ] none = some 1 := by decide
 example : choose [
     ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.first"⟩,
     ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.second"⟩
-  ] none = some 0 := by native_decide
+  ] none = some 0 := by decide
 example : choose [⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩]
-    (some (asciiBytes "pkg.missing")) = none := by native_decide
+    (some (asciiBytes "pkg.missing")) = none := by decide
 example : choose [
     ⟨false, true, false, asciiBytes "main", asciiBytes "pkg.main"⟩,
     ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.second"⟩
-  ] none = some 1 := by native_decide
+  ] none = some 1 := by decide
 
 end ParserProofs.Tests.EntryPointSelection

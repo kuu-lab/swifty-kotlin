@@ -81,6 +81,6 @@ theorem diagnostic_priority_instance :
     decide false false 0 [] = actionUnsupportedKind ∧
     decide false true 0 [] = actionUnsupportedKind ∧
     decide true true 0 [] = actionInnerClass ∧
-    decide true false 1 [] = 0 := by native_decide
+    decide true false 1 [] = 0 := by decide
 
 end ParserProofs.ParcelizeEligibility

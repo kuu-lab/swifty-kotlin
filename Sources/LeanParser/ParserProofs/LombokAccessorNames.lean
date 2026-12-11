@@ -137,29 +137,29 @@ def parseInput (bytes : List UInt8) : Option AccessorInput :=
 
 theorem overlapping_prefixes_use_first_success_instance :
     stripPrefixes "abCDef" ["ab", "abC"] = "cDef" ∧
-    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by native_decide
+    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by decide
 
 theorem underscore_prefix_and_remainder_are_cleaned_instance :
     stripPrefixes "m__Enabled" ["m_"] = "enabled" ∧
-    stripPrefixes "m__Enabled" ["m"] = "enabled" := by native_decide
+    stripPrefixes "m__Enabled" ["m"] = "enabled" := by decide
 
 theorem boolean_existing_is_upper_is_not_doubled_instance :
     makeGetterName "isReady" true false false = "isReady" ∧
     makeGetterName "island" true false false = "isIsland" ∧
-    makeGetterName "isReady" true false true = "getIsReady" := by native_decide
+    makeGetterName "isReady" true false true = "getIsReady" := by decide
 
 theorem fluent_preserves_base_name_instance :
     makeGetterName "m_enabled" false true false = "m_enabled" ∧
-    makeSetterName "m_enabled" true = "m_enabled" := by native_decide
+    makeSetterName "m_enabled" true = "m_enabled" := by decide
 
 theorem non_ascii_case_boundary_instance :
     makeGetterName "éclair" false false false = "getÉclair" ∧
     makeSetterName "éclair" false = "setÉclair" ∧
-    stripPrefixes "xÉtat" ["x"] = "état" := by native_decide
+    stripPrefixes "xÉtat" ["x"] = "état" := by decide
 
 theorem unicode_expansion_and_script_case_boundary_instance :
     upperFirst "œuvre" = "Œuvre" ∧
     upperFirst "ßpath" = "SSpath" ∧
-    upperFirst "σίσυφος" = "Σίσυφος" := by native_decide
+    upperFirst "σίσυφος" = "Σίσυφος" := by decide
 
 end ParserProofs.LombokAccessorNames

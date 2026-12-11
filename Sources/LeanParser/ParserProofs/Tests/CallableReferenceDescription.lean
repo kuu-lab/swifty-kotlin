@@ -11,7 +11,7 @@ example : functionForm
       targetKind := .other
       targetIsMemberExtension := false
       ownerReceiverTypeName := none
-      innerConstructorOuterTypeName := none } = .topLevel := by native_decide
+      innerConstructorOuterTypeName := none } = .topLevel := by decide
 
 example : functionForm
     { name := "member"
@@ -20,7 +20,7 @@ example : functionForm
       targetKind := .other
       targetIsMemberExtension := false
       ownerReceiverTypeName := some "sample.Owner"
-      innerConstructorOuterTypeName := none } = .member := by native_decide
+      innerConstructorOuterTypeName := none } = .member := by decide
 
 example : functionForm
     { name := "extend"
@@ -29,7 +29,7 @@ example : functionForm
       targetKind := .other
       targetIsMemberExtension := true
       ownerReceiverTypeName := some "sample.Owner"
-      innerConstructorOuterTypeName := none } = .memberExtension := by native_decide
+      innerConstructorOuterTypeName := none } = .memberExtension := by decide
 
 example : functionForm
     { name := "extend"
@@ -38,7 +38,7 @@ example : functionForm
       targetKind := .other
       targetIsMemberExtension := false
       ownerReceiverTypeName := none
-      innerConstructorOuterTypeName := none } = .extension := by native_decide
+      innerConstructorOuterTypeName := none } = .extension := by decide
 
 example : propertyForm
     { memberName := "top"
@@ -47,7 +47,7 @@ example : propertyForm
       hasPropertySymbol := true
       ownerKind := .none
       ownerQualifiedName := ""
-      extensionReceiverTypeName := none } = .topLevel := by native_decide
+      extensionReceiverTypeName := none } = .topLevel := by decide
 
 example : propertyForm
     { memberName := "member"
@@ -56,7 +56,7 @@ example : propertyForm
       hasPropertySymbol := true
       ownerKind := .interface
       ownerQualifiedName := "sample.Owner"
-      extensionReceiverTypeName := none } = .member := by native_decide
+      extensionReceiverTypeName := none } = .member := by decide
 
 example : propertyForm
     { memberName := "memberExtension"
@@ -65,7 +65,7 @@ example : propertyForm
       hasPropertySymbol := true
       ownerKind := .enumClass
       ownerQualifiedName := "sample.Owner"
-      extensionReceiverTypeName := some "kotlin.String" } = .memberExtension := by native_decide
+      extensionReceiverTypeName := some "kotlin.String" } = .memberExtension := by decide
 
 example : propertyForm
     { memberName := "extension"
@@ -74,7 +74,7 @@ example : propertyForm
       hasPropertySymbol := true
       ownerKind := .none
       ownerQualifiedName := ""
-      extensionReceiverTypeName := some "kotlin.String" } = .extension := by native_decide
+      extensionReceiverTypeName := some "kotlin.String" } = .extension := by decide
 
 example : propertyForm
     { memberName := "missing"
@@ -83,6 +83,6 @@ example : propertyForm
       hasPropertySymbol := false
       ownerKind := .class
       ownerQualifiedName := "sample.Owner"
-      extensionReceiverTypeName := some "kotlin.String" } = .unresolved := by native_decide
+      extensionReceiverTypeName := some "kotlin.String" } = .unresolved := by decide
 
 end ParserProofs.Tests.CallableReferenceDescription

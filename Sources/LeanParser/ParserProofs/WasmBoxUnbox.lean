@@ -135,12 +135,12 @@ theorem nonfamily_name_has_no_helper (name : WBUBytes)
 theorem unknown_box_name_has_box_family_but_no_helper :
     wbuFamily (wbuASCII "kk_box_unknown") = .box ∧
       wbuHelperFor (wbuFamily (wbuASCII "kk_box_unknown")) (wbuASCII "kk_box_unknown") = none := by
-  native_decide
+  decide
 
 theorem unknown_unbox_name_has_unbox_family_but_no_helper :
     wbuFamily (wbuASCII "kk_unbox_unknown") = .unbox ∧
       wbuHelperFor (wbuFamily (wbuASCII "kk_unbox_unknown")) (wbuASCII "kk_unbox_unknown") = none := by
-  native_decide
+  decide
 
 theorem boundary_names_keep_prefix_classification :
     wbuFamily (wbuASCII "kk_box") = .none ∧
@@ -148,7 +148,7 @@ theorem boundary_names_keep_prefix_classification :
       wbuFamily (wbuASCII "kk_unbox") = .none ∧
       wbuFamily (wbuASCII "kk_unbox_") = .unbox ∧
       wbuFamily [] = .none := by
-  native_decide
+  decide
 
 theorem exact_box_helper_selection :
     wbuBoxHelper kkBoxDouble = some wasmBoxDoubleNullable ∧
@@ -161,7 +161,7 @@ theorem exact_box_helper_selection :
       wbuBoxHelper kkBoxULongNonnullStatic = some wasmBoxULongSentinel ∧
       wbuBoxHelper kkBoxFloat = some wasmBoxFloat ∧
       wbuBoxHelper kkBoxFloatStatic = some wasmBoxFloat := by
-  native_decide
+  decide
 
 theorem exact_unbox_helper_selection :
     wbuUnboxHelper kkUnboxDouble = some wasmUnboxDouble ∧
@@ -178,13 +178,13 @@ theorem exact_unbox_helper_selection :
       wbuUnboxHelper kkUnboxULongNonnullStatic = some wasmUnboxULong ∧
       wbuUnboxHelper kkUnboxFloat = some wasmUnboxFloat ∧
       wbuUnboxHelper kkUnboxFloatStatic = some wasmUnboxFloat := by
-  native_decide
+  decide
 
 theorem embedded_and_unicode_names_keep_exact_prefix_and_helper_rules :
     wbuFamily (wbuASCII "xkk_box_double") = .none ∧
       wbuFamily (wbuASCII "kk_boxé_double") = .none ∧
       wbuFamily (wbuASCII "kk_box_doubleé") = .box ∧
       wbuHelperFor (wbuFamily (wbuASCII "kk_box_doubleé")) (wbuASCII "kk_box_doubleé") = none := by
-  native_decide
+  decide
 
 end ParserProofs.WasmBoxUnbox

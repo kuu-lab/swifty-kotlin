@@ -78,7 +78,7 @@ theorem selection_is_symmetric (op : EqualityOperator) (left right : OperandShap
     let forward := decide op left right
     let backward := decide op right left
     forward.route = backward.route ∧ forward.kind = backward.kind ∧ forward.inverted = backward.inverted := by
-  cases op <;> cases left <;> cases right <;> native_decide
+  cases op <;> cases left <;> cases right <;> decide
 
 theorem nullable_ieee_iff_matching_reference_equality (op : EqualityOperator) (left right : OperandShape) :
     (decide op left right).route = .nullableIEEE ↔
@@ -94,21 +94,21 @@ theorem equality_polarity_is_not_inverted :
       { route := .nullableIEEE, kind := some .float, inverted := false } ∧
     decide .equal .doubleWrapper .primitiveDouble =
       { route := .nullableIEEE, kind := some .double, inverted := false } := by
-  native_decide
+  decide
 
 theorem inequality_polarity_is_inverted :
     decide .notEqual .floatWrapper .primitiveFloat =
       { route := .nullableIEEE, kind := some .float, inverted := true } ∧
     decide .notEqual .doubleWrapper .primitiveDouble =
       { route := .nullableIEEE, kind := some .double, inverted := true } := by
-  native_decide
+  decide
 
 theorem wrapper_pairs_select_their_own_family :
     decide .equal .floatWrapper .floatWrapper =
       { route := .nullableIEEE, kind := some .float, inverted := false } ∧
     decide .equal .doubleWrapper .doubleWrapper =
       { route := .nullableIEEE, kind := some .double, inverted := false } := by
-  native_decide
+  decide
 
 /-- Two non-null primitives are deliberately excluded: the normal primitive
     comparison path already supplies IEEE equality without null checks. -/
@@ -116,14 +116,14 @@ theorem primitive_only_pairs_fall_back :
     (decide .equal .primitiveFloat .primitiveFloat).route = .fallback ∧
     (decide .notEqual .primitiveDouble .primitiveDouble).route = .fallback ∧
     (decide .equal .primitiveFloat .primitiveDouble).route = .fallback := by
-  native_decide
+  decide
 
 /-- Mixed Float/Double shapes never enter either nullable IEEE path. -/
 theorem mixed_families_fall_back :
     (decide .equal .floatWrapper .primitiveDouble).route = .fallback ∧
     (decide .equal .doubleWrapper .primitiveFloat).route = .fallback ∧
     (decide .notEqual .floatWrapper .doubleWrapper).route = .fallback := by
-  native_decide
+  decide
 
 /-- Widening either side to another reference type (including `Any`) keeps
     wrapper/Object equality instead of nullable IEEE comparison. -/
@@ -132,12 +132,12 @@ theorem widened_reference_falls_back :
     (decide .equal .floatWrapper .otherReference).route = .fallback ∧
     (decide .notEqual .otherReference .doubleWrapper).route = .fallback ∧
     (decide .notEqual .doubleWrapper .otherReference).route = .fallback := by
-  native_decide
+  decide
 
 theorem non_floating_shapes_fall_back :
     (decide .equal .otherPrimitive .floatWrapper).route = .fallback ∧
     (decide .equal .otherReference .otherReference).route = .fallback ∧
     (decide .notEqual .otherPrimitive .otherPrimitive).route = .fallback := by
-  native_decide
+  decide
 
 end ParserProofs.JVMNullableFloatingEquality

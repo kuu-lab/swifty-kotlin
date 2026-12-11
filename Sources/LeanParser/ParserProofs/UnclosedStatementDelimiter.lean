@@ -71,38 +71,38 @@ def usdScanWords (words : List Nat) : Bool :=
 
 theorem usd_balanced_delimiters_close :
     usdScanWords [usdLParen, usdLBracket, usdRBracket, usdRParen] = false := by
-  native_decide
+  decide
 
 theorem usd_unclosed_paren_is_detected :
     usdScanWords [usdLParen, 0] = true := by
-  native_decide
+  decide
 
 theorem usd_unclosed_bracket_is_detected :
     usdScanWords [usdLBracket, 0] = true := by
-  native_decide
+  decide
 
 theorem usd_unclosed_brace_is_detected :
     usdScanWords [usdLBrace, 0] = true := by
-  native_decide
+  decide
 
 theorem usd_unclosed_template_is_detected :
     usdScanWords [usdTemplateStart, 0] = true := by
-  native_decide
+  decide
 
 theorem usd_closed_template_is_not_unclosed :
     usdScanWords [usdTemplateStart, 0, usdTemplateEnd] = false := by
-  native_decide
+  decide
 
 theorem usd_extra_closers_saturate_at_zero :
     usdScanWords [usdRParen, usdRBracket, usdRBrace, usdTemplateEnd] = false := by
-  native_decide
+  decide
 
 theorem usd_angle_brackets_do_not_affect_result :
     usdScanWords [usdLessThan, 0, usdGreaterThan, usdGreaterThan] = false := by
-  native_decide
+  decide
 
 theorem usd_angle_brackets_do_not_hide_real_delimiters :
     usdScanWords [usdLessThan, usdLParen, usdGreaterThan] = true := by
-  native_decide
+  decide
 
 end ParserProofs

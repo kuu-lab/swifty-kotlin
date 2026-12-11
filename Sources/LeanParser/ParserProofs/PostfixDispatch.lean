@@ -162,13 +162,13 @@ theorem pf_suffix_start_table :
     pfIsSuffixStart .callableReference = true ∧
     pfIsSuffixStart .memberAccess = true ∧
     pfIsSuffixStart .safeMemberAccess = true := by
-  native_decide
+  decide
 
 /-- The same legacy predicate rejects the parser-loop-only branches and stop. -/
 theorem pf_non_start_table :
     pfIsSuffixStart .nullableReference = false ∧
     pfIsSuffixStart .labeledTrailingLambda = false ∧
     pfIsSuffixStart .stop = false := by
-  native_decide
+  decide
 
 end ParserProofs

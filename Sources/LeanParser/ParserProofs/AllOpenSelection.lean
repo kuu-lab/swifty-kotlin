@@ -69,7 +69,7 @@ theorem annotated_class_and_direct_members_selected_instance :
       entity kindFunction 1 false 0 [],
       entity kindProperty 1 false 0 [],
       entity kindClass 1 false 0 []
-    ] = [0, 1, 2, 3] := by native_decide
+    ] = [0, 1, 2, 3] := by decide
 
 theorem unannotated_private_final_imported_and_synthetic_excluded_instance :
     selectOpen ["com.example.Entity"] [
@@ -80,20 +80,20 @@ theorem unannotated_private_final_imported_and_synthetic_excluded_instance :
       entity kindFunction 1 false flagFinal [],
       entity kindFunction 1 false flagSynthetic [],
       entity kindFunction 1 false flagImported []
-    ] = [0] := by native_decide
+    ] = [0] := by decide
 
 theorem precomputed_class_excluded_and_member_precomputed_preserved_instance :
     selectOpen ["com.example.Entity"] [
       entity kindClass 0 false flagPrecomputed ["com.example.Entity"],
       entity kindClass 0 false 0 ["com.example.Entity"],
       entity kindFunction 2 false flagPrecomputed []
-    ] = [1, 2] := by native_decide
+    ] = [1, 2] := by decide
 
 theorem nested_member_order_instance :
     selectOpen ["com.example.Entity"] [
       entity kindClass 0 false 0 ["com.example.Entity"],
       entity kindClass 1 false 0 [],
       entity kindFunction 2 false 0 []
-    ] = [0, 1] := by native_decide
+    ] = [0, 1] := by decide
 
 end ParserProofs.AllOpenSelection

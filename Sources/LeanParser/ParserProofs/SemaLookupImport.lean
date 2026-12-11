@@ -278,13 +278,13 @@ theorem source_member_captures_bound_only :
     (plan (sourceMemberFacts false)).needsBound = true
     ∧ (plan (sourceMemberFacts false)).needsDispatch = false
     ∧ (plan (sourceMemberFacts false)).target = .source := by
-  native_decide
+  decide
 
 /-- An unbound reference to the same member captures nothing. -/
 theorem unbound_source_member_captures_nothing :
     (plan (sourceMemberFacts true)).needsBound = false
     ∧ (plan (sourceMemberFacts true)).needsDispatch = false := by
-  native_decide
+  decide
 
 /-- A member extension captures both the bound receiver and the dispatch
     receiver. -/
@@ -296,7 +296,7 @@ theorem member_extension_captures_both_receivers :
     ∧ (plan facts).needsDispatch = true
     ∧ (plan facts).member = true
     ∧ (plan facts).extensionMember = true := by
-  native_decide
+  decide
 
 /-- An inner-class constructor capture applies even though the constructor is
     not a member: the bound receiver is the enclosing instance. -/
@@ -307,7 +307,7 @@ theorem inner_constructor_captures_enclosing_instance :
     (plan facts).innerConstructor = true
     ∧ (plan facts).needsBound = true
     ∧ (plan facts).needsDispatch = false := by
-  native_decide
+  decide
 
 /-- A static or top-level target captures no receiver at all. -/
 theorem static_target_captures_nothing :
@@ -317,7 +317,7 @@ theorem static_target_captures_nothing :
     (plan facts).needsBound = false
     ∧ (plan facts).needsDispatch = false
     ∧ (plan facts).member = false := by
-  native_decide
+  decide
 
 /-- The restricted collection substitute wins over foreign and text
     candidates but loses to source methods. -/
@@ -328,7 +328,7 @@ theorem collection_beats_foreign_and_text_only :
     selectTarget base = .collectionMap
     ∧ selectTarget { base with source := ⟨true, false, false, false⟩ } = .source
     ∧ selectTarget { base with collectionSupported := false } = .foreign := by
-  native_decide
+  decide
 
 /-- The missing-target diagnostic fires exactly when no method and no plain
     reference resolves. -/
@@ -339,7 +339,7 @@ theorem missing_target_exactly_when_nothing_resolves :
     (plan empty).missingTarget = true
     ∧ (plan { empty with hasReference := true }).missingTarget = false
     ∧ (plan { empty with text := ⟨true, false, true, false⟩ }).missingTarget = false := by
-  native_decide
+  decide
 
 /-- A text-library extension member is an extension even when neither the
     program nor the classpath import marks the symbol as an extension. -/
@@ -350,7 +350,7 @@ theorem text_extension_receiver_counts_as_extension :
     (plan facts).extensionMember = true
     ∧ (plan facts).needsBound = true
     ∧ (plan facts).target = .text := by
-  native_decide
+  decide
 
 end ParserProofs.AdaptedReferenceTarget
 
@@ -649,7 +649,7 @@ theorem final_selection_requires_probe_viability_instance :
         ⟨[1, 2], true, false, true⟩
       ]
     } = none := by
-  native_decide
+  decide
 
 theorem explicit_import_wins_over_same_package_instance :
     finalCandidates {
@@ -663,7 +663,7 @@ theorem explicit_import_wins_over_same_package_instance :
         ⟨[3, 2], true, false, true⟩
       ]
     } = some [(⟨[3, 2], true, false, true⟩, 1)] := by
-  native_decide
+  decide
 
 theorem mixed_candidate_disables_explicit_tier_instance :
     finalCandidates {
@@ -678,7 +678,7 @@ theorem mixed_candidate_disables_explicit_tier_instance :
         ⟨[9, 2], false, false, true⟩
       ]
     } = none := by
-  native_decide
+  decide
 
 theorem duplicate_imports_preserve_candidate_order_instance :
     finalCandidates {
@@ -696,7 +696,7 @@ theorem duplicate_imports_preserve_candidate_order_instance :
       (⟨[3, 2], true, false, true⟩, 0),
       (⟨[3, 2], true, false, false⟩, 2)
     ] := by
-  native_decide
+  decide
 
 theorem functional_literal_filter_selects_only_fit_candidates_instance :
     finalCandidates {
@@ -711,7 +711,7 @@ theorem functional_literal_filter_selects_only_fit_candidates_instance :
         ⟨[3, 2], true, true, true⟩
       ]
     } = some [(⟨[3, 2], true, true, true⟩, 2)] := by
-  native_decide
+  decide
 
 theorem functional_literal_without_fit_disables_tier_instance :
     finalCandidates {
@@ -725,7 +725,7 @@ theorem functional_literal_without_fit_disables_tier_instance :
         ⟨[1, 2], true, false, true⟩
       ]
     } = none := by
-  native_decide
+  decide
 
 end ParserProofs.ExplicitImportTier
 

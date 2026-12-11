@@ -23,10 +23,10 @@ def semicolon : Nat := bit 8
 
 theorem guarded_else_arrow_accepted :
     whStartsBranchHeader [elseKeyword, ifKeyword, ident, arrow] = true := by
-  native_decide
+  decide
 
 theorem newline_without_continuation_rejected :
     whStartsBranchHeader [ident, newlineIdent, arrow] = false := by
-  native_decide
+  decide
 
 end ParserProofs.Tests.WhenBranchHeader

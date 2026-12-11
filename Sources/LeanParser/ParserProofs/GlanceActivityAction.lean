@@ -154,13 +154,13 @@ theorem target_scan_prefers_the_first_matching_methods :
         ⟨defaultNameBytes, defaultDescriptorBytes⟩
       ] =
       { reifiedIndex := some 1, ordinaryIndex := some 0, defaultIndex := some 1 } := by
-  native_decide
+  decide
 
 theorem missing_reified_method_does_not_complete_the_target :
     completeTarget (scanTarget
       [⟨glanceFacadeBytes, actionNameBytes, ordinaryDescriptorBytes, true⟩]
       [⟨defaultNameBytes, defaultDescriptorBytes⟩]) = none := by
-  native_decide
+  decide
 
 theorem signature_mismatch_does_not_complete_the_target :
     completeTarget (scanTarget
@@ -169,6 +169,6 @@ theorem signature_mismatch_does_not_complete_the_target :
         ⟨glanceFacadeBytes, actionNameBytes, reifiedDescriptorBytes, true⟩
       ]
       [⟨defaultNameBytes, defaultDescriptorBytes⟩]) = none := by
-  native_decide
+  decide
 
 end ParserProofs.GlanceActivityAction

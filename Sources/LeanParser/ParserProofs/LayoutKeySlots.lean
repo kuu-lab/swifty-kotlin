@@ -195,6 +195,6 @@ def parseKeySlots (bytes : ByteInput) (separator : UInt8) : KeySlotPlan :=
 
 theorem split_empty_is_empty :
     parseKeySlots ⟨0, fun _ => 0⟩ 0x2C = emptyPlan := by
-  native_decide
+  decide
 
 end ParserProofs.LayoutKeySlots

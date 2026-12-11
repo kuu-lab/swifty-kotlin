@@ -220,7 +220,7 @@ theorem exact_companion_format_is_applicable_instance :
       parentSegmentCount := 3, parentFirst := 1, parentSecond := 2, parentThird := 3,
       kotlinName := 1, stringName := 2, companionName := 3,
       argumentCount := 2
-    } = true := by native_decide
+    } = true := by decide
 
 theorem same_name_user_declarations_are_not_applicable_instance :
     applies {
@@ -234,7 +234,7 @@ theorem same_name_user_declarations_are_not_applicable_instance :
       parentSegmentCount := 4, parentFirst := 1, parentSecond := 2, parentThird := 3,
       kotlinName := 1, stringName := 2, companionName := 3,
       argumentCount := 2
-    } = false := by native_decide
+    } = false := by decide
 
 theorem other_names_and_missing_format_argument_are_not_applicable_instance :
     applies {
@@ -248,7 +248,7 @@ theorem other_names_and_missing_format_argument_are_not_applicable_instance :
       parentSegmentCount := 3, parentFirst := 1, parentSecond := 2, parentThird := 3,
       kotlinName := 1, stringName := 2, companionName := 3,
       argumentCount := 0
-    } = false := by native_decide
+    } = false := by decide
 
 theorem spread_snapshots_are_immediate_and_left_to_right_instance :
     evaluationSteps true [true, false, true] =
@@ -256,14 +256,14 @@ theorem spread_snapshots_are_immediate_and_left_to_right_instance :
        .spread 0, .snapshot 0,
        .value 1,
        .spread 2, .snapshot 2,
-       .pack, .call] := by native_decide
+       .pack, .call] := by decide
 
 theorem receiverless_normal_arguments_have_no_snapshots_instance :
     evaluationSteps false [false, false] =
-      [.format, .value 0, .value 1, .pack, .call] := by native_decide
+      [.format, .value 0, .value 1, .pack, .call] := by decide
 
 theorem encoded_plan_has_step_count_and_pairs_instance :
     encodeDecision true (evaluationSteps false [true]) =
-      [1, 5, 2, 0, 4, 0, 5, 0, 6, 0, 7, 0] := by native_decide
+      [1, 5, 2, 0, 4, 0, 5, 0, 6, 0, 7, 0] := by decide
 
 end ParserProofs.JVMStringFormat

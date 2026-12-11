@@ -90,12 +90,12 @@ def repeatedFixture : List UInt8 :=
 theorem repeated_values_preserve_input_order_instance :
     valuesFor repeatedFixture (asciiBytes "example") (asciiBytes "annotation") =
       some [asciiBytes "first", asciiBytes "second=with=equals:and:colon", asciiBytes ""] := by
-  native_decide
+  decide +kernel
 
 theorem empty_key_and_id_are_preserved_instance :
     valuesFor (encodeInput [asciiBytes "plugin::=empty=key"])
       (asciiBytes "") (asciiBytes "") = some [asciiBytes "empty=key"] := by
-  native_decide
+  decide
 
 theorem incomplete_flags_do_not_contribute_instance :
     valuesFor (encodeInput [
@@ -103,9 +103,9 @@ theorem incomplete_flags_do_not_contribute_instance :
       asciiBytes "plugin:example:key-without-equals",
       asciiBytes "plugin:example:key=value"
     ]) (asciiBytes "example") (asciiBytes "key") = some [asciiBytes "value"] := by
-  native_decide
+  decide
 
 theorem malformed_input_is_rejected_instance :
-    plan [1, 2, 3] = [] := by native_decide
+    plan [1, 2, 3] = [] := by decide
 
 end ParserProofs.PluginOptions

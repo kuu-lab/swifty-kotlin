@@ -114,14 +114,14 @@ theorem prefix_replacement_then_append_instance :
       "lombok.accessors.prefix += m_",
       "lombok.accessors.prefix =",
       "lombok.accessors.prefix += x"
-    ]]).accessorsPrefix = ["x"] := by native_decide
+    ]]).accessorsPrefix = ["x"] := by decide
 
 theorem ordered_files_and_invalid_values_preserve_existing_instance :
     let config := evaluate [
       ["lombok.accessors.prefix += m_", "lombok.accessors.fluent = true"],
       ["unknown.key = ignored", "lombok.accessors.fluent = invalid", "lombok.accessors.prefix += f"]
     ]
-    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by native_decide
+    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by decide
 
 theorem comments_empty_lines_and_scalar_values_instance :
     let config := evaluate [[
@@ -133,6 +133,6 @@ theorem comments_empty_lines_and_scalar_values_instance :
     ]]
     config.getterNoIsPrefix = true ∧
     config.builderClassName = "Builder2" ∧
-    config.logFieldIsStatic = false := by native_decide
+    config.logFieldIsStatic = false := by decide
 
 end ParserProofs.LombokConfig

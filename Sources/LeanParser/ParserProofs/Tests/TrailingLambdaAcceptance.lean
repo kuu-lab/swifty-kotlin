@@ -37,8 +37,8 @@ def colon : Nat := 0
 #eval decide (tlaAccept [ident, assign, tryKw] = true)
 #eval decide (tlaAccept [ident] = false)
 
-example : tlaAccept [ident, lparen, rparen] := by native_decide
-example : tlaAccept [valKw, ident] = false := by native_decide
-example : tlaAccept [objectKw] := by native_decide
+example : tlaAccept [ident, lparen, rparen] := by decide
+example : tlaAccept [valKw, ident] = false := by decide
+example : tlaAccept [objectKw] := by decide
 
 end ParserProofs.Tests.TrailingLambdaAcceptance

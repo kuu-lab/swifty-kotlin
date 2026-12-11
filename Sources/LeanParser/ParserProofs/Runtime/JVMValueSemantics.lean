@@ -106,7 +106,7 @@ theorem generated_equals_signature_encoding :
     (run ⟨0, 0, 2, 0⟩).order = 0 ∧
     (run ⟨0, 0, 2, 0⟩).signature = 252 ∧
     (run ⟨0, 0, 2, 0⟩).access = 0x11 := by
-  native_decide
+  decide
 
 theorem existing_member_suppresses_encoded_generation :
     (run ⟨1, 1, 2, 0⟩).generate = 0 := rfl

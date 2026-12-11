@@ -201,17 +201,17 @@ private def setterCall (id property : String) : List UInt8 :=
 theorem getter_parse_extracts_id_and_property_instance :
     parsePlaceholder (getterCall "42" "rgb") 1 true =
       some ⟨.getter, 42, asciiBytes "rgb"⟩ := by
-  native_decide
+  decide
 
 theorem setter_parse_extracts_id_and_property_instance :
     parsePlaceholder (setterCall "-1" "value") 2 true =
       some ⟨.setter, 4294967295, asciiBytes "value"⟩ := by
-  native_decide
+  decide
 
 theorem property_may_contain_later_dollar_instance :
     parsePlaceholder (getterCall "7" "a$b") 1 true =
       some ⟨.getter, 7, asciiBytes "a$b"⟩ := by
-  native_decide
+  decide
 
 theorem signed_decimal_boundaries_match_int32_instance :
     parseInt32Bits (asciiBytes "2147483647") = some 2147483647 ∧
@@ -219,7 +219,7 @@ theorem signed_decimal_boundaries_match_int32_instance :
     parseInt32Bits (asciiBytes "-2147483648") = some 2147483648 ∧
     parseInt32Bits (asciiBytes "-2147483649") = none ∧
     parseInt32Bits (asciiBytes "+42") = some 42 := by
-  native_decide
+  decide
 
 theorem malformed_placeholders_are_rejected_instance :
     parsePlaceholder (getterCall "7" "") 1 true = none ∧
@@ -228,12 +228,12 @@ theorem malformed_placeholders_are_rejected_instance :
     parsePlaceholder (getterCall "7" "rgb") 2 true = none ∧
     parsePlaceholder (setterCall "7" "rgb") 1 true = none ∧
     parsePlaceholder (getterCall "7" "rgb") 1 false = none := by
-  native_decide
+  decide
 
 theorem getter_rewrite_plan_instances :
     planRewrite .getter true true false false 20 4 1 = ⟨true, false, 4⟩ ∧
     planRewrite .getter true true false true 20 4 1 = ⟨true, false, 20⟩ ∧
     planRewrite .setter true true false true 20 4 1 = ⟨true, false, 1⟩ := by
-  native_decide
+  decide
 
 end ParserProofs.EnumConstructorPropertyCall

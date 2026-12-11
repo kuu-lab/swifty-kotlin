@@ -13,27 +13,27 @@ private def appkg : AOBytes := bytes "app"
 
 -- Dependency resources reverse the resolver's dependents-first order.
 example : (aoPlan [some zpkg, none, some apkg] appkg false).resourceInputOrder = [2, 1, 0] := by
-  native_decide
+  decide
 
 -- The app marker is after every library overlay and selects `-R` mode.
 example :
     (aoPlan [some zpkg, none, some apkg] appkg true).resourceInputOrder = [2, 1, 0, 3] ∧
     (aoPlan [some zpkg, none, some apkg] appkg true).appResourceInput = .overlay := by
-  native_decide
+  decide
 
 -- Without library overlays the app archive is the single positional base input.
 example :
     (aoPlan [] appkg true).resourceInputOrder = [0] ∧
     (aoPlan [] appkg true).appResourceInput = .base ∧
     (aoPlan [] appkg true).generatesR = true := by
-  native_decide
+  decide
 
 -- No resources means no input and no `--java` output directory.
 example :
     (aoPlan [] appkg false).resourceInputOrder = [] ∧
     (aoPlan [] appkg false).appResourceInput = .none ∧
     (aoPlan [] appkg false).generatesR = false := by
-  native_decide
+  decide
 
 -- Extra packages are deduplicated, the app package is removed, and the
 -- remaining package keys are emitted in lexicographic order.

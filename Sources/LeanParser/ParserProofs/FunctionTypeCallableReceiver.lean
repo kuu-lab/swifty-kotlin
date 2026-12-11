@@ -107,42 +107,42 @@ def ftcrScanWords (words : List Nat) : Bool × Nat :=
 
 theorem ftcr_accepts_plain_function_type :
     ftcrScanWords [ftcrLParen, ftcrArrow, ftcrRParen, ftcrDoubleColon] = (true, 2) := by
-  native_decide
+  decide
 
 theorem ftcr_accepts_nullable_function_type :
     ftcrScanWords [ftcrLParen, ftcrArrow, ftcrRParen, ftcrQuestion, ftcrDoubleColon] = (true, 2) := by
-  native_decide
+  decide
 
 theorem ftcr_rejects_missing_arrow :
     ftcrScanWords [ftcrLParen, ftcrRParen, ftcrDoubleColon] = (false, 1) := by
-  native_decide
+  decide
 
 theorem ftcr_rejects_missing_double_colon :
     ftcrScanWords [ftcrLParen, ftcrArrow, ftcrRParen, 0] = (false, 2) := by
-  native_decide
+  decide
 
 theorem ftcr_rejects_arrow_inside_type_argument :
     ftcrScanWords [ftcrLParen, ftcrLessThan, ftcrArrow, ftcrGreaterThan, ftcrRParen, ftcrDoubleColon] = (false, 4) := by
-  native_decide
+  decide
 
 theorem ftcr_accepts_outer_arrow_after_nested_type_argument :
     ftcrScanWords [ftcrLParen, ftcrLessThan, ftcrArrow, ftcrGreaterThan, ftcrArrow, ftcrRParen, ftcrDoubleColon] = (true, 5) := by
-  native_decide
+  decide
 
 theorem ftcr_rejects_arrow_inside_braces :
     ftcrScanWords [ftcrLParen, ftcrLBrace, ftcrArrow, ftcrRBrace, ftcrRParen, ftcrDoubleColon] = (false, 4) := by
-  native_decide
+  decide
 
 theorem ftcr_accepts_nested_parenthesized_type :
     ftcrScanWords [ftcrLParen, ftcrLParen, 0, ftcrRParen, ftcrArrow, ftcrRParen, ftcrDoubleColon] = (true, 5) := by
-  native_decide
+  decide
 
 theorem ftcr_rejects_eof_before_close :
     ftcrScanWords [ftcrLParen, ftcrArrow] = (false, 2) := by
-  native_decide
+  decide
 
 theorem ftcr_rejects_non_parenthesized_start :
     ftcrScanWords [ftcrArrow, ftcrRParen, ftcrDoubleColon] = (false, 0) := by
-  native_decide
+  decide
 
 end ParserProofs

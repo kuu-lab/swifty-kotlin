@@ -26,10 +26,10 @@ def identifier : Nat := bit 13
 
 theorem generic_parameter_list_accepted :
     afStartsAnonymousFunction [funKeyword, lessThan, identifier, greaterThan, lparen] = true := by
-  native_decide
+  decide
 
 theorem named_declaration_rejected :
     afStartsAnonymousFunction [funKeyword, identifier, lparen] = false := by
-  native_decide
+  decide
 
 end ParserProofs.Tests.AnonymousFunctionStart

@@ -11,16 +11,16 @@ example : declarationCheck .constructor (.member .publicMember) = some .construc
 example : declarationCheck .other (.declaration true true true) = none := rfl
 example : declarationCheck .property (.member .publicMember) = some .property := rfl
 
-example : (Runtime.JsExportDeclarationPlan.run ⟨1, 0, 0, 1, 1, 0⟩).check = 1 := by native_decide
-example : (Runtime.JsExportDeclarationPlan.run ⟨4, 1, 3, 0, 0, 0⟩).check = 4 := by native_decide
-example : (Runtime.JsExportDeclarationPlan.run ⟨2, 1, 0, 0, 0, 0⟩).check = 0 := by native_decide
+example : (Runtime.JsExportDeclarationPlan.run ⟨1, 0, 0, 1, 1, 0⟩).check = 1 := by decide
+example : (Runtime.JsExportDeclarationPlan.run ⟨4, 1, 3, 0, 0, 0⟩).check = 4 := by decide
+example : (Runtime.JsExportDeclarationPlan.run ⟨2, 1, 0, 0, 0, 0⟩).check = 0 := by decide
 
 example :
     let plan := Runtime.JsExportFunctionChecks.run ⟨1⟩
-    (plan.first, plan.second, plan.third) = (1, 2, 3) := by native_decide
+    (plan.first, plan.second, plan.third) = (1, 2, 3) := by decide
 
 example :
     let plan := Runtime.JsExportFunctionChecks.run ⟨0⟩
-    (plan.first, plan.second, plan.third) = (2, 3, 0) := by native_decide
+    (plan.first, plan.second, plan.third) = (2, 3, 0) := by decide
 
 end ParserProofs.Tests.JsExportDeclarationPlan

@@ -21,9 +21,9 @@ theorem deflate_method_selects_inflate_payload :
     action 8 = .deflate := rfl
 
 theorem other_methods_are_unsupported :
-    action 1 = .unsupported ∧ action 99 = .unsupported ∧ action 65535 = .unsupported := by native_decide
+    action 1 = .unsupported ∧ action 99 = .unsupported ∧ action 65535 = .unsupported := by decide
 
 theorem stored_size_requires_exact_compressed_size :
-    storedPayloadValid 3 3 = true ∧ storedPayloadValid 2 3 = false ∧ storedPayloadValid 4 3 = false := by native_decide
+    storedPayloadValid 3 3 = true ∧ storedPayloadValid 2 3 = false ∧ storedPayloadValid 4 3 = false := by decide
 
 end ParserProofs.ZipCompressionPlan

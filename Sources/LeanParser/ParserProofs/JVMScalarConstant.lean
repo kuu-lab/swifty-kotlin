@@ -249,7 +249,7 @@ section proofs
 /-- Members outside the recognized set never fold, for any primitive. -/
 theorem unknown_member_primitive_none (prim : Primitive) :
     selectPrimitiveConstant prim .unknown = none := by
-  cases prim <;> native_decide
+  cases prim <;> decide
 
 /-- Members outside the recognized set never fold, for any receiver shape
 and origin. The proof reduces the receiver shape analysis to the finite
@@ -265,14 +265,14 @@ theorem unknown_member_none (components : List (List UInt8)) (member : List UInt
 integral types. -/
 theorem long_form_wide (prim : Primitive) (kind : MemberKind) :
     selectForm prim kind = some .long64 → prim = .long ∨ prim = .ulong := by
-  cases prim <;> cases kind <;> native_decide
+  cases prim <;> cases kind <;> decide
 
 /-- The floating emission forms only carry floating-point types, and each
 floating type keeps its own emission width. -/
 theorem float_form_floating (prim : Primitive) (kind : MemberKind) :
     (selectForm prim kind = some .float32 → prim = .float) ∧
     (selectForm prim kind = some .double64 → prim = .double) := by
-  cases prim <;> cases kind <;> native_decide
+  cases prim <;> cases kind <;> decide
 
 /-- The plan type is always the matched primitive itself, or `int` for the
 size members. -/
@@ -280,13 +280,13 @@ theorem type_is_prim_or_int (prim : Primitive) (kind : MemberKind) :
     (match selectPrimitiveConstant prim kind with
      | some plan => plan.type == prim || plan.type == .int
      | none => true) = true := by
-  cases prim <;> cases kind <;> native_decide
+  cases prim <;> cases kind <;> decide
 
 /-- Surrogate members only fold on `char`. -/
 theorem surrogate_char_only (prim : Primitive) (kind : MemberKind) :
     isSurrogateKind kind = true → (selectPrimitiveConstant prim kind).isSome = true →
       prim = .char := by
-  cases prim <;> cases kind <;> native_decide
+  cases prim <;> cases kind <;> decide
 
 /-- Every folding primitive member is either a size member, a
 floating-point constant on a floating type, a surrogate on `char`, or an
@@ -299,7 +299,7 @@ theorem char_int32_values (kind : MemberKind) :
          (0xD800 ≤ plan.bits && plan.bits ≤ 0xDFFF) ||
          plan.type == .int
      | none => true) = true := by
-  cases kind <;> native_decide
+  cases kind <;> decide
 
 end proofs
 

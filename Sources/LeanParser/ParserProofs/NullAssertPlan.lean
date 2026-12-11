@@ -104,6 +104,6 @@ theorem encode_decode_input_roundtrip (input : NullAssertInput) :
   cases input with
   | mk c m p v =>
     cases c <;> cases m <;> cases p <;> cases v <;>
-      native_decide
+      decide
 
 end ParserProofs

@@ -127,6 +127,6 @@ theorem decode_encode_input_roundtrip (input : ResumeInput) :
   cases input with
   | mk f t r m o p =>
     cases f <;> cases t <;> cases r <;> cases m <;> cases o <;> cases p <;>
-      native_decide
+      decide
 
 end ParserProofs

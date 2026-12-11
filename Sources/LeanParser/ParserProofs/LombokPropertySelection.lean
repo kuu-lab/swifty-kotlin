@@ -126,21 +126,21 @@ def fixture : PlanInput := {
 }
 
 theorem exclusion_annotation_and_order_instance :
-    selectIndexes fixture = [1, 2] := by native_decide
+    selectIndexes fixture = [1, 2] := by decide
 
 theorem of_names_have_priority_over_exclusions_instance :
     selectIndexes { fixture with
       ofNames := [asciiBytes "first", asciiBytes "second"]
       excludedNames := [asciiBytes "first", asciiBytes "second"]
       onlyExplicitlyIncluded := true
-    } = [0, 1] := by native_decide
+    } = [0, 1] := by decide
 
 theorem only_explicitly_included_requires_include_annotation_instance :
-    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by native_decide
+    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by decide
 
 theorem invalid_properties_are_not_selected_instance :
     selectIndexes { fixture with
       properties := fixture.properties ++ [{ name := asciiBytes "missing", includeAnnotated := true, excludeAnnotated := false, valid := false }]
-    } = [1, 2] := by native_decide
+    } = [1, 2] := by decide
 
 end ParserProofs.LombokPropertySelection

@@ -170,24 +170,24 @@ def omObjectLiteralMemberRanges (tokens : List Nat) (baseRanges : List OMRange) 
   omMergeContextRanges tokens (omMergeBraceRanges tokens validRanges)
 
 theorem om_empty_ranges : omObjectLiteralMemberRanges [] [] = [] := by
-  native_decide
+  decide
 
 theorem om_block_continuation_merges_accessible_header :
     omObjectLiteralMemberRanges [20, 1, 5, 6, 8]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 5 }] =
       [{ startIndex := 0, endIndex := 5 }] := by
-  native_decide
+  decide
 
 theorem om_context_clause_glues_to_following_member :
     omObjectLiteralMemberRanges [17, 5, 20, 6, 21, 20]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 6 }] =
       [{ startIndex := 0, endIndex := 6 }] := by
-  native_decide
+  decide
 
 theorem om_independent_members_do_not_merge :
     omObjectLiteralMemberRanges [20, 20]
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] =
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] := by
-  native_decide
+  decide
 
 end ParserProofs

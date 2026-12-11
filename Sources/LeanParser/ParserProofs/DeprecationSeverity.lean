@@ -31,15 +31,15 @@ def chooseSeverity (apiVersion explicitLevel present warningSince errorSince hid
 
 theorem explicit_levels_win_instance :
     chooseSeverity 2004000 levelError 7 2005000 2003000 2002000 = severityError ∧
-    chooseSeverity 2004000 levelHidden 0 0 0 0 = severityHidden := by native_decide
+    chooseSeverity 2004000 levelHidden 0 0 0 0 = severityHidden := by decide
 
 theorem reached_threshold_priority_is_hidden_error_warning_instance :
     chooseSeverity 2004000 levelWarning 7 2004000 2003000 2002000 = severityHidden ∧
     chooseSeverity 2004000 levelWarning 3 2004000 2003000 0 = severityError ∧
-    chooseSeverity 2004000 levelWarning 1 2004000 0 0 = severityWarning := by native_decide
+    chooseSeverity 2004000 levelWarning 1 2004000 0 0 = severityWarning := by decide
 
 theorem unreached_and_absent_thresholds_are_distinct_instance :
     chooseSeverity 2004000 levelWarning 1 2005000 0 0 = severityNone ∧
-    chooseSeverity 2004000 levelWarning 0 0 0 0 = severityWarning := by native_decide
+    chooseSeverity 2004000 levelWarning 0 0 0 0 = severityWarning := by decide
 
 end ParserProofs.DeprecationSeverity

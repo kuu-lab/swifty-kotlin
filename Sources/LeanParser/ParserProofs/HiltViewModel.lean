@@ -292,12 +292,12 @@ theorem default_mask_stays_in_first_word (parameterCount defaultIndex maskBitWid
 theorem explicit_owner_plan_instance :
     planCall ⟨true, true, true, 5, 4, 32⟩ =
       ⟨.none, .explicit, false, true, true, 16, 0⟩ := by
-  native_decide
+  decide
 
 theorem local_owner_plan_instance :
     planCall ⟨false, true, true, 5, 4, 32⟩ =
       ⟨.none, .local, true, true, true, 16, 0⟩ := by
-  native_decide
+  decide
 
 theorem mask_boundary_instances :
     planCall ⟨false, true, true, 32, 31, 32⟩ =
@@ -307,8 +307,8 @@ theorem mask_boundary_instances :
     planCall ⟨false, true, true, 33, 4, 32⟩ =
       ⟨.invalidDefaultMask, .none, false, false, false, 0, 0⟩ := by
   constructor
-  · native_decide
-  · constructor <;> native_decide
+  · decide
+  · constructor <;> decide
 
 theorem compatible_fixture_selection_instance :
     (selectClasspath {
@@ -324,7 +324,7 @@ theorem compatible_fixture_selection_instance :
         ⟨viewModelName, viewModelDescriptor, true, false, false⟩
       ]⟩
     }).compatible = true := by
-  native_decide
+  decide +kernel
 
 theorem keyed_fixture_is_rejected_instance :
     (selectClasspath {
@@ -340,6 +340,6 @@ theorem keyed_fixture_is_rejected_instance :
         ⟨viewModelName, viewModelDescriptor, true, false, false⟩
       ]⟩
     }).rejection = .unsupportedKeyedVersion := by
-  native_decide
+  decide
 
 end ParserProofs.HiltViewModel

@@ -391,7 +391,7 @@ theorem avOrdering_numeric_tie_uses_original_spelling :
   native_decide
 
 example : avBuildToolsPlan true [⟨avBytes "9.0", true⟩, ⟨avBytes "10.0", false⟩] =
-    .useRequested := by native_decide
+    .useRequested := by decide
 
 example : avBuildToolsPlan true [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
     .missingRequested [1, 0] := by native_decide
@@ -604,7 +604,7 @@ def textEvent (text : String) (childCount : Nat := 0) : XMLEvent :=
   .start 0 (utf8 "root") [] (utf8 text) childCount
 
 theorem escaping_specials_double_escape_and_non_ascii_instance :
-    escapeBytes (utf8 "&amp;< >\" é🙂") = utf8 "&amp;amp;&lt; &gt;&quot; é🙂" := by native_decide
+    escapeBytes (utf8 "&amp;< >\" é🙂") = utf8 "&amp;amp;&lt; &gt;&quot; é🙂" := by decide
 
 theorem trimmed_text_and_self_closing_instance :
     serializeEvents [textEvent "  a & b\n"] =
@@ -613,7 +613,7 @@ theorem trimmed_text_and_self_closing_instance :
       utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root />\n" := by native_decide
 
 theorem unicode_whitespace_trim_instance :
-    trimChars "\u00a0\u2007\u200b\u2028x\u3000\u00a0\u200b".toList = "x".toList := by native_decide
+    trimChars "\u00a0\u2007\u200b\u2028x\u3000\u00a0\u200b".toList = "x".toList := by decide
 
 theorem attribute_order_and_cdata_like_text_instance :
     serializeEvents [

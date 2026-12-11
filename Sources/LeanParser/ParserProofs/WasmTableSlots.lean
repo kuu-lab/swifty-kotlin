@@ -36,15 +36,15 @@ theorem wtRegister_appends_at_first_free_slot
 
 theorem wtDuplicate_references_keep_first_slot_and_table :
     wtPlan [4, 2, 4, 9, 2] = [4, 2, 9] := by
-  native_decide
+  decide
 
 theorem wtElement_lookup_round_trips_registered_functions :
     let table := wtPlan [4, 2, 4, 9, 2]
     (table[0]?, table[1]?, table[2]?, table.length) = (some 4, some 2, some 9, 3) := by
-  native_decide
+  decide
 
 theorem wtEmpty_table_stays_empty :
     wtPlan [] = [] := by
-  native_decide
+  decide
 
 end ParserProofs.WasmTableSlots

@@ -117,11 +117,11 @@ theorem error_original_uses_parameter_without_projection_check (type : Nat) :
 
 theorem duplicate_expected_types_converge_instance :
     uniqueExpectedType false [concreteCandidate 7, concreteCandidate 7] = some 7 := by
-  native_decide
+  decide
 
 theorem conflicting_expected_types_do_not_converge_instance :
     uniqueExpectedType false [concreteCandidate 7, concreteCandidate 11] = none := by
-  native_decide
+  decide
 
 theorem missing_unary_signature_contributes_no_expected_type (candidate : CandidateFact) :
     candidate.hasUnarySignature = false →

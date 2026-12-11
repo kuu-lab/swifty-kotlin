@@ -224,13 +224,13 @@ theorem outer_receiver_fallback_prefers_first_common_receiver_instance :
     let outerAlso := CandidateFacts.mk 41 false true false true true [0b110]
     let plan := seedPlan 3 [nearerOnly, outerAlso] []
     plan.action = .probe ∧ plan.receiver = 1 ∧ plan.probe = [40, 41] := by
-  native_decide
+  decide
 
 theorem retry_admission_composes_all_gates_instance :
     retryAdmission 0 kindFunction 0 1 = true ∧
       retryAdmission 1 kindFunction 0 1 = false ∧
       retryAdmission 0 kindConstructor 1 1 = false ∧
       retryAdmission 0 9 0 1 = false := by
-  native_decide
+  decide
 
 end ParserProofs.MemberApplicabilityScope
