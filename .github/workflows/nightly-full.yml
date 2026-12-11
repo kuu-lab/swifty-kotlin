@@ -289,9 +289,9 @@ jobs:
       - uses: ./.github/actions/setup-lean
         id: setup-lean-oracle
         if: ${{ !cancelled() && matrix.shard_index == 0 && steps.extract-debug-tests.outcome == 'success' }}
-      - name: Compare the bundled Lean parser with the oracle
+      - name: Compare the Lean parser and run Sema regressions
         if: ${{ !cancelled() && steps.setup-lean-oracle.outcome == 'success' }}
-        run: bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
+        run: LEAN_CHECK_SCOPE=all bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
       - name: Reproduce hints
         if: always()
         run: |
@@ -311,7 +311,7 @@ jobs:
             fi
             echo "KSWIFTK_GOLDEN_SHARD_INDEX=${{ matrix.shard_index }} KSWIFTK_GOLDEN_SHARD_COUNT=8 SWIFT_BUILD_SYSTEM=native SWIFT_TEST_WORKERS=2 bash Scripts/swift_test.sh --skip-build --filter '^CompilerCoreTests\\.Golden(Diagnostics|Lexer|Parser|Sema)GoldenTests/' $SWIFT_XSWIFTC_FLAGS"
             if [[ "${{ matrix.shard_index }}" == "0" ]]; then
-              echo "SWIFT_BUILD_SYSTEM=native bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
+              echo "LEAN_CHECK_SCOPE=all SWIFT_BUILD_SYSTEM=native bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS"
             fi
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,4 +1,4 @@
-import ParserProofs.RangeSourceMemberResolution
+import ParserProofs.SemaReceiverExtension
 
 namespace ParserProofs.Tests.RangeSourceMemberResolution
 

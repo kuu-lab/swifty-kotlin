@@ -1,4 +1,4 @@
-import ParserProofs.FlowHandleConsumePlan
+import ParserProofs.Flow
 
 namespace ParserProofs.Tests.FlowHandleConsumePlan
 

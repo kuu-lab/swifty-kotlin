@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.AccessorBackingFieldLeanTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.AccessorBackingFieldLeanTests/' "$@"

@@ -6,8 +6,8 @@ the companion-stripping shapes, the qualified and unqualified receiver
 spelling outcomes, and the `java.lang.Math` origin rule. They are the
 reference the Swift migration tests mirror through the generated bridge.
 -/
-import ParserProofs.JVMScalarConstant
-import ParserProofs.Runtime.JVMScalarConstant
+import ParserProofs.JVMNumeric
+import ParserProofs.Runtime.JVMNumericRuntime
 
 namespace ParserProofs.Tests.JVMScalarConstant
 

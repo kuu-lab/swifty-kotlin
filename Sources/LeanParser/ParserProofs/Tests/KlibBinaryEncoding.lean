@@ -1,4 +1,4 @@
-import ParserProofs.KlibBinaryEncoding
+import ParserProofs.KlibBinary
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.KlibBinaryEncoding

@@ -1,4 +1,4 @@
-import ParserProofs.JSONRPCFrame
+import ParserProofs.LSPDiagnostics
 import Init.Omega
 import Init
 import Std.Data.HashSet.Basic

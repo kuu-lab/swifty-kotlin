@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.JVMSequenceBuilderLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.JVMSequenceBuilderLeanMigrationTests/' "$@"

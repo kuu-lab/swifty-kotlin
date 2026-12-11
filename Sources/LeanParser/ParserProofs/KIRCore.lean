@@ -6,7 +6,7 @@ import Std.Data.HashSet.Basic
 import Init.Data.Array.BinSearch
 import Init.Data.Array.QSort
 import Init.Data.List.Sort
-import ParserProofs.ControlFlowBlocks
+import ParserProofs.FrontendControlFlow
 
 set_option warningAsError true
 

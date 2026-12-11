@@ -1,4 +1,4 @@
-import ParserProofs.InferredFunctionReturns
+import ParserProofs.TypeInference
 
 namespace ParserProofs.Tests.InferredFunctionReturns
 

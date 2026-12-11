@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.CompactMetadataIndexTests/scalarCodec' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.CompactMetadataIndexTests/scalarCodec' "$@"

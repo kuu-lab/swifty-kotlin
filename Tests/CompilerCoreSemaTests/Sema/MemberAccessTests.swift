@@ -28,7 +28,7 @@ struct MemberPropertySmartCastTests {
             var args = Args("hello")
             \(body)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -40,7 +40,7 @@ struct MemberPropertySmartCastTests {
             var outer = Outer(Inner("hello"))
             if (outer.inner != null && outer.inner.x is String) println(outer.inner.x.length)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -73,7 +73,7 @@ struct MemberPropertySmartCastTests {
             var args = Args("hello")
             \(body)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -97,7 +97,7 @@ struct MemberPropertySmartCastTests {
         let ctx = try semaContext(from: """
         data class Args(val x: String?)
         fun test(args: Args) { \(body) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -111,7 +111,7 @@ struct MemberPropertySmartCastTests {
         class Inner(val x: String?)
         class Outer(val inner: Inner)
         fun test(outer: Outer) { \(body) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -123,7 +123,7 @@ struct MemberPropertySmartCastTests {
                 when (this.x) { is String -> println(this.x.length); else -> println(0) }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -140,7 +140,7 @@ struct MemberPropertySmartCastTests {
         let ctx = try semaContext(from: """
         class Args(val x: String?, val y: String?)
         fun test(a: Args, b: Args) { \(body) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -160,7 +160,7 @@ struct MemberPropertySmartCastTests {
             requireNotNull(args.x)
             println(args.x.length)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 2)
     }
 
@@ -171,7 +171,7 @@ struct MemberPropertySmartCastTests {
         fun test(outer: Outer) {
             if (outer.inner.x != null) println(outer.inner.x.length)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -182,7 +182,7 @@ struct MemberPropertySmartCastTests {
         fun test(outer: Outer) {
             if (outer.inner != null && outer.inner.x != null) println(outer.inner.x.length)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -199,7 +199,7 @@ struct MemberPropertySmartCastTests {
             ensure(args.x)
             println(args.x.length)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -233,7 +233,7 @@ struct MemberPropertySmartCastTests {
             init { panel = ActivePanel(); panel.fire("OK") }
             fun result(): String = panel.result
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -252,7 +252,7 @@ struct MemberPropertySmartCastTests {
             }
             fun result(): String = panel.result
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -270,7 +270,7 @@ struct MemberPropertySmartCastTests {
                 this.panel.fire("OK")
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -293,7 +293,7 @@ struct MemberPropertySmartCastTests {
                 node.extra()
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -311,7 +311,7 @@ struct MemberPropertySmartCastTests {
                 panel.fire("OK")
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
@@ -330,7 +330,7 @@ struct MemberPropertySmartCastTests {
                 panel.fire("OK")
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
@@ -356,7 +356,7 @@ struct MemberPropertySmartCastTests {
                 panel.fire("OK")
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
@@ -377,7 +377,7 @@ struct MemberExtensionStringIndicesTests {
 
         private infix fun String.topLevelDiff(other: String): Int = indices.count { this[it] != other[it] }
         fun topLevelRun(): Int = "abc" topLevelDiff "axc"
-        """, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        """, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let sourcePath = try #require(ctx.options.inputs.first)
@@ -493,7 +493,7 @@ struct MemberCallResolutionStdoutSilenceTests {
             println(s.sumByDouble(1.5))
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         var semaError: Error?
         let output = captureStdout {
             do {

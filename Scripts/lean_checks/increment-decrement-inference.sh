@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.IncrementDecrementInferenceTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.IncrementDecrementInferenceTests/' "$@"

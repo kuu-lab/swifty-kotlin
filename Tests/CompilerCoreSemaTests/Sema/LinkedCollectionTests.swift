@@ -446,7 +446,7 @@ struct LinkedExpectActualSuperConstructorTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let paths = sources.indices.map { directory.appendingPathComponent("input\($0).kt").path }
         // kirDump does not select the default artifact, so pass its path explicitly.
-        let ctx = makeCompilationContext(inputs: paths, stdlibLibraryPath: libraryPath)
+        let ctx = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: libraryPath)
         for (path, source) in zip(paths, sources) {
             _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         }
@@ -531,6 +531,7 @@ struct LinkedHashSetHierarchyTests {
             from: source,
             expecting: expecting,
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         return ctx

@@ -371,7 +371,7 @@ struct ImportedObjectPropertyAssignmentTests {
         fun read(): Int = p
         fun write() { p = 1 }
         fun qualifiedWrite() { C.p = 2 }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
@@ -412,7 +412,7 @@ struct ImportedObjectPropertyAssignmentTests {
         fun writeAlias() { aliasQ = 1 }
         fun readAlias(): Int = aliasQ
         fun readQualified(): Int = D.q
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
@@ -458,7 +458,7 @@ struct ImportedObjectPropertyAssignmentTests {
         let ctx = try semaContext(from: """
         class Box { var p: Int = 0 }
         fun write() { p = 1 }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0013", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0013", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0013" })
     }
