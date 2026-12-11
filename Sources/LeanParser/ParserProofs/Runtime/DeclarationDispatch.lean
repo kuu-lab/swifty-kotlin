@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.BarePropertyAccessors
+import ParserProofs.Runtime.SemaPropertiesDelegatesRuntime
 import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.FrontendOperatorsRuntime
