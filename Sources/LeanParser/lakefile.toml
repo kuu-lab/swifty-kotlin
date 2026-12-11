@@ -4,5 +4,10 @@ defaultTargets = ["ParserProofs"]
 warningAsError = true
 
 [[lean_lib]]
+name = "ParserRuntime"
+roots = ["ParserProofs.Runtime", "ParserProofs.MethodDescriptor"]
+globs = ["ParserProofs.Runtime.+", "ParserProofs.MethodDescriptor"]
+
+[[lean_lib]]
 name = "ParserProofs"
 globs = ["ParserProofs.+"]
