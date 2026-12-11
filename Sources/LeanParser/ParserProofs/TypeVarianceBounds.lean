@@ -1,0 +1,429 @@
+import Std.Data.HashSet
+
+set_option warningAsError true
+
+/- Original module: CaptureVariance. -/
+
+-- KUU-4901: variance composition for captured-type upper-bound approximation.
+-- Whether an occurrence position admits approximation without introducing
+-- assumptions beyond the original upper bound depends on the composed
+-- variance: invariant anywhere dominates, and opposing polarities flip.
+
+namespace ParserProofs
+
+inductive CaptureVariance where
+  | invariant
+  | out
+  | input  -- `in` is a keyword; the negative polarity
+
+/-- Variance composition mirroring `capturePosition`: invariant is absorbing,
+    equal polarities stay positive, opposing polarities become negative. -/
+def composeVariance : CaptureVariance → CaptureVariance → CaptureVariance
+  | .invariant, _ => .invariant
+  | _, .invariant => .invariant
+  | .out, .out => .out
+  | .input, .input => .out
+  | .out, .input => .input
+  | .input, .out => .input
+
+/-- Invariant is absorbing on both sides. -/
+theorem composeVariance_invariant_left (inner : CaptureVariance) :
+    composeVariance .invariant inner = .invariant := by cases inner <;> rfl
+
+theorem composeVariance_invariant_right (outer : CaptureVariance) :
+    composeVariance outer .invariant = .invariant := by cases outer <;> rfl
+
+/-- Double negative polarity composes back to positive. -/
+theorem composeVariance_in_in :
+    composeVariance .input .input = .out := rfl
+
+/-- Composition is commutative. -/
+theorem composeVariance_comm (a b : CaptureVariance) :
+    composeVariance a b = composeVariance b a := by
+  cases a <;> cases b <;> rfl
+
+/-- Composition is associative, so nested projections compose unambiguously. -/
+theorem composeVariance_assoc (a b c : CaptureVariance) :
+    composeVariance (composeVariance a b) c = composeVariance a (composeVariance b c) := by
+  cases a <;> cases b <;> cases c <;> rfl
+
+/-- Positive positions are a left identity for composition. -/
+theorem composeVariance_out_left (inner : CaptureVariance) :
+    composeVariance .out inner = inner := by cases inner <;> rfl
+
+/-- The negative polarity is an involution: composing with `in` twice is
+    the identity. -/
+theorem composeVariance_in_involution (a : CaptureVariance) :
+    composeVariance .input (composeVariance .input a) = a := by
+  cases a <;> rfl
+
+end ParserProofs
+
+/- Original module: AliasParameterVariance. -/
+
+namespace ParserProofs.AliasParameterVariance
+
+inductive Edge where
+  | child (type : UInt32) (variance : CaptureVariance)
+  | star
+
+inductive Node where
+  | parameter (symbol : UInt32)
+  | branches (edges : List Edge)
+
+private def positionBit : CaptureVariance → UInt8
+  | .out => 1
+  | .input => 2
+  | .invariant => 4
+
+def positions [Monad m] (load : UInt32 → m Node) (parameter : UInt32) :
+    Nat → CaptureVariance → UInt32 → m UInt8
+  | 0, _, _ => pure (positionBit .invariant)
+  | fuel + 1, variance, type => do
+    match ← load type with
+    | .parameter symbol => pure (if symbol == parameter then positionBit variance else 0)
+    | .branches edges =>
+      edges.foldlM (fun mask edge => do
+        match edge with
+        | .star => pure mask
+        | .child inner direction =>
+          let nested ← positions load parameter fuel (composeVariance variance direction) inner
+          pure (mask ||| nested)) 0
+
+def declaredVarianceTag : UInt8 → UInt64
+  | 0 => 0
+  | 1 => 1
+  | 2 => 2
+  | _ => 3
+
+theorem exhausted_budget (load : UInt32 → Id Node) (parameter root : UInt32)
+    (variance : CaptureVariance) :
+    positions load parameter 0 variance root = 4 := rfl
+
+theorem star_has_no_occurrence (parameter root : UInt32) (fuel : Nat)
+    (variance : CaptureVariance) :
+    positions (m := Id) (fun _ => .branches [.star]) parameter (fuel + 1) variance root = 0 := rfl
+
+theorem same_depth_covariant_and_contravariant_are_invariant (parameter : UInt32) :
+    declaredVarianceTag (positions (m := Id)
+      (fun type => if type == 0 then .branches [.child 1 .out, .child 1 .input]
+        else .parameter parameter) parameter 2 .out 0) = 3 := by
+  simp [positions, composeVariance, positionBit, declaredVarianceTag, List.foldlM, bind, pure]
+  decide
+
+end ParserProofs.AliasParameterVariance
+
+/- Original module: CapturedUpperBound. -/
+
+namespace ParserProofs.CapturedUpperBound
+
+structure Frame where
+  position : CaptureVariance
+  invalidProjection : Bool := false
+  containsParameter : Bool := false
+  permitsApproximation : Bool := true
+
+def Frame.recordOccurrence (frame : Frame) : Frame :=
+  { frame with
+    containsParameter := true
+    permitsApproximation := frame.permitsApproximation && (match frame.position with
+      | .out => true
+      | _ => false) }
+
+def Frame.canApproximate (frame : Frame) : Bool :=
+  !frame.containsParameter || frame.permitsApproximation
+
+def Frame.includeChild (parent child : Frame) : Frame :=
+  { parent with
+    containsParameter := parent.containsParameter || child.containsParameter
+    permitsApproximation :=
+      parent.permitsApproximation && !child.invalidProjection && child.canApproximate }
+
+theorem withoutOccurrence (frame : Frame) (absent : frame.containsParameter = false) :
+    frame.canApproximate = true := by
+  simp [Frame.canApproximate, absent]
+
+theorem occurrenceRequiresCovariance (position : CaptureVariance) :
+    (Frame.recordOccurrence { position }).canApproximate =
+      (match position with | .out => true | _ => false) := by
+  cases position <;> rfl
+
+theorem invalidProjectionBlocksParentWithOccurrence (parent child : Frame)
+    (invalid : child.invalidProjection = true)
+    (present : (parent.containsParameter || child.containsParameter) = true) :
+    (parent.includeChild child).canApproximate = false := by
+  simp [Frame.canApproximate, Frame.includeChild, invalid, present]
+
+end ParserProofs.CapturedUpperBound
+
+/- Original module: UnsafeVarianceSymbols. -/
+
+namespace ParserProofs.UnsafeVarianceSymbols
+
+inductive Reference where
+  | branches (children : List UInt32)
+  | annotation (base : UInt32) (isUnsafe : Bool)
+
+inductive ResolvedType where
+  | branches (children : List UInt32)
+  | parameter (symbol : UInt32) (isCaptured : Bool)
+
+def Reference.step [Monad m] (inspect : UInt32 → α → m α) (state : α) :
+    Reference → m (List UInt32 × α)
+  | .branches children => pure (children, state)
+  | .annotation base isUnsafe => do
+    let state ← if isUnsafe then inspect base state else pure state
+    return ([base], state)
+
+def ResolvedType.localSymbol [Monad m] (isLocal : UInt32 → m Bool) :
+    ResolvedType → m (Option UInt32)
+  | .parameter symbol false => do
+    return if ← isLocal symbol then some symbol else none
+  | _ => pure none
+
+partial def collectResolved (load : UInt32 → IO ResolvedType) (isLocal : UInt32 → IO Bool)
+    (pending : List UInt32) (symbols : Std.HashSet UInt32) : IO (Std.HashSet UInt32) := do
+  match pending with
+  | [] => return symbols
+  | type :: rest =>
+    match ← load type with
+    | .branches children => collectResolved load isLocal (children ++ rest) symbols
+    | node@(.parameter _ _) =>
+      let symbol ← node.localSymbol isLocal
+      let symbols := symbol.elim symbols symbols.insert
+      collectResolved load isLocal rest symbols
+
+partial def collectReferences (load : UInt32 → IO Reference)
+    (inspect : UInt32 → Std.HashSet UInt32 → IO (Std.HashSet UInt32))
+    (pending : List UInt32) (symbols : Std.HashSet UInt32) : IO (Std.HashSet UInt32) := do
+  match pending with
+  | [] => return symbols
+  | ref :: rest =>
+    let (children, symbols) ← (← load ref).step inspect symbols
+    collectReferences load inspect (children ++ rest) symbols
+
+theorem unrelated_annotation_keeps_its_base (inspect : UInt32 → α → Id α)
+    (state : α) (base : UInt32) :
+    (Reference.annotation base false).step inspect state = ([base], state) := rfl
+
+theorem unsafe_annotation_inspects_before_continuing (inspect : UInt32 → α → Id α)
+    (state : α) (base : UInt32) :
+    (Reference.annotation base true).step inspect state = ([base], inspect base state) := rfl
+
+theorem captured_parameter_is_excluded (isLocal : UInt32 → Id Bool) (symbol : UInt32) :
+    (ResolvedType.parameter symbol true).localSymbol isLocal = none := rfl
+
+theorem nonlocal_parameter_is_excluded (symbol : UInt32) :
+    (ResolvedType.parameter symbol false).localSymbol (m := Id) (fun _ => false) = none := rfl
+
+end ParserProofs.UnsafeVarianceSymbols
+
+/- Original module: ConflictingClassUpperBounds. -/
+
+namespace ParserProofs.ConflictingClassUpperBounds
+
+inductive BoundKind where
+  | other
+  | primitive
+  | stringStruct
+  | classType
+  | interfaceType
+
+def BoundKind.isClassLike : BoundKind → Bool
+  | .primitive | .stringStruct | .classType => true
+  | .interfaceType | .other => false
+
+def firstConflict [Monad m] (count : Nat) (kindAt : Nat → m BoundKind)
+    (isSubtype : Nat → Nat → m Bool) : m (Option (Nat × Nat)) := do
+  if count < 2 then return none
+
+  let mut classLike := #[]
+  for index in [:count] do
+    if (← kindAt index).isClassLike then
+      classLike := classLike.push index
+
+  for i in [:classLike.size] do
+    let left := classLike[i]!
+    for j in [i + 1:classLike.size] do
+      let right := classLike[j]!
+      unless ← isSubtype left right do
+        unless ← isSubtype right left do
+          return some (left, right)
+
+  return none
+
+end ParserProofs.ConflictingClassUpperBounds
+
+/- Original module: MethodTypeParameterBounds. -/
+
+namespace ParserProofs.MethodTypeParameterBounds
+
+def merge (defaultBound : UInt64) (declared stored : List UInt64) : List UInt64 :=
+  match declared ++ stored.filter (fun bound => !declared.contains bound) with
+  | [] => [defaultBound]
+  | bound :: rest => bound :: rest
+
+theorem merge_no_declared_bounds (defaultBound : UInt64) (stored : List UInt64) :
+    merge defaultBound [] stored = if stored.isEmpty then [defaultBound] else stored := by
+  cases stored <;> simp [merge]
+
+theorem merge_preserves_declared_prefix_and_stored_order
+    (defaultBound first : UInt64) (rest stored : List UInt64) :
+    merge defaultBound (first :: rest) stored =
+      (first :: rest) ++ stored.filter (fun bound => !(first :: rest).contains bound) := by
+  rfl
+
+end ParserProofs.MethodTypeParameterBounds
+
+/- Original module: ProjectionComposition. -/
+
+namespace ParserProofs.ProjectionComposition
+
+inductive Variance where
+  | invariant
+  | out
+  | «in»
+  deriving DecidableEq
+
+inductive UseSite where
+  | invariant
+  | out
+  | «in»
+  | star
+  deriving DecidableEq
+
+inductive Projection where
+  | invariant
+  | out
+  | «in»
+  | star
+  | invalid
+  deriving DecidableEq
+
+def compose (declaration : Variance) : UseSite → Projection
+  | .star => .star
+  | .invariant =>
+    match declaration with
+    | .invariant => .invariant
+    | .out => .out
+    | .«in» => .«in»
+  | .out => if declaration = .«in» then .invalid else .out
+  | .«in» => if declaration = .out then .invalid else .«in»
+
+theorem star_stays_star (declaration : Variance) :
+    compose declaration .star = .star := rfl
+
+theorem invariant_declaration_preserves_use_site (useSite : UseSite) :
+    compose .invariant useSite =
+      match useSite with
+      | .invariant => .invariant
+      | .out => .out
+      | .«in» => .«in»
+      | .star => .star := by
+  cases useSite <;> rfl
+
+theorem invariant_use_site_adopts_declaration (declaration : Variance) :
+    compose declaration .invariant =
+      match declaration with
+      | .invariant => .invariant
+      | .out => .out
+      | .«in» => .«in» := rfl
+
+theorem conflicting_exactly_when_opposite (declaration : Variance) (useSite : UseSite) :
+    compose declaration useSite = .invalid ↔
+      (declaration = .out ∧ useSite = .«in») ∨
+      (declaration = .«in» ∧ useSite = .out) := by
+  cases declaration <;> cases useSite <;> decide
+
+-- A matching use-site projection is redundant and keeps its direction (KUU-1381).
+theorem matching_directions_stay_the_same :
+    compose .out .out = .out ∧ compose .«in» .«in» = .«in» := by
+  decide
+
+end ParserProofs.ProjectionComposition
+
+/- Original module: TypeArgumentSubstitution. -/
+
+namespace ParserProofs.TypeArgumentSubstitution
+
+inductive Projection where
+  | invariant
+  | contravariant
+  | covariant
+  | star
+  deriving DecidableEq
+
+def compose (outer inner : Projection) : Projection :=
+  match outer, inner with
+  | .star, _ | _, .star => .star
+  | .invariant, inner => inner
+  | outer, _ => outer
+
+theorem compose_assoc (outer middle inner : Projection) :
+    compose (compose outer middle) inner = compose outer (compose middle inner) := by
+  cases outer <;> cases middle <;> cases inner <;> rfl
+
+theorem compose_star (outer : Projection) : compose outer .star = .star := by
+  cases outer <;> rfl
+
+theorem compose_invariant (outer : Projection) : compose outer .invariant = outer := by
+  cases outer <;> rfl
+
+theorem foldl_matches_recursive_unwind (chain : List Projection) (outer : Projection) :
+    chain.foldl compose outer = compose outer (chain.foldr compose .invariant) := by
+  induction chain generalizing outer with
+  | nil => exact (compose_invariant outer).symm
+  | cons next rest ih =>
+    simp only [List.foldl_cons, List.foldr_cons]
+    rw [ih, compose_assoc]
+
+end ParserProofs.TypeArgumentSubstitution
+
+/- Original module: LiftedTypeArgumentSubstitution. -/
+
+namespace ParserProofs.LiftedTypeArgumentSubstitution
+
+inductive Argument where
+  | invariant (type : UInt32)
+  | out (type : UInt32)
+  | «in» (type : UInt32)
+  | star
+
+private def assign : (Option UInt32 × Argument) → Option (UInt32 × UInt32)
+  | (some typeVar, .invariant type) | (some typeVar, .out type) | (some typeVar, .«in» type) =>
+      some (typeVar, type)
+  | _ => none
+
+def substitutions (variables : List (Option UInt32)) (arguments : List Argument) :
+    List (UInt32 × UInt32) :=
+  (variables.zip arguments).filterMap assign
+
+@[simp] theorem no_variables (arguments : List Argument) :
+    substitutions [] arguments = [] := by
+  cases arguments <;> rfl
+
+@[simp] theorem no_arguments (variables : List (Option UInt32)) :
+    substitutions variables [] = [] := by
+  cases variables <;> rfl
+
+@[simp] theorem star_skips_its_slot (typeVar : Option UInt32)
+    (variables : List (Option UInt32)) (arguments : List Argument) :
+    substitutions (typeVar :: variables) (.star :: arguments) =
+      substitutions variables arguments := by
+  cases typeVar <;> rfl
+
+@[simp] theorem missing_variable_skips_its_slot (argument : Argument)
+    (variables : List (Option UInt32)) (arguments : List Argument) :
+    substitutions (none :: variables) (argument :: arguments) =
+      substitutions variables arguments := by
+  rfl
+
+theorem concrete_argument_assigns_its_variable (typeVar type : UInt32)
+    (variables : List (Option UInt32)) (arguments : List Argument) :
+    let expected := (typeVar, type) :: substitutions variables arguments
+    substitutions (some typeVar :: variables) (.invariant type :: arguments) = expected ∧
+    substitutions (some typeVar :: variables) (.out type :: arguments) = expected ∧
+    substitutions (some typeVar :: variables) (.«in» type :: arguments) = expected := by
+  exact ⟨rfl, rfl, rfl⟩
+
+end ParserProofs.LiftedTypeArgumentSubstitution

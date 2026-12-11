@@ -1,4 +1,4 @@
-import ParserProofs.DestinationHOFBound
+import ParserProofs.TypeInference
 
 namespace ParserProofs.Tests.DestinationHOFBound
 
