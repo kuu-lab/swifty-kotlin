@@ -1,4 +1,4 @@
-import ParserProofs.ContinuationBoundary
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs.Tests
 

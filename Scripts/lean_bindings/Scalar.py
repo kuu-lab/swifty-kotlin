@@ -5,6 +5,47 @@ import json
 
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
 
+RUNTIME_MODULES = {
+    "ASTDeclarationModifierPrefix": "FrontendDeclarationsRuntime",
+    "ASTModifiers": "FrontendDeclarationsRuntime",
+    "ConstructorDelegation": "FrontendDeclarationsRuntime",
+    "ContextParamsScan": "FrontendDeclarationsRuntime",
+    "ExplicitTypeArgsScan": "FrontendDeclarationsRuntime",
+    "BlockNormalization": "FrontendControlFlowRuntime",
+    "CatchParameter": "FrontendControlFlowRuntime",
+    "ContinuationBoundary": "FrontendControlFlowRuntime",
+    "ControlFlowBlocks": "FrontendControlFlowRuntime",
+    "ControlFlowConditions": "FrontendExpressionsClosuresRuntime",
+    "ControlFlowStatementEnd": "FrontendControlFlowRuntime",
+    "DoBodyScan": "FrontendControlFlowRuntime",
+    "DoWhileScan": "FrontendControlFlowRuntime",
+    "ExceptionGuard": "FrontendControlFlowRuntime",
+    "FinallyCleanupPlan": "FrontendControlFlowRuntime",
+    "ForHeaderBoundary": "FrontendControlFlowRuntime",
+    "LoopExitInitialization": "FrontendControlFlowRuntime",
+    "TailScan": "FrontendControlFlowRuntime",
+    "ThrownChannelPlan": "FrontendControlFlowRuntime",
+    "TrailingLambdaAcceptance": "FrontendControlFlowRuntime",
+    "TryHandlerDecision": "FrontendControlFlowRuntime",
+    "WhenBranchBodyConsumed": "FrontendControlFlowRuntime",
+    "WhenBranchBodyEnd": "FrontendControlFlowRuntime",
+    "WhenBranchHeader": "FrontendControlFlowRuntime",
+    "WhenCoverage": "FrontendControlFlowRuntime",
+    "AnonymousFunctionStart": "FrontendExpressionsClosuresRuntime",
+    "ClosureCapturePlan": "FrontendExpressionsClosuresRuntime",
+    "ClosureWritesPreserve": "FrontendExpressionsClosuresRuntime",
+    "ExpressionAnnotationConcatenation": "FrontendExpressionsClosuresRuntime",
+    "ExpressionStart": "FrontendExpressionsClosuresRuntime",
+    "FreshFlowOwnership": "FrontendExpressionsClosuresRuntime",
+    "InnermostExpr": "FrontendExpressionsClosuresRuntime",
+    "LabeledLambdaBinding": "FrontendExpressionsClosuresRuntime",
+}
+
+
+def runtime_module_for_feature(feature):
+    module = RUNTIME_MODULES.get(feature, feature)
+    return f"ParserProofs.Runtime.{module}"
+
 
 def generate_scalars(operations, out):
     lean = []
@@ -25,7 +66,7 @@ def generate_scalars(operations, out):
         feature = function.split(".")[-2]
         schema = json.dumps(["scalar-v1", op], sort_keys=True, separators=(",", ":"))
         symbol = "kswiftk_scalar_" + hashlib.sha256(schema.encode()).hexdigest()[:16]
-        lean.insert(0, "import " + function.rsplit(".", 1)[0])
+        lean.insert(0, "import " + runtime_module_for_feature(feature))
         params = " ".join(f"({field} : {typ})" for field, typ in inputs)
         fields = ", ".join(f"{field} := {field}" for field, _ in inputs)
 

@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from Scalar import generate_scalars
+from Scalar import generate_scalars, runtime_module_for_feature
 
 
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
@@ -309,7 +309,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = runtime_module_for_feature(function.split(".")[-2])
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
