@@ -1,7 +1,7 @@
 import Foundation
 
 extension LeanParser {
-    private typealias ClassifyTemplateScalar = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt32
+    typealias ClassifyTemplateScalar = @convention(c) (UnsafePointer<UInt8>, Int) -> UInt32
     private typealias ScanTemplateIdentifier = @convention(c) (
         UnsafePointer<UInt8>, Int, UInt8, ClassifyTemplateScalar
     ) -> UInt
@@ -16,7 +16,7 @@ extension LeanParser {
         case continuationScalar = 2
     }
 
-    private static let classifyTemplateScalar: ClassifyTemplateScalar = { bytes, count in
+    static let classifyTemplateScalar: ClassifyTemplateScalar = { bytes, count in
         let prefix = UnsafeBufferPointer(start: bytes, count: min(4, count))
         guard let scalar = String(decoding: prefix, as: UTF8.self).unicodeScalars.first else { return 0 }
         let properties = scalar.properties

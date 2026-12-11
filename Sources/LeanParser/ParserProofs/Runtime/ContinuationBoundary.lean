@@ -1,27 +1,20 @@
-/-
-Record-shaped continuation boundary decision for the generated scan binding.
--/
 import ParserProofs.ContinuationBoundary
 
 namespace ParserProofs.Runtime.ContinuationBoundary
 
-open ParserProofs
-
-structure Input where
-  prevClasses : Array UInt64
+structure Request where
+  previous : List Nat
   nextFirst : UInt64
   nextSecond : UInt64
   oracle : UInt64
 
-structure Result where
-  decision : Bool
+structure Decision where
+  continues : Bool
 
 -- @describe word
-def run (input : Input) : Result :=
-  let prev := input.prevClasses.toList.map UInt64.toNat
-  let prevCount := input.prevClasses.size
-  let prevLast := if prevCount > 0 then (input.prevClasses[prevCount - 1]!).toNat else 0
-  let prevPrev := if prevCount > 1 then (input.prevClasses[prevCount - 2]!).toNat else 0
-  ⟨cbDecide prev prevLast prevPrev input.nextFirst.toNat input.nextSecond.toNat input.oracle.toNat⟩
+@[inline] def run (request : Request) : Decision :=
+  let scan := ParserProofs.cbScanPrevious request.previous
+  ⟨ParserProofs.cbDecideWithUnclosed scan.last scan.penultimate scan.hasUnclosed
+    request.nextFirst.toNat request.nextSecond.toNat request.oracle.toNat⟩
 
 end ParserProofs.Runtime.ContinuationBoundary
