@@ -205,7 +205,14 @@ generate_bindings() {
                 exit 1
             fi
             if [[ -z "${fn:-}" ]]; then
+                if [[ "$mod_name" == "TypeInferenceRuntime" || "$mod_name" == "TypeVarianceBoundsRuntime" ]]; then
+                    echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
+                    exit 1
+                fi
                 fn="ParserProofs.Runtime.$mod_name.run"
+            elif [[ ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                echo "error: -- @describe function must be fully qualified: $lean_file: $line" >&2
+                exit 1
             fi
             describes+=("#describe $abi $fn")
             file_matches=$((file_matches + 1))
