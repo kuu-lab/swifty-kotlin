@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.CallArgumentLambda
-import ParserProofs.Runtime.BarePropertyAccessors
+import ParserProofs.Runtime.SemaPropertiesDelegatesRuntime
 import ParserProofs.Runtime.CallArgumentList
 import ParserProofs.Runtime.ControlFlowConditions
 import ParserProofs.Runtime.EmptyLambdaParamType
