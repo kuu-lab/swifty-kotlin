@@ -19,46 +19,43 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def readU64 (bytes : List UInt8) (position : Nat) : Nat :=
-  (List.range 8).foldl (fun acc index =>
-    acc + (bytes.getD (position + index) 0).toNat * 256 ^ index) 0
-
-def readU64At (bytes : List UInt8) (position : Nat) : Option (Nat × Nat) :=
-  if position + 8 > bytes.length then none else some (readU64 bytes position, position + 8)
-
-def parseShapesLoop (bytes : List UInt8) (position remaining : Nat)
-    (reversed : List (List ExpressionKind)) : Nat → Option (List (List ExpressionKind) × Nat)
-  | 0 => none
-  | fuel + 1 =>
-    if remaining == 0 then
-      some (reversed.reverse, position)
+def readU64LE : List UInt8 → Option (Nat × List UInt8)
+  | bytes =>
+    let head := bytes.take 8
+    if head.length != 8 then
+      none
     else
-      match readU64At bytes position with
+      let value := head.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
+      some (value, bytes.drop 8)
+
+def decodeShape : Nat → List UInt8 → List ExpressionKind → Option (List ExpressionKind × List UInt8)
+  | 0, bytes, reversed => some (reversed.reverse, bytes)
+  | _ + 1, [], _ => none
+  | size + 1, tag :: rest, reversed =>
+    match tag with
+    | 0 => decodeShape size rest (ExpressionKind.other :: reversed)
+    | 1 => decodeShape size rest (ExpressionKind.literal :: reversed)
+    | 2 => decodeShape size rest (ExpressionKind.unary :: reversed)
+    | _ => none
+
+def parseShapesLoop : Nat → List UInt8 → List (List ExpressionKind) → Option (List (List ExpressionKind) × List UInt8)
+  | 0, bytes, reversed => some (reversed.reverse, bytes)
+  | count + 1, bytes, reversed =>
+    match readU64LE bytes with
+    | none => none
+    | some (0, _) => none
+    | some (length, afterLength) =>
+      match decodeShape length afterLength [] with
       | none => none
-      | some (length, start) =>
-        if length == 0 || length > bytes.length - start then
-          none
-        else
-          let encoded := (bytes.drop start).take length
-          let decoded := encoded.map fun tag =>
-            match tag with
-            | 1 => some ExpressionKind.literal
-            | 2 => some ExpressionKind.unary
-            | 0 => some ExpressionKind.other
-            | _ => none
-          if decoded.any Option.isNone then
-            none
-          else
-            let shape := decoded.filterMap id
-            parseShapesLoop bytes (start + length) (remaining - 1) (shape :: reversed) fuel
+      | some (shape, rest) => parseShapesLoop count rest (shape :: reversed)
 
 def parseShapes (bytes : List UInt8) (count : Nat) : Option (List (List ExpressionKind)) :=
   if count > bytes.length / 9 then
     none
   else
-    match parseShapesLoop bytes 0 count [] (count + 1) with
-    | some (shapes, position) => if position == bytes.length then some shapes else none
-    | none => none
+    match parseShapesLoop count bytes [] with
+    | some (shapes, []) => some shapes
+    | _ => none
 
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
