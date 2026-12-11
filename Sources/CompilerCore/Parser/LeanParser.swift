@@ -1007,6 +1007,10 @@ enum LeanParser {
         )?.output
     }
 
+    static func jvmDelegateCallRouting(_ input: JVMDelegateCallRoutingInput) -> JVMDelegateCallRoutingResult? {
+        runWordBatch([input])?.first
+    }
+
     static func composeMaskPlan(paramCount: Int, hasDefault: Bool, maskCount: Int) -> (changes: Int, defaults: Int)?? {
         guard let result = runWordBatch([ComposeMaskPlanInput(
             paramCount: UInt64(paramCount), hasDefault: hasDefault ? 1 : 0, maskCount: UInt64(maskCount)
