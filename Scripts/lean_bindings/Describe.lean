@@ -25,12 +25,12 @@ private def describeRecord (name : Name) : MetaM Json := do
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let env ← getEnv
-  let some modIdx := env.getModuleIdxFor? name
-    | throwError "{name} must be declared in an imported module"
-  let moduleName := env.allImportedModuleNames[modIdx.toNat]!
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
     | throwError "expected one record parameter and one record result"
-  let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
-    ("input", ← describeRecord arg), ("output", ← describeRecord result),
-    ("module", toJson moduleName.toString)]
+  let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+    ("input", ← describeRecord arg), ("output", ← describeRecord result)]
+  let schema := Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]
   IO.println schema.compress
