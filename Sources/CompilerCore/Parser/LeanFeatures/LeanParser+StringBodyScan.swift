@@ -1,36 +1,28 @@
 import Foundation
 
-struct StringBodyScanOutcome {
-    let terminated: Bool
-    let events: [(type: Int, start: Int, end: Int)]
-}
-
 extension LeanParser {
+    typealias StringBodyEvent = (type: Int, start: Int, end: Int)
+
+    private typealias EmitStringBodyEvent = @convention(c) (UnsafeMutableRawPointer, Int, Int, Int) -> Void
+    private typealias StringBodyScanPlan = @convention(c) (
+        UnsafePointer<UInt8>?, Int, ClassifyTemplateScalar, UnsafeMutableRawPointer, EmitStringBodyEvent
+    ) -> Int32
+
     private static let stringBodyScanEntry = featureSymbol("kswiftk_lean_parser_string_body_scan", as: StringBodyScanPlan.self)
 
-    private typealias StringBodyScanPlan = @convention(c) (UnsafePointer<UInt64>, Int, UnsafeMutablePointer<UInt64>, Int) -> UInt64
-
-    /// Runs the Lean regular-string body scan.
-    /// Input words: `[count, byteWord...]`.
-    static func stringBodyScan(_ input: [UInt64]) -> StringBodyScanOutcome? {
-        guard let stringBodyScanCall = stringBodyScanEntry, !input.isEmpty else { return nil }
-        let capacity = 3 + 3 * (input.count + 2)
-        var output = Array(repeating: UInt64.max, count: capacity)
-        let count = input.withUnsafeBufferPointer { inputBuffer in
-            output.withUnsafeMutableBufferPointer { outputBuffer in
-                stringBodyScanCall(
-                    inputBuffer.baseAddress!, inputBuffer.count, outputBuffer.baseAddress!, outputBuffer.count
-                )
+    static func stringBodyScan(in bytes: Data, at start: Int) -> [StringBodyEvent]? {
+        guard let stringBodyScanEntry, start >= 0, start <= bytes.count else { return nil }
+        var events: [StringBodyEvent] = []
+        let success = bytes.withUnsafeBytes { buffer in
+            withUnsafeMutablePointer(to: &events) { output in
+                stringBodyScanEntry(
+                    buffer.bindMemory(to: UInt8.self).baseAddress?.advanced(by: start),
+                    buffer.count - start, classifyTemplateScalar, UnsafeMutableRawPointer(output)
+                ) { output, type, start, end in
+                    output.assumingMemoryBound(to: [StringBodyEvent].self).pointee.append((type, start, end))
+                }
             }
         }
-        guard count >= 3, count <= UInt64(capacity), (count - 3) % 3 == 0 else { return nil }
-        let eventCount = Int(output[2])
-        guard 3 + 3 * eventCount == Int(count) else { return nil }
-        var events: [(type: Int, start: Int, end: Int)] = []
-        events.reserveCapacity(eventCount)
-        for index in 0 ..< eventCount {
-            events.append((Int(output[3 + index * 3]), Int(output[4 + index * 3]), Int(output[5 + index * 3])))
-        }
-        return StringBodyScanOutcome(terminated: output[0] == 1, events: events)
+        return success == 1 ? events : nil
     }
 }

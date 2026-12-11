@@ -1117,9 +1117,8 @@ final class JVMFunctionBuilder {
                 invokeReceiver = callee
             } else { invokeReceiver = nil }
             if let binding = program.sema.bindings.callBinding(for: id),
-               let isFloat = stdlibFromBitsIsFloat(binding.chosenCallee, args: args),
-               let emitted = try emitFromBits(args: args, isFloat: isFloat, receiver: invokeReceiver, id: id) {
-                return emitted
+               let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), intrinsic.takesArgument {
+                return try emitFromBits(intrinsic, argument: args[0].expr, receiver: invokeReceiver, id: id)
             }
             if let result = try inlineCall(args, receiver: invokeReceiver, id: id) { return result.value }
             if let result = try textLibraryCall(args, receiver: invokeReceiver, id: id) { return result.value }
@@ -1171,12 +1170,6 @@ final class JVMFunctionBuilder {
                 try writeProperty(property, receiver: source, value: result, at: id)
             }
             mark(end)
-            return nil
-            let object = try property.getter.isStatic && property.getter.parameters.isEmpty
-                ? constant(.null, .reference("java/lang/Object", nullable: true))
-                : requireValue(receiver)
-            let result = try requireValue(rhs)
-            try writeProperty(property, receiver: object, value: result, at: id, initializing: reference.name == "<init>" || initializingObject, special: isSuper(receiver), superReceiver: receiver)
             return nil
         case let .memberCompoundAssign(op, receiver, _, rhs, _):
             guard let property = propertyBinding(id) else { throw fail("Missing JVM property assignment binding.", id) }

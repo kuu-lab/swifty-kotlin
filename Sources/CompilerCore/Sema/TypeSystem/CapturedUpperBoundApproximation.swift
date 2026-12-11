@@ -1,55 +1,82 @@
 extension TypeSystem {
-    func canApproximateCapturedUpperBound(
-        in type: TypeID, parameter: SymbolID, position: TypeVariance = .out
-    ) -> Bool {
-        guard typeContainsTypeParam(type, symbol: parameter) else { return true }
-        switch kind(of: type) {
-        case .typeParam:
-            return position == .out
-        case let .classType(classType):
-            let arguments = allTypeArguments(for: classType)
-            let variances = allTypeParameterVariances(for: classType.classSymbol)
-            return arguments.enumerated().allSatisfy { index, argument in
-                let inner: TypeID
-                let variance: TypeVariance
-                let declarationVariance = variances.indices.contains(index) ? variances[index] : .invariant
-                switch composedProjection(declarationVariance: declarationVariance, useSite: argument) {
-                case let .invariant(type): (inner, variance) = (type, .invariant)
-                case let .out(type): (inner, variance) = (type, .out)
-                case let .in(type): (inner, variance) = (type, .in)
-                case .star: return true
-                case .invalid: return false
-                }
-                return canApproximateCapturedUpperBound(
-                    in: inner, parameter: parameter, position: capturePosition(position, composedWith: variance)
-                )
+    private enum CapturedUpperBoundTag: UInt8 {
+        case invariant = 0
+        case covariant = 1
+        case contravariant = 2
+        case invalidProjection = 3
+        case parameterOccurrence = 4
+        case endChild = 5
+
+        init(_ variance: TypeVariance) {
+            self = switch variance {
+            case .invariant: .invariant
+            case .out: .covariant
+            case .in: .contravariant
             }
-        case let .functionType(function):
-            let inputs = function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params
-            return inputs.allSatisfy {
-                canApproximateCapturedUpperBound(in: $0, parameter: parameter, position: capturePosition(position, composedWith: .in))
-            } && canApproximateCapturedUpperBound(in: function.returnType, parameter: parameter, position: position)
-        case let .kClassType(kClass):
-            return canApproximateCapturedUpperBound(in: kClass.argument, parameter: parameter, position: .invariant)
-        case let .intersection(parts):
-            return parts.allSatisfy { canApproximateCapturedUpperBound(in: $0, parameter: parameter, position: position) }
-        default:
-            return false
         }
     }
 
-    private func capturePosition(_ outer: TypeVariance, composedWith inner: TypeVariance) -> TypeVariance {
-        func tag(of variance: TypeVariance) -> LeanCaptureVariancePlanner.Variance {
-            switch variance {
-            case .invariant: return .invariant
-            case .out: return .out
-            case .in: return .in
+    func canApproximateCapturedUpperBound(
+        in type: TypeID, parameter: SymbolID, position: TypeVariance = .out
+    ) -> Bool {
+        var input: [UInt8] = []
+
+        func encodeChild(_ child: TypeID, edge: CapturedUpperBoundTag) {
+            input.append(edge.rawValue)
+            encode(child)
+            input.append(CapturedUpperBoundTag.endChild.rawValue)
+        }
+
+        func encode(_ type: TypeID) {
+            switch kind(of: type) {
+            case let .typeParam(typeParameter):
+                if typeParameter.capture == nil, typeParameter.symbol == parameter {
+                    input.append(CapturedUpperBoundTag.parameterOccurrence.rawValue)
+                }
+            case let .classType(classType):
+                // Variance lookup materializes imported metadata, so skip unrelated nominal subtrees.
+                guard typeContainsTypeParam(type, symbol: parameter) else { return }
+                let variances = allTypeParameterVariances(for: classType.classSymbol)
+                for (index, argument) in allTypeArguments(for: classType).enumerated() {
+                    let variance = variances.indices.contains(index) ? variances[index] : .invariant
+                    switch composedProjection(declarationVariance: variance, useSite: argument) {
+                    case let .invariant(child): encodeChild(child, edge: .invariant)
+                    case let .out(child): encodeChild(child, edge: .covariant)
+                    case let .in(child): encodeChild(child, edge: .contravariant)
+                    case .star: break
+                    case .invalid:
+                        switch argument {
+                        case let .invariant(child), let .out(child), let .in(child):
+                            encodeChild(child, edge: .invalidProjection)
+                        case .star: break
+                        }
+                    }
+                }
+            case let .functionType(function):
+                for receiver in function.contextReceivers {
+                    encodeChild(receiver, edge: .contravariant)
+                }
+                if let receiver = function.receiver {
+                    encodeChild(receiver, edge: .contravariant)
+                }
+                for parameter in function.params {
+                    encodeChild(parameter, edge: .contravariant)
+                }
+                encodeChild(function.returnType, edge: .covariant)
+            case let .kClassType(kClass):
+                encodeChild(kClass.argument, edge: .invariant)
+            case let .intersection(parts):
+                for part in parts {
+                    encodeChild(part, edge: .covariant)
+                }
+            default:
+                break
             }
         }
-        switch LeanCaptureVariancePlanner.compose(tag(of: outer), with: tag(of: inner)) {
-        case .invariant: return .invariant
-        case .out: return .out
-        case .in: return .in
-        }
+
+        encode(type)
+        return requireLeanResult(LeanParser.capturedUpperBoundApproximation(
+            input, position: CapturedUpperBoundTag(position).rawValue
+        ))
     }
 }
