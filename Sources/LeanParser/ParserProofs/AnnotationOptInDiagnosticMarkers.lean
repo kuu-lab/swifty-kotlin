@@ -1,26 +1,24 @@
+import Std.Data.HashSet
+
 set_option warningAsError true
 
 namespace ParserProofs.AnnotationOptInDiagnosticMarkers
 
-def chooseLoop (required optedIn : Array UInt64) (index : Nat)
-    (seen selected : Array UInt64) : Array UInt64 :=
-  if index >= required.size then
-    selected
-  else
-    let marker := required[index]!
-    if optedIn.contains marker || seen.contains marker then
-      chooseLoop required optedIn (index + 1) seen selected
-    else
-      chooseLoop required optedIn (index + 1) (seen.push marker) (selected.push marker)
-termination_by required.size - index
-
-def choose (markerKeys : Array UInt64) (requiredMarkerCount : Nat) : Array UInt64 :=
+def choose (markerKeys : Array UInt64) (requiredMarkerCount : Nat) : Array UInt64 := Id.run do
   if requiredMarkerCount > markerKeys.size then
-    #[]
-  else
-    let required := markerKeys.extract 0 requiredMarkerCount
-    let optedIn := markerKeys.extract requiredMarkerCount markerKeys.size
-    chooseLoop required optedIn 0 #[] #[]
+    return #[]
+  let required := markerKeys.extract 0 requiredMarkerCount
+  let optedIn := markerKeys.extract requiredMarkerCount markerKeys.size
+  let mut optedInSet : Std.HashSet UInt64 := {}
+  for marker in optedIn do
+    optedInSet := optedInSet.insert marker
+  let mut seen : Std.HashSet UInt64 := {}
+  let mut selected : Array UInt64 := #[]
+  for marker in required do
+    if !optedInSet.contains marker && !seen.contains marker then
+      seen := seen.insert marker
+      selected := selected.push marker
+  return selected
 
 theorem optedIn_markers_are_omitted_instance :
     choose #[0, 1, 2, 1, 0] 3 = #[2] := by native_decide
