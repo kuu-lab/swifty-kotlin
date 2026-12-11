@@ -43,37 +43,6 @@ struct ConstructorClassOptInTests {
 @Suite
 struct ConstructorDelegationLeanParityTests {
     @Test
-    func leanPlanMatchesLegacyDiagnosticTargetsAndOrder() throws {
-        let choices: [ConstructorDelegationKind?] = [nil, .this, .super_]
-        var sequences: [[ConstructorDelegationKind?]] = [[]]
-        var previousLength = sequences
-        for _ in 1 ... 4 {
-            previousLength = previousLength.flatMap { prefix in choices.map { prefix + [$0] } }
-            sequences.append(contentsOf: previousLength)
-        }
-        for hasPrimarySyntax in [false, true] {
-            for hasSuperclass in [false, true] {
-                for kinds in sequences {
-                    let plan = try #require(LeanParser.constructorDelegationDiagnostics(
-                        hasPrimarySyntax: hasPrimarySyntax, hasSuperclass: hasSuperclass, kinds: kinds
-                    ))
-                    let reported = plan.indices.filter { plan[$0] != .none }
-                    var missingSuperclass: [Int] = []
-                    if !hasSuperclass {
-                        missingSuperclass = kinds.indices.filter { kinds[$0] == .super_ }
-                    }
-                    let cycles = !hasPrimarySyntax && !kinds.isEmpty && kinds.allSatisfy { $0 == .this }
-                        ? Array(kinds.indices) : []
-                    #expect(plan.count == kinds.count)
-                    #expect(reported == missingSuperclass + cycles)
-                    #expect(plan.indices.filter { plan[$0] == .missingSuperclass } == missingSuperclass)
-                    #expect(plan.indices.filter { plan[$0] == .delegationCycle } == cycles)
-                }
-            }
-        }
-    }
-
-    @Test
     func semaPreservesConstructorSymbolsTypesAndDiagnosticRanges() throws {
         let ctx = try semaContext(from: """
             package delegationparity

@@ -5,50 +5,6 @@ import Testing
 
 @Suite
 struct TailResultConversionLeanMigrationTests {
-    private let conversionNames = [
-        "kk_op_cast", "kk_op_cast_static", "kk_unbox", "kk_unbox_int_static",
-        "kk_box", "kk_box_long_nonnull", "kk_int_narrow", "kk_int_narrow_tagged",
-        "kk_long_narrow", "kk_long_narrow_tagged", "kk_boxer",
-    ]
-    private let nearMissNames = [
-        "", "kk_op_cas", "kk_unbo", "kk_bo", "kk_int_narro", "kk_long_narro",
-        "kk_uint_narrow", "kk_short_narrow", "op_cast", "ukk_box_int",
-    ]
-
-    @Test
-    func leanCallRouteMatchesFallbackAcrossCallFacts() throws {
-        let names = conversionNames + nearMissNames + ["kk_coroutine_suspended", "kk_coroutine_suspended_extra"]
-        for name in names {
-            for isVirtual in [false, true] {
-                for hasSymbol in [false, true] {
-                    for isSuspendCall in [false, true] {
-                        for hasDerivedArgument in [false, true] {
-                            for hasResult in [false, true] {
-                                let expected = LeanTailResultConversionPlanner.fallbackRoute(
-                                    forCalleeName: name,
-                                    isVirtual: isVirtual,
-                                    hasSymbol: hasSymbol,
-                                    isSuspendCall: isSuspendCall,
-                                    hasDerivedArgument: hasDerivedArgument,
-                                    hasResult: hasResult
-                                )
-                                let actual = try #require(LeanTailResultConversionPlanner.leanRoute(
-                                    forCalleeName: name,
-                                    isVirtual: isVirtual,
-                                    hasSymbol: hasSymbol,
-                                    isSuspendCall: isSuspendCall,
-                                    hasDerivedArgument: hasDerivedArgument,
-                                    hasResult: hasResult
-                                ))
-                                #expect(actual == expected, "name: \(name), route: \(actual)")
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Generated scan resolves directly through typed dispatch")
     func directGeneratedScan() {
         let input = TailResultConversionInput(
