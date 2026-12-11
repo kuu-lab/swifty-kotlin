@@ -20,11 +20,6 @@ func defaultTargetTriple() -> TargetTriple {
     TargetTriple.hostDefault()
 }
 
-/// `allowDefaultStdlibLibrary` defaults to `false` here: test targets that
-/// inspect KIR callee names or symbol flags want the bundled stdlib compiled
-/// from source, which is what `false` selects. `CompilerBackendTests` wants
-/// the opposite default (the precompiled artifact) and keeps its own thin
-/// wrapper in `Tests/CompilerBackendTests/Integration/TestSupport/Pipeline.swift`.
 func makeCompilationContext(
     inputs: [String],
     moduleName: String = "TestModule",
@@ -33,7 +28,7 @@ func makeCompilationContext(
     searchPaths: [String] = [],
     irFlags: [String] = [],
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     interner: StringInterner? = nil,
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
@@ -52,7 +47,7 @@ func makeCompilationContext(
         target: defaultTargetTriple(),
         frontendFlags: frontendFlags,
         irFlags: irFlags,
-        includeStdlib: includeStdlib,
+        includeStdlib: includeStdlib ?? (stdlibLibraryPath != nil || allowDefaultStdlibLibrary),
         stdlibOnly: stdlibOnly,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
@@ -89,7 +84,7 @@ func makeContextFromSource(
     moduleName: String = "TestModule",
     frontendFlags: [String] = [],
     emit: EmitMode = .kirDump,
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let fakePath = FileManager.default.temporaryDirectory
@@ -109,7 +104,7 @@ func makeContextFromSource(
 func makeContextFromSources(
     _ sources: [String],
     moduleName: String = "TestModule",
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let tempDir = FileManager.default.temporaryDirectory

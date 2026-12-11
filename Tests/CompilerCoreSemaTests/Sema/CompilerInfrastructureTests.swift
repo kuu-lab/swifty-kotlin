@@ -10,6 +10,29 @@ import Testing
 /// migrated suites rather than here.
 @Suite
 struct CompileExpectationTests {
+    @Test func stdlibIsOptInForSharedContexts() {
+        let source = "fun answer(): Int = 42"
+        let defaultOptions = makeContextFromSource(source).options
+        #expect(!defaultOptions.includeStdlib)
+        #expect(defaultOptions.stdlibLibraryPath == nil)
+
+        let cachedOptions = makeContextFromSource(source, allowDefaultStdlibLibrary: true).options
+        #expect(cachedOptions.includeStdlib || cachedOptions.stdlibLibraryPath != nil)
+
+        let disabledOptions = makeContextFromSource(
+            source,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: true
+        ).options
+        #expect(!disabledOptions.includeStdlib)
+        #expect(disabledOptions.stdlibLibraryPath == nil)
+
+        let artifact = "/virtual/stdlib.kklib"
+        let artifactOptions = makeCompilationContext(inputs: [], stdlibLibraryPath: artifact).options
+        #expect(artifactOptions.stdlibLibraryPath == artifact)
+        #expect(!artifactOptions.includeStdlib)
+    }
+
     @Test func semaContextReturnsCompiledContextForCleanSource() throws {
         let ctx = try semaContext(
             from: "fun answer(): Int = 42",

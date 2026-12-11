@@ -27,7 +27,7 @@ final class SemaFixture: @unchecked Sendable {
         surface: String,
         source: String = "fun noop() {}",
         diagnostics: DiagnosticExpectation = .noErrors,
-        includeStdlib: Bool = true
+        includeStdlib: Bool = false
     ) {
         self.surface = surface
         self.source = source
