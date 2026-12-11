@@ -224,7 +224,8 @@ generate_bindings() {
         printf 'import %s\n' "${modules[@]}"
         awk '!/^import Lean$/' "$binding_tools/Describe.lean"
         printf '\n'
-        printf '%s\n' "${describes[@]}"
+        # Keep binding output order independent of where the functions are defined.
+        printf '%s\n' "${describes[@]}" | LC_ALL=C sort -k3,3
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
     python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
