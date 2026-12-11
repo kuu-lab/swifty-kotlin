@@ -141,6 +141,8 @@ run_case() {
   local ref_compile=0 candidate_compile=0 ref_run=0 candidate_run=0
   local ref_jar="$dir/reference.jar" candidate_out="$dir/candidate"
   local classpath_args=()
+  local xfail_reason
+  xfail_reason="$(sed -n '1,8{s#^[[:space:]]*//[[:space:]]*XFAIL:[[:space:]]*##p;}' "$file" | head -n 1)"
   [[ -z "$KOTLINC_CLASSPATH" ]] || classpath_args=(-classpath "$KOTLINC_CLASSPATH")
 
   run_with_timeout "$COMPILE_TIMEOUT" "$KOTLINC" -Xcontext-parameters "${classpath_args[@]}" "$file" -include-runtime -d "$ref_jar" \
@@ -199,7 +201,18 @@ run_case() {
     diff -u "$dir/reference.normalized" "$dir/candidate.normalized" >"$dir/stdout.diff" || stdout_diff=$?
   fi
   if [[ $ref_compile -eq 0 && $candidate_compile -eq 0 && $ref_run -eq $candidate_run && $ref_run -ne 124 && $candidate_run -ne 124 ]] \
-    && [[ $stdout_diff -eq 0 ]]; then echo "PASS $file"; return 0; fi
+    && [[ $stdout_diff -eq 0 ]]; then
+    if [[ -n "$xfail_reason" ]]; then echo "XPASS $file ($xfail_reason)"; return 1; fi
+    echo "PASS $file"; return 0
+  fi
+
+  if [[ -n "$xfail_reason" && $ref_compile -eq 0 && $candidate_compile -eq 0 \
+    && $ref_run -eq 0 && $candidate_run -eq 0 && $stdout_diff -eq 1 ]]; then
+    echo "XFAIL $file ($xfail_reason)"
+    cat "$dir/stdout.diff"
+    xfailed=$((xfailed + 1))
+    return 0
+  fi
 
   echo "FAIL $file (compile kotlinc=$ref_compile kswiftc=$candidate_compile; run kotlinc=$ref_run kswiftc=$candidate_run)"
   if [[ $ref_compile -ne 0 ]]; then sed -n '1,80p' "$dir/reference-compile.err"; fi
@@ -212,13 +225,13 @@ run_case() {
   return 1
 }
 
-total=0 failed=0 skipped=0
+total=0 failed=0 skipped=0 xfailed=0
 for file in "${CASES[@]}"; do
   if ! backend_case "$file"; then echo "SKIP $file (DIFF_BACKEND=$DIFF_BACKEND)"; skipped=$((skipped + 1)); continue; fi
   total=$((total + 1))
   run_case "$file" "$total" || failed=$((failed + 1))
 done
 
-echo "Summary: total=$total failed=$failed passed=$((total - failed)) skipped=$skipped"
+echo "Summary: total=$total failed=$failed passed=$((total - failed - xfailed)) xfailed=$xfailed skipped=$skipped"
 if [[ $total -eq 0 ]]; then echo "No cases selected for DIFF_BACKEND=$DIFF_BACKEND" >&2; exit 1; fi
 [[ $failed -eq 0 ]]
