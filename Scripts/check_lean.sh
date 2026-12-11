@@ -34,6 +34,8 @@ for argument in "$@"; do
 done
 if [[ "$build_parser" == true && "$dry_run" != "1" ]]; then
     LEAN="$lean_bin" bash Scripts/build_lean.sh
+elif [[ "$dry_run" != "1" ]]; then
+    LEAN="$lean_bin" bash Scripts/build_lean.sh --generate-enum-codes
 fi
 
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-lean-tests.XXXXXX")
