@@ -137,7 +137,7 @@ func repositoryFileSource(_ relativePath: String, file: StaticString = #filePath
 }
 
 func diffCaseSource(_ name: String, file: StaticString = #filePath) throws -> String {
-    try repositoryFileSource("Scripts/diff_cases/\(name)", file: file)
+    try repositoryFileSource("Tests/SharedFixtures/Kotlin/\(name)", file: file)
 }
 
 func withTemporaryFile(

@@ -9,7 +9,7 @@ struct CodegenBackendAnnotationInstanceMethodsTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/annotation_instance_methods.kt"
+            "Tests/SharedFixtures/Kotlin/annotation_instance_methods.kt"
         ), encoding: .utf8)
         let expected = """
         true

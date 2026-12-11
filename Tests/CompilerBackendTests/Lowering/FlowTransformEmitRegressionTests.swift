@@ -13,7 +13,7 @@ struct FlowTransformEmitRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_transform_lexical_emit.kt"
+            "Tests/SharedFixtures/Kotlin/flow_transform_lexical_emit.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { path in
             let workDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

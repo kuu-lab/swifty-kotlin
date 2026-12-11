@@ -3,7 +3,7 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     /// The trailing `println("done")` is load-bearing, not decoration (the
-    /// same reason every coroutine case in Scripts/diff_cases ends with one):
+    /// same reason every coroutine case in Tests/SharedFixtures/Kotlin ends with one):
     /// `coroutineScope` returns `Any` here, so without it the `try`/`catch`
     /// would be the block's value and `main` would return `Any` instead of
     /// `Unit`. kswiftc then uses that value as the process exit code -- for a

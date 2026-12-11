@@ -8,7 +8,7 @@ struct GenericExtensionPropertyInvocationTests {
     private func fixture() throws -> String {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/generic_extension_property_invocation.kt"), encoding: .utf8)
+        return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/generic_extension_property_invocation.kt"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])

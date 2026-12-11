@@ -10,7 +10,7 @@ struct ObjectQualifiedNestedConstructorCodegenTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/object_qualified_nested_constructor.kt"
+            "Tests/SharedFixtures/Kotlin/object_qualified_nested_constructor.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -26,7 +26,7 @@ struct ObjectQualifiedNestedConstructorCodegenTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/kuu_3560_nested_class_supercall_object_this.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_3560_nested_class_supercall_object_this.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

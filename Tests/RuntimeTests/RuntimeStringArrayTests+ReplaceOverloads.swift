@@ -13,7 +13,7 @@ extension RuntimeStringArrayTests {
     // replace(oldChar,newChar) / replace(oldValue,newValue,ignoreCase)
     // / replace(oldChar,newChar,ignoreCase) are bundled Kotlin source; their
     // flat runtime bridges and direct tests were removed. Coverage now lives
-    // in Scripts/diff_cases via diff_kotlinc.sh.
+    // in Tests/SharedFixtures/Kotlin via diff_kotlinc.sh.
 
     @Test
     func testStringToIntSuccessAndFailure() {

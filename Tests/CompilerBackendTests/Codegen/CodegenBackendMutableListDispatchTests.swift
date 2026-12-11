@@ -96,7 +96,7 @@ struct CodegenBackendMutableListDispatchTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/ksp1072_custom_mutable_list.kt"
+            "Tests/SharedFixtures/Kotlin/ksp1072_custom_mutable_list.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

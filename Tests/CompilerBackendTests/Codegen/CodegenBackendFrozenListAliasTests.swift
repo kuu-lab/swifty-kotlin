@@ -11,7 +11,7 @@ struct CodegenBackendFrozenListAliasTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kuu1158_throwing_collection_aliases.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1158_throwing_collection_aliases.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

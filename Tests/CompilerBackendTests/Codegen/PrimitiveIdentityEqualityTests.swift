@@ -9,7 +9,7 @@ struct PrimitiveIdentityEqualityTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/boxed_boolean_identity.kt"
+            "Tests/SharedFixtures/Kotlin/boxed_boolean_identity.kt"
         ), encoding: .utf8)
         if useArtifact {
             _ = try testStdlibArtifactPath()
@@ -44,7 +44,7 @@ struct PrimitiveIdentityEqualityTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/primitive_identity_equality.kt"
+            "Tests/SharedFixtures/Kotlin/primitive_identity_equality.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

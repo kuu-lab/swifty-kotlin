@@ -9,12 +9,12 @@ struct NominalCallablePropertyTests {
     private func fixture() throws -> String {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/nominal_callable_property_invocation.kt"), encoding: .utf8)
+        return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/nominal_callable_property_invocation.kt"), encoding: .utf8)
     }
     private func diffCase(_ name: String) throws -> String {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/\(name)"), encoding: .utf8)
+        return try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(name)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])

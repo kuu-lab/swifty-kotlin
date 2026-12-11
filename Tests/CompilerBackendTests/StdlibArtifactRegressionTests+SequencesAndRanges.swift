@@ -12,7 +12,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/sequence_chunked_transform_capture.kt"
+            "Tests/SharedFixtures/Kotlin/sequence_chunked_transform_capture.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory

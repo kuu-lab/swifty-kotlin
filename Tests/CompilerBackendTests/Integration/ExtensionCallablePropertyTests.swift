@@ -11,7 +11,7 @@ struct ExtensionCallablePropertyTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
     private func fixture() throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/extension_property_callback_invocation.kt"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/extension_property_callback_invocation.kt"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])

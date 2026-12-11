@@ -310,7 +310,7 @@ struct IODeferredValCaptureTests {
     func inPlaceCallbacksCaptureDefinedPrimitiveReferenceAndNestedCells(useLibrary: Bool) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let source = root.appendingPathComponent("Scripts/diff_cases/kotlinx_io_unsafe_deferred_val_capture.kt")
+        let source = root.appendingPathComponent("Tests/SharedFixtures/Kotlin/kotlinx_io_unsafe_deferred_val_capture.kt")
         let library: String?
         if useLibrary {
             TestStdlibCache.shared.prepare()

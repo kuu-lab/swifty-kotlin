@@ -9,7 +9,7 @@ struct KotlinxIOUtf8ContractsExecutionTests {
     private var fixtureDirectory: URL {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return root.appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+        return root.appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
     }
 
     private func fixtureBytes() throws -> (source: Data, expected: Data) {

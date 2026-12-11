@@ -88,7 +88,7 @@ struct CodegenBackendArraySortReverseTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/array_sort_reverse_remaining.kt"
+            "Tests/SharedFixtures/Kotlin/array_sort_reverse_remaining.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory

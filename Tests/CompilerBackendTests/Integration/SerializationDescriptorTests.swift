@@ -94,7 +94,7 @@ struct SerializationDescriptorTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let output = directory.appendingPathComponent("captured-property").path
-        let input = repository.appendingPathComponent("Scripts/diff_cases/captured_interface_property_receiver.kt").path
+        let input = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/captured_interface_property_receiver.kt").path
         let options = CompilerOptions(
             moduleName: "CapturedProperty", inputs: [input], outputPath: output, emit: .executable,
             target: defaultTargetTriple(), optLevel: try #require(OptimizationLevel(rawValue: optimization)),

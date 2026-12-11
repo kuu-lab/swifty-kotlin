@@ -68,7 +68,7 @@ struct IndexedGetExtensionApplicabilityTests {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let input = repository.appendingPathComponent(
-            "Scripts/diff_cases/indexed_get_extension_applicability.kt"
+            "Tests/SharedFixtures/Kotlin/indexed_get_extension_applicability.kt"
         ).path
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

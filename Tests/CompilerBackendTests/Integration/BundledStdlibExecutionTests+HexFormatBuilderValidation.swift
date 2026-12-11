@@ -36,7 +36,7 @@ extension BundledStdlibExecutionTests {
 
     @Test(arguments: [false, true])
     func testHexFormatBuilderCompositeO2Runtime(useStdlibLibrary: Bool) throws {
-        let cases = hex1767RepositoryRoot().appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+        let cases = hex1767RepositoryRoot().appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
         let fixtures = [
             (name: "hex_format_builder_validation", packageName: "kuu1767o2.validation", sourceHash: "9a1e73fcc946fe9aa0fd03a2e4b01a235d2e3f58307ff72821a0077a7274be02", expectedHash: "3c56322b81b61b4a55df03212c62fa528ec921319889bc7585cf0eae59823f5c"),
             (name: "hex_format_builder_compound", packageName: "kuu1767o2.compound", sourceHash: "c244794566847f820c1e9612d36cc194b6fe898f0cfc14ba7a6da9c47c569564", expectedHash: "d2e681c791fa00b91311f3dbcee2ba541171181e5b6baa2ac89ba61a547c5e99"),
@@ -73,7 +73,7 @@ extension BundledStdlibExecutionTests {
         name: String, moduleName: String, sourceHash: String, expectedHash: String,
         useStdlibLibrary: Bool
     ) throws {
-        let cases = hex1767RepositoryRoot().appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+        let cases = hex1767RepositoryRoot().appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
         let source = try Data(contentsOf: cases.appendingPathComponent(name + ".kt"))
         let expected = try Data(contentsOf: cases.appendingPathComponent(name + ".expected"))
         try #require(FileFingerprint.sha256Hex(source) == sourceHash)

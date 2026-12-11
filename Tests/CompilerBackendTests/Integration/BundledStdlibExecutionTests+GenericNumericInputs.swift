@@ -8,7 +8,7 @@ extension BundledStdlibExecutionTests {
     func testGenericNumericInputLiteralRuntime(useStdlibLibrary: Bool) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let cases = root.appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+        let cases = root.appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
         let source = try Data(contentsOf: cases.appendingPathComponent("generic_numeric_input_literals.kt"))
         let expected = try Data(contentsOf: cases.appendingPathComponent("generic_numeric_input_literals.expected"))
         try #require(FileFingerprint.sha256Hex(source)

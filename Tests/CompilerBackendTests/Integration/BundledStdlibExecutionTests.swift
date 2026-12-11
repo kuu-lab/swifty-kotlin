@@ -1186,7 +1186,7 @@ struct BundledStdlibExecutionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/unsigned_rotate.kt"
+            "Tests/SharedFixtures/Kotlin/unsigned_rotate.kt"
         ), encoding: .utf8)
         try compileAndRunKotlin(
             source,

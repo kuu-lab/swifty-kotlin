@@ -12,7 +12,7 @@ struct AnnotationTargetMetadataFactoryTests {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let matrix = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/annotation_target_metadata_factory.kt"
+            "Tests/SharedFixtures/Kotlin/annotation_target_metadata_factory.kt"
         ), encoding: .utf8)
         let stdlib = fromSource ? nil : try testStdlibArtifactPath()
         let cases = [

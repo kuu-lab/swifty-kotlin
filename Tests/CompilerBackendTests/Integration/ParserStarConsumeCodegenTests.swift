@@ -31,7 +31,7 @@ struct ParserStarConsumeCodegenTests {
         let fixture = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/parser_star_consume")
         let originals = ["ParserResult.kt", "Parser.kt", "Map.kt", "Consumer.kt", "Main.kt"]
             .map { fixture.appendingPathComponent($0).path }
-        let concatenated = repository.appendingPathComponent("Scripts/diff_cases/parser_star_consume_two_stage_map.kt").path
+        let concatenated = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/parser_star_consume_two_stage_map.kt").path
         for (index, inputs) in [originals, [concatenated]].enumerated() {
             let output = directory.appendingPathComponent("consumer\(index)").path
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(

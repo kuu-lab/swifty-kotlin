@@ -367,7 +367,7 @@ struct CodegenBackendRandomOverloadEdgeCasesTests {
     // Candidate-only: Random.nextFloat(until) / nextFloat(from, until) (STDLIB-655) are
     // KSwiftK-only extensions with no JVM kotlin-stdlib equivalent (real kotlinc rejects both
     // as "too many arguments for 'fun nextFloat(): Float'"), so this isn't verified via
-    // diff_kotlinc.sh. Moved from Scripts/diff_cases/random_nextfloat_range_overloads.kt.
+    // diff_kotlinc.sh. Moved from Tests/SharedFixtures/Kotlin/random_nextfloat_range_overloads.kt.
     @Test
     func testCodegenCompilesRandomNextFloatRangeOverloads() throws {
         let source = """

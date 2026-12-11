@@ -20,7 +20,7 @@ struct TypedAnnotationReflectionTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/kclass_annotations_typed.kt"
+            "Tests/SharedFixtures/Kotlin/kclass_annotations_typed.kt"
         ), encoding: .utf8)
         let input = directory.appendingPathComponent("reproducer.kt").path
         let output = directory.appendingPathComponent("reproducer").path
@@ -59,7 +59,7 @@ struct TypedAnnotationReflectionTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/annotation_reflection_tostring_proxy.kt"
+            "Tests/SharedFixtures/Kotlin/annotation_reflection_tostring_proxy.kt"
         ), encoding: .utf8)
         let input = directory.appendingPathComponent("proxy.kt").path
         let output = directory.appendingPathComponent("proxy").path

@@ -12,7 +12,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/channel_send_channel_subtype.kt"
+            "Tests/SharedFixtures/Kotlin/channel_send_channel_subtype.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
@@ -36,7 +36,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu3641_channel_receive_element_type.kt"
+            "Tests/SharedFixtures/Kotlin/kuu3641_channel_receive_element_type.kt"
         ), encoding: .utf8)
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
 
@@ -106,7 +106,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_channel_ex_nullable_message.kt"
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_channel_ex_nullable_message.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -138,7 +138,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu1133_producer_scope_closed_for_send.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1133_producer_scope_closed_for_send.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory

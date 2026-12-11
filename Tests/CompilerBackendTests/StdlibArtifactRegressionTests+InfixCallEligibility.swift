@@ -58,7 +58,7 @@ extension StdlibArtifactRegressionTests {
         let cases: [(String, [String], String)] = [
             ("original", [original, consumer], "OK\n"),
             ("priority", [repoRoot.appendingPathComponent(
-                "Scripts/diff_cases/infix_extension_over_non_infix_member.kt"
+                "Tests/SharedFixtures/Kotlin/infix_extension_over_non_infix_member.kt"
             ).path], "extension\nmember\nmember\nextension\n10\n20\n1\n2\n"),
         ]
         for (name, inputs, expected) in cases {
