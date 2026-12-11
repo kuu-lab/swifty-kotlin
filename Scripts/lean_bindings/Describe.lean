@@ -26,6 +26,8 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
     | throwError "expected one record parameter and one record result"
+  let some declaringModule ← findModuleOf? name
+    | throwError "{name} must be imported from a runtime module"
   let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
-  IO.println schema.compress
+  IO.println (Json.mkObj [("module", toJson declaringModule.toString), ("schema", schema)]).compress
