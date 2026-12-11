@@ -48,6 +48,62 @@ def loop (args : List α) : List Nat → Nat → List α
 def reflectionOrder (arities : List Nat) (args : List α) : List α :=
   loop args arities args.length
 
+/-- Linear-time consumption loop over the reversed remaining prefix. Taking
+    and dropping the next tile advances the carried list tail, so each storage
+    element is inspected only in the one tile (or remainder) that contains it.
+    The proof-oriented `loop` instead repeatedly drops into the original list,
+    which is quadratic for long arity-one owner chains. -/
+private def loopRev (reversedPrefix : List α) (remaining : Nat) : List Nat → List α
+  | [] => reversedPrefix.reverse
+  | arity :: rest =>
+    if 0 < arity ∧ arity ≤ remaining then
+      (reversedPrefix.take arity).reverse ++
+        loopRev (reversedPrefix.drop arity) (remaining - arity) rest
+    else
+      loopRev reversedPrefix remaining rest
+
+private theorem loopRev_eq (args : List α) (arities : List Nat) (remaining : Nat)
+    (fits : remaining ≤ args.length) :
+    loopRev (args.take remaining).reverse remaining arities = loop args arities remaining := by
+  induction arities generalizing remaining with
+  | nil => simp [loopRev, loop]
+  | cons arity rest ih =>
+    rw [loopRev, loop]
+    split
+    · rename_i accepted
+      obtain ⟨hpos, hfit⟩ := accepted
+      have length_take : (args.take remaining).length = remaining := by
+        rw [List.length_take, Nat.min_eq_left fits]
+      have tile_eq :
+          ((args.take remaining).reverse.take arity).reverse =
+            (args.drop (remaining - arity)).take arity := by
+        rw [List.take_reverse, List.reverse_reverse, length_take, List.drop_take]
+        congr 2
+        omega
+      have tail_eq :
+          (args.take remaining).reverse.drop arity =
+            (args.take (remaining - arity)).reverse := by
+        rw [List.drop_reverse, length_take, List.take_take, Nat.min_eq_left]
+        omega
+      rw [tile_eq, tail_eq]
+      exact (List.append_right_inj ((args.drop (remaining - arity)).take arity)).mpr
+        (ih (remaining - arity) (by omega))
+    · exact ih remaining fits
+
+/-- Linear-time implementation of `reflectionOrder`. -/
+private def reflectionOrderTR (arities : List Nat) (args : List α) : List α :=
+  loopRev args.reverse args.length arities
+
+private theorem reflectionOrderTR_eq (arities : List Nat) (args : List α) :
+    reflectionOrderTR arities args = reflectionOrder arities args := by
+  rw [reflectionOrderTR, reflectionOrder]
+  have equality := loopRev_eq args arities args.length (Nat.le_refl _)
+  rwa [List.take_length] at equality
+
+@[csimp] private theorem reflectionOrder_eq_reflectionOrderTR : @reflectionOrder = @reflectionOrderTR := by
+  funext α arities args
+  exact (reflectionOrderTR_eq arities args).symm
+
 /-- The transport plan for the FFI boundary: positions into the storage-order
     list, in reflection order. -/
 def indexPlan (arities : List Nat) (total : Nat) : List Nat :=
