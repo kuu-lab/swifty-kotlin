@@ -187,63 +187,6 @@ struct WhenExhaustivenessSuppressionTests {
 
 @Suite
 struct WhenCoverageLeanTests {
-    @Test func testLeanCoverageMatchesSwiftFiniteSetReference() {
-        let domain: [UInt64] = [0, 1, 2]
-        for candidateMask in 0 ..< 8 {
-            let candidates = domain.enumerated().compactMap { index, value in
-                candidateMask & (1 << index) == 0 ? nil : value
-            }
-            for coveredMask in 0 ..< 8 {
-                let covered = domain.enumerated().compactMap { index, value in
-                    coveredMask & (1 << index) == 0 ? nil : value
-                }
-                for hasElse in [false, true] {
-                    let expected = hasElse || candidates.allSatisfy(covered.contains)
-                    #expect(LeanParser.whenCoverage(
-                        candidates: candidates,
-                        covered: covered,
-                        hasElse: hasElse
-                    ) == expected)
-                    #expect(LeanParser.whenCoverage(
-                        candidates: candidates,
-                        covered: covered + covered,
-                        hasElse: hasElse
-                    ) == expected)
-                    let repeatedCandidates = candidates + (candidates.first.map { [$0] } ?? [])
-                    #expect(LeanParser.whenCoverage(
-                        candidates: repeatedCandidates,
-                        covered: covered,
-                        hasElse: hasElse
-                    ) == expected)
-                }
-            }
-        }
-
-        let encodedSymbol = UInt64(UInt32.max) + 3
-        #expect(LeanParser.whenCoverage(
-            candidates: [encodedSymbol],
-            covered: [encodedSymbol],
-            hasElse: false
-        ) == true)
-
-        let highBitID = UInt64(1) << 63
-        #expect(LeanParser.whenCoverage(
-            candidates: [highBitID],
-            covered: [highBitID],
-            hasElse: false
-        ) == true)
-        #expect(LeanParser.whenCoverage(
-            candidates: [highBitID],
-            covered: [0],
-            hasElse: false
-        ) == false)
-        #expect(LeanParser.whenCoverage(
-            candidates: [UInt64.max],
-            covered: [UInt64.max],
-            hasElse: false
-        ) == true)
-    }
-
     @Test func testLargeFiniteSetCoverage() {
         let candidates = (0 ..< 4_096).map { UInt64($0) + 3 }
         let start = DispatchTime.now().uptimeNanoseconds

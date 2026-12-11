@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.AdaptedReferenceTarget
+import ParserProofs.Runtime.SemaLookupImportRuntime
 
 namespace ParserProofs.Tests.AdaptedReferenceTarget
 

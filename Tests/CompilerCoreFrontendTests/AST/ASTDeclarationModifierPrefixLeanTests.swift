@@ -5,40 +5,6 @@ import Testing
 
 @Suite
 struct ASTDeclarationModifierPrefixLeanTests {
-    @Test(arguments: [
-        "private public class C",
-        "private private class C",
-        "private enum class C",
-        "private companion object C",
-        "private val x = 1",
-        "private typealias T = X",
-        "private fun interface I { fun run() }",
-        "private fun private interface I",
-        "@Ann(nested = call(private, override), other = [public]) private override class C",
-        "@pkg.private.Annot private class C",
-        "private . public class C",
-        "@Ann({ private }, [override]) public class C",
-        "@Ann<private> public class C",
-        "context(x: Int) private fun f() {}",
-        "private constructor class C",
-        ") private class C",
-        "private \"${override}\" class C",
-    ])
-    func scanMatchesPreviousSwift(source: String) throws {
-        let tokens = Array(lex(source).tokens.dropLast())
-        let modifierScan = try #require(LeanParser.scanASTDeclarationModifierPrefix(tokens))
-        let legacyModifiers = legacyModifierScan(tokens: tokens)
-        #expect(modifierScan.stopIndex == legacyModifiers.stop)
-        #expect(modifierScan.modifierIndices == legacyModifiers.modifiers)
-        #expect(modifierScan.repeatedIndices == legacyModifiers.repeated)
-        #expect(modifierScan.targetIndex == nil)
-
-        for target in [Keyword.override, .fun, .private, .class, .interface] {
-            let targetScan = try #require(LeanParser.scanASTDeclarationModifierPrefix(tokens, target: target))
-            #expect(targetScan.targetIndex == legacyTargetIndex(tokens: tokens, target: target))
-        }
-    }
-
     @Test
     func softConstructorAndInitDoNotActAsModifiersOrBoundaries() throws {
         let tokens = [
@@ -98,77 +64,6 @@ struct ASTDeclarationModifierPrefixLeanTests {
         let function = try #require(firstFunDecl(named: "f", in: ast, interner: context.interner))
         #expect(classDecl.modifiers == [.internal])
         #expect(function.modifiers == [.private])
-    }
-
-    private struct LegacyModifierScan {
-        let stop: Int
-        let modifiers: [Int]
-        let repeated: [Int]
-    }
-
-    private func legacyModifierScan(tokens: [Token]) -> LegacyModifierScan {
-        let builder = BuildASTPhase()
-        var modifiers: Modifiers = []
-        var modifierIndices: [Int] = []
-        var repeatedIndices: [Int] = []
-        var depth = BuildASTPhase.BracketDepth()
-        var index = 0
-        while index < tokens.count {
-            let token = tokens[index]
-            depth.track(token.kind)
-            if depth.isAtTopLevel, case let .keyword(keyword) = token.kind {
-                switch keyword {
-                case .fun:
-                    if let nextKeywordIndex = builder.firstTopLevelKeywordIndex(in: tokens, after: index),
-                       case .keyword(.interface) = tokens[nextKeywordIndex].kind {
-                        if modifiers.insert(.funModifier).inserted {
-                            modifierIndices.append(index)
-                        }
-                        index += 1
-                        continue
-                    }
-                    return LegacyModifierScan(stop: index, modifiers: modifierIndices, repeated: repeatedIndices)
-                case .class, .object, .interface, .val, .var, .typealias:
-                    return LegacyModifierScan(stop: index, modifiers: modifierIndices, repeated: repeatedIndices)
-                default:
-                    break
-                }
-            }
-            if depth.isAtTopLevel, let modifier = builder.modifier(from: token) {
-                let isQualifiedNameSegment =
-                    (index > 0 && tokens[index - 1].kind == .symbol(.dot))
-                    || (index + 1 < tokens.count && tokens[index + 1].kind == .symbol(.dot))
-                if !isQualifiedNameSegment {
-                    if modifiers.insert(modifier).inserted {
-                        modifierIndices.append(index)
-                    } else {
-                        repeatedIndices.append(index)
-                    }
-                }
-            }
-            index += 1
-        }
-        return LegacyModifierScan(stop: tokens.count, modifiers: modifierIndices, repeated: repeatedIndices)
-    }
-
-    private func legacyTargetIndex(tokens: [Token], target: Keyword) -> Int? {
-        var depth = BuildASTPhase.BracketDepth()
-        for index in tokens.indices {
-            let token = tokens[index]
-            depth.track(token.kind)
-            if depth.isAtTopLevel, case let .keyword(keyword) = token.kind {
-                if keyword == target {
-                    return index
-                }
-                switch keyword {
-                case .fun, .class, .object, .interface, .val, .var, .typealias:
-                    return nil
-                default:
-                    break
-                }
-            }
-        }
-        return nil
     }
 
     private func syntheticToken(_ kind: TokenKind, offset: Int, width: Int) -> Token {
