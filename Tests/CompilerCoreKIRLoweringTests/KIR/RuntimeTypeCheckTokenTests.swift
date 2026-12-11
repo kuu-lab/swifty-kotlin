@@ -7,7 +7,7 @@ import Testing
 struct RuntimeTypeCheckTokenTests {
 
     @Test func testKClassTokensEraseTypeArgumentsAndPreserveNullability() throws {
-        let ctx = try kirContext(from: "import kotlin.reflect.KClass\nfun main() {}")
+        let ctx = try kirContext(from: "import kotlin.reflect.KClass\nfun main() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
         let symbol = try #require(sema.types.kClassInterfaceSymbol)
         let nominalID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: ctx.interner)
@@ -410,7 +410,7 @@ struct RuntimeTypeCheckTokenTests {
         // Keep the on-disk route, but search only this input so bundled stdlib
         // class references cannot satisfy the predicate.
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runToKIR(ctx)
             // Not asserting `!hasError` here (unlike most tests in this file) —
             // bundled stdlib currently emits an unrelated pre-existing diagnostic

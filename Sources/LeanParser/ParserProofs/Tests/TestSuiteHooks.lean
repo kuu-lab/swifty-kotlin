@@ -1,4 +1,4 @@
-import ParserProofs.TestSuiteHooks
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.TestSuiteHooks
 

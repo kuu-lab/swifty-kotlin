@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.JsExportDeclarationPlanTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.JsExportDeclarationPlanTests/' "$@"

@@ -400,7 +400,7 @@ struct MemberExtensionMutationTests {
             fun B.handleToken(chunk: String) { seconds = chunk.toInt() }
             fun go(b: B) = b.handleToken("5")
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let handler = try findKIRFunction(named: "handleToken", in: module, interner: ctx.interner)

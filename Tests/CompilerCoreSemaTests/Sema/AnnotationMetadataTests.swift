@@ -10,7 +10,7 @@ struct TypedAnnotationMetadataTests {
         let context = try kirContext(from: """
         import kotlin.reflect.KAnnotatedElement
         fun read(element: KAnnotatedElement): List<Annotation> = element.annotations
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let body = try findKIRFunctionBody(named: "read", in: #require(context.kir), interner: context.interner)
         let calls = kirCalls(in: body)
@@ -482,7 +482,7 @@ struct AnnotationFactoryResolvedClassifierTests {
             @hidden.Hidden constructor() : this(1)
         }
         """
-        let ctx = try semaContext(from: [definition, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: [definition, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         let usageFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath(1)))
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let errorLines = errors.compactMap { diagnostic in

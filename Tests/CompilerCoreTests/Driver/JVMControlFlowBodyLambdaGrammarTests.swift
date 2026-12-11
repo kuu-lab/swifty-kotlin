@@ -5,7 +5,7 @@ import Testing
 
 @Suite struct JVMControlFlowBodyLambdaGrammarTests {
     private func validates(_ source: String) -> Bool {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try? LexPhase().run(context)
         try? JVMSourceValidationPhase().run(context)
         return !context.diagnostics.hasError

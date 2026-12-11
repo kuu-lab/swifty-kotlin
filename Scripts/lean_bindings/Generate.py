@@ -291,6 +291,7 @@ DISPATCH_SHARDS = 8
 
 
 def generate(operations, out):
+    operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
