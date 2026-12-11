@@ -1,7 +1,24 @@
-import ParserProofs.ZipDirectory
+import ParserProofs.Zip
 import Init.Data.SInt.Basic
 
 set_option warningAsError true
+
+namespace ParserProofs.Runtime.ZipCompressionPlan
+
+structure Request where
+  method : UInt16
+
+structure Result where
+  action : UInt8
+
+-- @describe scalar ParserProofs.Runtime.ZipCompressionPlan.run
+def run (request : Request) : Result :=
+  match ParserProofs.ZipCompressionPlan.action request.method.toNat with
+  | .stored => ⟨0⟩
+  | .deflate => ⟨1⟩
+  | .unsupported => ⟨2⟩
+
+end ParserProofs.Runtime.ZipCompressionPlan
 
 namespace ParserProofs.Runtime.ZipDirectoryFFI
 
