@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 from Scalar import generate_scalars
+from RuntimeModule import runtime_import_module
 
 
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
@@ -309,7 +310,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            mod = function.rsplit(".", 1)[0]
+            mod = runtime_import_module(function)
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))

@@ -2,7 +2,7 @@ import ParserProofs.Runtime.CallArgumentLambda
 import ParserProofs.Runtime.BarePropertyAccessors
 import ParserProofs.Runtime.CallArgumentList
 import ParserProofs.Runtime.ControlFlowConditions
-import ParserProofs.Runtime.EmptyLambdaParamType
+import ParserProofs.Runtime.TypeSAMSubtypeRuntime
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.CallArgumentPrefix
 import ParserProofs.Runtime.PendingInfixOperators

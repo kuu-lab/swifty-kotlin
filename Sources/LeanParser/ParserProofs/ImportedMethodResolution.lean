@@ -1,4 +1,4 @@
-import ParserProofs.MangledTypeParameterIDs
+import ParserProofs.TypeSAMSubtype
 
 namespace ParserProofs.ImportedMethodResolution
 
