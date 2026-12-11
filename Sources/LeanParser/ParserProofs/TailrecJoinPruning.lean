@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.ControlFlowBlocks
+import ParserProofs.FrontendControlFlow
 
 set_option warningAsError true
 

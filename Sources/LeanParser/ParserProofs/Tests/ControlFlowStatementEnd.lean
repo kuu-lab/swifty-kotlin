@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.ControlFlowStatementEnd
+import ParserProofs.Runtime.FrontendControlFlowRuntime
 
 namespace ParserProofs.Tests
 

@@ -1,6 +1,6 @@
 import Init
 import Std.Data.HashSet
-import ParserProofs.ControlFlowBlocks
+import ParserProofs.FrontendControlFlow
 import Std.Data.HashMap.Basic
 import Std.Data.HashSet.Basic
 

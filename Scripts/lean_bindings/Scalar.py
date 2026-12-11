@@ -6,11 +6,12 @@ import json
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
 
 
-def generate_scalars(operations, defining_modules, out):
+def generate_scalars(operations, out):
     lean = []
     c = ['#include "BridgeSupport.h"']
     swift = []
-    for op in operations:
+    for operation in operations:
+        op = operation["signature"]
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
         if any(typ not in WIDTH for _, typ in inputs + outputs):
@@ -25,7 +26,7 @@ def generate_scalars(operations, defining_modules, out):
         feature = function.split(".")[-2]
         schema = json.dumps(["scalar-v1", op], sort_keys=True, separators=(",", ":"))
         symbol = "kswiftk_scalar_" + hashlib.sha256(schema.encode()).hexdigest()[:16]
-        module_import = "import " + defining_modules[function]
+        module_import = "import " + operation["module"]
         if module_import not in lean:
             lean.insert(0, module_import)
         params = " ".join(f"({field} : {typ})" for field, typ in inputs)
@@ -74,7 +75,7 @@ def generate_scalars(operations, defining_modules, out):
                   "        guard raw != .max else { return nil }",
                   f"        return {feature}Result(" + ", ".join(decoded) + ")",
                   "    }", "}"]
-    names = [op["function"].split(".")[-2] for op in operations]
+    names = [op["signature"]["function"].split(".")[-2] for op in operations]
     swift += ["", "struct LeanScalarBindings: Sendable {"]
     for name in names:
         swift.append(f"    let {name[0].lower() + name[1:]}: {name}Scalar")

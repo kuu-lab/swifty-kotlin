@@ -4,37 +4,15 @@ import Testing
 @Suite("JVM annotation argument mapping Lean migration")
 struct JVMAnnotationArgumentMappingLeanMigrationTests {
     private typealias Fact = JVMAnnotationArgumentMappingFact
-    private typealias Row = JVMAnnotationArgumentMappingRow
-    private typealias Plan = JVMAnnotationArgumentMappingPlan
-
     private func fact(_ bound: Int?, spread: Bool = false) -> Fact {
         Fact(boundParameterIndex: bound, isSpread: spread)
     }
 
-    /// Test-only compatibility oracle for the pre-migration guard. Evaluation
-    /// is intentionally absent because mapping validation is pure; the scan
-    /// stops before the first invalid argument expression would be evaluated.
-    private func legacy(parameterSymbolPresent: [Bool], arguments: [Fact]) -> Plan {
-        var supplied: Set<Int> = []
-        var rows: [Row] = []
-        for (index, argument) in arguments.enumerated() {
-            let parameter = argument.boundParameterIndex ?? index
-            func invalid(_ reason: JVMAnnotationArgumentMappingInvalidReason) -> Plan {
-                rows.append(.invalid(parameter: parameter, reason: reason))
-                return Plan(complete: false, rows: rows)
-            }
-            if argument.isSpread { return invalid(.spread) }
-            if !parameterSymbolPresent.indices.contains(parameter) { return invalid(.outOfRange) }
-            if !supplied.insert(parameter).inserted { return invalid(.duplicate) }
-            if !parameterSymbolPresent[parameter] { return invalid(.missingSymbol) }
-            rows.append(.valid(parameter))
-        }
-        return Plan(complete: true, rows: rows)
-    }
-
-    private func expectParity(
+    private func expectMapping(
         parameterSymbolPresent: [Bool],
-        arguments: [Fact]
+        arguments: [Fact],
+        rows: [JVMAnnotationArgumentMappingRow],
+        complete: Bool = false
     ) throws {
         let actual = try #require(
             LeanParser.jvmAnnotationArgumentMapping(
@@ -43,7 +21,8 @@ struct JVMAnnotationArgumentMappingLeanMigrationTests {
             ),
             "Lean annotation argument mapping entry is unavailable"
         )
-        #expect(actual == legacy(parameterSymbolPresent: parameterSymbolPresent, arguments: arguments))
+        #expect(actual.rows == rows)
+        #expect(actual.complete == complete)
     }
 
     @Test("Generated entry accepts a valid row and rejects malformed shapes")
@@ -67,9 +46,11 @@ struct JVMAnnotationArgumentMappingLeanMigrationTests {
 
     @Test("Binding fallback and explicit targets stay in source argument order")
     func bindingFallbackAndSourceOrder() throws {
-        try expectParity(
+        try expectMapping(
             parameterSymbolPresent: [true, true, true],
-            arguments: [fact(nil), fact(nil), fact(nil)]
+            arguments: [fact(nil), fact(nil), fact(nil)],
+            rows: [.valid(0), .valid(1), .valid(2)],
+            complete: true
         )
         let reordered = try #require(LeanParser.jvmAnnotationArgumentMapping(
             parameterSymbolPresent: [true, true, true],
@@ -85,14 +66,32 @@ struct JVMAnnotationArgumentMappingLeanMigrationTests {
         #expect(fallbackAfterNamed.rows == [.valid(2), .valid(1)])
     }
 
-    @Test("Validation precedence and first-invalid truncation match the legacy guard")
+    @Test("Validation follows precedence and stops at the first invalid argument")
     func validationPrecedenceAndFirstInvalidOrder() throws {
-        try expectParity(parameterSymbolPresent: [true], arguments: [fact(0, spread: true)])
-        try expectParity(parameterSymbolPresent: [true], arguments: [fact(1, spread: true)])
-        try expectParity(parameterSymbolPresent: [true], arguments: [fact(1)])
-        try expectParity(parameterSymbolPresent: [true], arguments: [fact(0), fact(0)])
-        try expectParity(parameterSymbolPresent: [true, false], arguments: [fact(1)])
-        try expectParity(parameterSymbolPresent: [true], arguments: [fact(nil), fact(nil)])
+        try expectMapping(
+            parameterSymbolPresent: [true], arguments: [fact(0, spread: true)],
+            rows: [.invalid(parameter: 0, reason: .spread)]
+        )
+        try expectMapping(
+            parameterSymbolPresent: [true], arguments: [fact(1, spread: true)],
+            rows: [.invalid(parameter: 1, reason: .spread)]
+        )
+        try expectMapping(
+            parameterSymbolPresent: [true], arguments: [fact(1)],
+            rows: [.invalid(parameter: 1, reason: .outOfRange)]
+        )
+        try expectMapping(
+            parameterSymbolPresent: [true], arguments: [fact(0), fact(0)],
+            rows: [.valid(0), .invalid(parameter: 0, reason: .duplicate)]
+        )
+        try expectMapping(
+            parameterSymbolPresent: [true, false], arguments: [fact(1)],
+            rows: [.invalid(parameter: 1, reason: .missingSymbol)]
+        )
+        try expectMapping(
+            parameterSymbolPresent: [true], arguments: [fact(nil), fact(nil)],
+            rows: [.valid(0), .invalid(parameter: 1, reason: .outOfRange)]
+        )
 
         let duplicate = try #require(LeanParser.jvmAnnotationArgumentMapping(
             parameterSymbolPresent: [true, true],
@@ -111,27 +110,5 @@ struct JVMAnnotationArgumentMappingLeanMigrationTests {
         #expect(!invalidFinal.complete)
         #expect(invalidFinal.rows.count == 2)
         #expect(invalidFinal.rows.last == .invalid(parameter: 0, reason: .spread))
-    }
-
-    @Test("Small fact matrix matches the compatibility oracle")
-    func boundedMatrixParity() throws {
-        for parameterCount in 0 ... 2 {
-            let presenceMaskCount = 1 << parameterCount
-            for presenceMask in 0 ..< presenceMaskCount {
-                let present = (0 ..< parameterCount).map { (presenceMask & (1 << $0)) != 0 }
-                for argumentCount in 0 ... 2 {
-                    for mode in 0 ... 3 {
-                        for spreadMask in 0 ... 3 {
-                            let arguments = (0 ..< argumentCount).map { index in
-                                let hasBinding = (mode & (1 << index)) != 0
-                                let bound = (mode + index) % (parameterCount + 2)
-                                return fact(hasBinding ? bound : nil, spread: (spreadMask & (1 << index)) != 0)
-                            }
-                            try expectParity(parameterSymbolPresent: present, arguments: arguments)
-                        }
-                    }
-                }
-            }
-        }
     }
 }

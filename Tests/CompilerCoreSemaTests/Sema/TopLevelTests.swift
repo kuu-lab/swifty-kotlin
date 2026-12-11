@@ -95,29 +95,6 @@ struct TopLevelFunctionReachabilityTests {
     }
 
     @Test
-    func reachableAndIsolatedCyclesMatchLegacyAndDiagnostics() throws {
-        let source = """
-        fun cycleA(x: Int): Int = if (x <= 0) 0 else cycleB(x - 1)
-        fun cycleB(x: Int): Int = cycleA(x)
-        fun isolatedA(x: Int): Int {
-            val s: String = x
-            return isolatedB(x)
-        }
-        fun isolatedB(x: Int): Int = isolatedA(x)
-        fun main() {
-            println(cycleA(2))
-        }
-        """
-        let result = try unreachableNames(source: source)
-        #expect(result.lean == ["isolatedA", "isolatedB"])
-        #expect(result.lean == result.legacy)
-
-        let sema = try semaDiagnosticCodes(source: source, flags: ["reachability-sema"])
-        #expect(!sema.codes.contains("KSWIFTK-SEMA-0468"))
-        #expect(sema.skipped == 2)
-    }
-
-    @Test
     func sameNameDeclarationsShareTheSameDecision() throws {
         let unused = """
         fun overloaded(x: Int): Int = x

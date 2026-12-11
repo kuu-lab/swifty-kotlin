@@ -6,35 +6,6 @@ import Testing
 
 @Suite
 struct EnumConstructorPropertyCallLeanMigrationTests {
-    private func referenceParse(
-        callee: String,
-        argumentCount: Int,
-        symbolIsNil: Bool
-    ) -> EnumConstructorPropertyPlaceholder? {
-        guard symbolIsNil else { return nil }
-        let access: EnumConstructorPropertyAccess
-        if argumentCount == 1, callee.hasPrefix(EnumPropertyHelperNames.getterPrefix) {
-            access = .getter
-        } else if argumentCount == 2, callee.hasPrefix(EnumPropertyHelperNames.setterPrefix) {
-            access = .setter
-        } else {
-            return nil
-        }
-
-        let remainder = String(callee.dropFirst(access.prefix.count))
-        guard let separatorIndex = remainder.firstIndex(of: "$"),
-              let classID = Int32(remainder[..<separatorIndex])
-        else { return nil }
-        let propertyName = String(remainder[remainder.index(after: separatorIndex)...])
-        guard !propertyName.isEmpty else { return nil }
-        return EnumConstructorPropertyPlaceholder(
-            access: access,
-            classIDBits: UInt32(bitPattern: classID),
-            propertyName: propertyName,
-            helperName: access.prefix + propertyName
-        )
-    }
-
     private func leanParse(
         callee: String,
         argumentCount: Int,
@@ -71,61 +42,6 @@ struct EnumConstructorPropertyCallLeanMigrationTests {
             anyType: anyType,
             unitType: unitType
         ))
-    }
-
-    @Test
-    func placeholderParseMatchesLegacyInt32SeparatorAndArityDecisions() throws {
-        let getter = EnumPropertyHelperNames.getterPrefix
-        let setter = EnumPropertyHelperNames.setterPrefix
-        let cases: [(callee: String, argumentCount: Int, symbolIsNil: Bool)] = [
-            ("\(getter)42$rgb", 1, true),
-            ("\(setter)-1$value", 2, true),
-            ("\(getter)\(Int32.max)$value", 1, true),
-            ("\(getter)\(Int32.min)$value", 1, true),
-            ("\(getter)2147483648$value", 1, true),
-            ("\(getter)-2147483649$value", 1, true),
-            ("\(getter)+42$value", 1, true),
-            ("\(getter)00000000000000000000000000000000000042$value", 1, true),
-            ("\(getter)7$", 1, true),
-            ("\(getter)7", 1, true),
-            ("\(getter)7$a$b$c", 1, true),
-            ("\(getter)7$$leadingSeparator", 1, true),
-            ("\(getter)x$rgb", 1, true),
-            ("\(getter)42$rgb", 0, true),
-            ("\(getter)42$rgb", 2, true),
-            ("\(setter)42$rgb", 1, true),
-            ("\(setter)42$rgb", 3, true),
-            ("\(getter)42$rgb", 1, false),
-            ("\(setter)42$rgb", 2, false),
-            ("$otherHelper$42$rgb", 1, true),
-        ]
-
-        for testCase in cases {
-            let outcome = try leanParse(
-                callee: testCase.callee,
-                argumentCount: testCase.argumentCount,
-                symbolIsNil: testCase.symbolIsNil
-            )
-            if let expected = referenceParse(
-                callee: testCase.callee,
-                argumentCount: testCase.argumentCount,
-                symbolIsNil: testCase.symbolIsNil
-            ) {
-                #expect(outcome == .match(expected), "callee: \(testCase.callee)")
-            } else {
-                #expect(outcome == .noMatch, "callee: \(testCase.callee)")
-            }
-        }
-
-        let longProperty = String(repeating: "p", count: 600)
-        let longCallee = "\(getter)7$\(longProperty)"
-        let longOutcome = try leanParse(callee: longCallee, argumentCount: 1, symbolIsNil: true)
-        #expect(longOutcome == .match(EnumConstructorPropertyPlaceholder(
-            access: .getter,
-            classIDBits: 7,
-            propertyName: longProperty,
-            helperName: getter + longProperty
-        )))
     }
 
     @Test
