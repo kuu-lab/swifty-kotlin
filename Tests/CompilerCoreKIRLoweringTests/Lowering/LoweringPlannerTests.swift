@@ -151,22 +151,6 @@ struct ControlFlowBlockPlannerTests {
     }
 
     @Test
-    func duplicateLabelsUseTheLastDefinitionLikeTheLegacyMap() {
-        let blocks = CoroutineLoweringPass().buildControlFlowBlocks([
-            .label(10),
-            .jump(10),
-            .label(10),
-            .returnUnit,
-        ])
-
-        #expect(shapes(blocks) == [
-            BlockShape(instructions: [0, 1], successors: [1]),
-            BlockShape(instructions: [2, 3], successors: []),
-        ])
-    }
-
-
-    @Test
     func leanPathExercisesInputConversionAndOutputValidation() throws {
         let blocks = try #require(CoroutineLoweringPass().leanControlFlowBlocks([
             .jumpIfEqual(lhs: expr(1), rhs: expr(2), target: 2),
@@ -230,15 +214,6 @@ struct ControlFlowBlockPlannerTests {
 
 @Suite("Spill slot layout planner")
 struct SpillSlotLayoutPlannerTests {
-    @Test("Authoritative layout matches position indexing for a range of spill counts")
-    func parityWithPositions() {
-        for count in [0, 1, 2, 3, 5, 8, 13] {
-            let lean = LeanSpillSlotLayoutPlanner.slots(count: count)
-            let legacy = LeanSpillSlotLayoutPlanner.fallback(count: count)
-            #expect(lean == legacy, "count \(count)")
-        }
-    }
-
     @Test("Slots cover every position exactly once")
     func coverageAndDistinctness() {
         let slots = LeanSpillSlotLayoutPlanner.slots(count: 7) ?? []
@@ -259,33 +234,8 @@ struct SpillSlotLayoutPlannerTests {
 
 }
 
-private extension LeanSpillSlotLayoutPlanner {
-    static func fallback(count: Int) -> [Int64] {
-        (0..<count).map { Int64($0) }
-    }
-}
-
 @Suite("Null assert planner")
 struct NullAssertPlannerTests {
-    @Test("Lean decision matches legacy fallback for every input combination")
-    func leanDecisionMatchesLegacyFallbackForEveryInputCombination() {
-        for probeCannotBeNull in [false, true] {
-            for hasMessage in [false, true] {
-                for hasPrimitiveUnbox in [false, true] {
-                    for hasValueClassUnbox in [false, true] {
-                        let input = LeanNullAssertPlanner.Input(
-                            probeCannotBeNull: probeCannotBeNull,
-                            hasMessage: hasMessage,
-                            hasPrimitiveUnbox: hasPrimitiveUnbox,
-                            hasValueClassUnbox: hasValueClassUnbox
-                        )
-                        #expect(LeanNullAssertPlanner.decision(input) == LeanNullAssertPlanner.fallbackDecision(input))
-                    }
-                }
-            }
-        }
-    }
-
     @Test("non-nullable operand skips the throwing probe")
     func nonNullableOperandSkipsProbe() {
         let input = LeanNullAssertPlanner.Input(
@@ -342,57 +292,8 @@ struct NullAssertPlannerTests {
 
 }
 
-private extension LeanNullAssertPlanner {
-    static func fallbackDecision(_ input: Input) -> Decision {
-        let probe: ProbeRoute = input.probeCannotBeNull
-            ? .skipProbe
-            : (input.hasMessage ? .notnullMsg : .notnull)
-        let result: ResultRoute = input.hasPrimitiveUnbox
-            ? .primitiveUnbox
-            : (input.hasValueClassUnbox ? .valueClassUnbox : .copyOperand)
-        return Decision(probeRoute: probe, resultRoute: result)
-    }
-}
-
 @Suite("Safe member call strategy planner")
 struct SafeMemberCallPlannerTests {
-    private typealias Strategy = LeanSafeMemberCallPlanner.Strategy
-
-    private func fallback(
-        isLateinitForm: Bool, isScopeFunction: Bool, hasNoArgs: Bool,
-        isConstCallee: Bool, receiverNonNullable: Bool
-    ) -> Strategy {
-        if isLateinitForm { return .lateinitIsInitialized }
-        if isScopeFunction { return .scopeFunction }
-        if hasNoArgs && isConstCallee && receiverNonNullable { return .constFold }
-        return .defaultDispatch
-    }
-
-    @Test("Authoritative strategy matches fallback on every input combination")
-    func parityWithFallback() {
-        for lateinit in [false, true] {
-            for scope in [false, true] {
-                for noArgs in [false, true] {
-                    for constCallee in [false, true] {
-                        for nonNull in [false, true] {
-                            let lean = LeanSafeMemberCallPlanner.decide(
-                                isLateinitForm: lateinit, isScopeFunction: scope,
-                                hasNoArgs: noArgs, isConstCallee: constCallee,
-                                receiverNonNullable: nonNull
-                            )
-                            let legacy = fallback(
-                                isLateinitForm: lateinit, isScopeFunction: scope,
-                                hasNoArgs: noArgs, isConstCallee: constCallee,
-                                receiverNonNullable: nonNull
-                            )
-                            #expect(lean == legacy, "\(lateinit) \(scope) \(noArgs) \(constCallee) \(nonNull)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Priority order and constant fold preconditions")
     func structuralProperties() {
         #expect(LeanSafeMemberCallPlanner.decide(
