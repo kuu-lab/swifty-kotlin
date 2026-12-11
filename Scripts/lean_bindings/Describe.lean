@@ -28,4 +28,6 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     | throwError "expected one record parameter and one record result"
   let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
-  IO.println schema.compress
+  let some mod ← findModuleOf? name
+    | throwError "{name} must be defined in an imported module"
+  IO.println (Json.mkObj [("module", toJson mod.toString), ("schema", schema)]).compress

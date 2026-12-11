@@ -1,4 +1,195 @@
+import ParserProofs.LocalDestructuring
+
 set_option warningAsError true
+
+namespace ParserProofs.LambdaBodyPlan
+
+inductive Probe where
+  | localFun | localDecl | valVarRecovery | localAssign | nominalDecl | expression
+  deriving DecidableEq, Repr
+
+structure ProbeStep where
+  probe : Probe
+  rollbackBeforeProbe : Bool
+  requiresDiagnosticsChanged : Bool
+  rejectOnFailure : Bool
+  isPlainExpressionParse : Bool
+  deriving DecidableEq, Repr
+
+/-- The speculative statement probes in their legacy order. Rolling back before
+    `localDecl` discards a failed `localFun`; deliberately not rolling back before
+    `valVarRecovery` lets Swift inspect whether the failed declaration probe emitted
+    diagnostics. Every later probe first restores that checkpoint. -/
+def statementProbePlan (startsValVar : Bool) : List ProbeStep :=
+  [⟨.localFun, false, false, false, false⟩,
+   ⟨.localDecl, true, false, false, false⟩]
+   ++ (if startsValVar then [⟨.valVarRecovery, false, true, true, false⟩] else [])
+   ++ [⟨.localAssign, true, false, false, false⟩,
+       ⟨.nominalDecl, true, false, false, false⟩,
+       ⟨.expression, true, false, false, true⟩]
+
+theorem statementProbePlan_valVar :
+    statementProbePlan true =
+      [⟨.localFun, false, false, false, false⟩, ⟨.localDecl, true, false, false, false⟩,
+       ⟨.valVarRecovery, false, true, true, false⟩, ⟨.localAssign, true, false, false, false⟩,
+       ⟨.nominalDecl, true, false, false, false⟩, ⟨.expression, true, false, false, true⟩] := rfl
+
+theorem statementProbePlan_other :
+    statementProbePlan false =
+      [⟨.localFun, false, false, false, false⟩, ⟨.localDecl, true, false, false, false⟩,
+       ⟨.localAssign, true, false, false, false⟩, ⟨.nominalDecl, true, false, false, false⟩,
+       ⟨.expression, true, false, false, true⟩] := rfl
+
+theorem statementProbePlan_final_is_plain_expression (startsValVar : Bool) :
+    (statementProbePlan startsValVar).getLast? =
+      some ⟨.expression, true, false, false, true⟩ := by
+  cases startsValVar <;> rfl
+
+inductive BlockAction where
+  | rejectWithoutRollback | rollbackAndReject | adoptExpression | adoptBlock
+  deriving DecidableEq, Repr
+
+/-- Block-body adoption after Swift has run the statement probes. The single
+    range fast path may reuse a plain expression parse; a non-plain or missing
+    parse restores diagnostics and lets the expression fallback run. -/
+def blockAction (rangeCount statementCount : Nat) (hasStatementOnlyBody firstRangeAtZero firstPlainExpression : Bool) :
+    BlockAction :=
+  if rangeCount == 0 then
+    .rejectWithoutRollback
+  else if statementCount == 0 then
+    .rollbackAndReject
+  else if rangeCount == 1 && !hasStatementOnlyBody && firstRangeAtZero then
+    if firstPlainExpression then .adoptExpression else .rollbackAndReject
+  else
+    .adoptBlock
+
+theorem empty_ranges_reject_without_rollback :
+    blockAction 0 statements only firstZero plain = .rejectWithoutRollback := by
+  simp [blockAction]
+
+theorem empty_statements_rollback (firstZero plain : Bool) :
+    blockAction (ranges + 1) 0 only firstZero plain = .rollbackAndReject := by
+  simp [blockAction]
+
+theorem plain_single_expression_is_adopted :
+    blockAction 1 1 false true true = .adoptExpression := by
+  simp [blockAction]
+
+theorem non_plain_single_expression_rolls_back :
+    blockAction 1 1 false true false = .rollbackAndReject := by
+  simp [blockAction]
+
+theorem multiple_ranges_adopt_block :
+    blockAction 2 1 false true true = .adoptBlock := by
+  simp [blockAction]
+
+end ParserProofs.LambdaBodyPlan
+
+/-!
+# Lambda body statement range scan (KUU-4761)
+
+Models `splitBlockTokensIntoStatementRanges` in
+`BuildASTPhase+ExpressionParserBlocks.swift`: split a lambda/block token
+stream into statement ranges at top-level semicolons and newlines, unless the
+newline is a continuation boundary. Unpaired top-level `if`/`else` tracking
+keeps `; else` and newline-before-`else` from splitting.
+
+Token word encoding: `class + 256 * hasLeadingNewline + 512 * continuation`.
+- class 0: other    1: `;`    2: `else`    3: `if`
+- 4: `(`   5: `)`   6: `[`    7: `]`       8: `{`    9: `}`
+- 10: templateExprStart   11: templateExprEnd
+
+`continuation` is the host-oracle bit for `isContinuationBoundary` at this
+token (itself Lean-backed); it is only consulted when the other split
+preconditions hold.
+-/
+
+namespace ParserProofs
+
+structure LBState where
+  groupStart : Nat
+  /-- lastTokenIndex + 1; 0 means no token seen yet. -/
+  lastPlus : Nat
+  paren : Nat
+  bracket : Nat
+  brace : Nat
+  template : Nat
+  ifCount : Nat
+  /-- accumulated ranges, reversed, as (start, end) pairs -/
+  acc : List (Nat × Nat)
+  deriving Repr
+
+def LBState.isTop (st : LBState) : Bool :=
+  st.paren == 0 && st.bracket == 0 && st.brace == 0 && st.template == 0
+
+def lbTrack (st : LBState) (cls : Nat) : LBState :=
+  match cls with
+  | 4 => { st with paren := st.paren + 1 }
+  | 5 => { st with paren := st.paren - 1 }
+  | 6 => { st with bracket := st.bracket + 1 }
+  | 7 => { st with bracket := st.bracket - 1 }
+  | 8 => { st with brace := st.brace + 1 }
+  | 9 => { st with brace := st.brace - 1 }
+  | 10 => { st with template := st.template + 1 }
+  | 11 => { st with template := st.template - 1 }
+  | _ => st
+
+/-- One scan step. `idx` is the 0-based index of the current token, `word` its
+    encoding, `nextCls` the class of the following token (0 at the end). -/
+def lbStep (st : LBState) (idx word nextCls : Nat) : LBState :=
+  let cls := word % 256
+  let hasNewline := (word / 256) % 2 == 1
+  let continuation := (word / 512) % 2 == 1
+  if st.isTop && cls == 1 then
+    -- Semicolon: split unless an unpaired-if `else` follows.
+    if st.ifCount > 0 && nextCls == 2 then
+      { lbTrack st cls with lastPlus := idx + 1 }
+    else
+      let flushed :=
+        if st.lastPlus > st.groupStart then
+          (st.groupStart, st.lastPlus) :: st.acc
+        else st.acc
+      { lbTrack st cls with
+        groupStart := idx + 1
+        ifCount := 0
+        acc := flushed }
+  else
+    let st1 :=
+      if st.isTop && hasNewline && st.lastPlus > st.groupStart
+          && !(cls == 2 && st.ifCount > 0) && !continuation then
+        { st with
+          groupStart := idx
+          ifCount := 0
+          acc := (st.groupStart, st.lastPlus) :: st.acc }
+      else st
+    let st2 :=
+      if st.isTop then
+        if cls == 3 then { st1 with ifCount := st1.ifCount + 1 }
+        else if cls == 2 then { st1 with ifCount := st1.ifCount - 1 }
+        else st1
+      else st1
+    { lbTrack st2 cls with lastPlus := idx + 1 }
+
+/-- Fold over the token list with index and lookahead. -/
+def lbScanAux : List Nat → Nat → LBState → LBState
+  | [], _, st => st
+  | [w], idx, st => lbStep st idx w 0
+  | w :: nxt :: rest, idx, st =>
+    lbScanAux (nxt :: rest) (idx + 1) (lbStep st idx w (nxt % 256))
+
+/-- Entry point: scan encoded tokens, returning statement ranges in order as
+    (start, endExclusive) pairs, both 0-based. -/
+def lbScan (tokens : List Nat) : List (Nat × Nat) :=
+  let st := lbScanAux tokens 0
+    { groupStart := 0, lastPlus := 0, paren := 0, bracket := 0, brace := 0,
+      template := 0, ifCount := 0, acc := [] }
+  let final :=
+    if st.lastPlus > st.groupStart then
+      (st.groupStart, st.lastPlus) :: st.acc
+    else st.acc
+  final.reverse
+
+end ParserProofs
 
 namespace ParserProofs.LambdaDestructuring
 
@@ -239,3 +430,33 @@ def ldMutableFlags (entries : List LDEntry) : List Bool :=
   if entries.any (·.hasValVar) then entries.map (·.mutable) else []
 
 end ParserProofs.LambdaDestructuring
+
+namespace ParserProofs.LambdaDestructuringClose
+
+open ParserProofs.LocalDestructuring
+
+/-- Finds the close of a `()` or `[]` lambda destructuring parameter. The scan
+    starts after the opening delimiter and reuses the proved outer-close scan:
+    nested occurrences of the same delimiter are passed, other delimiters do not
+    participate, and exhausting the input without the outer close fails. -/
+def closeIndex (input : Input) : Option Nat :=
+  if input.count == 0 then
+    none
+  else
+    let opening := input.read 0
+    match opening with
+    | .openParen => outerClose input.read opening .closeParen 1 0 (input.count - 1)
+    | .openBracket => outerClose input.read opening .closeBracket 1 0 (input.count - 1)
+    | _ => none
+
+private def inputFromKinds (kinds : List Kind) : Input :=
+  ⟨kinds.length, fun index => (kinds[index]?).getD .other⟩
+
+example : closeIndex (inputFromKinds [.openParen, .closeParen]) = some 1 := by decide
+example : closeIndex (inputFromKinds [.openParen, .openParen, .closeParen, .closeParen]) = some 3 := by decide
+example : closeIndex (inputFromKinds [.openBracket, .openBracket, .closeBracket, .closeBracket]) = some 3 := by decide
+example : closeIndex (inputFromKinds [.openParen, .openParen, .closeParen]) = none := by decide
+example : closeIndex (inputFromKinds [.openParen, .openBracket, .closeParen]) = some 2 := by decide
+example : closeIndex (inputFromKinds [.other, .closeParen]) = none := by decide
+
+end ParserProofs.LambdaDestructuringClose
