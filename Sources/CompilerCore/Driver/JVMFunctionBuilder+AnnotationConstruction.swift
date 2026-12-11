@@ -8,12 +8,28 @@ extension JVMFunctionBuilder {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let map: JVMValueType = .reference("java/util/Map", nullable: false)
         let values = try constructJDK("java/util/LinkedHashMap")
-        var supplied: Set<Int> = []
+        let parameterSymbols = signature.valueParameterSymbols.map { program.sema.symbols.symbol($0) }
+        let mappingPlan = requireLeanResult(LeanParser.jvmAnnotationArgumentMapping(
+            parameterSymbolPresent: parameterSymbols.map { $0 != nil },
+            arguments: args.enumerated().map { index, argument in
+                JVMAnnotationArgumentMappingFact(
+                    boundParameterIndex: binding.parameterMapping[index],
+                    isSpread: argument.isSpread
+                )
+            }
+        ))
         for (index, argument) in args.enumerated() {
-            let parameter = binding.parameterMapping[index] ?? index
-            guard !argument.isSpread, signature.valueParameterSymbols.indices.contains(parameter),
-                  supplied.insert(parameter).inserted,
-                  let symbol = program.sema.symbols.symbol(signature.valueParameterSymbols[parameter]) else {
+            guard mappingPlan.rows.indices.contains(index) else {
+                throw fail("Unsupported JVM annotation constructor argument mapping.", id)
+            }
+            let parameter: Int
+            switch mappingPlan.rows[index] {
+            case let .valid(mapped):
+                parameter = mapped
+            case .invalid:
+                throw fail("Unsupported JVM annotation constructor argument mapping.", id)
+            }
+            guard parameterSymbols.indices.contains(parameter), let symbol = parameterSymbols[parameter] else {
                 throw fail("Unsupported JVM annotation constructor argument mapping.", id)
             }
             let name = try constant(.string(context.interner.resolve(symbol.name)), .string)

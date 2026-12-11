@@ -37,24 +37,63 @@ Oracle bits (LSB first):
 
 namespace ParserProofs
 
-/-- Depth scan for unclosed statement delimiters: paren/bracket/brace/template
-    (angle deliberately ignored, matching the host). -/
-def cbUnclosedAux : List Nat → Nat → Nat → Nat → Nat → Bool
-  | [], p, b, br, t => p > 0 || b > 0 || br > 0 || t > 0
-  | c :: rest, p, b, br, t =>
-    match c % 256 with
-    | 5 => cbUnclosedAux rest (p + 1) b br t
-    | 7 => cbUnclosedAux rest (p - 1) b br t
-    | 16 => cbUnclosedAux rest p (b + 1) br t
-    | 8 => cbUnclosedAux rest p (b - 1) br t
-    | 9 => cbUnclosedAux rest p b (br + 1) t
-    | 19 => cbUnclosedAux rest p b (br - 1) t
-    | 17 => cbUnclosedAux rest p b br (t + 1)
-    | 18 => cbUnclosedAux rest p b br (t - 1)
-    | _ => cbUnclosedAux rest p b br t
+/-- One-pass scan facts for the previous statement group. Delimiter depth
+    uses the same saturating counter rules as the original scan; the last two
+    token words are retained for the line-end checks, and a small state machine
+    recognizes the do-while prefix. -/
+structure CBPreviousScan where
+  last : Nat
+  penultimate : Nat
+  parens : Nat
+  brackets : Nat
+  braces : Nat
+  templates : Nat
+  doWhileState : Nat
+
+def CBPreviousScan.hasUnclosed (scan : CBPreviousScan) : Bool :=
+  scan.parens > 0 || scan.brackets > 0 || scan.braces > 0 || scan.templates > 0
+
+def CBPreviousScan.hasDoWhilePrefix (scan : CBPreviousScan) : Bool :=
+  scan.doWhileState == 2
+
+def cbStepDoWhileState (state tokenClass : Nat) : Nat :=
+  match state with
+  | 0 =>
+    if tokenClass == 4 then 2
+    else if tokenClass == 11 then 1
+    else 3
+  | 1 => if tokenClass == 1 then 0 else 3
+  | _ => state
+
+def cbStepPreviousScan (scan : CBPreviousScan) (token : Nat) : CBPreviousScan :=
+  let scan := { scan with
+    penultimate := scan.last
+    last := token
+    doWhileState := cbStepDoWhileState scan.doWhileState (token % 256) }
+  match token % 256 with
+  | 5 => { scan with parens := scan.parens + 1 }
+  | 7 => { scan with parens := scan.parens - 1 }
+  | 16 => { scan with brackets := scan.brackets + 1 }
+  | 8 => { scan with brackets := scan.brackets - 1 }
+  | 9 => { scan with braces := scan.braces + 1 }
+  | 19 => { scan with braces := scan.braces - 1 }
+  | 17 => { scan with templates := scan.templates + 1 }
+  | 18 => { scan with templates := scan.templates - 1 }
+  | _ => scan
+
+/-- Depth and token-tail scan for unclosed statement delimiters:
+    paren/bracket/brace/template (angle deliberately ignored, matching the host). -/
+def cbScanPrevious (prevClasses : List Nat) : CBPreviousScan :=
+  prevClasses.foldl cbStepPreviousScan ⟨0, 0, 0, 0, 0, 0, 0⟩
 
 def cbHasUnclosedDelimiter (prevClasses : List Nat) : Bool :=
-  cbUnclosedAux prevClasses 0 0 0 0
+  (cbScanPrevious prevClasses).hasUnclosed
+
+/-- Whether the previous statement prefix is zero or more `label@` pairs
+    followed by `do`. Token words carry operator flags in their high bits, so
+    only the low byte is compared by the scan state machine. -/
+def cbIsDoWhileExpressionPrefix (prevClasses : List Nat) : Bool :=
+  (cbScanPrevious prevClasses).hasDoWhilePrefix
 
 def cbBit (oracle : Nat) (n : Nat) : Bool :=
   (oracle / (2 ^ n)) % 2 == 1
@@ -67,25 +106,12 @@ def cbLineEndContinues (prevLast prevPrev : Nat) : Bool :=
   let endsWithLabelRef := lastClass == 11 && (prevPrev % 256) == 1
   (!endsWithLabelRef && lastIsBinop && lastClass != 13) || lastClass == 5 || lastClass == 6
 
-/-- Whether the previous statement prefix is zero or more `label@` pairs
-    followed by `do`. Token words carry operator flags in their high bits, so
-    only the low byte is compared here. -/
-def cbIsDoWhileExpressionPrefix : List Nat → Bool
-  | [] => false
-  | first :: rest =>
-    if first % 256 == 4 then
-      true
-    else if first % 256 == 11 then
-      match rest with
-      | atToken :: afterAt => atToken % 256 == 1 && cbIsDoWhileExpressionPrefix afterAt
-      | [] => false
-    else
-      false
-
-/-- The boundary combination. `prevLast`/`prevPrev` are the classes of the
-    last two previous-group tokens (0 when absent); `nextFirst`/`nextSecond`
-    the first two next-line tokens (0 when absent). -/
-def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond oracle : Nat) : Bool :=
+/-- The boundary combination with the previous-group scan facts supplied by the
+    caller. `prevLast`/`prevPrev` are the classes of the last two previous-group
+    tokens (0 when absent); `nextFirst`/`nextSecond` the first two next-line
+    tokens (0 when absent). -/
+def cbDecideWithUnclosed (prevLast prevPrev : Nat) (hasUnclosed isDoWhilePrefix : Bool)
+    (nextFirst nextSecond oracle : Nat) : Bool :=
   -- 1. `@label` followed by a loop keyword continues.
   if (prevLast % 256) == 1 && (prevPrev % 256) == 11 && (nextFirst == 2 || nextFirst == 3 || nextFirst == 4) then
     true
@@ -94,7 +120,7 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
   else if cbLineEndContinues prevLast prevPrev then
     true
   -- 3. Unclosed delimiters force a merge.
-  else if cbHasUnclosedDelimiter prevClasses then
+  else if hasUnclosed then
     true
   -- 4. Host-context oracle continuations.
   else if cbBit oracle 0 || cbBit oracle 1 || cbBit oracle 2 then
@@ -106,7 +132,7 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
   else if cbBit oracle 8 && (prevLast % 256) == 7 && (nextFirst == 14 || nextFirst == 15) && cbBit oracle 3 then
     true
   -- 7. do-while prefix.
-  else if nextFirst == 3 && cbIsDoWhileExpressionPrefix prevClasses then
+  else if nextFirst == 3 && isDoWhilePrefix then
     true
   -- 8. A label starting the next line is a hard boundary.
   else if (nextFirst % 256) == 11 && nextSecond == 1 then
@@ -122,5 +148,13 @@ def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond or
     true
   else
     false
+
+/-- The boundary combination. `prevLast`/`prevPrev` are the classes of the
+    last two previous-group tokens (0 when absent); `nextFirst`/`nextSecond`
+    the first two next-line tokens (0 when absent). -/
+def cbDecide (prevClasses : List Nat) (prevLast prevPrev nextFirst nextSecond oracle : Nat) : Bool :=
+  let scan := cbScanPrevious prevClasses
+  cbDecideWithUnclosed prevLast prevPrev scan.hasUnclosed scan.hasDoWhilePrefix
+    nextFirst nextSecond oracle
 
 end ParserProofs

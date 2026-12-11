@@ -2,14 +2,7 @@ import Foundation
 
 extension String {
     package var fnv1a64Hash: UInt64 {
-        let offset: UInt64 = 14695981039346656037
-        let prime: UInt64 = 1099511628211
-        var hash = offset
-        for byte in self.utf8 {
-            hash ^= UInt64(byte)
-            hash = hash &* prime
-        }
-        return hash
+        StableFNV1a64.digest(self)
     }
 }
 

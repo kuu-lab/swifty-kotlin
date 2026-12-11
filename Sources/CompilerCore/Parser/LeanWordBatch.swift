@@ -44,7 +44,7 @@ protocol LeanScanRequest {
     static var key: UInt64 { get }
     static var outputWidth: Int { get }
     static var fixedOutputWidth: Int { get }
-    func encodeWords() -> [UInt64]
+    func encodeInvocationWords() -> [UInt64]
     static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult
 }
 
@@ -64,28 +64,24 @@ extension LeanParser {
     /// rather than input size (for example one pair per layout entry).
     static func runScan<Row: LeanScanRequest>(_ row: Row, capacityBoost: Int) -> Row.WordResult? {
         guard let batch = typedWordBatchEntry else { return nil }
-        var input: [UInt64] = [Row.key]
-        input.append(contentsOf: row.encodeWords())
+        let input = row.encodeInvocationWords()
         // Variable-length outputs are bounded by the input word count plus
         // the fixed outputs and slack; an undersized buffer makes the Lean
         // side's writes exceed capacity, which the word-plan plumbing rejects
         // and the caller falls back — never a wrong answer.
-        let capacity = input.count + Row.fixedOutputWidth + 64 + capacityBoost
-        var output = [UInt64](repeating: 0, count: capacity)
-        let inputWordCount = input.count
-        let written = input.withUnsafeBufferPointer { inbuf in
-            output.withUnsafeMutableBufferPointer { outbuf in
-                guard let inputBase = inbuf.baseAddress, let outputBase = outbuf.baseAddress else { return UInt64.max }
-                return batch(inputBase, inputWordCount, outputBase, outbuf.count)
-            }
-        }
         let fixedOnly = Row.fixedOutputWidth == Row.outputWidth
-        let valid = fixedOnly
-            ? written == UInt64(Row.outputWidth)
-            : written >= UInt64(Row.fixedOutputWidth) && written <= UInt64(capacity)
-        guard written != UInt64.max, valid else { return nil }
-        return output.withUnsafeBufferPointer { buffer in
-            Row.decode(buffer, at: 0, written: Int(written))
+        let capacity = fixedOnly ? Row.outputWidth : input.count + Row.fixedOutputWidth + 64 + capacityBoost
+        return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: capacity) { output in
+            output.initialize(repeating: 0)
+            let written = input.withUnsafeBufferPointer { inbuf in
+                guard let inputBase = inbuf.baseAddress, let outputBase = output.baseAddress else { return UInt64.max }
+                return batch(inputBase, inbuf.count, outputBase, capacity)
+            }
+            let valid = fixedOnly
+                ? written == UInt64(Row.outputWidth)
+                : written >= UInt64(Row.fixedOutputWidth) && written <= UInt64(capacity)
+            guard written != UInt64.max, valid else { return nil }
+            return Row.decode(UnsafeBufferPointer(output), at: 0, written: Int(written))
         }
     }
 }

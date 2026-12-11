@@ -106,50 +106,9 @@ final class WasmFunctionEmission {
         }
     }
 
-    private struct DispatchBlock {
-        let start: Int
-        let end: Int
-    }
-
     private func emitDispatcherBody(programCounterLocal: Int) throws {
-        let bodyCount = function.body.count
-        guard bodyCount > 0 else { return }
-
-        var labelPositions: [Int32: Int] = [:]
-        var leaders: Set<Int> = [0]
-        for (index, instruction) in function.body.enumerated() {
-            switch instruction {
-            case let .label(label):
-                if labelPositions[label] == nil { labelPositions[label] = index }
-                leaders.insert(index)
-            case .jump, .jumpIfEqual, .jumpIfNotNull:
-                if index + 1 < bodyCount { leaders.insert(index + 1) }
-            case .rethrow, .returnUnit, .returnValue, .nonLocalReturn, .resumeNonLocalReturn:
-                if index + 1 < bodyCount { leaders.insert(index + 1) }
-            default:
-                break
-            }
-        }
-
-        let starts = leaders.sorted()
-        let blocks = starts.enumerated().map { index, start in
-            DispatchBlock(
-                start: start,
-                end: starts.indices.contains(index + 1) ? starts[index + 1] : bodyCount
-            )
-        }
-        let blockIndexByStart = Dictionary(
-            uniqueKeysWithValues: starts.enumerated().map { ($0.element, $0.offset) }
-        )
-        var blockByLabel: [Int32: Int] = [:]
-        for (label, position) in labelPositions {
-            guard let blockIndex = blockIndexByStart[position] else {
-                throw WasmEmitterError.nonLaminarControlFlow(
-                    ctx.interner.resolve(function.name)
-                )
-            }
-            blockByLabel[label] = blockIndex
-        }
+        guard !function.body.isEmpty else { return }
+        let (blocks, blockByLabel) = try LeanWasmDispatcherPlanner.plan(function.body)
 
         code.i64Const(0)
         code.localSet(programCounterLocal)
@@ -165,9 +124,9 @@ final class WasmFunctionEmission {
         for (blockIndex, block) in blocks.enumerated() {
             code.end()
             let dispatchDepth = blocks.count - blockIndex
-            for instructionIndex in block.start..<block.end {
+            for instructionIndex in block {
                 let instruction = function.body[instructionIndex]
-                guard instructionIndex == block.end - 1 else {
+                guard instructionIndex == block.upperBound - 1 else {
                     try emitInstruction(instruction)
                     continue
                 }
@@ -195,7 +154,7 @@ final class WasmFunctionEmission {
                     code.end()
                     emitDispatcherFallthrough(
                         from: blockIndex,
-                        blocks: blocks,
+                        blockCount: blocks.count,
                         programCounterLocal: programCounterLocal,
                         branchDepth: dispatchDepth
                     )
@@ -218,7 +177,7 @@ final class WasmFunctionEmission {
                     code.end()
                     emitDispatcherFallthrough(
                         from: blockIndex,
-                        blocks: blocks,
+                        blockCount: blocks.count,
                         programCounterLocal: programCounterLocal,
                         branchDepth: dispatchDepth
                     )
@@ -230,7 +189,7 @@ final class WasmFunctionEmission {
                     try emitInstruction(instruction)
                     emitDispatcherFallthrough(
                         from: blockIndex,
-                        blocks: blocks,
+                        blockCount: blocks.count,
                         programCounterLocal: programCounterLocal,
                         branchDepth: dispatchDepth
                     )
@@ -262,11 +221,11 @@ final class WasmFunctionEmission {
 
     private func emitDispatcherFallthrough(
         from blockIndex: Int,
-        blocks: [DispatchBlock],
+        blockCount: Int,
         programCounterLocal: Int,
         branchDepth: Int
     ) {
-        if blockIndex + 1 < blocks.count {
+        if blockIndex + 1 < blockCount {
             code.i64Const(Int64(blockIndex + 1))
             code.localSet(programCounterLocal)
             code.br(branchDepth)
@@ -790,13 +749,15 @@ final class WasmFunctionEmission {
             return
         }
 
-        if WasmRuntimeHelpers.isInlineCallee(name) {
+        let boxUnboxClassification = WasmRuntimeHelpers.boxUnboxClassificationIfCandidate(for: name)
+        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification) {
             for argument in arguments { resolveValue(argument) }
             WasmRuntimeHelpers.emitInlineCallee(
                 name: name,
                 code: &code,
                 ctx: ctx,
-                emission: self
+                emission: self,
+                boxUnboxClassification: boxUnboxClassification
             )
             emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
             return
