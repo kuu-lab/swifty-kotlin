@@ -1,3 +1,5 @@
+import Std.Data.HashSet
+
 namespace ParserProofs.AbstractMemberDelegationTraversal
 
 structure Node where
@@ -59,18 +61,20 @@ def delegatedPairs (graph : Graph) : Array UInt64 × Array UInt64 := Id.run do
 nominal once so diamonds and malformed cycles terminate. -/
 def delegatedNominals (graph : Graph) (delegatedQueue : Array UInt64) : Array UInt64 := Id.run do
   let mut pending := delegatedQueue
-  let mut visited : Array UInt64 := #[]
+  let mut visited : Std.HashSet UInt64 := {}
+  let mut nominals : Array UInt64 := #[]
   while !pending.isEmpty do
     let interface := pending.back?.getD 0
     pending := pending.pop
     if !visited.contains interface then
-      visited := visited.push interface
+      visited := visited.insert interface
+      nominals := nominals.push interface
       if let some node := nodeAt graph interface then
         for supertype in node.supertypes do
           if let some superNode := nodeAt graph supertype then
             if interfaceKind superNode.kind then
               pending := pending.push supertype
-  return visited
+  return nominals
 
 def plan (graph : Graph) : Plan :=
   let (pairs, delegatedQueue) := delegatedPairs graph
