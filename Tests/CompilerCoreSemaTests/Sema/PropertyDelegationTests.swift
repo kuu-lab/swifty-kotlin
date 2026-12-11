@@ -38,7 +38,7 @@ struct DelegateStorageSymbolTableTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         _ = try #require(ctx.ast)
 
@@ -250,7 +250,7 @@ struct SemaDelegateTypeCheckTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -361,7 +361,7 @@ struct SemaDelegateTypeCheckTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let sema = try #require(ctx.sema)
@@ -554,7 +554,7 @@ struct SemaDelegateTypeCheckTests {
         """
 
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
 
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -655,7 +655,7 @@ struct SemaDelegateTypeCheckTests {
         """
 
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
 
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -736,7 +736,7 @@ struct SemaDelegateTypeCheckTests {
         """
 
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
             let formattedDiagnostics = diagnostics.map { diagnostic in
@@ -905,7 +905,7 @@ struct SemaDelegateTypeCheckTests {
         """
 
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
 
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -980,6 +980,7 @@ struct SemaDelegateTypeCheckTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: useArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             try runToKIR(ctx)
@@ -1090,6 +1091,7 @@ struct SemaDelegateTypeCheckTests {
             from: [source],
             expecting: [.anySeverity("KSWIFTK-SEMA-0103", atLeast: true)],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
@@ -1139,6 +1141,7 @@ struct SemaDelegateTypeCheckTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: useArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
@@ -1221,6 +1224,7 @@ struct SemaDelegateTypeCheckTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths, emit: useArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
@@ -1253,7 +1257,7 @@ struct SemaDelegateTypeCheckTests {
         """
 
         try withTemporaryFiles(contents: [importedLibrary, importedUse]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let appDiagnostics = diagnosticsForPath(paths[1], in: ctx)
@@ -1294,7 +1298,7 @@ struct SemaDelegateTypeCheckTests {
         """
 
         try withTemporaryFiles(contents: [negativeSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
             let missingOperatorDiagnostics = diagnostics.filter { $0.code == "KSWIFTK-SEMA-0103" }
@@ -1383,7 +1387,7 @@ struct KIRDelegateLoweringTests {
             """,
         ]
 
-        let ctx = try kirContext(from: sources, emit: .kirDump)
+        let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -1495,7 +1499,7 @@ struct KIRDelegateLoweringTests {
         }
         """
 
-        let ctx = try kirContext(from: [source], emit: .kirDump)
+        let ctx = try kirContext(from: [source], emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let interner = ctx.interner

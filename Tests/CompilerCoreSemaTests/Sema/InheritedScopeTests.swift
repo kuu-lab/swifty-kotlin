@@ -13,7 +13,7 @@ struct InheritedLiteralAndMemberScopeTests {
         let paths = sources.indices.map { _ in
             FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
         }
-        let ctx = makeCompilationContext(inputs: paths, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         for (path, source) in zip(paths, sources) {
             _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         }

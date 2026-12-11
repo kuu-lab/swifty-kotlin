@@ -197,7 +197,8 @@ struct LayoutSynthesisInheritanceLimitTests {
                     inputs: [path],
                     moduleName: "EvilDeepApp",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
                 assertHasDiagnostic("KSWIFTK-SEMA-SUPER-DEPTH", in: ctx)
@@ -221,7 +222,8 @@ struct LayoutSynthesisInheritanceLimitTests {
                     inputs: [path],
                     moduleName: "EvilCycleApp",
                     emit: .kirDump,
-                    searchPaths: [libDirPath]
+                    searchPaths: [libDirPath],
+                    includeStdlib: true
                 )
                 try runSema(ctx)
                 assertHasDiagnostic("KSWIFTK-SEMA-SUPER-CYCLE", in: ctx)
