@@ -2,7 +2,7 @@ private let abi = RuntimeABISectionBuilder("String")
 
 /// `__kk_locale_new_flat`, `__kk_locale_new_language_country_flat`, and the private
 /// `__kk_string_format_locale_flat` bridge are registered in
-/// `RuntimeABISpec+String.swift` (`stringFunctions`); they are intentionally omitted
+/// `RuntimeABISpec+CollectionsAndText.swift` (`stringFunctions`); they are intentionally omitted
 /// here to avoid duplicate `allFunctions` entries.
 public extension RuntimeABISpec {
     static let localeFunctions: [RuntimeABIFunctionSpec] = [
