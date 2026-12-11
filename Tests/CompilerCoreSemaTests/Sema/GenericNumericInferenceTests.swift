@@ -242,7 +242,7 @@ struct GenericNumericInputLiteralTests {
 
     @Test(arguments: [false, true], [false, true])
     func incompatibleTypedInputsBoundsRangesAndSuffixesRemainRejected(library: Bool, cache: Bool) throws {
-        let ctx = try context(sourceFixture("Scripts/kotlinx_io_upstream/fixtures/generic_numeric_input_rejections.kt"), library: library, cache: cache)
+        let ctx = try context(sourceFixture("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/generic_numeric_input_rejections.kt"), library: library, cache: cache)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 10, "\(errors)")

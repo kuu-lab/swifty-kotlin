@@ -14843,11 +14843,7 @@ enum WasmRuntimeHelpers {
     /// Nominal type IDs are the frontend's stable hash: FNV-1a over the fqName
     /// masked to 55 bits (mirrors `runtimeStableNominalTypeID`).
     static func stableNominalTypeID(_ fqName: String) -> Int64 {
-        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-        for byte in fqName.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 0x100_0000_01B3
-        }
+        let hash = StableFNV1a64.digest(fqName)
         let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
         return payload == 0 ? 1 : payload
     }

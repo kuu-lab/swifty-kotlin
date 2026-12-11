@@ -1,6 +1,8 @@
 import Foundation
 
-final class JVMClasspathArchiveCache {
+final class JVMClasspathArchiveCache: @unchecked Sendable {
+    static let shared = JVMClasspathArchiveCache()
+
     private struct Entry {
         let path: String
         let data: Data

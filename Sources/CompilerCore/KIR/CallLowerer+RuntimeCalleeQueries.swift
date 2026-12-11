@@ -12,41 +12,16 @@ extension CallLowerer {
             return nil
         }
 
-        let valueArity = functionType.contextReceivers.count
-            + functionType.params.count
-            + (functionType.receiver == nil ? 0 : 1)
-
-        if functionType.isSuspend {
-            switch valueArity {
-            case 0:
-                return interner.intern("kk_suspend_function_invoke_0")
-            case 1:
-                return interner.intern("kk_suspend_function_invoke")
-            case 2:
-                return interner.intern("kk_suspend_function_invoke_2")
-            case 3:
-                return interner.intern("kk_suspend_function_invoke_3")
-            case 4:
-                return interner.intern("kk_suspend_function_invoke_4")
-            case 5:
-                return interner.intern("kk_suspend_function_invoke_5")
-            case 6:
-                return interner.intern("kk_suspend_function_invoke_6")
-            default:
-                return nil
-            }
-        }
-
-        switch valueArity {
-        case 0:
-            return interner.intern("kk_function_invoke_0")
-        case 1:
-            return interner.intern("kk_function_invoke")
-        case 2...22:
-            return interner.intern("kk_function_invoke_\(valueArity)")
-        default:
+        let selection = LeanCallableInvokeABIPlanner.authoritativeSelection(
+            contextReceiverCount: functionType.contextReceivers.count,
+            valueParameterCount: functionType.params.count,
+            hasExtensionReceiver: functionType.receiver != nil,
+            isSuspend: functionType.isSuspend
+        )
+        guard let runtimeName = selection.runtimeName else {
             return nil
         }
+        return interner.intern(runtimeName)
     }
 
     private static let thrownChannelCalleeNames: Set<String> = [
