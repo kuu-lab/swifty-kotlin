@@ -1,4 +1,4 @@
-import ParserProofs.DefaultMaskLayout
+import ParserProofs.NativeLinker
 
 namespace ParserProofs.JVMDefaultCallableShape
 

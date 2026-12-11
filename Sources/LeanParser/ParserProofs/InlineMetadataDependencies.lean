@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 import Std.Data.HashMap
 
 namespace ParserProofs.InlineMetadataDependencies

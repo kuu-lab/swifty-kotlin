@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 
 /-!
 Graph model for imported lambda capture collection.
