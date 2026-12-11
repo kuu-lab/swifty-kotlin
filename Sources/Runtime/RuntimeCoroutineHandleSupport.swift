@@ -1,7 +1,10 @@
+#if os(macOS)
 import Darwin
+#elseif os(Linux)
+import Glibc
+#endif
 import Dispatch
 import Foundation
-import Glibc
 import RuntimeCAtomics
 
 /// Per-thread stack of the jobs whose coroutine bursts are currently
