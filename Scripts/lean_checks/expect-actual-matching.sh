@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.ExpectActualMatchingLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ExpectActualMatchingLeanMigrationTests/' "$@"
