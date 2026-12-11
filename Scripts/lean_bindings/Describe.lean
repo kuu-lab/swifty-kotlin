@@ -28,4 +28,9 @@ elab "#describe " abi:ident fn:ident : command => liftTermElabM do
     | throwError "expected one record parameter and one record result"
   let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
-  IO.println schema.compress
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "{name} must be defined in an imported module"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
+  -- Keep the import path out of the operation schema used to derive ABI identifiers.
+  IO.println (Json.mkObj [("module", toJson moduleName.toString), ("operation", schema)]).compress
