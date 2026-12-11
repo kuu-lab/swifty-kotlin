@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.TypeAnnotationParameterScopeTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.TypeAnnotationParameterScopeTests/' "$@"

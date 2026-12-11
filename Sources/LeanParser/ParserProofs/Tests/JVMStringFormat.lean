@@ -1,4 +1,4 @@
-import ParserProofs.JVMStringFormat
+import ParserProofs.JVMCodegenPlans
 
 namespace ParserProofs.Tests.JVMStringFormat
 

@@ -133,7 +133,7 @@ struct CallableReferenceDescriptionLeanTests {
             val topPropertyRef = ::topMutable
             val extensionRef = String::extVal
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let descriptions = kirCalls(to: .functionSetDescription, in: body, interner: ctx.interner).compactMap { call -> String? in
