@@ -325,14 +325,14 @@ struct UnicodeByteScanLeanTests {
         let iterations = 20_000
         let unicodeSource = Data([0x27, 0x5C, 0x75, 0x30, 0x30, 0x34, 0x31, 0x27])
         let asciiUTF8Source = Data([0x27, 0x41, 0x27])
-        let utf8Source = Data([0x27, 0xF0, 0x9F, 0x98, 0x80, 0x27])
+        let utf8Source = Data([0x27, 0xE2, 0x82, 0xAC, 0x27])
         let unicodeLexer = makeLexer(unicodeSource)
         let asciiUTF8Lexer = makeLexer(asciiUTF8Source)
         let utf8Lexer = makeLexer(utf8Source)
 
         _ = unicodeLexer.scanUnicodeEscape(escapeStart: 2)
-        _ = asciiUTF8Lexer.decodeUTF8Scalar(at: 1)
-        _ = utf8Lexer.decodeUTF8Scalar(at: 1)
+        _ = asciiUTF8Lexer.scanCharLiteral(leadingTrivia: [], start: 0)
+        _ = utf8Lexer.scanCharLiteral(leadingTrivia: [], start: 0)
 
         var swiftUnicodeChecksum: UInt64 = 0
         let swiftUnicodeStart = ContinuousClock.now
@@ -367,8 +367,9 @@ struct UnicodeByteScanLeanTests {
         var productionASCIIUTF8Checksum: UInt64 = 0
         let productionASCIIUTF8Start = ContinuousClock.now
         for _ in 0 ..< iterations {
-            if case let .success(scan) = asciiUTF8Lexer.decodeUTF8Scalar(at: 1) {
-                productionASCIIUTF8Checksum &+= UInt64(scan.scalar)
+            asciiUTF8Lexer.offset = 0
+            if case let .charLiteral(value) = asciiUTF8Lexer.scanCharLiteral(leadingTrivia: [], start: 0).kind {
+                productionASCIIUTF8Checksum &+= UInt64(value)
             }
         }
         let productionASCIIUTF8Time = ContinuousClock.now - productionASCIIUTF8Start
@@ -376,8 +377,9 @@ struct UnicodeByteScanLeanTests {
         var leanUTF8Checksum: UInt64 = 0
         let leanUTF8Start = ContinuousClock.now
         for _ in 0 ..< iterations {
-            if case let .success(scan) = utf8Lexer.decodeUTF8Scalar(at: 1) {
-                leanUTF8Checksum &+= UInt64(scan.scalar)
+            utf8Lexer.offset = 0
+            if case let .charLiteral(value) = utf8Lexer.scanCharLiteral(leadingTrivia: [], start: 0).kind {
+                leanUTF8Checksum &+= UInt64(value)
             }
         }
         let leanUTF8Time = ContinuousClock.now - leanUTF8Start
@@ -386,8 +388,8 @@ struct UnicodeByteScanLeanTests {
         #expect(productionASCIIUTF8Checksum == swiftASCIIUTF8Checksum)
         #expect(leanUTF8Checksum == swiftUTF8Checksum)
         print("Unicode escape Swift: \(nanoseconds(swiftUnicodeTime) / Double(iterations)) ns/call; Lean bridge: \(nanoseconds(leanUnicodeTime) / Double(iterations)) ns/call")
-        print("UTF-8 ASCII Swift baseline: \(nanoseconds(swiftASCIIUTF8Time) / Double(iterations)) ns/call; lexer path: \(nanoseconds(productionASCIIUTF8Time) / Double(iterations)) ns/call")
-        print("UTF-8 scalar Swift: \(nanoseconds(swiftUTF8Time) / Double(iterations)) ns/call; Lean bridge: \(nanoseconds(leanUTF8Time) / Double(iterations)) ns/call")
+        print("UTF-8 ASCII Swift baseline: \(nanoseconds(swiftASCIIUTF8Time) / Double(iterations)) ns/call; Char lexer: \(nanoseconds(productionASCIIUTF8Time) / Double(iterations)) ns/call")
+        print("UTF-8 multibyte Swift baseline: \(nanoseconds(swiftUTF8Time) / Double(iterations)) ns/call; Char lexer: \(nanoseconds(leanUTF8Time) / Double(iterations)) ns/call")
     }
 }
 

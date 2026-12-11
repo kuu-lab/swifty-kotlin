@@ -37,7 +37,7 @@ struct JVMInteropNioSourceContractsTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let value = try JSONDecoder().decode(Index.self, from: Data(contentsOf: root.appendingPathComponent(
-            "Scripts/kotlinx_io_upstream/jvm_interop/native-api-shapes.expected.json")))
+            "Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/jvm-interop-native-api-shapes.expected.json")))
         try #require(value.schemaVersion == 1 && value.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(value.functionCount == 28 && value.rows.count == 28 && Set(value.rows.map(\.rowID)).count == 28)
         return value
@@ -99,7 +99,7 @@ struct JVMInteropNioSourceContractsTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let index = try JSONDecoder().decode(DefaultObligations.self, from: Data(contentsOf: root.appendingPathComponent(
-            "Scripts/kotlinx_io_upstream/jvm_interop/native-default-obligations.expected.json")))
+            "Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/jvm-interop-native-default-obligations.expected.json")))
         try #require(index.schemaVersion == 1 && index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(index.rowCount == 43 && index.rows.count == 43 && Set(index.rows.map(\.rowID)).count == 43)
         let (ctx, initial) = try context("fun main() {}", library: library)
