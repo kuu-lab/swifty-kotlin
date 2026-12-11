@@ -1,4 +1,4 @@
-import ParserProofs.TypeInference
+import ParserProofs.TypeVarianceBounds
 
 namespace ParserProofs.Tests.DestinationHOFBound
 
