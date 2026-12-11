@@ -130,8 +130,9 @@ extension JVMProgramBuilder {
             return b
         }
         func convert(_ source: JVMValue, to target: JVMValueType, b: JVMFunctionBuilder) throws -> JVMValue {
-            let sourceCarrier = valueClassCarrier(source.type)
-            let targetCarrier = valueClassCarrier(target)
+            let isIdentity = source.type == target
+            let sourceCarrier = isIdentity ? nil : valueClassCarrier(source.type)
+            let targetCarrier = isIdentity ? nil : valueClassCarrier(target)
             let plan = JVMValueClassConversionPlan.select(
                 source: source.type, target: target,
                 sourceHasCarrier: sourceCarrier != nil, targetHasCarrier: targetCarrier != nil
