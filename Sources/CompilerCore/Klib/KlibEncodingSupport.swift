@@ -1,5 +1,16 @@
 import RuntimeABI
 
+package struct KlibFunctionTypeShape {
+    package let arity: Int
+    package let isSuspend: Bool
+
+    package init?(classifierName: String) {
+        guard let shape = LeanParser.klibFunctionTypeShape(classifierName) else { return nil }
+        self.arity = shape.arity
+        self.isSuspend = shape.isSuspend
+    }
+}
+
 /// Kotlin IR string tables use WobblyTF8: UTF-8 extended to preserve an
 /// isolated UTF-16 surrogate as a three-byte sequence. Swift's UTF-8 decoder
 /// replaces those sequences, so decode to code units before forming text or
