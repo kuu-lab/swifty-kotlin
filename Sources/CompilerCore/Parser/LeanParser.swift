@@ -1001,6 +1001,11 @@ enum LeanParser {
         case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
     }
 
+    enum AnnotationUseSiteTargetCode: UInt8 {
+        case unsupported = 0, property = 1, field = 2, delegate = 3
+        case getter = 4, setter = 5, receiver = 6
+    }
+
     static func explicitAnnotationUsageSite(
         _ target: String,
         on category: AnnotationDeclCategory,
@@ -1008,16 +1013,16 @@ enum LeanParser {
         at range: SourceRange?
     ) -> ExplicitAnnotationUsageSite? {
         let targetCode: UInt8 = switch target.lowercased() {
-        case "property": 1
-        case "field": 2
-        case "delegate": 3
-        case "get": 4
-        case "set": 5
-        case "receiver": 6
-        default: 0
+        case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
+        case "field": AnnotationUseSiteTargetCode.field.transportOrdinal
+        case "delegate": AnnotationUseSiteTargetCode.delegate.transportOrdinal
+        case "get": AnnotationUseSiteTargetCode.getter.transportOrdinal
+        case "set": AnnotationUseSiteTargetCode.setter.transportOrdinal
+        case "receiver": AnnotationUseSiteTargetCode.receiver.transportOrdinal
+        default: AnnotationUseSiteTargetCode.unsupported.transportOrdinal
         }
         guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.rawValue, target: targetCode)
+            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: targetCode)
         )?.site else {
             reportUnavailable(diagnostics, at: range)
             return nil
@@ -2458,8 +2463,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case backtickedIdentifier = 85
         case thisKeyword = 86, superKeyword
+        case booleanLiteral = 88, nullLiteral
         case tryKeyword = 90
+        case suspendModifier
     }
 
     private enum StringTokenCode {
@@ -2600,11 +2608,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     private static func pendingInfixTokenCode(_ kind: TokenKind) -> UInt32 {
         let code: UInt32 = switch kind {
-        case .backtickedIdentifier: 85
+        case .backtickedIdentifier: TokenCode.backtickedIdentifier.rawValue
         case .keyword(.this): TokenCode.thisKeyword.rawValue
         case .keyword(.super): TokenCode.superKeyword.rawValue
-        case .keyword(.true), .keyword(.false): 88
-        case .keyword(.null): 89
+        case .keyword(.true), .keyword(.false): TokenCode.booleanLiteral.rawValue
+        case .keyword(.null): TokenCode.nullLiteral.rawValue
         case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.while), .keyword(.do):
             controlFlowTokenCode(kind).rawValue
         default: tokenCode(kind).rawValue

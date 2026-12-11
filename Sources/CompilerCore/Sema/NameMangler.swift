@@ -1,8 +1,8 @@
 
-package enum MangledDeclKind {
-    case automatic
-    case getter
-    case setter
+package enum MangledDeclKind: UInt64 {
+    case automatic = 0
+    case getter = 1
+    case setter = 2
 }
 
 package final class NameMangler {
@@ -16,34 +16,11 @@ package final class NameMangler {
         nameResolver: ((InternedString) -> String)? = nil
     ) -> String {
         let components = symbol.fqName.map { render(name: $0, nameResolver: nameResolver) }
-        let kindTag: NativeNameManglingKindTag = switch symbol.kind {
-        case .package: .package
-        case .class: .class
-        case .interface: .interface
-        case .object: .object
-        case .enumClass: .enumClass
-        case .annotationClass: .annotationClass
-        case .typeAlias: .typeAlias
-        case .function: .function
-        case .constructor: .constructor
-        case .property: .property
-        case .field: .field
-        case .backingField: .backingField
-        case .typeParameter: .typeParameter
-        case .valueParameter: .valueParameter
-        case .local: .local
-        case .label: .label
-        }
-        let declKindTag: NativeNameManglingDeclKindTag = switch declKind {
-        case .automatic: .automatic
-        case .getter: .getter
-        case .setter: .setter
-        }
         return requireLeanResult(mangleNativeNameWithLean(
             moduleName: moduleName,
             fqComponents: components,
-            symbolKind: kindTag,
-            declKind: declKindTag,
+            symbolKind: symbol.kind,
+            declKind: declKind,
             signature: signature
         ))
     }

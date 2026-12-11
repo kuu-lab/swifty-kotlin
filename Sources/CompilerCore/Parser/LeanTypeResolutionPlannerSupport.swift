@@ -99,14 +99,12 @@ public enum LeanLubNullabilityPlanner {
 }
 
 public enum LeanNullabilitySubtypePlanner {
-    public enum Tag: UInt64 {
-        case nonNull = 0
-        case nullable = 1
-        case platformType = 2
-    }
+    public typealias Tag = Nullability
 
     public static func accepted(lhs: Tag, rhs: Tag) -> Bool {
-        return requireLeanResult(LeanParser.nullabilitySubtypeDecision(lhs: UInt8(lhs.rawValue), rhs: UInt8(rhs.rawValue))) == 1
+        return requireLeanResult(LeanParser.nullabilitySubtypeDecision(
+            lhs: lhs.transportOrdinal, rhs: rhs.transportOrdinal
+        )) == 1
     }
 }
 

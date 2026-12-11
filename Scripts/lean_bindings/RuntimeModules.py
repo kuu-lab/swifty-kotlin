@@ -71,6 +71,8 @@ def parse_target_globs(lakefile_path: str, target_name: str) -> list:
 
 
 def is_generated_runtime_rel(rel_path: str) -> bool:
+    if rel_path == "ParserProofs/GeneratedEnumCodes.lean":
+        return True
     if not rel_path.startswith("ParserProofs/Runtime/"):
         return False
     base = os.path.basename(rel_path)

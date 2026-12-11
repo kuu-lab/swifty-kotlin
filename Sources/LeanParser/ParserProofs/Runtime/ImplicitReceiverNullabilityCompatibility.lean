@@ -1,5 +1,6 @@
 /- Typed word-ABI bridge for one implicit-receiver compatibility step. -/
 import ParserProofs.ImplicitReceiverNullability
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.Runtime.ImplicitReceiverNullabilityCompatibility
 
@@ -17,9 +18,10 @@ structure Result where
   action : UInt8
 
 def decodeNullability : UInt8 → ParserProofs.Nullability
-  | 0 => .nonNull
-  | 1 => .nullable
-  | _ => .platformType
+  | tag =>
+    if tag.toNat == ParserProofs.GeneratedEnumCodes.nullabilityNonNull then .nonNull
+    else if tag.toNat == ParserProofs.GeneratedEnumCodes.nullabilityNullable then .nullable
+    else .platformType
 
 def decodeStage : UInt8 → CompatStage
   | 1 => .subtype

@@ -1,10 +1,5 @@
 private func runtimeKCallableVisibilityOrdinal(_ visibility: Visibility) -> Int64 {
-    switch visibility {
-    case .public: return 0
-    case .protected: return 1
-    case .internal: return 2
-    case .private: return 3
-    }
+    Int64(visibility.kCallableOrdinal)
 }
 
 extension KIRLoweringDriver {

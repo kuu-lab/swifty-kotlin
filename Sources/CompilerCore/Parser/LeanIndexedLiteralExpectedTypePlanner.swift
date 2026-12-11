@@ -9,20 +9,7 @@ public enum LeanIndexedLiteralExpectedTypePlanner {
     /// One-based wire tags in the declaration order of PrimitiveType; zero is
     /// reserved for the absent or non-primitive fact.
     public static func tag(of primitive: PrimitiveType) -> UInt8 {
-        switch primitive {
-        case .boolean: 1
-        case .char: 2
-        case .int: 3
-        case .long: 4
-        case .float: 5
-        case .double: 6
-        case .uint: 7
-        case .ulong: 8
-        case .ubyte: 9
-        case .ushort: 10
-        case .byte: 11
-        case .short: 12
-        }
+        primitive.transportOrdinal + 1
     }
 
     /// Candidate row word layout: bits 0-7 the primitive tag of the

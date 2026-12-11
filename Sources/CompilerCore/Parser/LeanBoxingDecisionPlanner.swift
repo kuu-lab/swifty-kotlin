@@ -10,20 +10,7 @@ public enum LeanBoxingDecisionPlanner {
     public static let catOther = 5
 
     public static func primitiveEncoding(_ primitive: PrimitiveType) -> Int {
-        switch primitive {
-        case .boolean: return 0
-        case .char: return 1
-        case .int: return 2
-        case .long: return 3
-        case .float: return 4
-        case .double: return 5
-        case .uint: return 6
-        case .ulong: return 7
-        case .ubyte: return 8
-        case .ushort: return 9
-        case .byte: return 10
-        case .short: return 11
-        }
+        Int(primitive.transportOrdinal)
     }
 
     public static func decisions(

@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.TokenInput
 
 set_option warningAsError true
@@ -14,13 +15,6 @@ inductive IdentifierName where
   | none | downTo | step | other
   deriving DecidableEq
 
-inductive BinaryOperator where
-  | add | subtract | multiply | divide | modulo | equal | notEqual | identityEqual
-  | notIdentityEqual | lessThan | lessOrEqual | greaterThan | greaterOrEqual
-  | logicalAnd | logicalOr | elvis | rangeTo | rangeUntil | downTo | step
-  | bitwiseAnd | bitwiseOr | bitwiseXor | shl | shr | ushr
-  deriving DecidableEq
-
 def inputFromCode : Nat → InputToken
   | 1 => .plus | 2 => .minus | 3 => .star | 4 => .slash | 5 => .percent
   | 6 => .equalEqual | 7 => .bangEqual | 8 => .tripleEqual | 9 => .notTripleEqual
@@ -30,14 +24,6 @@ def inputFromCode : Nat → InputToken
 
 def identifierFromCode : Nat → IdentifierName
   | 1 => .downTo | 2 => .step | 3 => .other | _ => .none
-
-def operatorCode : BinaryOperator → Nat
-  | .add => 1 | .subtract => 2 | .multiply => 3 | .divide => 4 | .modulo => 5
-  | .equal => 6 | .notEqual => 7 | .identityEqual => 8 | .notIdentityEqual => 9
-  | .lessThan => 10 | .lessOrEqual => 11 | .greaterThan => 12 | .greaterOrEqual => 13
-  | .logicalAnd => 14 | .logicalOr => 15 | .elvis => 16 | .rangeTo => 17
-  | .rangeUntil => 18 | .downTo => 19 | .step => 20 | .bitwiseAnd => 21
-  | .bitwiseOr => 22 | .bitwiseXor => 23 | .shl => 24 | .shr => 25 | .ushr => 26
 
 def binaryOperator (token : InputToken) (identifier : IdentifierName) : Option BinaryOperator :=
   match token with
@@ -256,18 +242,18 @@ def pfDecode (word : Nat) : PFToken :=
   if word == 2001 then .plusPlus
   else if word == 2002 then .minusMinus
   else if pfHasLabelFlag word then .label
-  else match pfBase word with
-    | 23 => .question
-    | 1 => .openAngle
-    | 6 => .openParen
-    | 10 => .openBrace
-    | 8 => .openBracket
-    | 31 => .bangBang
-    | 25 => .doubleColon
-    | 4 => .dot
-    | 24 => .questionDot
-    | 3 => .at
-    | 80 => .nonToken
+  else match TypeArguments.FFI.Kind.ofCode (pfBase word) with
+    | some .question => .question
+    | some .openAngle => .openAngle
+    | some .openParen => .openParen
+    | some .openBrace => .openBrace
+    | some .openBracket => .openBracket
+    | some .bangBang => .bangBang
+    | some .doubleColon => .doubleColon
+    | some .dot => .dot
+    | some .questionDot => .questionDot
+    | some .at => .at
+    | some .nonToken => .nonToken
     | _ => .other
 
 /-- Token-level dispatch of one postfix-loop iteration. Only the start and

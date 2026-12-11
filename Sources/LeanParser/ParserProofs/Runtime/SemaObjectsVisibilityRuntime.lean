@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.SemaObjectsVisibility
 
 set_option warningAsError true
@@ -78,6 +79,7 @@ Record-shaped declaration visibility modifier plan for the generated scalar bind
 namespace ParserProofs.Runtime.DeclarationVisibilityPlan
 
 open ParserProofs.DeclarationVisibility
+open ParserProofs.GeneratedEnumCodes
 
 structure Input where
   mask : UInt8
@@ -86,10 +88,10 @@ structure Result where
   packed : UInt64
 
 def encode : Visibility → UInt8
-  | .publicScope => 1
-  | .privateScope => 2
-  | .internalScope => 3
-  | .protectedScope => 4
+  | .publicScope => UInt8.ofNat (swiftVisibilityPublic + 1)
+  | .privateScope => UInt8.ofNat (swiftVisibilityPrivate + 1)
+  | .internalScope => UInt8.ofNat (swiftVisibilityInternal + 1)
+  | .protectedScope => UInt8.ofNat (swiftVisibilityProtected + 1)
 
 def decodeModifiers (mask : UInt8) : Modifiers :=
   { hasPublic := mask &&& 1 != 0

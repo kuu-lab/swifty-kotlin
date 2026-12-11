@@ -1,4 +1,5 @@
 import ParserProofs.TypeAnnotationParameterScope
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.Runtime.TypeAnnotationParameterScopeFFI
 
@@ -14,10 +15,10 @@ private def missing : UInt64 := 0xffffffffffffffff
 
 private def readOwner (context : USize) (symbol : UInt32) : IO Owner := do
   let flags ← query context 0 symbol.toUInt64
-  let kind := match flags &&& 3 with
-    | 1 => .nominal
-    | 2 => .typeAlias
-    | _ => .other
+  let kindCode := (flags &&& 3).toNat
+  let kind := if kindCode == ParserProofs.GeneratedEnumCodes.typeAnnotationScopeOwnerNominal then .nominal
+    else if kindCode == ParserProofs.GeneratedEnumCodes.typeAnnotationScopeOwnerTypeAlias then .typeAlias
+    else .other
   return ⟨kind, flags &&& 4 != 0, flags &&& 8 != 0⟩
 
 private def readParameters (context : USize) (symbol : UInt32) (source : ParameterSource)

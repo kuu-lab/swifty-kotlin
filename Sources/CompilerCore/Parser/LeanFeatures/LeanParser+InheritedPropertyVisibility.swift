@@ -32,7 +32,7 @@ extension LeanParser {
                 guard let symbol = symbols.symbol(id) else { return 0 }
                 guard symbol.kind == .property else { return 1 }
                 return UInt64(UInt32(bitPattern: symbol.name.rawValue)) << 32
-                    | UInt64(symbol.visibility.rawValue + 2)
+                    | UInt64(symbol.visibility.transportOrdinal + 2)
             case .owner:
                 return symbols.parentSymbol(for: id).map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? .max
             case .sourceProperty:

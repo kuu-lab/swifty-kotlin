@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
 
@@ -21,10 +22,13 @@ selection rule is fully specified here.
 
 namespace ParserProofs.MemberApplicabilityScope
 
+open ParserProofs.GeneratedEnumCodes
+
 /-- Symbol-kind transport ordinals, matching the Swift `SymbolKind`
 declaration order. -/
-def kindFunction : Nat := 7
-def kindConstructor : Nat := 8
+
+def kindFunction : Nat := symbolKindFunction
+def kindConstructor : Nat := symbolKindConstructor
 
 /-- Applicability of one closed member tier. The probe that establishes this
 verdict remains in Swift because it performs type inference and rolls back

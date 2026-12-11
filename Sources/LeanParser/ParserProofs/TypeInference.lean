@@ -1,6 +1,7 @@
 import Init.Data.Array.Lemmas
 import Init.Data.List.Find
 import Init.Data.List.Lemmas
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.NominalLayoutOrder
 
 set_option warningAsError true
@@ -1112,30 +1113,6 @@ set_option warningAsError true
 -- through a direct unchecked Array<Any> view.
 
 namespace ParserProofs.IndexedLiteralExpectedType
-
-/-- Primitive kinds in the declaration order of Swift's PrimitiveType enum. -/
-inductive PrimitiveKind where
-  | boolean | char | int | long | float | double | uint | ulong | ubyte | ushort | byte | short
-  deriving DecidableEq, Repr
-
-/-- One-based wire tag for a primitive kind; zero is reserved for the
-    absent or non-primitive fact. -/
-def PrimitiveKind.tag : PrimitiveKind → Nat
-  | .boolean => 1 | .char => 2 | .int => 3 | .long => 4 | .float => 5 | .double => 6
-  | .uint => 7 | .ulong => 8 | .ubyte => 9 | .ushort => 10 | .byte => 11 | .short => 12
-
-def PrimitiveKind.ofTag : Nat → Option PrimitiveKind
-  | 1 => some .boolean | 2 => some .char | 3 => some .int | 4 => some .long
-  | 5 => some .float | 6 => some .double | 7 => some .uint | 8 => some .ulong
-  | 9 => some .ubyte | 10 => some .ushort | 11 => some .byte | 12 => some .short
-  | _ => none
-
-theorem PrimitiveKind.ofTag_tag (primitive : PrimitiveKind) :
-    PrimitiveKind.ofTag primitive.tag = some primitive := by
-  cases primitive <;> rfl
-
-theorem PrimitiveKind.tag_injective (a b : PrimitiveKind) (h : a.tag = b.tag) : a = b := by
-  cases a <;> cases b <;> first | rfl | simp_all [tag]
 
 /-- Per-candidate facts extracted from the semantic model: whether the
     candidate carries a function signature, how many parameters the signature
