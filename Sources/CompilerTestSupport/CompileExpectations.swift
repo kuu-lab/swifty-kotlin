@@ -178,7 +178,8 @@ private func compileContext(
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        reuseBundledStdlib: true
     )
     for (path, source) in zip(fakePaths, sources) {
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
