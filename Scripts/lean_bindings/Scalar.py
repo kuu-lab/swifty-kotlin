@@ -2,6 +2,8 @@
 import hashlib
 import json
 
+from RuntimeModuleGroups import runtime_module_for_function
+
 
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
 
@@ -25,7 +27,7 @@ def generate_scalars(operations, out):
         feature = function.split(".")[-2]
         schema = json.dumps(["scalar-v1", op], sort_keys=True, separators=(",", ":"))
         symbol = "kswiftk_scalar_" + hashlib.sha256(schema.encode()).hexdigest()[:16]
-        lean.insert(0, "import " + function.rsplit(".", 1)[0])
+        lean.insert(0, "import " + runtime_module_for_function(function))
         params = " ".join(f"({field} : {typ})" for field, typ in inputs)
         fields = ", ".join(f"{field} := {field}" for field, _ in inputs)
 
