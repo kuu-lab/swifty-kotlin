@@ -348,8 +348,7 @@ theorem conditionOpenerFindsOuterOpeningParen (opening : (input.get index).kind 
 theorem conditionOpenerSkipsInnerOpeningParen (opening : (input.get index).kind = .openParen) :
     conditionOpener input index (depth + 2) (fuel + 1) =
       conditionOpener input (index + 1) (depth + 1) fuel := by
-  have notOuter : depth + 2 ≠ 1 := by omega
-  simp [conditionOpener, opening, notOuter]
+  simp [conditionOpener, opening]
 
 theorem hasDirectDoFindsToken (input : Input) (index fuel offset : Nat)
     (within : offset < fuel) (token : (input.get (index + offset)).kind = .doKeyword) :
