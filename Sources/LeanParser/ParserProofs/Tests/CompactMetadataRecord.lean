@@ -98,13 +98,13 @@ theorem rejectsUnknownVisibility (input : Runtime.CompactMetadataRecordDecode.In
     simp only [visibilityCodes, List.mem_cons, List.not_mem_nil, or_false]
     intro equal
     rcases equal with h | h | h | h <;> simp [h] at unknown
-  cases kindFromWire (low32 input.word3) <;> simp [Runtime.CompactMetadataRecordDecode.decode, *, missing]
+  cases kindFromWire (low32 input.word3) <;> simp [Runtime.CompactMetadataRecordDecode.decode, *]
 
 theorem recordEnd (offset length bodySize : UInt64) :
     bodyRangeValid offset length bodySize = true ↔
       offset.toNat ≤ bodySize.toNat ∧ 0 < length.toNat ∧ length.toNat ≤ bodySize.toNat - offset.toNat := by
-  simp only [bodyRangeValid, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq, endOffset]
-  simp only [ne_eq, ← UInt64.toNat_inj, UInt64.toNat_zero]
+  simp only [bodyRangeValid, Bool.and_eq_true, bne_iff_ne, decide_eq_true_eq]
+  simp only [endOffset, ne_eq, ← UInt64.toNat_inj, UInt64.toNat_zero]
   omega
 
 theorem tableEnd (input : ParserProofs.CompactMetadataIndex.Input)
