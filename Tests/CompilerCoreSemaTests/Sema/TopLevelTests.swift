@@ -52,7 +52,7 @@ struct TopLevelFunctionReachabilityTests {
         #expect(result.codes.contains("KSWIFTK-SEMA-0468"))
         #expect(result.skipped == 0)
     }
-    private func unreachableNames(source: String, fileExtension: String = "kt") throws -> (lean: Set<String>, legacy: Set<String>, leanCount: Int, legacyCount: Int) {
+    private func unreachableNames(source: String, fileExtension: String = "kt") throws -> (lean: Set<String>, leanCount: Int) {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + "." + fileExtension).path
         let ctx = makeCompilationContext(
@@ -72,10 +72,7 @@ struct TopLevelFunctionReachabilityTests {
         let lean = TopLevelFunctionReachability.unreachableFunctionDecls(
             ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
         )
-        let legacy = TopLevelFunctionReachability.legacyUnreachableFunctionDecls(
-            ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
-        )
-        return (names(of: lean), names(of: legacy), lean.count, legacy.count)
+        return (names(of: lean), lean.count)
     }
 
     @Test
@@ -103,9 +100,7 @@ struct TopLevelFunctionReachabilityTests {
         """
         let unusedResult = try unreachableNames(source: unused)
         #expect(unusedResult.lean == ["overloaded"])
-        #expect(unusedResult.legacy == ["overloaded"])
         #expect(unusedResult.leanCount == 2)
-        #expect(unusedResult.legacyCount == 2)
 
         let used = """
         fun overloaded(x: Int): Int = x
@@ -116,7 +111,6 @@ struct TopLevelFunctionReachabilityTests {
         """
         let usedResult = try unreachableNames(source: used)
         #expect(usedResult.lean.isEmpty)
-        #expect(usedResult.legacy.isEmpty)
     }
 
     @Test
@@ -129,12 +123,10 @@ struct TopLevelFunctionReachabilityTests {
         """
         let result = try unreachableNames(source: source)
         #expect(result.lean.isEmpty)
-        #expect(result.legacy.isEmpty)
-
     }
 
     @Test
-    func measuresLeanInputPreparationAgainstLazyScanning() throws {
+    func measuresLeanInputPreparationAtScale() throws {
         let functions = (0 ..< 300).map { index in
             "fun f\(index)(x: Int): Int = x"
         }.joined(separator: "\n")
@@ -160,28 +152,17 @@ struct TopLevelFunctionReachabilityTests {
         }
 
         var leanResult = Set<DeclID>()
-        var legacyResult = Set<DeclID>()
         var leanMilliseconds = Double.infinity
-        var legacyMilliseconds = Double.infinity
         for _ in 0 ..< 5 {
             leanMilliseconds = min(leanMilliseconds, milliseconds {
                 leanResult = TopLevelFunctionReachability.unreachableFunctionDecls(
                     ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
                 )
             })
-            legacyMilliseconds = min(legacyMilliseconds, milliseconds {
-                legacyResult = TopLevelFunctionReachability.legacyUnreachableFunctionDecls(
-                    ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
-                )
-            })
         }
-        #expect(leanResult == legacyResult)
         #expect(leanResult.count == 299)
-        let leanText = String(format: "%.3f", leanMilliseconds)
-        let legacyText = String(format: "%.3f", legacyMilliseconds)
         print(
-            "reachability measurement: lean input preparation+decision \(leanText) ms, "
-                + "legacy lazy scan \(legacyText) ms (300 candidates)"
+            "reachability measurement: lean input preparation+decision \(String(format: "%.3f", leanMilliseconds)) ms (300 candidates)"
         )
     }
 
@@ -193,7 +174,6 @@ struct TopLevelFunctionReachabilityTests {
         """
         let result = try unreachableNames(source: source, fileExtension: "kts")
         #expect(result.lean.isEmpty)
-        #expect(result.legacy.isEmpty)
     }
 
 }
