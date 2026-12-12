@@ -42,33 +42,19 @@ extension BuildASTPhase.ExpressionParser {
         let parsedStatements = parseLambdaBodyStatements(ranges: ranges, tokens: bodyTokens)
         var statements = parsedStatements.statements
 
-        let hasStatementOnlyBody = statements.contains { statementID in
-            if astArena.isCallResultCompoundAssignmentBlock(statementID) {
-                return true
-            }
-            guard let statement = astArena.expr(statementID) else { return false }
-            switch statement {
-            case .localDecl, .localAssign, .memberAssign, .safeMemberAssign, .indexedAssign,
-                 .compoundAssign, .indexedCompoundAssign, .memberCompoundAssign,
-                 .localFunDecl, .localNominalDecl:
-                return true
-            default:
-                return false
-            }
-        }
         let firstPlainExpression = statements.first.map {
             parsedStatements.plainExpressionParses.contains($0)
         } ?? false
-        guard let action = LeanParser.lambdaBodyBlockAction(
+        guard let plan = LeanParser.lambdaBodyBlockPlan(
             rangeCount: ranges.count,
             statementCount: statements.count,
-            hasStatementOnlyBody: hasStatementOnlyBody,
+            lastKind: blockTailKind(statements.last),
             firstRangeAtZero: ranges.first?.0 == 0,
             firstPlainExpression: firstPlainExpression,
             diagnostics: diagnostics,
             fallbackRange: bodySlice.first?.range
         ) else { return nil }
-        switch action {
+        switch plan.action {
         case .rejectWithoutRollback:
             return nil
         case .rollbackAndReject:
@@ -82,7 +68,7 @@ extension BuildASTPhase.ExpressionParser {
             // (e.g. arity-N `curried()` chains) compiled in exponential time.
             return statements[0]
         case .adoptBlock:
-            let trailingExpr = lambdaTrailingExpression(from: &statements)
+            let trailingExpr = plan.hasTrailingExpression ? statements.popLast() : nil
             return astArena.appendExpr(.blockExpr(
                 statements: statements,
                 trailingExpr: trailingExpr,
@@ -251,25 +237,6 @@ extension BuildASTPhase.ExpressionParser {
             return nil
         }
         return expression
-    }
-
-    private func lambdaTrailingExpression(from statements: inout [ExprID]) -> ExprID? {
-        guard let lastID = statements.last, let lastExpr = astArena.expr(lastID) else {
-            return nil
-        }
-
-        switch lastExpr {
-        case .localDecl, .localAssign, .memberAssign, .safeMemberAssign, .indexedAssign,
-             .compoundAssign, .indexedCompoundAssign, .memberCompoundAssign,
-             .localFunDecl, .localNominalDecl:
-            return nil
-        default:
-            if astArena.isCallResultCompoundAssignmentBlock(lastID) {
-                return nil
-            }
-            _ = statements.popLast()
-            return lastID
-        }
     }
 
     private func lambdaBodyRange(

@@ -1,6 +1,7 @@
 import ParserProofs.Lambda
 import ParserProofs.LambdaParameters
 import ParserProofs.Runtime.TypeArgumentScans
+import ParserProofs.Runtime.BlockTrailingExpression
 
 set_option warningAsError true
 
@@ -32,12 +33,13 @@ namespace ParserProofs.Runtime.LambdaBodyPlanBlock
 structure Input where
   rangeCount : UInt64
   statementCount : UInt64
-  hasStatementOnly : UInt8
+  lastKind : UInt8
   firstRangeAtZero : UInt8
   firstPlainExpression : UInt8
 
 structure Result where
   action : UInt8
+  hasTrailingExpression : Bool
 
 private def encodeAction : ParserProofs.LambdaBodyPlan.BlockAction → UInt64
   | .rejectWithoutRollback => 1
@@ -47,10 +49,12 @@ private def encodeAction : ParserProofs.LambdaBodyPlan.BlockAction → UInt64
 
 -- @describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
 def run (input : Input) : Result :=
+  let tail := BlockTrailingExpression.classify input.lastKind
+  -- Only a single range can use the statement kind to change block adoption.
   let action := ParserProofs.LambdaBodyPlan.blockAction
     input.rangeCount.toNat input.statementCount.toNat
-    (input.hasStatementOnly != 0) (input.firstRangeAtZero != 0) (input.firstPlainExpression != 0)
-  ⟨(encodeAction action).toUInt8⟩
+    (decide (tail = .statement)) (input.firstRangeAtZero != 0) (input.firstPlainExpression != 0)
+  ⟨(encodeAction action).toUInt8, decide (tail = .expression)⟩
 
 end ParserProofs.Runtime.LambdaBodyPlanBlock
 
