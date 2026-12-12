@@ -684,34 +684,84 @@ extension CallLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> (getterSymbol: SymbolID, kind: KIRDispatchKind)? {
-        guard isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner)
-        else {
+        // Keep unrelated property reads off the per-call Lean FFI path.
+        guard isBroadcastChannelReceiverType(receiverType, sema: sema, interner: interner) else {
             return nil
         }
+        let receiverSymbol: SymbolID? = {
+            let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+            guard case let .classType(classType) = sema.types.kind(of: nonNullReceiverType) else {
+                return nil
+            }
+            return classType.classSymbol
+        }()
+        let broadcastChannelSymbol = sema.symbols.lookup(
+            fqName: KnownCompilerNames(interner: interner).kotlinxCoroutinesBroadcastChannelFQName
+        )
         let calleeInfo = sema.symbols.symbol(callee)
         let propertySymbol = sema.symbols.accessorOwnerProperty(for: callee)
             ?? (calleeInfo?.kind == .property ? callee : nil)
-        guard let propertySymbol,
-              let ownerSymbol = sema.symbols.parentSymbol(for: propertySymbol),
-              sema.symbols.symbol(ownerSymbol)?.kind == .interface,
-              isChannelRuntimeBridgeName(sema.symbols.externalLinkName(for: propertySymbol))
-                  || isChannelRuntimeBridgeCallee(callee, sema: sema),
-              let methodSlot = kirInterfacePropertyGetterSlot(
-                  interfaceProperty: propertySymbol,
-                  interfaceSymbol: ownerSymbol,
-                  sema: sema,
-                  interner: interner,
-                  cache: driver.ctx.nominalDispatchCache
-              )
-        else {
+        let ownerSymbol = propertySymbol.flatMap { sema.symbols.parentSymbol(for: $0) }
+        let propertyInfo = propertySymbol.flatMap { sema.symbols.symbol($0) }
+        let ownerInfo = ownerSymbol.flatMap { sema.symbols.symbol($0) }
+        let calleeKind: LeanBroadcastChannelPropertyGetterDispatchPlanner.CalleeKind = {
+            guard let propertySymbol else { return .other }
+            if callee == propertySymbol, calleeInfo?.kind == .property {
+                return .property
+            }
+            if let decoded = SyntheticSymbolScheme.decodedPropertyAccessor(callee),
+               decoded.property == propertySymbol
+            {
+                return decoded.kind == .getter ? .getterAccessor : .setterAccessor
+            }
+            if sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol) == callee {
+                return .getterAccessor
+            }
+            if sema.symbols.extensionPropertySetterAccessor(for: propertySymbol) == callee {
+                return .setterAccessor
+            }
+            return .other
+        }()
+        let getterSlot: Int? = {
+            guard let propertySymbol, let ownerSymbol else { return nil }
+            return kirInterfacePropertyGetterSlot(
+                interfaceProperty: propertySymbol,
+                interfaceSymbol: ownerSymbol,
+                sema: sema,
+                interner: interner,
+                cache: driver.ctx.nominalDispatchCache
+            )
+        }()
+        let extensionGetterSymbol = propertySymbol.flatMap {
+            sema.symbols.extensionPropertyGetterAccessor(for: $0)
+        }
+        let syntheticGetterSymbol = propertySymbol.map {
+            SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: $0)
+        } ?? .invalid
+        let interfaceTypeID = ownerSymbol.map {
+            RuntimeTypeCheckToken.stableNominalTypeID(symbol: $0, sema: sema, interner: interner)
+        } ?? 0
+        guard let plan = LeanBroadcastChannelPropertyGetterDispatchPlanner.plan(
+            receiverSymbol: receiverSymbol,
+            broadcastChannelSymbol: broadcastChannelSymbol,
+            ownerKind: ownerInfo?.kind == .interface ? .interface : .other,
+            propertyKind: propertyInfo?.kind == .property ? .property : .other,
+            calleeKind: calleeKind,
+            propertyHasRuntimeChannelBridge: propertySymbol.map {
+                isChannelRuntimeBridgeName(sema.symbols.externalLinkName(for: $0))
+            } ?? false,
+            accessorHasRuntimeChannelBridge: isChannelRuntimeBridgeCallee(callee, sema: sema),
+            getterSlot: getterSlot,
+            extensionGetterSymbol: extensionGetterSymbol,
+            syntheticGetterSymbol: syntheticGetterSymbol,
+            interfaceTypeID: interfaceTypeID
+        ) else {
             return nil
         }
-        let interfaceTypeID = RuntimeTypeCheckToken.stableNominalTypeID(
-            symbol: ownerSymbol, sema: sema, interner: interner
+        return (
+            plan.getterSymbol,
+            .itableDynamic(interfaceTypeID: plan.interfaceTypeID, methodSlot: plan.methodSlot)
         )
-        let getterSymbol = sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol)
-            ?? SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
-        return (getterSymbol, .itableDynamic(interfaceTypeID: interfaceTypeID, methodSlot: methodSlot))
     }
 
     private func isChannelRuntimeBridgeName(_ linkName: String?) -> Bool {
