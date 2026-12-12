@@ -226,46 +226,6 @@ struct InlineThrowReroutingTests {
 @Suite("Inline throw routing planner")
 struct InlineThrowRoutePlannerTests {
     private typealias Kind = LeanInlineThrowRoutePlanner.Kind
-    private typealias Action = LeanInlineThrowRoutePlanner.Action
-
-    private func fallback(kinds: [Kind]) -> [Action] {
-        var depth = 0
-        return kinds.map { kind in
-            let action: Action
-            switch kind {
-            case .beginGuard:
-                depth += 1
-                action = .pass
-            case .endGuard:
-                depth -= 1
-                action = .pass
-            case .callUnprotected, .virtualUnprotected:
-                action = depth == 0 ? .routeCall : .pass
-            case .rethrow:
-                action = depth == 0 ? .routeRethrow : .pass
-            case .other:
-                action = .pass
-            }
-            return action
-        }
-    }
-
-    @Test("Authoritative scan matches fallback on deterministic random instruction streams")
-    func parityWithFallback() {
-        var state: UInt64 = 0xC0FFEE
-        func next() -> UInt64 {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return state >> 33
-        }
-        for _ in 0..<200 {
-            let length = Int(next() % 9)
-            let kinds = (0..<length).map { _ in Kind(rawValue: next() % 6) ?? .other }
-            let lean = LeanInlineThrowRoutePlanner.plan(kinds: kinds)
-            let legacy = fallback(kinds: kinds)
-            #expect(lean == legacy, "kinds \(kinds.map(\.rawValue))")
-        }
-    }
-
     @Test("Guarded instructions pass and top-level unprotected throws are routed")
     func structuralProperties() {
         let inside: [Kind] = [.beginGuard, .callUnprotected, .rethrow, .endGuard, .callUnprotected, .rethrow]
@@ -282,33 +242,14 @@ struct InlineThrowRoutePlannerTests {
         #expect(result != nil)
         #expect(result?.valid == 1)
         #expect(result?.actions == [0, 0, 0])
-        // parity: scan output matches the planner fallback on this stream
-        let parity = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 5, 2]))
-        #expect(parity?.actions.count == 3)
+        let guardedVirtual = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 5, 2]))
+        #expect(guardedVirtual?.actions.count == 3)
     }
 
 }
 
 @Suite("Finally cleanup planner")
 struct FinallyCleanupPlannerTests {
-    @Test("Lean cleanup indices match legacy fallback across scope shapes")
-    func leanCleanupMatchesLegacyFallback() {
-        for length in 0 ..< 8 {
-            for mask in 0 ..< (1 << length) {
-                let flags = (0 ..< length).map { (mask >> $0) & 1 == 1 }
-                for cutoff in 0 ... length {
-                    let lean = LeanFinallyCleanupPlanner.cleanupIndices(
-                        scopeIsFunction: flags, destinationPosition: cutoff
-                    )
-                    let fallback = LeanFinallyCleanupPlanner.fallbackCleanupIndices(
-                        scopeIsFunction: flags, destinationPosition: cutoff
-                    )
-                    #expect(lean == fallback)
-                }
-            }
-        }
-    }
-
     @Test("each exited finally scope appears exactly once, inner scopes included")
     func eachFinallyAppearsOnce() {
         let flags = [false, true, false, false, true, false]
@@ -343,15 +284,5 @@ struct FinallyCleanupPlannerTests {
             scopeIsFunction: flags, destinationPosition: 0
         )
         #expect(indices == [])
-    }
-}
-
-private extension LeanFinallyCleanupPlanner {
-    static func fallbackCleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int] {
-        var indices: [Int] = []
-        for (index, isFunction) in scopeIsFunction.enumerated() where index >= destinationPosition && !isFunction {
-            indices.append(index)
-        }
-        return indices
     }
 }

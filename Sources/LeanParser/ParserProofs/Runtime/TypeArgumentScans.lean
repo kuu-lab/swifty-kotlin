@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.ParameterPrefixes
-import ParserProofs.FunctionParameterBoundaries
+import ParserProofs.FrontendDeclarations
 
 set_option warningAsError true
 

@@ -31,7 +31,7 @@ struct IOBufferingAPIContractTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try #require(ctx.options.stdlibLibraryPath == artifact && ctx.options.includeStdlib == !library)
         return ctx
@@ -41,7 +41,7 @@ struct IOBufferingAPIContractTests {
     func officialBufferingSignaturesDefaultsAndAnnotations(library: Bool) throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let fixture = root.appendingPathComponent("Scripts/kotlinx_io_upstream/buffering/api-shapes.expected.json")
+        let fixture = root.appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/buffering-api-shapes.expected.json")
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         try #require(index.schemaVersion == 1 && index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(index.rows.count == 30)
@@ -381,7 +381,7 @@ struct IOFileAPIContractTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         #expect(ctx.options.stdlibLibraryPath == artifact)
         #expect(ctx.options.includeStdlib == !library)
@@ -409,7 +409,7 @@ struct IOFileAPIContractTests {
     func all41CommonNativeViewsMatch32Declarations(library: Bool) throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Scripts/kotlinx_io_upstream/files/api-shapes.expected.json")
+            .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/files-api-shapes.expected.json")
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         #expect(index.schemaVersion == 1)
         #expect(index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")

@@ -1,0 +1,210 @@
+import ParserProofs.KlibLinkage
+import ParserProofs.Runtime.LeanBatch
+
+set_option warningAsError true
+
+/-
+Record-shaped klib compatibility decision for the generated scan binding.
+Input layout: [abiPresent, abiCount, abiUnits..., sigPresent, sigCount, sigUnits...].
+-/
+
+namespace ParserProofs.Runtime.KlibCompatibility
+
+open ParserProofs.KlibCompatibility
+
+structure Input where
+  words : Array UInt64
+
+structure Result where
+  status : UInt64
+  reason : UInt64
+
+private def readSection (words : Array UInt64) (start : Nat) : Option (List Nat) × Nat :=
+  let present := words[start]!
+  let count := (words[start + 1]!).toNat
+  let units := ((List.range count).map fun i => words[start + 2 + i]!.toNat)
+  (if present == 0 then none else some units, start + 2 + count)
+
+-- @describe word ParserProofs.Runtime.KlibCompatibility.run
+def run (input : Input) : Result :=
+  let (abi, afterAbi) := readSection input.words 0
+  let (signatures, _) := readSection input.words afterAbi
+  match compatibilityDecision abi signatures with
+  | .supported => ⟨0, 0⟩
+  | .missingAbi => ⟨1, 1⟩
+  | .invalidAbi => ⟨1, 2⟩
+  | .unsupportedAbi => ⟨1, 3⟩
+  | .unsupportedSignatures => ⟨1, 4⟩
+
+end ParserProofs.Runtime.KlibCompatibility
+
+namespace ParserProofs.Runtime.KlibCompatibilityFFI
+
+open ParserProofs.KlibCompatibility
+
+@[extern "kswiftk_lean_word_plan_read_input"]
+opaque readInput (context : USize) (index : UInt64) : UInt64
+
+@[extern "kswiftk_lean_word_plan_write_output"]
+opaque writeOutput (context : USize) (index value : UInt64) : IO Unit
+
+private def writeAll (context : USize) (values : List UInt64) : IO UInt64 := do
+  for pair in values.zipIdx do
+    writeOutput context (UInt64.ofNat pair.2) pair.1
+  return UInt64.ofNat values.length
+
+private def readUnits (context : USize) (start count : Nat) : IO (List Nat) := do
+  let mut units := []
+  for index in List.range count do
+    let word := readInput context (UInt64.ofNat (start + index))
+    if word > 65535 then
+      throw (IO.userError "klib compatibility input is not UTF-16")
+    units := word.toNat :: units
+  return units.reverse
+
+private def readOptionalUnits (context : USize) (start : Nat) : IO (Option (List Nat) × Nat) := do
+  let present := readInput context (UInt64.ofNat start)
+  let count := (readInput context (UInt64.ofNat (start + 1))).toNat
+  let units ← readUnits context (start + 2) count
+  return (if present == 0 then none else some units, start + 2 + count)
+
+/-- Input is `[present, length, utf16 units...]` for `abi_version` followed by the
+    same encoding for `ir_signature_versions`. Output is `[0]` for supported or
+    `[1, reason]` for unsupported, where reason is missing ABI=1, invalid ABI=2,
+    unsupported ABI=3, and unsupported signatures=4. -/
+@[export kswiftk_lean_klib_compatibility_compute]
+def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  let failure : UInt64 := 18446744073709551615
+  if inputCount < 4 then return failure
+  let (abi, afterAbi) ← readOptionalUnits context 0
+  if UInt64.ofNat (afterAbi + 2) > inputCount then return failure
+  let (signatures, afterSignatures) ← readOptionalUnits context afterAbi
+  if UInt64.ofNat afterSignatures != inputCount then return failure
+  match compatibilityDecision abi signatures with
+  | .supported => writeAll context [0]
+  | .missingAbi => writeAll context [1, 1]
+  | .invalidAbi => writeAll context [1, 2]
+  | .unsupportedAbi => writeAll context [1, 3]
+  | .unsupportedSignatures => writeAll context [1, 4]
+
+-- Input is [allowsSuffix, projected ASCII graphemes...]. Output is [] on parse
+-- failure or [major, minor, patch] on success.
+@[export kswiftk_lean_klib_manifest_version_compute]
+def computeManifestVersion (context : USize) (inputCount : UInt64) : IO UInt64 := do
+  if inputCount == 0 then return 18446744073709551615
+  let allowsSuffix := readInput context 0 != 0
+  let units ← readUnits context 1 (inputCount.toNat - 1)
+  match parseVersion allowsSuffix units with
+  | none => return 0
+  | some version =>
+    writeAll context [UInt64.ofNat version.major, UInt64.ofNat version.minor, UInt64.ofNat version.patch]
+
+end ParserProofs.Runtime.KlibCompatibilityFFI
+
+namespace ParserProofs.Runtime.KlibDefaultInheritanceFFI
+
+open ParserProofs.KlibDefaultInheritance
+
+private def missing : UInt64 := UInt64.ofNat (UInt64.size - 1)
+
+@[export kswiftk_lean_klib_default_inheritance_compute]
+def compute (context inputCount : USize) : IO Unit := do
+  let read := fun index : Nat => LeanBatch.read context index.toUSize
+  let nodeCount := (← read 0).toNat
+  let rootCount := (← read 1).toNat
+  let total := inputCount.toNat
+  if total < 2 + rootCount + 5 * nodeCount then
+    throw (IO.userError "Truncated KLIB default inheritance graph")
+  let mut roots := Array.emptyWithCapacity rootCount
+  for index in [2:2 + rootCount] do
+    let root := (← read index).toNat
+    if root >= nodeCount then
+      throw (IO.userError "Invalid KLIB default inheritance root")
+    roots := roots.push root
+  let mut offset := 2 + rootCount
+  let mut candidates := Array.emptyWithCapacity nodeCount
+  let mut signatures := Array.emptyWithCapacity nodeCount
+  for _ in [:nodeCount] do
+    if offset + 5 > total then
+      throw (IO.userError "Truncated KLIB default inheritance node")
+    let arity ← read offset
+    let flagCount := (← read (offset + 1)).toNat
+    let hasDefault := (← read (offset + 2)) != 0
+    let owner ← read (offset + 3)
+    let count := (← read (offset + 4)).toNat
+    offset := offset + 5
+    if offset + count > total || (owner != missing && owner.toNat >= nodeCount) then
+      throw (IO.userError "Invalid KLIB default inheritance node")
+    let mut bases := []
+    for index in [offset:offset + count] do
+      let base := (← read index).toNat
+      if base >= nodeCount then
+        throw (IO.userError "Invalid KLIB default inheritance edge")
+      bases := base :: bases
+    offset := offset + count
+    candidates := candidates.push bases.reverse
+    signatures := signatures.push (if arity == missing then none else some {
+      arity := arity.toNat, flagCount, hasDefault,
+      knownOwner := if owner == missing then none else some owner.toNat
+    })
+  if offset != total then
+    throw (IO.userError "Trailing KLIB default inheritance input")
+  for owner in plan candidates signatures roots do
+    LeanBatch.append context (owner.map UInt64.ofNat |>.getD missing)
+
+end ParserProofs.Runtime.KlibDefaultInheritanceFFI
+
+namespace ParserProofs.Runtime.KlibDependencyOrderFFI
+
+-- Input: [module name ID, dependency count, dependency name IDs...] per module.
+-- Output: module indices, or module count plus the flattened index of a missing edge.
+@[export kswiftk_lean_klib_dependency_order]
+def run (words : Array Nat) (emptyName stdlibName : USize) (stdlibPresent : Bool) :
+    Array Nat := Id.run do
+  let mut modules := #[]
+  let mut offset := 0
+  for _ in [:words.size / 2] do
+    if offset == words.size then break
+    let some count := words[offset + 1]? | return #[]
+    let endOffset := offset + 2 + count
+    if endOffset > words.size then return #[]
+    modules := modules.push ⟨words[offset]!, words.extract (offset + 2) endOffset⟩
+    offset := endOffset
+  if offset != words.size then return #[]
+  let implicitStdlib := if stdlibPresent then some stdlibName.toNat else none
+  return (KlibDependencyOrder.plan modules emptyName.toNat implicitStdlib).toArray
+
+end ParserProofs.Runtime.KlibDependencyOrderFFI
+
+namespace ParserProofs.Runtime.KlibExternalConstructorFFI
+
+open ParserProofs.KlibExternalConstructor
+
+@[extern "kswiftk_lean_klib_external_constructor_read_arity"]
+opaque readArity (context : USize) (candidate : UInt64) : UInt64
+
+@[extern "kswiftk_lean_klib_external_constructor_read_compatibility"]
+opaque readCompatibility (context : USize) (candidate argument : UInt64) : UInt8
+
+@[export kswiftk_lean_klib_external_constructor_argument_storage]
+def storage (hasCurrent hasPre240 : UInt8) : UInt8 :=
+  match argumentStorage (hasCurrent != 0) (hasPre240 != 0) with
+  | .current => 0
+  | .pre240 => 1
+  | .regular => 2
+
+@[export kswiftk_lean_klib_external_constructor_select]
+def select (context : USize) (argumentCount candidateCount : UInt64) : UInt64 :=
+  let result := selectUnique candidateCount.toNat fun candidate =>
+    let arity := readArity context candidate.toUInt64
+    let parameterCount := if arity == 0xFFFFFFFFFFFFFFFF then none else some arity.toNat
+    applicable argumentCount.toNat parameterCount fun argument =>
+      match readCompatibility context candidate.toUInt64 argument.toUInt64 with
+      | 0 => .unknown
+      | 1 => .subtype
+      | _ => .mismatch
+  match result with
+  | none => 0
+  | some index => (index + 1).toUInt64
+
+end ParserProofs.Runtime.KlibExternalConstructorFFI

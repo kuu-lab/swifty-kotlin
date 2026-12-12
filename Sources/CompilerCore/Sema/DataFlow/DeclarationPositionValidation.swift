@@ -8,6 +8,7 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner,
         sourceManager: SourceManager,
+        expectActualCandidates: ExpectActualCandidates,
         fullValueClassesEnabled: Bool = false
     ) {
         let symbolToDecl = Dictionary(
@@ -53,6 +54,7 @@ extension DataFlowSemaPhase {
             }
         }
         validateOrphanActualDeclarations(
+            candidates: expectActualCandidates,
             symbols: symbols,
             diagnostics: diagnostics,
             sourceManager: sourceManager
@@ -413,32 +415,35 @@ extension DataFlowSemaPhase {
     /// JVM rejects `actual` declarations without a matching `expect`, and
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.
     private func validateOrphanActualDeclarations(
+        candidates: ExpectActualCandidates,
         symbols: SymbolTable,
         diagnostics: DiagnosticEngine?,
         sourceManager: SourceManager
     ) {
-        for symbol in symbols.allSymbols() {
-            guard symbol.flags.contains(.actualDeclaration),
-                  let declSite = symbol.declSite,
-                  sourceManager.origin(of: declSite.start.file)?.isBundledStdlib != true
-            else {
-                continue
+        guard let diagnostics, !candidates.actuals.isEmpty else { return }
+        let expectNames = Set(candidates.expects.map(\.fqName))
+        let facts: [LeanParser.OrphanActualFacts] = candidates.actuals.map { symbol in
+            guard let declSite = symbol.declSite else { return [] }
+            if sourceManager.origin(of: declSite.start.file)?.isBundledStdlib == true {
+                return [.hasDeclarationSite, .bundledStdlib]
             }
+            var facts: LeanParser.OrphanActualFacts = [.hasDeclarationSite]
             if let parentID = symbols.parentSymbol(for: symbol.id),
                symbols.symbol(parentID)?.flags.contains(.actualDeclaration) == true
             {
-                continue
+                facts.insert(.actualParent)
             }
-            let hasExpectCounterpart = symbols.lookupAll(fqName: symbol.fqName).contains { candidateID in
-                symbols.symbol(candidateID)?.flags.contains(.expectDeclaration) == true
+            if expectNames.contains(symbol.fqName) {
+                facts.insert(.sameNameExpect)
             }
-            if !hasExpectCounterpart {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0410",
-                    "actual declaration has no corresponding expected declaration.",
-                    range: declSite
-                )
-            }
+            return facts
+        }
+        for index in LeanParser.orphanActualDiagnosticIndices(facts) {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0410",
+                "actual declaration has no corresponding expected declaration.",
+                range: candidates.actuals[index].declSite
+            )
         }
     }
 }

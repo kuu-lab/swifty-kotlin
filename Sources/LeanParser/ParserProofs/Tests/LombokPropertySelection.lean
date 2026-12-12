@@ -1,4 +1,4 @@
-import ParserProofs.LombokPropertySelection
+import ParserProofs.Lombok
 
 namespace ParserProofs.Tests.LombokPropertySelection
 

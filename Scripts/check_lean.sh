@@ -17,6 +17,14 @@ if [[ ! -f "${registrations[0]}" ]]; then
 fi
 
 dry_run="${LEANCHECK_DRY_RUN:-0}"
+check_scope="${LEAN_CHECK_SCOPE:-all}"
+case "$check_scope" in
+    all|ffi|sema) ;;
+    *)
+        echo "error: LEAN_CHECK_SCOPE must be all, ffi, or sema (got: $check_scope)." >&2
+        exit 2
+        ;;
+esac
 
 build_parser=true
 for argument in "$@"; do
@@ -50,9 +58,58 @@ while IFS= read -r var_name; do
     ambient_env["$var_name"]="${!var_name}"
 done < <(env_candidates)
 
-run_lean_check() {
+declare -A allowed_modules=()
+filter_by_modules=0
+if [[ -n "${LEAN_CHECK_MODULES:-}" ]]; then
+    filter_by_modules=1
+    IFS=',' read -ra __lean_check_module_list <<< "$LEAN_CHECK_MODULES"
+    for __mod in "${__lean_check_module_list[@]}"; do
+        __mod="${__mod#"${__mod%%[![:space:]]*}"}"
+        __mod="${__mod%"${__mod##*[![:space:]]}"}"
+        [[ -n "$__mod" ]] && allowed_modules["$__mod"]=1
+    done
+fi
+
+filter_matches_selected_modules() {
+    local filter="$1"
+    (( filter_by_modules )) || return 0
+    local module
+    module="$(printf '%s' "$filter" | sed -n 's/^\^//; s/\\\..*//p')"
+    if [[ -z "$module" ]]; then
+        echo "error: Unable to determine test module from Lean check filter: $filter" >&2
+        exit 1
+    fi
+    [[ -n "${allowed_modules[$module]+x}" ]]
+}
+
+ensure_oracle_modules_built() {
+    [[ "$dry_run" == "1" ]] && return 0
+    local stamp="$work_dir/.oracle-modules-built"
+    [[ -f "$stamp" ]] && return 0
+    local lean_prefix lake_bin
+    lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
+    lake_bin="$lean_prefix/bin/lake"
+    local oracle_modules=()
+    if compgen -G 'Tests/Formal/*.lean' >/dev/null 2>&1; then
+        while IFS= read -r module; do
+            [[ -n "$module" ]] && oracle_modules+=("$module")
+        done < <(awk '/^import ParserProofs[.]/{ print $2 }' Tests/Formal/*.lean | awk '!seen[$0]++')
+    fi
+    (
+        cd Sources/LeanParser
+        if (( ${#oracle_modules[@]} > 0 )); then
+            "$lake_bin" build "${oracle_modules[@]}"
+        else
+            "$lake_bin" build
+        fi
+    )
+    : > "$stamp"
+}
+
+record_lean_check() {
     local filter="$1"
     shift
+    filter_matches_selected_modules "$filter" || return 0
     local check_name="${current_check_name:-unknown}"
     local module name value arg envsig="" extrasig=""
     module="$(printf '%s' "$filter" | sed -n 's/^\^//; s/\\\..*//p')"
@@ -72,12 +129,27 @@ run_lean_check() {
         "$check_name" "$module" "$envsig" "$extrasig" "$filter" >> "$manifest"
 }
 
+run_lean_check() {
+    [[ "$check_scope" == all || "$check_scope" == ffi ]] || return 0
+    record_lean_check "$@"
+}
+
+run_lean_integration_check() {
+    [[ "$check_scope" == all || "$check_scope" == sema ]] || return 0
+    record_lean_check "$@"
+}
+
 run_lean_oracle_check() (
     local formal_test=$1 oracle_variable=$2 filter=$3
     local output="$work_dir/${formal_test%.lean}.json"
     shift 3
+    [[ "$check_scope" == all || "$check_scope" == ffi ]] || exit 0
+    filter_matches_selected_modules "$filter" || exit 0
     if [[ ! -f "$output" && "$dry_run" != "1" ]]; then
-        local tmp_output
+        ensure_oracle_modules_built
+        local lean_prefix lake_bin tmp_output
+        lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
+        lake_bin="$lean_prefix/bin/lake"
         tmp_output="$(mktemp "$work_dir/${formal_test%.lean}.XXXXXX")"
         (
             cd Sources/LeanParser
@@ -88,27 +160,6 @@ run_lean_oracle_check() (
     export "$oracle_variable=$output"
     run_lean_check "$filter" "$@"
 )
-
-if [[ "$dry_run" == "1" ]]; then
-    lake_bin="lake"
-else
-    lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
-    lake_bin="$lean_prefix/bin/lake"
-    oracle_modules=()
-    if compgen -G 'Tests/Formal/*.lean' >/dev/null 2>&1; then
-        while IFS= read -r module; do
-            [[ -n "$module" ]] && oracle_modules+=("$module")
-        done < <(awk '/^import ParserProofs[.]/{ print $2 }' Tests/Formal/*.lean | awk '!seen[$0]++')
-    fi
-    (
-        cd Sources/LeanParser
-        if (( ${#oracle_modules[@]} > 0 )); then
-            "$lake_bin" build "${oracle_modules[@]}"
-        else
-            "$lake_bin" build
-        fi
-    )
-fi
 
 # Discovery pass: source every registration with the recording helpers above.
 # Each file still runs in its own subshell so top-level state cannot leak
@@ -126,11 +177,14 @@ done
 # startup cover many registrations. Filters are joined verbatim with `|`:
 # each keeps its own `^` anchor inside the alternation, which is exactly the
 # union the separate invocations used to compute.
-declare -A group_filter=() group_names=() group_module=() group_env=() group_extra=()
+declare -A group_filter=() group_names=() group_module=() group_env=() group_extra=() seen_checks=()
 group_order=()
 while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
     [[ -z "$filter" ]] && continue
     group_key="$module"$'\x1e'"$envsig"$'\x1e'"$extrasig"
+    seen_key="$group_key"$'\x1e'"$filter"
+    [[ -z "${seen_checks[$seen_key]+x}" ]] || continue
+    seen_checks[$seen_key]=1
     if [[ -z "${group_names[$group_key]+x}" ]]; then
         group_order+=("$group_key")
         group_names[$group_key]="$check_name"

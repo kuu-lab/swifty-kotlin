@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.AnnotationConstantFFI
+import ParserProofs.Runtime.AnnotationRuntime
 
 set_option warningAsError true
 
