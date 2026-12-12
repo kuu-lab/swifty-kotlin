@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_manifest_merge_compute(size_t context, uint64_t input_count);
-
 typedef struct {
     const uint64_t *input;
     size_t input_count;

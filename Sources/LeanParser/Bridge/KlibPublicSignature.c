@@ -9,8 +9,6 @@ typedef struct {
     klib_signature_assemble_fn assemble;
 } klib_signature_callbacks;
 
-extern lean_object *kswiftk_lean_klib_public_signature_resolve(size_t context, uint64_t index);
-
 lean_object *kswiftk_lean_klib_public_signature_read(size_t context, uint64_t frame, uint64_t index) {
     klib_signature_callbacks *callbacks = (klib_signature_callbacks *)context;
     uint64_t first = 0, second = 0;

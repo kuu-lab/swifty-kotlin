@@ -7,9 +7,6 @@ typedef struct {
     lateinit_query_fn query;
 } lateinit_queries;
 
-extern lean_object *kswiftk_lean_lateinit_is_initialized_compute(
-    size_t, uint8_t, uint64_t, uint64_t, size_t);
-
 lean_object *kswiftk_lean_lateinit_is_initialized_query(
     size_t context, uint8_t kind, uint64_t id
 ) {

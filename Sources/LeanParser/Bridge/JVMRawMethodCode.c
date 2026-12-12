@@ -4,9 +4,6 @@ typedef uint8_t (*match_name_fn)(void *, uint16_t);
 typedef void (*emit_row_fn)(void *, size_t, size_t, size_t, size_t);
 typedef lean_object *(*scanner_fn)(size_t, size_t, size_t);
 
-extern lean_object *kswiftk_lean_jvm_raw_method_scan(size_t, size_t, size_t);
-extern lean_object *kswiftk_lean_jvm_raw_code_scan(size_t, size_t, size_t);
-
 typedef struct {
     const uint8_t *bytes;
     size_t limit;

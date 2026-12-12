@@ -9,9 +9,6 @@ typedef struct {
     uint64_t *interface;
 } function_value_sam_io;
 
-extern lean_object *kswiftk_lean_function_value_sam_plan(size_t context, uint8_t operation,
-                                                         uint64_t input);
-
 lean_object *kswiftk_lean_function_value_sam_query(size_t context, uint8_t operation,
                                                    uint64_t first, uint64_t second) {
     function_value_sam_io *io = (function_value_sam_io *)context;

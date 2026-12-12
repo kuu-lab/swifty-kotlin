@@ -7,9 +7,6 @@ typedef struct {
     catch_type_lookup_fn lookup;
 } catch_type_callbacks;
 
-extern lean_object *kswiftk_lean_catch_type_resolution_compute(size_t context, size_t path_length,
-                                                               uint8_t has_type, uint8_t type_resolved);
-
 lean_object *kswiftk_lean_catch_type_lookup(size_t context, uint8_t operation, size_t index) {
     const catch_type_callbacks *callbacks = (const catch_type_callbacks *)context;
     return lean_io_result_mk_ok(lean_box(callbacks->lookup(callbacks->state, operation, index)));

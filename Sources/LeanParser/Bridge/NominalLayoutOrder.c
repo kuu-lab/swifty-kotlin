@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_nominal_layout_compute(size_t context, size_t root_count,
-                                                      uint64_t max_depth, uint64_t max_types);
 typedef struct {
     const uint32_t *roots;
     void *swift_context;

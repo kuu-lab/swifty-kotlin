@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_alias_parameter_variance_compute(
-    size_t context, uint32_t root, uint32_t parameter, uint64_t max_depth);
-
 typedef struct {
     void *swift_context;
     uint64_t (*load)(void *context, uint32_t type);

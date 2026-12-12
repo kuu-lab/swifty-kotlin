@@ -1,6 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_delegate_semicolon_span(size_t context, size_t count, size_t start);
 uint64_t kswiftk_lean_parser_delegate_semicolon_span(void *state, read_token_fn read_token,
                                                      size_t count, size_t start) {
     if (!kswiftk_lean_bridge_prepare_thread()) {

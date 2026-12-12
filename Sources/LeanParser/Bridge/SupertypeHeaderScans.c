@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_supertype_header(size_t context, size_t count, size_t start,
-                                                  size_t limit, uint8_t mode, uint8_t operation);
 uint64_t kswiftk_lean_parser_scan_supertype_header(void *state, read_token_fn read_token,
                                                   size_t count, size_t start, size_t limit,
                                                   uint8_t mode, uint8_t operation) {

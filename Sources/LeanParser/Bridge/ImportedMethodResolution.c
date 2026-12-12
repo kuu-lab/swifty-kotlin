@@ -1,9 +1,6 @@
 #include "../BridgeSupport.h"
 #include <string.h>
 
-extern lean_object *kswiftk_lean_imported_method_resolve(
-    size_t context, size_t count, uint64_t arity, uint8_t is_suspend);
-
 typedef struct {
     const uint64_t *words;
     void *swift_context;

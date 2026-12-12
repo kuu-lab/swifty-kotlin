@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_jvm_metadata_type_expand(size_t context, uint64_t root,
-                                                         size_t table_size, size_t first_nullable);
-
 typedef struct {
     void *state;
     /* The load header packs the child count above the nullable bit; UINT64_MAX signals failure. */

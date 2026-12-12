@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_test_suite_hooks_compute(size_t context, size_t count, uint8_t has_suite);
-
 typedef uint8_t (*compare_hook_names_fn)(const void *, size_t, size_t);
 
 typedef struct {

@@ -1,8 +1,6 @@
 #include "../BridgeSupport.h"
 
 typedef void (*zip_entry_fn)(void *, uint64_t, uint64_t, uint64_t, uint64_t, uint16_t, uint32_t, uint32_t);
-extern lean_object *kswiftk_lean_zip_decode(size_t context, uint64_t count, uint64_t entry_limit,
-                                          uint64_t total_limit);
 
 typedef struct {
     const uint8_t *bytes;

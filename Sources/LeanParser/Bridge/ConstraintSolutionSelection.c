@@ -16,9 +16,6 @@ typedef struct {
     bool valid;
 } constraint_solution_callbacks;
 
-extern lean_object *kswiftk_lean_constraint_solution_compute(
-    size_t context, size_t row_count, uint32_t error_type);
-
 uint64_t kswiftk_lean_constraint_solution_read(size_t context, size_t index) {
     constraint_solution_callbacks *callbacks = (constraint_solution_callbacks *)context;
     if (index >= callbacks->input_count) {

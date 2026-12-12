@@ -1,10 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_when_coverage_input_selection_from_scalars(
-    uint8_t condition_kind, uint8_t condition_value, uint8_t condition_type_is_boolean,
-    uint8_t checks_subject, uint8_t has_target_type, uint8_t is_negated,
-    uint8_t is_guarded);
-
 int32_t kswiftk_lean_parser_when_coverage_input_selection(
     uint8_t condition_kind, uint8_t condition_value, uint8_t condition_type_is_boolean,
     uint8_t checks_subject, uint8_t has_target_type, uint8_t is_negated,

@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_supertype_constructor_argument_end(size_t context, size_t count,
-                                                                    size_t start);
 uint64_t kswiftk_lean_parser_supertype_constructor_argument_end(void *state, read_token_fn read_token,
                                                                 size_t count, size_t start) {
     if (!kswiftk_lean_bridge_prepare_thread()) {

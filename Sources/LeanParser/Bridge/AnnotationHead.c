@@ -6,9 +6,6 @@ typedef struct {
     emit_annotation_head_fn emit_head;
 } annotation_head_callbacks;
 
-extern lean_object *kswiftk_lean_annotation_head(size_t context, size_t count, size_t start,
-                                                uint8_t allow_use_site_target);
-
 lean_object *kswiftk_lean_emit_annotation_head(size_t context, size_t name_start, size_t name_end,
                                                size_t target_index, size_t invalid_target_index) {
     parser_callbacks *callbacks = (parser_callbacks *)context;

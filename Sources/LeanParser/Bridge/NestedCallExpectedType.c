@@ -13,9 +13,6 @@ typedef struct {
     nested_call_emit_argument_fn emit_argument;
 } nested_call_callbacks;
 
-extern lean_object *kswiftk_lean_nested_call_expected_compute(
-    size_t context, uint8_t mode, uint32_t original, uint32_t expected);
-
 lean_object *kswiftk_lean_nested_call_expected_shape(
     size_t context, uint32_t type) {
     const nested_call_callbacks *callbacks = (const nested_call_callbacks *)context;

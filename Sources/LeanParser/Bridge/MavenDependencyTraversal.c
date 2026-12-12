@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_maven_traversal_compute(size_t context, size_t root_count,
-                                                        size_t excluded_count);
-
 typedef uint8_t (*read_edge_fn)(void *, size_t, uint64_t *, uint64_t *);
 typedef size_t (*load_descriptor_fn)(void *, uint64_t, size_t *);
 typedef void (*emit_request_fn)(void *, uint64_t, uint8_t);

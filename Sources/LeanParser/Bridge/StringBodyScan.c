@@ -3,8 +3,6 @@
 typedef uint32_t (*classify_scalar_fn)(const uint8_t *, size_t);
 typedef void (*emit_event_fn)(void *, size_t, size_t, size_t);
 
-extern lean_object *kswiftk_lean_string_body_scan_compute(size_t context, size_t count);
-
 typedef struct {
     const uint8_t *bytes;
     size_t count;

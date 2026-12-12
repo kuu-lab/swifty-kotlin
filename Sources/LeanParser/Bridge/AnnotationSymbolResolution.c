@@ -7,10 +7,6 @@ typedef struct {
     annotation_symbol_query_fn query;
 } annotation_symbol_callbacks;
 
-extern lean_object *kswiftk_lean_annotation_symbol_resolve(
-    size_t context, size_t package_depth, size_t owner_count, size_t import_count,
-    uint8_t qualified, uint8_t allow_global_short_name);
-
 lean_object *kswiftk_lean_annotation_symbol_query(
     size_t context, uint8_t operation, size_t index, size_t depth) {
     annotation_symbol_callbacks *callbacks = (annotation_symbol_callbacks *)context;

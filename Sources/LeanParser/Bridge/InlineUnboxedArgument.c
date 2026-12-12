@@ -8,9 +8,6 @@ struct inline_unboxed_argument_input {
     const uint32_t *callees;
 };
 
-extern lean_object *kswiftk_lean_inline_unboxed_argument_compute(
-    size_t context, uint64_t instruction_count, uint32_t argument, uint64_t callee_count);
-
 uint64_t kswiftk_lean_inline_argument_read_definition(size_t context, uint64_t index, uint32_t value) {
     const struct inline_unboxed_argument_input *input = (const struct inline_unboxed_argument_input *)context;
     return input->read_definition(input->instructions, index, value);

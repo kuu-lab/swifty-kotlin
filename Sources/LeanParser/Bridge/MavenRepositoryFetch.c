@@ -1,10 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_maven_repository_cache_decision(
-    uint8_t has_artifact, uint8_t has_marker, uint8_t offline);
-extern lean_object *kswiftk_lean_maven_repository_search_decision(
-    uint8_t found, uint8_t has_next, lean_obj_arg suffix);
-
 uint64_t kswiftk_lean_maven_repository_cache(uint8_t has_artifact, uint8_t has_marker, uint8_t offline) {
     if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
     return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_maven_repository_cache_decision(

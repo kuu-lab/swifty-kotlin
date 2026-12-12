@@ -1,9 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint64_t kswiftk_lean_array_component_project(uint64_t word, uint32_t any_type);
-extern lean_object *kswiftk_lean_array_component_plan(size_t context, uint32_t input, uint32_t any_type,
-                                                     uint8_t use_reified);
-
 typedef struct {
     void *swift_context;
     uint64_t (*query)(void *context, uint8_t operation, uint32_t id);

@@ -2,8 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_gc_root_liveness_compute(size_t context, size_t count);
-
 typedef struct {
     const uint64_t *input;
     uint64_t *summary;

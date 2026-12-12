@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_unsafe_variance_collect(size_t context, uint32_t root);
-
 typedef uint64_t (*unsafe_variance_exchange_fn)(void *, uint8_t, uint64_t);
 
 typedef struct {

@@ -6,7 +6,6 @@ typedef struct {
     parse_bracket_element_fn parse_bracket_element;
 } bracket_literal_callbacks;
 
-extern lean_object *kswiftk_lean_scan_bracket_literal(size_t context, size_t count, size_t start);
 lean_object *kswiftk_lean_parse_bracket_element(size_t context, size_t index) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
     bracket_literal_callbacks *feature = (bracket_literal_callbacks *)callbacks->feature;

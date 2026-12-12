@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_type_variable_search(size_t context, uint32_t root);
-
 typedef struct {
     void *swift_context;
     uint64_t (*load_node)(void *context, uint32_t node);

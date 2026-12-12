@@ -11,9 +11,6 @@ typedef struct {
     upper_bound_emit_fn emit;
 } upper_bound_callbacks;
 
-extern lean_object *kswiftk_lean_conflicting_class_upper_bounds(
-    size_t context, size_t count);
-
 lean_object *kswiftk_lean_class_upper_bound_kind(size_t context, size_t index) {
     const upper_bound_callbacks *callbacks = (const upper_bound_callbacks *)context;
     return lean_io_result_mk_ok(lean_box(callbacks->kind(callbacks->state, index)));

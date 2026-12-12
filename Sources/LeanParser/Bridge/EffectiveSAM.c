@@ -8,9 +8,6 @@ typedef struct {
     sam_query_fn query;
 } sam_context;
 
-extern lean_object *kswiftk_lean_sam_compute(size_t context, size_t concrete_count,
-                                           size_t candidate_count);
-
 uint64_t kswiftk_lean_sam_read_concrete_key(size_t context, size_t index) {
     return ((sam_context *)context)->concrete_keys[index];
 }
