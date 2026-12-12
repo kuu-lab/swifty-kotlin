@@ -304,7 +304,7 @@ struct PrimaryCtorVisibilityTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         #expect(

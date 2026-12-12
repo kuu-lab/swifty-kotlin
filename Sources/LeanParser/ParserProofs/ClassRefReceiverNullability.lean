@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 
 namespace ParserProofs.ClassRefReceiverNullability
 

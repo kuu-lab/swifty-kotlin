@@ -170,24 +170,49 @@ extension NativeEmitter.FunctionEmissionContext {
             }
             return (candidate.symbol, llvmFunction, candidate.params.map(\.type))
         }
-        let exactMatches = candidates.filter { candidate in
-            guard argumentTypes.count == candidate.parameters.count else {
-                return false
+        guard !candidates.isEmpty else {
+            return nil
+        }
+
+        let selectedCandidate: (symbol: SymbolID, function: NativeEmitter.LLVMFunction, parameters: [TypeID])?
+        if let decision = LeanUnnamedInternalFunctionResolver.select(
+            argumentTypes: argumentTypes,
+            candidates: candidates.map(\.parameters)
+        ) {
+            switch decision {
+            case let .selected(index):
+                guard candidates.indices.contains(index) else {
+                    return nil
+                }
+                selectedCandidate = candidates[index]
+            case .unresolved:
+                return nil
             }
-            return zip(argumentTypes, candidate.parameters).allSatisfy { argumentType, parameterType in
-                guard let argumentType else {
+        } else {
+            let exactMatches = candidates.filter { candidate in
+                guard argumentTypes.count == candidate.parameters.count else {
                     return false
                 }
-                return argumentType == parameterType
+                return zip(argumentTypes, candidate.parameters).allSatisfy { argumentType, parameterType in
+                    guard let argumentType else {
+                        return false
+                    }
+                    return argumentType == parameterType
+                }
+            }
+            if exactMatches.count == 1, let match = exactMatches.first {
+                selectedCandidate = match
+            } else if candidates.count == 1, let match = candidates.first {
+                selectedCandidate = match
+            } else {
+                return nil
             }
         }
-        if exactMatches.count == 1, let match = exactMatches.first {
-            return (match.symbol, match.function)
+
+        guard let selectedCandidate else {
+            return nil
         }
-        if candidates.count == 1, let match = candidates.first {
-            return (match.symbol, match.function)
-        }
-        return nil
+        return (selectedCandidate.symbol, selectedCandidate.function)
     }
 
     func internalSignature(for symbol: SymbolID?) -> (parameters: [TypeID], returnType: TypeID)? {

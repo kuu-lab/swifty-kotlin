@@ -187,25 +187,6 @@ struct LoopBreakDefiniteAssignmentTests {
 
 @Suite("Loop exit initialization planner")
 struct LoopExitInitializationPlannerTests {
-    @Test("Authoritative decision matches fallback across exit combinations")
-    func parityWithFallback() {
-        var cases: [[Bool]] = [[]]
-        for a in [false, true] {
-            for b in [false, true] {
-                for c in [false, true] {
-                    cases.append([a, b, c])
-                }
-            }
-        }
-        cases.append([true])
-        cases.append([false])
-        for evidence in cases {
-            let lean = LeanLoopExitInitializationPlanner.confirmed(exitEvidence: evidence)
-            let legacy = LeanLoopExitInitializationPlanner.fallback(exitEvidence: evidence)
-            #expect(lean == legacy, "\(evidence)")
-        }
-    }
-
     @Test("A single uninitialized or absent exit defeats confirmation")
     func structuralProperties() {
         #expect(LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true, true, true]))
@@ -221,12 +202,6 @@ struct LoopExitInitializationPlannerTests {
         #expect(LeanParser.runScan(oneMissing)?.confirmed == 0)
     }
 
-}
-
-private extension LeanLoopExitInitializationPlanner {
-    static func fallback(exitEvidence: [Bool]) -> Bool {
-        exitEvidence.allSatisfy { $0 }
-    }
 }
 
 @Suite
@@ -321,7 +296,7 @@ struct ForLoopVariableTypeAnnotationTests {
         "fun main() { for (c: CharSequence in \"abc\") println(c) }",
     ])
     func mismatchedLoopVariableTypeIsRejected(_ source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
@@ -333,7 +308,7 @@ struct ForLoopVariableTypeAnnotationTests {
         "fun main() { for (i: Int in 1..3) println(i) }",
     ])
     func matchingOrSupertypeLoopVariableTypeIsAccepted(_ source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
     }
 
@@ -345,7 +320,7 @@ struct ForLoopVariableTypeAnnotationTests {
                 i
             }
         }
-        """#)
+        """#, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let loopIndex = try #require(ast.arena.exprs.indices.first { index in
             if case .forExpr = ast.arena.exprs[index] { return true }

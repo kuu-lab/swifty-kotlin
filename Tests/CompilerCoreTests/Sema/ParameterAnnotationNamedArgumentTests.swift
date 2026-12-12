@@ -23,7 +23,7 @@ struct ParameterAnnotationNamedArgumentTests {
             )
 
             fun top(@Label(value = "p") p: Int, @Label(value = "q") vararg rest: Int): Int = p + rest.size
-            """)
+            """, includeStdlib: true)
     }
 
     @Test
@@ -33,7 +33,8 @@ struct ParameterAnnotationNamedArgumentTests {
                 annotation class Label(val value: String)
                 fun top(@Label(value = "p") private p: Int): Int = p
                 """,
-            expecting: [.error("KSWIFTK-SEMA-0400", containing: "modifier 'private' is not applicable to 'value parameter'")]
+            expecting: [.error("KSWIFTK-SEMA-0400", containing: "modifier 'private' is not applicable to 'value parameter'")],
+            includeStdlib: true
         )
     }
 }
