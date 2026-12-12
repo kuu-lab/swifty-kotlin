@@ -67,7 +67,7 @@ struct CompilerPluginComposeTests {
         }
         """
 
-        let ctx = try loweringContext(from: [composeRuntimeStubs, userSource], emit: .kirDump)
+        let ctx = try loweringContext(from: [composeRuntimeStubs, userSource], emit: .kirDump, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
 
@@ -130,7 +130,7 @@ struct CompilerPluginComposeTests {
         }
         """
 
-        let ctx = try kirContext(from: [composeRuntimeStubs, userSource], emit: .kirDump)
+        let ctx = try kirContext(from: [composeRuntimeStubs, userSource], emit: .kirDump, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
     }
@@ -183,7 +183,7 @@ struct CompilerPluginComposeTests {
         """
 
         try withTemporaryFiles(contents: [composeRuntimeStubs, badSource]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
             let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
             #expect(codes.contains("KSWIFTK-SEMA-0490")) // @Composable suspend fun

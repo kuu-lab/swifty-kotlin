@@ -23,7 +23,7 @@ struct CodegenBackendCollectionIsNullOrEmptyTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)

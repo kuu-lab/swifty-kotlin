@@ -20,7 +20,7 @@ struct BundledStdlibOrderingTests {
             "fun alpha(): Int = 1",
             "fun beta(): Int = 2",
         ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try LoadSourcesPhase().run(ctx)
 
@@ -47,7 +47,7 @@ struct BundledStdlibOrderingTests {
     @Test
     func testLexAndParseRecordBundledStdlibSubPhases() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path], frontendFlags: ["time-phases"])
+            let ctx = makeCompilationContext(inputs: [path], frontendFlags: ["time-phases"], includeStdlib: true)
             let timer = PhaseTimer()
             ctx.installPhaseTimer(timer)
 
@@ -71,7 +71,7 @@ struct BundledStdlibOrderingTests {
     @Test
     func testRandomInteropUsesKotlinStdlibPlatformFilename() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
 
             try LoadSourcesPhase().run(ctx)
 
@@ -91,7 +91,7 @@ struct BundledStdlibOrderingTests {
     @Test
     func testNativeBundledFilenamesFollowKotlinNativeLayout() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
 
             try LoadSourcesPhase().run(ctx)
 
@@ -150,7 +150,7 @@ struct BundledStdlibOrderingTests {
     @Test
     func testKotlinxIoFoundationUsesUpstreamFilenames() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try LoadSourcesPhase().run(ctx)
             let paths = Set(ctx.sourceManager.fileIDs().map { ctx.sourceManager.path(of: $0) })
             for name in ["Annotations.kt", "-Util.kt", "-CommonPlatform.kt", "ByteStrings.kt", "Buffers.kt"] {
@@ -191,7 +191,7 @@ struct BundledStdlibOrderingTests {
     @Test
     func testKotlinxBundledFilenamesAreInjected() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try LoadSourcesPhase().run(ctx)
             let paths = Set(ctx.sourceManager.fileIDs().map { ctx.sourceManager.path(of: $0) })
             for expected in [
@@ -307,7 +307,7 @@ struct BundledStdlibOrderingTests {
     @Test
     func testMigratedBundledFilenamesFollowUpstreamLayout() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
 
             try LoadSourcesPhase().run(ctx)
 
