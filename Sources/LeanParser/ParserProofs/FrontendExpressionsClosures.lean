@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 import ParserProofs.LocalDestructuring
 
 -- Original module: ParserProofs.AnonymousFunctionStart
