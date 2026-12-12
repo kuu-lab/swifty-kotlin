@@ -571,7 +571,37 @@ inductive Result where
   | signedOverflow
   deriving DecidableEq, Repr
 
-private def uint64Max : Nat := 2^64 - 1
+inductive UnsignedKind where
+  | ubyte | ushort | uint | ulong
+
+def UnsignedKind.exclusiveLimit : UnsignedKind → Nat
+  | .ubyte => 2^8
+  | .ushort => 2^16
+  | .uint => 2^32
+  | .ulong => 2^64
+
+inductive CoercionLiteral where
+  | int | uint | ulong
+  deriving DecidableEq
+
+def UnsignedKind.coercionLiteral : UnsignedKind → CoercionLiteral
+  | .ubyte | .ushort => .int
+  | .uint => .uint
+  | .ulong => .ulong
+
+def coerceSigned (target : UnsignedKind) (value : Int) : Option CoercionLiteral :=
+  if 0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit then
+    some target.coercionLiteral
+  else none
+
+theorem coerceSigned_eq_some_iff (target : UnsignedKind) (value : Int) (literal : CoercionLiteral) :
+    coerceSigned target value = some literal ↔
+      0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit ∧ target.coercionLiteral = literal := by
+  by_cases fits : 0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit
+  · simp [coerceSigned, fits, fits.1, fits.2]
+  · simp [coerceSigned, fits, ← and_assoc]
+
+private def uint64Max : Nat := UnsignedKind.ulong.exclusiveLimit - 1
 
 private def splitRadix : List UInt8 → Nat × List UInt8
   | 48 :: marker :: rest =>
@@ -610,7 +640,7 @@ def classifySigned (forceLong : Bool) (value : Int) : Result :=
   else .int value
 
 def classifyUnsigned (forceLong : Bool) (magnitude : Nat) : Result :=
-  if forceLong || decide (2^32 ≤ magnitude) then .ulong magnitude else .uint magnitude
+  if forceLong || decide (UnsignedKind.uint.exclusiveLimit ≤ magnitude) then .ulong magnitude else .uint magnitude
 
 private def normalize (bytes : List UInt8) : List UInt8 := bytes.filter (· != 95)
 
@@ -698,11 +728,11 @@ theorem signed_overflow_iff (forceLong negative : Bool) (magnitude : Nat) :
 
 theorem unsigned_int_iff (forceLong : Bool) (value : Nat) :
     classifyUnsigned forceLong value = .uint value ↔ forceLong = false ∧ value < 2^32 := by
-  cases forceLong <;> simp [classifyUnsigned] <;> split <;> simp_all <;> omega
+  cases forceLong <;> simp [classifyUnsigned, UnsignedKind.exclusiveLimit] <;> split <;> simp_all <;> omega
 
 theorem unsigned_long_iff (forceLong : Bool) (value : Nat) :
     classifyUnsigned forceLong value = .ulong value ↔ forceLong = true ∨ 2^32 ≤ value := by
-  cases forceLong <;> simp [classifyUnsigned] <;> split <;> simp_all
+  cases forceLong <;> simp [classifyUnsigned, UnsignedKind.exclusiveLimit] <;> split <;> simp_all
 
 end ParserProofs.IntegerLiteral
 

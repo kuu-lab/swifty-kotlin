@@ -2223,11 +2223,11 @@ extension OverloadResolver {
         guard let primitive = types.primitiveTypeForIntegerLiteralContext(parameterType) else { return nil }
         if let value = argument.signedIntegerLiteral {
             if allowsImplicitIntegerCoercion,
-               let coercedType = implicitSignedIntegerCoercionTargetType(
+               let coercion = implicitSignedIntegerCoercion(
                    value, parameterType: parameterType, types: types
                )
             {
-                return coercedType
+                return coercion.type
             }
             switch primitive {
             case .byte where (-128...127).contains(value): return types.byteType
