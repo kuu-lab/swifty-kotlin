@@ -1,4 +1,4 @@
-import ParserProofs.TrailingLambdaAcceptance
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs.Tests.TrailingLambdaAcceptance
 

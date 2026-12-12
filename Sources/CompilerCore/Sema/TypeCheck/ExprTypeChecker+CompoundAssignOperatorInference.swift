@@ -5,6 +5,13 @@ extension ExprTypeChecker {
         let assignedType: TypeID
     }
 
+    private enum IncrementDecrementOperatorLookup {
+        case missing
+        case noViableOverload
+        case diagnostic(Diagnostic)
+        case resolved(name: InternedString, returnType: TypeID)
+    }
+
     private func bindCompoundAssignmentOperatorCall(
         exprID: ExprID,
         op: CompoundAssignOp,
@@ -182,15 +189,14 @@ extension ExprTypeChecker {
         return sema.types.unitType
     }
 
-    private func bindIncrementDecrementOperatorCall(
+    private func resolveIncrementDecrementOperator(
         exprID: ExprID,
         op: CompoundAssignOp,
         receiverType: TypeID,
-        assignmentType: TypeID,
         range: SourceRange,
         locals: LocalBindings,
         ctx: TypeInferenceContext
-    ) -> IncrementDecrementInferenceResult? {
+    ) -> IncrementDecrementOperatorLookup {
         let sema = ctx.sema
         let interner = ctx.interner
         let operatorName: InternedString? = switch op {
@@ -201,7 +207,7 @@ extension ExprTypeChecker {
         default:
             nil
         }
-        guard let operatorName else { return nil }
+        guard let operatorName else { return .missing }
         let call = CallExpr(
             range: range,
             calleeName: operatorName,
@@ -217,7 +223,7 @@ extension ExprTypeChecker {
             ctx: ctx
         )
         guard !operatorCandidates.isEmpty else {
-            return nil
+            return .missing
         }
 
         let resolved = ctx.resolver.resolveCall(
@@ -228,24 +234,10 @@ extension ExprTypeChecker {
             ctx: ctx.sema
         )
         if let diagnostic = resolved.diagnostic {
-            ctx.sema.diagnostics.emit(diagnostic)
-            sema.bindings.bindExprType(exprID, type: sema.types.errorType)
-            return IncrementDecrementInferenceResult(
-                expressionType: sema.types.errorType,
-                assignedType: sema.types.errorType
-            )
+            return .diagnostic(diagnostic)
         }
         guard let chosen = resolved.chosenCallee else {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            sema.bindings.bindExprType(exprID, type: sema.types.errorType)
-            return IncrementDecrementInferenceResult(
-                expressionType: sema.types.errorType,
-                assignedType: sema.types.errorType
-            )
+            return .noViableOverload
         }
 
         let dispatchReceiverSymbol: SymbolID?
@@ -273,56 +265,19 @@ extension ExprTypeChecker {
             sema: sema,
             dispatchReceiverSymbol: dispatchReceiverSymbol
         )
-        guard sema.types.isSubtype(returnType, assignmentType) else {
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0303",
-                "Operator '\(interner.resolve(operatorName))' result type must be assignable to the left-hand side.",
-                range: range
-            )
-            sema.bindings.bindExprType(exprID, type: sema.types.errorType)
-            return IncrementDecrementInferenceResult(
-                expressionType: sema.types.errorType,
-                assignedType: sema.types.errorType
-            )
-        }
-
-        let expressionType = ctx.ast.arena.incrementDecrementReturnsValue(exprID)
-            ? returnType : sema.types.unitType
-        sema.bindings.bindExprType(exprID, type: expressionType)
-        return IncrementDecrementInferenceResult(
-            expressionType: expressionType,
-            assignedType: assignmentType
-        )
+        return .resolved(name: operatorName, returnType: returnType)
     }
 
     func isBuiltinNumericIncrementDecrementTarget(_ type: TypeID, sema: SemaModule) -> Bool {
-        if case let .primitive(primitive, .nonNull) = sema.types.kind(of: type) {
-            return primitive != .char && primitive != .boolean
-        }
-        return false
+        incrementDecrementReceiver(type, sema: sema) == .builtinNumeric
     }
 
-    private func isPrimitiveIncrementDecrementTarget(_ type: TypeID, sema: SemaModule) -> Bool {
-        if case .primitive = sema.types.kind(of: type) {
-            return true
+    private func incrementDecrementReceiver(_ type: TypeID, sema: SemaModule) -> LeanIncrementDecrementInference.Receiver {
+        if case let .primitive(primitive, nullability) = sema.types.kind(of: type) {
+            return nullability == .nonNull && primitive != .char && primitive != .boolean
+                ? .builtinNumeric : .otherPrimitive
         }
-        return false
-    }
-
-    private func reportMissingIncrementDecrementOperator(
-        _ op: CompoundAssignOp,
-        exprID: ExprID,
-        range: SourceRange,
-        ctx: TypeInferenceContext
-    ) -> TypeID {
-        let name = op == .plusAssign ? "inc" : "dec"
-        ctx.sema.diagnostics.error(
-            "KSWIFTK-SEMA-0002",
-            "No viable overload found for operator '\(name)'.",
-            range: range
-        )
-        ctx.sema.bindings.bindExprType(exprID, type: ctx.sema.types.errorType)
-        return ctx.sema.types.errorType
+        return type == sema.types.errorType ? .errorType : .other
     }
 
     private func inferIncrementDecrementIfNeeded(
@@ -338,66 +293,74 @@ extension ExprTypeChecker {
         guard ctx.ast.arena.isIncrementDecrement(exprID) else {
             return nil
         }
-        let usesBuiltinIncrement = isBuiltinNumericIncrementDecrementTarget(receiverType, sema: ctx.sema)
-        if !usesBuiltinIncrement,
-           let resolvedType = bindIncrementDecrementOperatorCall(
-            exprID: exprID,
-            op: op,
-            receiverType: receiverType,
-            assignmentType: assignmentType,
-            range: range,
-            locals: locals,
-            ctx: ctx
-        ) {
-            guard resolvedType.expressionType != ctx.sema.types.errorType else {
-                return resolvedType
-            }
-            guard isMutable else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0014",
-                    "Val cannot be reassigned.",
-                    range: range
-                )
-                ctx.sema.bindings.bindExprType(exprID, type: ctx.sema.types.errorType)
-                return IncrementDecrementInferenceResult(
-                    expressionType: ctx.sema.types.errorType,
-                    assignedType: ctx.sema.types.errorType
-                )
-            }
-            return resolvedType
-        }
-        if usesBuiltinIncrement {
-            guard isMutable else {
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0014",
-                    "Val cannot be reassigned.",
-                    range: range
-                )
-                ctx.sema.bindings.bindExprType(exprID, type: ctx.sema.types.errorType)
-                return IncrementDecrementInferenceResult(
-                    expressionType: ctx.sema.types.errorType,
-                    assignedType: ctx.sema.types.errorType
-                )
-            }
-            guard ctx.ast.arena.incrementDecrementReturnsValue(exprID) else {
-                return nil
-            }
-            ctx.sema.bindings.bindExprType(exprID, type: receiverType)
-            return IncrementDecrementInferenceResult(
-                expressionType: receiverType,
-                assignedType: receiverType
+        let sema = ctx.sema
+        let receiver = incrementDecrementReceiver(receiverType, sema: sema)
+        let returnsValue = ctx.ast.arena.incrementDecrementReturnsValue(exprID)
+
+        func decide(_ status: LeanIncrementDecrementInference.OperatorStatus) -> LeanIncrementDecrementInference.Action {
+            LeanIncrementDecrementInference.decide(
+                receiver: receiver, operatorStatus: status, isMutable: isMutable, returnsValue: returnsValue
             )
         }
-        if !isPrimitiveIncrementDecrementTarget(receiverType, sema: ctx.sema),
-           receiverType != ctx.sema.types.errorType
-        {
-            let errorType = reportMissingIncrementDecrementOperator(op, exprID: exprID, range: range, ctx: ctx)
-            return IncrementDecrementInferenceResult(
-                expressionType: errorType,
-                assignedType: errorType
+
+        let initialAction = decide(.pending)
+        let action: LeanIncrementDecrementInference.Action
+        let lookup: IncrementDecrementOperatorLookup?
+        if initialAction == .resolveOperator {
+            let resolved = resolveIncrementDecrementOperator(
+                exprID: exprID, op: op, receiverType: receiverType, range: range, locals: locals, ctx: ctx
             )
+            lookup = resolved
+            let status: LeanIncrementDecrementInference.OperatorStatus
+            switch resolved {
+            case .missing:
+                status = .missing
+            case .diagnostic, .noViableOverload:
+                status = .diagnosed
+            case let .resolved(_, returnType):
+                if !sema.types.isSubtype(returnType, assignmentType) {
+                    status = .incompatibleResult
+                } else {
+                    status = returnType == sema.types.errorType ? .compatibleErrorResult : .compatibleResult
+                }
+            }
+            action = decide(status)
+        } else {
+            lookup = nil
+            action = initialAction
         }
-        return nil
+
+        func bindResult(_ type: TypeID, assignedType: TypeID) -> IncrementDecrementInferenceResult {
+            sema.bindings.bindExprType(exprID, type: type)
+            return IncrementDecrementInferenceResult(expressionType: type, assignedType: assignedType)
+        }
+
+        switch (action, lookup) {
+        case (.continueCompoundAssignment, _):
+            return nil
+        case (.applyBuiltinValue, _):
+            return bindResult(receiverType, assignedType: receiverType)
+        case let (.applyOperatorValue, .resolved(_, returnType)?):
+            return bindResult(returnType, assignedType: assignmentType)
+        case (.applyOperatorUnit, _):
+            return bindResult(sema.types.unitType, assignedType: assignmentType)
+        case (.rejectImmutable, _):
+            sema.diagnostics.error("KSWIFTK-SEMA-0014", "Val cannot be reassigned.", range: range)
+        case (.rejectMissingOperator, _), (.emitOperatorDiagnostic, .noViableOverload?):
+            let name = op == .plusAssign ? "inc" : "dec"
+            sema.diagnostics.error("KSWIFTK-SEMA-0002", "No viable overload found for operator '\(name)'.", range: range)
+        case let (.rejectOperatorResult, .resolved(name, _)?):
+            sema.diagnostics.error(
+                "KSWIFTK-SEMA-0303",
+                "Operator '\(ctx.interner.resolve(name))' result type must be assignable to the left-hand side.",
+                range: range
+            )
+        case let (.emitOperatorDiagnostic, .diagnostic(diagnostic)?):
+            sema.diagnostics.emit(diagnostic)
+        default:
+            preconditionFailure("Unexpected Lean increment and decrement action")
+        }
+        return bindResult(sema.types.errorType, assignedType: sema.types.errorType)
     }
 
     private func numericCompoundAssignResultType(_ targetType: TypeID, ctx: TypeInferenceContext) -> TypeID {

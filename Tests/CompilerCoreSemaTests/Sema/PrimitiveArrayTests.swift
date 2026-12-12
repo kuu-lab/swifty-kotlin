@@ -17,7 +17,7 @@ struct PrimitiveArrayConstructorCallableReferenceTests {
         let ctx = try semaContext(from: """
         private fun <T> upcast(value: T): T = value
         \(factories)
-        """)
+        """, includeStdlib: true)
 
         let file = try #require(ctx.sourceManager.fileID(forPath: ctx.options.inputs[0]))
         let sourceErrors = ctx.diagnostics.diagnostics.filter {
@@ -83,7 +83,7 @@ struct PrimitiveArrayPlusTests {
             }
             """
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -101,6 +101,7 @@ struct PrimitiveArraySumByTests {
         let ctx = makeContextFromSource(
             source,
             emit: useStdlibLibrary ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useStdlibLibrary
         )
         #expect((ctx.options.stdlibLibraryPath != nil) == useStdlibLibrary)
@@ -208,6 +209,7 @@ struct PrimitiveArraySumOfTests {
         let ctx = makeContextFromSource(
             source,
             emit: useStdlibLibrary ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useStdlibLibrary
         )
         #expect((ctx.options.stdlibLibraryPath != nil) == useStdlibLibrary)
@@ -271,7 +273,7 @@ struct PrimitiveVarargContainsTests {
         let source = ["Boolean", "Byte", "Char", "Int", "Long", "Short"].map { type in
             "fun probe\(type)(vararg xs: \(type)) = xs.contains(xs[0])"
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -297,7 +299,8 @@ struct PrimitiveVarargContainsTests {
         fun probeFloats(vararg xs: Float) = xs.contains(xs[0])
         fun probeDoubles(vararg xs: Double) = xs.contains(xs[0])
         """,
-            expecting: [.error(atLeast: true)]
+            expecting: [.error(atLeast: true)],
+            includeStdlib: true
         )
         let rejectionCodes: Set<String> = ["KSWIFTK-SEMA-0024", "KSWIFTK-TYPE-0001"]
         #expect(ctx.diagnostics.hasError)
@@ -315,7 +318,8 @@ struct PrimitiveVarargContainsTests {
         fun DoubleArray.contains(element: Double): Boolean = this.size > 0
         fun probeInts(vararg xs: Int) = xs.contains(1)
         fun probeDoubles(vararg xs: Double) = xs.contains(1.0)
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
@@ -355,7 +359,7 @@ struct UncheckedArrayViewIntegerLiteralAssignmentTests {
             (bytes as Array<Any?>)[0] = 7L
             widen(longs)[0] = 7
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

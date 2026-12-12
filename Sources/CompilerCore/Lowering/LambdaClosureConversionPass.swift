@@ -473,11 +473,7 @@ final class LambdaClosureConversionPass: LoweringPass {
 
     private func closureObjectClassID(lambdaSymbol: SymbolID) -> Int64 {
         let name = "kk_closure_obj_\(lambdaSymbol.rawValue)"
-        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-        for byte in name.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 0x100_0000_01B3
-        }
+        let hash = StableFNV1a64.digest(name)
         let payloadMask: Int64 = (1 << 55) - 1
         let payload = Int64(bitPattern: hash) & payloadMask
         return payload == 0 ? 1 : payload

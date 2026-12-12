@@ -11,7 +11,7 @@ struct SamConstructorFactoryResolutionTests {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
-            inputs: [path], stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
+            inputs: [path], includeStdlib: true, stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
             allowDefaultStdlibLibrary: false
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
@@ -297,7 +297,7 @@ struct ContractIntrinsicResolutionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
 
@@ -343,7 +343,7 @@ struct ContractIntrinsicResolutionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
 
@@ -445,6 +445,7 @@ struct SamConstructorReturnTypeInferenceTests {
             let stdlibLibrary = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(
                 inputs: paths,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibLibrary,
                 allowDefaultStdlibLibrary: false
             )
@@ -541,7 +542,7 @@ struct SamLambdaUnitCoercionTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "AtomicRef inside a Unit SAM should type-check: \(errors)")
@@ -560,7 +561,7 @@ struct SamLambdaUnitCoercionTests {
         fun consume(action: Action): Action = action
         fun make(): Action = \(expression)
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unit SAM should discard the body's value: \(errors)")
@@ -578,7 +579,7 @@ struct SamLambdaUnitCoercionTests {
         fun consume(action: IntAction): IntAction = action
         fun make(): IntAction = \(expression)
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -595,7 +596,7 @@ struct SamLambdaUnitCoercionTests {
             return DisposableHandle { ref.compareAndSet(handler, 42) }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }

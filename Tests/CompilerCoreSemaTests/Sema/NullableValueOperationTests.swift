@@ -12,7 +12,7 @@ struct NullableFunctionValueCallRejectionTests {
     private func compileAndCollectDiagnostics(_ source: String) throws -> DiagnosticEngine {
         var result: DiagnosticEngine?
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             result = ctx.diagnostics
         }
@@ -98,7 +98,7 @@ struct NullableFunctionValueInvocationTests {
         "fun bad(a: MutableList<(() -> Unit)?>) = a[0]()",
     ])
     func rejectsUnsafeNullableFunctionValueInvocation(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" },
             "Expected SEMA-0026 for unsafe nullable invoke: \(source)\n\(ctx.diagnostics.diagnostics)"
@@ -125,7 +125,7 @@ struct NullableFunctionValueInvocationTests {
         "fun ok(f: () -> Unit) = f.invoke()",
     ])
     func acceptsNullSafeFunctionValueInvocation(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected acceptance: \(source)\n\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -139,7 +139,7 @@ struct NullableReceiverEqualsTests {
         fun inspect(value: Any?) {
             value.equals(null)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected one nullable-receiver error, got: \(errors)")
@@ -159,7 +159,7 @@ struct NullableReceiverEqualsTests {
             }
             nullable.toString()
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Expected legal nullable operations to resolve, got: \(ctx.diagnostics.diagnostics)")
     }
@@ -180,7 +180,7 @@ struct NullableReceiverToStringTests {
             println(null.toString())
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         do {
             try runToKIR(ctx)
         } catch {
@@ -249,7 +249,7 @@ struct NullableUnsafeArithmeticTests {
             fun test(x: Int?, y: Int) {
                 val r = x \(op) y
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
             #expect(
                 ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" },
                 "Expected KSWIFTK-SEMA-0026 for operator '\(op)', got: \(ctx.diagnostics.diagnostics)"
@@ -263,7 +263,7 @@ struct NullableUnsafeArithmeticTests {
         fun test(x: Int, y: Int?) {
             val r = x + y
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" },
             "Expected KSWIFTK-SEMA-0002 for nullable rhs, got: \(ctx.diagnostics.diagnostics)"
@@ -278,7 +278,7 @@ struct NullableUnsafeArithmeticTests {
             fun test(x: Int?, y: Int) {
                 val r = x \(op) y
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
             #expect(
                 ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" },
                 "Expected KSWIFTK-SEMA-0026 for operator '\(op)', got: \(ctx.diagnostics.diagnostics)"
@@ -294,7 +294,7 @@ struct NullableUnsafeArithmeticTests {
             fun test(x: Int?) {
                 val r = \(op)x
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
             #expect(
                 ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" },
                 "Expected KSWIFTK-SEMA-0026 for unary '\(op)', got: \(ctx.diagnostics.diagnostics)"
@@ -309,7 +309,7 @@ struct NullableUnsafeArithmeticTests {
         fun test(x: Int?) {
             val r = x + 1
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected no errors, got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -319,7 +319,7 @@ struct NullableUnsafeArithmeticTests {
         fun test(s: String?) {
             val r = s + 1
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected no errors, got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -329,7 +329,7 @@ struct NullableUnsafeArithmeticTests {
         fun test(x: Int, y: Int) {
             val r = x + y
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected no errors, got: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -347,7 +347,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
             var value: Int? = 10
             value++
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -368,7 +368,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
             value = C()
             --value
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -387,7 +387,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
             var value: C = C()
             --value
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0303", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0303", atLeast: true)], includeStdlib: true)
 
         let incrementAssignmentErrors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0303"
@@ -446,7 +446,7 @@ struct NullableUnitTests {
         function _ fq=nullableunit.empty schema=v1 arity=0 sig=F0<\(encoded)> link=nullable_unit_empty
         """.write(to: directory.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, searchPaths: [directory.path])
+            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, searchPaths: [directory.path], includeStdlib: true)
             let diagnostics = DiagnosticEngine()
             let interner = StringInterner()
             _ = DataFlowSemaPhase().loadImportedLibrarySymbols(
@@ -472,7 +472,7 @@ struct NullableUnitTests {
             val text: String? = unit?.toString()
             val value: Unit = unit ?: Unit
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -481,7 +481,7 @@ struct NullableUnitTests {
         let ctx = try semaContext(from: [
             "expect fun empty(): Unit?",
             "actual fun empty(): Unit? = null"
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -492,7 +492,7 @@ struct NullableUnitTests {
         "lateinit var unit: Unit?"
     ])
     func invalidUnitInitializersAreRejected(source: String) {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try? runSema(ctx)
         #expect(ctx.diagnostics.hasError)
     }

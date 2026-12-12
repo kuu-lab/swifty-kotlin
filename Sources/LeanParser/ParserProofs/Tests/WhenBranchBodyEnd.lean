@@ -1,4 +1,4 @@
-import ParserProofs.WhenBranchBodyEnd
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs
 
