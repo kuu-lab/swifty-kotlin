@@ -1,8 +1,10 @@
 import ParserProofs.TypeDisplay
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.Runtime.TypeDisplay
 
 open ParserProofs.TypeDisplay
+open ParserProofs.GeneratedEnumCodes
 
 def decodeForm : Nat → Option Form
   | 0 => some .error
@@ -18,11 +20,11 @@ def decodeForm : Nat → Option Form
   | 10 => some .star
   | _ => none
 
-def decodeNullability : Nat → Option Nullability
-  | 0 => some .nonNull
-  | 1 => some .nullable
-  | 2 => some .platform
-  | _ => none
+def decodeNullability (tag : Nat) : Option Nullability :=
+  if tag == nullabilityNonNull then some .nonNull
+  else if tag == nullabilityNullable then some .nullable
+  else if tag == nullabilityPlatformType then some .platform
+  else none
 
 /- Each postorder node consumes its name bytes and replaces its children on the stack.
    The row holds form, style, nullability, name byte count, child count, context count,

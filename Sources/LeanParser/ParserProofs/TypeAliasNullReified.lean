@@ -3,12 +3,14 @@ import ParserProofs.CoroutineGC
 import ParserProofs.NullabilitySubtype
 import Std.Data.HashMap
 import Std.Data.HashSet
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.ActualTypeAlias
 
--- Symbol kind ordinals from Swift's symbolKindTransportOrdinal.
-def classKind : UInt8 := 1
-def aliasKind : UInt8 := 6
+open ParserProofs.GeneratedEnumCodes
+
+def classKind : UInt8 := UInt8.ofNat symbolKindClass
+def aliasKind : UInt8 := UInt8.ofNat symbolKindTypeAlias
 
 structure SymbolInfo where
   kind : UInt8
@@ -55,7 +57,7 @@ def memberMatches [Monad m] (lookup : Lookup m) (owner : UInt32) (expectedKind :
 theorem memberMatches_rejects_different_kind (lookup : Lookup Id) (owner member : UInt32)
     (expectedKind kind : UInt8) (different : expectedKind ≠ kind) :
     memberMatches lookup owner expectedKind member kind = false := by
-  simp [memberMatches, bne_iff_ne, different]
+  simp [memberMatches, bne_iff_ne, different, pure]
 
 theorem memberMatches_checks_parent (lookup : Lookup Id) (owner member : UInt32) (kind : UInt8) :
     memberMatches lookup owner kind member kind = true ↔ lookup.parent member = some owner := by
@@ -246,7 +248,7 @@ theorem canBeNull_iff (nodes : Array Node) (stable flowNonNull : Bool) :
         ∀ index, CoroutineReachability.Reachable (dependencies nodes) index →
           forcesNonNullAt nodes index = false := by
   cases stable <;> cases flowNonNull <;>
-    simp [canBeNull, List.any_eq_true, CoroutineReachability.mem_blockOrder]
+    simp [canBeNull, CoroutineReachability.mem_blockOrder]
 
 end ParserProofs.ClassRefReceiverNullability
 

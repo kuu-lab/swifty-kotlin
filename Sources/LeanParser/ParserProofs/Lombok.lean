@@ -15,14 +15,14 @@ structure AccessorInput where
   deriving Repr
 
 def upperFirst (text : String) : String :=
-  match text.data with
+  match text.toList with
   | [] => text
-  | first :: rest => (upperScalars first ++ rest).asString
+  | first :: rest => String.ofList (upperScalars first ++ rest)
 
 def lowerFirst (text : String) : String :=
-  match text.data with
+  match text.toList with
   | [] => text
-  | first :: rest => (lowerScalars first ++ rest).asString
+  | first :: rest => String.ofList (lowerScalars first ++ rest)
 
 def startsWithChars (pfx value : List Char) : Bool :=
   pfx.length <= value.length && value.take pfx.length == pfx
@@ -41,7 +41,7 @@ def stripMatchingPrefix (name pfx : List Char) : Option String :=
     | first :: _ =>
       if isUpperScalar first || pfx.reverse.head? == some '_' || first == '_' then
         let cleaned := dropUnderscores remainder
-        if cleaned == [] then none else some (lowerFirst cleaned.asString)
+        if cleaned == [] then none else some (lowerFirst (String.ofList cleaned))
       else
         none
 
@@ -49,12 +49,12 @@ def stripPrefixes (name : String) (prefixes : List String) : String :=
   match prefixes with
   | [] => name
   | pfx :: rest =>
-    match stripMatchingPrefix name.data pfx.data with
+    match stripMatchingPrefix name.toList pfx.toList with
     | some stripped => stripped
     | none => stripPrefixes name rest
 
 def hasBooleanIsPrefix (baseName : String) : Bool :=
-  match baseName.data with
+  match baseName.toList with
   | 'i' :: 's' :: first :: _ => isUpperScalar first
   | _ => false
 
@@ -62,12 +62,12 @@ def makeGetterName (baseName : String) (isBoolean fluent noIsPrefix : Bool) : St
   if fluent then
     baseName
   else if isBoolean && !noIsPrefix then
-    if hasBooleanIsPrefix baseName then baseName else ("is".data ++ (upperFirst baseName).data).asString
+    if hasBooleanIsPrefix baseName then baseName else String.ofList ("is".toList ++ (upperFirst baseName).toList)
   else
-    ("get".data ++ (upperFirst baseName).data).asString
+    String.ofList ("get".toList ++ (upperFirst baseName).toList)
 
 def makeSetterName (baseName : String) (fluent : Bool) : String :=
-  if fluent then baseName else ("set".data ++ (upperFirst baseName).data).asString
+  if fluent then baseName else String.ofList ("set".toList ++ (upperFirst baseName).toList)
 
 def accessorNames (input : AccessorInput) : String × String :=
   let baseName := stripPrefixes input.propertyName input.prefixes
@@ -192,16 +192,16 @@ def trimRight (chars : List Char) : List Char :=
   (trimLeft chars.reverse).reverse
 
 def trim (text : String) : String :=
-  (trimRight (trimLeft text.data)).asString
+  String.ofList (trimRight (trimLeft text.toList))
 
 def lowerAscii (char : Char) : Char :=
   let n := char.toNat
   if 65 <= n && n <= 90 then Char.ofNat (n + 32) else char
 
 def parseBool (text : String) : Option Bool :=
-  let lowered := (trim text).data.map lowerAscii
-  if lowered == "true".data then some true
-  else if lowered == "false".data then some false
+  let lowered := (trim text).toList.map lowerAscii
+  if lowered == "true".toList then some true
+  else if lowered == "false".toList then some false
   else none
 
 def boolValue (text : String) (current : Bool) : Bool :=
@@ -251,20 +251,20 @@ def applyAssignment (config : Config) (keyText valueText : String) : Config :=
 
 def applyLine (config : Config) (rawLine : String) : Config :=
   let line := trim rawLine
-  if line == "" || line.data.head? == some '#' then
+  if line == "" || line.toList.head? == some '#' then
     config
   else
-    match splitPlusEq line.data with
+    match splitPlusEq line.toList with
     | some (keyChars, valueChars) =>
-      let key := trim keyChars.asString
-      let value := trim valueChars.asString
+      let key := trim (String.ofList keyChars)
+      let value := trim (String.ofList valueChars)
       if key == "lombok.accessors.prefix" && value != "" then
         { config with accessorsPrefix := config.accessorsPrefix ++ [value] }
       else
         config
     | none =>
-      match splitEq line.data with
-      | some (keyChars, valueChars) => applyAssignment config keyChars.asString valueChars.asString
+      match splitEq line.toList with
+      | some (keyChars, valueChars) => applyAssignment config (String.ofList keyChars) (String.ofList valueChars)
       | none => config
 
 def applyLines (config : Config) (lines : List String) : Config :=

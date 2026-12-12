@@ -164,7 +164,7 @@ theorem wrong_fq_length_never_matches (ids : LauncherNameIds) (facts : BuilderFa
     intro hlength
     exact absurd hlength length
   simp [builderMatch, hfq]
-  cases classifyCallee ids facts.symbolName <;> simp [hfq]
+  cases classifyCallee ids facts.symbolName <;> simp
 
 /-- `produce` carries no external link requirement in the decision table: its
 match is exactly the fully qualified name check, so the link fact cannot
