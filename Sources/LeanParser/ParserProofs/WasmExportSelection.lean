@@ -81,8 +81,8 @@ theorem selectedNames (seen : Std.HashSet Name) (candidates : List FunctionExpor
   | cons candidate rest ih =>
     let name := sanitize candidate.name
     by_cases fresh : sanitize candidate.name = [] ∨ sanitize candidate.name ∈ seen
-    · simpa only [select, if_pos fresh] using ih seen
-    · simp only [select, if_neg fresh]
+    · simpa only [select, ite_eq_left fresh] using ih seen
+    · simp only [select, ite_eq_right fresh]
       obtain ⟨unique, allowed⟩ := ih (seen.insert name)
       have unseen : name ∉ seen := fun found => fresh (Or.inr found)
       have nonempty : name ≠ [] := fun empty => fresh (Or.inl empty)
