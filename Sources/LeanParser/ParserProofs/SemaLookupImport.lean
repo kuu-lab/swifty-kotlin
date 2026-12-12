@@ -1,5 +1,5 @@
 import ParserProofs.NativeLinker
-import ParserProofs.MangledTypeParameterIDs
+import ParserProofs.TypeSAMSubtype
 
 set_option warningAsError true
 
