@@ -216,23 +216,40 @@ extension JVMFunctionBuilder {
     func safeMemberExpression(_ id: ExprID, receiver: ExprID, name: InternedString, typeArgs: [TypeRefID], args: [CallArgument], discarded: Bool) throws -> JVMValue? {
         let source = try requireValue(receiver)
         let type = try program.expressionType(id)
-        if source.type.referenceName == nil {
+        let receiverIsPrimitive = source.type.referenceName == nil
+        let receiverIsBoxedPrimitive: Bool
+        if let semantic = program.sema.bindings.exprType(for: receiver),
+           case .primitive = program.sema.types.kind(of: program.specialized(semantic)) {
+            receiverIsBoxedPrimitive = !receiverIsPrimitive
+        } else {
+            receiverIsBoxedPrimitive = false
+        }
+        func plan(branchCompletesNormally: Bool) -> LeanSafeMemberExpressionPlanner.Plan {
+            LeanSafeMemberExpressionPlanner.authoritativePlan(
+                receiverIsPrimitive: receiverIsPrimitive,
+                receiverIsBoxedPrimitive: receiverIsBoxedPrimitive,
+                resultIsVoidUnit: type == .unit,
+                resultIsUnitReference: type.referenceName == "kotlin/Unit",
+                discarded: discarded,
+                branchCompletesNormally: branchCompletesNormally
+            )
+        }
+        let dispatchPlan = plan(branchCompletesNormally: false)
+        if !dispatchPlan.usesSafeDispatch {
             let saved = evaluatedOperands
             evaluatedOperands[receiver] = source
             defer { evaluatedOperands = saved }
             return try memberExpression(id, receiver: receiver, name: name, typeArgs: typeArgs, args: args).map { try convert($0, to: type) }
         }
-        let result = type == .unit || discarded ? nil : try value(type)
         let nullCase = label(), end = label()
-        if source.type.referenceName != nil {
-            let null = try constant(.null, .reference("java/lang/Object", nullable: true)), check = try value(.boolean)
-            instructions.append(.referenceCompare(.notEqual, source, null, check))
-            instructions.append(.jumpIfFalse(check, nullCase))
-        }
+        let null = try constant(.null, .reference("java/lang/Object", nullable: true)), check = try value(.boolean)
+        instructions.append(.referenceCompare(.notEqual, source, null, check))
+        instructions.append(.jumpIfFalse(check, nullCase))
         let saved = evaluatedOperands
         defer { evaluatedOperands = saved }
         let nonNullType: JVMValueType
-        if let semantic = program.sema.bindings.exprType(for: receiver),
+        if dispatchPlan.restoresPrimitiveReceiver,
+           let semantic = program.sema.bindings.exprType(for: receiver),
            case let .primitive(primitive, _) = program.sema.types.kind(of: program.specialized(semantic)) {
             nonNullType = .primitive(primitive)
         } else if let name = source.type.referenceName { nonNullType = .reference(name, nullable: false) }
@@ -241,11 +258,13 @@ extension JVMFunctionBuilder {
         let returned: JVMValue?
         do { returned = try memberExpression(id, receiver: receiver, name: name, typeArgs: typeArgs, args: args) }
         catch is JVMTerminatedExpression { returned = nil }
+        let resultPlan = plan(branchCompletesNormally: !terminated)
+        let result = resultPlan.allocatesResultSlot ? try value(type) : nil
         if !terminated {
             if let result {
                 if let returned { instructions.append(.copy(try convert(returned, to: type), result)) }
                 else {
-                    guard type.referenceName == "kotlin/Unit" else { throw fail("JVM safe member call must produce a value.", id) }
+                    guard resultPlan.materializesUnitFallback else { throw fail("JVM safe member call must produce a value.", id) }
                     program.functionArities.insert(0)
                     instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: .reference("kotlin/Unit", nullable: false), access: 0x19), result))
                 }
@@ -253,7 +272,10 @@ extension JVMFunctionBuilder {
             jump(end)
         }
         mark(nullCase)
-        if let result { instructions.append(.constant(.null, result)) }
+        if resultPlan.materializesNull {
+            guard let result else { throw fail("JVM safe member call null branch requires a result slot.", id) }
+            instructions.append(.constant(.null, result))
+        }
         mark(end)
         return result
     }

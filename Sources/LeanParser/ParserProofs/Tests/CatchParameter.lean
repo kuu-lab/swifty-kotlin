@@ -1,4 +1,4 @@
-import ParserProofs.CatchParameter
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs.Tests.CatchParameter
 

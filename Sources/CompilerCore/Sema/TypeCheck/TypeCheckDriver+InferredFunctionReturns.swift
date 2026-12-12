@@ -197,9 +197,14 @@ extension TypeCheckDriver {
     /// contribute the header's `Any` placeholder to an enclosing vararg call.
     func inferFunctionReturnTypesIfNeeded(for candidates: [SymbolID]) {
         for symbol in candidates {
-            guard let declaration = inferredReturnFunctions[symbol],
-                  !checkedInferredReturnFunctions.contains(symbol),
-                  !checkingInferredReturnFunctions.contains(symbol)
+            let startAction = LeanParser.inferredFunctionReturnStart(
+                isRegistered: inferredReturnFunctions[symbol] != nil,
+                isChecked: checkedInferredReturnFunctions.contains(symbol),
+                isChecking: checkingInferredReturnFunctions.contains(symbol),
+                isDeferred: deferredInferredReturnFunctions.contains(symbol)
+            )
+            guard startAction == .eager,
+                  let declaration = inferredReturnFunctions[symbol]
             else { continue }
             let checkpoint = diagnostics.checkpoint()
             let nominalDeclsCheckedBefore = localNominalDeclChecks.count
@@ -213,9 +218,11 @@ extension TypeCheckDriver {
                 baseLocals: declaration.baseLocals
             )
             let errors = diagnostics.diagnostics.dropFirst(checkpoint).filter { $0.severity == .error }
-            if !errors.isEmpty,
-               !errors.contains(where: { $0.message.hasPrefix("Recursive ") })
-            {
+            let probeAction = LeanParser.inferredFunctionReturnProbe(
+                hasError: !errors.isEmpty,
+                hasRecursiveError: errors.contains { $0.message.hasPrefix("Recursive ") }
+            )
+            if probeAction == .rollback {
                 diagnostics.rollback(to: checkpoint)
                 if let signature { sema.symbols.setFunctionSignature(signature, for: symbol) }
                 checkedInferredReturnFunctions.remove(symbol)
@@ -230,14 +237,25 @@ extension TypeCheckDriver {
     }
 
     func diagnoseRecursiveInferredReturnType(for symbol: SymbolID) {
-        guard checkingInferredReturnFunctions.contains(symbol),
-              let declaration = inferredReturnFunctions[symbol]
-        else { return }
+        let declaration = inferredReturnFunctions[symbol]
+        let isRegistered = declaration != nil
+        let isChecking = checkingInferredReturnFunctions.contains(symbol)
+        let hasDuplicateDiagnostic = isRegistered && isChecking && (declaration.map { declaration in
+            diagnostics.diagnostics.contains {
+                $0.code == "KSWIFTK-SEMA-INFER" && $0.primaryRange == declaration.function.range
+            }
+        } ?? false)
+        let recursionAction = LeanParser.inferredFunctionReturnRecursion(
+            isRegistered: isRegistered,
+            isChecking: isChecking,
+            hasDuplicateDiagnostic: hasDuplicateDiagnostic
+        )
+        guard recursionAction != .inactive else { return }
         deferredInferredReturnFunctions.formUnion(checkingInferredReturnFunctions)
         deferredInferredProperties.formUnion(checkingInferredProperties)
-        guard !diagnostics.diagnostics.contains(where: {
-            $0.code == "KSWIFTK-SEMA-INFER" && $0.primaryRange == declaration.function.range
-        }) else { return }
+        guard recursionAction == .deferAndDiagnose,
+              let declaration
+        else { return }
         diagnostics.error(
             "KSWIFTK-SEMA-INFER",
             "Recursive return type inference requires an explicit return type.",

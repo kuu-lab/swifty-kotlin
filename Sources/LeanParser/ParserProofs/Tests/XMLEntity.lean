@@ -1,4 +1,4 @@
-import ParserProofs.XMLEntity
+import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Tests.XMLEntity
 

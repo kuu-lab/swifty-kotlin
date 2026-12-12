@@ -1,6 +1,6 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_runtime_package_root_compute(size_t context, uint64_t input_count, lean_object *world);
+extern lean_object *kswiftk_lean_runtime_package_root_compute(size_t context, uint64_t input_count);
 
 typedef struct {
     const uint64_t *input;
@@ -20,8 +20,7 @@ uint64_t kswiftk_lean_runtime_package_root_read(size_t context, uint64_t index) 
     return io->input[index];
 }
 
-lean_object *kswiftk_lean_runtime_package_root_write(size_t context, uint64_t value, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_runtime_package_root_write(size_t context, uint64_t value) {
     runtime_package_root_io *io = (runtime_package_root_io *)context;
     if (io->written >= io->capacity) {
         io->invalid = 1;
@@ -38,7 +37,7 @@ uint64_t kswiftk_lean_parser_runtime_package_root_plan(const uint64_t *input, si
     }
     runtime_package_root_io io = {.input = input, .input_count = input_count, .output = output,
                                   .capacity = capacity, .written = 0, .invalid = 0};
-    lean_object *result = kswiftk_lean_runtime_package_root_compute((size_t)&io, input_count, lean_io_mk_world());
+    lean_object *result = kswiftk_lean_runtime_package_root_compute((size_t)&io, input_count);
     uint64_t count = kswiftk_lean_bridge_unpack_uint64(result);
     return io.invalid || io.written != count ? UINT64_MAX : count;
 }

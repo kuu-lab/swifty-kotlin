@@ -1,6 +1,6 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_collection_fallback_element_compute(size_t, uint64_t, lean_object *);
+extern lean_object *kswiftk_lean_collection_fallback_element_compute(size_t, uint64_t);
 
 uint64_t kswiftk_lean_parser_collection_fallback_element(const uint64_t *input, size_t count,
                                                         uint64_t *output, size_t capacity) {

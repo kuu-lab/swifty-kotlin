@@ -183,7 +183,7 @@ struct LambdaParamTypeAnnotationTests {
         if let cached = Self._shared { return cached }
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -450,7 +450,7 @@ struct DirectLambdaInvocationTypeTests {
         if let cached = Self._shared { return cached }
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
