@@ -41,7 +41,7 @@ struct RegularMemberCandidatePlanLeanMigrationTests {
         class UserBox<T>(val value: T)
         fun <T : Comparable<T>> UserBox<T>.coerceIn(range: ClosedFloatingPointRange<T>): UserBox<T> = this
         fun floatProbe(box: UserBox<Double>): UserBox<Double> = box.coerceIn(1.0..3.0)
-        """)
+        """, includeStdlib: true)
         let binding = try selectedBinding("coerceIn", in: ctx)
         let sema = try #require(ctx.sema)
         let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
@@ -59,7 +59,7 @@ struct RegularMemberCandidatePlanLeanMigrationTests {
         fun <T : Comparable<T>> UserBox<T>.coerceIn(range: ClosedFloatingPointRange<T>): UserBox<T> = this
         fun <T> UserBox<T>.coerceIn(limit: Int): UserBox<T> = this
         fun probe(box: UserBox<Double>): UserBox<Double> = box.coerceIn(2)
-        """)
+        """, includeStdlib: true)
         let binding = try selectedBinding("coerceIn", in: ctx)
         let sema = try #require(ctx.sema)
         let signature = try #require(sema.symbols.functionSignature(for: binding.chosenCallee))
