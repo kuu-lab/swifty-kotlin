@@ -65,7 +65,7 @@ theorem getD_set {α : Type} (values : Array α) (index target : Nat) (value fal
     (values.set index value hIndex).getD target fallback =
       if index = target then value else values.getD target fallback := by
   by_cases hTarget : target < values.size
-  · simp [Array.getD, hTarget, Array.getElem_set, hIndex]
+  · simp [Array.getD, hTarget, Array.getElem_set]
   · have hNe : index ≠ target := by
       intro hEq
       subst target
@@ -144,7 +144,7 @@ theorem stateLe_antisymm (program : Program) {left right : State program}
       have hBA := hRight instruction hInstruction value hValue
       cases hLeftBit : stateBit left.val instruction value <;>
         cases hRightBit : stateBit right.val instruction value <;>
-        simp_all [stateBit, hInstruction, hValue]
+        simp_all [stateBit]
 
 theorem transferBit_mono (program : Program) {left right : State program}
     (hLeft : stateLe program left right) (instruction value : Nat)
@@ -152,7 +152,7 @@ theorem transferBit_mono (program : Program) {left right : State program}
     (hLive : transferBit program left.val instruction value = true) :
     transferBit program right.val instruction value = true := by
   unfold transferBit at hLive ⊢
-  simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true] at hLive ⊢
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hLive ⊢
   rcases hLive with hUse | ⟨hNotDef, hOutLeft⟩
   · exact Or.inl hUse
   · right
@@ -287,10 +287,10 @@ theorem mark_decreases {visited : Array Bool} {block : Nat}
     (bound : block < visited.size) (unseen : visited[block] = false) :
     (visited.set block true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, if_true] using Array.boole_getElem_le_count (a := false) bound
+    simpa only [unseen, beq_self_eq_true, ite_true] using Array.boole_getElem_le_count (a := false) bound
   rw [Array.count_set bound]
   change visited.count false - (if (visited[block] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, if_true, Nat.add_zero]
+  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
   omega
 
 -- Expanding a block removes one false mark. Skipping a repeat removes one work item.
@@ -376,21 +376,18 @@ private theorem Invariant.skip {graph : Graph} {block : Nat} {rest : List Nat} {
 private theorem visit_invariant (graph : Graph) (pending : List Nat) (visited : Array Bool) :
     Invariant graph pending visited → Invariant graph [] (visit graph (fun _ => false) pending visited).1 := by
   fun_induction visit with
-  | case1 visited => simpa only [visit] using id
+  | case1 visited => exact id
   | case2 visited block rest bound unseen matched =>
     simp at matched
   | case3 visited block rest bound unseen _ ih =>
     intro inv
-    simpa only [visit, dif_pos bound, dif_pos unseen, Bool.false_eq_true, if_false] using
-      ih (inv.expand bound)
+    exact ih (inv.expand bound)
   | case4 visited block rest bound seen ih =>
     intro inv
-    rw [visit, dif_pos bound, dif_neg seen]
     have marked := Bool.of_not_eq_false seen
     exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
   | case5 visited block rest bound ih =>
     intro inv
-    rw [visit, dif_neg bound]
     exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
 
 private theorem visit_selected (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
@@ -399,25 +396,23 @@ private theorem visit_selected (graph : Graph) (accepts : Nat → Bool) (pending
     (visit graph accepts pending visited).2 = some selected →
     Reachable graph selected ∧ accepts selected = true := by
   fun_induction visit with
-  | case1 visited => simp [visit]
+  | case1 visited => simp
   | case2 visited block rest bound unseen accepted =>
     intro inv found
     have equal : block = selected := by
-      simpa [visit, bound, unseen, accepted] using found
+      simpa using found
     subst selected
     exact ⟨inv.sound (Or.inr (by simp)) (inv.size ▸ bound), accepted⟩
   | case3 visited block rest bound unseen rejected ih =>
     intro inv found
-    exact ih (inv.expand bound) (by simpa [visit, bound, unseen, rejected] using found)
+    exact ih (inv.expand bound) found
   | case4 visited block rest bound seen ih =>
     intro inv found
     have marked := Bool.of_not_eq_false seen
-    exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
-      (by simpa [visit, bound, seen] using found)
+    exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked)) found
   | case5 visited block rest bound ih =>
     intro inv found
-    exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
-      (by simpa [visit, bound] using found)
+    exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim)) found
 
 private def initial (graph : Graph) : Array Bool :=
   Array.replicate graph.size false

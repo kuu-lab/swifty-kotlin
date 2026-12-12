@@ -384,11 +384,11 @@ private theorem scanFrom_canonical (counts : Array Nat) (word available remainin
   | succ remaining ih =>
     rw [scanFrom]
     by_cases hasBit : width < available
-    · rw [if_pos hasBit]
+    · rw [ite_eq_left hasBit]
       by_cases inInterval : inRange counts word width
-      · rw [if_pos (by simpa only [inRange, prefixCode] using inInterval)]
+      · rw [ite_eq_left (by simpa only [inRange, prefixCode] using inInterval)]
         exact .symbol hasBit inInterval
-      · rw [if_neg (by simpa only [inRange, prefixCode] using inInterval)]
+      · rw [ite_eq_right (by simpa only [inRange, prefixCode] using inInterval)]
         apply CanonicalScan.next hasBit inInterval
         have firstNext : firstCode counts (width + 1) =
             2 * (firstCode counts width + counts[width + 1]!) := by
@@ -399,7 +399,7 @@ private theorem scanFrom_canonical (counts : Array Nat) (word available remainin
           simp [symbolOffset, earlierCounts_succ, List.foldl_append]
         rw [← firstNext, ← offsetNext]
         exact ih (width + 1)
-    · rw [if_neg hasBit]
+    · rw [ite_eq_right hasBit]
       exact .truncated (Nat.le_of_not_gt hasBit)
 
 theorem scan_canonical (counts : Array Nat) (word available remaining : Nat) :

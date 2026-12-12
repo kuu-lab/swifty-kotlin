@@ -1,3 +1,5 @@
+import ParserProofs.GeneratedEnumCodes
+
 set_option warningAsError true
 
 /-!
@@ -35,31 +37,33 @@ specification, so the host's tier-by-tier iteration composes into the rule
 
 namespace ParserProofs.InheritedNestedClassifiers
 
+open ParserProofs.GeneratedEnumCodes
+
 /-- Symbol kind codes, mirroring the `SymbolKind` declaration order on the
 Swift transport side. -/
-def kindPackage : Nat := 0
-def kindClass : Nat := 1
-def kindInterface : Nat := 2
-def kindObject : Nat := 3
-def kindEnumClass : Nat := 4
-def kindAnnotationClass : Nat := 5
-def kindTypeAlias : Nat := 6
-def kindFunction : Nat := 7
-def kindConstructor : Nat := 8
-def kindProperty : Nat := 9
-def kindField : Nat := 10
-def kindBackingField : Nat := 11
-def kindTypeParameter : Nat := 12
-def kindValueParameter : Nat := 13
-def kindLocal : Nat := 14
-def kindLabel : Nat := 15
+def kindPackage : Nat := symbolKindPackage
+def kindClass : Nat := symbolKindClass
+def kindInterface : Nat := symbolKindInterface
+def kindObject : Nat := symbolKindObject
+def kindEnumClass : Nat := symbolKindEnumClass
+def kindAnnotationClass : Nat := symbolKindAnnotationClass
+def kindTypeAlias : Nat := symbolKindTypeAlias
+def kindFunction : Nat := symbolKindFunction
+def kindConstructor : Nat := symbolKindConstructor
+def kindProperty : Nat := symbolKindProperty
+def kindField : Nat := symbolKindField
+def kindBackingField : Nat := symbolKindBackingField
+def kindTypeParameter : Nat := symbolKindTypeParameter
+def kindValueParameter : Nat := symbolKindValueParameter
+def kindLocal : Nat := symbolKindLocal
+def kindLabel : Nat := symbolKindLabel
 
 /-- Visibility codes, mirroring the raw values of the Swift `Visibility`
 enum. -/
-def visibilityPublic : Nat := 0
-def visibilityPrivate : Nat := 1
-def visibilityInternal : Nat := 2
-def visibilityProtected : Nat := 3
+def visibilityPublic : Nat := swiftVisibilityPublic
+def visibilityPrivate : Nat := swiftVisibilityPrivate
+def visibilityInternal : Nat := swiftVisibilityInternal
+def visibilityProtected : Nat := swiftVisibilityProtected
 
 /-- One nested classifier candidate as seen at the owner's fqName lookup.
 `parent` is the raw parent symbol value, or `none` when the symbol table has
@@ -345,17 +349,12 @@ section lemmas
 theorem mem_classSupertypesOf {owner : OwnerFacts} {target : Nat}
     (membership : target ∈ classSupertypesOf owner) :
     ∃ superKind, (target, superKind) ∈ owner.supers ∧ superKind = kindClass := by
-  simp only [classSupertypesOf, List.mem_map, List.mem_filter] at membership
-  rcases membership with ⟨⟨superSymbol, superKind⟩, ⟨inSupers, kindIsClass⟩, fstEq⟩
-  change superSymbol = target at fstEq
-  subst fstEq
-  exact ⟨superKind, inSupers, beq_iff_eq.mp kindIsClass⟩
+  grind [classSupertypesOf]
 
 theorem eligibleCandidate_typeKind {owner : Nat} {candidate : ClassifierCandidate}
     (eligible : eligibleCandidate owner candidate = true) :
     isTypeKind candidate.kind = true := by
-  simp only [eligibleCandidate, Bool.and_eq_true] at eligible
-  exact eligible.1.1
+  grind [eligibleCandidate]
 
 theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
     (visibility : candidate.visibility = visibilityProtected) :
@@ -365,26 +364,14 @@ theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
 theorem scanTier_preserves_visited_membership (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (symbol : Nat) (inside : symbol ∈ visited) :
     symbol ∈ (scanTier owners visited nextOwners found).visited := by
-  induction owners generalizing visited nextOwners found with
-  | nil => simpa [scanTier] using inside
-  | cons owner rest ih =>
-    simp only [scanTier]
-    split
-    · next => exact ih _ _ _ inside
-    · next => exact ih _ _ _ (List.mem_cons_of_mem owner.symbol inside)
+  induction owners generalizing visited nextOwners found <;> grind [scanTier]
 
 theorem scanTier_marks_fresh_owner_visited (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (owner : OwnerFacts) (rest : List OwnerFacts)
     (shape : owners = owner :: rest) :
     owner.symbol ∈ (scanTier owners visited nextOwners found).visited := by
   subst shape
-  simp only [scanTier]
-  split
-  · next seen =>
-    exact scanTier_preserves_visited_membership rest visited nextOwners found owner.symbol seen
-  · next =>
-    exact scanTier_preserves_visited_membership rest (owner.symbol :: visited) _ _
-      owner.symbol List.mem_cons_self
+  grind [scanTier, scanTier_preserves_visited_membership]
 
 /-- Every symbol scanTier appends to `found` is an accessible, eligible
 candidate of one of the tier's owners: the walk never invent matches, so a
@@ -397,32 +384,7 @@ theorem scanTier_found_is_accessible_eligible
         candidate.symbol = symbol ∧
           eligibleCandidate owner.symbol candidate = true ∧
             accessibleCandidate candidate = true := by
-  induction owners generalizing visited nextOwners found with
-  | nil =>
-    simp only [scanTier] at membership
-    exact Or.inl membership
-  | cons owner rest ih =>
-    simp only [scanTier] at membership
-    split at membership
-    · next =>
-      rcases ih _ _ _ membership with inl | inr
-      · exact Or.inl inl
-      · rcases inr with ⟨owner', owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-        exact Or.inr ⟨owner', List.mem_cons_of_mem owner owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-    · next =>
-      rcases ih _ _ _ membership with inl | inr
-      · simp only [List.mem_append, List.mem_map] at inl
-        rcases inl with inl | ⟨cand', cand'_mem, sym⟩
-        · exact Or.inl inl
-        · refine Or.inr ⟨owner, List.mem_cons_self, cand', ?_, sym, ?_, ?_⟩
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.1.1
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.1.2
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.2
-      · rcases inr with ⟨owner', owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-        exact Or.inr ⟨owner', List.mem_cons_of_mem owner owner'_mem, candidate, cand_mem, sym, elig, acc⟩
+  induction owners generalizing visited nextOwners found <;> grind [scanTier]
 
 end lemmas
 
