@@ -1351,6 +1351,109 @@ struct CollectionLiteralLoweringTests {
     }
 
     @Test
+    func testCharRangeReversedPreservesCharRangeToListRewrite() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (ctx, _, _) = makeKIRContextWithSema(interner: interner)
+        let start = arena.appendExpr(.temporary(0))
+        let end = arena.appendExpr(.temporary(1))
+        let range = arena.appendExpr(.temporary(2))
+        let reversed = arena.appendExpr(.temporary(3))
+        let list = arena.appendExpr(.temporary(4))
+        let (module, declID) = makeModule(body: [
+            .constValue(result: start, value: .charLiteral(97)),
+            .constValue(result: end, value: .charLiteral(99)),
+            .call(
+                callee: interner.intern(try loweringRuntimeABI("op_rangeTo").name),
+                arguments: [start, end],
+                result: range,
+                canThrow: false
+            ),
+            .call(callee: interner.intern("reversed"), arguments: [range], result: reversed, canThrow: false),
+            .call(callee: interner.intern("toList"), arguments: [reversed], result: list, canThrow: false),
+            .returnUnit,
+        ], interner: interner, arena: arena)
+
+        try runPass(module: module, kirCtx: ctx)
+
+        let callees = calleesInDecl(declID, module: module, interner: interner)
+        #expect(callees.contains(try loweringRuntimeABI("range_reversed").name))
+        #expect(callees.contains(try loweringRuntimeABI("char_range_toList").name))
+        #expect(!callees.contains(try loweringRuntimeABI("range_toList").name))
+    }
+
+    @Test
+    func testUnsignedRangeTerminalCallsKeepSourceBackedOperations() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (ctx, _, _) = makeKIRContextWithSema(interner: interner)
+        let start = arena.appendExpr(.temporary(0))
+        let end = arena.appendExpr(.temporary(1))
+        let range = arena.appendExpr(.temporary(2))
+        let reversed = arena.appendExpr(.temporary(3))
+        let list = arena.appendExpr(.temporary(4))
+        let (module, declID) = makeModule(body: [
+            .constValue(result: start, value: .ulongLiteral(1)),
+            .constValue(result: end, value: .ulongLiteral(3)),
+            .call(
+                callee: interner.intern(try loweringRuntimeABI("op_rangeTo").name),
+                arguments: [start, end],
+                result: range,
+                canThrow: false
+            ),
+            .call(callee: interner.intern("reversed"), arguments: [range], result: reversed, canThrow: false),
+            .call(callee: interner.intern("toList"), arguments: [reversed], result: list, canThrow: false),
+            .returnUnit,
+        ], interner: interner, arena: arena)
+
+        let originalBody = bodyInDecl(declID, module: module)
+        try runPass(module: module, kirCtx: ctx)
+
+        let loweredBody = bodyInDecl(declID, module: module)
+        #expect(loweredBody == originalBody)
+    }
+
+    @Test
+    func testSourceBackedSequenceToListKeepsSourceImplementationPriority() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (ctx, types, symbols) = makeKIRContextWithSema(interner: interner)
+        let sequenceSymbol = defineNominalSymbol(
+            name: "Sequence",
+            interner: interner,
+            symbols: symbols,
+            fqNameComponents: ["kotlin", "sequences", "Sequence"]
+        )
+        let sequenceType = types.make(.classType(ClassType(
+            classSymbol: sequenceSymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let sourceSymbol = symbols.define(
+            kind: .function,
+            name: interner.intern("toList"),
+            fqName: ["kotlin", "sequences", "toList"].map(interner.intern),
+            declSite: SourceRange(
+                start: SourceLocation(file: FileID(rawValue: 0), offset: 0),
+                end: SourceLocation(file: FileID(rawValue: 0), offset: 6)
+            ),
+            visibility: .public,
+            flags: []
+        )
+        let receiver = arena.appendExpr(.temporary(0), type: sequenceType)
+        let result = arena.appendExpr(.temporary(1))
+        let (module, declID) = makeModule(body: [
+            .call(symbol: sourceSymbol, callee: interner.intern("toList"), arguments: [receiver], result: result, canThrow: false),
+            .returnUnit,
+        ], interner: interner, arena: arena)
+        let originalBody = bodyInDecl(declID, module: module)
+
+        try runPass(module: module, kirCtx: ctx)
+
+        #expect(bodyInDecl(declID, module: module) == originalBody)
+    }
+
+    @Test
     func testShouldRunAlwaysReturnsTrue() {
         let interner = StringInterner()
         let arena = KIRArena()
