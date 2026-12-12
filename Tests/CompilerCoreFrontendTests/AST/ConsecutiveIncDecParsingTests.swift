@@ -86,7 +86,7 @@ struct ConsecutiveIncDecParsingTests {
     ])
     func rejectsConsecutiveIncDecStatement(_ source: String) throws {
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
             #expect(!errors.isEmpty,
@@ -101,7 +101,7 @@ struct ConsecutiveIncDecParsingTests {
     ])
     func acceptsSeparatedIncDecStatements(_ source: String) throws {
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
             #expect(errors.isEmpty,

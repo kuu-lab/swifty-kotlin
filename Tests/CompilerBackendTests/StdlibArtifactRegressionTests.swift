@@ -117,7 +117,7 @@ struct StdlibArtifactRegressionTests {
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let nestedFQName = [
             "ContainerWithNestedObject", "Nested"

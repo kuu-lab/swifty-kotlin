@@ -20,11 +20,6 @@ func defaultTargetTriple() -> TargetTriple {
     TargetTriple.hostDefault()
 }
 
-/// `allowDefaultStdlibLibrary` defaults to `false` here: test targets that
-/// inspect KIR callee names or symbol flags want the bundled stdlib compiled
-/// from source, which is what `false` selects. `CompilerBackendTests` wants
-/// the opposite default (the precompiled artifact) and keeps its own thin
-/// wrapper in `Tests/CompilerBackendTests/Integration/TestSupport/Pipeline.swift`.
 func makeCompilationContext(
     inputs: [String],
     moduleName: String = "TestModule",
@@ -33,13 +28,14 @@ func makeCompilationContext(
     searchPaths: [String] = [],
     irFlags: [String] = [],
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     interner: StringInterner? = nil,
     diagnostics: DiagnosticEngine? = nil,
     stdlibOnly: Bool = false,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
-    jvmTarget: JVMTarget? = nil
+    jvmTarget: JVMTarget? = nil,
+    reuseBundledStdlib: Bool = false
 ) -> CompilationContext {
     let destination = outputPath ?? FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
@@ -53,13 +49,17 @@ func makeCompilationContext(
         target: defaultTargetTriple(),
         frontendFlags: frontendFlags,
         irFlags: irFlags,
-        includeStdlib: includeStdlib,
+        includeStdlib: includeStdlib ?? (stdlibLibraryPath != nil || allowDefaultStdlibLibrary),
         stdlibOnly: stdlibOnly,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
     if let jvmTarget {
         options.jvmTarget = jvmTarget
+    }
+    if reuseBundledStdlib, interner == nil, diagnostics == nil,
+       let context = StdlibSemaSnapshot.makeContext(options: options) {
+        return context
     }
     return CompilationContext(
         options: options,
@@ -93,7 +93,7 @@ func makeContextFromSource(
     moduleName: String = "TestModule",
     frontendFlags: [String] = [],
     emit: EmitMode = .kirDump,
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let fakePath = FileManager.default.temporaryDirectory
@@ -113,6 +113,7 @@ func makeContextFromSource(
 func makeContextFromSources(
     _ sources: [String],
     moduleName: String = "TestModule",
+    includeStdlib: Bool? = nil,
     allowDefaultStdlibLibrary: Bool = false
 ) -> CompilationContext {
     let tempDir = FileManager.default.temporaryDirectory
@@ -123,6 +124,7 @@ func makeContextFromSources(
     let ctx = makeCompilationContext(
         inputs: fakePaths,
         moduleName: moduleName,
+        includeStdlib: includeStdlib,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
     for (path, source) in zip(fakePaths, sources) {
@@ -151,6 +153,7 @@ func makeKIRContext(
     let ctx = makeCompilationContext(
         inputs: [],
         moduleName: moduleName,
+        includeStdlib: true,
         interner: interner,
         diagnostics: diagnostics,
         allowDefaultStdlibLibrary: false
@@ -180,6 +183,7 @@ func runLowering(
         inputs: [],
         moduleName: moduleName,
         emit: emit,
+        includeStdlib: true,
         interner: interner,
         diagnostics: diagnostics,
         allowDefaultStdlibLibrary: false
