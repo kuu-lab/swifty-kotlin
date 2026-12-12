@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMInverseBranch
+import ParserProofs.Runtime.JVMCodegenPlansRuntime
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.Runtime.JVMInverseBranch

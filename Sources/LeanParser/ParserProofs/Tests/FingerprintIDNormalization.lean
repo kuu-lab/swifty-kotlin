@@ -1,4 +1,4 @@
-import ParserProofs.FingerprintIDNormalization
+import ParserProofs.Hashing
 
 namespace ParserProofs.Tests.FingerprintIDNormalization
 

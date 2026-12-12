@@ -1,5 +1,5 @@
 import Lean
-import ParserProofs.Runtime.PendingInfixOperators
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 
 set_option warningAsError true
 

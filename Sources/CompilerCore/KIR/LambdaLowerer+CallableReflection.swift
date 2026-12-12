@@ -216,12 +216,7 @@ extension LambdaLowerer {
            [.class, .interface, .object, .enumClass, .annotationClass].contains(owner.kind) {
             flags |= 64
         }
-        let visibility: Int = switch info?.visibility ?? .public {
-        case .public: 0
-        case .protected: 1
-        case .internal: 2
-        case .private: 3
-        }
+        let visibility = (info?.visibility ?? .public).kCallableOrdinal
         let setter: KIRExprID
         let setterParameters: KIRExprID
         if let setterSymbol {

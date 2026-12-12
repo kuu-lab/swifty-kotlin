@@ -13,7 +13,7 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
         inline fun <reified U> readKind(value: U): Boolean = value.kind(1)
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "GenericExtensionPropertyReifiedTokens", emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try loweringContext(from: source, moduleName: "GenericExtensionPropertyReifiedTokens", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let sourceFile = try #require(ctx.sourceManager.fileID(forPath: ctx.inputPath()))
