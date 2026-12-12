@@ -1,8 +1,12 @@
 import CompilerCore
-import Darwin
 import Foundation
-import Glibc
+
+#if canImport(Darwin)
+import Darwin
 import MachO
+#elseif canImport(Glibc)
+import Glibc
+#endif
 
 enum CodegenRuntimeSupport {
     static func targetTripleString(_ target: TargetTriple) -> String {
@@ -17,9 +21,6 @@ enum CodegenRuntimeSupport {
         StableFNV1a64.hex(value, zeroPadded: false)
     }
 }
-
-#if canImport(Darwin)
-#endif
 
 enum DiffLoadedLibraries {
     static func current(excluding executable: String) -> [(String, String)]? {
@@ -289,10 +290,6 @@ extension NativeEmitter {
         return alias == .none ? nil : alias.runtimeName
     }
 }
-
-#if canImport(Darwin)
-#elseif canImport(Glibc)
-#endif
 
 public final class StdlibBuildTiming {
     private let path: String
