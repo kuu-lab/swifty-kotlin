@@ -37,18 +37,26 @@ Add a feature-named `.sh` file under `Scripts/lean_checks/`. The runner loads
 each file in filename order from the repository root. Use the feature's
 anchored Swift Testing filter and forward `"$@"` to preserve caller options.
 
+`run_lean_check` registers Lean parser/FFI contract checks for the PR lane.
+Register full Sema pipeline cases with `run_lean_integration_check`; these run
+in the `all` and `sema` scopes, while the PR workflow selects `ffi`. Set
+`LEAN_CHECK_SCOPE=all` for both categories (the local default), or `ffi` / `sema`
+to select one category.
+
 ```bash
 run_lean_check '^CompilerCoreFrontendTests\.ExampleLeanParityTests/' "$@"
 ```
 
 `swift test` holds an exclusive lock on `.build` for its whole run, so the
 runner does not spawn one process per registration. Instead it records every
-`run_lean_check` call, then merges checks that share the same test module,
-environment requirements, and forwarded arguments into a single
+`run_lean_check` and `run_lean_integration_check` call, then merges checks that
+share the same test module, environment requirements, and forwarded arguments into a single
 `swift test --filter` invocation whose regex alternates the member filters.
 Environment variables that differ from the ambient environment (exported
 oracle paths, `KSWIFTK_*` prefix assignments) become per-group requirements,
 so checks that need different environments still run in separate processes.
+Identical filters with the same module, environment, and forwarded arguments
+are scheduled once even when more than one feature registration includes them.
 `LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
 
 Set feature-specific environment variables on the helper invocation. For a

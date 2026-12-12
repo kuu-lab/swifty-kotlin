@@ -41,14 +41,14 @@ KSWIFTK_LEAN_INTERNAL bool kswiftk_lean_bridge_prepare_thread(void);
 // Consumes an `IO UInt64` result. Returns UINT64_MAX when the computation failed.
 KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *result);
 
-typedef lean_object *(*kswiftk_lean_batch_compute)(size_t, size_t, lean_object *);
+typedef lean_object *(*kswiftk_lean_batch_compute)(size_t, size_t);
 
 // Runs a batch ABI computation. See ParserProofs/README.md for the status codes.
 KSWIFTK_LEAN_INTERNAL int32_t kswiftk_lean_bridge_run_batch(
     uint32_t version, const uint64_t *input, size_t input_count, uint64_t *output,
     size_t output_capacity, size_t *written_count, kswiftk_lean_batch_compute compute);
 
-typedef lean_object *(*kswiftk_lean_word_plan_compute)(size_t, uint64_t, lean_object *);
+typedef lean_object *(*kswiftk_lean_word_plan_compute)(size_t, uint64_t);
 
 // Runs a word-plan computation through kswiftk_lean_word_plan_read_input and
 // kswiftk_lean_word_plan_write_output. Returns the word count, or UINT64_MAX on failure.
