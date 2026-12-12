@@ -6,19 +6,6 @@ public enum KIRInterpreterOutcome: Equatable, Sendable {
 }
 
 public enum KIRInterpreter {
-    private static let stdlibInitMarkers = [
-        "___companion_init_", "___object_init_",
-        "___enum_static_init_", "___kk_library_top_level_init_",
-    ]
-
-    /// Imported initializer link names can carry a file-facade qualifier
-    /// (`kk_fn_HexExtensionsKt___companion_init_...`). The triple underscore is
-    /// the qualifier separator plus the initializer's own `__` prefix.
-    static func isStdlibInitSymbolName(_ resolved: String) -> Bool {
-        resolved.hasPrefix("kk_fn_")
-            && Self.stdlibInitMarkers.contains(where: { resolved.contains($0) })
-    }
-
     public static func run(context ctx: CompilationContext) -> KIRInterpreterOutcome {
         guard let kir = ctx.kir, let ast = ctx.ast, let sema = ctx.sema else {
             return .fallback(reason: "frontend state unavailable")
@@ -55,27 +42,6 @@ private struct InterpreterBail: Error {
 final class KIRInterpreterEngine {
     private static let maxCallDepth = 5000
 
-    private static let supportedBuiltins: Set<String> = [
-        "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
-        "kk_box_int", "kk_box_bool", "kk_box_long", "kk_box_long_nonnull",
-        "kk_box_int_static", "kk_box_bool_static", "kk_box_long_static",
-        "kk_box_long_nonnull_static", "kk_box_byte_static", "kk_box_short_static",
-        "kk_unbox_int", "kk_unbox_bool", "kk_unbox_long",
-        "kk_int_narrow", "kk_uint_narrow",
-        "kk_op_add", "kk_op_sub", "kk_op_mul", "kk_op_div", "kk_op_mod", "kk_op_rem",
-        "kk_op_eq", "kk_op_ne", "kk_op_lt", "kk_op_le", "kk_op_gt", "kk_op_ge",
-        "kk_double_equals", "kk_float_equals",
-        "kk_nullable_double_equals", "kk_nullable_float_equals",
-        "kk_nullable_primitive_eq", "kk_nullable_primitive_ne",
-        "kk_op_and", "kk_op_or", "kk_op_not",
-        "kk_bitwise_and", "kk_bitwise_or", "kk_bitwise_xor",
-        "kk_op_ishl", "kk_op_ishr",
-        "__kk_int_range_induction_le", "__kk_int_range_induction_add",
-        "__kk_string_concat_flat", "kk_any_to_string",
-        "__kk_print_raw", "__kk_println_raw",
-        "kk_coroutine_current_context", "kk_native_heap_get", "kk_coroutine_current_is_active",
-    ]
-
     private enum Callee {
         case user(KIRFunction)
         case builtin(String)
@@ -83,11 +49,17 @@ final class KIRInterpreterEngine {
         case stdlibInit
     }
 
+    private struct CalleeKey: Hashable {
+        let symbol: SymbolID?
+        let name: InternedString
+    }
+
     private let kir: KIRModule
     private let sema: SemaModule
     private let interner: StringInterner
     private let globalSymbols: Set<SymbolID>
     private var globals: [SymbolID: IValue] = [:]
+    private var callees: [CalleeKey: Callee?] = [:]
     private var labelIndexByFunction: [SymbolID: [Int32: Int]] = [:]
     private var output = ""
     private var depth = 0
@@ -124,40 +96,32 @@ final class KIRInterpreterEngine {
     }
 
     private func resolveCallee(symbol: SymbolID?, name: InternedString) -> Callee? {
-        if let symbol, let function = kir.arena.function(for: symbol) {
-            return .user(function)
-        }
-        if let symbol, let console = consoleCallee(symbol) {
-            return console
-        }
-        let resolved = interner.resolve(name)
-        if Self.supportedBuiltins.contains(resolved) {
-            return .builtin(resolved)
-        }
-        if KIRInterpreter.isStdlibInitSymbolName(resolved) {
-            return .stdlibInit
-        }
-        return nil
-    }
+        let key = CalleeKey(symbol: symbol, name: name)
+        if let cached = callees[key] { return cached }
 
-    private func consoleCallee(_ symbol: SymbolID) -> Callee? {
-        guard let info = sema.symbols.symbol(symbol), info.fqName.count == 3,
-              interner.resolve(info.fqName[0]) == "kotlin", interner.resolve(info.fqName[1]) == "io"
-        else { return nil }
-        let newline: Bool
-        switch interner.resolve(info.fqName[2]) {
-        case "println": newline = true
-        case "print": newline = false
-        default: return nil
+        let function = symbol.flatMap { kir.arena.function(for: $0) }
+        let info = symbol.flatMap { sema.symbols.symbol($0) }
+        let signature = symbol.flatMap { sema.symbols.functionSignature(for: $0) }
+        let linkName = interner.resolve(name)
+        let kind = requireLeanResult(LeanParser.interpreterCallee(
+            hasBody: function != nil,
+            linkName: linkName,
+            symbolName: info?.fqName.map(interner.resolve) ?? [],
+            signature: signature,
+            stringType: sema.types.stringType
+        ))
+        let callee: Callee? = switch kind {
+        case .unsupported: nil
+        case .user: .user(requireLeanResult(function))
+        case .builtin: .builtin(linkName)
+        case .stdlibInit: .stdlibInit
+        case .print: .console(newline: false, hasArgument: false)
+        case .printString: .console(newline: false, hasArgument: true)
+        case .println: .console(newline: true, hasArgument: false)
+        case .printlnString: .console(newline: true, hasArgument: true)
         }
-        guard let signature = sema.symbols.functionSignature(for: symbol),
-              signature.receiverType == nil, signature.contextReceiverTypes.isEmpty
-        else { return nil }
-        if signature.parameterTypes.isEmpty { return .console(newline: newline, hasArgument: false) }
-        if signature.parameterTypes == [sema.types.stringType] {
-            return .console(newline: newline, hasArgument: true)
-        }
-        return nil
+        callees.updateValue(callee, forKey: key)
+        return callee
     }
 
     private enum GraphAnalysis {

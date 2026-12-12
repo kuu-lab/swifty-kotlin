@@ -64,16 +64,6 @@ struct KIRInterpreterTests {
     }
 
     @Test
-    func recognisesQualifiedStdlibInitializerSymbols() {
-        #expect(KIRInterpreter.isStdlibInitSymbolName(
-            "kk_fn_HexExtensionsKt___companion_init_2974_3582_s70003110"
-        ))
-        #expect(KIRInterpreter.isStdlibInitSymbolName("kk_fn___object_init_1"))
-        #expect(!KIRInterpreter.isStdlibInitSymbolName("kk_fn_user_supplied_function"))
-        #expect(!KIRInterpreter.isStdlibInitSymbolName("__companion_init_1"))
-    }
-
-    @Test
     func executesHelloWorld() throws {
         let outcome = try interpret("""
         fun main() {
