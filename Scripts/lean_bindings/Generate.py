@@ -291,6 +291,7 @@ DISPATCH_SHARDS = 8
 
 
 def generate(operations, out):
+    # File moves must preserve the generated binding order and ABI identifiers.
     operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
     generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]

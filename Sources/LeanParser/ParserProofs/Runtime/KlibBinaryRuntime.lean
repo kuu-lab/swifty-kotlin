@@ -1,5 +1,5 @@
 import ParserProofs.KlibBinary
-import ParserProofs.ProtoVarint
+import ParserProofs.Proto
 
 set_option warningAsError true
 

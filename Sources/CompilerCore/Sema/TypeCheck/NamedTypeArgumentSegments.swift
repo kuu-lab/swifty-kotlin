@@ -1,4 +1,10 @@
 enum NamedTypeArgumentSegments {
+    private enum Decision: UInt64 {
+        case keep = 0
+        case rejectQualifier = 1
+        case arityExceeded = 2
+    }
+
     static func validIndices(
         in namedType: NamedTypeRef,
         for target: SymbolID,
@@ -9,8 +15,8 @@ enum NamedTypeArgumentSegments {
         range: SourceRange?
     ) -> Set<Int> {
         let segments = namedType.segments
-        guard !segments.isEmpty else {
-            return []
+        guard segments.count > 1, segments.contains(where: { !$0.args.isEmpty }) else {
+            return Set(segments.indices)
         }
 
         var validIndices = Set(segments.indices)
@@ -22,37 +28,56 @@ enum NamedTypeArgumentSegments {
             imports: imports
         )
 
-        for index in segments.indices where !segments[index].args.isEmpty {
-            if index < segments.count - 1 {
-                guard let enclosingFQName = segmentFQNames[index],
-                      allowedEnclosingNames.contains(enclosingFQName)
-                else {
-                    validIndices.remove(index)
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0496",
-                        "Type arguments are not allowed for a non-inner nested class's qualifier.",
-                        range: range
-                    )
-                    continue
-                }
+        var segmentWords: [UInt64] = []
+        var expectedCounts: [Int?] = []
+        let lastIndex = segments.count - 1
+        for index in segments.indices {
+            let argumentCount = segments[index].args.count
+            let fqName = segmentFQNames[index]
+            let enclosing = fqName.map(allowedEnclosingNames.contains) ?? false
+            var expectedCount: Int?
+            // Looking up a rejected qualifier can materialize lazy library symbols.
+            if argumentCount > 0, index == lastIndex || enclosing, let fqName,
+               let segmentSymbol = symbols.lookupAll(fqName: fqName)
+                   .first(where: { isTypeSymbol($0, symbols: symbols) })
+            {
+                expectedCount = typeParameterCount(for: segmentSymbol, symbols: symbols, types: types)
             }
+            segmentWords.append(UInt64(argumentCount))
+            segmentWords.append(enclosing ? 1 : 0)
+            // Zero denotes an unresolved arity. Resolved counts are encoded one higher.
+            segmentWords.append(expectedCount.map { UInt64($0) + 1 } ?? 0)
+            expectedCounts.append(expectedCount)
+        }
 
-            guard namedType.segments.count > 1,
-                  let segmentFQName = segmentFQNames[index],
-                  let segmentSymbol = symbols.lookupAll(fqName: segmentFQName)
-                    .first(where: { isTypeSymbol($0, symbols: symbols) })
-            else {
-                continue
+        guard let plan = LeanParser.runScan(NamedTypeArgumentDiagnosticsInput(segments: segmentWords)),
+              plan.decisions.count == segments.count
+        else {
+            preconditionFailure("Lean named type argument diagnostics plan unavailable")
+        }
+        for (index, decisionWord) in plan.decisions.enumerated() {
+            switch Decision(rawValue: decisionWord) {
+            case .keep?:
+                break
+            case .rejectQualifier?:
+                validIndices.remove(index)
+                diagnostics?.error(
+                    "KSWIFTK-SEMA-0496",
+                    "Type arguments are not allowed for a non-inner nested class's qualifier.",
+                    range: range
+                )
+            case .arityExceeded?:
+                guard let expectedCount = expectedCounts[index] else {
+                    preconditionFailure("Lean reported arity without a resolved type symbol")
+                }
+                diagnostics?.error(
+                    "KSWIFTK-SEMA-0497",
+                    "Type argument count mismatch for qualified type segment: expected \(expectedCount) but got \(segments[index].args.count).",
+                    range: range
+                )
+            case nil:
+                preconditionFailure("Invalid Lean named type argument decision")
             }
-            let expectedCount = typeParameterCount(for: segmentSymbol, symbols: symbols, types: types)
-            guard segments[index].args.count > expectedCount else {
-                continue
-            }
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0497",
-                "Type argument count mismatch for qualified type segment: expected \(expectedCount) but got \(segments[index].args.count).",
-                range: range
-            )
         }
         return validIndices
     }
