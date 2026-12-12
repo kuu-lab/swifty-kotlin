@@ -21,7 +21,7 @@ struct InfixCallModifierTests {
             2 plus 3
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], stdlibLibraryPath: libraryPath)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: true, stdlibLibraryPath: libraryPath)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 4, "Unexpected diagnostics: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0307" })
@@ -58,7 +58,7 @@ struct InfixCallModifierTests {
             setOf(1) union setOf(2)
         }
         """
-        let ctx = try semaContext(from: source, stdlibLibraryPath: libraryPath)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: libraryPath)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let data = try JSONEncoder().encode(ast.arena.snapshot())
@@ -80,7 +80,7 @@ struct InfixCallModifierTests {
             ui sameAs 1u
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let infixCalls = ast.arena.snapshot().infixCallExpressions.filter {
@@ -113,7 +113,7 @@ struct InfixCallModifierTests {
             ul compareTo "not unsigned"
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 5, "Unexpected diagnostics: \(errors)")
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0307" }.count == 2)
@@ -269,7 +269,7 @@ struct InfixCallEligibilityTests {
         fun member(): String = InfixToken() select InfixToken()
         fun extensionOnly(): String = ExtensionToken() select ExtensionToken()
         """
-        let ctx = try semaContext(from: source, stdlibLibraryPath: libraryPath)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: libraryPath)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

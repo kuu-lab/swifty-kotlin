@@ -137,19 +137,9 @@ import Testing
 
 func buildASTModule(
     from source: String,
-    includeStdlib: Bool = true
+    includeStdlib: Bool = false
 ) throws -> (ASTModule, CompilationContext) {
-    let ctx: CompilationContext
-    if includeStdlib {
-        ctx = makeContextFromSource(source, allowDefaultStdlibLibrary: false)
-    } else {
-        let fakePath = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString + ".kt").path
-        ctx = makeCompilationContext(
-            inputs: [fakePath], includeStdlib: false, allowDefaultStdlibLibrary: false
-        )
-        _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
-    }
+    let ctx = makeContextFromSource(source, includeStdlib: includeStdlib)
     try runFrontend(ctx)
     return (try #require(ctx.ast), ctx)
 }
@@ -157,7 +147,7 @@ func buildASTModule(
 func makeSharedKIRContext(sources: [String]) throws -> CompilationContext {
     var result: CompilationContext?
     try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: paths, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try runToKIR(ctx)
         result = ctx
     }

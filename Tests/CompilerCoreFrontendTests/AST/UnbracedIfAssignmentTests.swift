@@ -32,7 +32,7 @@ struct UnbracedIfAssignmentTests {
             var value = 0
             if (flag) value = 1 else value = 2
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let (ast, branch) = try parsedIf(in: context)
         guard case let .ifExpr(_, thenID, elseID, _) = branch,
@@ -58,7 +58,7 @@ struct UnbracedIfAssignmentTests {
             var value = false
             if (flag) value = input < 0 else value = true
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let (ast, branch) = try parsedIf(in: context)
         guard case let .ifExpr(_, _, elseID, _) = branch,
@@ -78,7 +78,7 @@ struct UnbracedIfAssignmentTests {
             var value = 0
             if (outer) value = if (inner) 1 else 2 else value = 3
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let (ast, branch) = try parsedIf(in: context)
         guard case let .ifExpr(_, thenID, elseID, _) = branch,
@@ -99,7 +99,7 @@ struct UnbracedIfAssignmentTests {
             var value = ""
             if (outer) value = "${if (input > 0) 1 else 2}" else value = "outer"
         }
-        """#)
+        """#, includeStdlib: true)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError)
         let (ast, branch) = try parsedIf(in: context)
@@ -135,7 +135,7 @@ struct UnbracedIfAssignmentTests {
                 n += 1.0;
             }
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         try runSema(context)
 
@@ -163,7 +163,7 @@ struct UnbracedIfAssignmentTests {
             var n = 0
             if (1 < 0) n = 5 else @Suppress("X") n = 7
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let (ast, branch) = try parsedIf(in: context)
         guard case let .ifExpr(_, thenID, elseID, _) = branch,
@@ -192,7 +192,7 @@ struct UnbracedIfAssignmentTests {
             var n = 0
             if (1 > 0) @Suppress("X") n = 9 else n = 2
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let (ast, branch) = try parsedIf(in: context)
         guard case let .ifExpr(_, thenID, elseID, _) = branch,
@@ -221,7 +221,7 @@ struct UnbracedIfAssignmentTests {
             var n = 0
             if (1 > 0) @Suppress("X") n += 9 else n -= 2
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let (ast, branch) = try parsedIf(in: context)
         guard case let .ifExpr(_, thenID, elseID, _) = branch,
@@ -259,7 +259,7 @@ struct UnbracedIfAssignmentTests {
                     walk(e as List<Any>)
             }
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         let ast = try #require(context.ast)
         let file = try #require(ast.files.first {

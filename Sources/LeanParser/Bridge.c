@@ -89,7 +89,7 @@ static uint64_t unpack_scan_result(lean_object *result);
 
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
 
-extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_TypeInferenceRuntime(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin, lean_object *world);
@@ -326,9 +326,9 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *constraint_bounds_result = initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(constraint_bounds_result);
-    lean_dec_ref(constraint_bounds_result);
+    lean_object *type_inference_runtime_result = initialize_ParserProofs_Runtime_TypeInferenceRuntime(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(type_inference_runtime_result);
+    lean_dec_ref(type_inference_runtime_result);
     if (!ok) {
         return 0;
     }

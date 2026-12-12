@@ -1,4 +1,4 @@
-import ParserProofs.ImplicitMemberProbe
+import ParserProofs.SemaReceiverExtension
 
 namespace ParserProofs.Tests.ImplicitMemberProbe
 

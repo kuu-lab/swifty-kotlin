@@ -1,4 +1,4 @@
-import ParserProofs.JVMReifiedBody
+import ParserProofs.JVMReified
 
 namespace ParserProofs.Runtime.JVMInstructionLengthScan
 

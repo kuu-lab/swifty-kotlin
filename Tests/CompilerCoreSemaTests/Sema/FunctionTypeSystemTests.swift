@@ -310,7 +310,7 @@ struct UnitCoercionGenericCallInferenceTests {
         try withTemporaryFile(contents: source) { path in
             let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(
-                inputs: [path], stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
+                inputs: [path], includeStdlib: true, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
             )
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -446,7 +446,7 @@ struct ContravariantContinuationConstraintTests {
         }
         try withTemporaryFiles(contents: sources) { paths in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let context = makeCompilationContext(inputs: paths, stdlibLibraryPath: library)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
@@ -473,7 +473,7 @@ struct ContravariantContinuationConstraintTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let context = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == 2, "\(errors.map { "\($0.code): \($0.message)" })")
@@ -502,7 +502,7 @@ struct ContravariantContinuationConstraintTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let context = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
@@ -531,7 +531,7 @@ struct ContravariantContinuationConstraintTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let context = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == 4, "\(errors.map { "\($0.code): \($0.message)" })")

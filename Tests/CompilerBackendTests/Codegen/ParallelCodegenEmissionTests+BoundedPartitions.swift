@@ -40,30 +40,27 @@ extension ParallelCodegenEmissionTests {
     }
 
     @Test
-    func objectPartitionPlanSplitsPastWorkerCountByInstructionBudget() {
-        let plan = NativeEmitter.planObjectPartitions(
+    func objectPartitionPlanSplitsPastWorkerCountByInstructionBudget() throws {
+        let plan = try NativeEmitter.planObjectPartitions(
             weights: [2, 2, 2, 2, 2, 2, 2, 2], workerCount: 2, maxWeightPerPartition: 4
         )
-        #expect(plan.count == 4)
-        #expect(plan.flatMap { $0 }.sorted() == Array(0 ..< 8))
-        #expect(plan.allSatisfy { $0 == $0.sorted() })
+        #expect(plan == [[0, 4], [1, 5], [2, 6], [3, 7]])
     }
 
     @Test
-    func objectPartitionPlanKeepsOnePartitionPerWorkerForSmallPrograms() {
-        let plan = NativeEmitter.planObjectPartitions(
+    func objectPartitionPlanKeepsOnePartitionPerWorkerForSmallPrograms() throws {
+        let plan = try NativeEmitter.planObjectPartitions(
             weights: [3, 1, 2, 5], workerCount: 2, maxWeightPerPartition: CompilerOptions.defaultCodegenPartitionInstructions
         )
-        #expect(plan.count == 2)
-        #expect(plan.flatMap { $0 }.sorted() == [0, 1, 2, 3])
-        #expect(NativeEmitter.planObjectPartitions(weights: [7, 7], workerCount: 8, maxWeightPerPartition: 1).count == 2)
-        #expect(NativeEmitter.planObjectPartitions(weights: [], workerCount: 3, maxWeightPerPartition: 1).isEmpty)
+        #expect(plan == [[1, 3], [0, 2]])
+        #expect(try NativeEmitter.planObjectPartitions(weights: [7, 7], workerCount: 8, maxWeightPerPartition: 1).count == 2)
+        #expect(try NativeEmitter.planObjectPartitions(weights: [], workerCount: 3, maxWeightPerPartition: 1).isEmpty)
     }
 
     @Test
-    func objectPartitionPlanSpreadsHeavyFunctionsAndClaimsHeaviestFirst() {
+    func objectPartitionPlanSpreadsHeavyFunctionsAndClaimsHeaviestFirst() throws {
         let weights = [100, 1, 1, 90, 1, 1, 80, 1, 1]
-        let plan = NativeEmitter.planObjectPartitions(
+        let plan = try NativeEmitter.planObjectPartitions(
             weights: weights, workerCount: 3, maxWeightPerPartition: 1_000_000
         )
         #expect(plan.count == 3)
@@ -71,6 +68,38 @@ extension ParallelCodegenEmissionTests {
         #expect(plan.map { Set($0).intersection(heavy).count } == [1, 1, 1])
         let loads = plan.map { $0.reduce(0) { $0 + weights[$1] } }
         #expect(loads == loads.sorted(by: >))
+    }
+
+    @Test
+    func objectPartitionPlanNormalizesSignedWeightsAndBudget() throws {
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [Int.min, 0, 3, -2], workerCount: 2, maxWeightPerPartition: 3
+        ) == [[2], [0, 1, 3]])
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [Int.min, 2, 0], workerCount: 1, maxWeightPerPartition: Int.min
+        ) == [[1], [0], [2]])
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [1], workerCount: Int.min, maxWeightPerPartition: 1
+        ).isEmpty)
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [1], workerCount: 0, maxWeightPerPartition: 1
+        ).isEmpty)
+    }
+
+    @Test
+    func objectPartitionPlanUsesExactTotalsAndLoadsAtIntLimits() throws {
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [Int.max], workerCount: Int.max, maxWeightPerPartition: Int.max
+        ) == [[0]])
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [1, 1, 1], workerCount: Int.max, maxWeightPerPartition: Int.max
+        ) == [[0], [1], [2]])
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [Int.max - 1, Int.max - 2, 3], workerCount: 1, maxWeightPerPartition: Int.max
+        ) == [[1, 2], [0]])
+        #expect(try NativeEmitter.planObjectPartitions(
+            weights: [Int.max - 1, Int.max - 2, 4], workerCount: 1, maxWeightPerPartition: Int.max
+        ) == [[0], [1], [2]])
     }
 
     @Test

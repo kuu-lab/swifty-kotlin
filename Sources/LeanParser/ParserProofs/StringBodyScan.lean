@@ -1,5 +1,5 @@
-import ParserProofs.LexerEscapes
-import ParserProofs.Runtime.LexerByteScans
+import ParserProofs.FrontendLexer
+import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.TemplateIdentifier
 
 namespace ParserProofs

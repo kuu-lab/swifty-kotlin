@@ -23,11 +23,9 @@ final class WasmFunctionEmission {
 
     private var arena: KIRArena { ctx.kir.arena }
 
-    func emitBody(
-        using planIntervals: ([KIRInstruction]) throws -> [LabelInterval]? = LeanWasmControlFlowPlanner.plan
-    ) throws -> [UInt8] {
+    func emitBody() throws -> [UInt8] {
         do {
-            guard let planned = try planIntervals(function.body) else {
+            guard let planned = try LeanWasmControlFlowPlanner.plan(function.body) else {
                 throw WasmEmitterError.nonLaminarControlFlow(ctx.interner.resolve(function.name))
             }
             intervals = planned
@@ -749,13 +747,15 @@ final class WasmFunctionEmission {
             return
         }
 
-        if WasmRuntimeHelpers.isInlineCallee(name) {
+        let boxUnboxClassification = WasmRuntimeHelpers.boxUnboxClassificationIfCandidate(for: name)
+        if WasmRuntimeHelpers.isInlineCallee(name, boxUnboxClassification: boxUnboxClassification) {
             for argument in arguments { resolveValue(argument) }
             WasmRuntimeHelpers.emitInlineCallee(
                 name: name,
                 code: &code,
                 ctx: ctx,
-                emission: self
+                emission: self,
+                boxUnboxClassification: boxUnboxClassification
             )
             emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
             return

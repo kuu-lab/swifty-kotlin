@@ -27,8 +27,8 @@ runs:
       id: key
       shell: bash
       run: |
-        lean_hash="${{ hashFiles('Sources/LeanParser/**', 'Scripts/build_lean.sh', 'Scripts/lean_bindings/**') }}"
-        schema="v2"
+        lean_hash="$(bash Scripts/build_lean.sh --print-source-fingerprint)"
+        schema="v3"
         prefix="lean-parser-${schema}-${{ runner.os }}-${{ runner.arch }}-"
         primary="${prefix}${lean_hash}"
 
