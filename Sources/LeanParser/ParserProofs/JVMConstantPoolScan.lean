@@ -150,7 +150,7 @@ theorem scan_bounds (bytes : ByteArray) (start : Nat) (result : Nat × Array Nat
   cases header : readU2 bytes start with
   | none => simp [scan, header] at ok
   | some count =>
-    simp only [scan, header, Option.bind_some] at ok
+    simp only [scan, header] at ok
     change (if count = 0 then none else scanEntries bytes (start + 2) (count - 1) #[]) = some result at ok
     split at ok
     · contradiction
