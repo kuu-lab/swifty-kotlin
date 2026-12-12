@@ -94,7 +94,7 @@ theorem member_eq_some (pool : Array UInt64) (index : Nat) (result : Member) :
   refine exists_congr fun reference => ?_
   by_cases accepted : memberTag (tag reference) = true
   · cases result
-    simp [accepted, Option.bind_eq_some_iff, and_assoc, and_left_comm]
+    simp [accepted, Option.bind_eq_some_iff, and_left_comm]
   · simp [Bool.eq_false_iff.mpr accepted]
 
 end ParserProofs.JVMRawConstantPool
