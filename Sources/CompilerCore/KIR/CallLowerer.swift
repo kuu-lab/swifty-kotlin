@@ -26,56 +26,45 @@ extension CallLowerer {
 }
 
 extension CallLowerer {
-    func shouldDeferCompanionInitializationUntilArgumentsAreEvaluated(
+    struct CompanionConstructorGuard {
+        let companion: SymbolID
+        let afterArguments: Bool
+    }
+
+    func companionConstructorGuard(
         exprID: ExprID,
         args: [CallArgument],
         sema: SemaModule,
         interner: StringInterner
-    ) -> Bool {
+    ) -> CompanionConstructorGuard? {
         guard let callBinding = sema.bindings.callBinding(for: exprID),
-              let constructor = sema.symbols.symbol(callBinding.chosenCallee),
-              constructor.kind == .constructor,
-              let ownerSymbol = sema.symbols.parentSymbol(for: callBinding.chosenCallee),
-              sema.symbols.companionObjectSymbol(for: ownerSymbol) != nil
-                || sema.symbols.companionBlockObjectSymbol(for: ownerSymbol, interner: interner) != nil
+              sema.symbols.symbol(callBinding.chosenCallee)?.kind == .constructor,
+              let owner = sema.symbols.parentSymbol(for: callBinding.chosenCallee)
         else {
-            return false
+            return nil
         }
 
-        return args.contains { argument in
-            guard let argumentBinding = sema.bindings.callBinding(for: argument.expr),
-                  let argumentFunction = sema.symbols.symbol(argumentBinding.chosenCallee)
+        let explicitCompanion = sema.symbols.companionObjectSymbol(for: owner) ?? .invalid
+        let blockCompanion = sema.symbols.companionBlockObjectSymbol(for: owner, interner: interner) ?? .invalid
+        let inlineArguments: [UInt64] = args.map { argument in
+            guard let binding = sema.bindings.callBinding(for: argument.expr),
+                  let function = sema.symbols.symbol(binding.chosenCallee)
             else {
-                return false
+                return 0
             }
-            return argumentFunction.flags.contains(.inlineFunction)
-        }
-    }
-
-    func emitCompanionInitializationForConstructorCall(
-        exprID: ExprID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) {
-        guard let callBinding = sema.bindings.callBinding(for: exprID),
-              let constructor = sema.symbols.symbol(callBinding.chosenCallee),
-              constructor.kind == .constructor,
-              let ownerSymbol = sema.symbols.parentSymbol(for: callBinding.chosenCallee),
-              let companionSymbol = sema.symbols.companionObjectSymbol(for: ownerSymbol)
-                ?? sema.symbols.companionBlockObjectSymbol(for: ownerSymbol, interner: interner)
-        else {
-            return
+            return function.flags.contains(.inlineFunction) ? 1 : 0
         }
 
-        driver.emitObjectLazyInitGuardIfNeeded(
-            objectSymbol: companionSymbol,
-            arena: arena,
-            sema: sema,
-            interner: interner,
-            instructions: &instructions
-        )
+        guard let result = LeanParser.runScan(CompanionConstructorInitializationInput(
+            inlineArguments: inlineArguments,
+            explicitCompanion: UInt32(bitPattern: explicitCompanion.rawValue),
+            blockCompanion: UInt32(bitPattern: blockCompanion.rawValue)
+        )) else {
+            preconditionFailure("Lean companion constructor initialization planner is unavailable")
+        }
+        let companion = SymbolID(rawValue: Int32(bitPattern: result.companion))
+        guard companion != .invalid else { return nil }
+        return CompanionConstructorGuard(companion: companion, afterArguments: result.afterArguments)
     }
 }
 
@@ -733,6 +722,7 @@ extension CallLowerer {
         _ exprID: ExprID,
         calleeName: InternedString,
         args: [CallArgument],
+        companionGuard: CompanionConstructorGuard?,
         ast: ASTModule,
         sema: SemaModule,
         arena: KIRArena,
@@ -770,16 +760,11 @@ extension CallLowerer {
                 instructions: &instructions
             )
         }
-        if shouldDeferCompanionInitializationUntilArgumentsAreEvaluated(
-            exprID: exprID,
-            args: args,
-            sema: sema,
-            interner: interner
-        ) {
-            emitCompanionInitializationForConstructorCall(
-                exprID: exprID,
-                sema: sema,
+        if let companionGuard, companionGuard.afterArguments {
+            driver.emitObjectLazyInitGuardIfNeeded(
+                objectSymbol: companionGuard.companion,
                 arena: arena,
+                sema: sema,
                 interner: interner,
                 instructions: &instructions
             )
