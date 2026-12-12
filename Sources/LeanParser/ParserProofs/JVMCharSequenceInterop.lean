@@ -62,7 +62,7 @@ theorem select_first_match (eligible : Candidate → Bool) (isInterface : Bool) 
     (first : Candidate) (rest : List Candidate) (matched : eligible first = true) :
     select eligible isInterface occupied (first :: rest) =
       (if (isInterface && first.isAbstract) || occupied first.signature then none else some 0) := by
-  simp [select, matched]
+  simp [select, List.findIdx?_cons, matched]
 
 theorem select_abstract_interface (eligible : Candidate → Bool) (occupied : Nat → Bool)
     (first : Candidate) (rest : List Candidate) (matched : eligible first = true)
