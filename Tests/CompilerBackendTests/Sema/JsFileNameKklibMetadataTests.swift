@@ -21,7 +21,7 @@
             @kotlin.js.ExperimentalJsFileName
             class ExperimentalApi
             fun use(value: ExperimentalApi) {}
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
             let sourceOptInDiagnostics = sourceInjected.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN"
             }.map { ($0.code, $0.severity) }

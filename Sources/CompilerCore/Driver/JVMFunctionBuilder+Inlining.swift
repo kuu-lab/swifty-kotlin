@@ -43,26 +43,66 @@ extension JVMFunctionBuilder {
         }
         let extensionReceiver = try declaration.receiverType == nil ? nil : receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id)
         var parameters: [InternedString: Local] = [:], lambdas: [InternedString: InlineLambda] = [:]
-        var supplied: Set<Int> = []
         let calleeSignature = program.sema.symbols.functionSignature(for: binding.chosenCallee)
-        for (sourceIndex, argument) in args.enumerated() {
-            let i = binding.parameterMapping[sourceIndex] ?? sourceIndex
-            guard declaration.valueParams.indices.contains(i), supplied.insert(i).inserted else { throw fail("Invalid inline argument mapping.", id) }
-            let parameter = declaration.valueParams[i]
+        let parameterFacts = declaration.valueParams.enumerated().map { index, parameter in
             // Only a parameter declared with a function type takes an inlined
             // lambda. A lambda passed where the declaration says `T` (e.g.
             // plusElement(element: T)) is an ordinary value the body stores or
             // forwards, so it must be materialized as a closure local.
-            var inlinesLambda = !parameter.isNoinline && !parameter.isCrossinline
-            if inlinesLambda, let calleeSignature, calleeSignature.parameterTypes.indices.contains(i),
-               case .typeParam = program.sema.types.kind(of: calleeSignature.parameterTypes[i]) {
-                inlinesLambda = false
+            var typeIsTypeParam = false
+            if let calleeSignature, calleeSignature.parameterTypes.indices.contains(index),
+               case .typeParam = program.sema.types.kind(of: calleeSignature.parameterTypes[index]) {
+                typeIsTypeParam = true
             }
-            if inlinesLambda, case .lambdaLiteral = arena.expr(argument.expr) {
+            var defaultIsLambdaLiteral = false
+            if let defaultValue = parameter.defaultValue, case .lambdaLiteral = arena.expr(defaultValue) {
+                defaultIsLambdaLiteral = true
+            }
+            return LeanParser.JVMInlineArgumentParameterFacts(
+                isNoinline: parameter.isNoinline,
+                isCrossinline: parameter.isCrossinline,
+                typeIsTypeParam: typeIsTypeParam,
+                hasDefault: parameter.defaultValue != nil,
+                defaultIsLambdaLiteral: defaultIsLambdaLiteral
+            )
+        }
+        let argumentFacts = args.enumerated().map { sourceIndex, argument in
+            var expressionKind = LeanParser.JVMInlineArgumentExpressionKind.other
+            var isShadowed = false, hasForwardBinding = false
+            switch arena.expr(argument.expr) {
+            case .lambdaLiteral:
+                expressionKind = .lambdaLiteral
+            case let .nameRef(name, _):
+                expressionKind = .nameRef
+                isShadowed = scopes.contains { $0[name] != nil }
+                hasForwardBinding = inlineArguments[name] != nil
+            default:
+                break
+            }
+            return LeanParser.JVMInlineArgumentFacts(
+                mappedParameter: binding.parameterMapping[sourceIndex],
+                expressionKind: expressionKind,
+                isShadowed: isShadowed,
+                hasForwardBinding: hasForwardBinding
+            )
+        }
+        let planOutcome = requireLeanResult(LeanParser.jvmInlineArgumentPlan(parameters: parameterFacts, arguments: argumentFacts))
+        if case let .invalid(error) = planOutcome {
+            throw fail(error == .missingDefaultExpression ? "Missing inline default expression." : "Invalid inline argument mapping.", id)
+        }
+        guard case let .valid(argumentPlan) = planOutcome else { throw fail("Invalid inline argument plan.", id) }
+        for step in argumentPlan.explicit {
+            let argument = args[step.sourceIndex]
+            let i = step.parameterIndex
+            let parameter = declaration.valueParams[i]
+            switch step.action {
+            case .inlineLiteral:
+                guard case .lambdaLiteral = arena.expr(argument.expr) else { throw fail("Invalid inline argument plan.", id) }
                 lambdas[parameter.name] = InlineLambda(id: argument.expr, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
-            } else if inlinesLambda, case let .nameRef(name, _) = arena.expr(argument.expr), let forwarded = inlineArgument(name) {
+            case .forwardedInlineLambda:
+                guard case let .nameRef(name, _) = arena.expr(argument.expr), let forwarded = inlineArgument(name) else { throw fail("Invalid inline argument plan.", id) }
                 lambdas[parameter.name] = forwarded
-            } else {
+            case .ordinaryValue:
                 let source = try requireValue(argument.expr)
                 var snapshot = try value(source.type)
                 instructions.append(.copy(source, snapshot))
@@ -125,11 +165,15 @@ extension JVMFunctionBuilder {
                 inlineStack.removeValue(forKey: binding.chosenCallee)
             }
         }
-        for (i, parameter) in declaration.valueParams.enumerated() where !supplied.contains(i) {
+        for step in argumentPlan.defaults {
+            let i = step.parameterIndex
+            let parameter = declaration.valueParams[i]
             guard let expression = parameter.defaultValue else { throw fail("Missing inline default expression.", id) }
-            if !parameter.isNoinline && !parameter.isCrossinline, case .lambdaLiteral = arena.expr(expression) {
+            switch step.action {
+            case .inlineLiteral:
+                guard case .lambdaLiteral = arena.expr(expression) else { throw fail("Invalid inline argument plan.", id) }
                 inlineArguments[parameter.name] = InlineLambda(id: expression, scopes: scopes, dispatch: thisValue, receiver: extensionValue, contexts: contextualReceivers, returns: inlineReturns, arguments: inlineArguments, lexicalLambda: lambdaID, stack: inlineStack)
-            } else {
+            case .ordinaryValue:
                 let returned = try self.expression(expression)
                 if terminated { return JVMIntrinsicResult(value: nil) }
                 guard let source = returned else { throw fail("Inline default requires a value.", id) }

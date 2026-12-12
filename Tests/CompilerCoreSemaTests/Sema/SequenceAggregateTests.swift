@@ -17,7 +17,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun stringAverage(values: Sequence<String>): Double = values.average()
         fun badSumOfSelector(values: Sequence<String>): String = values.sumOf { it }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0024"
@@ -48,7 +48,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun intSum(values: Sequence<Int>): Int = values.sum()
         fun intAverage(values: Sequence<Int>): Double = values.average()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected Int Sequence aggregates to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -110,7 +110,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun sumOfUInt(values: Sequence<String>): UInt = values.sumOf { it.length.toUInt() }
         fun sumOfULong(values: Sequence<String>): ULong = values.sumOf { it.length.toULong() }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected the Sequence sum-family to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -163,7 +163,7 @@ struct SequenceAggregateReceiverTypeTests {
         fun floatAverage(values: Sequence<Float>): Double = values.average()
         fun doubleAverage(values: Sequence<Double>): Double = values.average()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected the Sequence average-family to resolve, got \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -275,7 +275,7 @@ struct SequenceMemberAvailabilityTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -313,7 +313,7 @@ struct SequenceMemberAvailabilityTests {
             val reducedIndexedOrNull: Int? = s.reduceIndexedOrNull { i, acc, v -> acc + v + i }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected valid calls: \(errors)")
     }
@@ -332,7 +332,7 @@ struct SequenceMemberAvailabilityTests {
             val zipped: Int = s.zip(listOf("a"))
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected user extensions: \(errors)")
     }

@@ -91,7 +91,7 @@ struct ReifiedMemberDefaultLoweringTests {
         fun direct(factory: Factory<String>) = factory.choice<E>({ 9 })
         fun defaults(factory: Factory<String>) = factory.choice<E>()
         fun orderedProbe(factory: Factory<String>) = factory.ordered<String, Int>()
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -144,7 +144,7 @@ struct ExtensionFunctionLabelTests {
             return direct
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
 
@@ -163,7 +163,7 @@ struct ExtensionFunctionLabelTests {
             }
         }
         fun CScope.launch2(context: CC, block: suspend CScope.() -> Unit): Job = TODO()
-        """)
+        """, includeStdlib: true)
         if fullyLowered {
             try runToLowering(ctx)
         } else {
@@ -213,7 +213,7 @@ struct ExtensionFunctionLabelTests {
         let ctx = try semaContext(from: """
         class Scope
         fun Scope.reader() { val receiver = this@missing }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
 
@@ -226,7 +226,7 @@ struct ExtensionFunctionLabelTests {
             this@g is L<A> && p(value)
         fun <A, B> E<A, B>.h(): Int =
             if (this@h is L<*>) this@h.value.hashCode() else -1
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
 
@@ -236,7 +236,7 @@ struct ExtensionFunctionLabelTests {
         class D {
             fun bar(): D = this@bar
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
 }

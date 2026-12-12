@@ -482,7 +482,7 @@ extension CoroutineLoweringPass {
 
     func reachableBlockOrder(cfgBlocks: [CFGBlock]) -> [Int] {
         guard !cfgBlocks.isEmpty else { return [] }
-        return requireLeanResult(LeanParser.coroutineReachableBlockOrder(cfgBlocks.map(\.successors)))
+        return requireLeanResult(LeanParser.reachableGraphNodeOrder(cfgBlocks.map(\.successors)))
     }
 
     struct CallInfo {
@@ -606,34 +606,37 @@ extension CoroutineLoweringPass {
                 }
                 let nextInstruction = originalBody[next]
                 if let nextCallInfo = extractCallInfo(nextInstruction) {
-                    guard !nextCallInfo.isVirtual,
-                          nextCallInfo.symbol == nil,
-                          !isSuspendCall(
-                              symbol: nextCallInfo.symbol,
-                              callee: nextCallInfo.callee,
-                              suspendFunctionSymbols: suspendFunctionSymbols,
-                              suspendFunctionNames: suspendFunctionNames,
-                              runtimeSuspendCallNames: runtimeSuspendCallNames
-                          )
-                    else {
+                    let calleeName = interner.resolve(nextCallInfo.callee)
+                    let route = LeanTailResultConversionPlanner.routeWithFallback(
+                        forCalleeName: calleeName,
+                        isVirtual: nextCallInfo.isVirtual,
+                        hasSymbol: nextCallInfo.symbol != nil,
+                        isSuspendCall: isSuspendCall(
+                            symbol: nextCallInfo.symbol,
+                            callee: nextCallInfo.callee,
+                            suspendFunctionSymbols: suspendFunctionSymbols,
+                            suspendFunctionNames: suspendFunctionNames,
+                            runtimeSuspendCallNames: runtimeSuspendCallNames
+                        ),
+                        hasDerivedArgument: nextCallInfo.arguments.contains(where: { derived.contains($0) }),
+                        hasResult: nextCallInfo.result != nil
+                    )
+                    switch route {
+                    case .reject:
                         isTailCall = false
                         break
-                    }
-                    let calleeName = interner.resolve(nextCallInfo.callee)
-                    if calleeName == "kk_coroutine_suspended" {
+                    case .suspendedToken:
                         if let token = nextCallInfo.result {
                             suspendedTokens.insert(token)
                         }
-                    } else {
-                        guard isTailResultConversionCallee(calleeName),
-                              nextCallInfo.arguments.contains(where: { derived.contains($0) }),
-                              let nextResult = nextCallInfo.result
-                        else {
+                    case .forwardDerivedResult:
+                        guard let nextResult = nextCallInfo.result else {
                             isTailCall = false
                             break
                         }
                         derived.insert(nextResult)
                     }
+                    guard isTailCall else { break }
                     stack.append(contentsOf: instructionSuccessors(
                         at: next,
                         instruction: nextInstruction,
@@ -706,13 +709,5 @@ extension CoroutineLoweringPass {
             }
         }
         return sawSuspendCall
-    }
-
-    private func isTailResultConversionCallee(_ name: String) -> Bool {
-        name.hasPrefix("kk_op_cast")
-            || name.hasPrefix("kk_unbox")
-            || name.hasPrefix("kk_box")
-            || name.hasPrefix("kk_int_narrow")
-            || name.hasPrefix("kk_long_narrow")
     }
 }

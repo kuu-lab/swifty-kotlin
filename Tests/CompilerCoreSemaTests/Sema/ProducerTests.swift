@@ -41,7 +41,7 @@ struct ProducerSetterMetadataRoundTripTests {
             private var hidden: Int = 1
                 set(v) { field = v }
         }
-        """, moduleName: "SetterProducer")
+        """, moduleName: "SetterProducer", includeStdlib: true)
         #expect(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         let producerSema = try #require(producer.sema)
         let producerModule = try #require(producer.kir)
@@ -130,7 +130,8 @@ struct ProducerSetterMetadataRoundTripTests {
         """
         try withTemporaryFile(contents: consumerSource) { path in
             let consumer = makeCompilationContext(
-                inputs: [path], moduleName: "SetterConsumer", searchPaths: [directory.path]
+                inputs: [path], moduleName: "SetterConsumer", searchPaths: [directory.path],
+                                                              includeStdlib: true
             )
             try runToKIR(consumer)
             #expect(!consumer.diagnostics.hasError, "\(consumer.diagnostics.diagnostics)")

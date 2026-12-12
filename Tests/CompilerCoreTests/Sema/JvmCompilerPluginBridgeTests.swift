@@ -76,7 +76,8 @@ struct JvmCompilerPluginBridgeTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let warnings = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PLUGIN-0001" }
@@ -109,7 +110,8 @@ struct JvmCompilerPluginBridgeTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let sema = try #require(ctx.sema)
@@ -147,7 +149,8 @@ struct JvmCompilerPluginBridgeTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             let sema = try #require(ctx.sema)
@@ -202,7 +205,8 @@ struct JvmCompilerPluginBridgeTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runToKIR(ctx)
             let sema = try #require(ctx.sema)
@@ -241,7 +245,8 @@ struct JvmCompilerPluginBridgeTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let sema = try #require(ctx.sema)
@@ -351,7 +356,8 @@ struct JvmCompilerPluginBridgeTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let sema = try #require(ctx.sema)
