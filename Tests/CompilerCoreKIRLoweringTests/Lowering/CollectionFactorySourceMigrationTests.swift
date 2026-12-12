@@ -160,7 +160,7 @@ struct CollectionFactorySourceMigrationTests {
     /// must carry the `ArrayList` runtime tag. `__kk_list_of` tags the
     /// read-only `List`, which makes `is MutableList` / `is ArrayList` answer
     /// false on the result (verified against kotlinc in
-    /// `Scripts/diff_cases/ksp699_collection_factories.kt`).
+    /// `Tests/SharedFixtures/Kotlin/ksp699_collection_factories.kt`).
     @Test
     func mutableListFactoriesUseTheArrayListTaggedBridge() throws {
         let source = """
@@ -221,7 +221,7 @@ struct CollectionFactorySourceMigrationTests {
     /// is shared with the read-only `setOf` and tags its box as `Set`, which made
     /// `is MutableSet<*>` / `is LinkedHashSet<*>` answer false on the result
     /// (verified against kotlinc in
-    /// `Scripts/diff_cases/ksp699_collection_factories.kt`).
+    /// `Tests/SharedFixtures/Kotlin/ksp699_collection_factories.kt`).
     @Test
     func mutableSetFactoriesUseTheLinkedHashSetTaggedBridge() throws {
         let source = """

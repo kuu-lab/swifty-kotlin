@@ -10,7 +10,7 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let fixture = repoRoot.appendingPathComponent("Scripts/diff_cases/collection_equality.kt")
+        let fixture = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/collection_equality.kt")
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).path
         defer { try? FileManager.default.removeItem(atPath: output) }

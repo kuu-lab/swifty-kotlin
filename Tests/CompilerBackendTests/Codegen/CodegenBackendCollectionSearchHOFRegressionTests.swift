@@ -15,7 +15,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/private_nested_contains_fold.kt"
+            "Tests/SharedFixtures/Kotlin/private_nested_contains_fold.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -32,7 +32,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/list_binary_search_by_generic_selector.kt"
+            "Tests/SharedFixtures/Kotlin/list_binary_search_by_generic_selector.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -51,7 +51,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/array_require_no_nulls.kt"
+            "Tests/SharedFixtures/Kotlin/array_require_no_nulls.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
