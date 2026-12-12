@@ -1,0 +1,400 @@
+import Foundation
+
+public enum LeanCoroutineLivenessPlanner {
+    public static func solve(
+        successors: [[Int]],
+        uses: [[Int]],
+        defs: [[Int]],
+        variableCount: Int
+    ) -> (liveIn: [[Int]], liveOut: [[Int]])? {
+        guard variableCount >= 0,
+              successors.allSatisfy({ $0.allSatisfy { $0 >= 0 } }),
+              uses.allSatisfy({ $0.allSatisfy { $0 >= 0 } }),
+              defs.allSatisfy({ $0.allSatisfy { $0 >= 0 } })
+        else { return nil }
+        guard let result = LeanParser.computeCoroutineLiveness(
+            successors: successors.map { $0.map(UInt.init) },
+            uses: uses.map { $0.map(UInt.init) },
+            defs: defs.map { $0.map(UInt.init) },
+            variableCount: variableCount
+        ) else { return nil }
+        return (
+            liveIn: result.liveIn.map { $0.compactMap(Int.init) },
+            liveOut: result.liveOut.map { $0.compactMap(Int.init) }
+        )
+    }
+}
+
+public enum LeanCoroutineResumePlanner {
+    public struct Input: Equatable, Sendable {
+        public var isFirstBlock: Bool
+        public var hasTransition: Bool
+        public var hasThrownResultSlot: Bool
+        public var isMutexAcquisition: Bool
+        public var hasOverrideSlot: Bool
+        public var hasPlanSlot: Bool
+
+        public init(
+            isFirstBlock: Bool,
+            hasTransition: Bool,
+            hasThrownResultSlot: Bool,
+            isMutexAcquisition: Bool,
+            hasOverrideSlot: Bool,
+            hasPlanSlot: Bool
+        ) {
+            self.isFirstBlock = isFirstBlock
+            self.hasTransition = hasTransition
+            self.hasThrownResultSlot = hasThrownResultSlot
+            self.isMutexAcquisition = isMutexAcquisition
+            self.hasOverrideSlot = hasOverrideSlot
+            self.hasPlanSlot = hasPlanSlot
+        }
+
+    }
+
+    public enum ExceptionRoute: UInt64, Equatable, Sendable {
+        case copyIntoThrownSlot = 0
+        case exitContinuationAndRethrow = 1
+    }
+
+    public enum SlotSource: UInt64, Equatable, Sendable {
+        case none = 0
+        case plan = 1
+        case override = 2
+    }
+
+    public struct Decision: Equatable, Sendable {
+        public let needsDispatcherEntry: Bool
+        public let exceptionRoute: ExceptionRoute
+        public let skipCancellationCheck: Bool
+        public let slotSource: SlotSource
+    }
+
+    public static func decision(_ input: Input) -> Decision? {
+        guard let encoded = LeanParser.coroutineResumeDecision(
+            isFirstBlock: input.isFirstBlock ? 1 : 0, hasTransition: input.hasTransition ? 1 : 0,
+            hasThrownResultSlot: input.hasThrownResultSlot ? 1 : 0, isMutexAcquisition: input.isMutexAcquisition ? 1 : 0,
+            hasOverrideSlot: input.hasOverrideSlot ? 1 : 0, hasPlanSlot: input.hasPlanSlot ? 1 : 0
+        ),
+              let route = ExceptionRoute(rawValue: UInt64(encoded.exceptionRoute)),
+              let source = SlotSource(rawValue: UInt64(encoded.slotSource))
+        else { return nil }
+        return Decision(
+            needsDispatcherEntry: encoded.needsDispatcherEntry != 0,
+            exceptionRoute: route,
+            skipCancellationCheck: encoded.skipCancellationCheck != 0,
+            slotSource: source
+        )
+    }
+
+
+    public static func authoritativeDecision(_ input: Input) -> Decision {
+        requireLeanResult(decision(input))
+    }
+}
+
+public enum LeanGCFrameExitPlanner {
+    public enum Event: Int {
+        case frameLeave = 0
+        case shadowPop = 1
+        case stackTraceExit = 2
+        case returnValue = 3
+    }
+
+    public struct Plan {
+        public let rootFrameExitCount: Int
+        public let handoffPendingRoot: Bool
+        public let events: [Event]
+    }
+
+    public static func plan(rootFrameInstalled: Bool, handoffReturn: Bool, exceptional: Bool) -> Plan? {
+        let input: [UInt64] = [
+            rootFrameInstalled ? 1 : 0,
+            handoffReturn ? 1 : 0,
+            exceptional ? 1 : 0,
+        ]
+        guard let output = LeanParser.gcFrameExitPlan(input),
+              output.count >= 3,
+              let eventCount = Int(exactly: output[2]),
+              output.count == 3 + eventCount
+        else { return nil }
+        guard let rootFrameExitCount = Int(exactly: output[0]) else { return nil }
+        var events: [Event] = []
+        events.reserveCapacity(eventCount)
+        for word in output.dropFirst(3) {
+            guard let raw = Int(exactly: word), let event = Event(rawValue: raw) else { return nil }
+            events.append(event)
+        }
+        return Plan(
+            rootFrameExitCount: rootFrameExitCount,
+            handoffPendingRoot: output[1] != 0,
+            events: events
+        )
+    }
+}
+
+public enum LeanGCRootClearancePlanner {
+    // Plans clearance for zero-based expression bit indices. Slot ordinals must
+    // be unique: a shared slot cannot prove which expression keeps it live, so
+    // the conservative result for that malformed allocation is an empty plan.
+    public static func plan(
+        candidates: [Int32],
+        live: [Int32],
+        slots: [Int32: Int],
+        rootCount: Int
+    ) -> [Int32]? {
+        guard rootCount >= 0,
+              candidates.allSatisfy({ $0 >= 0 }),
+              live.allSatisfy({ $0 >= 0 }),
+              slots.allSatisfy({ $0.key >= 0 && $0.value >= 0 })
+        else { return nil }
+
+        let ordinals = slots.values.sorted()
+        if Set(ordinals).count != ordinals.count {
+            return []
+        }
+        let maxIndex = ([-1] + candidates.map(Int.init) + live.map(Int.init) + slots.keys.map(Int.init)).max() ?? -1
+        let valueCount = maxIndex + 1
+        var liveWords = Array(repeating: UInt64(0), count: valueCount)
+        for expression in live {
+            liveWords[Int(expression)] = 1
+        }
+        var slotWords = Array(repeating: UInt64(rootCount), count: valueCount)
+        for (expression, slot) in slots {
+            slotWords[Int(expression)] = UInt64(slot)
+        }
+
+        var input: [UInt64] = [
+            UInt64(rootCount),
+            UInt64(candidates.count),
+            UInt64(valueCount),
+        ]
+        input.reserveCapacity(3 + candidates.count + valueCount * 2)
+        input.append(contentsOf: candidates.map { UInt64(bitPattern: Int64($0)) })
+        input.append(contentsOf: liveWords)
+        input.append(contentsOf: slotWords)
+        guard let output = LeanParser.gcRootClearancePlan(input, candidateCount: candidates.count),
+              let count = Int(exactly: output.first ?? UInt64.max),
+              output.count == count + 1
+        else { return nil }
+        let allowed = Set(candidates)
+        var plan: [Int32] = []
+        plan.reserveCapacity(count)
+        for word in output.dropFirst() {
+            guard word <= UInt64(Int32.max), let expression = Int32(exactly: word), allowed.contains(expression) else { return nil }
+            plan.append(expression)
+        }
+        return plan
+    }
+}
+
+public enum LeanGCRootFramePlanner {
+    public static func slots(
+        parameterIndices: [Int],
+        expressionIDs: [Int32]
+    ) -> (parameterSlots: [Int], expressionSlots: [Int])? {
+        LeanParser.gcRootFrameSlots(parameterIndices: parameterIndices, expressionIDs: expressionIDs)
+    }
+}
+
+public enum LeanStackMapFramePlanner {
+    public static func frames(_ pcs: [UInt64]) -> [(pc: Int, delta: Int)]? {
+        LeanParser.stackMapFrames(Array(Set(pcs)))
+    }
+}
+
+enum LeanSuspendArgumentReshapePlanner {
+    static func reshape(argCount: Int, masks: Int) -> [Int]? {
+        LeanParser.suspendArgumentReshape(argCount: argCount, masks: masks)
+    }
+
+    static func authoritativeReshape(argCount: Int, masks: Int) -> [Int] {
+        requireLeanResult(reshape(argCount: argCount, masks: masks))
+    }
+}
+
+public enum LeanSuspendConversionPlanner {
+    public enum SourceKind: UInt64 {
+        case functionType = 0
+        case classDirectFunction = 1
+        case classInheritedOnly = 2
+        case classNoFunction = 3
+        case other = 4
+    }
+
+    public enum Decision: UInt64 {
+        case reject = 0
+        case useDirect = 1
+        case useInherited = 2
+    }
+
+    public static func decide(
+        targetIsSuspendFunction: Bool,
+        sourceKind: SourceKind,
+        sourceIsSuspend: Bool,
+        sourceNonNull: Bool
+    ) -> Decision {
+        if let tag = LeanParser.suspendConversionDecision(
+            targetIsSuspendFunction: targetIsSuspendFunction ? 1 : 0,
+            kind: UInt8(sourceKind.rawValue), isSuspend: sourceIsSuspend ? 1 : 0, nonNull: sourceNonNull ? 1 : 0
+        ), let decision = Decision(rawValue: UInt64(tag)) {
+            return decision
+        }
+        preconditionFailure("LeanSuspendConversionPlanner did not return a valid result")
+    }
+}
+
+public enum LeanTailResultConversionPlanner {
+    public enum CallRoute: UInt8, Equatable {
+        case reject = 0
+        case suspendedToken = 1
+        case forwardDerivedResult = 2
+    }
+
+    public static func leanRoute(
+        forCalleeName name: String,
+        isVirtual: Bool,
+        hasSymbol: Bool,
+        isSuspendCall: Bool,
+        hasDerivedArgument: Bool,
+        hasResult: Bool
+    ) -> CallRoute? {
+        guard let route = LeanParser.tailResultConversionRoute(
+            bytes: [UInt8](name.utf8),
+            isVirtual: isVirtual,
+            hasSymbol: hasSymbol,
+            isSuspendCall: isSuspendCall,
+            hasDerivedArgument: hasDerivedArgument,
+            hasResult: hasResult
+        ) else { return nil }
+        return CallRoute(rawValue: route)
+    }
+
+    public static func fallbackRoute(
+        forCalleeName name: String,
+        isVirtual: Bool,
+        hasSymbol: Bool,
+        isSuspendCall: Bool,
+        hasDerivedArgument: Bool,
+        hasResult: Bool
+    ) -> CallRoute {
+        guard !isVirtual, !hasSymbol, !isSuspendCall else { return .reject }
+        if name == "kk_coroutine_suspended" { return .suspendedToken }
+        let isConversion = name.hasPrefix("kk_op_cast")
+            || name.hasPrefix("kk_unbox")
+            || name.hasPrefix("kk_box")
+            || name.hasPrefix("kk_int_narrow")
+            || name.hasPrefix("kk_long_narrow")
+        return isConversion && hasDerivedArgument && hasResult ? .forwardDerivedResult : .reject
+    }
+
+    public static func routeWithFallback(
+        forCalleeName name: String,
+        isVirtual: Bool,
+        hasSymbol: Bool,
+        isSuspendCall: Bool,
+        hasDerivedArgument: Bool,
+        hasResult: Bool
+    ) -> CallRoute {
+        leanRoute(
+            forCalleeName: name,
+            isVirtual: isVirtual,
+            hasSymbol: hasSymbol,
+            isSuspendCall: isSuspendCall,
+            hasDerivedArgument: hasDerivedArgument,
+            hasResult: hasResult
+        ) ?? fallbackRoute(
+            forCalleeName: name,
+            isVirtual: isVirtual,
+            hasSymbol: hasSymbol,
+            isSuspendCall: isSuspendCall,
+            hasDerivedArgument: hasDerivedArgument,
+            hasResult: hasResult
+        )
+    }
+}
+
+public enum LeanThrownChannelPlanner {
+    public enum Plan: UInt8 {
+        case storeResult = 1
+        case storeCopyTarget = 2
+        case branchOnNonzero = 3
+    }
+
+    public static func plan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> Plan? {
+        guard let code = LeanParser.thrownSlotPlan(
+            hasSlot: hasSlot,
+            hasResult: hasResult,
+            hasCopyTarget: hasCopyTarget
+        ) else {
+            preconditionFailure("Lean throw channel planner is unavailable")
+        }
+        if code == 0 { return nil }
+        guard let plan = Plan(rawValue: code) else {
+            preconditionFailure("Invalid Lean throw channel plan: \(code)")
+        }
+        return plan
+    }
+}
+
+public enum LeanExceptionGuardPlanner {
+    public struct Entry: Equatable {
+        public let start: Int
+        public let end: Int
+        public let handler: Int
+        public let sourceIndex: Int
+    }
+
+    public enum Plan {
+        case entries([Entry])
+        case unresolvable
+    }
+
+    public static func planTable(_ handlers: [(start: Int?, end: Int?, handler: Int?)]) -> Plan {
+        guard let planned = authoritativePlan(handlers) else {
+            preconditionFailure("LeanExceptionGuardPlanner did not return a valid result")
+        }
+        return planned
+    }
+
+    private static func authoritativePlan(_ handlers: [(start: Int?, end: Int?, handler: Int?)]) -> Plan? {
+        var input: [UInt64] = [UInt64(handlers.count)]
+        for (index, h) in handlers.enumerated() {
+            input.append(h.start != nil ? 1 : 0)
+            input.append(UInt64(h.start ?? 0))
+            input.append(h.end != nil ? 1 : 0)
+            input.append(UInt64(h.end ?? 0))
+            input.append(h.handler != nil ? 1 : 0)
+            input.append(UInt64(h.handler ?? 0))
+            input.append(UInt64(index))
+        }
+        guard let scanResult = LeanParser.runScan(ExceptionGuardInput(words: input)),
+              scanResult.valid != 0, !scanResult.output.isEmpty else { return nil }
+        let output = scanResult.output
+        if output[0] == 1 { return .unresolvable }
+        guard output[0] == 0, output.count >= 2 else { return nil }
+        let count = Int(output[1])
+        guard output.count == 2 + count * 4 else { return nil }
+        var entries: [Entry] = []
+        for i in 0 ..< count {
+            let base = 2 + i * 4
+            entries.append(Entry(start: Int(output[base]), end: Int(output[base + 1]), handler: Int(output[base + 2]), sourceIndex: Int(output[base + 3])))
+        }
+        return .entries(entries)
+    }
+}
+
+public enum LeanFinallyCleanupPlanner {
+    public static func cleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int]? {
+        var input: [UInt64] = [UInt64(scopeIsFunction.count), UInt64(destinationPosition)]
+        for isFunction in scopeIsFunction {
+            input.append(isFunction ? 1 : 0)
+        }
+        guard let output = LeanParser.finallyCleanupPlan(input) else { return nil }
+        return output.map(Int.init)
+    }
+
+    public static func authoritativeCleanupIndices(scopeIsFunction: [Bool], destinationPosition: Int) -> [Int] {
+        requireLeanResult(cleanupIndices(scopeIsFunction: scopeIsFunction, destinationPosition: destinationPosition))
+    }
+}

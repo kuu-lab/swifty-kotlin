@@ -15,7 +15,7 @@ struct ImpossibleIsCheckSuppressionTests {
         for source: String,
         expecting expected: [ExpectedDiagnostic] = []
     ) throws -> CompilationContext {
-        try semaContext(from: [source], expecting: expected)
+        try semaContext(from: [source], expecting: expected, includeStdlib: true)
     }
 
     @Test func impossibleIsCheckSuppressedByKotlincErrorName() throws {
@@ -121,7 +121,7 @@ struct ImpossibleIsCheckPlatformCompatibilityTests {
 
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
 
             let impossibleChecks = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0415" }
@@ -173,7 +173,7 @@ struct CastToAnySmartCastTests {
             box as Any
             val nominal = box == Box(1)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -191,7 +191,7 @@ struct CastToAnySmartCastTests {
             requireEnum(value)
         }
         fun unrelated(value: E?, number: Int?) = value == number
-        """)
+        """, includeStdlib: true)
         let errors = ctx.errorDiagnostics
         let codesByLine = Dictionary(grouping: errors) { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line } ?? 0
@@ -206,7 +206,7 @@ struct UncheckedCastDiagnosticTests {
     func bundledSuppressionDoesNotHideUserUncheckedCastWarnings() throws {
         let context = try semaContext(from: """
         fun cast(value: Any): List<String> = value as List<String>
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
         let warnings = context.diagnostics.diagnostics.filter {
@@ -240,7 +240,7 @@ struct UncheckedCastDiagnosticTests {
         let expectedWarningCounts = [0, 0, 0, 0, 1, 1, 1, 1, 0, 0]
         let packagedSources = sources.enumerated().map { "package sample\($0.offset)\n\($0.element)" }
         try withTemporaryFiles(contents: packagedSources) { paths in
-            let context = makeCompilationContext(inputs: paths)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(context)
             for (index, path) in paths.enumerated() {
                 _ = try #require(context.sourceManager.fileID(forPath: path))

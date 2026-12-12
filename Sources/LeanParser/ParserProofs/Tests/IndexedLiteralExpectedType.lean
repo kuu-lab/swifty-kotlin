@@ -1,4 +1,4 @@
-import ParserProofs.IndexedLiteralExpectedType
+import ParserProofs.TypeInference
 
 namespace ParserProofs.Tests.IndexedLiteralExpectedType
 

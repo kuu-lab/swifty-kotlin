@@ -1,5 +1,5 @@
 import ParserProofs.TailrecJoinPruning
-import ParserProofs.Runtime.ControlFlowBlocks
+import ParserProofs.Runtime.FrontendControlFlowRuntime
 
 set_option warningAsError true
 

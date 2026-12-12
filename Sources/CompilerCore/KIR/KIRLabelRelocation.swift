@@ -60,34 +60,9 @@ enum KIRLabelRelocation {
         of instructions: [KIRInstruction],
         existingMaxLabelID: Int32?
     ) -> [KIRInstruction] {
-        var labelIDs: Set<Int32> = []
-        let locallyDefinedLabels = Set(instructions.compactMap { instruction -> Int32? in
-            if case let .label(id) = instruction { return id }
-            return nil
-        })
-        for instruction in instructions {
-            if let id = Self.maxLabelID(of: instruction) {
-                labelIDs.insert(id)
-            }
-            if case let .jump(target) = instruction,
-               let externalTarget = KIRExternalLoopJump.label(for: target),
-               locallyDefinedLabels.contains(externalTarget)
-            {
-                labelIDs.insert(externalTarget)
-            }
-        }
-        guard let lowestLabelID = labelIDs.min(),
-              let existingMaxLabelID,
-              lowestLabelID <= existingMaxLabelID
-        else { return instructions }
-
-        var mapping: [Int32: Int32] = [:]
-        var nextLabelID = existingMaxLabelID + 1
-        for labelID in labelIDs.sorted() {
-            mapping[labelID] = nextLabelID
-            nextLabelID += 1
-        }
-        return instructions.map { rewriteLabels(of: $0, mapping: mapping) }
+        requireLeanResult(LeanKIRLabelRelocation.relocatingLabels(
+            of: instructions, existingMaxLabelID: existingMaxLabelID
+        ))
     }
 
     static func maxLabelID(in instructions: some Sequence<KIRInstruction>) -> Int32? {
