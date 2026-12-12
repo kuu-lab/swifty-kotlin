@@ -1,4 +1,4 @@
-import ParserProofs.OptInFirstDiagnostics
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.OptInFirstDiagnostics
 

@@ -1,11 +1,10 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_local_declaration_tail(size_t context, size_t count, lean_object *world);
+extern lean_object *kswiftk_lean_local_declaration_tail(size_t context, size_t count);
 
 lean_object *kswiftk_lean_write_local_declaration_tail(size_t context, size_t annotation_start,
                                                      size_t annotation_end, size_t diagnostic_index,
-                                                     size_t initializer_marker, lean_object *world) {
-    (void)world;
+                                                     size_t initializer_marker) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
     size_t *indices = callbacks->feature;
     indices[0] = annotation_start;
@@ -22,5 +21,5 @@ uint64_t kswiftk_lean_parser_local_declaration_tail(void *state, read_token_fn r
     }
     parser_callbacks callbacks = {.state = state, .read_token = read_token, .feature = indices};
     return kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_local_declaration_tail((size_t)&callbacks, count, lean_io_mk_world()));
+        kswiftk_lean_local_declaration_tail((size_t)&callbacks, count));
 }
