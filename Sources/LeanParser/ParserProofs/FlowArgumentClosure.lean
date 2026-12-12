@@ -33,10 +33,10 @@ private theorem mark_decreases {visited : Array Bool} {node : Nat}
     (bound : node < visited.size) (unseen : visited[node] = false) :
     (visited.set node true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, if_true] using Array.boole_getElem_le_count (a := false) bound
+    simpa only [unseen, beq_self_eq_true, ite_true] using Array.boole_getElem_le_count (a := false) bound
   rw [Array.count_set bound]
   change visited.count false - (if (visited[node] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, if_true, Nat.add_zero]
+  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
   omega
 
 -- Expanding a node removes one false mark. Skipping a repeat removes one work item.
@@ -118,19 +118,16 @@ private theorem Invariant.skip {input : Input} {node : Nat} {rest : List Nat} {v
 private theorem visit_invariant (input : Input) (pending : List Nat) (visited : Array Bool) :
     Invariant input pending visited → Invariant input [] (visit input pending visited) := by
   fun_induction visit with
-  | case1 visited => simpa only [visit] using id
+  | case1 visited => exact id
   | case2 visited node rest bound unseen ih =>
     intro inv
-    rw [visit, dif_pos bound, dif_pos unseen]
     exact ih (inv.expand bound)
   | case3 visited node rest bound seen ih =>
     intro inv
-    rw [visit, dif_pos bound, dif_neg seen]
     have marked := Bool.of_not_eq_false seen
     exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
   | case4 visited node rest bound ih =>
     intro inv
-    rw [visit, dif_neg bound]
     exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
 
 private def initial (input : Input) : Array Bool :=

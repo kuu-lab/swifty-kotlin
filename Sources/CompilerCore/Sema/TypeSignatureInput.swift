@@ -45,7 +45,7 @@ struct TypeSignatureInput {
             appendOperation(.string, nullability)
         case let .primitive(primitive, nullability):
             appendOperation(.primitive, nullability)
-            words.append(Self.primitiveTag(primitive))
+            words.append(UInt64(primitive.typeSignatureOrdinal))
         case let .classType(type):
             appendClass(type)
         case let .typeParam(type):
@@ -76,7 +76,7 @@ struct TypeSignatureInput {
         let symbol = symbols.symbol(type.classSymbol)
         if symbol?.flags.contains(.valueType) == true,
            requireLeanResult(LeanParser.typeSignatureUsesValueClassUnderlyingType(
-               nullabilityTag: Self.nullabilityTag(type.nullability),
+               nullabilityTag: type.nullability.transportOrdinal,
                unboxValueClasses: unboxValueClasses,
                preservePlatformNullability: preservePlatformNullability
            )),
@@ -122,35 +122,10 @@ struct TypeSignatureInput {
 
     private mutating func appendOperation(_ operation: Operation, _ nullability: Nullability = .nonNull) {
         words.append(operation.rawValue)
-        words.append(UInt64(Self.nullabilityTag(nullability)))
-    }
-
-    private static func nullabilityTag(_ nullability: Nullability) -> UInt8 {
-        switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
+        words.append(UInt64(nullability.transportOrdinal))
     }
 
     private mutating func appendSymbolID(_ symbol: SymbolID) {
         words.append(UInt64(UInt32(bitPattern: symbol.rawValue)))
-    }
-
-    private static func primitiveTag(_ primitive: PrimitiveType) -> UInt64 {
-        switch primitive {
-        case .boolean: 0
-        case .char: 1
-        case .int: 2
-        case .long: 3
-        case .uint: 4
-        case .ulong: 5
-        case .ubyte: 6
-        case .ushort: 7
-        case .byte: 8
-        case .short: 9
-        case .float: 10
-        case .double: 11
-        }
     }
 }
