@@ -693,28 +693,36 @@ extension DeclTypeChecker {
         in ctx: TypeInferenceContext,
         initialLocals: LocalBindings = [:]
     ) -> Bool {
-        guard property.type == nil,
-              property.explicitBackingField == nil
-        else {
+        let receiverType = ctx.sema.symbols.extensionPropertyReceiverType(for: symbol)
+        let isLazyDelegate = StdlibDelegateKind.detect(
+            delegateExpr: property.delegateExpression,
+            ast: ctx.ast,
+            interner: ctx.interner
+        ) == .lazy
+        let probe = LeanParser.inferredPropertyProbe(
+            property,
+            hasResolvedReceiver: receiverType != nil,
+            isLazyDelegate: isLazyDelegate
+        )
+        let expression: ExprID
+        switch probe {
+        case .skip:
             return false
+        case .getter, .extensionGetter:
+            guard case let .expr(body, _) = property.getter?.body else { return false }
+            expression = body
+        case .initializer:
+            guard let initializer = property.initializer else { return false }
+            expression = initializer
+        case .lazyBody:
+            guard case let .expr(body, _) = property.delegateBody else { return false }
+            expression = body
         }
 
-        if let receiverType = ctx.sema.symbols.extensionPropertyReceiverType(for: symbol) {
-            guard !property.isVar,
-                  property.setter == nil,
-                  property.receiverType != nil,
-                  property.typeParams.isEmpty,
-                  property.contextReceivers.isEmpty,
-                  property.initializer == nil,
-                  property.delegateExpression == nil,
-                  let getter = property.getter,
-                  getter.returnType == nil,
-                  case let .expr(bodyExpr, _) = getter.body
-            else {
-                return false
-            }
-
-            let getterContext = ctx.copying(
+        let probeContext: TypeInferenceContext
+        if probe == .extensionGetter {
+            guard let receiverType else { return false }
+            probeContext = ctx.copying(
                 implicitReceiverType: receiverType,
                 currentDeclSymbol: symbol
             ).withOuterReceiver(
@@ -722,69 +730,11 @@ extension DeclTypeChecker {
                 type: receiverType,
                 symbol: SyntheticSymbolScheme.receiverParameterSymbol(for: symbol)
             )
-            guard let type = safePrecheckExpressionType(
-                bodyExpr,
-                in: getterContext,
-                locals: initialLocals
-            ) else {
-                return false
-            }
-            return type != ctx.sema.types.nullableNothingType
+        } else {
+            probeContext = ctx
         }
 
-        if let getter = property.getter {
-            guard property.receiverType == nil,
-                  !property.isVar,
-                  property.initializer == nil,
-                  property.delegateExpression == nil,
-                  property.contextReceivers.isEmpty,
-                  property.typeParams.isEmpty,
-                  property.setter == nil,
-                  getter.returnType == nil,
-                  case let .expr(bodyExpr, _) = getter.body,
-                  let type = safePrecheckExpressionType(bodyExpr, in: ctx, locals: initialLocals)
-            else {
-                return false
-            }
-            return type != ctx.sema.types.nullableNothingType
-        }
-
-        guard property.getter == nil,
-              property.setter == nil || property.setter?.body == .unit,
-              property.receiverType == nil
-        else {
-            return false
-        }
-
-        if property.delegateExpression == nil,
-           let initializer = property.initializer
-        {
-            guard let type = safePrecheckExpressionType(
-                initializer,
-                in: ctx,
-                locals: initialLocals
-            ) else {
-                return false
-            }
-            return type != ctx.sema.types.nullableNothingType
-        }
-
-        guard !property.isVar,
-              property.initializer == nil,
-              property.delegateBodyParams.isEmpty,
-              let delegateExpression = property.delegateExpression,
-              StdlibDelegateKind.detect(
-                  delegateExpr: delegateExpression,
-                  ast: ctx.ast,
-                  interner: ctx.interner
-              ) == .lazy,
-              case let .expr(bodyExpr, _) = property.delegateBody,
-              let type = safePrecheckExpressionType(
-                  bodyExpr,
-                  in: ctx,
-                  locals: initialLocals
-              )
-        else {
+        guard let type = safePrecheckExpressionType(expression, in: probeContext, locals: initialLocals) else {
             return false
         }
         return type != ctx.sema.types.nullableNothingType
