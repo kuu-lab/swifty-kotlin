@@ -249,8 +249,6 @@ func appendTypeAncestryRegistrations<Instructions: RangeReplaceableCollection>(
 }
 
 enum LazyThreadSafetyModeLowering {
-    /// A value typed as `LazyThreadSafetyMode` is deliberately not treated as a
-    /// lock because the mode value is forwarded to the runtime lazy factory.
     static func lockExpression(
         from delegateExpression: ExprID?,
         ast: ASTModule,
@@ -262,16 +260,15 @@ enum LazyThreadSafetyModeLowering {
         else {
             return nil
         }
-        for argument in arguments.dropLast().reversed() {
+        let modeFlags: [UInt8] = arguments.map { argument in
             guard let type = sema.bindings.exprTypes[argument.expr] else {
-                return argument.expr
+                return 0
             }
-            if isModeType(type, sema: sema, interner: interner) {
-                continue
-            }
-            return argument.expr
+            return isModeType(type, sema: sema, interner: interner) ? 1 : 0
         }
-        return nil
+        let plan = requireLeanResult(LeanParser.runScan(LazyDelegateArgumentsInput(modeFlags: modeFlags)))
+        guard plan.lockSlot != 0 else { return nil }
+        return arguments[Int(plan.lockSlot - 1)].expr
     }
 
     static func isModeType(
