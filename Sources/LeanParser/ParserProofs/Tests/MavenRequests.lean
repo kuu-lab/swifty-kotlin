@@ -1,4 +1,4 @@
-import ParserProofs.MavenRequests
+import ParserProofs.Maven
 
 namespace ParserProofs.Tests.MavenRequests
 

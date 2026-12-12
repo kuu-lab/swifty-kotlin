@@ -3,7 +3,7 @@ Tests for the serializer mask plan: disjointness and coverage of
 required/optional, default-bit fidelity, and the missing-field decision,
 all decided by exhaustive evaluation over the 0/1/31-element boundaries.
 -/
-import ParserProofs.SerializerMask
+import ParserProofs.CompilerPluginsCore
 
 namespace ParserProofs.Tests
 

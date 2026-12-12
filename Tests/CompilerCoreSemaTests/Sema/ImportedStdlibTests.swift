@@ -127,7 +127,7 @@ struct ImportedStdlibIndexMergeTests {
         let encoder = MetadataEncoder()
         let metadata = indexed ? encoder.serializeIndexed(records) : encoder.serialize(records)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
-        let ctx = makeCompilationContext(inputs: [], searchPaths: [libDir.path])
+        let ctx = makeCompilationContext(inputs: [], searchPaths: [libDir.path], includeStdlib: true)
         let symbols = SymbolTable()
         let types = TypeSystem()
         let phase = DataFlowSemaPhase()
@@ -469,7 +469,7 @@ struct ImportedStdlibImportScopeTests {
             import kotlin.reflect.KProperty
             class Del { operator fun getValue(t: Any?, p: KProperty<*>) = 1 }
             """
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-0025", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0025", atLeast: true)], includeStdlib: true)
         let unresolvedPropertyType = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0025" && $0.message == "Unresolved type 'KProperty'."
         }
@@ -489,7 +489,7 @@ struct ImplicitImportParityTests {
             "import kotlin.reflect.KClass\nfun explicitReflect(): KClass<*> = Int::class",
             "fun missingSystem(): Nothing = exitProcess(0)",
             "import kotlin.system.exitProcess\nfun explicitSystem(): Nothing = exitProcess(0)",
-        ])
+        ], includeStdlib: true)
         do { try runSema(ctx) } catch {}
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }

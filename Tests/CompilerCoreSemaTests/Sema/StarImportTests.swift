@@ -26,7 +26,7 @@ struct StarImportNominalTypeResolutionTests {
         fun use(charset: Charset): Int = charset.newEncoder()
         fun encode(charset: Charset = Charsets.UTF_8): Int = charset.newEncoder()
         """
-        let ctx = try semaContext(from: [declarations, use])
+        let ctx = try semaContext(from: [declarations, use], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -58,7 +58,7 @@ struct StarImportNominalTypeResolutionTests {
 
         fun choose(value: Charset): Charset = value
         """
-        let ctx = try semaContext(from: [declarations, other, use])
+        let ctx = try semaContext(from: [declarations, other, use], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -92,7 +92,7 @@ struct StarProjectionGenericInferenceTests {
         }
         fun copy(value: Copyable<*>): Throwable? = value.copy()
         fun checked(value: Copyable<*>): Int = value.checked(7)
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 
@@ -103,7 +103,7 @@ struct StarProjectionGenericInferenceTests {
             fun <U : Number> checked(value: U): U
         }
         fun invalid(value: Copyable<*>) = value.checked<String>("wrong")
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-BOUND"
         })
@@ -117,7 +117,7 @@ struct StarProjectionGenericInferenceTests {
                 \(member)
             }
             fun invalid(value: Copyable<*>) = value.accept(Exception())
-            """, expecting: [.error(atLeast: true)])
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError)
         }
     }
@@ -141,7 +141,7 @@ struct StarProjectionGenericInferenceTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             assertNoDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
@@ -160,7 +160,7 @@ struct StarArgumentDependentBoundTests {
 
         fun <T : Ext<*>> pick(factory: Factory<*, T>): Factory<*, T> = factory
         fun widen(factory: Factory<*, Ext<*>>): Factory<*, Ext<*>> = factory
-        """)
+        """, includeStdlib: true)
         #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
     }
 
@@ -173,7 +173,8 @@ struct StarArgumentDependentBoundTests {
 
             fun mismatch(factory: Factory<String, Ext<Int>>) {}
             """,
-            expecting: [.error("KSWIFTK-SEMA-BOUND")]
+            expecting: [.error("KSWIFTK-SEMA-BOUND")],
+            includeStdlib: true
         )
     }
 }
@@ -187,7 +188,7 @@ struct StarArgumentDependentBoundTests {
         "interface Read<out T>; interface Sink<T> { fun put(value: T) }; fun check(value: Read<Any>) { if (value is Sink<*>) value.put(Any()) }",
     ])
     func invariantStarChecksDoNotPermitWiderWrites(source: String) throws {
-        let ctx = makeContextFromSource(source, emit: .jvmJar)
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
@@ -198,7 +199,7 @@ struct StarArgumentDependentBoundTests {
         "interface Sink<T> { fun put(value: T) }; interface Child<T>: Sink<T>; fun check(value: Child<in String>) { value.put(\"one\") }",
     ])
     func invariantAndContravariantReceiversKeepWritableValues(source: String) throws {
-        let ctx = makeContextFromSource(source, emit: .jvmJar)
+        let ctx = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -261,7 +262,7 @@ struct StarArgumentDependentBoundTests {
         fun stop(): Nothing = throw IllegalStateException()
         fun nullableStop(): Nothing? = null
         \(source)
-        """, emit: .jvmJar)
+        """, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError != accepted, "\(ctx.diagnostics.diagnostics)")

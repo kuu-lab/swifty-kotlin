@@ -1,4 +1,4 @@
-import ParserProofs.ExplicitTypeArgsScan
+import ParserProofs.FrontendDeclarations
 
 namespace ParserProofs.Tests
 
