@@ -131,32 +131,28 @@ extension JVMProgramBuilder {
     }
 
     func collectionPropertyAliases(_ plan: JVMClassPlan, existing: [JVMFunction]) throws -> [JVMFunction] {
-        let runtimeSizeAlias = context.options.stdlibOnly && [
-            "kotlin/collections/AbstractMap", "kotlin/collections/AbstractMutableMap",
-            "kotlin/collections/AbstractCollection", "kotlin/collections/AbstractMutableCollection",
-            "kotlin/collections/AbstractMutableList", "kotlin/collections/AbstractSet", "kotlin/collections/AbstractMutableSet",
-        ].contains(plan.name)
-        let aliases: [String: String]
-        if runtimeSizeAlias {
-            aliases = ["getSize": "size"]
-        } else {
-            guard !context.options.stdlibOnly, !plan.delegateFields.isEmpty else { return [] }
-            aliases = ["size": "getSize", "keySet": "getKeys", "values": "getValues", "entrySet": "getEntries"]
-        }
-        var signatures = Set(existing.map { $0.reference.name + $0.reference.descriptor })
-        var functions: [JVMFunction] = []
-        for property in plan.properties.map({ $0.2 }) + plan.delegatedProperties.map({ $0.0 }) {
+        let properties = plan.properties.map { $0.2 } + plan.delegatedProperties.map { $0.0 }
+        guard !properties.isEmpty else { return [] }
+        let aliases = try LeanJVMCollectionPropertyAliases.plan(
+            owner: plan.name,
+            stdlibOnly: context.options.stdlibOnly,
+            hasDelegate: !plan.delegateFields.isEmpty,
+            existing: existing.map { ($0.reference.name, $0.reference.descriptor) },
+            getters: properties.map { ($0.getter.name, $0.getter.descriptor) }
+        )
+        return try zip(properties, aliases.names).compactMap { property, name in
+            guard let name else { return nil }
             let target = property.getter
-            guard let name = aliases[target.name], signatures.insert(name + target.descriptor).inserted else { continue }
             let b = try nominalBuilder(plan, name: name, result: target.result)
             let result = try b.value(target.result)
             b.instructions.append(.foreignCall(target, receiver: b.thisValue!, arguments: [], result: result))
             b.instructions.append(.returnValue(result))
-            var function = b.finish(); function.access = runtimeSizeAlias ? 0x11 : 1; function.isMetadataHidden = true
+            var function = b.finish()
+            function.access = aliases.access
+            function.isMetadataHidden = true
             function.genericSignature = "()" + (property.genericSignature ?? property.type.descriptor).replacingOccurrences(of: "+", with: "")
-            functions.append(function)
+            return function
         }
-        return functions
     }
 
     func collectionDelegationMethods(_ plan: JVMClassPlan, existing: [JVMFunction]) throws -> [JVMFunction] {
