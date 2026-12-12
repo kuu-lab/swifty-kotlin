@@ -1,4 +1,6 @@
-import ParserProofs.ProtoFields
+import ParserProofs.Proto
+
+set_option warningAsError true
 
 namespace ParserProofs.Runtime.ProtoFixed32
 
@@ -13,7 +15,7 @@ structure ScanResult where
 private def asFieldInput (bytes : ByteArray) : ProtoFields.Input :=
   ⟨bytes.size, fun index => (bytes.get! index).toNat⟩
 
--- @describe word
+-- @describe word ParserProofs.Runtime.ProtoFixed32.run
 def run (input : ScanInput) : ScanResult :=
   match ProtoFields.parseValue (asFieldInput input.bytes) (afterTag := 0) (field := 0) (wire := 5) with
   | .ok field => ⟨true, UInt8.ofNat field.entryEnd, UInt32.ofNat field.value⟩
@@ -63,3 +65,71 @@ theorem run_truncated (input : ScanInput) (short : input.bytes.size < 4) :
     from Nat.not_le.mpr short)]
 
 end ParserProofs.Runtime.ProtoFixed32
+
+/-
+Record-shaped protobuf field scan for the generated scan binding.
+The trailing output array reproduces the legacy encoding:
+[0, entryCount, (field, wire, value, payloadStart, payloadLength)...] on success,
+or [errorCode, a, b] on failure.
+-/
+
+namespace ParserProofs.Runtime.ProtoFields
+
+open ParserProofs.ProtoFields
+
+structure Input where
+  bytes : ByteArray
+
+structure Result where
+  words : Array UInt64
+
+private def entryWords (entry : Entry) : List UInt64 :=
+  [UInt64.ofNat entry.field, UInt64.ofNat entry.wire, UInt64.ofNat entry.value,
+    UInt64.ofNat entry.payloadStart, UInt64.ofNat entry.payloadLength]
+
+private def errorWords : ScanError → List UInt64
+  | .invalidTag tag => [1, UInt64.ofNat tag, 0]
+  | .unsupportedWire wire field => [2, UInt64.ofNat wire, UInt64.ofNat field]
+  | .truncatedVarint => [3, 0, 0]
+  | .overflowVarint => [4, 0, 0]
+  | .lengthTooLarge => [5, 0, 0]
+  | .truncatedLength => [6, 0, 0]
+  | .truncatedFixed32 => [7, 0, 0]
+  | .truncatedFixed64 => [8, 0, 0]
+  | .scanLimit => [9, 0, 0]
+
+-- @describe word ParserProofs.Runtime.ProtoFields.run
+def run (input : Input) : Result :=
+  let bytes := input.bytes.data.toList
+  match scan ⟨bytes.length, fun index => (bytes.getD index 0).toNat⟩ with
+  | .ok (entries, _) =>
+    ⟨([0, UInt64.ofNat entries.length] ++ entries.flatMap entryWords).toArray⟩
+  | .error error =>
+    ⟨(errorWords error).toArray⟩
+
+end ParserProofs.Runtime.ProtoFields
+
+/-
+Record-shaped protobuf varint decode for the generated scan binding.
+-/
+
+namespace ParserProofs.Runtime.ProtoVarint
+
+structure ScanInput where
+  bytes : ByteArray
+
+structure ScanResult where
+  outcome : UInt8
+  consumed : UInt64
+  value : UInt64
+
+-- @describe word ParserProofs.Runtime.ProtoVarint.run
+def run (input : ScanInput) : ScanResult :=
+  let bytes := input.bytes
+  let result := ProtoVarint.decode ⟨bytes.size, fun index => (bytes.get! index).toNat⟩
+  match result with
+  | .success value next => ⟨0, UInt64.ofNat next, UInt64.ofNat value⟩
+  | .truncated next => ⟨1, UInt64.ofNat next, 0⟩
+  | .overflow next => ⟨2, UInt64.ofNat next, 0⟩
+
+end ParserProofs.Runtime.ProtoVarint

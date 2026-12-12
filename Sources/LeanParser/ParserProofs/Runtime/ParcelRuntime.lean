@@ -1,4 +1,29 @@
-import ParserProofs.ParcelizeEligibility
+import ParserProofs.Parcel
+
+set_option warningAsError true
+
+namespace ParserProofs.Runtime.ParcelMethodSelection
+
+open ParserProofs.ParcelMethodSelection
+
+structure ScanInput where
+  bytes : ByteArray
+
+structure ScanResult where
+  words : Array UInt64
+
+def readU64 (bytes : List UInt8) (pos : Nat) : Nat :=
+  ((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
+
+-- @describe word ParserProofs.Runtime.ParcelMethodSelection.run
+def run (input : ScanInput) : ScanResult :=
+  let bytes := input.bytes.toList
+  if bytes.length != 24 then
+    ⟨#[0]⟩
+  else
+    ⟨#[UInt64.ofNat (choose (readU64 bytes 0) (readU64 bytes 8) (readU64 bytes 16))]⟩
+
+end ParserProofs.Runtime.ParcelMethodSelection
 
 namespace ParserProofs.Runtime.ParcelizeEligibility
 
@@ -95,7 +120,7 @@ def parseInput (bytes : Array UInt8) : Option (Bool × Bool × Nat × List Graph
             else
               return none
 
--- @describe word
+-- @describe word ParserProofs.Runtime.ParcelizeEligibility.run
 def run (input : ScanInput) : ScanResult :=
   match parseInput input.bytes.data with
   | none => ⟨#[0]⟩
