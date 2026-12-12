@@ -1,4 +1,4 @@
-// DIFF_JVM: KUU-2853 checks array utility calls against the JVM bundled stdlib.
+
 fun main() {
     println(intArrayOf(3, 1, 2).contentToString())
     println(intArrayOf(1, 2).contentEquals(intArrayOf(1, 2)))

@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 private fun Long.floorDiv(label: String): String = "$label:$this"
 
 private class CustomFloorDiv {

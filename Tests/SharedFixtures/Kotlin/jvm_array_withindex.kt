@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 @file:OptIn(ExperimentalUnsignedTypes::class)
 
 private fun <T> render(entries: Iterable<IndexedValue<T>>): String {

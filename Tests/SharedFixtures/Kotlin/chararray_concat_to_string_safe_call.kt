@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 private var calls = 0
 private fun nextChars(): CharArray? {
     calls++

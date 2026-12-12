@@ -1,4 +1,4 @@
-// DIFF_JVM: Verify erased bridges for anonymous bounded generic overrides.
+
 private fun <T : Comparable<T>> descending(): Comparator<T> = object : Comparator<T> {
     override fun compare(a: T, b: T): Int = b.compareTo(a)
 }

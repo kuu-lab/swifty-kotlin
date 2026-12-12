@@ -1,4 +1,4 @@
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 fun nullableDouble(value: Double?): String = value.toString()
 
 fun main() {

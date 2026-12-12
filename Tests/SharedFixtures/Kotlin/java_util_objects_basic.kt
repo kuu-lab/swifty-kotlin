@@ -1,5 +1,5 @@
 // KUU-3056: the bundled facade should expose java.util.Objects' core helpers.
-// KOTLINC_FLAGS: -Xjdk-release=17
+
 import java.util.Objects
 
 private class Value(val number: Int) {

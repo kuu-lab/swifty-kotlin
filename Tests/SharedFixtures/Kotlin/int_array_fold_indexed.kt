@@ -1,4 +1,4 @@
-// DIFF_JVM
+
 fun weightedSum(): Int = intArrayOf(1, 2, 3).foldIndexed(0) { index, acc, value -> acc + index * value }
 
 fun main() {
