@@ -294,17 +294,21 @@ theorem mark_decreases {visited : Array Bool} {block : Nat}
   omega
 
 -- Expanding a block removes one false mark. Skipping a repeat removes one work item.
-private def visit (graph : Graph) (pending : List Nat) (visited : Array Bool) : Array Bool :=
+private def visit (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
+    (visited : Array Bool) : Array Bool × Option Nat :=
   match pending with
-  | [] => visited
+  | [] => (visited, none)
   | block :: rest =>
     if bound : block < visited.size then
       if unseen : visited[block] = false then
-        visit graph (successors graph block ++ rest) (visited.set block true)
+        if accepts block then
+          (visited, some block)
+        else
+          visit graph accepts (successors graph block ++ rest) (visited.set block true)
       else
-        visit graph rest visited
+        visit graph accepts rest visited
     else
-      visit graph rest visited
+      visit graph accepts rest visited
 termination_by (visited.count false, pending.length)
 decreasing_by
   · exact Prod.Lex.left _ _ (mark_decreases bound unseen)
@@ -370,22 +374,50 @@ private theorem Invariant.skip {graph : Graph} {block : Nat} {rest : List Nat} {
     exact discard valid (inv.closed marked edge valid)
 
 private theorem visit_invariant (graph : Graph) (pending : List Nat) (visited : Array Bool) :
-    Invariant graph pending visited → Invariant graph [] (visit graph pending visited) := by
+    Invariant graph pending visited → Invariant graph [] (visit graph (fun _ => false) pending visited).1 := by
   fun_induction visit with
   | case1 visited => simpa only [visit] using id
-  | case2 visited block rest bound unseen ih =>
+  | case2 visited block rest bound unseen matched =>
+    simp at matched
+  | case3 visited block rest bound unseen _ ih =>
     intro inv
-    rw [visit, dif_pos bound, dif_pos unseen]
-    exact ih (inv.expand bound)
-  | case3 visited block rest bound seen ih =>
+    simpa only [visit, dif_pos bound, dif_pos unseen, Bool.false_eq_true, if_false] using
+      ih (inv.expand bound)
+  | case4 visited block rest bound seen ih =>
     intro inv
     rw [visit, dif_pos bound, dif_neg seen]
     have marked := Bool.of_not_eq_false seen
     exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
-  | case4 visited block rest bound ih =>
+  | case5 visited block rest bound ih =>
     intro inv
     rw [visit, dif_neg bound]
     exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
+
+private theorem visit_selected (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
+    (visited : Array Bool) (selected : Nat) :
+    Invariant graph pending visited →
+    (visit graph accepts pending visited).2 = some selected →
+    Reachable graph selected ∧ accepts selected = true := by
+  fun_induction visit with
+  | case1 visited => simp [visit]
+  | case2 visited block rest bound unseen accepted =>
+    intro inv found
+    have equal : block = selected := by
+      simpa [visit, bound, unseen, accepted] using found
+    subst selected
+    exact ⟨inv.sound (Or.inr (by simp)) (inv.size ▸ bound), accepted⟩
+  | case3 visited block rest bound unseen rejected ih =>
+    intro inv found
+    exact ih (inv.expand bound) (by simpa [visit, bound, unseen, rejected] using found)
+  | case4 visited block rest bound seen ih =>
+    intro inv found
+    have marked := Bool.of_not_eq_false seen
+    exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
+      (by simpa [visit, bound, seen] using found)
+  | case5 visited block rest bound ih =>
+    intro inv found
+    exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
+      (by simpa [visit, bound] using found)
 
 private def initial (graph : Graph) : Array Bool :=
   Array.replicate graph.size false
@@ -401,8 +433,17 @@ private theorem initial_invariant (graph : Graph) : Invariant graph [0] (initial
   · intro source target marked
     by_cases valid : source < graph.size <;> simp [Marked, initial, valid] at marked
 
+def firstDepthFirstMatch (graph : Graph) (accepts : Nat → Bool) : Option Nat :=
+  (visit graph accepts [0] (initial graph)).2
+
+theorem firstDepthFirstMatch_selected {graph : Graph} {accepts : Nat → Bool} {selected : Nat}
+    (found : firstDepthFirstMatch graph accepts = some selected) :
+    Reachable graph selected ∧ accepts selected = true :=
+  visit_selected graph accepts [0] (initial graph) selected (initial_invariant graph) found
+
 def reachableMask (graph : Graph) (roots : List Nat) : Array Bool :=
-  visit graph roots (initial graph)
+  (visit graph (fun _ => false) roots (initial graph)).1
+
 
 -- Resume labels follow the original CFG numbering.
 def blockOrder (graph : Graph) : List Nat :=
@@ -412,16 +453,16 @@ def blockOrder (graph : Graph) : List Nat :=
 theorem mem_blockOrder {graph : Graph} {block : Nat} : block ∈ blockOrder graph ↔ Reachable graph block := by
   have inv := visit_invariant graph [0] (initial graph) (initial_invariant graph)
   have mark_iff {i : Nat} (valid : i < graph.size) :
-      (visit graph [0] (initial graph))[i]?.getD false = true ↔
-      Marked (visit graph [0] (initial graph)) i := by
-    simp [Marked, show i < (visit graph [0] (initial graph)).size from inv.size.symm ▸ valid]
+      (reachableMask graph [0])[i]?.getD false = true ↔
+      Marked (reachableMask graph [0]) i := by
+    simp [Marked, show i < (reachableMask graph [0]).size from inv.size.symm ▸ valid]
   simp only [blockOrder, reachableMask, List.mem_filter, List.mem_range]
   constructor
   · rintro ⟨valid, mark⟩
     exact inv.sound (Or.inl ((mark_iff valid).mp mark)) valid
   · intro reached
     have closed {i : Nat} (h : Reachable graph i) :
-        i < graph.size ∧ Marked (visit graph [0] (initial graph)) i := by
+        i < graph.size ∧ Marked (reachableMask graph [0]) i := by
       induction h with
       | entry valid => exact ⟨valid, by simpa [Covered] using inv.entry valid⟩
       | edge _ edge valid ih => exact ⟨valid, by simpa [Covered] using inv.closed ih.2 edge valid⟩

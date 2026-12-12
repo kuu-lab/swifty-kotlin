@@ -12,31 +12,45 @@ extension OverloadResolver {
               let list = ctx.symbols.lookup(fqName: ["kotlin", "collections", "List"].map(interner.intern))
         else { return call }
         let originalType = call.args[0].type
-        var pending = [originalType]
-        var visited: Set<TypeID> = []
-        while let current = pending.popLast() {
-            guard visited.insert(current).inserted else { continue }
+        var nodes = [originalType]
+        var positions = [originalType: 0]
+        var offset = 0
+        var input: [UInt64] = [0]
+        while offset < nodes.count {
+            let current = nodes[offset]
+            offset += 1
+            let children: [TypeID]
             switch ctx.types.kind(of: current) {
             case let .typeParam(parameter):
-                if let capture = parameter.capture {
-                    pending.append(capture.upper)
-                } else {
-                    pending.append(contentsOf: ctx.symbols.typeParameterUpperBounds(for: parameter.symbol))
-                }
+                children = parameter.capture.map { [$0.upper] }
+                    ?? ctx.symbols.typeParameterUpperBounds(for: parameter.symbol)
             case let .intersection(parts):
-                pending.append(contentsOf: parts)
-            case let .classType(argument):
-                guard let arguments = ctx.types.liftedNominalSupertypeArgs(from: argument, to: list),
-                      arguments.count == 1 else { continue }
-                let mapped = ctx.types.make(.classType(ClassType(
-                    classSymbol: mutableList, args: arguments, nullability: ctx.types.nullability(of: originalType)
-                )))
-                return call.replacingArgumentTypes([0: mapped])
+                children = parts
             default:
-                continue
+                children = []
+            }
+            input.append(UInt64(children.count))
+            for child in children {
+                if let position = positions[child] {
+                    input.append(UInt64(position))
+                } else {
+                    let position = nodes.count
+                    positions[child] = position
+                    nodes.append(child)
+                    input.append(UInt64(position))
+                }
             }
         }
-        return call
+        input[0] = UInt64(nodes.count)
+        let arguments = LeanParser.javaCheckedListArguments(input) { index in
+            guard case let .classType(argument) = ctx.types.kind(of: nodes[index]) else { return nil }
+            return ctx.types.liftedNominalSupertypeArgs(from: argument, to: list)
+        }
+        guard let arguments else { return call }
+        let mapped = ctx.types.make(.classType(ClassType(
+            classSymbol: mutableList, args: arguments, nullability: ctx.types.nullability(of: originalType)
+        )))
+        return call.replacingArgumentTypes([0: mapped])
     }
 }
 
