@@ -93,7 +93,7 @@ case "$DIFF_BACKEND" in
     STDLIB="${DIFF_STDLIB_LIBRARY:-$BUILD_DIR/KSwiftKStdlib.kklib}"
     if [[ -z "${DIFF_STDLIB_LIBRARY:-}" ]]; then
       echo "Building native stdlib: $STDLIB"
-      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit library -o "$STDLIB"
+      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit library -Xfrontend jobs=1 -o "$STDLIB"
     fi
     [[ -f "$STDLIB/manifest.json" ]] || { echo "Invalid native stdlib artifact: $STDLIB" >&2; exit 1; }
     ;;
@@ -101,7 +101,7 @@ case "$DIFF_BACKEND" in
     JVM_STDLIB="${DIFF_JVM_STDLIB_JAR:-$BUILD_DIR/kswiftk-stdlib.jar}"
     if [[ -z "${DIFF_JVM_STDLIB_JAR:-}" ]]; then
       echo "Building JVM stdlib: $JVM_STDLIB"
-      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit jar -o "$JVM_STDLIB"
+      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --stdlib-only --emit jar -Xfrontend jobs=1 -o "$JVM_STDLIB"
     fi
     [[ -f "$JVM_STDLIB" ]] || { echo "JVM stdlib jar not found: $JVM_STDLIB" >&2; exit 1; }
     ;;
@@ -109,7 +109,7 @@ case "$DIFF_BACKEND" in
     WASM_STDLIB="${DIFF_WASM_STDLIB:-$BUILD_DIR/kswiftk-stdlib-wasm.kklib}"
     if [[ -z "${DIFF_WASM_STDLIB:-}" ]]; then
       echo "Building WASM stdlib: $WASM_STDLIB"
-      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --target wasm32-wasi --stdlib-only --emit library -o "$WASM_STDLIB"
+      run_with_timeout "${DIFF_STDLIB_COMPILE_TIMEOUT:-600}" "$KSWIFTC" --target wasm32-wasi --stdlib-only --emit library -Xfrontend jobs=1 -o "$WASM_STDLIB"
     fi
     [[ -d "$WASM_STDLIB" ]] || { echo "WASM stdlib not found: $WASM_STDLIB" >&2; exit 1; }
     case "$DIFF_ENGINE" in
