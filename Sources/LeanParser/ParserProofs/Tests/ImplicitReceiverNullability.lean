@@ -1,4 +1,4 @@
-import ParserProofs.ImplicitReceiverNullability
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ImplicitReceiverNullability
 

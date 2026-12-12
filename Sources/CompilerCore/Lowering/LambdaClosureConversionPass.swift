@@ -44,14 +44,11 @@ final class LambdaClosureConversionPass: LoweringPass {
             return index
         }
 
-        func hasCallSiteWithArity(symbol: SymbolID, name: InternedString, arity: Int) -> Bool {
-            if let arities = arityBySymbol[symbol], arities.contains(arity) {
-                return true
-            }
-            if let arities = arityByName[name], arities.contains(arity) {
-                return true
-            }
-            return false
+        func callSiteArities(symbol: SymbolID, name: InternedString) -> [Int] {
+            var arities: Set<Int> = []
+            arities.formUnion(arityBySymbol[symbol] ?? [])
+            arities.formUnion(arityByName[name] ?? [])
+            return arities.sorted()
         }
     }
 
@@ -68,23 +65,13 @@ final class LambdaClosureConversionPass: LoweringPass {
         module.ensureFeaturesScanned()
         let markerCallee = ctx.interner.intern("<lambda>")
         if module.usedCallees.contains(markerCallee) { return true }
-        let lambdaPrefix = "kk_lambda_"
         let callSiteIndex = CallSiteIndex.build(from: module)
         cachedCallSiteIndex = (module, callSiteIndex)
-        for decl in module.arena.declarations {
-            guard case let .function(function) = decl, !function.isInlineOnly else { continue }
-            let name = ctx.interner.resolve(function.name)
-            if name.hasPrefix(lambdaPrefix),
-               detectCaptureParamCount(
-                   function: function,
-                   lambdaExprID: lambdaExprID(from: function.name, interner: ctx.interner),
-                   callSiteIndex: callSiteIndex
-               ) > 0
-            {
-                return true
-            }
-        }
-        return false
+        return !identifyLambdasWithCaptures(
+            module: module,
+            ctx: ctx,
+            callSiteIndex: callSiteIndex
+        ).isEmpty
     }
 
     func run(module: KIRModule, ctx: KIRContext) throws {
@@ -171,7 +158,7 @@ final class LambdaClosureConversionPass: LoweringPass {
         callSiteIndex: CallSiteIndex
     ) -> [LambdaCaptureInfo] {
         let lambdaPrefix = "kk_lambda_"
-        var results: [LambdaCaptureInfo] = []
+        var candidates: [(function: KIRFunction, lambdaExprID: Int64?)] = []
 
         for decl in module.arena.declarations {
             // Non-local-return lambdas are expanded before closure conversion.
@@ -182,71 +169,35 @@ final class LambdaClosureConversionPass: LoweringPass {
                 continue
             }
 
-            let lambdaExprID = lambdaExprID(from: function.name, interner: ctx.interner)
-            let captureCount = detectCaptureParamCount(
-                function: function,
-                lambdaExprID: lambdaExprID,
-                callSiteIndex: callSiteIndex
+            candidates.append((function, lambdaExprID(from: function.name, interner: ctx.interner)))
+        }
+
+        guard !candidates.isEmpty else { return [] }
+        let queries = candidates.map { candidate in
+            LambdaClosureCapturePrefixQuery(
+                lambdaExprID: candidate.lambdaExprID ?? 0,
+                parameterSymbols: candidate.function.params.map(\.symbol.rawValue),
+                callSiteArities: callSiteIndex.callSiteArities(
+                    symbol: candidate.function.symbol,
+                    name: candidate.function.name
+                )
             )
-            if captureCount > 0 {
-                results.append(LambdaCaptureInfo(
-                    function: function,
-                    captureParamCount: captureCount,
-                    valueParamCount: function.params.count - captureCount
-                ))
-            }
+        }
+        guard let captureCounts = LeanParser.closureLambdaCapturePrefixCounts(queries),
+              captureCounts.count == candidates.count
+        else {
+            preconditionFailure("Lean closure-capture prefix planning is unavailable or returned an invalid result.")
         }
 
+        var results: [LambdaCaptureInfo] = []
+        for (candidate, captureCount) in zip(candidates, captureCounts) where captureCount > 0 {
+            results.append(LambdaCaptureInfo(
+                function: candidate.function,
+                captureParamCount: captureCount,
+                valueParamCount: candidate.function.params.count - captureCount
+            ))
+        }
         return results
-    }
-
-    private func detectCaptureParamCount(
-        function: KIRFunction,
-        lambdaExprID: Int64?,
-        callSiteIndex: CallSiteIndex
-    ) -> Int {
-        var captureCount = 0
-        for param in function.params {
-            if isCaptureParamSymbol(param.symbol, lambdaExprID: lambdaExprID) {
-                captureCount += 1
-            } else {
-                break
-            }
-        }
-
-        guard captureCount > 0 else {
-            return 0
-        }
-
-        // Skip lambdas that consist of ONLY capture parameters with zero value
-        // parameters.  These are scope-function lambdas (apply, run) where the
-        // receiver `this` is the sole capture and the block takes no explicit
-        // arguments.  Wrapping these in a closure object breaks receiver-based
-        // member resolution because the loaded capture loses its concrete type.
-        let valueParamCount = function.params.count - captureCount
-        if valueParamCount == 0 {
-            return 0
-        }
-
-        if callSiteIndex.hasCallSiteWithArity(
-            symbol: function.symbol,
-            name: function.name,
-            arity: function.params.count
-        ) {
-            return captureCount
-        }
-
-        return 0
-    }
-
-    /// LambdaLowerer uses:
-    ///   - Value params:   rawValue around -1_000_000 (syntheticLambdaParamSymbol)
-    ///   - Capture params: rawValue around -2_000_000 (syntheticLambdaCaptureParamSymbol)
-    /// We compute the midpoint between their ranges for the lambda exprID.
-    private func isCaptureParamSymbol(_ symbol: SymbolID, lambdaExprID: Int64?) -> Bool {
-        let exprID = lambdaExprID ?? 0
-        let boundary = Int64(-1_500_000) - (exprID * 256)
-        return Int64(symbol.rawValue) < boundary
     }
 
     private func lambdaExprID(from lambdaName: InternedString, interner: StringInterner) -> Int64? {

@@ -1,4 +1,4 @@
-
+import Std.Data.HashSet.Basic
 
 set_option warningAsError true
 
@@ -846,6 +846,43 @@ section
 set_option warningAsError true
 
 namespace ParserProofs.GCRootFramePlan
+
+private def validFieldCount (kind count : Nat) : Bool :=
+  match kind with
+  | 0 | 1 | 2 | 3 | 4 | 18 | 22 | 24 | 25 | 26 | 27 => count == 0
+  | 5 | 17 => count == 2
+  | 6 | 14 | 15 | 16 | 19 | 21 | 23 => count == 1
+  | 7 => count == 3
+  | 8 | 9 | 13 => count == 2
+  | 10 => true
+  | 11 => count >= 1
+  | 12 => count == 1
+  | 20 => count <= 1
+  | _ => false
+
+structure ExpressionSet where
+  ordered : Array UInt32 := #[]
+  membership : Std.HashSet UInt32 := {}
+
+def emptyExpressionSet : ExpressionSet := {}
+
+def acceptsInstruction (kind : UInt32) (fieldCount : Nat) : Bool :=
+  validFieldCount kind.toNat fieldCount
+
+def addEligibleExpression (expressions : ExpressionSet) (field : UInt64) : ExpressionSet :=
+  if (field &&& 0x8000000000000000) == 0 then expressions else
+  let expressionID := field.toUInt32
+  if expressions.membership.contains expressionID then expressions else
+  { ordered := expressions.ordered.push expressionID,
+    membership := expressions.membership.insert expressionID }
+
+private def signedExpressionOrderKey (expressionID : UInt32) : Nat :=
+  let bits := expressionID.toNat
+  if bits < 2147483648 then bits + 2147483648 else bits - 2147483648
+
+def sortedExpressions (expressions : ExpressionSet) : Array UInt32 :=
+  expressions.ordered.qsort fun left right =>
+    signedExpressionOrderKey left < signedExpressionOrderKey right
 
 def parameterSlot (ordinal : Nat) : Nat :=
   ordinal

@@ -1,5 +1,5 @@
 /- Typed word-ABI bridge for one unsafe nullable implicit-receiver call step. -/
-import ParserProofs.ImplicitReceiverNullability
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Runtime.UnsafeNullableImplicitReceiverCall
 

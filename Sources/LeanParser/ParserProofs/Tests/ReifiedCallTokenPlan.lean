@@ -1,4 +1,4 @@
-import ParserProofs.ReifiedCallTokenPlan
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ReifiedCallTokenPlan
 
