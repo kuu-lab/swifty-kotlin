@@ -1,0 +1,157 @@
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Testing
+
+@Suite
+struct JavaCollectionsPlatformTests {
+    @Test
+    func explicitNullableTypesWarnThroughOverloadResolution() throws {
+        _ = try semaContext(from: """
+            import java.util.Collections
+
+            fun list(values: List<String?>): MutableList<String> =
+                Collections.unmodifiableList<String?>(values)
+            fun set(values: Set<String?>): MutableSet<String> =
+                Collections.unmodifiableSet<String?>(values)
+            fun map(values: Map<String, Int?>): MutableMap<String, Int> =
+                Collections.unmodifiableMap<String, Int?>(values)
+            fun keys(values: MutableMap<String?, Boolean>): MutableSet<String> =
+                Collections.newSetFromMap<String?>(values)
+            fun nullable(values: List<String?>): MutableList<String?> =
+                Collections.unmodifiableList<String?>(values)
+            """, expecting: [.warning("KSWIFTK-SEMA-0431", count: 4)])
+    }
+
+    @Test
+    func signatureRequiresMatchingNameAndInvariantPlatformParameter() {
+        let fixture = Fixture()
+        let nullable = fixture.types.make(.stringStruct(.nullable))
+        let platform = fixture.types.make(.stringStruct(.platformType))
+        let parameter = fixture.parameter(.platformType)
+        let matching = fixture.signature([.out(parameter), .invariant(parameter)])
+        let call = fixture.call([nullable])
+        for method in ["unmodifiableList", "unmodifiableSet", "unmodifiableMap", "newSetFromMap"] {
+            #expect(fixture.resolver.javaCollectionsCall(
+                call, fqName: fixture.name(method), signature: matching, ctx: fixture.sema
+            ).explicitTypeArgs == [platform])
+        }
+
+        let excluded: [TypeArg] = [
+            .out(parameter), .in(parameter), .star, .invariant(platform),
+            .invariant(fixture.parameter(.nullable)), .invariant(fixture.parameter(.nonNull))
+        ]
+        let method = fixture.name("unmodifiableList")
+        #expect(fixture.resolver.javaCollectionsCall(
+            call, fqName: method, signature: fixture.signature(excluded), ctx: fixture.sema
+        ).explicitTypeArgs == [nullable])
+        for name in [fixture.name("synchronizedList"), Array(method.dropFirst()), method + [method[3]]] {
+            #expect(fixture.resolver.javaCollectionsCall(
+                call, fqName: name, signature: matching, ctx: fixture.sema
+            ).explicitTypeArgs == [nullable])
+        }
+    }
+
+    @Test
+    func nullableCaptureRetainsItsIdentityInCallsAndSubstitutions() {
+        let fixture = Fixture()
+        let types = fixture.types
+        let capture = CapturedTypeBounds(identity: 1, lower: types.nothingType, upper: types.nullableAnyType)
+        let captured = fixture.parameter(.nullable, capture: capture)
+        let nullable = fixture.parameter(.nullable)
+        let platform = fixture.parameter(.platformType)
+        let nonNull = fixture.parameter(.nonNull)
+        let signature = fixture.signature([.invariant(fixture.parameter(.platformType, capture: capture))])
+        let name = fixture.name("unmodifiableMap")
+        let call = fixture.call([captured, nullable, nonNull, platform])
+        #expect(fixture.resolver.javaCollectionsCall(
+            call, fqName: name, signature: signature, ctx: fixture.sema
+        ).explicitTypeArgs == [captured, platform, nonNull, platform])
+
+        let first = TypeVarID(rawValue: 0)
+        let second = TypeVarID(rawValue: 1)
+        #expect(fixture.resolver.javaCollectionsSubstitution(
+            [first: captured, second: nullable], fqName: name, signature: signature, ctx: fixture.sema
+        ) == [first: captured, second: platform])
+    }
+
+    @Test
+    func warningUsesExpectedVarianceNullabilityAndArity() {
+        let fixture = Fixture()
+        let types = fixture.types
+        let nonNull = types.stringType
+        let nullable = types.make(.stringStruct(.nullable))
+        let platform = types.make(.stringStruct(.platformType))
+        let capture = CapturedTypeBounds(identity: 1, lower: types.nothingType, upper: types.nullableAnyType)
+        let captured = fixture.parameter(.nullable, capture: capture)
+        let fqName = fixture.name("unmodifiableMap")
+        let chosen = fixture.sema.symbols.define(
+            kind: .function, name: fqName[3], fqName: fqName, declSite: nil, visibility: .public
+        )
+        fixture.sema.symbols.setFunctionSignature(
+            fixture.signature([.invariant(fixture.parameter(.platformType))]), for: chosen
+        )
+        let cases: [(explicit: [TypeID], expected: [TypeArg], warns: Bool)] = [
+            ([nullable], [.invariant(nonNull)], true),
+            ([captured], [.out(nonNull)], true),
+            ([nullable], [.in(nonNull)], false),
+            ([nullable], [.star], false),
+            ([nullable], [.out(nullable)], false),
+            ([nullable], [.invariant(platform)], false),
+            ([nonNull], [.out(nonNull)], false),
+            ([platform], [.invariant(nonNull)], false),
+            ([nullable, nullable], [.star, .out(nonNull)], true),
+            ([nullable, nullable], [.invariant(nonNull)], false),
+            ([nullable], [.invariant(nonNull), .star], false),
+            ([], [], false)
+        ]
+        for (index, row) in cases.enumerated() {
+            let before = fixture.sema.diagnostics.diagnostics.count
+            let call = fixture.call(row.explicit, range: makeRange(start: index, end: index + 1))
+            fixture.resolver.warnJavaCollectionsNullableArguments(
+                call, expectedType: fixture.collection(row.expected), chosen: chosen, ctx: fixture.sema
+            )
+            let diagnostics = fixture.sema.diagnostics.diagnostics.dropFirst(before)
+            #expect(diagnostics.map(\.code) == (row.warns ? ["KSWIFTK-SEMA-0431"] : []), "case \(index)")
+            if row.warns {
+                #expect(diagnostics.first?.severity == .warning)
+                #expect(diagnostics.first?.primaryRange == call.range)
+            }
+        }
+    }
+
+    private struct Fixture {
+        let resolver = OverloadResolver()
+        let interner = StringInterner()
+        let types = TypeSystem()
+        let sema: SemaModule
+
+        init() {
+            sema = SemaModule(
+                symbols: SymbolTable(), types: types, bindings: BindingTable(),
+                diagnostics: DiagnosticEngine(), interner: interner
+            )
+        }
+
+        func name(_ method: String) -> [InternedString] {
+            ["java", "util", "Collections", method].map(interner.intern)
+        }
+
+        func collection(_ arguments: [TypeArg]) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: SymbolID(rawValue: 100), args: arguments)))
+        }
+
+        func signature(_ arguments: [TypeArg]) -> FunctionSignature {
+            FunctionSignature(parameterTypes: [], returnType: collection(arguments))
+        }
+
+        func parameter(_ nullability: Nullability, capture: CapturedTypeBounds? = nil) -> TypeID {
+            types.make(.typeParam(TypeParamType(
+                symbol: SymbolID(rawValue: 101), nullability: nullability, capture: capture
+            )))
+        }
+
+        func call(_ arguments: [TypeID], range: SourceRange = makeRange()) -> CallExpr {
+            CallExpr(range: range, calleeName: interner.intern("view"), args: [], explicitTypeArgs: arguments)
+        }
+    }
+}
