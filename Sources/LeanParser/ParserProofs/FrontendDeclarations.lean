@@ -163,45 +163,45 @@ theorem closing_outer_delimiter_returns_to_top_level_before_its_token :
 theorem repeat_scan_selects_the_later_duplicate :
     scan [modifier .other 7, modifier .other 7, plain .classKeyword 30] 0 =
       ⟨2, [0], [1], none⟩ := by
-  native_decide
+  decide
 
 theorem qualified_modifier_keywords_are_not_prefix_modifiers :
     scan [modifier .other 7, plain .dot, modifier .other 8, plain .classKeyword 30] 0 =
       ⟨3, [], [], none⟩ := by
-  native_decide
+  decide
 
 theorem nested_annotation_tokens_do_not_end_or_enter_the_prefix :
     scan [plain .openParen, modifier .other 7, plain .closeParen, modifier .other 8,
       plain .classKeyword 30] 0 =
       ⟨4, [3], [], none⟩ := by
-  native_decide
+  decide
 
 theorem fun_interface_inserts_fun_before_the_interface_boundary :
     scan [modifier .other 1, modifier .funKeyword 9, plain .interfaceKeyword 10] 0 =
       ⟨2, [0, 1], [], none⟩ := by
-  native_decide
+  decide
 
 theorem fun_before_another_keyword_is_a_boundary :
     scan [modifier .other 1, modifier .funKeyword 9, modifier .other 2, plain .interfaceKeyword 10] 0 =
       ⟨1, [0], [], none⟩ := by
-  native_decide
+  decide
 
 theorem target_matching_precedes_the_declaration_boundary :
     scan [modifier .other 7, plain .classKeyword 30] 30 =
       ⟨1, [0], [], some 1⟩ := by
-  native_decide
+  decide
 
 
 theorem target_lookup_does_not_use_the_fun_interface_continuation :
     scan [modifier .other 1, modifier .funKeyword 9, plain .interfaceKeyword 10,
       modifier .other 7] 7 =
       ⟨1, [0], [], none⟩ := by
-  native_decide
+  decide
 
 theorem tokens_without_keyword_identity_do_not_match_or_stop :
     scan [modifier .other 7, plain .interfaceKeyword 0, modifier .other 8] 30 =
       ⟨3, [0, 2], [], none⟩ := by
-  native_decide
+  decide
 
 end ParserProofs.ASTDeclarationModifierPrefix
 
