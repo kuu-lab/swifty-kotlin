@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_imported_object_dispatch_resolve(
-    size_t context, uint64_t name, size_t import_count, size_t candidate_count, lean_object *world);
+    size_t context, uint64_t name, size_t import_count, size_t candidate_count);
 
 typedef uint64_t (*imported_object_dispatch_query_fn)(void *, uint8_t, uint64_t, uint64_t);
 
@@ -16,8 +16,7 @@ uint64_t kswiftk_lean_imported_object_dispatch_read_word(size_t context, size_t 
 }
 
 lean_object *kswiftk_lean_imported_object_dispatch_query(
-    size_t context, uint8_t operation, uint64_t first, uint64_t second, lean_object *world) {
-    (void)world;
+    size_t context, uint8_t operation, uint64_t first, uint64_t second) {
     const imported_object_dispatch_io *io = (const imported_object_dispatch_io *)context;
     return lean_io_result_mk_ok(lean_box_uint64(io->query(io->swift_context, operation, first, second)));
 }
@@ -30,5 +29,5 @@ uint64_t kswiftk_lean_parser_imported_object_dispatch_receivers(
     }
     imported_object_dispatch_io io = {words, swift_context, query};
     return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_imported_object_dispatch_resolve(
-        (size_t)&io, name, import_count, candidate_count, lean_io_mk_world()));
+        (size_t)&io, name, import_count, candidate_count));
 }

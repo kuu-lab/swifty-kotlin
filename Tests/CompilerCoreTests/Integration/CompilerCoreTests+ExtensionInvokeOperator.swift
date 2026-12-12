@@ -41,7 +41,7 @@ extension CompilerCoreTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)], includeStdlib: true)
 
         // testExtensionInvokeOperatorResolvesForStringReceiver
         do {

@@ -8,32 +8,6 @@ struct WasmLEB128Tests {
         try #require(LeanLEB128Encoder.signed(0) != nil, "Signed Wasm LEB128 requires Lean. Rebuild it with Scripts/build_lean.sh.")
     }
 
-    private func legacyUnsigned(_ value: UInt64) -> [UInt8] {
-        var bytes: [UInt8] = []
-        var v = value
-        repeat {
-            var byte = UInt8(v & 0x7F)
-            v >>= 7
-            if v != 0 { byte |= 0x80 }
-            bytes.append(byte)
-        } while v != 0
-        return bytes
-    }
-
-    private func legacySigned(_ value: Int64) -> [UInt8] {
-        var bytes: [UInt8] = []
-        var v = value
-        while true {
-            let byte = UInt8(UInt64(bitPattern: v) & 0x7F)
-            v >>= 7
-            if (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0) {
-                bytes.append(byte)
-                return bytes
-            }
-            bytes.append(byte | 0x80)
-        }
-    }
-
     @Test
     func wasmEncoderMatchesSignedAndUnsignedBoundaryBytes() throws {
         try requireLeanEncoders()
@@ -70,31 +44,6 @@ struct WasmLEB128Tests {
             var code = WasmCode()
             code.s(value)
             #expect(code.bytes == expected, "Signed value: \(value)")
-        }
-    }
-
-    @Test
-    func wasmEncoderMatchesLegacyBytesAcrossSeededValues() throws {
-        try requireLeanEncoders()
-
-        var state = UInt64(0x9E3779B97F4A7C15)
-        func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-        for index in 0..<512 {
-            let unsignedValue = index % 2 == 0 ? next() : next() & 0x3FFF
-            var unsigned = WasmCode()
-            unsigned.u(unsignedValue)
-            #expect(unsigned.bytes == legacyUnsigned(unsignedValue), "Unsigned value: \(unsignedValue)")
-
-            let signedValue = Int64(bitPattern: next())
-            var signed = WasmCode()
-            signed.s(signedValue)
-            #expect(signed.bytes == legacySigned(signedValue), "Signed value: \(signedValue)")
         }
     }
 

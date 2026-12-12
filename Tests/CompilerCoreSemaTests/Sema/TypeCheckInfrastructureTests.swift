@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct TypeCheckScopeBuilderTests {
     private func importVisibilityContext(_ sources: [String]) -> CompilationContext {
-        let context = makeContextFromSources(sources)
+        let context = makeContextFromSources(sources, includeStdlib: true)
         var options = context.options
         options.includeStdlib = false
         return CompilationContext(
@@ -60,7 +60,7 @@ struct TypeCheckScopeBuilderTests {
             "package kotlin\nfun answer(): Int = 1",
             "package imported\nprivate fun answer(): Int = 2",
             "package app\nimport imported.*\nfun consume(): Int = answer()",
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -82,7 +82,7 @@ struct TypeCheckScopeBuilderTests {
         enum class Color { RED, GREEN, BLUE }
         \(annotation)fun useEntries() = enumEntries<Color>()
         """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             #expect(
                 ctx.diagnostics.diagnostics.contains {
@@ -401,7 +401,7 @@ struct TypeCheckSemaPhaseLargeStackRegressionTests {
             """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
 
             // Reaching this point at all (rather than crashing the process
             // with SIGBUS) is the regression signal.
@@ -427,7 +427,7 @@ struct TypeCheckSemaPhaseLargeStackRegressionTests {
         // (`makeCompilationContext` defaults `allowDefaultStdlibLibrary:
         // false`, i.e. source injection rather than the .kklib artifact).
         try withTemporaryFile(contents: "fun noop() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
 
             // `swiftpm-testing-helper` runs tests on Swift Concurrency
             // cooperative-pool threads with 512 KiB stacks. Invoke `runSema`
