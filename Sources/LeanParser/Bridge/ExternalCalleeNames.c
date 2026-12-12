@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_callee_max_argument_counts_compute(
-    size_t context, uint64_t input_count, lean_object *world);
+    size_t context, uint64_t input_count);
 
 uint64_t kswiftk_lean_parser_callee_max_argument_counts(
     const uint64_t *input, size_t input_count, uint64_t *output, size_t capacity) {
