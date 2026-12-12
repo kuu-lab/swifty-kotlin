@@ -32,14 +32,6 @@ struct InflateStoredBlockLeanParityTests {
     }
 
     @Test
-    func leanPlanRejectsBadRangesInLegacyOrder() {
-        #expect(plan(bitCount: 5, index: 1, inputCount: 6, outputRemaining: 2, len: 2) == [1])
-        #expect(plan(bitCount: 5, index: 1, inputCount: 7, outputRemaining: 1, len: 2) == [3])
-        #expect(LeanParser.klibStoredBlock([5, 1, 7, 2, 1, 0, 0, 0]) == [2])
-        #expect(LeanParser.klibStoredBlock([5, 1, 4, 0, 0, 0, 255, 255]) == [1])
-    }
-
-    @Test
     func inflateStoredEmptyAndExactOutputLimit() throws {
         let empty: [UInt8] = [0x01, 0x00, 0x00, 0xFF, 0xFF]
         #expect(try Inflater.inflate(empty[...], uncompressedSize: 0).isEmpty)

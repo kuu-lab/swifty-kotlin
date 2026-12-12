@@ -21,13 +21,6 @@ extension JVMFunctionBuilder {
         return target
     }
 
-    // The consumer contracts declare these as `null!!` stubs, so they must be inlined.
-    static let charSurrogateConstants: [String: Int32] = [
-        "MIN_HIGH_SURROGATE": 0xD800, "MAX_HIGH_SURROGATE": 0xDBFF,
-        "MIN_LOW_SURROGATE": 0xDC00, "MAX_LOW_SURROGATE": 0xDFFF,
-        "MIN_SURROGATE": 0xD800, "MAX_SURROGATE": 0xDFFF,
-    ]
-
     func charFromCode(_ input: JVMValue) throws -> JVMValue {
         let code = try convert(input, to: .int), check = try value(.boolean), result = try value(.char)
         let invalid = label(), end = label(), minimum = try constant(.int(0), .int), maximum = try constant(.int(65535), .int)
@@ -44,45 +37,23 @@ extension JVMFunctionBuilder {
         guard case let .memberCall(receiver, name, _, args, _) = arena.expr(id), args.isEmpty,
               let symbol = program.sema.bindings.identifierSymbol(for: receiver),
               let declaration = program.sema.symbols.symbol(symbol) else { return nil }
-        let knownNames = KnownCompilerNames(interner: context.interner)
-        var fqName = declaration.fqName
-        if let last = fqName.last, last == knownNames.companion { fqName.removeLast() }
-        if fqName == knownNames.javaLangMathFQName, declaration.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true {
-            switch context.interner.resolve(name) {
-            case "PI": return try constant(.double(.pi), .double)
-            case "E": return try constant(.double(2.718281828459045), .double)
-            default: return nil
-            }
+        let components = declaration.fqName.map { context.interner.resolve($0) }
+        let member = context.interner.resolve(name)
+        let nonUserOrigin = declaration.declSite.map { context.sourceManager.origin(of: $0.start.file) != .user } ?? false
+        let plan: LeanJVMScalarConstant.Plan?
+        switch LeanJVMScalarConstant.plan(components: components, member: member, nonUserOrigin: nonUserOrigin) {
+        case let .success(selected): plan = selected
+        case .failure(.unavailable): throw fail("Lean JVM scalar constant planner is unavailable.")
         }
-        guard fqName.count == 2, fqName[0] == knownNames.kotlin, let primitive = [PrimitiveType.char, .byte, .short, .uint, .ulong, .ubyte, .ushort, .int, .long, .float, .double].first(where: { $0.kotlinName == context.interner.resolve(fqName[1]) }) else { return nil }
-        let member = context.interner.resolve(name), type = JVMValueType.primitive(primitive)
-        let bits = [.byte, .ubyte].contains(type) ? 8 : ([.char, .short, .ushort].contains(type) ? 16 : (type.width == 2 ? 64 : 32))
-        if member == "SIZE_BITS" || member == "SIZE_BYTES" { return try constant(.int(Int32(member == "SIZE_BITS" ? bits : bits / 8)), .int) }
-        if type == .float || type == .double {
-            let number: Double
-            switch member {
-            case "NaN": number = .nan
-            case "POSITIVE_INFINITY": number = .infinity
-            case "NEGATIVE_INFINITY": number = -.infinity
-            case "MIN_VALUE": number = type == .float ? Double(Float.leastNonzeroMagnitude) : Double.leastNonzeroMagnitude
-            case "MAX_VALUE": number = type == .float ? Double(Float.greatestFiniteMagnitude) : Double.greatestFiniteMagnitude
-            default: return nil
-            }
-            return try constant(type == .float ? .float(Float(number)) : .double(number), type)
+        guard let plan else { return nil }
+        let payload: JVMConstant
+        switch plan.form {
+        case .int32: payload = .int(Int32(bitPattern: UInt32(truncatingIfNeeded: plan.bits)))
+        case .long64: payload = .long(Int64(bitPattern: plan.bits))
+        case .float32: payload = .float(Float(bitPattern: UInt32(truncatingIfNeeded: plan.bits)))
+        case .double64: payload = .double(Double(bitPattern: plan.bits))
         }
-        if type == .char, let surrogate = Self.charSurrogateConstants[member] {
-            return try constant(.int(surrogate), .char)
-        }
-        guard member == "MIN_VALUE" || member == "MAX_VALUE" else { return nil }
-        let minimum = member == "MIN_VALUE"
-        let unsigned = type.unsignedName != nil || type == .char
-        let number: Int64
-        if unsigned { number = minimum ? 0 : (bits == 64 ? -1 : Int64((UInt64(1) << bits) - 1)) }
-        else if bits == 64 { number = minimum ? Int64.min : Int64.max }
-        else { number = minimum ? -(Int64(1) << (bits - 1)) : (Int64(1) << (bits - 1)) - 1 }
-        if type.width == 2 { return try constant(.long(number), type) }
-        let raw = type == .ubyte ? Int32(Int8(truncatingIfNeeded: number)) : (type == .ushort ? Int32(Int16(truncatingIfNeeded: number)) : Int32(truncatingIfNeeded: number))
-        return try constant(.int(raw), type)
+        return try constant(payload, plan.type)
     }
 
     func scalarMember(_ receiver: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {

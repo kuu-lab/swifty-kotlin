@@ -99,6 +99,14 @@ EXPECT_FORWARDED_ARGS=yes FAIL_TEST_FILTER='^CompilerCoreKIRLoweringTests\.KIRVe
 [[ "$status" == 4 ]]
 sed -n '1,4p' "$test_dir/expected" | diff -u - "$TEST_LEAN_LOG"
 
+rm "$TEST_LEAN_LOG"
+EXPECT_FORWARDED_ARGS=yes LEAN_CHECK_MODULES=CompilerCoreKIRLoweringTests \
+    run_checks --skip-build -Xswiftc 'argument with spaces'
+cat > "$test_dir/expected_filtered" <<'EOF'
+swift ^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels oracle=none second=none kir=1 feature=unset
+EOF
+diff -u "$test_dir/expected_filtered" "$TEST_LEAN_LOG"
+
 mv "$test_dir/repo/Scripts/lean_checks" "$test_dir/registrations"
 rm "$TEST_LEAN_LOG"
 if run_checks > "$test_dir/output" 2>&1; then

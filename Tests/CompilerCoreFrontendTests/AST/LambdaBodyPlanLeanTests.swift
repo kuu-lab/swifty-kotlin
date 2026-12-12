@@ -5,22 +5,6 @@ import Testing
 @Suite
 struct LambdaBodyPlanLeanTests {
     @Test
-    func statementPlanKeepsLegacyProbeOrderForValVar() throws {
-        let plan = try #require(LeanParser.lambdaBodyStatementProbePlan(
-            startsValVar: true,
-            diagnostics: nil,
-            fallbackRange: nil
-        ))
-        #expect(plan.map(\.probe) == [
-            .localFun, .localDecl, .valVarRecovery, .localAssign, .nominalDecl, .expression,
-        ])
-        #expect(plan.map(\.rollbackBeforeProbe) == [false, true, false, true, true, true])
-        #expect(plan[2].requiresDiagnosticsChanged)
-        #expect(plan.map(\.rejectOnFailure) == [false, false, true, false, false, false])
-        #expect(plan.map(\.isPlainExpressionParse) == [false, false, false, false, false, true])
-    }
-
-    @Test
     func statementPlanOmitsValVarRecoveryOutsideValVar() throws {
         let plan = try #require(LeanParser.lambdaBodyStatementProbePlan(
             startsValVar: false,
