@@ -3,6 +3,8 @@ import Foundation
 
 #if canImport(Darwin)
 import MachO
+#elseif canImport(Glibc)
+import Glibc
 #endif
 
 enum DiffLoadedLibraries {
@@ -13,7 +15,7 @@ enum DiffLoadedLibraries {
             _dyld_get_image_name(index).map { String(cString: $0) }
         }
         #elseif os(Linux)
-        guard let maps = try? String(contentsOfFile: "/proc/self/maps", encoding: .utf8) else { return nil }
+        guard let maps = readToEndOfFile("/proc/self/maps") else { return nil }
         paths = linuxMappedPaths(maps)
         #else
         return nil
@@ -43,6 +45,27 @@ enum DiffLoadedLibraries {
     static func isSystemLibrary(_ path: String) -> Bool {
         path.hasPrefix("/System/") || path.hasPrefix("/usr/lib/") || path.hasPrefix("/lib/") || path.hasPrefix("/lib64/")
     }
+
+    #if os(Linux)
+    // procfs reports size 0 and returns short reads, and Foundation in Swift 6.3 stops at the first short read.
+    private static func readToEndOfFile(_ path: String) -> String? {
+        let descriptor = open(path, O_RDONLY | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
+        defer { close(descriptor) }
+        var bytes: [UInt8] = []
+        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
+        while true {
+            let count = chunk.withUnsafeMutableBytes { read(descriptor, $0.baseAddress, $0.count) }
+            if count == 0 { break }
+            if count < 0 {
+                if errno == EINTR { continue }
+                return nil
+            }
+            bytes.append(contentsOf: chunk[0 ..< count])
+        }
+        return String(decoding: bytes, as: UTF8.self)
+    }
+    #endif
 
     static func linuxMappedPaths(_ maps: String) -> [String] {
         requireLeanResult(linuxMappedPathsWithLean(maps))
