@@ -1102,24 +1102,14 @@ extension CallLowerer {
             )
             finalArguments = [finalArguments[0], finalArguments[1]] + operationArgs
         }
-        let isComparatorBinarySearch: Bool = {
-            guard loweredCalleeText == "binarySearch",
-                  let chosenCallee,
-                  let signature = sema.symbols.functionSignature(for: chosenCallee)
-            else {
-                return false
-            }
-            return signature.parameterTypes.contains { parameterType in
-                guard let (_, symbol) = resolveClassTypeSymbol(parameterType, sema: sema)
-                else {
-                    return false
-                }
-                return symbol.name == knownNames.comparator
-            }
-        }()
-        if isComparatorBinarySearch {
+        if loweredCalleeText == "binarySearch" {
+            let signature = chosenCallee.flatMap { sema.symbols.functionSignature(for: $0) }
+            let comparatorOverload = signature?.parameterTypes.contains { parameterType in
+                resolveClassTypeSymbol(parameterType, sema: sema)?.1.name == knownNames.comparator
+            } ?? false
             materializeBinarySearchDefaultArguments(
                 normalized.defaultMask,
+                comparatorOverload: comparatorOverload,
                 receiverExpr: receiver.expr,
                 loweredReceiverID: receiver.loweredID,
                 sema: sema,
@@ -1127,7 +1117,7 @@ extension CallLowerer {
                 interner: interner,
                 instructions: &instructions,
                 arguments: &finalArguments,
-                sourceArgLabels: sourceArgLabels
+                lastArgumentLabel: sourceArgLabels.last ?? nil
             )
         }
         finalArguments = adaptComparatorBackedCollectionArguments(
