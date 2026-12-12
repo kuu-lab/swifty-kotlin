@@ -831,12 +831,12 @@ theorem concrete_argument_keeps_its_component :
 theorem legacy_abi_omits_component :
     plan false true #[⟨.typeParameter, true, false⟩] =
       #[⟨.forwardParameter, .omit⟩] := by
-  decide
+  decide +kernel
 
 theorem runtime_bridge_omits_component :
     plan true false #[⟨.typeParameter, true, false⟩] =
       #[⟨.forwardParameter, .omit⟩] := by
-  decide
+  decide +kernel
 
 end ParserProofs.ReifiedCallTokenPlan
 
