@@ -1,0 +1,564 @@
+import Std.Data.HashMap
+import Std.Data.HashSet
+import ParserProofs.UnicodeCanonicalNormalization
+import ParserProofs.UnicodeCaseMapping
+import ParserProofs.UnicodeGrapheme
+
+set_option warningAsError true
+
+namespace ParserProofs.MavenDependencyTraversal
+
+structure Request where
+  version : UInt64
+  strict : Bool := false
+  deriving Inhabited
+
+structure Edge where
+  moduleID : UInt64
+  request : Request
+
+structure Descriptor where
+  constraints : Array Edge
+  dependencies : Array Edge
+
+structure Traversal where
+  excluded : Std.HashSet UInt64
+  order : Array UInt64 := #[]
+  requests : Std.HashMap UInt64 (List Request) := {}
+  pendingConstraints : Std.HashMap UInt64 (List Request) := {}
+
+def request (state : Traversal) (edge : Edge) : Traversal :=
+  if state.excluded.contains edge.moduleID then state
+  else
+    match state.requests[edge.moduleID]? with
+    | some requests =>
+      { state with requests := state.requests.insert edge.moduleID (edge.request :: requests) }
+    | none =>
+      let pending := state.pendingConstraints[edge.moduleID]?.getD []
+      { state with
+        order := state.order.push edge.moduleID
+        requests := state.requests.insert edge.moduleID (pending ++ [edge.request])
+        pendingConstraints := state.pendingConstraints.erase edge.moduleID }
+
+def constrain (state : Traversal) (edge : Edge) : Traversal :=
+  let constraint := { edge.request with strict := false }
+  match state.requests[edge.moduleID]? with
+  | some requests =>
+    { state with requests := state.requests.insert edge.moduleID (constraint :: requests) }
+  | none =>
+    let pending := state.pendingConstraints[edge.moduleID]?.getD []
+    { state with pendingConstraints := state.pendingConstraints.insert edge.moduleID (constraint :: pending) }
+
+def requestsFor (state : Traversal) (moduleID : UInt64) : List Request :=
+  (state.requests[moduleID]?.getD []).reverse
+
+def applyDescriptor (state : Traversal) (result : Option Descriptor) : Traversal :=
+  match result with
+  | none => state
+  | some descriptor =>
+    descriptor.dependencies.foldl request (descriptor.constraints.foldl constrain state)
+
+def traverse (excluded : Std.HashSet UInt64) (roots : Array Edge)
+    (load : UInt64 → List Request → IO (Option Descriptor)) : IO Traversal := do
+  let mut state := roots.foldl request { excluded }
+  let mut index := 0
+  while index < state.order.size do
+    let moduleID := state.order[index]!
+    index := index + 1
+    let result ← load moduleID (requestsFor state moduleID)
+    state := applyDescriptor state result
+  return state
+
+theorem excluded_request (state : Traversal) (edge : Edge)
+    (excluded : state.excluded.contains edge.moduleID = true) :
+    request state edge = state := by
+  simp [request, excluded]
+
+theorem known_request_keeps_order (state : Traversal) (edge : Edge) (requests : List Request)
+    (known : state.requests[edge.moduleID]? = some requests) :
+    (request state edge).order = state.order := by
+  by_cases excluded : state.excluded.contains edge.moduleID = true <;>
+    simp [request, excluded, known]
+
+theorem constraint_keeps_order (state : Traversal) (edge : Edge) :
+    (constrain state edge).order = state.order := by
+  unfold constrain
+  split <;> rfl
+
+end ParserProofs.MavenDependencyTraversal
+
+namespace ParserProofs.MavenManagedVersions
+
+abbrev MVBytes := List UInt8
+abbrev MVModule := MVBytes × MVBytes
+abbrev MVEntry := MVModule × MVBytes
+abbrev MVEntries := List MVEntry
+abbrev MVBoms := List MVEntries
+
+def mvLookup (module : MVModule) : MVEntries → Option MVBytes
+  | [] => none
+  | (key, value) :: rest =>
+    if key == module then some value else mvLookup module rest
+
+/-- Insert one entry, replacing an earlier entry for the same module.  Later
+    explicit declarations therefore win inside one POM as well as over the parent. -/
+def mvUpsert (entries : MVEntries) (entry : MVEntry) : MVEntries :=
+  entry :: entries.filter fun existing => existing.1 != entry.1
+
+def mvExplicitBase (inherited explicit : MVEntries) : MVEntries :=
+  explicit.foldl mvUpsert inherited
+
+def mvAddImported (base entries : MVEntries) : MVEntries → MVEntries
+  | [] => entries
+  | entry :: rest =>
+    if (mvLookup entry.1 base).isSome || (mvLookup entry.1 entries).isSome then
+      mvAddImported base entries rest
+    else
+      mvAddImported base (entry :: entries) rest
+
+def mvImportBoms (base : MVEntries) (imported : MVEntries) : MVBoms → MVEntries
+  | [] => imported
+  | bom :: rest => mvImportBoms base (mvAddImported base imported bom) rest
+
+/-- The first list is inherited parent management, the second is this POM's
+    explicit declarations in document order, and the BOM lists are in import order. -/
+def mvMerge (inherited explicit : MVEntries) (boms : MVBoms) : MVEntries :=
+  let base := mvExplicitBase inherited explicit
+  base ++ mvImportBoms base [] boms
+
+theorem mvExplicit_overrides_inherited_and_blocks_bom
+    (module : MVModule) (inheritedVersion explicitVersion bomVersion : MVBytes) :
+    mvLookup module (mvMerge [(module, inheritedVersion)] [(module, explicitVersion)] [[(module, bomVersion)]]) =
+      some explicitVersion := by
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+
+theorem mvInherited_without_explicit_blocks_bom
+    (module : MVModule) (inheritedVersion bomVersion : MVBytes) :
+    mvLookup module (mvMerge [(module, inheritedVersion)] [] [[(module, bomVersion)]]) =
+      some inheritedVersion := by
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+
+theorem mvFirst_imported_bom_wins
+    (module : MVModule) (firstVersion secondVersion : MVBytes) :
+    mvLookup module (mvMerge [] [] [[(module, firstVersion)], [(module, secondVersion)]]) =
+      some firstVersion := by
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+
+private def mvBytes (text : String) : MVBytes := text.toUTF8.toList
+private def mvModule (group artifact : String) : MVModule := (mvBytes group, mvBytes artifact)
+private def mvEntry (group artifact version : String) : MVEntry := (mvModule group artifact, mvBytes version)
+
+theorem mvMerge_representative_precedence_order :
+    mvLookup (mvModule "g" "m")
+      (mvMerge [mvEntry "g" "m" "parent"] [mvEntry "g" "m" "child"]
+        [[mvEntry "g" "m" "bom1", mvEntry "g" "bom" "first"], [mvEntry "g" "bom" "second"]]) =
+        some (mvBytes "child") ∧
+    mvLookup (mvModule "g" "parent-only")
+      (mvMerge [mvEntry "g" "parent-only" "parent"] [] [[mvEntry "g" "parent-only" "bom"]]) =
+        some (mvBytes "parent") ∧
+    mvLookup (mvModule "g" "bom")
+      (mvMerge [mvEntry "g" "m" "parent"] [mvEntry "g" "m" "child"]
+        [[mvEntry "g" "m" "bom1", mvEntry "g" "bom" "first"], [mvEntry "g" "bom" "second"]]) =
+        some (mvBytes "first") := by
+  native_decide
+
+end ParserProofs.MavenManagedVersions
+
+namespace ParserProofs.MavenPOMExpansion
+
+abbrev MPBytes := List UInt8
+abbrev MPProperty := MPBytes × MPBytes
+
+def mpDollar : UInt8 := 0x24
+def mpOpenBrace : UInt8 := 0x7B
+def mpCloseBrace : UInt8 := 0x7D
+def mpMaxSteps : Nat := 8
+
+/-- Finds the first literal `${`. The returned lists are the bytes before the
+marker and the bytes after it. -/
+def mpFindOpenLoop : List UInt8 → List UInt8 → Option (MPBytes × MPBytes)
+  | [], _ => none
+  | byte :: rest, reversedPrefix =>
+    if byte == mpDollar then
+      match rest with
+      | [] => none
+      | next :: tail =>
+        if next == mpOpenBrace then
+          some (reversedPrefix.reverse, tail)
+        else
+          mpFindOpenLoop rest (byte :: reversedPrefix)
+    else
+      mpFindOpenLoop rest (byte :: reversedPrefix)
+
+def mpFindOpen (bytes : MPBytes) : Option (MPBytes × MPBytes) :=
+  mpFindOpenLoop bytes []
+
+/-- Finds the first `}` after an opening marker. The first result component is
+the key and the second is the suffix after the close brace. -/
+def mpScanCloseLoop : List UInt8 → List UInt8 → Option (MPBytes × MPBytes)
+  | [], _ => none
+  | byte :: rest, reversedKey =>
+    if byte == mpCloseBrace then
+      some (reversedKey.reverse, rest)
+    else
+      mpScanCloseLoop rest (byte :: reversedKey)
+
+def mpScanClose (bytes : MPBytes) : Option (MPBytes × MPBytes) :=
+  mpScanCloseLoop bytes []
+
+def mpLookup (key : MPBytes) : List MPProperty → Option MPBytes
+  | [] => none
+  | entry :: rest =>
+    if entry.1 == key then some entry.2 else mpLookup key rest
+
+/-- One expansion step replaces only the first complete, defined `${...}`
+placeholder. `none` models Swift's early break for no marker, an unclosed
+marker, or an unknown key. -/
+def mpExpandStep (text : MPBytes) (properties : List MPProperty) : Option MPBytes :=
+  match mpFindOpen text with
+  | none => none
+  | some (beforeOpen, afterOpen) =>
+    match mpScanClose afterOpen with
+    | none => none
+    | some (key, suffix) =>
+      match mpLookup key properties with
+      | none => none
+      | some value => some (beforeOpen ++ value ++ suffix)
+
+def mpExpandFuel : Nat → MPBytes → List MPProperty → MPBytes
+  | 0, text, _ => text
+  | fuel + 1, text, properties =>
+    match mpExpandStep text properties with
+    | some next => mpExpandFuel fuel next properties
+    | none => text
+
+def mpExpand (text : MPBytes) (properties : List MPProperty) : MPBytes :=
+  mpExpandFuel mpMaxSteps text properties
+
+def mpBytes (text : String) : MPBytes := text.toUTF8.toList
+def mpProp (key value : String) : MPProperty := (mpBytes key, mpBytes value)
+
+theorem mpStep_replaces_only_first_placeholder :
+    mpExpandStep (mpBytes "a${x}b${y}c") [mpProp "x" "X", mpProp "y" "Y"] =
+      some (mpBytes "aXb${y}c") := by
+  native_decide
+
+theorem mpUnknown_key_stops_before_later_known_key :
+    mpExpand (mpBytes "${missing}${x}") [mpProp "x" "X"] = mpBytes "${missing}${x}" := by
+  native_decide
+
+theorem mpUnclosed_marker_returns_current_text :
+    mpExpand (mpBytes "a${x") [mpProp "x" "X"] = mpBytes "a${x" := by
+  native_decide
+
+theorem mpChain_length_eight_completes_and_length_nine_stops_at_budget :
+    mpExpand (mpBytes "${a0}") [
+      mpProp "a0" "${a1}", mpProp "a1" "${a2}", mpProp "a2" "${a3}",
+      mpProp "a3" "${a4}", mpProp "a4" "${a5}", mpProp "a5" "${a6}",
+      mpProp "a6" "${a7}", mpProp "a7" "z"
+    ] = mpBytes "z" ∧
+    mpExpand (mpBytes "${a0}") [
+      mpProp "a0" "${a1}", mpProp "a1" "${a2}", mpProp "a2" "${a3}",
+      mpProp "a3" "${a4}", mpProp "a4" "${a5}", mpProp "a5" "${a6}",
+      mpProp "a6" "${a7}", mpProp "a7" "${a8}", mpProp "a8" "z"
+    ] = mpBytes "${a8}" := by
+  native_decide
+
+theorem mpSelf_and_mutual_cycles_stop_at_budget :
+    mpExpand (mpBytes "${a}") [mpProp "a" "${a}"] = mpBytes "${a}" ∧
+    mpExpand (mpBytes "${a}") [mpProp "a" "${b}", mpProp "b" "${a}"] = mpBytes "${a}" := by
+  native_decide
+
+end ParserProofs.MavenPOMExpansion
+
+namespace ParserProofs.MavenRepositoryFetch
+
+inductive CacheDecision where
+  | returnCached
+  | returnMissing
+  | rejectOffline
+  | searchRepositories
+  deriving DecidableEq
+
+def decideCache (hasArtifact hasMarker offline : Bool) : CacheDecision :=
+  if hasArtifact then .returnCached
+  else if hasMarker then .returnMissing
+  else if offline then .rejectOffline
+  else .searchRepositories
+
+theorem cache_priority (hasMarker offline : Bool) :
+    decideCache true hasMarker offline = .returnCached ∧
+    decideCache false true offline = .returnMissing ∧
+    decideCache false false true = .rejectOffline ∧
+    decideCache false false false = .searchRepositories := by
+  simp [decideCache]
+
+inductive SearchDecision where
+  | tryRepository
+  | storeArtifact
+  | markMissing
+  | returnMissing
+  deriving DecidableEq
+
+def decideSearch (found hasNext : Bool) (suffix : String) : SearchDecision :=
+  if found then .storeArtifact
+  else if hasNext then .tryRepository
+  else if suffix == ".module" then .markMissing
+  else .returnMissing
+
+theorem download_ends_search (hasNext : Bool) (suffix : String) :
+    decideSearch true hasNext suffix = .storeArtifact := by
+  simp [decideSearch]
+
+theorem absent_with_repositories_advances (suffix : String) :
+    decideSearch false true suffix = .tryRepository := by
+  simp [decideSearch]
+
+theorem mark_missing_iff (found hasNext : Bool) (suffix : String) :
+    decideSearch found hasNext suffix = .markMissing ↔
+      found = false ∧ hasNext = false ∧ suffix = ".module" := by
+  cases found <;> cases hasNext <;> simp [decideSearch] <;>
+    by_cases h : suffix = ".module" <;> simp [h]
+
+end ParserProofs.MavenRepositoryFetch
+
+namespace ParserProofs.MavenVersion
+
+open ParserProofs.UnicodeCanonicalNormalization
+open ParserProofs.UnicodeCaseMapping
+open ParserProofs.UnicodeGrapheme
+
+/-- Swift tokenizes the spelling and supplies numeric values or lowercase NFC UTF-8. -/
+inductive Part where
+  | number (value : Nat)
+  | word (key : List UInt8)
+  deriving DecidableEq
+
+def qualifierRanks : List (List UInt8 × Nat) :=
+  ([("dev", 0), ("rc", 2), ("snapshot", 3), ("final", 4), ("ga", 5),
+    ("release", 6), ("sp", 7)] : List (String × Nat)).map
+      fun (word, rank) => (word.toUTF8.data.toList, rank)
+
+def qualifierRank (key : List UInt8) : Nat :=
+  (qualifierRanks.lookup key).getD 1
+
+def comparePart : Part → Part → Ordering
+  | .number left, .number right => compare left right
+  | .word left, .word right =>
+    (compare (qualifierRank left) (qualifierRank right)).then (compare left right)
+  | .word _, .number _ => .lt
+  | .number _, .word _ => .gt
+
+def compareExtra : Part → Ordering
+  | .number _ => .gt
+  | .word _ => .lt
+
+def compareVersion : List Part → List Part → Ordering
+  | [], [] => .eq
+  | [], right :: _ => (compareExtra right).swap
+  | left :: _, [] => compareExtra left
+  | left :: leftRest, right :: rightRest =>
+    match comparePart left right with
+    | .eq => compareVersion leftRest rightRest
+    | order => order
+
+structure VersionToken where
+  chars : List Char
+  isDigit : Bool
+  deriving Repr, BEq, DecidableEq
+
+def isAsciiDigitChar (char : Char) : Bool :=
+  48 <= char.toNat && char.toNat <= 57
+
+def isSingletonChar (cluster : List Char) (expected : Char) : Bool :=
+  cluster == [expected]
+
+def isVersionSeparatorCluster (cluster : List Char) : Bool :=
+  isSingletonChar cluster '.' || isSingletonChar cluster '-' ||
+    isSingletonChar cluster '_' || isSingletonChar cluster '+'
+
+def clusterIsAsciiDigit (cluster : List Char) : Bool :=
+  match cluster with
+  | [char] => isAsciiDigitChar char
+  | _ => false
+
+def continuesGraphemeCluster (currentRev : List Char) (char : Char) : Bool :=
+  if isGraphemeContinuation char.toNat then
+    true
+  else
+    match currentRev with
+    | [] => false
+    | previous :: _ =>
+      if isPrepend previous.toNat then
+        true
+      else if isZWJ previous.toNat && isExtendedPictographic char.toNat then
+        true
+      else
+        isRegionalIndicator char.toNat && isRegionalIndicator previous.toNat &&
+          (currentRev.filter fun item => isRegionalIndicator item.toNat).length % 2 == 1
+
+def prependGraphemeCluster (clustersRev : List (List Char)) (currentRev : List Char) : List (List Char) :=
+  if currentRev == [] then clustersRev else currentRev.reverse :: clustersRev
+
+def graphemeClusterLoop : List Char → List Char → List (List Char) → List (List Char)
+  | [], currentRev, clustersRev => prependGraphemeCluster clustersRev currentRev
+  | char :: rest, currentRev, clustersRev =>
+    if currentRev == [] then
+      graphemeClusterLoop rest [char] clustersRev
+    else if continuesGraphemeCluster currentRev char then
+      graphemeClusterLoop rest (char :: currentRev) clustersRev
+    else
+      graphemeClusterLoop rest [char] (prependGraphemeCluster clustersRev currentRev)
+
+def graphemeClusters (text : String) : List (List Char) :=
+  (graphemeClusterLoop text.data [] []).reverse
+
+def prependVersionToken (tokensRev : List VersionToken) (charsRev : List Char) (isDigit : Bool) : List VersionToken :=
+  if charsRev == [] then tokensRev else ⟨charsRev.reverse, isDigit⟩ :: tokensRev
+
+def scanVersionClusters :
+    List (List Char) → List Char → Bool → List VersionToken → List VersionToken
+  | [], currentRev, isDigit, tokensRev => prependVersionToken tokensRev currentRev isDigit
+  | cluster :: rest, currentRev, currentIsDigit, tokensRev =>
+    if isVersionSeparatorCluster cluster then
+      scanVersionClusters rest [] false (prependVersionToken tokensRev currentRev currentIsDigit)
+    else
+      let isDigit := clusterIsAsciiDigit cluster
+      if currentRev == [] then
+        scanVersionClusters rest cluster.reverse isDigit tokensRev
+      else if isDigit == currentIsDigit then
+        scanVersionClusters rest (cluster.reverse ++ currentRev) currentIsDigit tokensRev
+      else
+        scanVersionClusters rest cluster.reverse isDigit (prependVersionToken tokensRev currentRev currentIsDigit)
+
+def versionTokens (version : String) : List VersionToken :=
+  (scanVersionClusters (graphemeClusters version) [] false []).reverse
+
+def lowerNFCC (chars : List Char) : List Char :=
+  normalizeNFCChars (chars.flatMap lowerScalars)
+
+def tokenKeyBytes (chars : List Char) : List UInt8 :=
+  (lowerNFCC chars).asString.toUTF8.data.toList
+
+def intMaxValue : Nat := 9223372036854775807
+
+def asciiDigitValue (char : Char) : Nat :=
+  char.toNat - 48
+
+def parseAsciiDigits : List Char → Nat → Option Nat
+  | [], value => some value
+  | char :: rest, value =>
+    let digit := asciiDigitValue char
+    if value > (intMaxValue - digit) / 10 then
+      none
+    else
+      parseAsciiDigits rest (value * 10 + digit)
+
+def encodeVersionToken (token : VersionToken) : Part :=
+  if token.isDigit then
+    match parseAsciiDigits token.chars 0 with
+    | some value => .number value
+    | none => .word (tokenKeyBytes token.chars)
+  else
+    .word (tokenKeyBytes token.chars)
+
+def encodeVersion (version : String) : List Part :=
+  (versionTokens version).map encodeVersionToken
+
+def encodePartWords : Part → List Nat
+  | .number value => [0, value]
+  | .word key => key.length :: key.map UInt8.toNat
+
+def encodedVersionWords (version : String) : List Nat :=
+  (encodeVersion version).flatMap encodePartWords
+
+theorem empty_and_separator_only_versions_have_no_tokens :
+    encodeVersion "" = [] ∧ encodeVersion ".-_+" = [] := by native_decide
+
+theorem digit_letter_boundaries_split_tokens :
+    encodeVersion "1RC1" = [.number 1, .word "rc".toUTF8.data.toList, .number 1] := by native_decide
+
+theorem lowercase_and_nfc_encoding_compose_before_comparison :
+    encodeVersion "1-É" = encodeVersion "1-e\u0301" ∧
+    encodeVersion "1-Ä" = encodeVersion "1-a\u0308" := by native_decide
+
+theorem unicode_case_expansion_and_compatibility_boundaries :
+    encodeVersion "1-İ" = encodeVersion "1-i\u0307" ∧
+    encodedVersionWords "1-ﬁ" ≠ encodedVersionWords "1-fi" := by native_decide
+
+theorem grapheme_cluster_digit_boundary_instance :
+    encodeVersion "1️⃣" = [.word "1️⃣".toUTF8.data.toList] := by native_decide
+
+theorem non_ascii_utf8_bytes_are_preserved_instance :
+    encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by native_decide
+
+theorem integer_overflow_keeps_word_encoding_instance :
+    encodeVersion (String.mk (List.replicate 25 '9')) =
+      [.word (String.mk (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
+
+end ParserProofs.MavenVersion
+
+namespace ParserProofs.MavenRequests
+
+open ParserProofs.MavenVersion
+
+structure MRRequest where
+  parts : List Part
+  strict : Bool
+
+private def mrAbsent : MRRequest := { parts := [], strict := false }
+
+private def mrAt (requests : Array MRRequest) (position : Nat) : MRRequest :=
+  (requests[position]?).getD mrAbsent
+
+private def mrStrictAt (requests : Array MRRequest) (position : Nat) : Bool :=
+  (mrAt requests position).strict
+
+/-- Positions eligible for selection: the strict subsequence when any strict
+request exists, otherwise the whole arrival-order request sequence. -/
+def mrPoolPositions (requests : Array MRRequest) : List Nat :=
+  let positions := List.range requests.size
+  if positions.any (mrStrictAt requests) then
+    positions.filter (mrStrictAt requests)
+  else
+    positions
+
+private def mrCompare (requests : Array MRRequest) (left right : Nat) : Ordering :=
+  compareVersion (mrAt requests left).parts (mrAt requests right).parts
+
+/-- `position` is the first maximum in the eligible positions: no eligible
+request compares greater, and no earlier eligible request is comparison-equal.
+Because selection returns positions rather than versions, equal-comparing but
+differently spelled coordinates remain distinct. -/
+def mrFirstMax (requests : Array MRRequest) (pool : List Nat) (position : Nat) : Bool :=
+  pool.contains position &&
+    pool.all fun other =>
+      mrCompare requests other position != .gt &&
+        (if other < position then mrCompare requests other position != .eq else true)
+
+/-- Selects the first position satisfying `mrFirstMax`. The direct specification
+is intentional: request lists per module are small, and making the specification
+executable keeps the production result tied to the proved predicate. -/
+def mrSelect (requests : Array MRRequest) : Option Nat :=
+  let pool := mrPoolPositions requests
+  pool.find? fun position => mrFirstMax requests pool position
+
+theorem mrSelect_iff (requests : Array MRRequest) (position : Nat) :
+    mrSelect requests = some position ↔
+      mrFirstMax requests (mrPoolPositions requests) position = true ∧
+        ∃ before after, mrPoolPositions requests = before ++ position :: after ∧
+          ∀ other ∈ before, mrFirstMax requests (mrPoolPositions requests) other = false := by
+  simpa [mrSelect] using
+    (List.find?_eq_some_iff_append (xs := mrPoolPositions requests)
+      (p := fun candidate => mrFirstMax requests (mrPoolPositions requests) candidate)
+      (b := position))
+
+theorem mrSelect_mem_pool {requests : Array MRRequest} {position : Nat}
+    (selected : mrSelect requests = some position) :
+    position ∈ mrPoolPositions requests := by
+  have specification := (mrSelect_iff requests position).mp selected
+  obtain ⟨before, after, poolShape, _⟩ := specification.2
+  rw [poolShape]
+  exact List.mem_append.2 (Or.inr List.mem_cons_self)
+
+end ParserProofs.MavenRequests
