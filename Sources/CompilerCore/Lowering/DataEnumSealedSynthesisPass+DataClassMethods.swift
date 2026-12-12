@@ -1,5 +1,10 @@
 // swiftlint:disable file_length
 
+private struct DataClassArrayMemberPlan {
+    let route: LeanDataClassArrayMemberPlanner.Route
+    let contentSymbol: SymbolID?
+}
+
 extension DataEnumSealedSynthesisPass {
     func appendSyntheticDataCopyIfNeeded(
         name: InternedString,
@@ -758,19 +763,25 @@ extension DataEnumSealedSynthesisPass {
 
                 let propHashExpr = module.arena.appendTemporary(type: intType
                 )
-                if owner.kind == .annotationClass, isAnnotationArrayType(propType, sema: sema, interner: interner) {
+                let arrayHashPlan = dataClassArrayContentHashPlan(
+                    for: propType, ownerIsAnnotationClass: owner.kind == .annotationClass,
+                    sema: sema, interner: interner
+                )
+                switch arrayHashPlan.route {
+                case .annotationArray:
                     body.append(.call(
                         callee: interner.intern("__kk_array_contentDeepHashCode"),
                         arguments: [fieldValueExpr], result: propHashExpr,
                         canThrow: false
                     ))
-                } else if let arrayHashSymbol = dataClassArrayContentHashSymbol(
-                    for: propType, sema: sema, interner: interner
-                ) {
+                case .contentExtension:
+                    guard let arrayHashSymbol = arrayHashPlan.contentSymbol else {
+                        preconditionFailure("Lean selected a data class array hash overload without a resolved symbol")
+                    }
                     let callee = sema.symbols.externalLinkNameIfKnown(for: arrayHashSymbol)
                         .map(interner.intern) ?? interner.intern("contentHashCode")
                     body.append(.call(symbol: arrayHashSymbol, callee: callee, arguments: [fieldValueExpr], result: propHashExpr, canThrow: false))
-                } else {
+                case .fallback:
                     let tagValue = computeAnyFallbackTag(for: propType, sema: sema)
                     let tagExpr = module.arena.appendTemporary(type: intType)
                     body.append(.constValue(result: tagExpr, value: .intLiteral(tagValue)))
@@ -863,64 +874,90 @@ extension DataEnumSealedSynthesisPass {
         )
     }
 
-    private func dataClassArrayContentHashSymbol(
+    private func dataClassArrayContentHashPlan(
         for type: TypeID,
+        ownerIsAnnotationClass: Bool,
         sema: SemaModule,
         interner: StringInterner
-    ) -> SymbolID? {
-        guard let (arrayType, arraySymbol) = resolveClassTypeSymbol(
-            sema.types.makeNonNullable(type), sema: sema
-        ),
-            arraySymbol.fqName == [interner.intern("kotlin"), arraySymbol.name],
-            KnownCompilerNames(interner: interner).isArrayLikeName(arraySymbol.name)
-        else {
-            return nil
-        }
-        let fqName = [interner.intern("kotlin"), interner.intern("collections"), interner.intern("contentHashCode")]
-        return sema.symbols.lookupAll(fqName: fqName).first { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty,
-                  let receiverType = signature.receiverType,
-                  let (receiverClass, _) = resolveClassTypeSymbol(
-                      sema.types.makeNonNullable(receiverType), sema: sema
-                  )
-            else {
-                return false
-            }
-            return receiverClass.classSymbol == arrayType.classSymbol
-        }
+    ) -> DataClassArrayMemberPlan {
+        dataClassArrayContentMethodPlan(
+            for: type,
+            memberName: interner.intern("contentHashCode"),
+            ownerIsAnnotationClass: ownerIsAnnotationClass,
+            sema: sema,
+            interner: interner
+        )
     }
 
-    private func dataClassArrayContentToStringSymbol(
+    private func dataClassArrayContentToStringPlan(
         for type: TypeID,
+        ownerIsAnnotationClass: Bool,
         sema: SemaModule,
         interner: StringInterner
-    ) -> SymbolID? {
-        guard let (arrayType, arraySymbol) = resolveClassTypeSymbol(
-            sema.types.makeNonNullable(type), sema: sema
-        ),
-            arraySymbol.fqName == [interner.intern("kotlin"), arraySymbol.name],
-            KnownCompilerNames(interner: interner).isArrayLikeName(arraySymbol.name)
-        else {
-            return nil
-        }
-        let fqName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("contentToString"),
-        ]
-        return sema.symbols.lookupAll(fqName: fqName).first { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty,
-                  let receiverType = signature.receiverType,
-                  let (receiverClass, _) = resolveClassTypeSymbol(
-                      sema.types.makeNonNullable(receiverType), sema: sema
-                  )
-            else {
-                return false
+    ) -> DataClassArrayMemberPlan {
+        dataClassArrayContentMethodPlan(
+            for: type,
+            memberName: interner.intern("contentToString"),
+            ownerIsAnnotationClass: ownerIsAnnotationClass,
+            sema: sema,
+            interner: interner
+        )
+    }
+
+    private func dataClassArrayContentMethodPlan(
+        for type: TypeID,
+        memberName: InternedString,
+        ownerIsAnnotationClass: Bool,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> DataClassArrayMemberPlan {
+        let resolvedType = resolveClassTypeSymbol(sema.types.makeNonNullable(type), sema: sema)
+        let arrayType = resolvedType?.0
+        let arraySymbol = resolvedType?.1
+        let isArrayLike = arraySymbol.map { symbol in
+            symbol.fqName == [interner.intern("kotlin"), symbol.name]
+                && KnownCompilerNames(interner: interner).isArrayLikeName(symbol.name)
+        } ?? false
+
+        var candidates: [SymbolID] = []
+        var candidateReceiverClassSymbols: [SymbolID] = []
+        if isArrayLike, !ownerIsAnnotationClass {
+            let fqName = [
+                interner.intern("kotlin"),
+                interner.intern("collections"),
+                memberName,
+            ]
+            for candidate in sema.symbols.lookupAll(fqName: fqName) {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.isEmpty,
+                      let receiverType = signature.receiverType,
+                      let (receiverClass, _) = resolveClassTypeSymbol(
+                          sema.types.makeNonNullable(receiverType), sema: sema
+                      )
+                else {
+                    continue
+                }
+                candidates.append(candidate)
+                candidateReceiverClassSymbols.append(receiverClass.classSymbol)
             }
-            return receiverClass.classSymbol == arrayType.classSymbol
         }
+
+        let decision = LeanDataClassArrayMemberPlanner.authoritativeDecision(
+            isAnnotationClass: ownerIsAnnotationClass,
+            isArrayLike: isArrayLike,
+            arrayClassSymbol: arrayType?.classSymbol ?? .invalid,
+            candidateReceiverClassSymbols: candidateReceiverClassSymbols
+        )
+        let contentSymbol: SymbolID?
+        if decision.route == .contentExtension {
+            guard let index = Int(exactly: decision.candidateIndex), candidates.indices.contains(index) else {
+                preconditionFailure("Lean selected an invalid data class array content overload index")
+            }
+            contentSymbol = candidates[index]
+        } else {
+            contentSymbol = nil
+        }
+        return DataClassArrayMemberPlan(route: decision.route, contentSymbol: contentSymbol)
     }
 
     func appendSyntheticDataClassToStringIfNeeded(
@@ -1103,7 +1140,11 @@ extension DataEnumSealedSynthesisPass {
             // via resolveEnumOrdinalToNameCallee/resolveClassOwnToStringCallee
             // since this pass runs standalone, with no KIRLoweringDriver to
             // construct a CallLowerer).
-            if owner.kind == .annotationClass, isAnnotationArrayType(propType, sema: sema, interner: interner) {
+            let arrayToStringPlan = dataClassArrayContentToStringPlan(
+                for: propType, ownerIsAnnotationClass: owner.kind == .annotationClass,
+                sema: sema, interner: interner
+            )
+            if arrayToStringPlan.route == .annotationArray {
                 body.append(.call(
                     callee: interner.intern(proxyFormat
                         ? "__kk_annotation_proxy_array_to_string"
@@ -1121,9 +1162,10 @@ extension DataEnumSealedSynthesisPass {
                         : "__kk_annotation_jvm_class_tostring"),
                     arguments: [propValue], result: propStr, canThrow: false
                 ))
-            } else if let arrayToStringSymbol = dataClassArrayContentToStringSymbol(
-                for: propType, sema: sema, interner: interner
-            ) {
+            } else if arrayToStringPlan.route == .contentExtension {
+                guard let arrayToStringSymbol = arrayToStringPlan.contentSymbol else {
+                    preconditionFailure("Lean selected a data class array toString overload without a resolved symbol")
+                }
                 let callee = sema.symbols.externalLinkNameIfKnown(for: arrayToStringSymbol)
                     .map(interner.intern) ?? interner.intern("contentToString")
                 body.append(.call(symbol: arrayToStringSymbol, callee: callee, arguments: [propValue], result: propStr, canThrow: false))
