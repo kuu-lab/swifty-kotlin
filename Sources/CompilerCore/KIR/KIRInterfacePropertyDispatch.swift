@@ -92,111 +92,7 @@ func kirInterfacePropertyGetterSlots(
     sema: SemaModule,
     interner: StringInterner
 ) -> [KIRInterfacePropertyGetterSlot] {
-    guard sema.symbols.symbol(interfaceSymbol)?.kind == .interface,
-          let interfaceInfo = sema.symbols.symbol(interfaceSymbol),
-          let layout = sema.symbols.nominalLayout(for: interfaceSymbol)
-    else {
-        return []
-    }
-
-    let base = layout.vtableSize
-    let knownNames = KnownCompilerNames(interner: interner)
-    let sizeName = knownNames.size
-    let isCollectionOrMap = interfaceInfo.fqName == knownNames.kotlinCollectionsCollectionFQName
-        || interfaceInfo.fqName == knownNames.kotlinCollectionsMapFQName
-    let isClosedFloatingPointRange = interfaceInfo.fqName == [
-        interner.intern("kotlin"), interner.intern("ranges"), interner.intern("ClosedFloatingPointRange"),
-    ]
-    var properties = sema.symbols.declaredChildren(of: interfaceInfo.id)
-        .compactMap { id -> (symbol: SymbolID?, name: InternedString)? in
-            guard let property = sema.symbols.symbol(id), property.kind == .property else { return nil }
-            guard property.visibility != .private else { return nil }
-            let isSyntheticCollectionSize = isCollectionOrMap && property.name == sizeName
-            let isFloatingPointEndpoint = isClosedFloatingPointRange
-                && [interner.intern("start"), interner.intern("endInclusive")].contains(property.name)
-            // BUG-240: Map's other runtime-bridged view properties
-            // (keys/values/entries/size) need itable getter slots too so a
-            // custom Map — delegated (`class C : Map<K,V> by d`) or
-            // hand-written — stays observable through `kk_map_keys` /
-            // `kk_map_values` / `kk_map_entries`, whose non-box path looks
-            // the getter up dynamically.
-            let isSyntheticMapProperty = interfaceInfo.fqName == knownNames.kotlinCollectionsMapFQName
-                && [
-                    interner.intern("entries"), interner.intern("keys"),
-                    sizeName, interner.intern("values"),
-                ].contains(property.name)
-            // Continuation.context is likewise runtime-bridged
-            // (`__kk_coroutine_continuation_context`), and that bridge falls
-            // back to source-backed itable dispatch for user-defined
-            // Continuation implementations — keep its getter slot so the
-            // fallback has a registered target.
-            let isContinuationContext = interfaceInfo.fqName == [
-                interner.intern("kotlin"), interner.intern("coroutines"), interner.intern("Continuation"),
-            ] && property.name == interner.intern("context")
-            // SendChannel.isClosedForSend is runtime-bridged for raw channel
-            // handles, but BroadcastChannel is a source-backed implementation
-            // whose override must stay reachable through the itable (KUU-4376).
-            let isSendChannelClosedForSend = interfaceInfo.fqName == [
-                interner.intern("kotlinx"), interner.intern("coroutines"),
-                interner.intern("channels"), interner.intern("SendChannel"),
-            ] && property.name == interner.intern("isClosedForSend")
-            // Stdlib interface properties bridged to a runtime `kk_*` getter
-            // (e.g. `length`) are read through their external link, not an
-            // itable slot — leave them out of the property getter table.
-            // Collection/Map runtime-backed properties are the exception: their
-            // bridges can fall back to source-backed itable dispatch for custom
-            // views.
-            let hasRuntimeLink = sema.symbols.externalLinkName(for: id)?.isEmpty == false
-                || sema.symbols.annotations(for: id).contains {
-                    KnownCompilerAnnotation.ksSymbolName.matches($0.annotationFQName)
-                }
-            // Imported properties can carry the bridge on their getter instead
-            // of the property symbol. Preserve the source-side slot layout.
-            if hasRuntimeLink, !isSyntheticMapProperty, !isSyntheticCollectionSize,
-               !isContinuationContext, !isSendChannelClosedForSend
-            {
-                return nil
-            }
-            // Likewise for synthetic runtime members registered on an otherwise
-            // Kotlin-declared interface: only declarations that exist in Kotlin
-            // (source, or the same declaration imported from a precompiled
-            // library) own an itable getter slot. Collection/Map runtime-backed
-            // properties are intentional exceptions: source-backed generic
-            // helpers need custom implementations to remain observable through
-            // the existing bridge.
-            guard property.declSite != nil
-                || property.flags.contains(.importedLibrary)
-                || isSyntheticCollectionSize
-                || isSyntheticMapProperty
-                || isFloatingPointEndpoint
-            else {
-                return nil
-            }
-            return (symbol: id, name: property.name)
-        }
-    // Collection/Map size is currently a synthetic interface surface. Keep a
-    // KIR-only slot when the declaration is absent so source-defined concrete
-    // implementations still participate in dynamic property dispatch without
-    // making every ordinary `map.size` sema reference synthetic.
-    if isCollectionOrMap, !properties.contains(where: { $0.name == sizeName }) {
-        properties.append((symbol: nil, name: sizeName))
-    }
-    // Resolve names once up front: interner.resolve is a lock-protected lookup,
-    // so calling it inside the comparator costs O(n log n) resolves per build.
-    let sortedProperties = properties
-        .map { (resolvedName: interner.resolve($0.name), property: $0) }
-        .sorted { lhs, rhs in
-            if lhs.resolvedName != rhs.resolvedName { return lhs.resolvedName < rhs.resolvedName }
-            return (lhs.property.symbol?.rawValue ?? -1) < (rhs.property.symbol?.rawValue ?? -1)
-        }
-
-    return sortedProperties.enumerated().map { index, entry in
-        KIRInterfacePropertyGetterSlot(
-            propertySymbol: entry.property.symbol,
-            propertyName: entry.property.name,
-            slot: base + index
-        )
-    }
+    kirInterfacePropertyLayout(interfaceSymbol: interfaceSymbol, sema: sema, interner: interner).getters
 }
 
 func kirInterfacePropertyGetterSlot(
@@ -365,27 +261,6 @@ struct KIRInterfacePropertySetterSlot {
     let propertySymbol: SymbolID
     let propertyName: InternedString
     let slot: Int
-}
-
-func kirInterfacePropertySetterSlots(
-    from getterSlots: [KIRInterfacePropertyGetterSlot],
-    sema: SemaModule
-) -> [KIRInterfacePropertySetterSlot] {
-    guard !getterSlots.isEmpty else {
-        return []
-    }
-    let base = (getterSlots.map(\.slot).max() ?? -1) + 1
-    let mutableProperties = getterSlots.compactMap { getterSlot -> (symbol: SymbolID, name: InternedString)? in
-        guard let propertySymbol = getterSlot.propertySymbol,
-              sema.symbols.symbol(propertySymbol)?.flags.contains(.mutable) == true
-        else {
-            return nil
-        }
-        return (symbol: propertySymbol, name: getterSlot.propertyName)
-    }
-    return mutableProperties.enumerated().map { index, property in
-        KIRInterfacePropertySetterSlot(propertySymbol: property.symbol, propertyName: property.name, slot: base + index)
-    }
 }
 
 func kirInterfacePropertySetterSlot(
