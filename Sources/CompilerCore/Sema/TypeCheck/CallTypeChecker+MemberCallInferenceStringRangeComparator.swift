@@ -305,65 +305,64 @@ extension CallTypeChecker {
             }
         }
 
-        if request.args.count == 2,
-           ["thenBy", "thenByDescending"].contains(request.interner.resolve(request.calleeName)),
-           let comparatorElementType = resolvedComparatorElementType(
-               of: receiverType,
-               sema: request.sema,
-               interner: request.interner
-           )
-        {
-            let keyComparatorType = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals)
-            if let keyType = resolvedComparatorElementType(of: keyComparatorType, sema: request.sema, interner: request.interner) {
-                if let lambdaExpr = request.ast.arena.expr(request.args[1].expr),
-                   lambdaExpr.isLambdaOrCallableRef
-                {
-                    request.sema.bindings.markCollectionHOFLambdaExpr(request.args[1].expr)
-                }
-                let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                    params: [comparatorElementType],
-                    returnType: keyType,
-                    isSuspend: false,
-                    nullability: .nonNull
-                )))
-                _ = driver.inferExpr(request.args[1].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-            }
-        }
-        if request.args.count == 1 {
-            let calleeStr = request.interner.resolve(request.calleeName)
-            if let comparatorElementType = resolvedComparatorElementType(
-                of: receiverType,
-                sema: request.sema,
-                interner: request.interner
-            ) {
-                guard let lambdaExpr = request.ast.arena.expr(request.args[0].expr),
-                      lambdaExpr.isLambdaOrCallableRef
-                else {
-                    return nil
-                }
-                request.sema.bindings.markCollectionHOFLambdaExpr(request.args[0].expr)
-                switch calleeStr {
-                case "thenBy", "thenByDescending":
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [comparatorElementType],
-                        returnType: request.sema.types.nullableAnyType,
-                        isSuspend: false,
-                        nullability: .nonNull
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                case "thenComparator", "thenDescending":
-                    let lambdaExpectedType = request.sema.types.make(.functionType(FunctionType(
-                        params: [comparatorElementType, comparatorElementType],
-                        returnType: request.sema.types.intType,
-                        isSuspend: false,
-                        nullability: .nonNull
-                    )))
-                    _ = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals, expectedType: lambdaExpectedType)
-                default:
-                    break
-                }
-            }
-        }
+        prepareComparatorMemberCall(request, receiverType: receiverType, locals: &locals)
         return nil
+    }
+
+    private func prepareComparatorMemberCall(
+        _ request: MemberCallInferenceRequest,
+        receiverType: TypeID,
+        locals: inout LocalBindings
+    ) {
+        let argumentCount = request.args.count
+        guard (1 ... 2).contains(argumentCount), let selector = request.args.last else { return }
+        let member = ComparatorMemberInference.Member(name: request.interner.resolve(request.calleeName))
+        guard argumentCount == 1 || member != .other,
+              let elementType = resolvedComparatorElementType(
+                  of: receiverType, sema: request.sema, interner: request.interner
+              )
+        else {
+            return
+        }
+
+        let isLambda = request.ast.arena.expr(selector.expr)?.isLambdaOrCallableRef == true
+        let plan = ComparatorMemberInference.plan(
+            member: member, argumentCount: UInt8(argumentCount), isLambdaOrCallableRef: isLambda
+        )
+        let params: [TypeID]
+        let returnType: TypeID
+        switch plan {
+        case .skip:
+            return
+        case .markOnly:
+            request.sema.bindings.markCollectionHOFLambdaExpr(selector.expr)
+            return
+        case .selector:
+            params = [elementType]
+            returnType = request.sema.types.nullableAnyType
+        case .comparison:
+            params = [elementType, elementType]
+            returnType = request.sema.types.intType
+        case .comparatorAndSelector:
+            let comparatorType = driver.inferExpr(request.args[0].expr, ctx: request.ctx, locals: &locals)
+            guard let keyType = resolvedComparatorElementType(
+                of: comparatorType, sema: request.sema, interner: request.interner
+            ) else {
+                return
+            }
+            params = [elementType]
+            returnType = keyType
+        }
+
+        if isLambda {
+            request.sema.bindings.markCollectionHOFLambdaExpr(selector.expr)
+        }
+        let expectedType = request.sema.types.make(.functionType(FunctionType(
+            params: params,
+            returnType: returnType,
+            isSuspend: false,
+            nullability: .nonNull
+        )))
+        _ = driver.inferExpr(selector.expr, ctx: request.ctx, locals: &locals, expectedType: expectedType)
     }
 }
