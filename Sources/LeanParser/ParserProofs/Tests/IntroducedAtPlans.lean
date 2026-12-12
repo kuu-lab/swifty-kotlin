@@ -1,4 +1,4 @@
-import ParserProofs.IntroducedAtPlans
+import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Tests.IntroducedAtPlans
 

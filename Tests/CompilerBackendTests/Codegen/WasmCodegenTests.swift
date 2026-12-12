@@ -20,6 +20,11 @@ struct WasmCodegenTests {
         #expect(TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi-p2", osVersion: nil).isWASI)
     }
 
+    @Test
+    func stableNominalTypeIDMatchesKnownFNV1aVector() {
+        #expect(WasmRuntimeHelpers.stableNominalTypeID("example.Foo") == 9_193_440_343_185_695)
+    }
+
     private func makeHelloModule() -> (KIRModule, SymbolID) {
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)

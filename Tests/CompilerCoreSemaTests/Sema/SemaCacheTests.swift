@@ -111,10 +111,10 @@ extension SemaCacheContextTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
-            let cachedCtx = makeCompilationContext(inputs: paths, frontendFlags: ["sema-cache"])
+            let cachedCtx = makeCompilationContext(inputs: paths, frontendFlags: ["sema-cache"], includeStdlib: true)
             try runSema(cachedCtx)
 
             // === testDifferentialVerificationUnresolvedFunction ===
@@ -510,11 +510,11 @@ struct SemaCacheContextTests {
         """
 
         // Without cache
-        let ctxNoCache = try semaContext(from: source)
+        let ctxNoCache = try semaContext(from: source, includeStdlib: true)
         let diagsNoCache = ctxNoCache.diagnostics.diagnostics
 
         // With cache
-        let ctxCached = try semaContext(from: source, frontendFlags: ["sema-cache"])
+        let ctxCached = try semaContext(from: source, frontendFlags: ["sema-cache"], includeStdlib: true)
         let diagsCached = ctxCached.diagnostics.diagnostics
 
         #expect(

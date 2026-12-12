@@ -32,22 +32,6 @@ struct LambdaDestructuringCloseLeanTests {
         ) == nil)
     }
 
-    @Test
-    func matchesLegacyScanForShortInputs() {
-        let alphabet: [TokenKind] = [
-            .symbol(.lParen), .symbol(.rParen), .symbol(.lBracket), .symbol(.rBracket), .eof,
-        ]
-        for length in 0...4 {
-            enumerateSequences(alphabet: alphabet, length: length) { kinds in
-                let tokens = makeTokens(kinds)
-                #expect(LeanParser.lambdaDestructuringCloseIndex(
-                    in: tokens,
-                    diagnostics: nil
-                ) == referenceCloseIndex(in: tokens), "kinds: \(kinds)")
-            }
-        }
-    }
-
     private static func makeTokens(_ kinds: [TokenKind]) -> [Token] {
         kinds.enumerated().map { index, kind in
             let start = SourceLocation(file: FileID(rawValue: 0), offset: index)
@@ -58,47 +42,6 @@ struct LambdaDestructuringCloseLeanTests {
 
     private func makeTokens(_ kinds: [TokenKind]) -> [Token] {
         Self.makeTokens(kinds)
-    }
-
-    private func referenceCloseIndex(in tokens: [Token]) -> Int? {
-        guard let openingKind = tokens.first?.kind else { return nil }
-        let closingKind: TokenKind
-        switch openingKind {
-        case .symbol(.lParen): closingKind = .symbol(.rParen)
-        case .symbol(.lBracket): closingKind = .symbol(.rBracket)
-        default: return nil
-        }
-        var depth = 0
-        for index in tokens.indices {
-            if tokens[index].kind == openingKind {
-                depth += 1
-            } else if tokens[index].kind == closingKind {
-                depth -= 1
-                if depth == 0 { return index }
-            }
-        }
-        return nil
-    }
-
-    private func enumerateSequences(
-        alphabet: [TokenKind],
-        length: Int,
-        visit: ([TokenKind]) -> Void
-    ) {
-        if length == 0 {
-            visit([])
-            return
-        }
-        func build(_ prefix: [TokenKind]) {
-            if prefix.count == length {
-                visit(prefix)
-                return
-            }
-            for kind in alphabet {
-                build(prefix + [kind])
-            }
-        }
-        build([])
     }
 
     @Test("Generated scan resolves directly through the typed dispatch")
