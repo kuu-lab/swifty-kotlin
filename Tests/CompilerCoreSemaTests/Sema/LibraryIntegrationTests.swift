@@ -37,7 +37,8 @@ extension LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "ScopeApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -90,7 +91,8 @@ extension LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "DefaultScopeApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -141,7 +143,8 @@ extension LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoPackageApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -224,7 +227,8 @@ extension LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "MultiLibApp",
                 emit: .kirDump,
-                searchPaths: [libDir1.path, libDir2.path]
+                searchPaths: [libDir1.path, libDir2.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -279,7 +283,8 @@ extension LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "CoexistApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 

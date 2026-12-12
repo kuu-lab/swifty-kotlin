@@ -336,7 +336,7 @@ struct CompilerCoreTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
 
         // testSemaBindsSimpleCallExpression
 

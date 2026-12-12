@@ -146,11 +146,24 @@ extension ExprLowerer {
         guard negated else {
             return isResult
         }
+        return negateTypeTestResult(
+            isResult, boolType: boolType, resultType: boundType ?? boolType,
+            arena: arena, instructions: &instructions
+        )
+    }
+
+    func negateTypeTestResult(
+        _ value: KIRExprID,
+        boolType: TypeID,
+        resultType: TypeID,
+        arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
         let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
         instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
-        let negatedResult = arena.appendTemporary(type: boundType ?? boolType)
-        instructions.append(.binary(op: .equal, lhs: isResult, rhs: falseValue, result: negatedResult))
-        return negatedResult
+        let result = arena.appendTemporary(type: resultType)
+        instructions.append(.binary(op: .equal, lhs: value, rhs: falseValue, result: result))
+        return result
     }
 
     private func checkableCastErasure(of type: TypeID, sema: SemaModule) -> TypeID? {

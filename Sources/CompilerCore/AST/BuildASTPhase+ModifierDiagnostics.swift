@@ -8,6 +8,7 @@ extension BuildASTPhase {
         case primaryProperty = 5
         case secondaryConstructor = 6
         case setter = 7
+        case localInterface = 8
 
         init(parameterSite: ValueParameterSite, isProperty: Bool) {
             switch parameterSite {
@@ -56,6 +57,9 @@ extension BuildASTPhase {
         case abstractProperty = 6
         case parameterInapplicable = 7
         case conflict = 8
+        case localInterfaceFunctionInapplicable = 9
+        case localInterfaceClassInapplicable = 10
+        case localInterfaceInapplicable = 11
     }
 
     static func diagnoseModifiers(
@@ -113,6 +117,15 @@ extension BuildASTPhase {
             case .parameterInapplicable:
                 code = "KSWIFTK-SEMA-0400"
                 message = "modifier '\(name)' is not applicable to 'value parameter'."
+            case .localInterfaceFunctionInapplicable:
+                code = "KSWIFTK-SEMA-0401"
+                message = "modifier '\(name)' is not applicable inside 'function'."
+            case .localInterfaceClassInapplicable:
+                code = "KSWIFTK-SEMA-0400"
+                message = "modifier '\(name)' is not applicable to 'class'."
+            case .localInterfaceInapplicable:
+                code = "KSWIFTK-SEMA-0400"
+                message = "modifier '\(name)' is not applicable to 'interface'."
             case .conflict:
                 let partner = entries[Int(plan[offset + 2])].keyword.rawValue
                 code = "KSWIFTK-SEMA-0402"

@@ -137,7 +137,7 @@ struct InlineTerminationContractTests {
         }
         let root = makeFunction(
             "aRoot", symbol: 1, interner: interner, types: types,
-            body: branches.map { call(to: $0.symbol, callee: interner.resolve($0.name), interner: interner) },
+            body: branches.reversed().map { call(to: $0.symbol, callee: interner.resolve($0.name), interner: interner) },
             isInline: true, isInlineOnly: true
         )
         let functions = [root] + branches + [shared]
@@ -152,12 +152,18 @@ struct InlineTerminationContractTests {
         // One clone per branch, two in root: revisiting an original would
         // allocate additional expressions even if the final body looked right.
         #expect(module.arena.expressions.count == 5)
-        let body = try #require(index.inlineFunctionsBySymbol[root.symbol]).body
-        let results = body.compactMap { instruction -> Int32? in
-            guard case let .constValue(result, .intLiteral(7)) = instruction else { return nil }
-            return result.rawValue
+        func constantResults(in function: KIRFunction) -> [Int32] {
+            function.body.compactMap { instruction in
+                guard case let .constValue(result, .intLiteral(7)) = instruction else { return nil }
+                return result.rawValue
+            }
         }
-        #expect(results == [3, 4])
+        let left = try #require(index.inlineFunctionsBySymbol[branches[0].symbol])
+        let right = try #require(index.inlineFunctionsBySymbol[branches[1].symbol])
+        let expandedRoot = try #require(index.inlineFunctionsBySymbol[root.symbol])
+        #expect(constantResults(in: left) == [1])
+        #expect(constantResults(in: right) == [2])
+        #expect(constantResults(in: expandedRoot) == [3, 4])
         #expect(index.pendingBodylessCallers(interner: interner).isEmpty)
         #expect(!ctx.diagnostics.hasError)
     }

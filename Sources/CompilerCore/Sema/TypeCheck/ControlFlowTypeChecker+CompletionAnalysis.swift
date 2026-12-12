@@ -9,103 +9,149 @@ extension ControlFlowTypeChecker {
         ctx: TypeInferenceContext
     ) -> Bool {
         guard let expr = ctx.ast.arena.expr(id) else { return true }
-        if let inlinedLambda, case .returnExpr = expr {
-            if ctx.sema.bindings.functionReturnLambdaPaths[id]?.contains(inlinedLambda) == true {
-                return false
-            }
-            if ctx.sema.bindings.lambdaReturnTargets[id] != nil {
-                return true
-            }
-        }
-        let isStructuredInlineLambdaBody: Bool = {
-            guard inlinedLambda != nil else { return false }
-            switch expr {
-            case .blockExpr, .ifExpr, .whenExpr, .tryExpr:
-                return true
-            default:
-                return false
-            }
-        }()
-        if ctx.sema.bindings.exprType(for: id) == ctx.sema.types.nothingType,
-           !isStructuredInlineLambdaBody
-        {
-            return false
-        }
         func completes(_ child: ExprID) -> Bool {
             canCompleteNormally(child, inlinedLambda: inlinedLambda, ctx: ctx)
         }
-        switch expr {
-        case let .tryExpr(body, catchClauses, finallyExpr, _):
-            if let finallyExpr, !completes(finallyExpr) { return false }
-            return completes(body) || catchClauses.contains { completes($0.body) }
-        case let .blockExpr(statements, trailingExpr, _):
-            for statement in statements {
-                if let inlinedLambda,
-                   let statementExpr = ctx.ast.arena.expr(statement),
-                   case .returnExpr = statementExpr,
-                   ctx.sema.bindings.lambdaReturnTargets[statement] == inlinedLambda
-                {
-                    return true
-                }
-                if let inlinedLambda,
-                   statementMayReturnToLambda(statement, lambda: inlinedLambda, ctx: ctx)
-                {
-                    return true
-                }
-                if !completes(statement) { return false }
+
+        func evaluate(
+            _ shape: LeanParser.CompletionShape, count: Int = 0,
+            read: (LeanParser.CompletionQuery, Int) -> Bool = { _, _ in
+                preconditionFailure("Unexpected normal completion query")
             }
-            return trailingExpr.map(completes) ?? true
+        ) -> Bool {
+            LeanParser.normalCompletion(shape, inlined: inlinedLambda != nil, count: count) { query, index in
+                switch query {
+                case .isNothing:
+                    return ctx.sema.bindings.exprType(for: id) == ctx.sema.types.nothingType
+                case .returnsThroughLambda:
+                    guard let inlinedLambda else { return false }
+                    return ctx.sema.bindings.functionReturnLambdaPaths[id]?.contains(inlinedLambda) == true
+                case .hasLambdaReturnTarget:
+                    return ctx.sema.bindings.lambdaReturnTargets[id] != nil
+                default:
+                    return read(query, index)
+                }
+            }
+        }
+
+        func indexed(_ receiver: ExprID, _ indices: [ExprID], _ value: ExprID?) -> Bool {
+            evaluate(.indexed, count: indices.count) { query, index in
+                switch query {
+                case .guardedReceiver: return receiverChainIsGuardedBySafeCall(receiver, ctx: ctx)
+                case .primary: return completes(receiver)
+                case .alternative: return completes(indices[index])
+                case .tail: return value.map(completes) ?? true
+                default: preconditionFailure("Unexpected indexed completion query")
+                }
+            }
+        }
+
+        func call(_ receiver: ExprID, _ arguments: [CallArgument]) -> Bool {
+            var inlineBody: ((Int) -> (literal: ExprID, body: ExprID)?)?
+            return evaluate(.call, count: arguments.count) { query, index in
+                switch query {
+                case .primary: return completes(receiver)
+                case .alternative: return completes(arguments[index].expr)
+                case .hasInlineSignature:
+                    inlineBody = inlineLambdaBodyLookup(id, arguments: arguments, ctx: ctx)
+                    return inlineBody != nil
+                case .inlineBodyCompletes:
+                    guard let lambda = inlineBody?(index) else { return true }
+                    return canCompleteNormally(lambda.body, inlinedLambda: lambda.literal, ctx: ctx)
+                default: preconditionFailure("Unexpected call completion query")
+                }
+            }
+        }
+
+        func pair(_ first: ExprID, _ second: ExprID) -> Bool {
+            evaluate(.pair) { query, _ in
+                switch query {
+                case .primary: return completes(first)
+                case .secondary: return completes(second)
+                default: preconditionFailure("Unexpected pair completion query")
+                }
+            }
+        }
+
+        switch expr {
+        case .returnExpr:
+            return evaluate(.returnExpr)
+        case let .tryExpr(body, catchClauses, finallyExpr, _):
+            return evaluate(.tryExpr, count: catchClauses.count) { query, index in
+                switch query {
+                case .finallyBody: return finallyExpr.map(completes) ?? true
+                case .primary: return completes(body)
+                case .alternative: return completes(catchClauses[index].body)
+                default: preconditionFailure("Unexpected try completion query")
+                }
+            }
+        case let .blockExpr(statements, trailingExpr, _):
+            return evaluate(.block, count: statements.count) { query, index in
+                switch query {
+                case .directBlockReturn:
+                    let statement = statements[index]
+                    guard let inlinedLambda, case .returnExpr = ctx.ast.arena.expr(statement) else { return false }
+                    return ctx.sema.bindings.lambdaReturnTargets[statement] == inlinedLambda
+                case .containsBlockReturn:
+                    guard let inlinedLambda else { return false }
+                    return statementMayReturnToLambda(statements[index], lambda: inlinedLambda, ctx: ctx)
+                case .alternative: return completes(statements[index])
+                case .tail: return trailingExpr.map(completes) ?? true
+                default: preconditionFailure("Unexpected block completion query")
+                }
+            }
         case let .ifExpr(condition, thenExpr, elseExpr, _):
-            return completes(condition) && (completes(thenExpr) || (elseExpr.map(completes) ?? true))
+            return evaluate(.ifExpr) { query, _ in
+                switch query {
+                case .primary: return completes(condition)
+                case .secondary: return completes(thenExpr)
+                case .tail: return elseExpr.map(completes) ?? true
+                default: preconditionFailure("Unexpected if completion query")
+                }
+            }
         case let .whenExpr(subject, branches, elseExpr, _):
-            if let subject, !completes(subject) { return false }
-            guard ctx.sema.bindings.whenExhaustiveness[id] == true else { return true }
-            return branches.contains { completes($0.body) } || (elseExpr.map(completes) ?? false)
+            return evaluate(.whenExpr, count: branches.count) { query, index in
+                switch query {
+                case .primary: return subject.map(completes) ?? true
+                case .isExhaustive: return ctx.sema.bindings.whenExhaustiveness[id] == true
+                case .alternative: return completes(branches[index].body)
+                case .tail: return elseExpr.map(completes) ?? false
+                default: preconditionFailure("Unexpected when completion query")
+                }
+            }
         case let .localDecl(_, _, _, initializer, _, _, _):
-            return initializer.map(completes) ?? true
+            return evaluate(.primary) { _, _ in initializer.map(completes) ?? true }
         case let .localAssign(_, value, _), let .compoundAssign(_, _, value, _),
              let .destructuringDecl(_, _, value, _):
-            return completes(value)
+            return evaluate(.primary) { _, _ in completes(value) }
         case let .memberAssign(receiver, _, value, _),
              let .memberCompoundAssign(_, receiver, _, value, _):
-            return completes(receiver) && completes(value)
-        case let .safeMemberAssign(receiver, _, _, _):
-            return completes(receiver)
+            return pair(receiver, value)
+        case let .safeMemberAssign(receiver, _, _, _), let .safeMemberCall(receiver, _, _, _, _):
+            return evaluate(.primary) { _, _ in completes(receiver) }
         case let .indexedAssign(receiver, indices, value, _),
              let .indexedCompoundAssign(_, receiver, indices, value, _):
-            if receiverChainIsGuardedBySafeCall(receiver, ctx: ctx) {
-                return completes(receiver)
-            }
-            return completes(receiver) && indices.allSatisfy(completes) && completes(value)
+            return indexed(receiver, indices, value)
         case let .call(callee, _, args, _):
-            return completes(callee)
-                && args.allSatisfy { completes($0.expr) }
-                && !hasGuaranteedNonCompletingInlineLambda(id, arguments: args, ctx: ctx)
+            return call(callee, args)
         case let .memberCall(receiver, _, _, args, _):
-            return completes(receiver)
-                && args.allSatisfy { completes($0.expr) }
-                && !hasGuaranteedNonCompletingInlineLambda(id, arguments: args, ctx: ctx)
-        case let .safeMemberCall(receiver, _, _, _, _):
-            return completes(receiver)
+            return call(receiver, args)
         case let .indexedAccess(receiver, indices, _):
-            if receiverChainIsGuardedBySafeCall(receiver, ctx: ctx) {
-                return completes(receiver)
-            }
-            return completes(receiver) && indices.allSatisfy(completes)
+            return indexed(receiver, indices, nil)
         case let .binary(op, lhs, rhs, _):
             switch op {
             case .logicalAnd, .logicalOr, .elvis:
-                return completes(lhs)
+                return evaluate(.primary) { _, _ in completes(lhs) }
             default:
-                return completes(lhs) && completes(rhs)
+                return pair(lhs, rhs)
             }
         case let .unaryExpr(_, operand, _), let .isCheck(operand, _, _, _),
              let .asCast(operand, _, _, _), let .nullAssert(operand, _):
-            return completes(operand)
+            return evaluate(.primary) { _, _ in completes(operand) }
         case let .inExpr(lhs, rhs, _), let .notInExpr(lhs, rhs, _):
-            return completes(lhs) && completes(rhs)
+            return pair(lhs, rhs)
         default:
-            return true
+            return evaluate(.leaf)
         }
     }
 
@@ -142,21 +188,21 @@ extension ControlFlowTypeChecker {
         }
     }
 
-    private func hasGuaranteedNonCompletingInlineLambda(
+    private func inlineLambdaBodyLookup(
         _ call: ExprID,
         arguments: [CallArgument],
         ctx: TypeInferenceContext
-    ) -> Bool {
+    ) -> ((Int) -> (literal: ExprID, body: ExprID)?)? {
         guard let binding = ctx.sema.bindings.callBindings[call],
               let callee = ctx.sema.symbols.symbol(binding.chosenCallee),
               callee.flags.contains(.inlineFunction),
               let signature = ctx.sema.symbols.functionSignature(for: binding.chosenCallee)
         else {
-            return false
+            return nil
         }
 
         let invocationEffects = ctx.sema.symbols.contractCallsInPlaceEffects(for: binding.chosenCallee)
-        for (argumentIndex, argument) in arguments.enumerated() {
+        return { argumentIndex in
             let parameterIndex = binding.parameterMapping[argumentIndex] ?? argumentIndex
             guard signature.valueParameterSymbols.indices.contains(parameterIndex),
                   !signature.valueParameterAllowsNonLocalReturn.indices.contains(parameterIndex)
@@ -164,15 +210,11 @@ extension ControlFlowTypeChecker {
                   invocationEffects.contains(where: { effect in
                       effect.parameterSymbol == signature.valueParameterSymbols[parameterIndex]
                           && (effect.kind == .exactlyOnce || effect.kind == .atLeastOnce)
-                  }),
-                  case let .lambdaLiteral(_, body, _, _) = ctx.ast.arena.expr(argument.expr)
-            else {
-                continue
-            }
-            if !canCompleteNormally(body, inlinedLambda: argument.expr, ctx: ctx) {
-                return true
-            }
+                  })
+            else { return nil }
+            let argument = arguments[argumentIndex].expr
+            guard case let .lambdaLiteral(_, body, _, _) = ctx.ast.arena.expr(argument) else { return nil }
+            return (argument, body)
         }
-        return false
     }
 }

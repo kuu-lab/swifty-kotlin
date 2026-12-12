@@ -98,64 +98,56 @@ open class BaseScope: Scope {
     open func lookupClassifier(_ name: InternedString, matching predicate: (SymbolID) -> Bool) -> [SymbolID] {
         symbols.attribution?.increment(.scopeLookupVisits)
         return withAttributionTiming(.scopeLookup, attribution: symbols.attribution) {
-            var current: BaseScope? = self
-            var reachedFileScope = false
+            var nextScope: BaseScope? = self
+            var currentDefaultScope: DefaultImportScope?
+            var matches: [SymbolID] = []
             var fileLevelMatches: [SymbolID] = []
             var builtinMatches: [SymbolID] = []
             var defaultImportMatches: [SymbolID] = []
             var starImportMatches: [SymbolID] = []
-            while let scope = current {
-                let matches = scope.candidates(for: name).filter(predicate)
-                if !reachedFileScope && !(scope is FileScope) {
-                    if !matches.isEmpty {
-                        return matches
+            let winner = requireLeanResult(LeanParser.classifierLookup { query in
+                switch query {
+                case .next:
+                    guard let scope = nextScope else { return 0 }
+                    matches = scope.candidates(for: name).filter(predicate)
+                    nextScope = scope.parent as? BaseScope
+                    let kind: LeanParser.ClassifierScopeKind
+                    switch scope {
+                    case is FileScope: kind = .file
+                    case is ExplicitImportScope: kind = .explicitImport
+                    case let defaults as DefaultImportScope:
+                        currentDefaultScope = defaults
+                        kind = .defaultImport
+                    case is WildcardImportScope: kind = .starImport
+                    default: kind = .ordinary
                     }
-                } else {
-                    reachedFileScope = true
-                    if scope is ExplicitImportScope {
-                        if !matches.isEmpty {
-                            return matches
+                    return kind.encode(hasMatches: !matches.isEmpty)
+                case .saveFile:
+                    fileLevelMatches = matches
+                    return 0
+                case .saveStar:
+                    starImportMatches = matches
+                    return 0
+                case .splitDefaults:
+                    let defaults = currentDefaultScope!
+                    for match in matches {
+                        if defaults.isKotlinBuiltinClassifier(match) {
+                            builtinMatches.append(match)
+                        } else {
+                            defaultImportMatches.append(match)
                         }
-                    } else if let defaultImportScope = scope as? DefaultImportScope {
-                        // Kotlin ranks its builtin types (kotlin.Function,
-                        // the mapped kotlin.collections interfaces,
-                        // primitives, ...) above user star imports, but
-                        // ordinary default imports below them: under
-                        // `import java.util.*`, `Iterator` still binds
-                        // kotlin.collections.Iterator while `ArrayDeque`
-                        // binds java.util.ArrayDeque (KUU-4509). Callables
-                        // keep the plain order: star imports outrank
-                        // implicit stdlib imports during overload
-                        // resolution (KUU-4424).
-                        if builtinMatches.isEmpty && defaultImportMatches.isEmpty {
-                            for match in matches {
-                                if defaultImportScope.isKotlinBuiltinClassifier(match) {
-                                    builtinMatches.append(match)
-                                } else {
-                                    defaultImportMatches.append(match)
-                                }
-                            }
-                        }
-                    } else if scope is WildcardImportScope {
-                        if starImportMatches.isEmpty {
-                            starImportMatches = matches
-                        }
-                    } else if fileLevelMatches.isEmpty {
-                        fileLevelMatches = matches
                     }
+                    return builtinMatches.isEmpty ? 0 : 1
                 }
-                current = scope.parent as? BaseScope
+            })
+            switch winner {
+            case .none: return []
+            case .current: return matches
+            case .file: return fileLevelMatches
+            case .builtin: return builtinMatches
+            case .starImport: return starImportMatches
+            case .defaultImport: return defaultImportMatches
             }
-            if !fileLevelMatches.isEmpty {
-                return fileLevelMatches
-            }
-            if !builtinMatches.isEmpty {
-                return builtinMatches
-            }
-            if !starImportMatches.isEmpty {
-                return starImportMatches
-            }
-            return defaultImportMatches
         }
     }
 

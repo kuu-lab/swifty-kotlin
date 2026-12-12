@@ -11,7 +11,7 @@ struct SerializationNullableDescriptorTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/serialization_nullable_descriptor.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_nullable_descriptor.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
@@ -76,7 +76,7 @@ struct SerializationNullableDescriptorTests {
             "Sources/CompilerCore/Stdlib/kotlinx/serialization/internal/SerialDescriptorForNullable.kt",
             "Sources/CompilerCore/Stdlib/kotlinx/serialization/internal/CachedNames.kt",
             "Sources/CompilerCore/Stdlib/kotlinx/serialization/internal/CachedSerialNames.kt",
-            "Scripts/reference_cases/serialization_nullable_descriptor_cache.kt",
+            "Tests/CompilerBackendTests/Fixtures/Serialization/serialization_nullable_descriptor_cache.kt",
         ]
         let inputs = try paths.map { relative in
             let original = try String(contentsOf: repository.appendingPathComponent(relative), encoding: .utf8)
@@ -103,7 +103,7 @@ struct SerializationNullableDescriptorTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let input = repository.appendingPathComponent("Scripts/reference_cases/implicit_receiver_smartcast_delegation.kt").path
+        let input = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/implicit_receiver_smartcast_delegation.kt").path
         let output = directory.appendingPathComponent("regression").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "ImplicitReceiverRegression", inputs: [input], outputPath: output, emit: .executable,
@@ -123,12 +123,12 @@ struct SerializationNullableDescriptorTests {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
         let library = directory.appendingPathComponent("DelegatedGetters").path
-        let api = repository.appendingPathComponent("Scripts/reference_cases/class_delegation_default_getter_api.kt").path
+        let api = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_default_getter_api.kt").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "DelegatedGetters", inputs: [api], outputPath: library, emit: .library,
             target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
         )))
-        let input = repository.appendingPathComponent("Scripts/reference_cases/class_delegation_default_getter_consumer.kt").path
+        let input = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_default_getter_consumer.kt").path
         let output = directory.appendingPathComponent("consumer").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "DelegatedGetterConsumer", inputs: [input], outputPath: output, emit: .executable,
@@ -147,18 +147,18 @@ struct SerializationNullableDescriptorTests {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let stdlib = try testStdlibArtifactPath()
         let contract = directory.appendingPathComponent("DelegatedContract").path
-        let contractInput = repository.appendingPathComponent("Scripts/reference_cases/class_delegation_library_methods_contract.kt").path
+        let contractInput = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_library_methods_contract.kt").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "DelegatedContract", inputs: [contractInput], outputPath: contract, emit: .library,
             target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
         )))
         let library = directory.appendingPathComponent("DelegatedMethods").path
-        let api = repository.appendingPathComponent("Scripts/reference_cases/class_delegation_library_methods_api.kt").path
+        let api = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_library_methods_api.kt").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "DelegatedMethods", inputs: [api], outputPath: library, emit: .library,
             searchPaths: [contract + ".kklib"], target: defaultTargetTriple(), optLevel: level, stdlibLibraryPath: stdlib
         )))
-        let input = repository.appendingPathComponent("Scripts/reference_cases/class_delegation_library_methods_consumer.kt").path
+        let input = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_library_methods_consumer.kt").path
         let output = directory.appendingPathComponent("consumer").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "DelegatedMethodConsumer", inputs: [input], outputPath: output, emit: .executable,
@@ -174,7 +174,7 @@ struct SerializationNullableDescriptorTests {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let input = repository.appendingPathComponent("Scripts/reference_cases/class_delegation_parameter_names.kt").path
+        let input = repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/class_delegation_parameter_names.kt").path
         let output = directory.appendingPathComponent("named-delegation").path
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
             moduleName: "NamedDelegation", inputs: [input], outputPath: output, emit: .executable,

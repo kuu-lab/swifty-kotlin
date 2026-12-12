@@ -17,14 +17,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private struct DiamondImplementation {
-        let implementationID: SymbolID
-        let directInterfaceID: SymbolID
-        let ownerInterfaceID: SymbolID
-        let inheritanceDepth: Int
-        let isConcrete: Bool
-    }
-
     private struct DiamondConflict {
         let key: DiamondDispatchKey
         let providerIDs: [SymbolID]
@@ -210,7 +202,7 @@ extension DataFlowSemaPhase {
               interfaceSupertypes.count >= 2 || !concreteSuperclassMembers.isEmpty
         else { return [] }
 
-        var mostSpecificImpls: [DiamondDispatchKey: [DiamondImplementation]] = [:]
+        var providersByKey: [DiamondDispatchKey: [LeanDiamondOverride.InterfaceProvider]] = [:]
 
         for directInterfaceID in interfaceSupertypes {
             var visited: Set<SymbolID> = []
@@ -228,7 +220,7 @@ extension DataFlowSemaPhase {
                     else { continue }
 
                     let key = makeDiamondDispatchKey(for: childID, symbols: symbols)
-                    mostSpecificImpls[key, default: []].append(DiamondImplementation(
+                    providersByKey[key, default: []].append(.init(
                         implementationID: childID,
                         directInterfaceID: directInterfaceID,
                         ownerInterfaceID: currentInterfaceID,
@@ -238,7 +230,8 @@ extension DataFlowSemaPhase {
                             symbols: symbols,
                             declBySymbol: declBySymbol,
                             ast: ast
-                        )
+                        ),
+                        isOverride: childSym.flags.contains(.overrideMember)
                     ))
                 }
 
@@ -250,81 +243,49 @@ extension DataFlowSemaPhase {
             }
         }
 
-        let ownerInterfaceIDs = Set(mostSpecificImpls.values.flatMap { implementations in
-            implementations.map(\.ownerInterfaceID)
-        })
-        let inheritedInterfacesByOwner = ownerInterfaceIDs.reduce(into: [SymbolID: Set<SymbolID>]()) {
-            inheritedByOwner, ownerInterfaceID in
-            inheritedByOwner[ownerInterfaceID] = inheritedInterfaceIDs(
-                of: ownerInterfaceID,
-                symbols: symbols
-            )
-        }
-
-        var conflicts: [DiamondConflict] = []
-        for (key, implementations) in mostSpecificImpls {
-            let effectiveImplementations = implementations.filter { candidate in
-                !implementations.contains { other in
-                    guard candidate.implementationID != other.implementationID,
-                          let otherSymbol = symbols.symbol(other.implementationID),
-                          otherSymbol.flags.contains(.overrideMember)
-                    else {
-                        return false
-                    }
-                    return inheritedInterfacesByOwner[other.ownerInterfaceID]?
-                        .contains(candidate.ownerInterfaceID) == true
+        var inheritedInterfacesByOwner: [SymbolID: Set<SymbolID>] = [:]
+        var inheritedInterfacesBySuperclass: [SymbolID: Set<SymbolID>] = [:]
+        var keys: [DiamondDispatchKey] = []
+        var buckets: [LeanDiamondOverride.Bucket] = []
+        for (key, providers) in providersByKey {
+            for provider in providers where provider.isOverride {
+                let owner = provider.ownerInterfaceID
+                if inheritedInterfacesByOwner[owner] == nil {
+                    inheritedInterfacesByOwner[owner] = inheritedInterfaceIDs(of: owner, symbols: symbols)
                 }
             }
-            guard !effectiveImplementations.isEmpty else { continue }
 
             let superclassMembers = concreteSuperclassMembers[key] ?? []
-            let uncoveredImplementations = effectiveImplementations.filter { implementation in
-                !isCoveredBySuperclassImplementation(
-                    implementation,
-                    superclassMembers: superclassMembers,
-                    symbols: symbols
-                )
-            }
-
-            let minDepth = uncoveredImplementations.map(\.inheritanceDepth).min() ?? 0
-            let mostSpecific = uncoveredImplementations.filter { $0.inheritanceDepth == minDepth }
-
-            var implGroups: [SymbolID: Set<SymbolID>] = [:]
-            for implementation in mostSpecific {
-                implGroups[implementation.implementationID, default: []].insert(implementation.directInterfaceID)
-            }
-
-            // A concrete superclass member plus any uncovered concrete
-            // interface implementation is the "inherits multiple
-            // implementations" case; it replaces the interface-methods
-            // diagnostic for the same signature (kotlinc reports only the
-            // former).
-            let involvesSuperclassImplementation = !superclassMembers.isEmpty
-                && uncoveredImplementations.contains(where: \.isConcrete)
-            if involvesSuperclassImplementation {
-                conflicts.append(DiamondConflict(
-                    key: key,
-                    providerIDs: superclassMembers + uncoveredImplementations.map(\.implementationID),
-                    involvesSuperclassImplementation: true
-                ))
-                continue
-            }
-
-            if implGroups.count > 1 {
-                let conflictingInterfaces = implGroups.values.reduce(into: Set<SymbolID>()) { acc, interfaces in
-                    acc.formUnion(interfaces)
-                }
-                if conflictingInterfaces.count >= 2,
-                   mostSpecific.contains(where: \.isConcrete) {
-                    conflicts.append(DiamondConflict(
-                        key: key,
-                        providerIDs: conflictingInterfaces.sorted(by: { $0.rawValue < $1.rawValue }),
-                        involvesSuperclassImplementation: false
-                    ))
+            var coveredInterfaces: Set<SymbolID> = []
+            for member in superclassMembers {
+                guard symbols.symbol(member)?.flags.contains(.overrideMember) == true,
+                      let owner = symbols.parentSymbol(for: member)
+                else { continue }
+                if let inherited = inheritedInterfacesBySuperclass[owner] {
+                    coveredInterfaces.formUnion(inherited)
+                } else {
+                    let inherited = transitiveInterfaceSupertypes(of: owner, symbols: symbols)
+                    inheritedInterfacesBySuperclass[owner] = inherited
+                    coveredInterfaces.formUnion(inherited)
                 }
             }
+            keys.append(key)
+            buckets.append(.init(
+                superclassMembers: superclassMembers,
+                coveredInterfaces: coveredInterfaces,
+                providers: providers
+            ))
         }
 
+        let decisions = LeanDiamondOverride.decide(buckets: buckets, inheritedInterfaces: inheritedInterfacesByOwner)
+        let conflicts = zip(keys, decisions).compactMap { key, decision -> DiamondConflict? in
+            guard let decision else { return nil }
+            return DiamondConflict(
+                key: key,
+                providerIDs: decision.providerIDs,
+                involvesSuperclassImplementation: decision.kind == .superclass
+            )
+        }
         return conflicts.sorted {
             if $0.key.name != $1.key.name {
                 return $0.key.name.rawValue < $1.key.name.rawValue
@@ -551,27 +512,6 @@ extension DataFlowSemaPhase {
         }
 
         return members
-    }
-
-    private func isCoveredBySuperclassImplementation(
-        _ implementation: DiamondImplementation,
-        superclassMembers: [SymbolID],
-        symbols: SymbolTable
-    ) -> Bool {
-        guard !superclassMembers.isEmpty else { return false }
-        for memberID in superclassMembers {
-            guard let memberSym = symbols.symbol(memberID),
-                  memberSym.flags.contains(.overrideMember),
-                  let ownerID = symbols.parentSymbol(for: memberID)
-            else {
-                continue
-            }
-            if transitiveInterfaceSupertypes(of: ownerID, symbols: symbols)
-                .contains(implementation.ownerInterfaceID) {
-                return true
-            }
-        }
-        return false
     }
 
     private func transitiveInterfaceSupertypes(

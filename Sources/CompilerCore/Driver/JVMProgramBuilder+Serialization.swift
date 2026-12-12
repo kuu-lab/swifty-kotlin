@@ -70,28 +70,12 @@ struct JVMSerializationPlan {
     let companionSymbol: SymbolID
     let companionIsSynthetic: Bool
 
-    var optionalMask: Int32 {
-        var mask: Int32 = 0
-        for (index, element) in elements.enumerated() where element.defaultValue != nil {
-            mask |= Int32(1) << Int32(index)
-        }
-        return mask
-    }
-
-    var allMask: Int32 {
-        elements.count >= 32 ? -1 : Int32(bitPattern: (UInt32(1) << UInt32(elements.count)) &- 1)
-    }
-
-    /// Masks resolved through the Lean serializer-mask plan. Falls back to
-    /// the Swift computation when the Lean bridge is unavailable.
     var leanMasks: (all: Int32, optional: Int32, required: Int32) {
         let flags = elements.map { $0.defaultValue != nil }
-        if let plan = LeanParser.serializerMask(count: elements.count, flags: flags) {
-            return (Int32(bitPattern: UInt32(truncatingIfNeeded: plan.all)),
-                    Int32(bitPattern: UInt32(truncatingIfNeeded: plan.optional)),
-                    Int32(bitPattern: UInt32(truncatingIfNeeded: plan.required)))
-        }
-        return (allMask, optionalMask, allMask & ~optionalMask)
+        let plan = requireLeanResult(LeanParser.serializerMask(count: elements.count, flags: flags))
+        return (Int32(bitPattern: UInt32(truncatingIfNeeded: plan.all)),
+                Int32(bitPattern: UInt32(truncatingIfNeeded: plan.optional)),
+                Int32(bitPattern: UInt32(truncatingIfNeeded: plan.required)))
     }
 }
 

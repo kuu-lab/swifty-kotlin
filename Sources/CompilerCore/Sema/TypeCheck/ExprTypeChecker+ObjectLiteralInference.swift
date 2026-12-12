@@ -66,64 +66,23 @@ extension ExprTypeChecker {
         let outerLocalsSnapshot = locals
         let outerSymbols = Set(outerLocalsSnapshot.values.map(\.symbol))
 
-        // KSP-CAP-001: an object-literal member function can also resolve a
-        // bare name through the enclosing class receiver. Include stored
-        // properties owned by that receiver (and its class supertypes) in the
-        // capture set so the member function does not later read the same
-        // field offset from the object literal's own receiver.
-        // BUG-inner-outer: a property or `this@Label` on an enclosing class
-        // reachable only through two or more `inner class` `$outer` hops
-        // (e.g. an object literal inside `inner class Deep` inside `inner
-        // class Inner` inside `class Outer`, referencing `Outer`'s own
-        // property) is otherwise never collected here -- only the
-        // *immediate* enclosing class is. Walk the chain of enclosing
-        // classes while each visited class is itself `inner` (that is what
-        // gives it an `$outer` field to hop through) so every ancestor
-        // reachable that way is treated the same as the immediate one below.
-        var outerClassChain: [SymbolID] = []
-        if let enclosingClassSymbol = ctx.enclosingClassSymbol {
-            var current = enclosingClassSymbol
-            while sema.symbols.symbol(current)?.flags.contains(.innerClass) == true,
-                  let outerOwner = sema.symbols.parentSymbol(for: current),
-                  sema.symbols.symbol(outerOwner)?.kind == .class
-            {
-                outerClassChain.append(outerOwner)
-                current = outerOwner
-            }
+        let implicitReceiverSymbol: SymbolID?
+        if ctx.enclosingClassSymbol == nil, let implicitReceiverType = ctx.implicitReceiverType {
+            implicitReceiverSymbol = driver.helpers.nominalSymbol(
+                of: sema.types.makeNonNullable(implicitReceiverType),
+                types: sema.types
+            )
+        } else {
+            implicitReceiverSymbol = nil
         }
-        var outerReceiverOwners: Set<SymbolID> = []
-        var pendingOuterReceiverOwners: [SymbolID] = outerClassChain
-        if let enclosingClassSymbol = ctx.enclosingClassSymbol {
-            pendingOuterReceiverOwners.append(enclosingClassSymbol)
-        } else if let implicitReceiverType = ctx.implicitReceiverType,
-                  let receiverSymbol = driver.helpers.nominalSymbol(
-                      of: sema.types.makeNonNullable(implicitReceiverType),
-                      types: sema.types
-                  )
-        {
-            pendingOuterReceiverOwners.append(receiverSymbol)
-        }
-        while let ownerSymbol = pendingOuterReceiverOwners.popLast() {
-            guard outerReceiverOwners.insert(ownerSymbol).inserted else {
-                continue
-            }
-            pendingOuterReceiverOwners.append(contentsOf: sema.symbols.directSupertypes(for: ownerSymbol))
-        }
-        let outerReceiverPropertySymbols = Set(
-            sema.symbols.allSymbols().compactMap { symbol -> SymbolID? in
-                guard symbol.kind == .property,
-                      let ownerSymbol = sema.symbols.parentSymbolIfKnown(for: symbol.id),
-                      outerReceiverOwners.contains(ownerSymbol),
-                      sema.symbols.symbol(ownerSymbol)?.kind == .class
-                else {
-                    return nil
-                }
-                return symbol.id
-            }
-        )
-        let mutableOuterReceiverPropertySymbols = Set(outerReceiverPropertySymbols.filter {
-            sema.symbols.symbol($0)?.flags.contains(.mutable) == true
-        })
+        let outerReceivers = requireLeanResult(LeanParser.objectLiteralOuterReceivers(
+            enclosing: ctx.enclosingClassSymbol,
+            implicit: implicitReceiverSymbol,
+            symbols: sema.symbols
+        ))
+        let outerClassChain = outerReceivers.outerClasses
+        let outerReceiverPropertySymbols = outerReceivers.properties
+        let mutableOuterReceiverPropertySymbols = outerReceivers.mutableProperties
         var captureOuterSymbols = outerSymbols
             .union(outerReceiverPropertySymbols)
             .union(ctx.outerReceiverTypes.compactMap(\.symbol))
@@ -1635,48 +1594,18 @@ extension ExprTypeChecker {
         if functionDecl.modifiers.contains(.open) { flags.insert(.openType) }
         if functionDecl.modifiers.contains(.final) { flags.insert(.finalMember) }
 
-        // KSP-441: Object literal overrides of operator functions (e.g. Sequence.iterator,
-        // Iterator.hasNext/next) must carry the operator flag so for-in lowering can
-        // resolve them without an explicit `operator` keyword on the override.
         if !flags.contains(.operatorFunction),
            flags.contains(.overrideMember),
-           functionHasOperatorBase(
+           requireLeanResult(LeanParser.objectLiteralInheritsOperator(
                name: functionDecl.name,
                parameterCount: functionDecl.valueParams.count,
-               ownerSymbol: objectSymbol,
-               sema: sema
-           )
+               owner: objectSymbol,
+               symbols: sema.symbols
+           ))
         {
             flags.insert(.operatorFunction)
         }
         return flags
-    }
-
-    private func functionHasOperatorBase(
-        name: InternedString,
-        parameterCount: Int,
-        ownerSymbol: SymbolID,
-        sema: SemaModule
-    ) -> Bool {
-        var stack = sema.symbols.directSupertypes(for: ownerSymbol)
-        var visited: Set<SymbolID> = []
-        while let current = stack.popLast() {
-            guard visited.insert(current).inserted else { continue }
-            guard let currentSymbol = sema.symbols.symbol(current) else { continue }
-            let candidateFQName = currentSymbol.fqName + [name]
-            for candidate in sema.symbols.lookupAll(fqName: candidateFQName) {
-                guard let symbol = sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      symbol.flags.contains(.operatorFunction),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.count == parameterCount,
-                      sema.symbols.parentSymbol(for: candidate) == current
-                else { continue }
-                return true
-            }
-            stack.append(contentsOf: sema.symbols.directSupertypes(for: current))
-        }
-        return false
     }
 
     private func objectLiteralMemberHasInferredSignatureType(_ functionDecl: FunDecl) -> Bool {

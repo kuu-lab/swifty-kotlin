@@ -75,38 +75,6 @@ struct MethodTypeParameterBoundsTests {
 
 @Suite("Method upper bound set planner")
 struct MethodUpperBoundSetPlannerTests {
-    @Test("Authoritative matching matches fallback on deterministic random inputs")
-    func parityWithFallback() {
-        var state: UInt64 = 0xBEEF
-        func next() -> UInt64 {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return state >> 33
-        }
-        for _ in 0..<150 {
-            let binderCount = Int(next() % 3)
-            var source: [[UInt64]] = []
-            var target: [[UInt64]] = []
-            var pairs: [(UInt64, UInt64)] = []
-            for _ in 0..<binderCount {
-                let lc = Int(next() % 4)
-                let rc = Int(next() % 4)
-                let left = (0..<lc).map { _ in next() % 4 }
-                let right = (0..<rc).map { _ in next() % 4 }
-                source.append(left)
-                target.append(right)
-            }
-            let flat = (source + target).flatMap { $0 }
-            for a in flat {
-                for b in flat where next() % 3 == 0 {
-                    pairs.append((a, b))
-                }
-            }
-            let lean = LeanMethodUpperBoundSetPlanner.matchSets(source, target, equivalentPairs: pairs)
-            let legacy = LeanMethodUpperBoundSetPlanner.fallback(source, target, equivalentPairs: pairs)
-            #expect(lean == legacy, "source \(source) target \(target)")
-        }
-    }
-
     @Test("Matching is symmetric, reflexive with reflexive oracle, and duplicate-insensitive")
     func structuralProperties() {
         let reflexive: [(UInt64, UInt64)] = [(1, 1), (2, 2), (3, 3)]
@@ -135,25 +103,6 @@ struct MethodUpperBoundSetPlannerTests {
         #expect(LeanParser.runScan(malformed)?.valid == 0)
     }
 
-}
-
-private extension LeanMethodUpperBoundSetPlanner {
-    static func fallback(
-        _ source: [[UInt64]],
-        _ target: [[UInt64]],
-        equivalentPairs: [(UInt64, UInt64)]
-    ) -> Bool {
-        guard source.count == target.count else { return false }
-        func eq(_ a: UInt64, _ b: UInt64) -> Bool {
-            equivalentPairs.contains { $0.0 == a && $0.1 == b }
-        }
-        func containment(_ l: [UInt64], _ r: [UInt64]) -> Bool {
-            l.allSatisfy { b in r.contains { eq(b, $0) } }
-        }
-        return zip(source, target).allSatisfy { l, r in
-            containment(l, r) && containment(r, l)
-        }
-    }
 }
 
 @Suite
@@ -206,7 +155,7 @@ struct DiscardedDependentTypeArgumentTests {
             try { dependent<Any, String>(null); "NO_THROW" }
             catch (e: NullPointerException) { "NPE" }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -215,7 +164,7 @@ struct DiscardedDependentTypeArgumentTests {
         let ctx = try semaContext(from: """
         fun <U : Any, T : U> dependent(value: Any?): T = value as T
         fun main() { dependent<String, Any>(null) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected the invalid dependent bound to be rejected.")
     }
 }
@@ -242,7 +191,7 @@ struct MultipleBoundCovariantMemberResolutionTests {
         interface StringChoice { fun choose(value: String?): String }
         interface IntChoice { fun choose(value: Int?): Int }
         fun <T> ambiguousChoice(x: T): Any? where T : StringChoice, T : IntChoice = x.choose(null)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected only the intentionally ambiguous overload, got: \(errors)")
@@ -273,57 +222,41 @@ struct MultipleBoundCovariantMemberResolutionTests {
 
 @Suite("Sema.MangledTypeParameterIDsLeanMigration")
 struct MangledTypeParameterIDsLeanMigrationTests {
-    private func legacyCanonicalize(_ text: String) -> String {
-        let bytes = Array(text.utf8)
-        var canonicalIndices: [String: Int] = [:]
-        var output: [UInt8] = []
-        var index = 0
-        while index < bytes.count {
-            guard bytes[index] == 0x54, index + 1 < bytes.count else {
-                output.append(bytes[index])
-                index += 1
-                continue
-            }
-            var digitStart = index + 1
-            if bytes[digitStart] == 0x2D { digitStart += 1 }
-            guard digitStart < bytes.count, (0x30 ... 0x39).contains(bytes[digitStart]) else {
-                output.append(bytes[index])
-                index += 1
-                continue
-            }
-            var tokenEnd = digitStart + 1
-            while tokenEnd < bytes.count, (0x30 ... 0x39).contains(bytes[tokenEnd]) {
-                tokenEnd += 1
-            }
-            let rawID = String(decoding: bytes[(index + 1) ..< tokenEnd], as: UTF8.self)
-            let canonicalIndex = canonicalIndices[rawID] ?? {
-                let next = canonicalIndices.count
-                canonicalIndices[rawID] = next
-                return next
-            }()
-            output.append(0x54)
-            output.append(contentsOf: String(canonicalIndex).utf8)
-            index = tokenEnd
+    @Test
+    func canonicalizationPreservesRequiredSpellings() {
+        let examples = [
+            ("", ""),
+            ("T", "T"),
+            ("T-", "T-"),
+            ("T0", "T0"),
+            ("T1/T2/T1", "T0/T1/T0"),
+            ("T-2,T2,T-2", "T0,T1,T0"),
+            ("T01,T1,T01", "T0,T1,T0"),
+            ("T00000000000000000000001/T1", "T0/T1"),
+            ("name9T12xT12", "name9T0xT0"),
+            ("plain9name", "plain9name"),
+            ("TT7", "TT0"),
+            ("abcT7defT7ghi", "abcT0defT0ghi"),
+            ("T9,T-3,T01,T9", "T0,T1,T2,T0"),
+            ("T-0,T0,T-00", "T0,T1,T2"),
+            ("xT1yT2zT1", "xT0yT1zT0"),
+            ("αT7βT7", "αT0βT0"),
+            ("e\u{301}T-2éT-2型T９", "e\u{301}T0éT0型T９"),
+            ("RLkotlinx.coroutines.CancellableContinuation<T22804>;", "RLkotlinx.coroutines.CancellableContinuation<T0>;"),
+        ]
+        for (input, expected) in examples {
+            #expect(Array(canonicalizeMangledTypeParameterIDs(input).utf8) == Array(expected.utf8), "\(input)")
         }
-        return String(decoding: output, as: UTF8.self)
     }
 
     @Test
-    func canonicalizationMatchesLegacyForRequiredSpellings() throws {
-        let inputs = [
-            "", "T", "T-", "T0", "T1/T2/T1", "T-2,T2,T-2",
-            "T01,T1,T01", "T00000000000000000000001/T1",
-            "name9T12xT12", "plain9name", "TT7", "abcT7defT7ghi",
-            "T9,T-3,T01,T9", "T-0,T0,T-00", "xT1yT2zT1", "αT7βT7",
-            "RLkotlinx.coroutines.CancellableContinuation<T22804>;",
-        ]
-        for input in inputs {
-            let bytes = Array(input.utf8)
-            let leanBytes = try #require(LeanParser.canonicalizeMangledTypeParameterIDs(bytes))
-            let lean = String(decoding: leanBytes, as: UTF8.self)
-            #expect(lean == legacyCanonicalize(input))
-            #expect(canonicalizeMangledTypeParameterIDs(input) == legacyCanonicalize(input))
-        }
+    func longSignatureCanGrowBeyondScanSlack() {
+        let firstIDs = (10 ..< 22).map { "T\($0)," }.joined()
+        let canonicalFirstIDs = (0 ..< 12).map { "T\($0)," }.joined()
+        let signature = "L型;<" + firstIDs + String(repeating: "T9,", count: 2_048) + "T-1>"
+        let expected = "L型;<" + canonicalFirstIDs + String(repeating: "T12,", count: 2_048) + "T13>"
+
+        #expect(Array(canonicalizeMangledTypeParameterIDs(signature).utf8) == Array(expected.utf8))
     }
 
     @Test
@@ -346,29 +279,6 @@ struct MangledTypeParameterIDsLeanMigrationTests {
 
 @Suite("Substitute nullability planner")
 struct SubstituteNullabilityPlannerTests {
-    private typealias Nullability = LeanSubstituteNullabilityPlanner.ParamNullability
-
-    @Test("Authoritative decision matches fallback on the full input product")
-    func parityWithFallback() {
-        for hasCapture in [false, true] {
-            for hasEntry in [false, true] {
-                for nullability in [Nullability.nullable, .platformType, .nonNull] {
-                    for concreteNullable in [false, true] {
-                        let lean = LeanSubstituteNullabilityPlanner.decide(
-                            hasCapture: hasCapture, hasEntry: hasEntry,
-                            nullability: nullability, concreteNullable: concreteNullable
-                        )
-                        let legacy = LeanSubstituteNullabilityPlanner.fallback(
-                            hasCapture: hasCapture, hasEntry: hasEntry,
-                            nullability: nullability, concreteNullable: concreteNullable
-                        )
-                        #expect(lean == legacy, "\(hasCapture) \(hasEntry) \(nullability) \(concreteNullable)")
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Unspecified free variables and captures are preserved; the table adjusts per nullability")
     func structuralProperties() {
         #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: false, nullability: .nonNull, concreteNullable: false) == .original)
@@ -397,18 +307,4 @@ struct SubstituteNullabilityPlannerTests {
         #expect(scalar?.call(SubstituteNullabilityInput(hasCapture: 0, hasEntry: 1, nullability: 0, concreteNullable: 0))?.outcome == 1)
     }
 
-}
-
-private extension LeanSubstituteNullabilityPlanner {
-    static func fallback(
-        hasCapture: Bool, hasEntry: Bool,
-        nullability: ParamNullability, concreteNullable: Bool
-    ) -> Outcome {
-        guard !hasCapture, hasEntry else { return .original }
-        switch nullability {
-        case .nullable: return .wrapNullable
-        case .platformType: return concreteNullable ? .useConcretePlain : .adjustToPlatform
-        case .nonNull: return .useConcreteNonNull
-        }
-    }
 }

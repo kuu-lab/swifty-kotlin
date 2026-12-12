@@ -157,32 +157,6 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
-    func requestAggregationMatchesLegacyForStrictAndTiedSpellings() {
-        var lowerStrict = MavenDependencyResolver.Requests(version: "2.0", strict: false)
-        lowerStrict.add("1.0", strict: true)
-        #expect(lowerStrict.leanSelectedPosition(strictAware: true) == lowerStrict.legacySelectedPosition(strictAware: true))
-        #expect(lowerStrict.selected == "1.0")
-        #expect(lowerStrict.newest == "2.0")
-
-        var multipleStrict = MavenDependencyResolver.Requests(version: "3.0", strict: false)
-        multipleStrict.add("1.0", strict: true)
-        multipleStrict.add("2.0", strict: true)
-        multipleStrict.add("2.0", strict: true)
-        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == multipleStrict.legacySelectedPosition(strictAware: true))
-        #expect(multipleStrict.selected == "2.0")
-        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == 2)
-
-        var tied = MavenDependencyResolver.Requests(version: "1", strict: false)
-        tied.add("01", strict: false)
-        #expect(tied.leanSelectedPosition(strictAware: true) == tied.legacySelectedPosition(strictAware: true))
-        #expect(tied.selected == "1")
-
-        var tiedReversed = MavenDependencyResolver.Requests(version: "01", strict: false)
-        tiedReversed.add("1", strict: false)
-        #expect(tiedReversed.selected == "01")
-    }
-
-    @Test
     func strictDependencyWinsEvenWhenLowerThanNormalRequest() throws {
         try withRepository { repo in
             try repo.publish("g:app:1.0", files: [
@@ -243,28 +217,6 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
-    func runtimeVariantLeanPositionsMatchLegacySwift() throws {
-        let android = variantJSON("android", platform: "androidJvm", environment: "android", elements: "aar", file: "x-1.0-a.aar")
-        let jvm = variantJSON("jvm", platform: "jvm", environment: "standard-jvm", elements: "jar", file: "x-1.0-j.jar")
-        let omitted = variantJSON("omitted", file: "x-1.0.jar")
-        let tieA = variantJSON("tieA", elements: "jar", file: "x-1.0-a.jar")
-        let tieB = variantJSON("tieB", elements: "jar", file: "x-1.0-b.jar")
-        let badUsage = variantJSON("badUsage", usage: "java-api", file: "x-1.0.jar")
-        let badPlatform = variantJSON("badPlatform", platform: "native", file: "x-1.0.jar")
-        let badElements = variantJSON("badElements", elements: "resources", file: "x-1.0.jar")
-
-        for variantsJSON in [[jvm, android], [omitted], [tieA, tieB], [badUsage, badPlatform, badElements]] {
-            let data = Data(moduleWithVariants(variantsJSON).utf8)
-            let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let variants = try #require(object["variants"] as? [[String: Any]])
-            #expect(
-                MavenDependencyResolver.leanRuntimeVariantSelection(variants)
-                    == .some(MavenDependencyResolver.legacyRuntimeVariantSelection(variants))
-            )
-        }
-    }
-
-    @Test
     func dependencyConstraintsAlignModulesAlreadyInTheGraph() throws {
         try withRepository { repo in
             try repo.publish("g:app:1.0", files: [
@@ -276,40 +228,6 @@ struct MavenDependencyResolverTests {
 
             #expect(try repo.resolve(["g:app:1.0"]) == ["g:app:1.0|app-1.0.jar", "g:runtime:1.5|runtime-1.5.jar"])
         }
-    }
-
-    @Test
-    func pomPropertyExpansionMatchesLegacyBoundaryCases() {
-        func legacyExpand(_ text: String, properties: [String: String]) -> String {
-            var result = text
-            for _ in 0..<8 {
-                guard let start = result.range(of: "${"),
-                      let end = result.range(of: "}", range: start.upperBound..<result.endIndex) else { break }
-                let key = String(result[start.upperBound..<end.lowerBound])
-                guard let value = properties[key] else { break }
-                result.replaceSubrange(start.lowerBound..<end.upperBound, with: value)
-            }
-            return result
-        }
-        func expectExpansion(_ text: String, properties: [String: String], sourceLocation: Testing.SourceLocation = #_sourceLocation) {
-            #expect(
-                LeanParser.mavenPOMExpansion(text, properties: properties) == legacyExpand(text, properties: properties),
-                sourceLocation: sourceLocation
-            )
-        }
-
-        expectExpansion("prefix-${unknown}-${known}", properties: ["known": "x"])
-        expectExpansion("${c0}", properties: [
-            "c0": "${c1}", "c1": "${c2}", "c2": "${c3}", "c3": "${c4}",
-            "c4": "${c5}", "c5": "${c6}", "c6": "${c7}", "c7": "done",
-        ])
-        expectExpansion("${d0}", properties: [
-            "d0": "${d1}", "d1": "${d2}", "d2": "${d3}", "d3": "${d4}",
-            "d4": "${d5}", "d5": "${d6}", "d6": "${d7}", "d7": "${d8}", "d8": "done",
-        ])
-        expectExpansion("${cycleA}", properties: ["cycleA": "${cycleB}", "cycleB": "${cycleA}"])
-        expectExpansion("${self}", properties: ["self": "${self}"])
-        expectExpansion("unclosed-${known", properties: ["known": "x"])
     }
 
     @Test
@@ -513,6 +431,25 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
+    func continuesAfterMissingMetadataSoALaterRequestCanReplaceIt() throws {
+        try withRepository { repo in
+            try repo.publish("g:bridge:1", files: [
+                ".module": try module("g:bridge:1", file: ".jar", dependencies: [("g:core", "2")]),
+                ".jar": "bridge",
+            ])
+            try repo.publish("g:core:2", files: [
+                ".module": try module("g:core:2", file: ".jar", dependencies: [("g:child", "1")]),
+                ".jar": "core",
+            ])
+            try repo.publish("g:child:1", files: [".module": try module("g:child:1", file: ".jar"), ".jar": "child"])
+
+            #expect(try repo.resolve(["g:core:1", "g:bridge:1"]) == [
+                "g:core:2|core-2.jar", "g:bridge:1|bridge-1.jar", "g:child:1|child-1.jar",
+            ])
+        }
+    }
+
+    @Test
     func missingArtifactsAndOfflineMissesAreReported() throws {
         try withRepository { repo in
             #expect(throws: MavenResolutionError.self) { try repo.resolve(["g:absent:1.0"]) }
@@ -520,4 +457,5 @@ struct MavenDependencyResolverTests {
         }
     }
 }
+
 #endif

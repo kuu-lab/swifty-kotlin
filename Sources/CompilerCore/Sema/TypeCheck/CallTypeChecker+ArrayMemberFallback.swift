@@ -249,11 +249,18 @@ extension CallTypeChecker {
         {
             return nil
         }
-        guard isSupportedArrayMember(calleeName, knownNames: knownNames),
-              isValidArrayMemberArity(calleeName, knownNames: knownNames, argCount: args.count)
-        else {
+        guard let memberTag = arrayMemberFallbackTag(calleeName, knownNames: knownNames) else {
             return nil
         }
+        let fallbackDecision = LeanParser.arrayMemberFallbackDecision(
+            memberTag: memberTag,
+            argumentCount: args.count
+        ) ?? legacyArrayMemberFallbackDecision(
+            calleeName,
+            knownNames: knownNames,
+            argumentCount: args.count
+        )
+        guard fallbackDecision.isSupported, fallbackDecision.hasValidArity else { return nil }
 
         // KSP-687: primitive-array source members are bundled Kotlin extensions, not
         // unresolved members. Let ordinary overload resolution select the
@@ -279,12 +286,11 @@ extension CallTypeChecker {
 
         let receiverElementType = arrayFallbackElementType(receiverID: receiverID, sema: sema, interner: interner)
         if calleeName == knownNames.copyOf, args.indices.contains(0) {
-            _ = driver.inferExpr(
-                args[0].expr,
-                ctx: ctx,
-                locals: &locals,
-                expectedType: sema.types.intType
-            )
+            inferArrayMemberIntArgument(args[0].expr, ctx: ctx, locals: &locals)
+        } else if calleeName == knownNames.copyOfRange {
+            for argument in args {
+                inferArrayMemberIntArgument(argument.expr, ctx: ctx, locals: &locals)
+            }
         }
         // The accumulator of `fold`/`foldIndexed` takes the type of the initial
         // value: typing it as `Any` makes a primitive accumulator arrive at the
@@ -319,13 +325,12 @@ extension CallTypeChecker {
             )
         }
 
-        if isArrayMemberReturningCollection(calleeName, knownNames: knownNames) {
+        if fallbackDecision.returnsCollection {
             sema.bindings.markCollectionExpr(id)
         }
 
-        let resultType = arrayMemberResultType(
-            calleeName: calleeName,
-            knownNames: knownNames,
+        let resultType = materializeArrayMemberResultType(
+            resultKind: fallbackDecision.resultKind,
             receiverID: receiverID,
             elementType: receiverElementType,
             sema: sema,
@@ -336,63 +341,124 @@ extension CallTypeChecker {
         return finalType
     }
 
+    private func inferArrayMemberIntArgument(
+        _ expression: ExprID,
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) {
+        let sema = ctx.sema
+        let argumentType = driver.inferExpr(
+            expression,
+            ctx: ctx,
+            locals: &locals,
+            expectedType: sema.types.intType
+        )
+        driver.emitSubtypeConstraint(
+            left: argumentType,
+            right: sema.types.intType,
+            range: ctx.ast.arena.exprRange(expression),
+            solver: ConstraintSolver(),
+            sema: sema,
+            diagnostics: sema.diagnostics,
+            diagnosticCode: "KSWIFTK-SEMA-0473",
+            failureMessage: "Argument type mismatch."
+        )
+    }
+
     func isSupportedArrayMember(_ calleeName: InternedString, knownNames: KnownCompilerNames) -> Bool {
         knownNames.arrayFallbackMemberNames.contains(calleeName)
     }
 
-    private func isValidArrayMemberArity(_ calleeName: InternedString, knownNames: KnownCompilerNames, argCount: Int) -> Bool {
-        switch calleeName {
-        case knownNames.toList, knownNames.toMutableList, knownNames.size, knownNames.isEmpty, knownNames.concatToString:
-            argCount == 0
-        case knownNames.copyOf:
-            (0...2).contains(argCount)
-        case knownNames.fill, knownNames.get, knownNames.contains:
-            argCount == 1
-        case knownNames.copyOfRange:
-            argCount == 2
-        case knownNames.copyInto:
-            (1...4).contains(argCount)
+    private func arrayMemberFallbackTag(
+        _ calleeName: InternedString,
+        knownNames: KnownCompilerNames
+    ) -> UInt8? {
+        guard isSupportedArrayMember(calleeName, knownNames: knownNames) else { return nil }
+        return switch calleeName {
+        case knownNames.toList: 1
+        case knownNames.toMutableList: 2
+        case knownNames.copyOf: 3
+        case knownNames.copyOfRange: 4
+        case knownNames.copyInto: 5
+        case knownNames.fill: 6
+        case knownNames.size: 7
+        case knownNames.get: 8
+        case knownNames.contains: 9
+        case knownNames.isEmpty: 10
+        case knownNames.concatToString: 11
         default:
-            true
+            nil
         }
     }
 
-    private func isArrayMemberReturningCollection(_ calleeName: InternedString, knownNames: KnownCompilerNames) -> Bool {
-        switch calleeName {
-        case knownNames.toList, knownNames.toMutableList, knownNames.copyOf, knownNames.copyOfRange:
-            return true
-        default:
-            return false
-        }
-    }
-
-    private func arrayMemberResultType(
-        calleeName: InternedString,
+    private func legacyArrayMemberFallbackDecision(
+        _ calleeName: InternedString,
         knownNames: KnownCompilerNames,
+        argumentCount: Int
+    ) -> ArrayMemberFallbackDecision {
+        let hasValidArity: Bool = switch calleeName {
+        case knownNames.toList, knownNames.toMutableList, knownNames.size, knownNames.isEmpty, knownNames.concatToString:
+            argumentCount == 0
+        case knownNames.copyOf:
+            (0...2).contains(argumentCount)
+        case knownNames.fill, knownNames.get, knownNames.contains:
+            argumentCount == 1
+        case knownNames.copyOfRange:
+            argumentCount == 2
+        case knownNames.copyInto:
+            (1...4).contains(argumentCount)
+        default:
+            false
+        }
+        let returnsCollection: Bool = switch calleeName {
+        case knownNames.toList, knownNames.toMutableList, knownNames.copyOf, knownNames.copyOfRange:
+            true
+        default:
+            false
+        }
+        let resultKind: UInt8 = switch calleeName {
+        case knownNames.size: 1
+        case knownNames.isEmpty, knownNames.contains: 2
+        case knownNames.fill: 3
+        case knownNames.concatToString: 4
+        case knownNames.get: 5
+        case knownNames.copyOf, knownNames.copyOfRange: 6
+        case knownNames.toList: 7
+        case knownNames.toMutableList: 8
+        default: 0
+        }
+        return ArrayMemberFallbackDecision(
+            isSupported: true,
+            hasValidArity: hasValidArity,
+            returnsCollection: returnsCollection,
+            resultKind: resultKind
+        )
+    }
+
+    private func materializeArrayMemberResultType(
+        resultKind: UInt8,
         receiverID: ExprID,
         elementType: TypeID,
         sema: SemaModule,
         interner: StringInterner
     ) -> TypeID {
-        switch calleeName {
-        case knownNames.size:
+        switch resultKind {
+        case 1:
             return sema.types.intType
-        case knownNames.isEmpty, knownNames.contains:
+        case 2:
             return sema.types.booleanType
-        case knownNames.forEach, knownNames.fill:
+        case 3:
             return sema.types.unitType
-        case knownNames.count:
-            return sema.types.intType
-        case knownNames.concatToString:
+        case 4:
             return sema.types.stringType
-        case knownNames.get:
+        case 5:
             return elementType
-        case knownNames.copyOf, knownNames.copyOfRange:
+        case 6:
             let receiverType = sema.bindings.exprTypes[receiverID]
                 ?? sema.bindings.identifierSymbol(for: receiverID).flatMap { sema.symbols.propertyType(for: $0) }
                 ?? sema.types.anyType
             return sema.types.makeNonNullable(receiverType)
-        case knownNames.toList:
+        case 7:
             if let listSymbol = sema.symbols.lookupByShortName(interner.intern("List")).first {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: listSymbol,
@@ -401,7 +467,7 @@ extension CallTypeChecker {
                 )))
             }
             return sema.types.anyType
-        case knownNames.toMutableList:
+        case 8:
             if let mutableListSymbol = sema.symbols.lookupByShortName(interner.intern("MutableList")).first {
                 return sema.types.make(.classType(ClassType(
                     classSymbol: mutableListSymbol,

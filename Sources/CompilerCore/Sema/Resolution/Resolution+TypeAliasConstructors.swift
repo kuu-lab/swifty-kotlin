@@ -4,36 +4,40 @@ extension OverloadResolver {
         original: FunctionSignature,
         sema: SemaModule
     ) -> FunctionSignature? {
-        guard case let .classType(owner) = sema.types.kind(of: alias.expandedType),
-              owner.args.count == original.classTypeParameterCount
-        else { return nil }
+        guard case let .classType(owner) = sema.types.kind(of: alias.expandedType) else { return nil }
+        let ownerArguments: [(type: TypeID?, planArgument: LeanParser.AliasConstructorOwnerArgument)] =
+            owner.args.map { argument in
+                switch argument {
+                case let .invariant(type), let .out(type), let .in(type):
+                    if case let .typeParam(parameter) = sema.types.kind(of: type) {
+                        return (type, .parameter(parameter.symbol))
+                    }
+                    return (type, .concrete)
+                case .star:
+                    return (nil, .star)
+                }
+            }
+        guard let plan = LeanParser.typeAliasConstructorPlan(
+            classCount: original.classTypeParameterCount,
+            parameterCount: original.typeParameterSymbols.count,
+            ownerArguments: ownerArguments.map(\.planArgument),
+            aliasSymbols: alias.typeParameterSymbols,
+            reifiedIndices: original.reifiedTypeParameterIndices
+        ) else { return nil }
         let originalVariables = sema.types.makeTypeVarBySymbol(original.typeParameterSymbols)
         var ownerSubstitution: [TypeVarID: TypeID] = [:]
-        for (symbol, argument) in zip(original.typeParameterSymbols, owner.args) {
-            let type: TypeID
-            switch argument {
-            case let .invariant(value), let .out(value), let .in(value): type = value
-            case .star: return nil
-            }
-            if let variable = originalVariables[symbol] { ownerSubstitution[variable] = type }
+        for (symbol, argument) in zip(original.typeParameterSymbols, ownerArguments) {
+            if let variable = originalVariables[symbol] { ownerSubstitution[variable] = argument.type }
         }
         func specialize(_ type: TypeID) -> TypeID {
             sema.types.substituteTypeParameters(
                 in: type, substitution: ownerSubstitution, typeVarBySymbol: originalVariables
             )
         }
-        let classCount = original.classTypeParameterCount
-        let ownParameters = Array(original.typeParameterSymbols.dropFirst(classCount))
+        let ownParameters = plan.constructorIndices.map { original.typeParameterSymbols[$0] }
         var bounds = Array(repeating: [TypeID](), count: alias.typeParameterSymbols.count)
-        for (index, argument) in owner.args.enumerated() {
-            let type: TypeID
-            switch argument {
-            case let .invariant(value), let .out(value), let .in(value): type = value
-            case .star: return nil
-            }
-            guard case let .typeParam(parameter) = sema.types.kind(of: type),
-                  let aliasIndex = alias.typeParameterSymbols.firstIndex(of: parameter.symbol)
-            else { continue }
+        for (index, target) in plan.aliasBoundTargets.enumerated() {
+            guard let aliasIndex = target else { continue }
             let symbol = original.typeParameterSymbols[index]
             let declaredBounds = (original.typeParameterUpperBoundsList.indices.contains(index)
                 ? original.typeParameterUpperBoundsList[index] : [])
@@ -42,7 +46,7 @@ extension OverloadResolver {
                 bounds[aliasIndex].append(bound)
             }
         }
-        for index in classCount ..< original.typeParameterSymbols.count {
+        for index in plan.constructorIndices {
             bounds.append(original.typeParameterUpperBoundsList.indices.contains(index)
                 ? original.typeParameterUpperBoundsList[index].map(specialize) : [])
         }
@@ -59,9 +63,7 @@ extension OverloadResolver {
             valueParameterAllowsNonLocalReturn: original.valueParameterAllowsNonLocalReturn,
             hasExplicitInlineParameterMetadata: original.hasExplicitInlineParameterMetadata,
             typeParameterSymbols: alias.typeParameterSymbols + ownParameters,
-            reifiedTypeParameterIndices: Set(original.reifiedTypeParameterIndices.compactMap { index in
-                index >= classCount ? alias.typeParameterSymbols.count + index - classCount : nil
-            }),
+            reifiedTypeParameterIndices: plan.reifiedIndices,
             typeParameterUpperBoundsList: bounds,
             classTypeParameterCount: alias.typeParameterSymbols.count
         )

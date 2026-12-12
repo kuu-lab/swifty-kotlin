@@ -2,30 +2,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_source_compute_line_starts(lean_obj_arg bytes);
 extern lean_object *kswiftk_lean_source_compute_window(size_t context, size_t count, size_t file_size,
                                                       lean_obj_arg coordinate, lean_obj_arg character,
                                                       uint8_t by_line);
 extern lean_object *kswiftk_lean_source_compute_column(lean_obj_arg text, lean_obj_arg character,
                                                       uint8_t to_utf8);
 
-size_t *kswiftk_lean_source_line_starts(const uint8_t *bytes, size_t count, size_t *line_count) {
-    if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
-    lean_object *input = lean_alloc_sarray(1, count, count);
-    if (count != 0) memcpy(lean_sarray_cptr(input), bytes, count);
-    lean_object *starts = kswiftk_lean_source_compute_line_starts(input);
-
-    size_t size = lean_array_size(starts);
-    size_t *output = calloc(size, sizeof(size_t));
-    if (output != NULL) {
-        for (size_t i = 0; i < size; ++i) {
-            output[i] = lean_usize_of_nat(lean_array_get_core(starts, i));
-        }
-        *line_count = size;
-    }
-    lean_dec(starts);
-    return output;
-}
 
 typedef struct {
     const size_t *starts;

@@ -109,15 +109,11 @@ struct MacOSLinkerPlan: Codable {
     static func parse(_ output: String, cacheKey: String) -> MacOSLinkerPlan? {
         let lines = output.split(whereSeparator: \.isNewline)
         guard lines.count == 1, let tokens = tokenize(String(lines[0])),
-              let executable = tokens.first, executable.hasPrefix("/"),
-              URL(fileURLWithPath: executable).lastPathComponent == "clang",
-              tokens.filter({ $0 == "/dev/null" }).count == 1,
-              tokens.filter({ $0 == outputMarker }).count == 1,
-              !tokens.contains(where: { $0.hasPrefix("@") }),
-              let outputIndex = tokens.firstIndex(of: "-o"),
-              outputIndex + 1 < tokens.count, tokens[outputIndex + 1] == outputMarker
+              let executable = tokens.first
         else { return nil }
-        let arguments = Array(tokens.dropFirst()).filter { $0 != "/dev/null" }
+        let driverArguments = Array(tokens.dropFirst())
+        guard supportedArguments(executable: executable, arguments: driverArguments, fromDriver: true) else { return nil }
+        let arguments = driverArguments.filter { $0 != "/dev/null" }
         var dependencies: [String: String] = [:]
         for path in tokens where path.hasPrefix("/") && path != "/dev/null" && path != outputMarker {
             guard let value = signature(path) else { return nil }
@@ -135,14 +131,10 @@ struct MacOSLinkerPlan: Codable {
         return Self(cacheKey: cacheKey, executable: executable, arguments: arguments, dependencies: dependencies)
     }
 
-    private static func supportedArguments(executable: String, arguments: [String]) -> Bool {
-        guard executable.hasPrefix("/"), URL(fileURLWithPath: executable).lastPathComponent == "clang",
-              arguments.filter({ $0 == outputMarker }).count == 1,
-              !arguments.contains("/dev/null"),
-              !arguments.contains(where: { $0.hasPrefix("@") }),
-              let outputIndex = arguments.firstIndex(of: "-o"), outputIndex + 1 < arguments.count
-        else { return false }
-        return arguments[outputIndex + 1] == outputMarker
+    private static func supportedArguments(executable: String, arguments: [String], fromDriver: Bool = false) -> Bool {
+        requireLeanResult(acceptsMacOSLinkerArgumentsWithLean(
+            executable: executable, arguments: arguments, outputMarker: outputMarker, fromDriver: fromDriver
+        ))
     }
 
     static func tokenize(_ line: String) -> [String]? {

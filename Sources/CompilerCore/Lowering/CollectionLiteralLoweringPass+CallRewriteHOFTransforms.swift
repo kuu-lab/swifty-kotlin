@@ -209,33 +209,41 @@ extension CollectionLiteralLoweringSupport {
     if callee == lookup.toCollectionName, arguments.count == 2 {
         let receiverID = arguments[0]
         let destID = arguments[1]
-        let runtimeCallee: InternedString?
-        if state.listExprIDs.contains(receiverID.rawValue)
-            || state.setExprIDs.contains(receiverID.rawValue)
-            || state.arrayExprIDs.contains(receiverID.rawValue)
-        {
+        let plan = LeanToCollectionRewritePlanner.plan(.init(
+            receiverIsList: state.listExprIDs.contains(receiverID.rawValue),
+            receiverIsSet: state.setExprIDs.contains(receiverID.rawValue),
+            receiverIsArray: state.arrayExprIDs.contains(receiverID.rawValue),
+            receiverIsSequence: state.sequenceExprIDs.contains(receiverID.rawValue),
+            destinationIsList: state.listExprIDs.contains(destID.rawValue),
+            destinationIsSet: state.setExprIDs.contains(destID.rawValue)
+        ))
+        let runtimeCallee: InternedString
+        switch plan.runtime {
+        case .collection:
             runtimeCallee = lookup.kkCollectionToCollectionName
-        } else if state.sequenceExprIDs.contains(receiverID.rawValue) {
+        case .sequence:
             runtimeCallee = lookup.kkSequenceToCollectionName
-        } else {
-            runtimeCallee = nil
+        case .none:
+            return false
         }
-        if let runtimeCallee {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: runtimeCallee, arguments: [receiverID, destID], result: hofResult, canThrow: false))
-            if let result {
-                if state.listExprIDs.contains(destID.rawValue) {
-                    state.listExprIDs.insert(result.rawValue)
-                    state.listExprIDs.insert(hofResult.rawValue)
-                } else if state.setExprIDs.contains(destID.rawValue) {
-                    state.setExprIDs.insert(result.rawValue)
-                    state.setExprIDs.insert(hofResult.rawValue)
-                }
-                loweredBody.append(.copy(from: hofResult, to: result))
+        guard plan.aliasesDestination else { return false }
+
+        let hofResult = module.arena.appendTemporary(type: nil)
+        loweredBody.append(.call(callee: runtimeCallee, arguments: [receiverID, destID], result: hofResult, canThrow: false))
+        if let result {
+            switch plan.resultKind {
+            case .list:
+                state.listExprIDs.insert(result.rawValue)
+                state.listExprIDs.insert(hofResult.rawValue)
+            case .set:
+                state.setExprIDs.insert(result.rawValue)
+                state.setExprIDs.insert(hofResult.rawValue)
+            case .untracked:
+                break
             }
-            return true
+            loweredBody.append(.copy(from: hofResult, to: result))
         }
+        return true
     }
 
     // list *To variants with [receiver, dest, lambda, closureRaw?]

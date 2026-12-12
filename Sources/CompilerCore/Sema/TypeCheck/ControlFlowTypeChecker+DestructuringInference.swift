@@ -94,12 +94,12 @@ extension ControlFlowTypeChecker {
                 )
                 sema.bindings.bindDestructuringComponentCallee(id, index: index, symbol: candidate)
             } else {
-                let scopeCandidates = componentOperatorExtensionCandidates(
+                let extensionCandidate = selectComponentOperatorExtension(
                     named: componentName,
                     receiverType: rhsType,
                     ctx: ctx
                 )
-                if let candidate = scopeCandidates.first,
+                if let candidate = extensionCandidate,
                    let signature = sema.symbols.functionSignature(for: candidate)
                 {
                     componentType = specializeComponentReturnType(
@@ -252,7 +252,8 @@ extension ControlFlowTypeChecker {
             )
             let candidates = allComponentMembers.filter {
                 ctx.cachedSymbol($0)?.flags.contains(.operatorFunction) == true
-            } + componentOperatorExtensionCandidates(
+            }
+            let extensionCandidate = selectComponentOperatorExtension(
                 named: componentName,
                 receiverType: elementType,
                 ctx: ctx
@@ -261,7 +262,7 @@ extension ControlFlowTypeChecker {
             let componentType: TypeID
             if elementType == sema.types.errorType {
                 componentType = sema.types.errorType
-            } else if let candidate = candidates.first,
+            } else if let candidate = candidates.first ?? extensionCandidate,
                let signature = sema.symbols.functionSignature(for: candidate)
             {
                 componentType = specializeComponentReturnType(
@@ -420,38 +421,36 @@ extension ControlFlowTypeChecker {
         }
     }
 
-    func componentOperatorExtensionCandidates(
+    private func selectComponentOperatorExtension(
         named componentName: InternedString,
         receiverType: TypeID,
         ctx: TypeInferenceContext
-    ) -> [SymbolID] {
+    ) -> SymbolID? {
         let sema = ctx.sema
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
 
-        func matchesReceiver(_ candidate: SymbolID, requireOperator: Bool) -> Bool {
-            guard let symbol = ctx.cachedSymbol(candidate),
-                  symbol.kind == .function,
-                  !requireOperator || symbol.flags.contains(.operatorFunction),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  let declaredReceiver = signature.receiverType
-            else {
-                return false
+        return LeanParser.selectComponentOperatorExtension(
+            scoped: ctx.filterByVisibility(ctx.cachedScopeLookup(componentName)).visible,
+            fallback: { sema.symbols.lookupByShortName(componentName) },
+            facts: { candidate in
+                let symbol = ctx.cachedSymbol(candidate)
+                let isFunction = symbol?.kind == .function
+                let isOperator = symbol?.flags.contains(.operatorFunction) == true
+                let receiverMatches: Bool
+                if isFunction, isOperator,
+                   let declaredReceiver = sema.symbols.functionSignature(for: candidate)?.receiverType
+                {
+                    receiverMatches = self.driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                        callSiteReceiver: nonNullReceiver,
+                        declaredReceiver: declaredReceiver,
+                        sema: sema
+                    )
+                } else {
+                    receiverMatches = false
+                }
+                return (isFunction, isOperator, receiverMatches)
             }
-            return driver.callChecker.extensionSyntheticFallbackReceiverMatches(
-                callSiteReceiver: nonNullReceiver,
-                declaredReceiver: declaredReceiver,
-                sema: sema
-            )
-        }
-
-        let scoped = ctx.filterByVisibility(ctx.cachedScopeLookup(componentName)).visible
-            .filter { matchesReceiver($0, requireOperator: true) }
-        if !scoped.isEmpty {
-            return scoped
-        }
-        return sema.symbols.lookupByShortName(componentName)
-            .filter { matchesReceiver($0, requireOperator: true) }
-            .sorted { $0.rawValue < $1.rawValue }
+        )
     }
 
     private func effectiveUpperBound(for symbol: SymbolID, sema: SemaModule) -> TypeID {
