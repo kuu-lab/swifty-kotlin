@@ -1380,60 +1380,32 @@ final class KlibBodyLowerer {
     }
 
 
-    private func splitArguments(
-        _ access: KlibMemberAccess,
-        signature: FunctionSignature?
-    ) -> (receivers: [KlibIrExpression], regular: [KlibIrExpression?]) {
-        if !access.arguments.isEmpty || !access.argumentsPre240.isEmpty {
-            let arguments = access.arguments.isEmpty
-                ? access.argumentsPre240
-                : access.arguments.map { expression -> KlibIrExpression? in
-                    if case .missingExpression = expression.kind { return nil }
-                    return expression
-                }
-            let regularCount = signature?.parameterTypes.count ?? 0
-            let receiverCount = max(0, arguments.count - regularCount)
-            return (
-                receivers: arguments.prefix(receiverCount).compactMap { $0 },
-                regular: Array(arguments.dropFirst(receiverCount))
-            )
-        }
-        let receivers = [access.dispatchReceiver, access.extensionReceiver].compactMap { $0 }
-        let regular = access.regularArguments.isEmpty
-            ? access.argumentsPre240
-            : access.regularArguments
-        return (receivers: receivers, regular: regular)
-    }
-
     private func lowerArguments(
-        _ arguments: [KlibIrExpression?],
+        _ arguments: [LeanKlibCallArgumentPlan.Value],
         signature: FunctionSignature?,
         into body: inout KIRLoweringEmitContext
     ) -> (values: [KIRExprID], masks: [Int64]) {
         var values: [KIRExprID] = []
         var mask = DefaultArgumentMask(parameterCount: signature?.parameterTypes.count ?? arguments.count)
         for (index, argument) in arguments.enumerated() {
-            if let argument {
-                values.append(translateExpression(argument, into: &body))
-                continue
-            }
-            guard let signature, index < signature.parameterTypes.count else {
-                reportUnsupported("missing argument without a parameter")
-                continue
-            }
-            let parameterType = signature.parameterTypes[index]
-            if index < signature.valueParameterHasDefaultValues.count,
-               signature.valueParameterHasDefaultValues[index] {
+            switch argument {
+            case .supplied(let expression):
+                values.append(translateExpression(expression, into: &body))
+            case .useDefault:
+                let parameterType = requireLeanResult(signature).parameterTypes[index]
                 mask.insert(index)
                 let placeholder = arena.appendExpr(.intLiteral(0), type: parameterType)
                 body.append(.constValue(result: placeholder, value: .intLiteral(0)))
                 values.append(placeholder)
-            } else if index < signature.valueParameterIsVararg.count, signature.valueParameterIsVararg[index] {
+            case .emptyVararg:
+                let parameterType = requireLeanResult(signature).parameterTypes[index]
                 let arrayType = primitiveVarargArrayType(elementType: parameterType, sema: sema, interner: interner)
                     ?? referenceVarargArrayType(elementType: parameterType, sema: sema, interner: interner)
                     ?? parameterType
                 values.append(translateVararg(elements: [], resultType: arrayType, into: &body))
-            } else {
+            case .missingParameter:
+                reportUnsupported("missing argument without a parameter")
+            case .missingRequired:
                 reportUnsupported("missing argument for parameter \(index)")
             }
         }
@@ -1472,7 +1444,7 @@ final class KlibBodyLowerer {
             return errorExpr(type: resultType, into: &body)
         }
         let signature = symbols.functionSignature(for: calleeSymbol)
-        let split = splitArguments(memberAccess, signature: signature)
+        let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
 
         var loweredReceivers: [KIRExprID] = []
         for receiver in split.receivers {
@@ -1547,7 +1519,7 @@ final class KlibBodyLowerer {
         }
         let signature = symbols.functionSignature(for: ctorSymbol)
         let objectType = signature?.receiverType ?? resultType
-        let split = splitArguments(memberAccess, signature: signature)
+        let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
         if driver.callLowerer.isRuntimeFactoryConstructor(ctorSymbol, sema: sema) {
             let lowered = lowerArguments(split.regular, signature: signature, into: &body)
             return driver.callLowerer.lowerRuntimeFactoryConstructorCall(
@@ -1594,7 +1566,7 @@ final class KlibBodyLowerer {
             return
         }
         let signature = symbols.functionSignature(for: ctorSymbol)
-        let split = splitArguments(memberAccess, signature: signature)
+        let split = LeanKlibCallArgumentPlan.plan(memberAccess, signature: signature)
         let lowered = lowerArguments(split.regular, signature: signature, into: &body)
         var arguments: [KIRExprID] = [thisExpr] + lowered.values
         let hasOmittedDefaults = lowered.masks.contains(where: { $0 != 0 })
