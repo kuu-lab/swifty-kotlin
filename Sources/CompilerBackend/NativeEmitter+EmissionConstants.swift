@@ -358,90 +358,13 @@ extension NativeEmitter {
         case "kk_op_inv":
             lowered = bindings.buildNot(state.builder, value: lhs, name: "inv_\(instructionIndex)")
         case "kk_op_elvis":
-            let lhsType = argumentTypes.indices.contains(0) ? argumentTypes[0] : nil
-            let rhsType = argumentTypes.indices.contains(1) ? argumentTypes[1] : nil
-            let lhsIsString = stringAggregateBridge.isStringAggregateType(lhsType)
-            let rhsIsString = stringAggregateBridge.isStringAggregateType(rhsType)
-            let resultIsString = stringAggregateBridge.isStringAggregateType(resultType)
-            if resultIsString {
-                let lhsValue: LLVMCAPIBindings.LLVMValueRef?
-                if lhsIsString {
-                    lhsValue = lhs
-                } else {
-                    lhsValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(lhs, suffix: "elvis_\(instructionIndex)_lhs")
-                }
-                guard let typeLowering = state.typeLowering,
-                      let lhsValue,
-                      let lhsData = bindings.buildExtractValue(
-                          state.builder,
-                          aggregate: lhsValue,
-                          index: 0,
-                          name: "elvis_str_data_\(instructionIndex)"
-                      ),
-                      let nullData = bindings.constPointerNull(typeLowering.dataPointerType),
-                      let isNull = bindings.buildICmpEqual(
-                          state.builder,
-                          lhs: lhsData,
-                          rhs: nullData,
-                          name: "elvis_string_isnull_\(instructionIndex)"
-                      )
-                else {
-                    lowered = nil
-                    break
-                }
-                let rhsValue: LLVMCAPIBindings.LLVMValueRef?
-                if rhsIsString {
-                    rhsValue = rhs
-                } else {
-                    rhsValue = stringAggregateBridge.bridgeRuntimeRawToStringAggregate(rhs, suffix: "elvis_\(instructionIndex)_rhs")
-                }
-                if let rhsValue {
-                    lowered = bindings.buildSelect(
-                        state.builder,
-                        condition: isNull,
-                        thenValue: rhsValue,
-                        elseValue: lhsValue,
-                        name: "elvis_\(instructionIndex)"
-                    )
-                } else {
-                    lowered = nil
-                }
-            } else {
-                let lhsValue: LLVMCAPIBindings.LLVMValueRef?
-                if lhsIsString {
-                    lhsValue = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(lhs, suffix: "elvis_\(instructionIndex)_lhs")
-                } else {
-                    lhsValue = lhs
-                }
-                let sentinel = bindings.constInt(state.int64Type, value: UInt64(bitPattern: Int64.min), signExtend: true) ?? state.zeroValue
-                guard let lhsValue,
-                      let isNull = bindings.buildICmpEqual(
-                    state.builder,
-                    lhs: lhsValue,
-                    rhs: sentinel,
-                    name: "elvis_isnull_\(instructionIndex)"
-                ) else {
-                    lowered = nil
-                    break
-                }
-                let rhsValue: LLVMCAPIBindings.LLVMValueRef?
-                if rhsIsString {
-                    rhsValue = stringAggregateBridge.bridgeStringAggregateToRuntimeRaw(rhs, suffix: "elvis_\(instructionIndex)_rhs")
-                } else {
-                    rhsValue = rhs
-                }
-                if let rhsValue {
-                    lowered = bindings.buildSelect(
-                        state.builder,
-                        condition: isNull,
-                        thenValue: rhsValue,
-                        elseValue: lhsValue,
-                        name: "elvis_\(instructionIndex)"
-                    )
-                } else {
-                    lowered = nil
-                }
-            }
+            lowered = lowerElvisBuiltin(
+                lhs: lhs,
+                rhs: rhs,
+                resultIsAggregate: stringAggregateBridge.isStringAggregateType(resultType),
+                bridge: stringAggregateBridge,
+                instructionIndex: instructionIndex
+            )
         default:
             return (false, nil)
         }
