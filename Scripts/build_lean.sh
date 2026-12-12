@@ -292,8 +292,8 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
     done
     # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
     while read -r previous current; do
-        printf '\nlean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world) {\n' "$previous"
-        printf '    return initialize_ParserProofs_Runtime_%s(builtin, world);\n}\n' "$current"
+        printf '\nlean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin) {\n' "$previous"
+        printf '    return initialize_leanParserProofs_ParserProofs_Runtime_%s(builtin);\n}\n' "$current"
     done <<'EOF'
 WasmBranchDepth WasmLoweringRuntime
 WasmStaticDataLayoutFFI WasmSectionsRuntime
