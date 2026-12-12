@@ -1,4 +1,4 @@
-import ParserProofs.ReifiedPatchPlan
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ReifiedPatchPlan
 
