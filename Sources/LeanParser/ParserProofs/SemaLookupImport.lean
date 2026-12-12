@@ -1,4 +1,4 @@
-import ParserProofs.LayoutKeySlots
+import ParserProofs.NativeLinker
 import ParserProofs.MangledTypeParameterIDs
 
 set_option warningAsError true

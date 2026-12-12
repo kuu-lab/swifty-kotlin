@@ -1,4 +1,4 @@
-import ParserProofs.GCRootFramePlan
+import ParserProofs.CoroutineGC
 
 namespace ParserProofs.Runtime.GCRootFramePlanScan
 

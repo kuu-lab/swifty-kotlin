@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.TailResultConversion
+import ParserProofs.Runtime.KIRCoreRuntime
 
 namespace ParserProofs.Tests.TailResultConversion
 
