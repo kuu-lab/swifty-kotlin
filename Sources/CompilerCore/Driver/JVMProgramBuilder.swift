@@ -772,11 +772,11 @@ final class JVMFunctionBuilder {
         let semanticFlags = functionSymbol.flatMap { program.sema.symbols.symbol($0)?.flags }
         function.isOperator = declaration.modifiers.contains(.operator) || semanticFlags?.contains(.operatorFunction) == true
         function.isInfix = declaration.modifiers.contains(.infix) || semanticFlags?.contains(.infixFunction) == true
+        function.parameterDefaultFlags = declaration.valueParams.map(\.hasDefaultValue)
         // This backend retains crossinline callbacks as function objects.
         // Export that physical requirement as noinline so Kotlin's bytecode
         // inliner does not erase an object passed to a lifted lambda helper.
-        function.parameterDefaultFlags = declaration.valueParams.map(\.hasDefaultValue)
-        function.parameterInlineFlags = declaration.valueParams.map { $0.isCrossinline || $0.isNoinline ? 8 : 0 }
+        function.parameterRequiresNoinline = declaration.valueParams.map { $0.isCrossinline || $0.isNoinline }
         if activeComposer != nil && declaration.valueParams.contains(where: \.hasDefaultValue) {
             function.checksParameters = false
         }

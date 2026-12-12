@@ -124,13 +124,19 @@ enum JVMMetadata {
             for bound in parameter.bounds { p.data(5, sourceType(bound)) }
             return p.bytes
         }
-        func visibility(_ modifiers: Modifiers) -> Int {
-            modifiers.contains(.private) ? 2 : (modifiers.contains(.protected) ? 4 : (modifiers.contains(.internal) ? 0 : 6))
+        func requireFlags<Flags>(_ flags: Flags?) throws -> Flags {
+            guard let flags else { throw JVMEmissionError.metadataFlagsUnavailable }
+            return flags
         }
-        func functionFlags(_ function: JVMFunction) -> Int {
-            let visible = function.isPrivate ? 2 : (function.isInternal ? 0 : ((function.access ?? 0) & 4 != 0 ? 4 : 6))
-            let modality = function.isAbstract ? 32 : (function.access.map { $0 & 16 == 0 ? 16 : 0 } ?? 0)
-            return (function.annotations.isEmpty ? 0 : 1) | visible | modality | (function.isOperator ? 256 : 0) | (function.isInfix ? 512 : 0) | (function.isInline ? 1024 : 0) | (function.isSuspend ? 8192 : 0)
+        func parameterFlags(
+            _ function: JVMFunction, index: Int, annotationOffset: Int, requiresNoinline: Bool = false
+        ) throws -> Int {
+            let annotationIndex = index + annotationOffset
+            return try requireFlags(LeanJVMMetadataFlags.parameter(
+                requiresNoinline: requiresNoinline,
+                hasDefaultValue: function.parameterDefaultFlags.indices.contains(index) && function.parameterDefaultFlags[index],
+                hasAnnotations: function.parameterAnnotations.indices.contains(annotationIndex) && !function.parameterAnnotations[annotationIndex].isEmpty
+            ))
         }
         func signature(_ name: String, _ descriptor: String) -> Data {
             var proto = Proto(); proto.int(1, index(name)); proto.int(2, index(descriptor)); return proto.bytes
@@ -165,27 +171,38 @@ enum JVMMetadata {
             for effect in effects { result.data(1, effect) }
             return result.bytes
         }
-        func function(_ function: JVMFunction) -> Data {
+        func function(_ function: JVMFunction) throws -> Data {
             let ref = function.reference
-            var proto = Proto(); proto.int(9, functionFlags(function))
+            var proto = Proto(); proto.int(9, try requireFlags(LeanJVMMetadataFlags.method(function)))
             if let receiver = function.kotlinReceiver { proto.data(5, sourceType(receiver)) }
             proto.int(2, index(function.sourceName ?? ref.name)); proto.data(3, function.kotlinResult.map(sourceType) ?? type(ref.result))
             for t in function.typeParameters { proto.data(4, typeParameter(t)) }
-            for (i, pair) in zip(function.parameterNames, Array(ref.parameters.dropFirst(function.metadataParameterOffset + (function.kotlinReceiver == nil ? 0 : 1)))).enumerated() { proto.data(6, parameter(pair.0, pair.1, function.kotlinParameters.indices.contains(i) ? function.kotlinParameters[i] : nil, flags: (function.parameterInlineFlags.indices.contains(i) ? function.parameterInlineFlags[i] : 0) | (function.parameterDefaultFlags.indices.contains(i) && function.parameterDefaultFlags[i] ? 2 : 0) | (function.parameterAnnotations.indices.contains(i + function.metadataParameterOffset + (function.kotlinReceiver == nil ? 0 : 1)) && !function.parameterAnnotations[i + function.metadataParameterOffset + (function.kotlinReceiver == nil ? 0 : 1)].isEmpty ? 1 : 0), vararg: function.parameterVarargTypes.indices.contains(i) ? function.parameterVarargTypes[i] : nil)) }
+            let parameterOffset = function.metadataParameterOffset + (function.kotlinReceiver == nil ? 0 : 1)
+            for (i, pair) in zip(function.parameterNames, ref.parameters.dropFirst(parameterOffset)).enumerated() {
+                let flags = try parameterFlags(function, index: i, annotationOffset: parameterOffset,
+                    requiresNoinline: function.parameterRequiresNoinline.indices.contains(i) && function.parameterRequiresNoinline[i])
+                proto.data(6, parameter(pair.0, pair.1,
+                    function.kotlinParameters.indices.contains(i) ? function.kotlinParameters[i] : nil,
+                    flags: flags, vararg: function.parameterVarargTypes.indices.contains(i) ? function.parameterVarargTypes[i] : nil))
+            }
             if let effects = contract(function) { proto.data(32, effects) }
             proto.data(100, signature(ref.name, ref.descriptor)); return proto.bytes
         }
-        func propertyMetadata(_ property: JVMProperty, functions: [JVMFunction]) -> Data {
+        func propertyMetadata(_ property: JVMProperty, functions: [JVMFunction]) throws -> Data {
             let getter = functions.first { $0.reference.name == property.getter.name && $0.reference.descriptor == property.getter.descriptor }
             let setter = property.setter.flatMap { method in functions.first { $0.reference.name == method.name && $0.reference.descriptor == method.descriptor } }
             var proto = Proto()
-            let flags = visibility(property.modifiers) | (property.modifiers.contains(.const) ? 0 : (getter?.isAbstract == true ? 32 : ((getter?.access ?? 0) & 16 == 0 ? 16 : 0)))
-            proto.int(11, flags | (property.modifiers.contains(.const) ? 2048 | 8192 : 0) | (property.annotationsMethod == nil ? 0 : 1) | 512 | (setter == nil ? 0 : 256 | 1024) | (property.modifiers.contains(.lateinit) ? 4096 : 0) | (property.delegateSymbol != nil ? 32768 : 0))
+            let flags = try requireFlags(LeanJVMMetadataFlags.property(property, getter: getter, hasSetter: setter != nil))
+            proto.int(11, flags.flags)
             proto.int(2, index(property.name)); proto.data(3, property.kotlinType.map(sourceType) ?? type(property.type))
             if let receiver = property.kotlinReceiver { proto.data(5, sourceType(receiver)) }
-            if !property.modifiers.contains(.const), let getter { proto.int(7, functionFlags(getter) | (property.customGetter ? 64 : 0) | (property.isGetterInline ? 256 : 0)) }
+            if !property.modifiers.contains(.const), let getter {
+                proto.int(7, try requireFlags(LeanJVMMetadataFlags.method(getter,
+                    customAccessor: property.customGetter, inlineAccessor: property.isGetterInline)))
+            }
             if let setter {
-                proto.int(8, functionFlags(setter) | (property.customSetter ? 64 : 0) | (property.isSetterInline ? 256 : 0))
+                proto.int(8, try requireFlags(LeanJVMMetadataFlags.method(setter,
+                    customAccessor: property.customSetter, inlineAccessor: property.isSetterInline)))
                 proto.data(6, parameter(setter.parameterNames.first ?? "value", property.type, property.kotlinType))
             }
             var jvm = Proto()
@@ -194,7 +211,7 @@ enum JVMMetadata {
             if let carrier = property.annotationsMethod { jvm.data(2, signature(carrier.name, carrier.descriptor)) }
             if !property.modifiers.contains(.const), getter != nil { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
             if let method = property.setter { jvm.data(4, signature(method.name, method.descriptor)) }
-            if property.isMovedFromInterfaceCompanion { proto.int(101, 1) }
+            if flags.jvmFlags != 0 { proto.int(101, flags.jvmFlags) }
             proto.data(100, jvm.bytes); return proto.bytes
         }
         func metadataAnnotation(_ annotation: JVMAnnotation) throws -> Data {
@@ -249,7 +266,7 @@ enum JVMMetadata {
             return proto.bytes
         }
         func typeAlias(_ alias: JVMTypeAlias) throws -> Data {
-            var p = Proto(); p.int(1, visibility(alias.modifiers) | (alias.annotations.isEmpty ? 0 : 1)); p.int(2, index(alias.name))
+            var p = Proto(); p.int(1, try requireFlags(LeanJVMMetadataFlags.typeAlias(alias))); p.int(2, index(alias.name))
             for t in alias.typeParameters { p.data(3, typeParameter(t)) }
             p.data(4, sourceType(alias.underlyingType)); p.data(6, sourceType(alias.underlyingType))
             for annotation in alias.annotations { p.data(8, try metadataAnnotation(annotation)) }
@@ -257,8 +274,8 @@ enum JVMMetadata {
         }
         var package = Proto()
         if let declaration {
-            let modality = declaration.isSealed ? 48 : (declaration.isInterface || declaration.access & 0x0400 != 0 ? 32 : (declaration.access & 16 == 0 ? 16 : 0))
-            package.int(1, visibility(declaration.modifiers) | modality | (declaration.annotations.isEmpty ? 0 : 1) | (declaration.isValue ? 8192 : 0) | (declaration.isFunInterface ? 16384 : 0) | (declaration.isData ? 1024 : 0) | (declaration.isInner ? 512 : 0) | (declaration.isCompanion ? 384 : (declaration.isObject ? 320 : (declaration.isEnum ? 128 : (declaration.isAnnotation ? 256 : (declaration.isInterface ? 64 : 0))))))
+            let flags = try requireFlags(LeanJVMMetadataFlags.classDeclaration(declaration))
+            package.int(1, flags.flags)
             package.int(3, index(metadataName(declaration.name)))
             if let underlying = declaration.underlyingProperty { package.int(17, index(underlying)) }
             for alias in declaration.typeAliases { package.data(11, try typeAlias(alias)) }
@@ -276,19 +293,24 @@ enum JVMMetadata {
                 if member.isConstructor || member.isValueConstructor {
                     if member.isSynthetic { continue }
                     var proto = Proto()
-                    proto.int(1, (member.annotations.isEmpty ? 0 : 1) | (member.isPrivate ? 2 : (member.isInternal ? 0 : ((member.access ?? 0) & 4 != 0 ? 4 : 6))) | (member.isSecondaryConstructor ? 16 : 0))
-                    for (i, pair) in zip(member.parameterNames, Array(member.reference.parameters.dropFirst(member.kotlinParameterOffset))).enumerated() { proto.data(2, parameter(pair.0, pair.1, member.kotlinParameters.indices.contains(i) ? member.kotlinParameters[i] : nil, flags: (member.parameterDefaultFlags.indices.contains(i) && member.parameterDefaultFlags[i] ? 2 : 0) | (member.parameterAnnotations.indices.contains(i + member.kotlinParameterOffset) && !member.parameterAnnotations[i + member.kotlinParameterOffset].isEmpty ? 1 : 0), vararg: member.parameterVarargTypes.indices.contains(i) ? member.parameterVarargTypes[i] : nil)) }
+                    proto.int(1, try requireFlags(LeanJVMMetadataFlags.method(member, constructor: true)))
+                    for (i, pair) in zip(member.parameterNames, member.reference.parameters.dropFirst(member.kotlinParameterOffset)).enumerated() {
+                        let flags = try parameterFlags(member, index: i, annotationOffset: member.kotlinParameterOffset)
+                        proto.data(2, parameter(pair.0, pair.1,
+                            member.kotlinParameters.indices.contains(i) ? member.kotlinParameters[i] : nil,
+                            flags: flags, vararg: member.parameterVarargTypes.indices.contains(i) ? member.parameterVarargTypes[i] : nil))
+                    }
                     proto.data(100, signature(member.isValueConstructor ? "constructor-impl" : "<init>", member.metadataDescriptor ?? member.reference.descriptor)); package.data(8, proto.bytes)
-                } else if !accessorNames.contains(member.reference.name + member.reference.descriptor) { package.data(9, function(member)) }
+                } else if !accessorNames.contains(member.reference.name + member.reference.descriptor) { package.data(9, try function(member)) }
             }
-            for property in declaration.properties { package.data(10, propertyMetadata(property, functions: declaration.functions)) }
+            for property in declaration.properties { package.data(10, try propertyMetadata(property, functions: declaration.functions)) }
             package.int(101, index(program.moduleName))
-            if declaration.isInterface { package.int(104, 1) }
+            if flags.jvmFlags != 0 { package.int(104, flags.jvmFlags) }
         } else {
             for alias in program.typeAliases { package.data(5, try typeAlias(alias)) }
             let accessors = Set(program.properties.flatMap { [$0.getter.name + $0.getter.descriptor] + ($0.setter.map { [$0.name + $0.descriptor] } ?? []) })
-            for member in program.functions where !member.isMetadataHidden && !member.isSynthetic && member.reference.name != "<clinit>" && !accessors.contains(member.reference.name + member.reference.descriptor) { package.data(3, function(member)) }
-            for property in program.properties { package.data(4, propertyMetadata(property, functions: program.functions)) }
+            for member in program.functions where !member.isMetadataHidden && !member.isSynthetic && member.reference.name != "<clinit>" && !accessors.contains(member.reference.name + member.reference.descriptor) { package.data(3, try function(member)) }
+            for property in program.properties { package.data(4, try propertyMetadata(property, functions: program.functions)) }
             package.int(101, index(program.moduleName))
         }
         var record = Proto(); record.int(1, strings.count)
