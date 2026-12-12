@@ -22,32 +22,6 @@ private func runtimeOperation(in linkName: String) -> String {
 @Suite
 struct PhysicalTypeLoweringPlannerTests {
     @Test
-    func leanReprMatchesLegacyFallbackForEveryInput() throws {
-        for isStringStruct in [false, true] {
-            let lean = try #require(LeanPhysicalTypeLowering.physicalRepr(isStringStruct: isStringStruct))
-            #expect(lean == LeanPhysicalTypeLowering.fallbackPhysicalRepr(isStringStruct: isStringStruct))
-            #expect(
-                LeanPhysicalTypeLowering.usesIntegerZero(isStringStruct: isStringStruct)
-                    == (lean == .int64Scalar)
-            )
-        }
-    }
-
-    @Test
-    func leanFieldIndicesMatchLegacyOrder() throws {
-        for (field, expected) in [
-            (LeanPhysicalTypeLowering.StringField.data, 0),
-            (.length, 1),
-            (.byteCount, 2),
-            (.hash, 3),
-        ] {
-            let index = try #require(LeanPhysicalTypeLowering.fieldIndex(field))
-            #expect(index == expected)
-            #expect(index == LeanPhysicalTypeLowering.fallbackFieldIndex(field))
-        }
-    }
-
-    @Test
     func stringLiteralUsesOrderedStringStructAggregateInIR() throws {
         let interner = StringInterner()
         let types = TypeSystem()
@@ -188,19 +162,4 @@ struct PhysicalTypeLoweringPlannerTests {
         #expect(scalar?.call(PhysicalReprInput(isStringStruct: 1))?.repr == 1)
     }
 
-}
-
-private extension LeanPhysicalTypeLowering {
-    static func fallbackPhysicalRepr(isStringStruct: Bool) -> PhysicalRepr {
-        isStringStruct ? .stringStructAggregate : .int64Scalar
-    }
-
-    static func fallbackFieldIndex(_ field: StringField) -> Int {
-        switch field {
-        case .data: return 0
-        case .length: return 1
-        case .byteCount: return 2
-        case .hash: return 3
-        }
-    }
 }

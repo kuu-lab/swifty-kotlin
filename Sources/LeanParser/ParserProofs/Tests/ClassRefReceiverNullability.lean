@@ -1,4 +1,4 @@
-import ParserProofs.ClassRefReceiverNullability
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ClassRefReceiverNullability
 

@@ -67,7 +67,7 @@ struct ByteStringAPIShapeTests {
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Scripts/kotlinx_io_upstream/bytestring/api-shapes.expected.json")
+            .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/bytestring-api-shapes.expected.json")
         let index = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         #expect(index.schemaVersion == 1)
         #expect(index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
@@ -79,7 +79,7 @@ struct ByteStringAPIShapeTests {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
         let selectedLibrary: String? = allowDefaultStdlibLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
         let inputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [inputPath], stdlibLibraryPath: selectedLibrary,
+        let ctx = makeCompilationContext(inputs: [inputPath], includeStdlib: true, stdlibLibraryPath: selectedLibrary,
                                          allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: inputPath, contents: Data("fun main() = 0".utf8))
         #expect(ctx.options.stdlibLibraryPath == selectedLibrary)
@@ -378,7 +378,7 @@ struct RegexOptionEnumTests {
         if let cached = Self._sharedSema { return cached }
         var result: (SemaModule, StringInterner)?
         try withTemporaryFile(contents: "fun noop() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             result = (try #require(ctx.sema), ctx.interner)
         }
@@ -388,7 +388,7 @@ struct RegexOptionEnumTests {
     }
 
     private func runSemaCollectingDiagnostics(_ source: String) -> CompilationContext {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         do {
             try runSema(ctx)
         } catch {

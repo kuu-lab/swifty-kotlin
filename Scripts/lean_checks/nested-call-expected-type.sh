@@ -1,1 +1,2 @@
-run_lean_check '^CompilerCoreSemaTests\.NestedCallExpectedTypeLeanMigrationTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.NestedCallExpectedTypeLeanMigrationTests/(refinementStopsAfterFourNominalLevels|refinementRequiresEqualNominalShapesAndAConcreteProjectedArgument|concretePlanReusesOriginalNominalAndMakesBoundProjectionsInvariant|linkedHashMapRequiresNonNullableAnyAndATwoArgumentBound)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.NestedCallExpectedTypeLeanMigrationTests/(overloadRefinesNestedSelectorToTheExpectedElementType)' "$@"
