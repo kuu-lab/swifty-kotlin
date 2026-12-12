@@ -884,6 +884,38 @@ def sortedExpressions (expressions : ExpressionSet) : Array UInt32 :=
   expressions.ordered.qsort fun left right =>
     signedExpressionOrderKey left < signedExpressionOrderKey right
 
+inductive PrimitiveNullability where
+  | nonNull | nullable | platformType
+
+inductive RootType where
+  | unknown | error | unit | nullableUnit | platformUnit | nothing | any | stringStruct
+  | primitive (nullability : PrimitiveNullability)
+  | classType | typeParam | functionType | intersection | kClassType
+
+inductive SymbolKind where
+  | unknown | object | property | field | backingField | other
+
+def isReferenceType : RootType → Bool
+  | .unknown | .any | .classType | .typeParam | .functionType | .intersection | .kClassType => true
+  | .primitive .nullable | .primitive .platformType => true
+  | .error | .unit | .nullableUnit | .platformUnit | .nothing | .stringStruct | .primitive .nonNull => false
+
+def isDeclaredGlobalRoot (isThreadLocal : Bool) (type : RootType) : Bool :=
+  !isThreadLocal && isReferenceType type
+
+def isUndeclaredGlobalRoot (isThreadLocal : Bool) (kind : SymbolKind) : Bool :=
+  !isThreadLocal && (match kind with
+    | .object | .property | .field | .backingField => isReferenceType .unknown
+    | .unknown | .other => false)
+
+theorem threadLocalGlobalsAreExcluded (type : RootType) (kind : SymbolKind) :
+    isDeclaredGlobalRoot true type = false ∧ isUndeclaredGlobalRoot true kind = false := by
+  exact ⟨rfl, rfl⟩
+
+theorem declaredStaticGlobalUsesReferenceType (type : RootType) :
+    isDeclaredGlobalRoot false type = isReferenceType type := by
+  rfl
+
 def parameterSlot (ordinal : Nat) : Nat :=
   ordinal
 
