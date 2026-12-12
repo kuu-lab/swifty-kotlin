@@ -32,7 +32,7 @@ struct KotlinxIOByteStringSurfaceTests {
                 parsed.size + first + range.count
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -50,7 +50,7 @@ struct KotlinxIOByteStringSurfaceTests {
             for (b in bytes) { println(b) }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(count: 5)])
+        let ctx = try semaContext(from: source, expecting: [.error(count: 5)], includeStdlib: true)
         let codes = ctx.diagnostics.diagnostics
             .filter { $0.severity == .error }
             .map(\.code)
@@ -84,7 +84,7 @@ struct KotlinxIOPathSourceTests {
         fun temporary(): Path = SystemTemporaryDirectory
         fun missing(): FileNotFoundException = FileNotFoundException("missing")
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

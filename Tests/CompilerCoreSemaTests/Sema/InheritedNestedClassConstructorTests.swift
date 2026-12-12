@@ -488,7 +488,7 @@ struct InheritedNestedClassConstructorTests {
         """
         try withTemporaryFile(contents: source) { path in
             let libraryPath = useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: libraryPath)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: libraryPath)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }

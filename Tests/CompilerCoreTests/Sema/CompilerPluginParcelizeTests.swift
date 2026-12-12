@@ -58,7 +58,7 @@ struct CompilerPluginParcelizeTests {
 
     @Test
     func testGeneratesDescribeContentsAndWriteToParcel() throws {
-        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, validParcelizeSource], emit: .kirDump)
+        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, validParcelizeSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "parcelize plugin must not produce errors for valid @Parcelize: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -80,7 +80,7 @@ struct CompilerPluginParcelizeTests {
 
     @Test
     func testGeneratedMethodsReachKIR() throws {
-        let ctx = try kirContext(from: [parcelableStubSource, parcelizeStubSource, validParcelizeSource], emit: .kirDump)
+        let ctx = try kirContext(from: [parcelableStubSource, parcelizeStubSource, validParcelizeSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "KIR lowering must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -112,7 +112,7 @@ struct CompilerPluginParcelizeTests {
 
         class User(val name: String, val age: Int) : Parcelable
         """
-        let ctx = try semaContext(from: [parcelableStubSource, plainSource], emit: .kirDump)
+        let ctx = try semaContext(from: [parcelableStubSource, plainSource], emit: .kirDump, includeStdlib: true)
         let descMethods = try findMethodSymbols(named: "describeContents", in: ctx)
         #expect(descMethods.isEmpty)
         let writeMethods = try findMethodSymbols(named: "writeToParcel", in: ctx)
@@ -169,7 +169,7 @@ struct CompilerPluginParcelizeTests {
         @Parcelize
         class User(val name: String, val age: Int)
         """
-        let ctx = try semaContext(from: [parcelizeStubSource, missingSuperSource], expecting: [.anySeverity("KSWIFTK-SEMA-0484", atLeast: true)], emit: .kirDump)
+        let ctx = try semaContext(from: [parcelizeStubSource, missingSuperSource], expecting: [.anySeverity("KSWIFTK-SEMA-0484", atLeast: true)], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0484" },
@@ -191,7 +191,7 @@ struct CompilerPluginParcelizeTests {
         @Parcelize
         enum class Bar : Parcelable { A, B }
         """
-        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, invalidKindSource], expecting: [.anySeverity("KSWIFTK-SEMA-0485", atLeast: true)], emit: .kirDump)
+        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, invalidKindSource], expecting: [.anySeverity("KSWIFTK-SEMA-0485", atLeast: true)], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
         let kindErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0485" }
         #expect(kindErrors.count >= 2, "expected KSWIFTK-SEMA-0485 for non-class declarations, got: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
@@ -210,7 +210,7 @@ struct CompilerPluginParcelizeTests {
             inner class InnerUser(val x: Int) : Parcelable
         }
         """
-        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, innerSource], expecting: [.anySeverity("KSWIFTK-SEMA-0486", atLeast: true)], emit: .kirDump)
+        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, innerSource], expecting: [.anySeverity("KSWIFTK-SEMA-0486", atLeast: true)], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0486" },
@@ -232,7 +232,7 @@ struct CompilerPluginParcelizeTests {
             fun describeContents(): Int = 42
         }
         """
-        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, userDeclaredSource], emit: .kirDump)
+        let ctx = try semaContext(from: [parcelableStubSource, parcelizeStubSource, userDeclaredSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(2), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "errors: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -261,7 +261,7 @@ struct CompilerPluginParcelizeTests {
         class CustomUser(val id: Int) : Parcelable
         """
         let customFlag = "plugin:org.jetbrains.kotlin.parcelize:additionalAnnotation=com.example.MyCustomParcelize"
-        let ctx = try semaContext(from: [parcelableStubSource, customSource], emit: .kirDump, frontendFlags: [customFlag])
+        let ctx = try semaContext(from: [parcelableStubSource, customSource], emit: .kirDump, frontendFlags: [customFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty)
 

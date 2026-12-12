@@ -103,7 +103,7 @@ extension CompilerCoreTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         // testCallRejectsSpreadForNonVarargParameter
 
@@ -220,7 +220,7 @@ extension CompilerCoreTests {
         let source = """
         fun String.echo(): String = this
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -249,7 +249,7 @@ extension CompilerCoreTests {
         let source = """
         fun String?.echoNullable(): String = this ?: ""
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -277,7 +277,7 @@ extension CompilerCoreTests {
         let source = """
         class Box<out T, in U, V>
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -306,7 +306,7 @@ extension CompilerCoreTests {
             fun use() = helper(1)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -324,7 +324,7 @@ extension CompilerCoreTests {
             fun use() = helper(1)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -346,7 +346,7 @@ extension CompilerCoreTests {
             fun use() = pick(1)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let useSymbol = try #require(ctx.symbol("app.use"))
@@ -370,7 +370,7 @@ extension CompilerCoreTests {
             fun use() = 1
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
@@ -390,7 +390,7 @@ extension CompilerCoreTests {
             fun use() = 1
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
     }
@@ -409,7 +409,7 @@ extension CompilerCoreTests {
             fun use() = choose(1) + choose("a").length
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
     }
@@ -427,7 +427,7 @@ extension CompilerCoreTests {
             fun use() = h(1)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -445,7 +445,7 @@ extension CompilerCoreTests {
             fun use(): Int = calc(5)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let useSymbol = try #require(ctx.symbol("app.use"))
@@ -470,7 +470,7 @@ extension CompilerCoreTests {
             fun use() = f(1) + b(2)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
@@ -491,7 +491,7 @@ extension CompilerCoreTests {
             fun use() = f(1) + bar(2)
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
     }
@@ -519,7 +519,7 @@ extension CompilerCoreTests {
             fun use(r: Receiver): Receiver = with(r) { decorate(makePayload()) }
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
