@@ -7,7 +7,7 @@ import Testing
 struct BareThrowTests {
     @Test
     func rejectsThrowWithoutExpression() throws {
-        let ctx = makeContextFromSource("fun main() { throw }")
+        let ctx = makeContextFromSource("fun main() { throw }", includeStdlib: true)
         try runFrontend(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -16,7 +16,7 @@ struct BareThrowTests {
 
     @Test
     func keepsThrowWithExpression() throws {
-        let ctx = makeContextFromSource("fun main() { throw IllegalStateException(\"x\") }")
+        let ctx = makeContextFromSource("fun main() { throw IllegalStateException(\"x\") }", includeStdlib: true)
         try runFrontend(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }

@@ -15,7 +15,7 @@ extension BuildKIRRegressionTests {
         fun main(): kotlin.native.MemoryModel = Platform.memoryModel
         """
 
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
 
         return ctx
@@ -195,7 +195,7 @@ extension BuildKIRRegressionTests {
             """,
         ]
 
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
 
         return ctx
@@ -229,7 +229,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
 
         return ctx

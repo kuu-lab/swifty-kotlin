@@ -19,21 +19,54 @@ extension JVMFunctionBuilder {
     /// passes the specialized array — String[] for T=String — which the
     /// implementing class's erased-override bridge checkcasts back down.
     func specializedVarargElement(at index: Int, erased: JVMValueType, binding: CallBinding?) throws -> JVMValueType {
-        guard let binding,
-              let signature = program.sema.symbols.functionSignature(for: binding.chosenCallee),
-              signature.valueParameterIsVararg.indices.contains(index), signature.valueParameterIsVararg[index],
-              signature.parameterTypes.indices.contains(index)
-        else { return try arrayComponent(erased) }
-        let declared = signature.parameterTypes[index]
-        let typeVarBySymbol = program.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var substitution: [TypeVarID: TypeID] = [:]
-        for (symbol, argument) in zip(signature.typeParameterSymbols, binding.substitutedTypeArguments) {
-            guard let variable = typeVarBySymbol[symbol] else { continue }
-            substitution[variable] = argument
+        let signature = binding.flatMap { program.sema.symbols.functionSignature(for: $0.chosenCallee) }
+        let varargIndexInBounds = signature?.valueParameterIsVararg.indices.contains(index) == true
+        let isVararg = varargIndexInBounds && signature?.valueParameterIsVararg[index] == true
+        let parameterTypeInBounds = signature?.parameterTypes.indices.contains(index) == true
+        func bit(_ value: Bool) -> UInt8 { value ? 1 : 0 }
+        func input(substitutionState: UInt8) -> JVMVarargElementSelectionInput {
+            JVMVarargElementSelectionInput(
+                hasBinding: bit(binding != nil),
+                hasSignature: bit(signature != nil),
+                varargIndexInBounds: bit(varargIndexInBounds),
+                isVararg: bit(isVararg),
+                parameterTypeInBounds: bit(parameterTypeInBounds),
+                substitutionState: substitutionState
+            )
         }
-        let substituted = program.sema.types.substituteTypeParameters(in: declared, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
-        guard substituted != declared else { return try arrayComponent(erased) }
-        return try JVMClasspathIndex.argumentType(.invariant(substituted), sema: program.sema, ctx: program.context)
+        func substitutedTypes() -> (declared: TypeID, substituted: TypeID)? {
+            guard let binding, let signature, parameterTypeInBounds else { return nil }
+            let declared = signature.parameterTypes[index]
+            let typeVarBySymbol = program.sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+            var substitution: [TypeVarID: TypeID] = [:]
+            for (symbol, argument) in zip(signature.typeParameterSymbols, binding.substitutedTypeArguments) {
+                guard let variable = typeVarBySymbol[symbol] else { continue }
+                substitution[variable] = argument
+            }
+            let substituted = program.sema.types.substituteTypeParameters(in: declared, substitution: substitution, typeVarBySymbol: typeVarBySymbol)
+            return (declared, substituted)
+        }
+        var action = requireLeanResult(LeanParser.jvmVarargElementAction(input(substitutionState: UInt8.max)))
+        var substituted: TypeID?
+        if action == .needsSubstitution {
+            guard let types = substitutedTypes() else {
+                preconditionFailure("Lean requested a JVM vararg substitution with incomplete signature facts.")
+            }
+            substituted = types.substituted
+            let substitutionState: UInt8 = types.substituted == types.declared ? 0 : 1
+            action = requireLeanResult(LeanParser.jvmVarargElementAction(input(substitutionState: substitutionState)))
+        }
+        switch action {
+        case .erased:
+            return try arrayComponent(erased)
+        case .specialized:
+            guard let substituted else {
+                preconditionFailure("Lean selected a missing specialized JVM vararg component.")
+            }
+            return try JVMClasspathIndex.argumentType(.invariant(substituted), sema: program.sema, ctx: program.context)
+        case .needsSubstitution:
+            preconditionFailure("Lean repeatedly requested the same JVM vararg substitution.")
+        }
     }
 
     /// Evaluate explicit arguments in source order, then arrange parameter slots.
@@ -55,15 +88,32 @@ extension JVMFunctionBuilder {
         let varargIndex = declarations?.firstIndex(where: \.isVararg)
             ?? signature?.valueParameterIsVararg.firstIndex(of: true)
         let varargElement = try varargIndex.map { try specializedVarargElement(at: $0, erased: parameters[$0], binding: binding) }
+        let mappingFacts = args.indices.map { index in
+            JVMArgumentMappingFacts(
+                contextIndex: binding?.contextParameterArgumentMapping[index],
+                parameterIndex: binding?.parameterMapping[index],
+                labelParameterIndex: args[index].label.flatMap { label in
+                    declarations?.firstIndex { $0.name == label }
+                }
+            )
+        }
+        let mappingPlan = LeanParser.jvmArgumentMappingPlan(
+            contextParameterCount: contextParameterTypes.count,
+            valueParameterCount: parameters.count,
+            varargIndex: varargIndex,
+            arguments: mappingFacts
+        ) ?? fallbackArgumentMappingPlan(
+            contextParameterCount: contextParameterTypes.count,
+            valueParameterCount: parameters.count,
+            varargIndex: varargIndex,
+            arguments: mappingFacts
+        )
         var supplied: [Int: JVMValue] = [:]
         var suppliedContext: [Int: JVMValue] = [:]
         var varargValues: [(JVMValue, Bool)] = []
-        var positionalCursor = 0
         for (i, arg) in args.enumerated() {
-            if let contextIndex = binding?.contextParameterArgumentMapping[i] {
-                guard contextParameterTypes.indices.contains(contextIndex), suppliedContext[contextIndex] == nil else {
-                    throw fail("Invalid JVM context argument mapping.", id)
-                }
+            let selection = mappingPlan[i]
+            if case let .context(contextIndex) = selection {
                 let evaluated = try expression(arg.expr)
                 if terminated { throw JVMTerminatedExpression() }
                 let source: JVMValue
@@ -77,18 +127,21 @@ extension JVMFunctionBuilder {
                 continue
             }
             let index: Int
-            if let mapped = binding?.parameterMapping[i] {
-                index = mapped
-            } else if let named = arg.label.flatMap({ label in declarations?.firstIndex { $0.name == label } }) {
-                index = named
-            } else if let varargIndex, positionalCursor >= varargIndex {
-                index = varargIndex
-            } else {
-                index = positionalCursor
-                positionalCursor += 1
+            let isVararg: Bool
+            switch selection {
+            case let .value(target):
+                index = target
+                isVararg = false
+            case let .vararg(target):
+                index = target
+                isVararg = true
+            case .invalidContext:
+                throw fail("Invalid JVM context argument mapping.", id)
+            case .invalidValue:
+                throw fail("Invalid JVM argument mapping.", id)
+            case .context:
+                throw fail("Invalid JVM context argument mapping.", id)
             }
-            guard parameters.indices.contains(index), index == varargIndex || supplied[index] == nil else { throw fail("Invalid JVM argument mapping.", id) }
-            if index != varargIndex { positionalCursor = max(positionalCursor, index + 1) }
             let evaluated: JVMValue?
             let isNullLiteral: Bool
             if case .nullLiteral = arena.expr(arg.expr) {
@@ -127,10 +180,10 @@ extension JVMFunctionBuilder {
                TypeCheckHelpers().effectiveSamAbstractMethod(for: target.classSymbol, symbols: program.sema.symbols, types: program.sema.types) != nil {
                 source = try adaptSAM(source, target: signature.parameterTypes[index], at: arg.expr)
             }
-            if index == varargIndex {
+            if isVararg {
                 guard let element = varargElement else { throw fail("Missing JVM vararg component type.", id) }
                 let spread = arg.isSpread || arg.label != nil && source.type.referenceName?.hasPrefix("[") == true
-                if spread && element.referenceName != nil {
+                if requireLeanResult(LeanParser.jvmVarargCopiesSpreadArray(spread: spread, componentIsReference: element.referenceName != nil)) {
                     let array = JVMValueType.reference("[" + element.descriptor, nullable: false)
                     let erased = JVMValueType.reference("[Ljava/lang/Object;", nullable: false)
                     source = try jdkCall("java/util/Arrays", "copyOf", [erased, .int], erased, arguments: [source, textLength(source)], resolved: array)!
@@ -156,6 +209,57 @@ extension JVMFunctionBuilder {
             }
         }
         return (values, masks, suppliedContext)
+    }
+
+    private func fallbackArgumentMappingPlan(
+        contextParameterCount: Int,
+        valueParameterCount: Int,
+        varargIndex: Int?,
+        arguments: [JVMArgumentMappingFacts]
+    ) -> [JVMArgumentMappingSelection] {
+        var suppliedParameters: Set<Int> = []
+        var suppliedContexts: Set<Int> = []
+        var positionalCursor = 0
+        var result: [JVMArgumentMappingSelection] = []
+        result.reserveCapacity(arguments.count)
+
+        for argument in arguments {
+            if let contextIndex = argument.contextIndex {
+                guard (0 ..< contextParameterCount).contains(contextIndex),
+                      suppliedContexts.insert(contextIndex).inserted
+                else {
+                    result.append(.invalidContext)
+                    continue
+                }
+                result.append(.context(contextIndex))
+                continue
+            }
+
+            let index: Int
+            if let mapped = argument.parameterIndex {
+                index = mapped
+            } else if let named = argument.labelParameterIndex {
+                index = named
+            } else if let varargIndex, positionalCursor >= varargIndex {
+                index = varargIndex
+            } else {
+                index = positionalCursor
+                positionalCursor += 1
+            }
+            guard (0 ..< valueParameterCount).contains(index),
+                  index == varargIndex || suppliedParameters.insert(index).inserted
+            else {
+                result.append(.invalidValue)
+                continue
+            }
+            if index == varargIndex {
+                result.append(.vararg(index))
+            } else {
+                positionalCursor = max(positionalCursor, index + 1)
+                result.append(.value(index))
+            }
+        }
+        return result
     }
 
     func maskArguments(_ masks: [UInt32], constructor: Bool) throws -> [JVMValue] {

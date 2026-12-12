@@ -189,7 +189,8 @@ struct ExplicitGenericIntegerLiteralTests {
         """
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
-                inputs: [path], frontendFlags: useCache ? ["sema-cache"] : []
+                inputs: [path], frontendFlags: useCache ? ["sema-cache"] : [],
+                                includeStdlib: true
             )
             try runSema(ctx)
             let hasError = ctx.diagnostics.hasError
@@ -243,7 +244,7 @@ struct ExplicitGenericIntegerLiteralTests {
             arrayOf<Short>(1L)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(count: 8)], frontendFlags: useCache ? ["sema-cache"] : [])
+        let ctx = try semaContext(from: source, expecting: [.error(count: 8)], frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 8, "\(errors.map { $0.message })")
     }
@@ -256,7 +257,7 @@ struct ExplicitGenericIntegerLiteralTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let hasError = ctx.diagnostics.hasError
             #expect(!hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
@@ -329,7 +330,7 @@ struct ExplicitTypeArgumentInferencePlaceholderTests {
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
         try #require(FileManager.default.fileExists(atPath: manifest.path), "Shared stdlib artifact must have a manifest")
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
         return ctx
