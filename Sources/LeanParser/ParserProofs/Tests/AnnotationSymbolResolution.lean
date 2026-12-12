@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationSymbolResolution
+import ParserProofs.Annotation
 
 namespace ParserProofs.Tests.AnnotationSymbolResolution
 

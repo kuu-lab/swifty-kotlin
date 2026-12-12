@@ -81,7 +81,7 @@ struct DefaultImportedFunctionValueShadowingTests {
         package kuu2322emptymap
 
         val emptyMap: Map<String, String> = emptyMap()
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let errorSummaries = errors.map { diagnostic in
             let path = diagnostic.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } ?? "<unknown>"
@@ -129,7 +129,7 @@ struct DefaultArgumentExpectedTypeInferenceTests {
         fun <T : Any> directFunction(t: T): G<T, T> = create(t)
         fun <T> nullable(t: T): W<T> = W(G(t))
         fun concrete(): W<String> = W(G("ok"))
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -140,7 +140,7 @@ struct DefaultArgumentExpectedTypeInferenceTests {
         class G<T, R>(val t: T, val r: R? = null)
         class W<T>(val g: G<T, T>)
         fun <T : Any> make(t: T): W<T> = \(expression)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected an incompatible type argument")
     }
@@ -149,7 +149,7 @@ struct DefaultArgumentExpectedTypeInferenceTests {
         let ctx = try semaContext(from: """
         class G<T, R>(val t: T, val r: R? = null)
         fun <T : Any> make(t: T) { val result = G(t) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-INFER"))
     }
@@ -186,7 +186,7 @@ struct WildcardImportSupertypeResolutionTests {
         class F : Foo
         """
 
-        let ctx = try semaContext(from: [probeSource, mainSource])
+        let ctx = try semaContext(from: [probeSource, mainSource], includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let fooSym = try #require(ctx.symbol("probe.Foo"))
@@ -214,7 +214,7 @@ struct WildcardImportSupertypeResolutionTests {
         }
         """
 
-        let ctx = try semaContext(from: [probeSource, mainSource])
+        let ctx = try semaContext(from: [probeSource, mainSource], includeStdlib: true)
 
         #expect(
             ctx.diagnostics.diagnostics.isEmpty,
@@ -240,7 +240,7 @@ struct WildcardImportSupertypeResolutionTests {
         fun useIt(): String = F().act()
         """
 
-        let ctx = try semaContext(from: [probeSource, mainSource])
+        let ctx = try semaContext(from: [probeSource, mainSource], includeStdlib: true)
 
         #expect(
             ctx.diagnostics.diagnostics.isEmpty,
@@ -258,7 +258,7 @@ struct WildcardImportSupertypeResolutionTests {
         }
         """
 
-        let ctx = try semaContext(from: [probeSource, mainSource])
+        let ctx = try semaContext(from: [probeSource, mainSource], includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let comparableSym = try #require(ctx.symbol("kotlin.Comparable"))
@@ -293,7 +293,7 @@ struct WildcardImportSupertypeResolutionTests {
         class F : Foo
         """
 
-        let ctx = try semaContext(from: [probeSource, otherProbeSource, mainSource])
+        let ctx = try semaContext(from: [probeSource, otherProbeSource, mainSource], includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let otherFooSym = try #require(ctx.symbol("otherprobe.Foo"))
@@ -487,7 +487,7 @@ struct ImportedNestedSupertypeCollisionTests {
         let ctx = try semaContext(from: """
         class Key(val id: Int) {}
         class Element {}
-        """)
+        """, includeStdlib: true)
 
         #expect(
             ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
@@ -545,7 +545,7 @@ struct ImportedMemberShadowedOwnerTests {
             }
             """
         ]
-        let context = try semaContext(from: sources, stdlibLibraryPath: library)
+        let context = try semaContext(from: sources, includeStdlib: true, stdlibLibraryPath: library)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
     }

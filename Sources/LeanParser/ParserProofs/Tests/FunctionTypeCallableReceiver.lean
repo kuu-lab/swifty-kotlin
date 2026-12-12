@@ -1,4 +1,4 @@
-import ParserProofs.FunctionTypeCallableReceiver
+import ParserProofs.TypeSAMSubtype
 
 namespace ParserProofs
 

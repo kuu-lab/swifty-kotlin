@@ -15,7 +15,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
@@ -38,7 +38,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
@@ -58,7 +58,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bump", in: module, interner: ctx.interner)
@@ -88,7 +88,7 @@ extension BuildKIRRegressionTests {
             fun inc() { count++ }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "inc", in: module, interner: ctx.interner)
@@ -109,7 +109,7 @@ extension BuildKIRRegressionTests {
             fun inc() { count += 1 }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "inc", in: module, interner: ctx.interner)
@@ -130,7 +130,7 @@ extension BuildKIRRegressionTests {
             fun reset() { count = 0 }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "reset", in: module, interner: ctx.interner)
@@ -148,7 +148,7 @@ extension BuildKIRRegressionTests {
         }
         class Sub : Base() { override var count = 100 }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "inc", in: module, interner: ctx.interner)
@@ -170,7 +170,7 @@ extension BuildKIRRegressionTests {
         }
         class Sub : Base() { override var count = 100 }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "reset", in: module, interner: ctx.interner)
@@ -186,7 +186,7 @@ extension BuildKIRRegressionTests {
 extension BuildKIRRegressionTests {
 
     private func mainCalleeNames(_ source: String) throws -> (callees: [String], virtualCallees: [String], calls: [(SymbolID?, String)], ctx: CompilationContext) {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -299,7 +299,7 @@ extension BuildKIRRegressionTests {
             ++\(importedName)
             println(\(importedName))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         _ = try #require(ctx.sema)
@@ -458,7 +458,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         func copyTargets(_ body: [KIRInstruction]) -> Set<KIRExprID> {
@@ -496,7 +496,7 @@ extension BuildKIRRegressionTests {
 @Suite
 struct SmallIntegerIncrementWrapTests {
     private func loweredCalls(_ source: String, function: String = "main") throws -> (StringInterner, [KIRCallSite]) {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToLowering(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
@@ -558,7 +558,7 @@ struct SmallIntegerIncrementWrapTests {
             val m: Int? = 4
             println(m?.inc())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
@@ -569,7 +569,7 @@ struct SmallIntegerIncrementWrapTests {
             println('C'.minus('A'))
             println(2.0.times(4))
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let calls = kirCalls(in: body)
