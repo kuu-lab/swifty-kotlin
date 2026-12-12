@@ -377,57 +377,28 @@ extension ExprTypeChecker {
         }
     }
 
-    func rejectInvalidBuiltinCharCompoundAssignment(
+    func validateBuiltinCompoundAssignment(
         _ id: ExprID,
-        op: CompoundAssignOp,
+        op: BinaryOp,
         lhs: TypeID,
         rhs: TypeID,
         range: SourceRange,
         ctx: TypeInferenceContext
     ) -> Bool {
         let sema = ctx.sema
-        let binaryOp = driver.helpers.compoundAssignToBinaryOp(op)
-        let builtinRHS = resolvePrimitiveArithmeticUpperBound(
-            of: rhs, types: sema.types, symbols: sema.symbols
-        ) ?? rhs
-        let invalidResult = lhs == sema.types.charType
-            && [.add, .subtract].contains(binaryOp)
-            && builtinRHS != sema.types.intType
-        guard invalidResult || hasInvalidBuiltinCharArithmetic(op: binaryOp, lhs: lhs, rhs: builtinRHS, sema: sema) else {
-            return false
-        }
-        ctx.sema.diagnostics.error(
-            "KSWIFTK-SEMA-0002",
-            "No viable builtin Char operator for compound assignment.",
-            range: range
-        )
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return true
-    }
-
-    func isBuiltinCompoundAssignOperand(
-        op: CompoundAssignOp,
-        lhs: TypeID,
-        rhs: TypeID,
-        sema: SemaModule
-    ) -> Bool {
-        if op == .plusAssign, sema.types.makeNonNullable(lhs) == sema.types.stringType {
+        let message: String
+        switch BuiltinCompoundAssignmentPolicy.availability(op: op, lhs: lhs, rhs: rhs, sema: sema) {
+        case .allowed:
             return true
+        case .invalidChar:
+            message = "No viable builtin Char operator for compound assignment."
+        case .unavailable:
+            let operatorName = operatorFunctionNames(for: op, interner: ctx.interner)[0]
+            message = "No viable overload found for operator '\(ctx.interner.resolve(operatorName))'."
         }
-        let primitiveRHS = resolvePrimitiveArithmeticUpperBound(
-            of: rhs, types: sema.types, symbols: sema.symbols
-        ) ?? rhs
-        let underlyingOp = driver.helpers.compoundAssignToBinaryOp(op)
-        if lhs == sema.types.charType {
-            if underlyingOp == .add || underlyingOp == .subtract {
-                return primitiveRHS == sema.types.intType
-            }
-            return false
-        }
-        if primitiveRHS != rhs, sema.types.isUnsigned(lhs) != sema.types.isUnsigned(primitiveRHS) {
-            return false
-        }
-        return sema.types.isBuiltinArithmeticOperand(lhs) && sema.types.isBuiltinArithmeticOperand(primitiveRHS)
+        sema.diagnostics.error("KSWIFTK-SEMA-0002", message, range: range)
+        sema.bindings.bindExprType(id, type: sema.types.errorType)
+        return false
     }
 
     private func inferObjectCompoundAssignExpr(
@@ -671,19 +642,9 @@ extension ExprTypeChecker {
                 )
             }
             let underlyingOp = driver.helpers.compoundAssignToBinaryOp(op)
-            if rejectInvalidBuiltinCharCompoundAssignment(
-                id, op: op, lhs: local.type, rhs: valueType, range: range, ctx: ctx
-            ) {
-                return sema.types.errorType
-            }
-            guard isBuiltinCompoundAssignOperand(op: op, lhs: local.type, rhs: valueType, sema: sema) else {
-                let operatorName = operatorFunctionNames(for: underlyingOp, interner: interner)[0]
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
+            guard validateBuiltinCompoundAssignment(
+                id, op: underlyingOp, lhs: local.type, rhs: valueType, range: range, ctx: ctx
+            ) else {
                 return sema.types.errorType
             }
             // Arithmetic compound assignment keeps the target's own numeric type
@@ -926,19 +887,9 @@ extension ExprTypeChecker {
                 )
             }
             let underlyingOp = driver.helpers.compoundAssignToBinaryOp(op)
-            if rejectInvalidBuiltinCharCompoundAssignment(
-                id, op: op, lhs: propType, rhs: valueType, range: range, ctx: ctx
-            ) {
-                return sema.types.errorType
-            }
-            guard isBuiltinCompoundAssignOperand(op: op, lhs: propType, rhs: valueType, sema: sema) else {
-                let operatorName = operatorFunctionNames(for: underlyingOp, interner: interner)[0]
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0002",
-                    "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                    range: range
-                )
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
+            guard validateBuiltinCompoundAssignment(
+                id, op: underlyingOp, lhs: propType, rhs: valueType, range: range, ctx: ctx
+            ) else {
                 return sema.types.errorType
             }
             let resultType: TypeID = switch underlyingOp {
@@ -1256,20 +1207,10 @@ extension ExprTypeChecker {
             return sema.types.unitType
         }
 
-        if rejectInvalidBuiltinCharCompoundAssignment(
-            id, op: op, lhs: propType, rhs: valueType, range: range, ctx: ctx
-        ) {
-            return sema.types.errorType
-        }
         let underlyingOp = driver.helpers.compoundAssignToBinaryOp(op)
-        guard isBuiltinCompoundAssignOperand(op: op, lhs: propType, rhs: valueType, sema: sema) else {
-            let operatorName = operatorFunctionNames(for: underlyingOp, interner: interner)[0]
-            ctx.sema.diagnostics.error(
-                "KSWIFTK-SEMA-0002",
-                "No viable overload found for operator '\(interner.resolve(operatorName))'.",
-                range: range
-            )
-            sema.bindings.bindExprType(id, type: sema.types.errorType)
+        guard validateBuiltinCompoundAssignment(
+            id, op: underlyingOp, lhs: propType, rhs: valueType, range: range, ctx: ctx
+        ) else {
             return sema.types.errorType
         }
         if !isMutable {

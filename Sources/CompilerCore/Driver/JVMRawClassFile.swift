@@ -8,6 +8,8 @@ public struct JVMRawConstantPool: Sendable {
     public private(set) var entries: [Data] = [Data()]
     private var reifiedScanEntries: [UInt64] = [0]
 
+    private var referencePlan: JVMRawConstantPoolPlanResult?
+
     struct Invalid: Error {}
 
     public init() {}
@@ -23,6 +25,7 @@ public struct JVMRawConstantPool: Sendable {
         let count = Int(bytes[offset]) << 8 | Int(bytes[offset + 1])
         offset += 2
         var pool = JVMRawConstantPool()
+        var prefixes: [UInt64] = [0]
         var index = 1
         while index < count {
             try need(1)
@@ -42,14 +45,26 @@ public struct JVMRawConstantPool: Sendable {
             let entry = bytes[offset..<offset + size]
             pool.entries.append(Data(entry))
             pool.reifiedScanEntries.append(Self.reifiedScanEntry(entry, tag: tag))
+            // The Lean input keeps the tag in bits 32–39, followed by the first four bytes.
+            var prefix: UInt64 = 0
+            for (position, byte) in bytes[offset..<offset + min(size, 5)].enumerated() {
+                prefix |= UInt64(byte) << ((4 - position) * 8)
+            }
+            prefixes.append(prefix)
             offset += size
             index += 1
             if tag == 5 || tag == 6 {
                 guard index < count else { throw Invalid() }
                 pool.entries.append(Data())
                 pool.reifiedScanEntries.append(0)
+                prefixes.append(0)
                 index += 1
             }
+        }
+        if prefixes.count > 1 {
+            let plan = requireLeanResult(LeanParser.runScan(JVMRawConstantPoolPlanInput(prefixes: prefixes)))
+            precondition(plan.references.count == prefixes.count)
+            pool.referencePlan = plan
         }
         return (pool, offset)
     }
@@ -82,33 +97,44 @@ public struct JVMRawConstantPool: Sendable {
 
     public var count: Int { entries.count }
 
-    private func entry(_ index: Int, tag: UInt8) -> Data? {
-        guard entries.indices.contains(index), let first = entries[index].first, first == tag else { return nil }
-        return entries[index]
+    private enum ReferenceKind: UInt64 {
+        case utf8 = 1
+        case className = 7
+        case string = 8
+        case member = 9
     }
 
-    private func u2(_ data: Data, _ at: Int) -> Int {
-        let base = data.startIndex + at
-        return Int(data[base]) << 8 | Int(data[base + 1])
+    private func referenceWord(_ index: Int, kind: ReferenceKind) -> UInt64? {
+        guard let plan = referencePlan, plan.references.indices.contains(index) else { return nil }
+        let word = plan.references[index]
+        return word >> 48 == kind.rawValue ? word : nil
+    }
+
+    private func decodeUTF8(_ index: Int) -> String? {
+        guard let plan = referencePlan, entries.indices.contains(index) else { return nil }
+        return String(decoding: entries[index].dropFirst(Int(plan.dataOffset)), as: UTF8.self)
+    }
+
+    private func resolveText(_ index: Int, kind: ReferenceKind) -> String? {
+        guard let word = referenceWord(index, kind: kind) else { return nil }
+        return decodeUTF8(Int(UInt16(truncatingIfNeeded: word)))
     }
 
     public func utf8(_ index: Int) -> String? {
-        guard let data = entry(index, tag: 1) else { return nil }
-        return String(decoding: data.dropFirst(3), as: UTF8.self)
+        resolveText(index, kind: .utf8)
     }
 
     public func className(_ index: Int) -> String? {
-        guard let data = entry(index, tag: 7) else { return nil }
-        return utf8(u2(data, 1))
+        resolveText(index, kind: .className)
     }
 
     public func string(_ index: Int) -> String? {
-        guard let data = entry(index, tag: 8) else { return nil }
-        return utf8(u2(data, 1))
+        resolveText(index, kind: .string)
     }
 
     public func integer(_ index: Int) -> Int32? {
-        guard let data = entry(index, tag: 3) else { return nil }
+        guard entries.indices.contains(index), entries[index].first == 3 else { return nil }
+        let data = entries[index]
         let base = data.startIndex + 1
         let raw = UInt32(data[base]) << 24 | UInt32(data[base + 1]) << 16 | UInt32(data[base + 2]) << 8 | UInt32(data[base + 3])
         return Int32(bitPattern: raw)
@@ -116,10 +142,10 @@ public struct JVMRawConstantPool: Sendable {
 
     /// Owner, name and descriptor of a field/method/interface-method reference.
     public func memberReference(_ index: Int) -> (owner: String, name: String, descriptor: String)? {
-        guard entries.indices.contains(index), let tag = entries[index].first, [9, 10, 11].contains(tag) else { return nil }
-        let data = entries[index]
-        guard let owner = className(u2(data, 1)), let nameAndType = entry(u2(data, 3), tag: 12),
-              let name = utf8(u2(nameAndType, 1)), let descriptor = utf8(u2(nameAndType, 3)) else { return nil }
+        guard let word = referenceWord(index, kind: .member),
+              let owner = decodeUTF8(Int(UInt16(truncatingIfNeeded: word >> 32))),
+              let name = decodeUTF8(Int(UInt16(truncatingIfNeeded: word >> 16))),
+              let descriptor = decodeUTF8(Int(UInt16(truncatingIfNeeded: word))) else { return nil }
         return (owner, name, descriptor)
     }
 }

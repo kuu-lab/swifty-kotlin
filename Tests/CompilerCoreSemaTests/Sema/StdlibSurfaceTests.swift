@@ -8,7 +8,7 @@ import RuntimeABI
 /// compact-indexed lazy imports and do not emit or consume this archive.
 @Suite
 struct StdlibSemaSnapshotArchiveTests {
-    private let target = TargetTriple.hostDefault()
+    let target = TargetTriple.hostDefault()
 
     @Test
     func fingerprintKeepsKnownCompositeHashVector() {
@@ -103,7 +103,7 @@ struct StdlibSemaSnapshotArchiveTests {
 
     // MARK: - fixtures
 
-    private func load(artifact dir: URL) -> SemaSnapshotArchivePayload? {
+    func load(artifact dir: URL) -> SemaSnapshotArchivePayload? {
         StdlibSemaSnapshotArchive.load(
             from: dir.path,
             metadataPath: dir.appendingPathComponent("metadata.bin").path,
@@ -167,7 +167,7 @@ struct StdlibSemaSnapshotArchiveTests {
     /// The smallest artifact the snapshot writer can capture from: a compact
     /// v2 metadata index of inline function records plus one `.kirbin` blob
     /// per record, mirroring `writeFakeArtifact` in `StdlibArtifactCacheTests`.
-    private func makeFakeArtifact(inlineMangledNames: [String]) throws -> URL {
+    func makeFakeArtifact(inlineMangledNames: [String]) throws -> URL {
         let fm = FileManager.default
         let outputBase = FileManager.default.temporaryDirectory
             .appendingPathComponent("sema-snapshot-write-\(UUID().uuidString)")
