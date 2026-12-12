@@ -598,8 +598,8 @@ theorem coerceSigned_eq_some_iff (target : UnsignedKind) (value : Int) (literal 
     coerceSigned target value = some literal ↔
       0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit ∧ target.coercionLiteral = literal := by
   by_cases fits : 0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit
-  · simp [coerceSigned, fits, fits.1, fits.2]
-  · simp [coerceSigned, fits, ← and_assoc]
+  · simp [coerceSigned, fits]
+  · simp [coerceSigned, ← and_assoc]
 
 private def uint64Max : Nat := UnsignedKind.ulong.exclusiveLimit - 1
 
