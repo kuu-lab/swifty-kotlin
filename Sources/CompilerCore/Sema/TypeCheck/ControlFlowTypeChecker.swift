@@ -100,8 +100,7 @@ final class ControlFlowTypeChecker {
             locals: locals,
             ctx: ctx
         )
-        let iteratorCall: CallBinding?
-        let iteratorType: TypeID
+        let resolvedIterator: (callee: SymbolID, type: TypeID)?
         if let iteratorResolution {
             if let diagnostic = iteratorResolution.call.diagnostic {
                 ctx.sema.diagnostics.emit(diagnostic)
@@ -114,28 +113,37 @@ final class ControlFlowTypeChecker {
                 return nil
             }
 
-            let resolvedIteratorType = substituteResolvedType(
+            resolvedIterator = (iteratorChosen, substituteResolvedType(
                 iteratorSignature.returnType,
                 signature: iteratorSignature,
                 substitutedTypeArguments: iteratorResolution.call.substitutedTypeArguments,
                 sema: sema
-            )
-            if isDirectIteratorType(nonNullIterableType, sema: sema, interner: interner),
-               isStdlibIteratorIdentityExtension(iteratorChosen, sema: sema, interner: interner)
-            {
-                iteratorCall = nil
-                iteratorType = nonNullIterableType
-            } else {
-                iteratorCall = makeLoopOperatorCallBinding(
-                    from: iteratorResolution,
-                    chosenCallee: iteratorChosen
-                )
-                iteratorType = resolvedIteratorType
+            ))
+        } else {
+            resolvedIterator = nil
+        }
+
+        let directIterator = isDirectIteratorType(nonNullIterableType, sema: sema, interner: interner)
+        let identityExtension = directIterator && resolvedIterator.map {
+            isStdlibIteratorIdentityExtension($0.callee, sema: sema, interner: interner)
+        } == true
+        let iteratorCall: CallBinding?
+        let iteratorType: TypeID
+        switch LeanParser.loopIteratorReceiverSource(
+            resolvedCall: resolvedIterator != nil,
+            directIterator: directIterator,
+            identityExtension: identityExtension
+        ) {
+        case .callResult:
+            guard let iteratorResolution, let resolvedIterator else {
+                preconditionFailure("Lean selected a missing iterator call.")
             }
-        } else if isDirectIteratorType(nonNullIterableType, sema: sema, interner: interner) {
+            iteratorCall = makeLoopOperatorCallBinding(from: iteratorResolution, chosenCallee: resolvedIterator.callee)
+            iteratorType = resolvedIterator.type
+        case .receiverItself:
             iteratorCall = nil
             iteratorType = nonNullIterableType
-        } else {
+        case .missing:
             return nil
         }
 
@@ -243,122 +251,115 @@ final class ControlFlowTypeChecker {
         ctx: TypeInferenceContext
     ) -> ResolvedLoopOperator? {
         let sema = ctx.sema
-        func isZeroArgumentOperator(_ candidate: SymbolID) -> Bool {
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.flags.contains(.operatorFunction),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty,
-                  !symbol.flags.contains(.synthetic)
-                    || !excludesUnbackedSynthetic
-                    || sema.symbols.isSourceBackedSymbol(candidate)
-            else {
-                return false
-            }
-            return true
-        }
 
-        let receiverCandidates = driver.helpers.collectMemberFunctionCandidates(
-            named: calleeName,
-            receiverType: receiverType,
-            sema: sema,
-            interner: ctx.interner
-        )
-        let directCandidates = receiverCandidates.filter { candidate in
-            sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
-                && isZeroArgumentOperator(candidate)
-        }
-        let visibleDirectCandidates = ctx.filterByVisibility(directCandidates).visible
-        if !visibleDirectCandidates.isEmpty {
-            let call = CallExpr(range: range, calleeName: calleeName, args: [])
-            return ResolvedLoopOperator(
-                call: ctx.resolver.resolveCall(
-                    candidates: visibleDirectCandidates,
-                    call: call,
-                    expectedType: nil,
-                    implicitReceiverType: receiverType,
-                    ctx: sema
-                ),
-                dispatchReceiverSymbol: nil
-            )
-        }
-
-        for dispatchReceiver in ctx.implicitReceiverMemberLookupEntries() {
-            let candidates = driver.helpers.collectMemberFunctionCandidates(
-                named: calleeName,
-                receiverType: dispatchReceiver.type,
-                sema: sema,
-                interner: ctx.interner
-            ).filter { candidate in
-                sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
-                    && isZeroArgumentOperator(candidate)
+        func resolve(
+            _ candidates: [SymbolID],
+            dispatchReceiver: (type: TypeID, symbol: SymbolID?)? = nil
+        ) -> ResolvedLoopOperator? {
+            let eligible = candidates.filter { candidate in
+                guard let symbol = sema.symbols.symbol(candidate) else { return false }
+                let synthetic = symbol.flags.contains(.synthetic)
+                return LeanParser.isEligibleLoopOperator(
+                    memberExtension: sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+                    expectedMemberExtension: dispatchReceiver != nil,
+                    isOperator: symbol.flags.contains(.operatorFunction),
+                    zeroParameters: sema.symbols.functionSignature(for: candidate)?.parameterTypes.isEmpty == true,
+                    synthetic: synthetic,
+                    sourceBacked: synthetic && excludesUnbackedSynthetic && sema.symbols.isSourceBackedSymbol(candidate),
+                    excludesUnbackedSynthetic: excludesUnbackedSynthetic
+                )
             }
-            let dslVisibleCandidates = candidates.filter { !ctx.isCandidateBlockedByDslMarker($0) }
-            let visibleCandidates = ctx.filterByVisibility(dslVisibleCandidates).visible
-            guard !visibleCandidates.isEmpty else {
-                continue
+            let accessible = dispatchReceiver == nil ? eligible : eligible.filter {
+                !ctx.isCandidateBlockedByDslMarker($0)
             }
+            let visible = ctx.filterByVisibility(accessible).visible
+            guard !visible.isEmpty else { return nil }
 
             let call = CallExpr(
                 range: range,
                 calleeName: calleeName,
                 args: [],
-                dispatchReceiverTypes: [dispatchReceiver.type]
+                dispatchReceiverTypes: dispatchReceiver.map { [$0.type] } ?? []
             )
-            let viableCandidates = ctx.resolver.probeCall(
-                candidates: visibleCandidates,
-                call: call,
-                expectedType: nil,
-                implicitReceiverType: receiverType,
-                ctx: sema
-            ).viableCandidates.map(\.symbol)
-            guard !viableCandidates.isEmpty else {
-                continue
-            }
-
-            let resolved = ctx.resolver.resolveCall(
-                candidates: viableCandidates,
-                call: call,
-                expectedType: nil,
-                implicitReceiverType: receiverType,
-                preserveMemberExtensionAmbiguity: true,
-                ctx: sema
-            )
-            if resolved.chosenCallee != nil || resolved.diagnostic != nil {
-                return ResolvedLoopOperator(
-                    call: resolved,
-                    dispatchReceiverSymbol: dispatchReceiver.symbol
-                )
-            }
-        }
-
-        let extensionCandidates = driver.callChecker.collectExtensionCallCandidates(
-            named: calleeName,
-            memberLookupType: receiverType,
-            isSuperCall: false,
-            supertypeSymbols: [],
-            ctx: ctx,
-            locals: locals,
-            sema: sema,
-            interner: ctx.interner
-        ).filter { candidate in
-            sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil
-                && isZeroArgumentOperator(candidate)
-        }
-        let visibleExtensionCandidates = ctx.filterByVisibility(extensionCandidates).visible
-        if !visibleExtensionCandidates.isEmpty {
-            let call = CallExpr(range: range, calleeName: calleeName, args: [])
-            return ResolvedLoopOperator(
-                call: ctx.resolver.resolveCall(
-                    candidates: visibleExtensionCandidates,
+            let viable: [SymbolID]
+            if dispatchReceiver != nil {
+                viable = ctx.resolver.probeCall(
+                    candidates: visible,
                     call: call,
                     expectedType: nil,
                     implicitReceiverType: receiverType,
                     ctx: sema
+                ).viableCandidates.map(\.symbol)
+                guard !viable.isEmpty else { return nil }
+            } else {
+                viable = visible
+            }
+
+            return ResolvedLoopOperator(
+                call: ctx.resolver.resolveCall(
+                    candidates: viable,
+                    call: call,
+                    expectedType: nil,
+                    implicitReceiverType: receiverType,
+                    preserveMemberExtensionAmbiguity: dispatchReceiver != nil,
+                    ctx: sema
                 ),
-                dispatchReceiverSymbol: nil
+                dispatchReceiverSymbol: dispatchReceiver?.symbol
             )
         }
-        return nil
+
+        var dispatchReceivers: IndexingIterator<[(type: TypeID, symbol: SymbolID?)]>?
+        var step = LeanParser.LoopOperatorLookupStep.direct
+        var resolution: ResolvedLoopOperator?
+        while true {
+            switch step {
+            case .direct:
+                resolution = resolve(driver.helpers.collectMemberFunctionCandidates(
+                    named: calleeName,
+                    receiverType: receiverType,
+                    sema: sema,
+                    interner: ctx.interner
+                ))
+            case .memberExtension:
+                if dispatchReceivers == nil {
+                    dispatchReceivers = ctx.implicitReceiverMemberLookupEntries().makeIterator()
+                }
+                guard let dispatchReceiver = dispatchReceivers?.next() else {
+                    step = LeanParser.nextLoopOperatorLookup(after: step, outcome: .receiversExhausted)
+                    continue
+                }
+                resolution = resolve(driver.helpers.collectMemberFunctionCandidates(
+                    named: calleeName,
+                    receiverType: dispatchReceiver.type,
+                    sema: sema,
+                    interner: ctx.interner
+                ), dispatchReceiver: dispatchReceiver)
+            case .scopedExtension:
+                resolution = resolve(driver.callChecker.collectExtensionCallCandidates(
+                    named: calleeName,
+                    memberLookupType: receiverType,
+                    isSuperCall: false,
+                    supertypeSymbols: [],
+                    ctx: ctx,
+                    locals: locals,
+                    sema: sema,
+                    interner: ctx.interner
+                ))
+            case .accept:
+                return resolution
+            case .stop:
+                return nil
+            }
+
+            let outcome: LeanParser.LoopOperatorLookupOutcome
+            if let resolution {
+                outcome = resolution.call.chosenCallee != nil || resolution.call.diagnostic != nil
+                    ? .resolvedCall : .unresolvedCall
+            } else {
+                outcome = .noCandidates
+            }
+            step = LeanParser.nextLoopOperatorLookup(after: step, outcome: outcome)
+        }
     }
 
     private func reportMissingLoopIteratorConvention(
