@@ -14,7 +14,7 @@ struct LateinitKIRTests {
             fun read(): String = name
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "lateinit read should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -34,7 +34,7 @@ struct LateinitKIRTests {
             fun ready(): Boolean = ::name.isInitialized
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "lateinit isInitialized should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -63,7 +63,7 @@ struct LateinitKIRTests {
             println(::top.isInitialized)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "bound lateinit isInitialized should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -91,7 +91,7 @@ struct LateinitKIRTests {
             println(c::name.isInitialized)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)], includeStdlib: true)
 
         #expect(
             ctx.diagnostics.diagnostics.contains { diagnostic in
@@ -110,7 +110,7 @@ struct LateinitKIRTests {
         class C { lateinit var name: String }
         fun check(): Boolean = C::name.isInitialized
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.hasError,
                 "unbound C::name.isInitialized should be rejected: \(ctx.diagnostics.diagnostics.map { $0.message })")
@@ -125,7 +125,7 @@ struct LateinitKIRTests {
             lateinit var s: Short
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)], includeStdlib: true)
 
         let primitiveErrors = ctx.diagnostics.diagnostics.filter { diagnostic in
             diagnostic.code == "KSWIFTK-SEMA-LATEINIT"
@@ -142,7 +142,7 @@ struct LateinitKIRTests {
 
         fun invalid(property: KProperty0<*>): Boolean = property.isInitialized
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-LATEINIT", atLeast: true)], includeStdlib: true)
 
         #expect(
             ctx.diagnostics.diagnostics.contains { diagnostic in
@@ -163,7 +163,7 @@ struct LateinitKIRTests {
             fun read(): String = name
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
@@ -187,7 +187,7 @@ struct LateinitKIRTests {
             override fun setup() { s = "ready" }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)
@@ -219,7 +219,7 @@ struct LateinitKIRTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)
@@ -251,7 +251,7 @@ struct LateinitKIRTests {
             override fun read() = v
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError), "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let module = try #require(ctx.kir)

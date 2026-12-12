@@ -1,4 +1,4 @@
-import ParserProofs.ForHeaderBoundary
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs.Tests.ForHeaderBoundary
 

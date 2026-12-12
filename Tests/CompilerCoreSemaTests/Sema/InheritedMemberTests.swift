@@ -249,7 +249,7 @@ struct InheritedFunInterfaceSamTests {
         TestStdlibCache.shared.prepare()
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
-            inputs: [path], stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
+            inputs: [path], includeStdlib: true, stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath,
             allowDefaultStdlibLibrary: false
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
