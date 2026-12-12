@@ -52,20 +52,20 @@ theorem editsHaveArgumentSlots (input : Input) :
     · by_cases label : input.lastLabelIsToIndex = 0 <;>
         simp [plan, comparator, mask, short, singleBound, label]
     · simp [plan, comparator, mask, short, singleBound]
-  · rw [plan, if_neg comparator, if_neg mask]
+  · rw [plan, ite_eq_right comparator, ite_eq_right mask]
     dsimp only
     by_cases zero : input.defaultMask &&& 4 ≠ 0 ∧ input.argumentCount > 3
-    · rw [if_pos zero]
+    · rw [ite_eq_left zero]
       by_cases size : input.defaultMask &&& 8 ≠ 0 ∧ input.argumentCount > 4
-      · rw [if_pos size]
+      · rw [ite_eq_left size]
         exact size.2
-      · rw [if_neg size]
+      · rw [ite_eq_right size]
         exact zero.2
-    · rw [if_neg zero]
+    · rw [ite_eq_right zero]
       by_cases size : input.defaultMask &&& 8 ≠ 0 ∧ input.argumentCount > 4
-      · rw [if_pos size]
+      · rw [ite_eq_left size]
         exact size.2
-      · rw [if_neg size]
+      · rw [ite_eq_right size]
         trivial
 
 -- @describe scalar
