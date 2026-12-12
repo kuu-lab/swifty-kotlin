@@ -1,0 +1,569 @@
+// DIFF_JVM
+
+private fun case_list_associate() {
+    val numbers = listOf(1, 2, 3, 4)
+    println(numbers.associate { (it % 2) to (it * 10) })
+
+    val words = listOf("apple", "banana", "cherry")
+    println(words.associate { it.first() to it.length })
+
+    val single = listOf(42)
+    println(single.associate { (it - 40) to (it + 1) })
+
+    val empty = emptyList<Int>()
+    println(empty.associate { it to it })
+
+    println(numbers.filter { it > 2 }.associate { it to (it * 3) })
+}
+
+private fun case_list_associate_by() {
+    val words = listOf("apple", "banana", "cherry")
+    println(words.associateBy { it.length })
+
+    val numbers = listOf(1, 2, 3, 4)
+    println(numbers.associateBy { it % 2 })
+    println(numbers.associateBy({ it % 2 }, { it * 10 }))
+
+    val single = listOf("hello")
+    println(single.associateBy { it.length })
+
+    val empty = emptyList<Int>()
+    println(empty.associateBy { it })
+
+    println(numbers.filter { it > 2 }.associateBy { it % 2 })
+}
+
+private fun case_list_associate_with() {
+    // Basic associateWith on list of integers
+    val numbers = listOf(1, 2, 3, 4, 5)
+    println(numbers.associateWith { it * it })
+
+    // associateWith on list of strings
+    val words = listOf("hello", "world", "kotlin")
+    println(words.associateWith { it.length })
+
+    // associateWith returning string values
+    val nums = listOf(1, 2, 3)
+    println(nums.associateWith { "val_$it" })
+
+    // associateWith on single element list
+    val single = listOf(42)
+    println(single.associateWith { it + 1 })
+
+    // Chained: filter then associateWith
+    println(numbers.filter { it > 2 }.associateWith { it * 3 })
+
+    // Chained: map then associateWith
+    println(numbers.map { it.toString() }.associateWith { it.length })
+}
+
+private fun case_list_average_overflow() {
+    println(listOf(Int.MAX_VALUE, Int.MAX_VALUE).average())
+    println(listOf(2_000_000_000, 2_000_000_000, 2_000_000_000).average())
+    println(setOf(Int.MAX_VALUE, Int.MAX_VALUE - 1).average())
+    println(listOf(Long.MAX_VALUE, Long.MAX_VALUE).average())
+    println(listOf<Short>(Short.MAX_VALUE, Short.MAX_VALUE).average())
+    println(listOf<Byte>(Byte.MAX_VALUE, Byte.MAX_VALUE).average())
+}
+
+private fun case_list_chunked_invalid_size() {
+    val list = listOf(1, 2, 3)
+    try {
+        list.chunked(0)
+        println("list-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("list-zero:ok")
+    }
+    try {
+        list.chunked(-2)
+        println("list-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("list-negative:ok")
+    }
+
+    val iterable: Iterable<Int> = list
+    try {
+        iterable.chunked(0)
+        println("iterable-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("iterable-zero:ok")
+    }
+    try {
+        iterable.chunked(-2)
+        println("iterable-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("iterable-negative:ok")
+    }
+
+    val array: Iterable<Int> = arrayOf(1, 2, 3).toList()
+    try {
+        array.chunked(0)
+        println("array-iterable-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("array-iterable-zero:ok")
+    }
+    try {
+        array.chunked(-2)
+        println("array-iterable-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("array-iterable-negative:ok")
+    }
+
+    try {
+        list.chunked(0) { chunk -> chunk.sum() }
+        println("transform-zero:missing")
+    } catch (e: IllegalArgumentException) {
+        println("transform-zero:ok")
+    }
+    try {
+        list.chunked(-2) { chunk -> chunk.sum() }
+        println("transform-negative:missing")
+    } catch (e: IllegalArgumentException) {
+        println("transform-negative:ok")
+    }
+}
+
+private fun case_list_chunked_windowed() {
+    val list = listOf(1, 2, 3, 4, 5)
+    println(list.chunked(2))
+    println(list.chunked(3))
+    println(list.chunked(1))
+    println(list.chunked(6))
+
+    println(list.windowed(3, 1))
+    println(list.windowed(2, 2))
+    println(list.windowed(3, 2))
+}
+
+private fun case_list_destructuring() {
+    val (a, b, c) = listOf(1, 2, 3)
+    println(a)
+    println(b)
+    println(c)
+}
+
+private fun case_list_drop_last_while() {
+    val list = listOf(1, 2, 3, 4, 5)
+    println(list.dropLastWhile { it > 3 })
+    println(list.dropLastWhile { it < 10 })
+    println(list.dropLastWhile { it == 0 })
+    println(emptyList<Int>().dropLastWhile { it > 0 })
+}
+
+private fun case_list_element_at() {
+    val list = listOf(10, 20, 30, 40, 50)
+
+    // elementAt — valid index
+    println(list.elementAt(0))  // 10
+    println(list.elementAt(2))  // 30
+    println(list.elementAt(4))  // 50
+
+    // elementAtOrNull — valid and out-of-bounds
+    println(list.elementAtOrNull(1))   // 20
+    println(list.elementAtOrNull(99))  // null
+
+    // elementAtOrElse — valid and out-of-bounds
+    println(list.elementAtOrElse(1) { it * 100 })   // 20
+    println(list.elementAtOrElse(99) { it * 100 })  // 9900
+}
+
+// IndexOutOfBoundsException messages match the JVM ArrayList.
+private fun case_list_get_add_index_messages() {
+    val l = mutableListOf(1, 2, 3)
+    try { l[5] } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { listOf(1, 2, 3)[5] } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { l.add(10, 0) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { l[10] = 0 } catch (e: IndexOutOfBoundsException) { println(e.message) }
+    try { l.removeAt(10) } catch (e: IndexOutOfBoundsException) { println(e.message) }
+}
+
+private fun case_list_index_properties() {
+    val values = listOf(1, 2, 3)
+    println(values.lastIndex)
+    println(values.indices.toList())
+
+    val empty = emptyList<Int>()
+    println(empty.lastIndex)
+    println(empty.indices.toList())
+
+    println("abc".lastIndex)
+    println("".lastIndex)
+    val sequence: CharSequence = "abc"
+    println(sequence.indices.toList())
+    val emptySequence: CharSequence = ""
+    println(emptySequence.indices.toList())
+}
+
+private fun case_list_iterator() {
+    val list = listOf(10, 20, 30)
+    val iter = list.listIterator()
+
+    // Forward traversal
+    while (iter.hasNext()) {
+        print("${iter.next()} ")
+    }
+    println()
+
+    // Backward traversal
+    while (iter.hasPrevious()) {
+        print("${iter.previous()} ")
+    }
+    println()
+
+    // listIterator(index) starts the cursor at the given position.
+    val fromMiddle: ListIterator<Int> = list.listIterator(1)
+    print("${fromMiddle.next()} ")
+    print("${fromMiddle.next()} ")
+    println()
+
+    // MutableList.iterator() must be assignable to MutableIterator (covariant
+    // override), and remove() through it must mutate the backing list.
+    val mutable = mutableListOf(1, 2, 3, 4)
+    val mutIter: MutableIterator<Int> = mutable.iterator()
+    while (mutIter.hasNext()) {
+        if (mutIter.next() % 2 == 0) {
+            mutIter.remove()
+        }
+    }
+    println(mutable)
+
+    // MutableList.listIterator(index) must be assignable to MutableListIterator.
+    val mutableFromMiddle: MutableListIterator<Int> = mutable.listIterator(1)
+    print("${mutableFromMiddle.next()} ")
+    println()
+}
+
+private fun case_list_join_to_string() {
+    val list = listOf(1, 2, 3)
+    println(list.joinToString())
+    println(list.joinToString(" | "))
+    println(list.joinToString(prefix = "<", postfix = ">"))
+    println(list.joinToString(separator = ":", prefix = "[", postfix = "]"))
+    println(list.joinToString { (it * 10).toString() })
+    println(list.joinToString(",") { (it * 10).toString() })
+    println(list.joinToString(",", "[", "]") { (it * 10).toString() })
+
+    val strings = "a\r\nbb\r\nccc".split("\r\n")
+    println(strings.joinToString(",") { it.length.toString() })
+
+    val iter: Iterable<Int> = list
+    println(iter.joinToString("-") { (it * 2).toString() })
+}
+
+// Minimal regression for source-backed joinToString defaults through a safe call.
+private fun case_list_ksp429_safe_join_defaults() {
+    val values: List<String>? = listOf("one", "two")
+    println(values?.joinToString(","))
+    println(values?.joinToString(prefix = "<", postfix = ">"))
+    println(values?.joinToString(limit = 1))
+    println(values?.joinToString(truncated = "more", limit = 1))
+    val absent: List<String>? = null
+    println(absent?.joinToString(limit = 1))
+}
+
+private fun case_list_map_not_null() {
+    // Basic mapNotNull: identity on non-null list
+    val values = listOf(1, 0, 2)
+    val numbers = values.mapNotNull { it }
+    println(numbers)
+
+    // filterNotNull on list with nulls
+    val nullable = listOf("a", null, "b", null)
+    println(nullable.filterNotNull())
+
+    // mapNotNull with transformation returning null for some elements
+    val mixed = listOf(1, 2, 3, 4, 5)
+    val evens = mixed.mapNotNull { if (it % 2 == 0) it * 10 else null }
+    println(evens)
+
+    // mapNotNull on empty list
+    val empty = emptyList<Int>()
+    println(empty.mapNotNull { it })
+
+    // mapNotNull with all nulls returned
+    val allNull = listOf(1, 2, 3).mapNotNull<Int, String> { null }
+    println(allNull)
+
+    // mapNotNull with string transformation
+    val strings = listOf("hello", "", "world", "")
+    val nonEmpty = strings.mapNotNull { if (it.isEmpty()) null else it.uppercase() }
+    println(nonEmpty)
+
+    // mapNotNull with nullable input list
+    val withNulls = listOf<Int?>(1, null, 2, null, 3)
+    val doubled = withNulls.mapNotNull { if (it != null) it * 2 else null }
+    println(doubled)
+
+    // mapNotNull result type and size
+    val result = listOf(10, 20, 30).mapNotNull { if (it > 15) it else null }
+    println(result.size)
+    println(result)
+}
+
+private fun case_list_of() {
+    val list = listOf(1, 2, 3)
+    println(list)
+    println(list.size)
+    println(list[0])
+    println(list.get(0))
+    println(list.get(1))
+    println(list.get(2))
+    println(list.contains(2))
+    println(list.contains(5))
+    println(list.isEmpty())
+    println(listOf<Int>())
+    println(listOf("a", "b", "c").joinToString())
+    for (x in listOf(10, 20, 30)) {
+        println(x)
+    }
+}
+
+private fun case_list_partition() {
+    // Basic partition: even/odd
+    val list = listOf(1, 2, 3, 4, 5, 6)
+    val (evens, odds) = list.partition { it % 2 == 0 }
+    println(evens)
+    println(odds)
+
+    // Empty list
+    val empty = listOf<Int>()
+    val (a, b) = empty.partition { it > 0 }
+    println(a)
+    println(b)
+
+    // All match predicate
+    val allPos = listOf(1, 2, 3)
+    val (matched, unmatched) = allPos.partition { it > 0 }
+    println(matched)
+    println(unmatched)
+
+    // None match predicate
+    val (none, all) = allPos.partition { it < 0 }
+    println(none)
+    println(all)
+
+    // String partition
+    val words = listOf("apple", "banana", "cherry", "date")
+    val (long, short) = words.partition { it.length > 5 }
+    println(long)
+    println(short)
+
+    // Single element list
+    val single = listOf(42)
+    val (s1, s2) = single.partition { it > 0 }
+    println(s1)
+    println(s2)
+
+    // Partition preserves order
+    val nums = listOf(5, 3, 8, 1, 9, 2, 7)
+    val (big, small) = nums.partition { it >= 5 }
+    println(big)
+    println(small)
+}
+
+private fun case_list_plus_minus() {
+    val list = listOf(1, 2, 3)
+    println(list + 4)
+    println(list + listOf(4, 5))
+    println(list - 2)
+    println(list - listOf(2, 3))
+    println(list - setOf(1, 3))
+    println(list)
+}
+
+private fun case_list_sublist() {
+    val list = listOf(1, 2, 3, 4, 5)
+
+    // Basic subList
+    println(list.subList(1, 3))
+    println(list.subList(0, 5))
+    println(list.subList(2, 2))
+    println(list.subList(0, 0))
+    println(list.subList(0, 1))
+    println(list.subList(4, 5))
+
+    // subList with strings
+    val strings = listOf("a", "b", "c", "d")
+    println(strings.subList(1, 3))
+    println(strings.subList(0, 4))
+
+    // subList size and element access
+    val sub = list.subList(1, 4)
+    println(sub.size)
+    println(sub[0])
+    println(sub[1])
+    println(sub[2])
+
+    // subList contains
+    println(sub.contains(2))
+    println(sub.contains(5))
+
+    // subList indexOf
+    println(sub.indexOf(3))
+    println(sub.indexOf(5))
+
+    // subList isEmpty
+    println(list.subList(2, 2).isEmpty())
+    println(list.subList(1, 3).isEmpty())
+
+    // MutableList.subList(...) is a live view backed by the parent list.
+    val mutable = mutableListOf(10, 20, 30, 40, 50)
+    val mutableSub: MutableList<Int> = mutable.subList(1, 4)
+    println(mutableSub)
+    mutableSub[0] = 99
+    println(mutable)
+    mutableSub.clear()
+    println(mutable)
+
+    // KUU-633: fromIndex > toIndex must throw IllegalArgumentException
+    // (checkRangeIndexes contract), not IndexOutOfBoundsException.
+    try {
+        list.subList(3, 2)
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+    try {
+        list.subList(6, 4)
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+    try {
+        list.subList(-1, 2)
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+    try {
+        list.subList(0, 6)
+        println("unexpected")
+    } catch (e: IllegalArgumentException) {
+        println("IAE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+}
+
+private fun case_list_take_drop_last() {
+    val list = listOf(1, 2, 3, 4, 5)
+    println(list.takeLast(3))
+    println(list.dropLast(2))
+    println(list.takeLast(0))
+    println(list.dropLast(0))
+    println(list.takeLast(10))
+    println(list.dropLast(10))
+}
+
+private fun case_list_to_map() {
+    val list = listOf("a" to 1, "b" to 2, "c" to 3)
+    val map = list.toMap()
+    println(map)
+    println(listOf("a" to 1, "b" to 2, "a" to 3).toMap())
+}
+
+private fun case_list_transforms() {
+    val list = listOf(3, 1, 2, 1)
+    println(list.take(3))
+    println(list.drop(2))
+    println(list.reversed())
+    println(list.sorted())
+    println(list.distinct())
+}
+
+private fun case_list_unbound_property_reference() {
+    val size = List<Int>::size
+    println(size.get(listOf(1, 2)))
+    println(size.get(emptyList<Int>()))
+    val mutableSize = MutableList<Int>::size
+    println(mutableSize.get(mutableListOf(1, 2, 3)))
+}
+
+private fun case_list_unzip() {
+    // Zip lists of different lengths (truncates to shorter)
+    val long = listOf(1, 2, 3, 4, 5)
+    val short = listOf("x", "y")
+    println(long.zip(short))
+
+}
+
+private fun case_list_zip() {
+    // Basic zip
+    val a = listOf(1, 2, 3)
+    val b = listOf("a", "b", "c")
+    println(a.zip(b))
+
+    // Different lengths (shorter truncates)
+    val short = listOf(1, 2)
+    val long = listOf("x", "y", "z", "w")
+    println(short.zip(long))
+    println(long.zip(short))
+
+    // Single element zip
+    println(listOf(42).zip(listOf("hello")))
+
+    // Pair access
+    val pairs = listOf(1, 2, 3).zip(listOf("a", "b", "c"))
+    for (p in pairs) {
+        println("${p.first} -> ${p.second}")
+    }
+}
+
+fun main() {
+    println("=== list_associate ===")
+    case_list_associate()
+    println("=== list_associate_by ===")
+    case_list_associate_by()
+    println("=== list_associate_with ===")
+    case_list_associate_with()
+    println("=== list_average_overflow ===")
+    case_list_average_overflow()
+    println("=== list_chunked_invalid_size ===")
+    case_list_chunked_invalid_size()
+    println("=== list_chunked_windowed ===")
+    case_list_chunked_windowed()
+    println("=== list_destructuring ===")
+    case_list_destructuring()
+    println("=== list_drop_last_while ===")
+    case_list_drop_last_while()
+    println("=== list_element_at ===")
+    case_list_element_at()
+    println("=== list_get_add_index_messages ===")
+    case_list_get_add_index_messages()
+    println("=== list_index_properties ===")
+    case_list_index_properties()
+    println("=== list_iterator ===")
+    case_list_iterator()
+    println("=== list_join_to_string ===")
+    case_list_join_to_string()
+    println("=== list_ksp429_safe_join_defaults ===")
+    case_list_ksp429_safe_join_defaults()
+    println("=== list_map_not_null ===")
+    case_list_map_not_null()
+    println("=== list_of ===")
+    case_list_of()
+    println("=== list_partition ===")
+    case_list_partition()
+    println("=== list_plus_minus ===")
+    case_list_plus_minus()
+    println("=== list_sublist ===")
+    case_list_sublist()
+    println("=== list_take_drop_last ===")
+    case_list_take_drop_last()
+    println("=== list_to_map ===")
+    case_list_to_map()
+    println("=== list_transforms ===")
+    case_list_transforms()
+    println("=== list_unbound_property_reference ===")
+    case_list_unbound_property_reference()
+    println("=== list_unzip ===")
+    case_list_unzip()
+    println("=== list_zip ===")
+    case_list_zip()
+}

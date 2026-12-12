@@ -171,7 +171,7 @@ struct FunctionTypeIsCheckLoweringTests {
         case "when-!is": expression = "when (x) { !is \(target) -> true; else -> false }"
         default: expression = "x \(context) \(target)"
         }
-        let ctx = try kirContext(from: "fun check(x: ((Int) -> Int)?): Boolean = \(expression)")
+        let ctx = try kirContext(from: "fun check(x: ((Int) -> Int)?): Boolean = \(expression)", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
@@ -204,7 +204,7 @@ struct FunctionTypeIsCheckLoweringTests {
         let ctx = try kirContext(from: """
         @Suppress("CANNOT_CHECK_FOR_ERASED")
         fun check(value: Any): Boolean = value is suspend () -> Int
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
 
         let module = try #require(ctx.kir)
@@ -225,7 +225,7 @@ struct FunctionTypeIsCheckLoweringTests {
         let ctx = try kirContext(from: """
         import kotlin.coroutines.SuspendFunction0
         fun check(value: Any): Boolean = value is SuspendFunction0<*>
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: "\(ctx.diagnostics.diagnostics)"))
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
@@ -392,7 +392,7 @@ struct AutoCloseableCloseFinallyKIRTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,

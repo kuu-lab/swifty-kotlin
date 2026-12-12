@@ -1,4 +1,4 @@
-import ParserProofs.NativeVTableRootABI
+import ParserProofs.NativeLinker
 
 namespace ParserProofs.NativeVTableRootABI.Tests
 

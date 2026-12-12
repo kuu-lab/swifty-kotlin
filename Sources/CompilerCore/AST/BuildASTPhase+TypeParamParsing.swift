@@ -231,29 +231,18 @@ extension BuildASTPhase {
     ) -> [(name: InternedString, bound: TypeRefID)] {
         var result: [(name: InternedString, bound: TypeRefID)] = []
         var index = startIndex + 1
-        while index < tokens.count {
-            let token = tokens[index]
-            if token.kind == .symbol(.lBrace)
-                || token.kind == .symbol(.semicolon)
-                || token.kind == .symbol(.assign)
-            {
-                break
-            }
-            guard TypeRefParserCore.isTypeLikeNameToken(token.kind),
-                  let name = internedIdentifier(from: token, interner: interner)
-            else {
-                index += 1
-                continue
-            }
-            index += 1
-            guard index < tokens.count, tokens[index].kind == .symbol(.colon) else {
+        while index < tokens.count,
+              let entry = LeanParser.nextWhereClauseName(in: tokens, from: index, diagnostics: diagnostics)
+        {
+            index = entry.index + 1
+            guard let name = internedIdentifier(from: tokens[entry.index], interner: interner), entry.hasColon else {
                 continue
             }
             let colonToken = tokens[index]
             index += 1
             guard let boundEnd = LeanParser.whereClauseBoundEnd(
                 in: tokens, from: index, diagnostics: diagnostics
-            ), boundEnd >= index, boundEnd <= tokens.count else {
+            ), boundEnd >= index else {
                 return result
             }
             let boundTokens = Array(tokens[index ..< boundEnd])
@@ -273,9 +262,6 @@ extension BuildASTPhase {
                     "Expected type after ':'.",
                     range: boundTokens.first?.range ?? colonToken.range
                 )
-            }
-            if index < tokens.count, tokens[index].kind == .symbol(.comma) {
-                index += 1
             }
         }
         return result
@@ -303,14 +289,29 @@ extension BuildASTPhase {
         _ typeParams: [TypeParamDecl],
         whereClauses: [(name: InternedString, bound: TypeRefID)]
     ) -> [TypeParamDecl] {
-        guard !whereClauses.isEmpty else { return typeParams }
-        let clausesByName = Dictionary(grouping: whereClauses, by: \.name)
-        return typeParams.map { param in
-            let paramClauses = clausesByName[param.name] ?? []
-            guard !paramClauses.isEmpty else {
-                return param
+        guard !typeParams.isEmpty, !whereClauses.isEmpty else { return typeParams }
+        let parameterNames = typeParams.map { UInt64(UInt32(bitPattern: $0.name.rawValue)) }
+        let clauseNames = whereClauses.map { UInt64(UInt32(bitPattern: $0.name.rawValue)) }
+        guard let plan = LeanParser.runScan(
+            WhereClauseBoundsInput(names: parameterNames + clauseNames, parameterCount: UInt64(typeParams.count))
+        ), plan.links.count == typeParams.count + whereClauses.count,
+           plan.links.prefix(typeParams.count).allSatisfy({ $0 <= UInt64(whereClauses.count) }),
+           plan.links.dropFirst(typeParams.count).enumerated().allSatisfy({ offset, next in
+               next == 0 || (next > UInt64(offset + 1) && next <= UInt64(whereClauses.count))
+           })
+        else {
+            LeanParser.reportUnavailable(diagnostics, at: nil)
+            return typeParams
+        }
+        return zip(typeParams, plan.links).map { param, head in
+            guard head != 0 else { return param }
+            var mergedBounds = param.upperBounds
+            var link = head
+            while link != 0 {
+                let clauseIndex = Int(link) - 1
+                mergedBounds.append(whereClauses[clauseIndex].bound)
+                link = plan.links[typeParams.count + clauseIndex]
             }
-            let mergedBounds = param.upperBounds + paramClauses.map(\.bound)
             return TypeParamDecl(
                 name: param.name,
                 variance: param.variance,

@@ -218,7 +218,7 @@ struct NullComparisonSmartCastTests {
             return "$i"
         }
         fun box() = foo(null)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -230,7 +230,7 @@ struct NullComparisonSmartCastTests {
             return "not-null"
         }
         fun box(): String = resolveFromNullInt(null)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -243,7 +243,7 @@ struct NullComparisonSmartCastTests {
                 else -> "not-null"
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -258,7 +258,7 @@ struct NullComparisonSmartCastTests {
             if (x == null) return x.foo()
             return "not-null"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -317,7 +317,7 @@ struct NullComparisonSmartCastTests {
             }
             return "null"
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
@@ -333,7 +333,7 @@ struct NullComparisonSmartCastTests {
             }
             mutate()
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0024" }))
     }
@@ -391,7 +391,7 @@ struct NullBranchMutableMapTypeArgumentTests {
             box.set("value")
         }
         """
-        let ctx = try semaContext(from: source, emit: .executable, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let ctx = try semaContext(from: source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         let ast = try #require(ctx.ast)
