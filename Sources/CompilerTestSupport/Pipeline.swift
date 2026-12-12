@@ -34,12 +34,13 @@ func makeCompilationContext(
     stdlibOnly: Bool = false,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
+    jvmTarget: JVMTarget? = nil,
     reuseBundledStdlib: Bool = false
 ) -> CompilationContext {
     let destination = outputPath ?? FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString)
         .path
-    let options = CompilerOptions(
+    var options = CompilerOptions(
         moduleName: moduleName,
         inputs: inputs,
         outputPath: destination,
@@ -53,6 +54,9 @@ func makeCompilationContext(
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
     )
+    if let jvmTarget {
+        options.jvmTarget = jvmTarget
+    }
     if reuseBundledStdlib, interner == nil, diagnostics == nil,
        let context = StdlibSemaSnapshot.makeContext(options: options) {
         return context
