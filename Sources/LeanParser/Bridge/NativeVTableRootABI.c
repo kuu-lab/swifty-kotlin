@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_native_vtable_root_abi_compute(
-    size_t context, uint64_t input_count, lean_object *world);
+    size_t context, uint64_t input_count);
 
 uint64_t kswiftk_lean_parser_native_vtable_root_abi(
     const uint64_t *input, size_t input_count, uint64_t *output, size_t capacity) {
