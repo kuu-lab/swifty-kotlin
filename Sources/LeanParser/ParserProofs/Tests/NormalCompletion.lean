@@ -1,4 +1,4 @@
-import ParserProofs.NormalCompletion
+import ParserProofs.KIRCore
 
 namespace ParserProofs.Tests.NormalCompletion
 

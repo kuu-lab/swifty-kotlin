@@ -1,5 +1,38 @@
 import RuntimeABI
 
+// Raw values are decoded by CollectionCallPropagation.Operation.ofCode in Lean.
+enum CollectionDirectCallOperation: UInt8 {
+    case groupBy = 1
+    case associateBy = 2
+    case associateWith = 3
+    case associate = 4
+    case associateByTo = 5
+    case associateWithTo = 6
+    case groupByTo = 7
+    case map = 8
+    case filter = 9
+    case mapValues = 10
+    case mapKeys = 11
+    case filterKeys = 12
+    case filterValues = 13
+    case toList = 14
+    case take = 15
+    case drop = 16
+    case reversed = 17
+    case asReversed = 18
+    case sorted = 19
+    case distinct = 20
+    case shuffled = 21
+    case scan = 22
+    case runningFold = 23
+    case mapIndexed = 24
+    case mapNotNull = 25
+    case filterIndexed = 26
+    case filterNot = 27
+    case chunked = 28
+    case windowed = 29
+}
+
 // swiftformat:disable redundantMemberwiseInit
 final class CollectionLiteralLookupTables {
     let listLookup: ListLookupNames
@@ -11,6 +44,38 @@ final class CollectionLiteralLookupTables {
     let stringLookup: StringLookupNames
     let fileIOLookup: FileIOLookupNames
     let commonLookup: CommonLookupNames
+
+    private(set) lazy var directCallOperations: [InternedString: CollectionDirectCallOperation] = [
+        groupByName: .groupBy,
+        associateByName: .associateBy,
+        associateWithName: .associateWith,
+        associateName: .associate,
+        associateByToName: .associateByTo,
+        associateWithToName: .associateWithTo,
+        groupByToName: .groupByTo,
+        mapName: .map,
+        filterName: .filter,
+        mapValuesName: .mapValues,
+        mapKeysName: .mapKeys,
+        filterKeysName: .filterKeys,
+        filterValuesName: .filterValues,
+        toListName: .toList,
+        takeName: .take,
+        dropName: .drop,
+        reversedName: .reversed,
+        asReversedName: .asReversed,
+        sortedName: .sorted,
+        distinctName: .distinct,
+        shuffledName: .shuffled,
+        scanName: .scan,
+        runningFoldName: .runningFold,
+        mapIndexedName: .mapIndexed,
+        mapNotNullName: .mapNotNull,
+        filterIndexedName: .filterIndexed,
+        filterNotName: .filterNot,
+        chunkedName: .chunked,
+        windowedName: .windowed,
+    ]
 
     // Sequence factories whose call site is known to return a
     // RuntimeSequenceBox handle. The public `sequenceOf` / `emptySequence` /
