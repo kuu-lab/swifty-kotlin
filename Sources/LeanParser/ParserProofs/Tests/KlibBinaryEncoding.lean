@@ -1,4 +1,4 @@
-import ParserProofs.KlibBinaryEncoding
+import ParserProofs.KlibBinary
 
 namespace ParserProofs.KlibBinaryEncoding
 

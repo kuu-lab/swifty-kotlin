@@ -1,4 +1,4 @@
-import ParserProofs.ExpectActualTypeShape
+import ParserProofs.SemaExpectActual
 
 namespace ParserProofs.Tests.ExpectActualTypeShape
 

@@ -6,7 +6,7 @@ import Testing
 
 @Suite
 struct NativeCInteropBetaInteropApiTests {
-    private static let fixture = SemaFixture(surface: "BetaInteropApi")
+    private static let fixture = SemaFixture(surface: "BetaInteropApi", includeStdlib: true)
 
     private func sharedSema(
         sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -22,7 +22,7 @@ struct NativeCInteropBetaInteropApiTests {
     }
 
     private func runSemaCollectingDiagnostics(_ source: String) -> CompilationContext {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         do {
             try runSema(ctx)
         } catch {
@@ -127,7 +127,7 @@ struct NativeCInteropCArrayPointerTypeAliasTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError), "Expected CArrayPointer typealias to resolve, got: \(ctx.diagnostics.diagnostics)")
 
@@ -169,7 +169,7 @@ struct NativeCInteropCArrayPointerVarTypeAliasTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError), "Expected CArrayPointerVar typealias to resolve, got: \(ctx.diagnostics.diagnostics)")
 
@@ -210,7 +210,7 @@ struct NativeCInteropCOpaquePointerTypeAliasTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError), "Expected COpaquePointer typealias to resolve, got: \(ctx.diagnostics.diagnostics)")
 
@@ -254,7 +254,7 @@ struct NativeCInteropCOpaquePointerVarTypeAliasTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError), "Expected COpaquePointerVar typealias to resolve, got: \(ctx.diagnostics.diagnostics)")
 
@@ -293,7 +293,7 @@ struct NativeCInteropPointerElementOpsTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
         return ctx

@@ -169,7 +169,7 @@ struct VisibilityAccessControlTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -535,7 +535,7 @@ struct VisibilityAccessControlTests {
             return d.c + d.foo() + d.b
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }
 
@@ -567,7 +567,7 @@ struct VisibilityAccessControlTests {
             a.y += "K"
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }
 

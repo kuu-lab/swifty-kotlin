@@ -1,4 +1,4 @@
-import ParserProofs.KlibIrFlags
+import ParserProofs.KlibIr
 
 namespace ParserProofs.KlibIrFlags
 

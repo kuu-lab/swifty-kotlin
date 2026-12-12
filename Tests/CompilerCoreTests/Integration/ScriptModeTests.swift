@@ -97,7 +97,7 @@ struct ScriptModeTests {
         """
 
         try withTemporaryFiles(contents: [regular, script], fileExtension: "kts") { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
 
             for path in paths {
@@ -162,7 +162,7 @@ struct ScriptModeTests {
         1 + 2
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try LoadSourcesPhase().run(ctx)
             try LexPhase().run(ctx)
             try ParsePhase().run(ctx)
@@ -213,7 +213,7 @@ struct ScriptModeTests {
         println(greet("World"))
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try LoadSourcesPhase().run(ctx)
             try LexPhase().run(ctx)
             try ParsePhase().run(ctx)

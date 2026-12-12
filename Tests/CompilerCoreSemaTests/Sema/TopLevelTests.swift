@@ -311,7 +311,7 @@ struct TopLevelFunctionInvocationSyntaxTests {
     private func compileAndCollectDiagnostics(_ source: String) throws -> DiagnosticEngine {
         var result: DiagnosticEngine?
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             result = ctx.diagnostics
         }

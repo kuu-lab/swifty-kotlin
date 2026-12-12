@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationRetention
+import ParserProofs.Annotation
 
 namespace ParserProofs.Tests.AnnotationRetention
 

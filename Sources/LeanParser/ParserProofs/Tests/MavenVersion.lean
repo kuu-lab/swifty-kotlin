@@ -1,4 +1,4 @@
-import ParserProofs.MavenVersion
+import ParserProofs.Maven
 
 namespace ParserProofs.MavenVersion
 

@@ -1,4 +1,4 @@
-import ParserProofs.CallableReferenceDescription
+import ParserProofs.Callable
 
 namespace ParserProofs.Tests.CallableReferenceDescription
 

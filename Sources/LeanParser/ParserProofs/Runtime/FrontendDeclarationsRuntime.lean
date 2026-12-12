@@ -1,5 +1,5 @@
 import ParserProofs.FrontendDeclarations
-import ParserProofs.Runtime.BalancedDelimiters
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.TypeArgumentScans
 
 -- Original module: ParserProofs.Runtime.ASTDeclarationModifierPrefix

@@ -184,7 +184,7 @@ struct KIRVerifierTests {
             println("hello")
         }
         """
-        let ctx = makeContextFromSource(source, moduleName: "KIRVerifierSmoke")
+        let ctx = makeContextFromSource(source, moduleName: "KIRVerifierSmoke", includeStdlib: true)
         try runToLowering(ctx)
         let kirDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-KIR-0003"
@@ -214,7 +214,7 @@ struct KIRVerifierTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source, moduleName: "KIRVerifierNestedBigArity")
+        let ctx = makeContextFromSource(source, moduleName: "KIRVerifierNestedBigArity", includeStdlib: true)
         try runToLowering(ctx)
         let kirDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-KIR-0003"
@@ -244,7 +244,7 @@ struct KIRVerifierTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source, moduleName: "KIRVerifierWhenCast")
+        let ctx = makeContextFromSource(source, moduleName: "KIRVerifierWhenCast", includeStdlib: true)
         try runToLowering(ctx)
         let kirDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-KIR-0003"

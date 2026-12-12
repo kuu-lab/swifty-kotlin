@@ -23,7 +23,7 @@ struct CompanionMemberExtensionImportTests {
             fun use(t: Token): Int = t.wrapCause()
             fun useWithArgument(t: Token): Int = t.wrapCause { it + 1 }
             """
-        let ctx = try kirContext(from: [declaration, usage])
+        let ctx = try kirContext(from: [declaration, usage], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -34,7 +34,7 @@ struct CompanionMemberExtensionImportTests {
 
             fun use(t: Token): Int = t.wrapCause()
             """
-        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: [declaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 
@@ -71,7 +71,7 @@ struct CompanionMemberExtensionImportTests {
         fun <T, R> inScope(receiver: T, block: T.() -> R): R = receiver.block()
         fun use(): Int = inScope(Token) { 3.doubled }
         """
-        _ = try SemaFixture(surface: "companion argument receiver").make(source: source)
+        _ = try SemaFixture(surface: "companion argument receiver", includeStdlib: true).make(source: source)
     }
 
     @Test
@@ -105,7 +105,7 @@ struct CompanionMemberExtensionImportTests {
             }
         }
         """
-        let ctx = try semaContext(from: [declaration, usage])
+        let ctx = try semaContext(from: [declaration, usage], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -193,7 +193,7 @@ struct CompanionMemberExtensionImportTests {
             }
         }
         """
-        let ctx = try semaContext(from: [byteChannel, closeToken, sinkByteWriteChannel])
+        let ctx = try semaContext(from: [byteChannel, closeToken, sinkByteWriteChannel], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -229,7 +229,7 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        let ctx = try kirContext(from: [companionExtensionDeclaration, usage])
+        let ctx = try kirContext(from: [companionExtensionDeclaration, usage], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -265,7 +265,7 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        let ctx = try kirContext(from: [companionExtensionDeclaration, usage])
+        let ctx = try kirContext(from: [companionExtensionDeclaration, usage], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -290,7 +290,7 @@ struct CompanionMemberExtensionImportTests {
                 return f(1)
             }
             """
-        let ctx = try semaContext(from: [companionExtensionDeclaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        let ctx = try semaContext(from: [companionExtensionDeclaration, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
     }
 }
@@ -306,7 +306,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice<T>(val xs: List<T>, val f: (String) -> Int, val marker: Int = 0)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -336,7 +336,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice<T>(val xs: List<T>, val f: (String) -> Int)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -359,7 +359,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice private constructor(val value: Int)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -380,7 +380,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             abstract class Choice(val value: Int)
         }
-        """)
+        """, includeStdlib: true)
 
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -405,7 +405,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice(val xs: List<Int>, val f: (String) -> Int, val marker: Int = 0)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
@@ -423,7 +423,7 @@ struct CompanionNestedConstructorResolutionTests {
         class Box(val value: Int)
         typealias Alias = Box
         fun make(): Box = Alias(1)
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -443,7 +443,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice(val value: Int)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -468,7 +468,7 @@ struct CompanionNestedConstructorResolutionTests {
             }
             class Choice(value: Any)
         }
-        """)
+        """, includeStdlib: true)
 
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }

@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 
 namespace TypeArguments.FFI
 
