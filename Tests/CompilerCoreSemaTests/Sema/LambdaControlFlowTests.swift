@@ -215,7 +215,7 @@ struct LambdaBreakContinueScopeTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // 0: break crossing the lambda boundary
@@ -316,7 +316,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }())
         }
-        """)
+        """, includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -325,7 +325,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }.invoke())
         }
-        """)
+        """, includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -334,7 +334,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }!!)
         }
-        """)
+        """, includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -343,7 +343,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 }[0])
         }
-        """)
+        """, includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -352,7 +352,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println((foo@{ return@foo 7 })())
         }
-        """)
+        """, includeStdlib: true)
         assertNoErrors(in: ctx)
     }
 
@@ -361,7 +361,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(run(foo@{ return@foo 7 }))
         }
-        """)
+        """, includeStdlib: true)
         assertNoErrors(in: ctx)
     }
 
@@ -373,7 +373,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 } as () -> Int)
         }
-        """)
+        """, includeStdlib: true)
         assertNoErrors(in: ctx)
     }
 
@@ -382,7 +382,7 @@ struct DirectLambdaLabelBindingTests {
         fun main() {
             println(foo@{ return@foo 7 } as? () -> Int)
         }
-        """)
+        """, includeStdlib: true)
         assertNoErrors(in: ctx)
     }
 
@@ -392,7 +392,7 @@ struct DirectLambdaLabelBindingTests {
             val f = foo@{ return@foo 7 }
             println(f())
         }
-        """)
+        """, includeStdlib: true)
         assertNoErrors(in: ctx)
     }
 
@@ -403,7 +403,7 @@ struct DirectLambdaLabelBindingTests {
                 println(foo@{ return@foo 7 }())
             })
         }
-        """)
+        """, includeStdlib: true)
         assertLabelDoesNotDenoteFunction("foo", in: ctx)
     }
 
@@ -414,7 +414,7 @@ struct DirectLambdaLabelBindingTests {
                 run { return@foo }
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
         let diags = ctx.diagnostics.diagnostics
         let matched = diags.contains {
             $0.code == "KSWIFTK-SEMA-0042" && $0.severity == .error

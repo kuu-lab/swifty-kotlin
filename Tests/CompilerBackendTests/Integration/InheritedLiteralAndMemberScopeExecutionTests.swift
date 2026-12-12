@@ -70,8 +70,33 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = try stdlib()
         let source = try fixture("Scripts/diff_cases/inherited_literal_member_scope.kt")
-        let consumer = try fixture("Scripts/compiler_fixtures/overload_scope/LibraryConsumer.kt")
-        let expected = try fixture("Scripts/compiler_fixtures/overload_scope/LibraryConsumer.expected")
+        let consumer = Data("""
+        import collisioncontract.*
+        fun Collision.consumerGate(): String = gate(true) { "message" }
+        fun Collision.consumerWidth() {
+            val values: Map<Long, Int> = mapOf(0L to 1)
+            values.forEach { (number, length) -> println(width(number)) }
+        }
+        fun main() {
+            val reader: ChildReader = Reader()
+            println(reader.read("consumer", 2))
+            println(Collision().consumerGate())
+            Collision().consumerWidth()
+            Priority().check()
+            ExtensionFallback().check()
+            Outer().Inner().check()
+        }
+
+        """.utf8)
+        let expected = Data("""
+        102
+        top-boolean
+        7
+        member-int
+        extension-int
+        outer-long
+
+        """.utf8)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var completed = false
@@ -143,7 +168,11 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
         try #require(importedSignature.returnType == sema.types.longType)
 
         let rejected = directory.appendingPathComponent("Rejected.kt")
-        let rejectedSource = try fixture("Scripts/compiler_fixtures/overload_scope/LibraryConsumerRejected.kt")
+        let rejectedSource = Data("""
+        import collisioncontract.*
+        fun ordinaryIntIsNotLong(reader: ChildReader, count: Int) { reader.read("sink", count) }
+
+        """.utf8)
         try rejectedSource.write(to: rejected)
         let rejectedFrontend = makeCompilationContext(
             inputs: [rejected.path], searchPaths: [producerArtifact.path],

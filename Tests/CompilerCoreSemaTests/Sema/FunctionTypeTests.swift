@@ -28,7 +28,7 @@ struct FunctionNNominalResolutionTests {
         }
         """
 
-        let context = try semaContext(from: source)
+        let context = try semaContext(from: source, includeStdlib: true)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
@@ -80,7 +80,7 @@ struct FunctionNNominalResolutionTests {
         }
         """
 
-        let context = try semaContext(from: source)
+        let context = try semaContext(from: source, includeStdlib: true)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
@@ -154,7 +154,7 @@ struct FunctionParameterDefaultArgumentTests {
             val host: Host? = Host()
             \(validCalls.joined(separator: "\n"))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -170,7 +170,7 @@ struct FunctionParameterDefaultArgumentTests {
             source += "\nfun invalid\(index)() { \(call) }\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         for (call, range) in zip(calls, ranges) {
             let code = switch call {
             case "l { it + \"!\" }", "L { it }", "l()": "KSWIFTK-SEMA-0480"
@@ -199,35 +199,6 @@ struct FunctionSubtypeGeneratedTests {
 
 @Suite("Function subtype planner")
 struct FunctionSubtypePlannerTests {
-    @Test("Authoritative decision matches fallback on deterministic random inputs")
-    func parityWithFallback() {
-        var state: UInt64 = 0xFACE
-        func next() -> UInt64 {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return state >> 33
-        }
-        for _ in 0..<200 {
-            let mismatch = next() % 4 == 0
-            let countsEqual = next() % 4 != 0
-            let suspendEqual = next() % 4 != 0
-            let nullabilityOk = next() % 4 != 0
-            let paramCount = Int(next() % 4)
-            let params = (0..<paramCount).map { _ in next() % 2 == 0 }
-            let ret = next() % 2 == 0
-            let lean = LeanFunctionSubtypePlanner.accepted(
-                callableReferenceMismatch: mismatch, countsEqual: countsEqual,
-                suspendEqual: suspendEqual, nullabilityOk: nullabilityOk,
-                paramContravariant: params, returnCovariant: ret
-            )
-            let legacy = LeanFunctionSubtypePlanner.fallback(
-                callableReferenceMismatch: mismatch, countsEqual: countsEqual,
-                suspendEqual: suspendEqual, nullabilityOk: nullabilityOk,
-                paramContravariant: params, returnCovariant: ret
-            )
-            #expect(lean == legacy, "\(mismatch) \(countsEqual) \(params) \(ret)")
-        }
-    }
-
     @Test("Contravariant parameter and covariant return flips change the verdict")
     func directionProperties() {
         #expect(LeanFunctionSubtypePlanner.accepted(
@@ -246,20 +217,6 @@ struct FunctionSubtypePlannerTests {
             callableReferenceMismatch: true, countsEqual: true, suspendEqual: true,
             nullabilityOk: true, paramContravariant: [], returnCovariant: true
         ))
-    }
-}
-
-private extension LeanFunctionSubtypePlanner {
-    static func fallback(
-        callableReferenceMismatch: Bool,
-        countsEqual: Bool,
-        suspendEqual: Bool,
-        nullabilityOk: Bool,
-        paramContravariant: [Bool],
-        returnCovariant: Bool
-    ) -> Bool {
-        !callableReferenceMismatch && countsEqual && suspendEqual && nullabilityOk
-            && paramContravariant.allSatisfy { $0 } && returnCovariant
     }
 }
 

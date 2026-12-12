@@ -402,7 +402,7 @@ struct AnnotationSemanticTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         do {
             let samplePath = ctx.inputPath()
@@ -842,7 +842,7 @@ struct AnnotationSemanticTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let sema = try #require(ctx.sema)

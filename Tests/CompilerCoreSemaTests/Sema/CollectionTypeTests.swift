@@ -35,7 +35,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
             println(ints.add(2..4))
             println(ints.contains("x"))
         }
-        """, expecting: [.error(count: 18)])
+        """, expecting: [.error(count: 18)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 18, "\(ctx.diagnostics.diagnostics)")
@@ -73,7 +73,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
             println(map.remove(1))
             println(map.containsKey(2))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -95,7 +95,7 @@ struct CollectionShuffledRandomArgumentConformanceTests {
             println(mutableListOf(1, 2, 3).shuffled(42))
             println(setOf(1, 2, 3).shuffled(42))
         }
-        """, expecting: [.error(count: 8)])
+        """, expecting: [.error(count: 8)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 8, "\(ctx.diagnostics.diagnostics)")
@@ -120,7 +120,7 @@ struct CollectionShuffledRandomArgumentConformanceTests {
             println((1..10).shuffled().size)
             println(ints.shuffled(42))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -138,7 +138,7 @@ struct CollectionShuffledCalleeSelectionTests {
             val ints = listOf(1, 2, 3)
             return ints.shuffled(Random(42)).size + ints.shuffled(42).length
         }
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let callSites = sema.bindings.callBindings.values.compactMap { binding -> String? in
             guard let symbol = sema.symbols.symbol(binding.chosenCallee) else { return nil }
@@ -234,7 +234,7 @@ struct PersistentListRemoveAllOverloadResolutionTests {
         if usingStdlibKklib {
             TestStdlibCache.shared.prepare()
         }
-        let ctx = try semaContext(from: Self.source, allowDefaultStdlibLibrary: usingStdlibKklib)
+        let ctx = try semaContext(from: Self.source, includeStdlib: true, allowDefaultStdlibLibrary: usingStdlibKklib)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map {
             "\($0.code): \($0.message) at \($0.primaryRange?.start.offset ?? -1)"
         }
@@ -418,7 +418,7 @@ struct HashSetInternalMetadataTests {
 
     private func context(_ source: String, useArtifact: Bool) throws -> CompilationContext {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         return ctx
     }
 }
@@ -472,7 +472,7 @@ struct PairTripleNominalAnchorTests {
         fun passThroughPair(p: Pair<Int, String>): Pair<Int, String> = p
         fun passThroughCharset(c: kotlin.text.Charset): kotlin.text.Charset = c
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let expectations: [(names: [String], ownerFile: String, kind: SymbolKind)] = [

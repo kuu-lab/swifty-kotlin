@@ -391,7 +391,8 @@ struct ContextStdlibHelperOptInTests {
         fun useContextHelpers(): String =
             context("one") { contextOf<String>() } +
                 context(1, 2) { contextOf<Int>().toString() }
-        """
+        """,
+            includeStdlib: true
         )
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -408,7 +409,8 @@ struct ContextStdlibHelperOptInTests {
 
         fun caller(): Int = markedApi()
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)]
+            expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)],
+            includeStdlib: true
         )
 
         #expect(ctx.diagnostics.diagnostics.contains {
