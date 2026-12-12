@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMDataObjectSynthesis
+import ParserProofs.Runtime.JVMCodegenPlansRuntime
 
 namespace ParserProofs.Tests.JVMDataObjectSynthesis
 

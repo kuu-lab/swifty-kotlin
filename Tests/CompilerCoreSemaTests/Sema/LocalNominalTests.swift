@@ -403,7 +403,7 @@ struct LocalNominalDiagnosticPreservationTests {
         }
         """
 
-        _ = try semaContext(from: source, expecting: [])
+        _ = try semaContext(from: source, expecting: [], includeStdlib: true)
     }
 }
 
@@ -562,7 +562,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
     /// The shared stdlib cache covers artifact mode; `fromSource` exercises the bundled source path.
     private func makeTestContext(_ source: String, fromSource: Bool) throws -> CompilationContext {
         if fromSource {
-            return makeContextFromSource(source)
+            return makeContextFromSource(source, includeStdlib: true)
         }
         TestStdlibCache.shared.prepare()
         let library = try #require(
@@ -572,7 +572,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
         try #require(FileManager.default.fileExists(atPath: manifest.path))
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return ctx
     }

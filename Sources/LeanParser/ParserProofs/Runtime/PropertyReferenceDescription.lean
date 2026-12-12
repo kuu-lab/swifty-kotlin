@@ -1,4 +1,4 @@
-import ParserProofs.CallableReferenceDescription
+import ParserProofs.Callable
 import ParserProofs.Runtime.DescriptionTransport
 
 namespace ParserProofs.Runtime.PropertyReferenceDescription

@@ -355,7 +355,7 @@ struct GenericCallCommonIntersectionInferenceTests {
         var inputPath: String?
         try withTemporaryFile(contents: source) { path in
             inputPath = path
-            let compilationContext = makeCompilationContext(inputs: [path])
+            let compilationContext = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(compilationContext)
             context = compilationContext
         }
@@ -456,7 +456,7 @@ struct GenericCallExpectedReturnNestedArgumentTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)

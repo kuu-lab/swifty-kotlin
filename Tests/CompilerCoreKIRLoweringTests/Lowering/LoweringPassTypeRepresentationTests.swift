@@ -218,7 +218,7 @@ extension LoweringPassRegressionTests {
             println(B<Int>::foo.returnType.toString())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "InheritedGenericFuncRef", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "InheritedGenericFuncRef", emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "inherited generic function reference should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -261,7 +261,7 @@ extension LoweringPassRegressionTests {
             println(B<Int>::foo.parameters[1].type.toString())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "InheritedGenericFuncRefParams", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "InheritedGenericFuncRefParams", emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "inherited generic function reference should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -368,7 +368,7 @@ extension LoweringPassRegressionTests {
             }
             fun main() {}
             """
-        let ctx = try loweringContext(from: [source], moduleName: "ObjIfaceMembers", emit: .kirDump)
+        let ctx = try loweringContext(from: [source], moduleName: "ObjIfaceMembers", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
