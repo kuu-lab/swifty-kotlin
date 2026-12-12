@@ -151,7 +151,7 @@ theorem diagnostics_follow_candidate_order (members : List Member)
     (noVararg : members.any (fun member => member.isCandidate && member.hasVararg) = false) :
     diagnosticTargets members =
       (members.zipIdx.filter fun (member, _) => member.isCandidate).map Prod.snd := by
-  simp only [diagnosticTargets, noVararg, Bool.false_eq_true, if_false]
+  simp only [diagnosticTargets, noVararg, Bool.false_eq_true, ite_false]
   generalize members.zipIdx = indexed
   induction indexed with
   | nil => rfl
@@ -476,7 +476,7 @@ theorem expandFrom_valid_blocks : ∀ (isString : List Bool) (start : Nat),
     cases head
     · simp only [expandFrom, validBlocks]
       exact ih (start + 1)
-    · simp only [expandFrom, validBlocks]
+    · simp only [expandFrom]
       exact ⟨rfl, rfl, rfl, ih (start + 1)⟩
 
 theorem expandArguments_valid_blocks (isString : List Bool) :
@@ -682,27 +682,26 @@ theorem magnitude_overflow (radix digit : Nat) (rest : List Nat) (h : 0 < radix)
 theorem signed_int_iff (forceLong : Bool) (value : Int) :
     classifySigned forceLong value = .int value ↔
       forceLong = false ∧ -(2^31) ≤ value ∧ value < 2^31 := by
-  cases forceLong <;> simp [classifySigned] <;> split <;> simp_all <;> omega
+  grind [classifySigned]
 
 theorem signed_long_iff (forceLong : Bool) (value : Int) :
     classifySigned forceLong value = .long value ↔
       -(2^63) ≤ value ∧ value < 2^63 ∧
         (forceLong = true ∨ value < -(2^31) ∨ 2^31 ≤ value) := by
-  cases forceLong <;> simp [classifySigned] <;> split <;> simp_all <;> omega
+  grind [classifySigned]
 
 theorem signed_overflow_iff (forceLong negative : Bool) (magnitude : Nat) :
     classifySigned forceLong (signedValue negative magnitude) = .signedOverflow ↔
       (if negative then 2^63 < magnitude else 2^63 ≤ magnitude) := by
-  cases forceLong <;> cases negative <;> simp [classifySigned, signedValue] <;>
-    (try split) <;> (try simp_all) <;> omega
+  grind [classifySigned, signedValue]
 
 theorem unsigned_int_iff (forceLong : Bool) (value : Nat) :
     classifyUnsigned forceLong value = .uint value ↔ forceLong = false ∧ value < 2^32 := by
-  cases forceLong <;> simp [classifyUnsigned] <;> split <;> simp_all <;> omega
+  grind [classifyUnsigned]
 
 theorem unsigned_long_iff (forceLong : Bool) (value : Nat) :
     classifyUnsigned forceLong value = .ulong value ↔ forceLong = true ∨ 2^32 ≤ value := by
-  cases forceLong <;> simp [classifyUnsigned] <;> split <;> simp_all
+  grind [classifyUnsigned]
 
 end ParserProofs.IntegerLiteral
 
@@ -736,7 +735,7 @@ theorem candidateIndex (kinds : List BranchKind) (pairedCount index : Nat) :
   simp only [candidates]
   split <;> rename_i condition
   · simp [List.mem_zipIdx_iff_getElem?, condition.1, condition.2]
-  · simp [condition]
+  · simp
     exact fun hasLong allCompatible _ => condition ⟨hasLong, allCompatible⟩
 
 end ParserProofs.LongBranchLiteralCandidates
