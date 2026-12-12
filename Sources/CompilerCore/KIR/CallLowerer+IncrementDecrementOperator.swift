@@ -1,11 +1,4 @@
 extension CallLowerer {
-    /// parameter is omitted and must be supplied through the callee's
-    /// `<name>$default` stub -- the same convention an explicit `a.inc()`
-    /// call already uses. Leading slots follow the direct-call ABI:
-    /// local-function captures, then the member-extension dispatch receiver,
-    /// then the `++` target itself and its context arguments (see
-    /// `CallSupportLowerer.generateDefaultStubFunction`). The stub performs
-    /// its own virtual dispatch on the receiver, so it is always invoked
     func emitIncrementDecrementOperatorCall(
         callBinding: CallBinding,
         operatorName: String,
@@ -32,13 +25,13 @@ extension CallLowerer {
             propertyConstantInitializers: propertyConstantInitializers,
             instructions: &instructions
         )
-        var leadingReceivers: [KIRExprID] = []
+        var captureArguments: [KIRExprID] = []
         if sema.symbols.symbol(callee)?.flags.contains(.localFunction) == true {
             if let callableInfo = driver.ctx.localValue(for: callee)
                 .flatMap({ driver.ctx.callableValueInfo(for: $0) }),
                !callableInfo.captureArguments.isEmpty
             {
-                leadingReceivers.append(contentsOf: callableInfo.captureArguments)
+                captureArguments.append(contentsOf: callableInfo.captureArguments)
             } else {
                 for capturedSymbol in sema.bindings.localFunctionCaptureSymbols(for: callee) {
                     guard let captureValue = driver.lambdaLowerer.captureValueExpr(
@@ -51,7 +44,7 @@ extension CallLowerer {
                         assertionFailure("BuildKIRPhase: missing local operator capture '\(capturedSymbol)'")
                         continue
                     }
-                    leadingReceivers.append(captureValue)
+                    captureArguments.append(captureValue)
                 }
             }
         }
@@ -64,23 +57,20 @@ extension CallLowerer {
             interner: interner,
             instructions: &instructions
         )
-        if let dispatchReceiver {
-            leadingReceivers.append(dispatchReceiver)
-        }
-        var finalArguments = normalized.arguments
-        finalArguments.insert(receiverArgument, at: 0)
-        if let signature = sema.symbols.functionSignature(for: callee),
-           !signature.contextParameterTypes.isEmpty
+        let contextArguments: [KIRExprID] = if let signature = sema.symbols.functionSignature(for: callee),
+                                              !signature.contextParameterTypes.isEmpty
         {
-            let contextArguments = contextArgumentValues(
+            contextArgumentValues(
                 for: signature,
                 callExprID: callExprID,
                 callBinding: callBinding,
                 sema: sema,
                 arena: arena
             )
-            finalArguments.insert(contentsOf: contextArguments, at: min(1, finalArguments.count))
+        } else {
+            []
         }
+        var reifiedArguments: [KIRExprID] = []
         appendReifiedTypeTokens(
             chosenCallee: callee,
             callBinding: callBinding,
@@ -88,24 +78,45 @@ extension CallLowerer {
             interner: interner,
             arena: arena,
             instructions: &instructions,
-            arguments: &finalArguments
+            arguments: &reifiedArguments
         )
-        finalArguments.insert(contentsOf: leadingReceivers, at: 0)
         let stubOwner = driver.callSupportLowerer.defaultStubOwnerSymbol(
             for: callee, sema: sema, callBinding: callBinding
         )
         let stubSymbol = driver.callSupportLowerer.defaultStubSymbol(for: stubOwner)
-        if normalized.hasOmittedDefaultArguments,
-           sema.symbols.externalLinkName(for: callee)?.isEmpty ?? true
-            || sema.symbols.externalLinkName(for: stubSymbol) != nil
-        {
-            appendDefaultMaskArguments(
-                normalized.defaultMaskWords,
-                sema: sema,
-                arena: arena,
-                instructions: &instructions,
-                arguments: &finalArguments
-            )
+        let externalLinkName = sema.symbols.externalLinkName(for: callee)
+        let plan = LeanIncrementDecrementCallPlanner.plan(
+            hasDispatchReceiver: dispatchReceiver != nil,
+            hasOmittedDefaults: normalized.hasOmittedDefaultArguments,
+            hasExternalCallee: externalLinkName?.isEmpty == false,
+            hasExternalStub: sema.symbols.externalLinkName(for: stubSymbol) != nil
+        )
+        var finalArguments: [KIRExprID] = []
+        for group in plan.arguments {
+            switch group {
+            case .captures:
+                finalArguments.append(contentsOf: captureArguments)
+            case .dispatchReceiver:
+                finalArguments.append(requireLeanResult(dispatchReceiver))
+            case .target:
+                finalArguments.append(receiverArgument)
+            case .context:
+                finalArguments.append(contentsOf: contextArguments)
+            case .normalized:
+                finalArguments.append(contentsOf: normalized.arguments)
+            case .reified:
+                finalArguments.append(contentsOf: reifiedArguments)
+            case .defaultMasks:
+                appendDefaultMaskArguments(
+                    normalized.defaultMaskWords,
+                    sema: sema,
+                    arena: arena,
+                    instructions: &instructions,
+                    arguments: &finalArguments
+                )
+            }
+        }
+        if plan.usesDefaultStub {
             let stubName = interner.intern(
                 (sema.symbols.symbol(callee).map { interner.resolve($0.name) } ?? operatorName) + "$default"
             )
@@ -118,50 +129,56 @@ extension CallLowerer {
             ))
             return
         }
-        let loweredCalleeName: InternedString = if let externalLinkName = sema.symbols.externalLinkName(for: callee),
-                                                 !externalLinkName.isEmpty
-        {
+        let loweredCalleeName: InternedString = if let externalLinkName, !externalLinkName.isEmpty {
             interner.intern(externalLinkName)
         } else {
             sema.symbols.symbol(callee)?.name ?? interner.intern(operatorName)
         }
-        let resolvedMemberName = sema.symbols.symbol(callee)
-            .map(\.name)
-            ?? loweredCalleeName
-        if emitRuntimeBackedCollectionMemberCallIfNeeded(
-            memberName: resolvedMemberName,
-            receiverType: arena.exprType(receiverArgument) ?? sema.types.anyType,
-            chosenCallee: callee,
-            arguments: finalArguments,
-            result: result,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        ) {
-            return
+        for dispatch in plan.ordinaryDispatches {
+            switch dispatch {
+            case .runtimeCollection:
+                if emitRuntimeBackedCollectionMemberCallIfNeeded(
+                    memberName: sema.symbols.symbol(callee)?.name ?? loweredCalleeName,
+                    receiverType: arena.exprType(receiverArgument) ?? sema.types.anyType,
+                    chosenCallee: callee,
+                    arguments: finalArguments,
+                    result: result,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner,
+                    instructions: &instructions
+                ) {
+                    return
+                }
+            case .virtual:
+                let virtualReceiver = plan.virtualUsesDispatchReceiver
+                    ? requireLeanResult(dispatchReceiver) : receiverArgument
+                if let virtualInstruction = tryEmitVirtualDispatch(
+                    chosenCallee: callee,
+                    calleeName: loweredCalleeName,
+                    receiverExpr: nil,
+                    loweredReceiverID: virtualReceiver,
+                    isSuperCall: false,
+                    finalArguments: finalArguments,
+                    result: result,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                ) {
+                    instructions.append(virtualInstruction)
+                    return
+                }
+            case .direct:
+                instructions.append(.call(
+                    symbol: callee,
+                    callee: loweredCalleeName,
+                    arguments: finalArguments,
+                    result: result,
+                    canThrow: false
+                ))
+                return
+            }
         }
-        if let virtualInstruction = tryEmitVirtualDispatch(
-            chosenCallee: callee,
-            calleeName: loweredCalleeName,
-            receiverExpr: nil,
-            loweredReceiverID: dispatchReceiver ?? receiverArgument,
-            isSuperCall: false,
-            finalArguments: finalArguments,
-            result: result,
-            sema: sema,
-            arena: arena,
-            interner: interner
-        ) {
-            instructions.append(virtualInstruction)
-        } else {
-            instructions.append(.call(
-                symbol: callee,
-                callee: loweredCalleeName,
-                arguments: finalArguments,
-                result: result,
-                canThrow: false
-            ))
-        }
+        preconditionFailure("Incomplete Lean increment/decrement dispatch plan")
     }
 }
