@@ -1,4 +1,4 @@
-import ParserProofs.LinkPhaseObjectSelection
+import ParserProofs.NativeLinker
 
 set_option warningAsError true
 

@@ -1,5 +1,5 @@
 import Init.Data.Array.Lemmas
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 import ParserProofs.NullabilitySubtype
 import Std.Data.HashMap
 import Std.Data.HashSet

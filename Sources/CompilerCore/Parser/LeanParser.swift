@@ -928,6 +928,14 @@ enum LeanParser {
         JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
     }()
 
+    private static let jvmImplicitReceiverSelectionScalarBinding: JVMImplicitReceiverSelectionScalar? = {
+        JVMImplicitReceiverSelectionScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    private static let jvmImplicitPropertyActionScalarBinding: JVMImplicitPropertyActionScalar? = {
+        JVMImplicitPropertyActionScalar(resolve: resolveFeatureSymbol)
+    }()
+
     private static let jvmNarrowingOpcodeScalarBinding: JVMNarrowingOpcodeScalar? = {
         JVMNarrowingOpcodeScalar(resolve: resolveFeatureSymbol)
     }()
@@ -938,6 +946,46 @@ enum LeanParser {
 
     static func jvmNumericConversion(source: UInt8, target: UInt8) -> UInt32? {
         jvmNumericConversionScalarBinding?.call(JVMNumericConversionInput(sourceTag: source, targetTag: target))?.plan
+    }
+
+    static func jvmImplicitReceiverSelection(
+        localShadow: Bool,
+        specialJavaClass: Bool,
+        specialReceiverAvailable: Bool,
+        memberNameMatches: Bool,
+        contextualReceiverAvailable: Bool,
+        extensionReceiverAvailable: Bool,
+        thisReceiverAvailable: Bool
+    ) -> UInt8? {
+        jvmImplicitReceiverSelectionScalarBinding?.call(JVMImplicitReceiverSelectionInput(
+            localShadow: localShadow ? 1 : 0,
+            specialJavaClass: specialJavaClass ? 1 : 0,
+            specialReceiverAvailable: specialReceiverAvailable ? 1 : 0,
+            memberNameMatches: memberNameMatches ? 1 : 0,
+            contextualReceiverAvailable: contextualReceiverAvailable ? 1 : 0,
+            extensionReceiverAvailable: extensionReceiverAvailable ? 1 : 0,
+            thisReceiverAvailable: thisReceiverAvailable ? 1 : 0
+        ))?.decision
+    }
+
+    static func jvmImplicitPropertyAction(
+        propertyTag: UInt8,
+        javaClassDeclaration: UInt8,
+        receiverIsText: Bool,
+        receiverIsChar: Bool,
+        receiverIsArray: Bool,
+        receiverIsMap: Bool,
+        receiverIsCollection: Bool
+    ) -> UInt8? {
+        jvmImplicitPropertyActionScalarBinding?.call(JVMImplicitPropertyActionInput(
+            propertyTag: propertyTag,
+            javaClassDeclaration: javaClassDeclaration,
+            receiverIsText: receiverIsText ? 1 : 0,
+            receiverIsChar: receiverIsChar ? 1 : 0,
+            receiverIsArray: receiverIsArray ? 1 : 0,
+            receiverIsMap: receiverIsMap ? 1 : 0,
+            receiverIsCollection: receiverIsCollection ? 1 : 0
+        ))?.decision
     }
 
     static func jvmNarrowingOpcode(kind: UInt8) -> UInt8? {
@@ -1007,12 +1055,22 @@ enum LeanParser {
         )?.output
     }
 
+    static func jvmDelegateCallRouting(_ input: JVMDelegateCallRoutingInput) -> JVMDelegateCallRoutingResult? {
+        runWordBatch([input])?.first
+    }
+
     static func composeMaskPlan(paramCount: Int, hasDefault: Bool, maskCount: Int) -> (changes: Int, defaults: Int)?? {
         guard let result = runWordBatch([ComposeMaskPlanInput(
             paramCount: UInt64(paramCount), hasDefault: hasDefault ? 1 : 0, maskCount: UInt64(maskCount)
         )])?.first else { return nil }
         if result.valid == 0 { return .some(nil) }
         return .some((changes: Int(result.changes), defaults: Int(result.defaults)))
+    }
+
+    private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
+
+    static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
+        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid == 1
     }
 
     static func propagateConstraintBounds(

@@ -1,4 +1,4 @@
-import ParserProofs.LayoutKeySlots
+import ParserProofs.NativeLinker
 import ParserProofs.TypeSAMSubtype
 
 set_option warningAsError true
