@@ -2,6 +2,7 @@ import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Batteries.Data.List.Basic
 
 namespace ParserProofs.Runtime.CompactIndexScalarDecode
 
@@ -476,14 +477,8 @@ def readUnits : Nat → List UInt8 → Option (List Nat)
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
-def packBytesLoop (remaining : List UInt8) (acc : Array UInt64) : Nat → Array UInt64
-  | 0 => acc
-  | fuel + 1 =>
-    if remaining.isEmpty then acc
-    else packBytesLoop (remaining.drop 8) (acc.push (packChunk (remaining.take 8))) fuel
-
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := packBytesLoop bytes #[] (bytes.length / 8 + 1)
+  let packed := ((bytes.toChunks 8).map packChunk).toArray
   #[UInt64.ofNat bytes.length] ++ packed
 
 -- @describe word ParserProofs.Runtime.KotlinMetadataD1Decode.run
