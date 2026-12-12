@@ -425,7 +425,7 @@ struct ListAccumulationSourcePreservationTests {
         moduleName: String
     ) throws -> (body: [KIRInstruction], interner: StringInterner) {
         var captured: ([KIRInstruction], StringInterner)?
-        let ctx = try kirContext(from: source, moduleName: moduleName, emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: moduleName, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)

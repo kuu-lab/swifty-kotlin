@@ -1,4 +1,4 @@
-import ParserProofs.ExternalPhysicalSignature
+import ParserProofs.ReflectionMetadata
 
 namespace ParserProofs.Tests.ExternalPhysicalSignature
 

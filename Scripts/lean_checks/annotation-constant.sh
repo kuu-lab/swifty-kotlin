@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.AnnotationConstantLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.AnnotationConstantLeanMigrationTests/' "$@"

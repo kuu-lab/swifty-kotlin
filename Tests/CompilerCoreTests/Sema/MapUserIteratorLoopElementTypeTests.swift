@@ -25,7 +25,7 @@ struct MapUserIteratorLoopElementTypeTests {
                 }
                 return total
             }
-            """)
+            """, includeStdlib: true)
     }
 
     @Test
@@ -40,7 +40,7 @@ struct MapUserIteratorLoopElementTypeTests {
                 for ((key, value) in values) total += key.length + value
                 return total
             }
-            """)
+            """, includeStdlib: true)
     }
 }
 #endif
