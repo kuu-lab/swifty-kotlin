@@ -1,3 +1,4 @@
+import ParserProofs.ProtoFixed64
 import ParserProofs.LEB128
 import Init.Omega
 
@@ -288,10 +289,6 @@ private def readVarint (input : Input) (position : Nat) : Except ScanError (Nat 
   | .truncated _ => .error .truncatedVarint
   | .overflow _ => .error .overflowVarint
 
-private def littleEndian (input : Input) (start width : Nat) : Nat :=
-  (List.range width).foldl
-    (fun accumulated index => accumulated + input.read (start + index) * 256 ^ index) 0
-
 def readLengthDelimited (input : Input) (position : Nat) : Except ScanError ParsedValue :=
   match readVarint input position with
   | .error error => .error error
@@ -311,15 +308,14 @@ def parseValue (input : Input) (afterTag field wire : Nat) : Except ScanError Pa
     | .error error => .error error
     | .ok (value, next) => .ok ⟨value, afterTag, next - afterTag, next⟩
   else if wire = 1 then
-    if afterTag + 8 ≤ input.count then
-      .ok ⟨littleEndian input afterTag 8, afterTag, 8, afterTag + 8⟩
-    else
-      .error .truncatedFixed64
+    match ProtoFixed64.decode input.count input.read afterTag with
+    | .ok (value, next) => .ok ⟨value, afterTag, 8, next⟩
+    | .error _ => .error .truncatedFixed64
   else if wire = 2 then
     readLengthDelimited input afterTag
   else if wire = 5 then
     if afterTag + 4 ≤ input.count then
-      .ok ⟨littleEndian input afterTag 4, afterTag, 4, afterTag + 4⟩
+      .ok ⟨ProtoFixed64.littleEndian input.read afterTag 4, afterTag, 4, afterTag + 4⟩
     else
       .error .truncatedFixed32
   else
@@ -435,7 +431,7 @@ private theorem parseValue_success_properties (input : Input) (afterTag field wi
     afterTag < parsed.entryEnd ∧
     parsed.entryEnd ≤ input.count ∧
     parsed.payloadStart + parsed.payloadLength ≤ parsed.entryEnd := by
-  grind [parseValue, readLengthDelimited, → readVarint_success_bounds]
+  grind [parseValue, ProtoFixed64.decode, readLengthDelimited, → readVarint_success_bounds]
 
 theorem scanFrom_success_properties (input : Input) (position endPosition : Nat) (fuel : Nat)
     (entries : List Entry) (positionBound : position ≤ input.count)
