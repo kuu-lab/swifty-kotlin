@@ -68,14 +68,14 @@ theorem skipNegative (size offset : Nat) (distance : Int) (negative : distance <
     skip size offset distance = (none, offset) := by
   have invalid : ¬ (0 ≤ distance ∧ distance.toNat ≤ size - offset ∧ offset ≤ size) := by
     omega
-  simp only [skip, if_neg invalid]
+  simp only [skip, ite_eq_right invalid]
 
 theorem skipOverrun (size offset : Nat) (distance : Int)
     (overrun : size < offset + distance.toNat) :
     skip size offset distance = (none, offset) := by
   have invalid : ¬ (0 ≤ distance ∧ distance.toNat ≤ size - offset ∧ offset ≤ size) := by
     omega
-  simp only [skip, if_neg invalid]
+  simp only [skip, ite_eq_right invalid]
 
 theorem skipFits (size offset : Nat) (distance : Int) (nonnegative : 0 ≤ distance)
     (fits : offset + distance.toNat ≤ size) :
@@ -261,7 +261,7 @@ def scalarKind : List Char → Option SlotKind
   | ['D'] => some .double
   | 'L' :: name =>
     match name.reverse with
-    | ';' :: reversed => if internalName (String.mk reversed.reverse) then some .reference else none
+    | ';' :: reversed => if internalName (String.ofList reversed.reverse) then some .reference else none
     | _ => none
   | _ => none
 
@@ -590,7 +590,7 @@ private theorem decodeEncodedUnit (unit : UInt16) (rest : List UInt8)
   · rename_i ascii
     simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
     rw [decodeFrom.eq_def]
-    simp [lead, UInt8.toNat_ofNat', Nat.mod_eq_of_lt (show unit.toNat < 256 by omega), ascii]
+    simp [lead, Nat.mod_eq_of_lt (show unit.toNat < 256 by omega), ascii]
   · rename_i nonAscii
     split
     · rename_i two
@@ -599,11 +599,13 @@ private theorem decodeEncodedUnit (unit : UInt16) (rest : List UInt8)
       have twoByteLead : 192 ≤ 192 + unit.toNat / 64 ∧ 192 + unit.toNat / 64 < 224 := by omega
       have notASCII : ¬ (0 < 192 + unit.toNat / 64 ∧ 192 + unit.toNat / 64 < 128) := by omega
       have cont : 128 ≤ 128 + unit.toNat % 64 ∧ 128 + unit.toNat % 64 < 192 := by omega
-      have value : (192 + unit.toNat / 64 - 192) * 64 + (128 + unit.toNat % 64 - 128) =
-          unit.toNat := by omega
       simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
       rw [decodeFrom.eq_def]
-      simp [lead, UInt8.toNat_ofNat', leadValue, next, twoByteLead, notASCII, continuation, cont, value]
+      simp [lead, UInt8.toNat_ofNat, leadValue, next, twoByteLead, notASCII, continuation, cont]
+      congr 2
+      apply UInt16.toNat_inj.mp
+      simp [UInt16.toNat_add, UInt16.toNat_mul]
+      omega
     · rename_i three
       have leadValue : (224 + unit.toNat / 4096) % 256 = 224 + unit.toNat / 4096 := by omega
       have middle : (128 + unit.toNat / 64 % 64) % 256 = 128 + unit.toNat / 64 % 64 := by omega
@@ -613,13 +615,14 @@ private theorem decodeEncodedUnit (unit : UInt16) (rest : List UInt8)
       have notASCII : ¬ (0 < 224 + unit.toNat / 4096 ∧ 224 + unit.toNat / 4096 < 128) := by omega
       have cont₁ : 128 ≤ 128 + unit.toNat / 64 % 64 ∧ 128 + unit.toNat / 64 % 64 < 192 := by omega
       have cont₂ : 128 ≤ 128 + unit.toNat % 64 ∧ 128 + unit.toNat % 64 < 192 := by omega
-      have value : (224 + unit.toNat / 4096 - 224) * 4096 +
-          (128 + unit.toNat / 64 % 64 - 128) * 64 + (128 + unit.toNat % 64 - 128) =
-          unit.toNat := by omega
       simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
       rw [decodeFrom.eq_def]
-      simp [lead, UInt8.toNat_ofNat', leadValue, middle, last, threeByteLead, notTwo, notASCII,
-        continuation, cont₁, cont₂, value]
+      simp [lead, UInt8.toNat_ofNat, leadValue, middle, last, threeByteLead, notTwo, notASCII,
+        continuation, cont₁, cont₂]
+      congr 2
+      apply UInt16.toNat_inj.mp
+      simp [UInt16.toNat_add, UInt16.toNat_mul]
+      omega
 
 private theorem decodeEncodedFrom (input units : List UInt16) (offset : Nat) :
     decodeFrom (encode input) offset units = .ok (units.reverse ++ input) := by

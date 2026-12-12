@@ -131,8 +131,7 @@ private theorem decodeLoop_encode (bytes acc : List UInt8) :
       alphabet (fourth c) :: encode tail) acc = _
     rw [decodeLoop]
     simp only [alphabet_ne_pad, Bool.false_or, Bool.false_eq_true, ite_false, sextet_first,
-      sextet_second, sextet_third, sextet_fourth, Option.bind_some, byte1_roundTrip,
-      byte2_roundTrip, byte3_roundTrip]
+      sextet_second, sextet_third, sextet_fourth]
     change decodeLoop (encode tail) (byte3 (third b c) (fourth c) ::
       byte2 (second a b) (third b c) :: byte1 (first a) (second a b) :: acc) = _
     rw [byte1_roundTrip, byte2_roundTrip, byte3_roundTrip, decodeLoop_encode tail]

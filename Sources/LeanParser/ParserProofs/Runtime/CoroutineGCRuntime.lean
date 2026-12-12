@@ -326,7 +326,7 @@ theorem transfer_bit (gen kill liveOut : UInt64) (i : Nat) (h : i < 64) :
     (transfer gen kill liveOut).toBitVec.getLsbD i =
       (gen.toBitVec.getLsbD i || (liveOut.toBitVec.getLsbD i && !kill.toBitVec.getLsbD i)) := by
   simp [transfer, UInt64.toBitVec_or, UInt64.toBitVec_and,
-    UInt64.toBitVec_not, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, h]
+    UInt64.toBitVec_not, h]
 
 private partial def propagate (ctx : USize) (succ pred : Array (Array Nat))
     (words : Nat) (initial : Array Nat) : IO Unit := do

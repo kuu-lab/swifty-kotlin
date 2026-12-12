@@ -44,7 +44,7 @@ theorem signed_roundtrip (width : Nat) (hwidth : width ≤ 64) (bits : BitVec wi
     ((decode (encode (UInt64.ofBitVec (bits.zeroExtend 64)))).toBitVec.truncate width).toInt =
       bits.toInt := by
   rw [decode_encode]
-  simp only [UInt64.toBitVec_ofBitVec, BitVec.truncate, BitVec.zeroExtend_eq_setWidth,
+  simp only [BitVec.truncate, BitVec.zeroExtend_eq_setWidth,
     BitVec.setWidth_setWidth_of_le bits hwidth, BitVec.setWidth_eq]
 
 end ParserProofs.CompactIndexScalarCodec
