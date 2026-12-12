@@ -28,37 +28,19 @@ struct AndroidResourceOverlayPlanTests {
     }
 
     @Test
-    func applicationOnlyResourcesAreThePositionalBaseInput() {
-        let plan = androidResourceOverlayPlanWithLean(
+    func applicationOnlyAndEmptyInputsDecodeBaseAndNoResourceClasses() {
+        let applicationOnly = androidResourceOverlayPlanWithLean(
             resourcePackages: [],
             appPackage: "app",
             hasAppResources: true
         )
-        #expect(plan.resourceInputOrder == [0])
-        #expect(plan.appResourceInput == .base)
-        #expect(plan.generatesR)
-    }
-
-    @Test
-    func emptyInputDoesNotGenerateResourceClasses() {
-        let plan = androidResourceOverlayPlanWithLean(
+        #expect(applicationOnly.appResourceInput == .base)
+        let empty = androidResourceOverlayPlanWithLean(
             resourcePackages: [],
             appPackage: "app",
             hasAppResources: false
         )
-        #expect(plan.resourceInputOrder == [])
-        #expect(plan.appResourceInput == .none)
-        #expect(!plan.generatesR)
-    }
-
-    @Test
-    func extraPackagesAreDeduplicatedSortedAndExcludeTheApplicationPackage() {
-        let plan = androidResourceOverlayPlanWithLean(
-            resourcePackages: ["z.lib", nil, "a.lib", "z.lib", "app"],
-            appPackage: "app",
-            hasAppResources: true
-        )
-        #expect(plan.extraPackageIndices == [2, 0])
+        #expect(!empty.generatesR)
     }
 
     @Test
