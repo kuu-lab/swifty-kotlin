@@ -1,3 +1,14 @@
+enum AnnotationMemberTypeNodeKind: UInt8 {
+    case primitive = 0
+    case string
+    case kClass
+    case enumClass
+    case annotationClass
+    case `class`
+    case interface
+    case other
+    case star
+}
 
 extension DataFlowSemaPhase {
     func validateDeclarationPositions(
@@ -8,6 +19,7 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner,
         sourceManager: SourceManager,
+        expectActualCandidates: ExpectActualCandidates,
         fullValueClassesEnabled: Bool = false
     ) {
         let symbolToDecl = Dictionary(
@@ -53,6 +65,7 @@ extension DataFlowSemaPhase {
             }
         }
         validateOrphanActualDeclarations(
+            candidates: expectActualCandidates,
             symbols: symbols,
             diagnostics: diagnostics,
             sourceManager: sourceManager
@@ -342,34 +355,35 @@ extension DataFlowSemaPhase {
     ) -> Bool {
         guard depth < 128, nodes.count < 65534 else { return false }
         let index = nodes.count
-        var kind: UInt8 = 7
+        var kind = AnnotationMemberTypeNodeKind.other.transportOrdinal
         var nullability: UInt8 = 0
         var fqName = ""
         var arguments: [TypeArg] = []
         switch types.kind(of: type) {
         case let .primitive(_, typeNullability):
-            kind = 0
-            nullability = nullabilityCode(typeNullability)
+            kind = AnnotationMemberTypeNodeKind.primitive.transportOrdinal
+            nullability = typeNullability.transportOrdinal
         case let .stringStruct(typeNullability):
-            kind = 1
-            nullability = nullabilityCode(typeNullability)
+            kind = AnnotationMemberTypeNodeKind.string.transportOrdinal
+            nullability = typeNullability.transportOrdinal
         case let .kClassType(kClass):
-            kind = 2
-            nullability = nullabilityCode(kClass.nullability)
+            kind = AnnotationMemberTypeNodeKind.kClass.transportOrdinal
+            nullability = kClass.nullability.transportOrdinal
         case let .classType(classType):
-            nullability = nullabilityCode(classType.nullability)
+            nullability = classType.nullability.transportOrdinal
             guard let symbol = symbols.symbol(classType.classSymbol) else { return false }
             fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
-            kind = switch symbol.kind {
-            case .enumClass: 3
-            case .annotationClass: 4
-            case .class: 5
-            case .interface: 6
-            default: 7
+            let nodeKind: AnnotationMemberTypeNodeKind = switch symbol.kind {
+            case .enumClass: .enumClass
+            case .annotationClass: .annotationClass
+            case .class: .class
+            case .interface: .interface
+            default: .other
             }
+            kind = nodeKind.transportOrdinal
             arguments = classType.args
         default:
-            kind = 7
+            kind = AnnotationMemberTypeNodeKind.other.transportOrdinal
         }
 
         let fqBytes = Array(fqName.utf8)
@@ -398,47 +412,42 @@ extension DataFlowSemaPhase {
         nodes: inout [AnnotationTypeNode]
     ) -> Bool {
         guard nodes.count < 65534 else { return false }
-        nodes.append((8, 0, projection, parent, 0, 0))
+        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, projection, parent, 0, 0))
         return true
-    }
-
-    private func nullabilityCode(_ nullability: Nullability) -> UInt8 {
-        switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
     }
 
     /// JVM rejects `actual` declarations without a matching `expect`, and
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.
     private func validateOrphanActualDeclarations(
+        candidates: ExpectActualCandidates,
         symbols: SymbolTable,
         diagnostics: DiagnosticEngine?,
         sourceManager: SourceManager
     ) {
-        for symbol in symbols.allSymbols() {
-            guard symbol.flags.contains(.actualDeclaration),
-                  let declSite = symbol.declSite,
-                  sourceManager.origin(of: declSite.start.file)?.isBundledStdlib != true
-            else {
-                continue
+        guard let diagnostics, !candidates.actuals.isEmpty else { return }
+        let expectNames = Set(candidates.expects.map(\.fqName))
+        let facts: [LeanParser.OrphanActualFacts] = candidates.actuals.map { symbol in
+            guard let declSite = symbol.declSite else { return [] }
+            if sourceManager.origin(of: declSite.start.file)?.isBundledStdlib == true {
+                return [.hasDeclarationSite, .bundledStdlib]
             }
+            var facts: LeanParser.OrphanActualFacts = [.hasDeclarationSite]
             if let parentID = symbols.parentSymbol(for: symbol.id),
                symbols.symbol(parentID)?.flags.contains(.actualDeclaration) == true
             {
-                continue
+                facts.insert(.actualParent)
             }
-            let hasExpectCounterpart = symbols.lookupAll(fqName: symbol.fqName).contains { candidateID in
-                symbols.symbol(candidateID)?.flags.contains(.expectDeclaration) == true
+            if expectNames.contains(symbol.fqName) {
+                facts.insert(.sameNameExpect)
             }
-            if !hasExpectCounterpart {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0410",
-                    "actual declaration has no corresponding expected declaration.",
-                    range: declSite
-                )
-            }
+            return facts
+        }
+        for index in LeanParser.orphanActualDiagnosticIndices(facts) {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0410",
+                "actual declaration has no corresponding expected declaration.",
+                range: candidates.actuals[index].declSite
+            )
         }
     }
 }

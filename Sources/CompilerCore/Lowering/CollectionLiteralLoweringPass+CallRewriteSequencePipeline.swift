@@ -22,13 +22,25 @@ extension CollectionLiteralConstructionLoweringPass {
             return false
         }
 
+        let sequenceDeclName = sequenceExtensionSimpleName(
+            symbol: symbol,
+            sema: ctx.sema,
+            interner: ctx.interner
+        )
+        let sequencePlusMinusName = sequenceDeclName ?? callee
+        let isSequencePlusMinusCall = sequencePlusMinusName == lookup.plusMemberName
+            || sequencePlusMinusName == lookup.plusElementName
+            || sequencePlusMinusName == lookup.minusMemberName
+            || sequencePlusMinusName == lookup.minusElementName
+
     if callee == lookup.kkListAsSequenceName || callee == lookup.kkArrayAsSequenceName
         || callee == lookup.kkSequenceMapName || callee == lookup.kkSequenceFilterName
         || callee == lookup.kkSequenceFlatMapName
         || callee == lookup.kkSequenceFlatMapIndexedName
         || callee == lookup.kkSequenceConstrainOnceName
         || callee == lookup.kkSequenceShuffledName || callee == lookup.kkSequenceShuffledRandomName
-        || callee == lookup.kkSequencePlusName || callee == lookup.kkSequenceMinusName
+        || ((callee == lookup.kkSequencePlusName || callee == lookup.kkSequenceMinusName)
+            && !isSequencePlusMinusCall)
         || callee == lookup.kkSequenceTakeName || callee == lookup.kkSequenceDropName
         || callee == lookup.kkSequenceTakeWhileName || callee == lookup.kkSequenceDropWhileName
     {
@@ -125,11 +137,6 @@ extension CollectionLiteralConstructionLoweringPass {
     // kklib-imported stdlib callees arrive as `kk_fn_*` link names, so the
     // resolved `kotlin.sequences`/`kotlin.collections` declaration is matched
     // as well as the plain callee name.
-    let sequenceDeclName = sequenceExtensionSimpleName(
-        symbol: symbol,
-        sema: ctx.sema,
-        interner: ctx.interner
-    )
     let isTakeCall = sequenceDeclName == lookup.takeName
         || (symbol == nil && callee == lookup.takeName)
     let isDropCall = sequenceDeclName == lookup.dropName
@@ -187,47 +194,90 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    if callee == lookup.flatMapName || callee == lookup.flatMapIndexedName,
+    let flatMapOperation = sequenceFlatMapOperation(
+        symbol: symbol,
+        callee: callee,
+        sema: ctx.sema,
+        interner: ctx.interner,
+        lookup: lookup
+    )
+    if let operation = flatMapOperation,
        arguments.count == 2 || arguments.count == 3
     {
         let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue),
-           !state.arrayExprIDs.contains(receiverID.rawValue)
-        {
-            let arity = callee == lookup.flatMapIndexedName ? 2 : 1
-            let kkName = lookup.collectionHOFRuntimeName(ownerKind: .sequence, callee: callee, arity: arity) ?? callee
-            let expanded = expandSequenceLambdaArgument(
-                lambdaExpr: arguments[1],
-                module: module,
-                ctx: ctx,
-                loweredBody: &loweredBody
+        let callableInfo = module.arena.callableValueInfo(for: arguments[1])
+        let callbackForm: LeanSequenceFlatMapPlanner.CallbackForm =
+            arguments.count == 3 || (callableInfo != nil && callableInfo?.isFunctionValueBox == false)
+            ? .expandedCalleeEnvironment
+            : .packedFunctionValue
+        let plan = LeanSequenceFlatMapPlanner.authoritativePlan(
+            operation: operation,
+            callbackForm: callbackForm,
+            receiverIsSequence: state.sequenceExprIDs.contains(receiverID.rawValue),
+            receiverIsArray: state.arrayExprIDs.contains(receiverID.rawValue),
+            isSequenceStdlibFunction: isSequenceFlatMapFunction(
+                symbol: symbol,
+                operation: operation,
+                sema: ctx.sema,
+                interner: ctx.interner
             )
-            loweredBody.append(.call(callee: kkName, arguments: [receiverID, expanded.fnPtr, expanded.closureRaw], result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
+        )
+        guard plan.action != .preserve else { return false }
 
-    if callee == lookup.flatMapName,
-       arguments.count == 2 || arguments.count == 3
-    {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlatMapName, arguments: arguments, result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
+        let fnPtr: KIRExprID
+        let closureRaw: KIRExprID
+        switch plan.action {
+        case .preserve:
+            return false
+        case .unpackPackedFunctionValue:
+            let intType = ctx.sema?.types.intType
+            fnPtr = module.arena.appendTemporary(type: intType)
+            closureRaw = module.arena.appendTemporary(type: intType)
+            loweredBody.append(.call(
+                callee: ctx.interner.intern("kk_function_value_fn_ptr"),
+                arguments: [arguments[1]],
+                result: fnPtr,
+                canThrow: false
+            ))
+            loweredBody.append(.call(
+                callee: ctx.interner.intern("kk_function_value_closure_raw"),
+                arguments: [arguments[1]],
+                result: closureRaw,
+                canThrow: false
+            ))
+        case .useExpandedCalleeEnvironment:
+            if arguments.count == 3 {
+                fnPtr = arguments[1]
+                closureRaw = arguments[2]
+            } else {
+                let expanded = expandSequenceLambdaArgument(
+                    lambdaExpr: arguments[1],
+                    module: module,
+                    ctx: ctx,
+                    loweredBody: &loweredBody
+                )
+                fnPtr = expanded.fnPtr
+                closureRaw = expanded.closureRaw
+            }
         }
-    }
 
-    if callee == lookup.flatMapIndexedName,
-       arguments.count == 2 || arguments.count == 3
-    {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequenceFlatMapIndexedName, arguments: arguments, result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
+        let runtimeCallee = lookup.collectionHOFRuntimeName(
+            ownerKind: .sequence,
+            callee: operation == .flatMap ? lookup.flatMapName : lookup.flatMapIndexedName,
+            arity: operation == .flatMapIndexed ? 2 : 1
+        ) ?? (operation == .flatMap
+            ? lookup.kkSequenceFlatMapName
+            : lookup.kkSequenceFlatMapIndexedName)
+        loweredBody.append(.call(
+            callee: runtimeCallee,
+            arguments: [receiverID, fnPtr, closureRaw],
+            result: result,
+            canThrow: false
+        ))
+        if let result, plan.resultIsSequence {
+            state.sequenceExprIDs.insert(result.rawValue)
         }
+        return true
     }
 
     if callee == lookup.shuffledName, arguments.count == 1 || arguments.count == 2 {
@@ -242,69 +292,106 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    let sequencePlusMinusCallees = SequencePlusMinusRuntimeCallees(
-        plus: lookup.kkSequencePlusName,
-        minus: lookup.kkSequenceMinusName,
-        ofSingle: lookup.kkSequenceOfSingleName
-    )
+    let sequencePlusMinusOperation: LeanSequencePlusMinusRewritePlanner.Operation?
+    if sequencePlusMinusName == lookup.plusMemberName {
+        sequencePlusMinusOperation = .plus
+    } else if sequencePlusMinusName == lookup.plusElementName {
+        sequencePlusMinusOperation = .plusElement
+    } else if sequencePlusMinusName == lookup.minusMemberName {
+        sequencePlusMinusOperation = .minus
+    } else if sequencePlusMinusName == lookup.minusElementName {
+        sequencePlusMinusOperation = .minusElement
+    } else {
+        sequencePlusMinusOperation = nil
+    }
 
-    if callee == lookup.plusMemberName, arguments.count == 2 {
+    if let operation = sequencePlusMinusOperation, arguments.count == 2 {
         let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            let argID = arguments[1]
-            // Only sequence/list/array are supported by
-            // kk_sequence_plus at the ABI level (not Set/Map).
-            let isArgCollection = state.listExprIDs.contains(argID.rawValue)
-                || state.sequenceExprIDs.contains(argID.rawValue)
-                || state.arrayExprIDs.contains(argID.rawValue)
+        let argumentID = arguments[1]
+        classifyTrackedExprByStaticType(
+            argumentID,
+            module: module,
+            sema: ctx.sema,
+            lookup: lookup,
+            state: &state
+        )
+        let argument: LeanSequencePlusMinusRewritePlanner.Argument
+        if state.sequenceExprIDs.contains(argumentID.rawValue)
+            || state.sequenceTypeExprIDs.contains(argumentID.rawValue) {
+            argument = .sequence
+        } else if state.listExprIDs.contains(argumentID.rawValue) {
+            argument = .list
+        } else if state.arrayExprIDs.contains(argumentID.rawValue) {
+            argument = .array
+        } else if state.setExprIDs.contains(argumentID.rawValue) {
+            argument = .set
+        } else if state.mapExprIDs.contains(argumentID.rawValue) {
+            argument = .map
+        } else {
+            argument = .element
+        }
+        let plan = LeanSequencePlusMinusRewritePlanner.decide(
+            operation: operation,
+            receiverIsTracked: state.sequenceExprIDs.contains(receiverID.rawValue),
+            argument: argument,
+            hasResult: result != nil
+        )
+        let sequencePlusMinusCallees = SequencePlusMinusRuntimeCallees(
+            plus: lookup.kkSequencePlusName,
+            minus: lookup.kkSequenceMinusName,
+            ofSingle: lookup.kkSequenceOfSingleName
+        )
+
+        switch plan.action {
+        case .notApplicable:
+            return false
+        case .preserveSourceCall:
+            loweredBody.append(instruction)
+        case .plusCollection:
             emitSequencePlusMinusRewrite(
                 operation: .plus,
                 receiver: receiverID,
-                argument: argID,
-                argumentIsCollection: isArgCollection,
+                argument: argumentID,
+                argumentIsCollection: true,
                 result: result,
                 arena: module.arena,
                 callees: sequencePlusMinusCallees,
                 instructions: &loweredBody
             )
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
-    if callee == lookup.plusElementName, arguments.count == 2 {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            loweredBody.append(.call(callee: lookup.kkSequencePlusElementName, arguments: arguments, result: result, canThrow: false))
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
-        }
-    }
-
-    if callee == lookup.minusMemberName || callee == lookup.minusElementName, arguments.count == 2 {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue) {
-            let argID = arguments[1]
-            let isArgCollection = state.listExprIDs.contains(argID.rawValue)
-                || state.sequenceExprIDs.contains(argID.rawValue)
-                || state.arrayExprIDs.contains(argID.rawValue)
-            let rewriteResult = emitSequencePlusMinusRewrite(
+        case .plusSingleElement:
+            emitSequencePlusMinusRewrite(
+                operation: .plus,
+                receiver: receiverID,
+                argument: argumentID,
+                argumentIsCollection: false,
+                result: result,
+                arena: module.arena,
+                callees: sequencePlusMinusCallees,
+                instructions: &loweredBody
+            )
+        case .plusElement:
+            loweredBody.append(.call(
+                callee: lookup.kkSequencePlusElementName,
+                arguments: arguments,
+                result: result,
+                canThrow: false
+            ))
+        case .minusElement:
+            emitSequencePlusMinusRewrite(
                 operation: .minus,
                 receiver: receiverID,
-                argument: argID,
-                argumentIsCollection: isArgCollection,
+                argument: argumentID,
+                argumentIsCollection: false,
                 result: result,
                 arena: module.arena,
                 callees: sequencePlusMinusCallees,
                 instructions: &loweredBody
             )
-            guard case .emitted = rewriteResult else {
-                loweredBody.append(instruction)
-                return true
-            }
-            if let result { state.sequenceExprIDs.insert(result.rawValue) }
-            return true
         }
+        if plan.tracksSequenceResult, let result {
+            state.sequenceExprIDs.insert(result.rawValue)
+        }
+        return true
     }
 
         return false
@@ -335,5 +422,53 @@ extension CollectionLiteralConstructionLoweringPass {
             loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
         }
         return (lambdaExpr, zeroExpr)
+    }
+
+    private func isSequenceFlatMapFunction(
+        symbol: SymbolID?,
+        operation: LeanSequenceFlatMapPlanner.Operation,
+        sema: SemaModule?,
+        interner: StringInterner
+    ) -> Bool {
+        guard let symbol,
+              let sema,
+              let declaration = sema.symbols.symbol(symbol)
+        else {
+            return true
+        }
+        let name = operation == .flatMap ? "flatMap" : "flatMapIndexed"
+        let expectedName = interner.intern(name)
+        return declaration.kind == .function
+            && declaration.name == expectedName
+            && declaration.fqName == [
+                interner.intern("kotlin"),
+                interner.intern("sequences"),
+                expectedName,
+            ]
+    }
+
+    private func sequenceFlatMapOperation(
+        symbol: SymbolID?,
+        callee: InternedString,
+        sema: SemaModule?,
+        interner: StringInterner,
+        lookup: CollectionLiteralLookupTables
+    ) -> LeanSequenceFlatMapPlanner.Operation? {
+        if callee == lookup.flatMapName { return .flatMap }
+        if callee == lookup.flatMapIndexedName { return .flatMapIndexed }
+
+        guard let symbol,
+              let sema,
+              let declaration = sema.symbols.symbol(symbol),
+              declaration.kind == .function,
+              declaration.fqName.count == 3,
+              declaration.fqName[0] == interner.intern("kotlin"),
+              declaration.fqName[1] == interner.intern("sequences")
+        else {
+            return nil
+        }
+        if declaration.name == lookup.flatMapName { return .flatMap }
+        if declaration.name == lookup.flatMapIndexedName { return .flatMapIndexed }
+        return nil
     }
 }

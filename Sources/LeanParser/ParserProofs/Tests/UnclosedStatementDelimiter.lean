@@ -1,4 +1,4 @@
-import ParserProofs.UnclosedStatementDelimiter
+import ParserProofs.FrontendLexer
 
 namespace ParserProofs
 

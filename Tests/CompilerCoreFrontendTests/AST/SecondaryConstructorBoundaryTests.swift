@@ -7,7 +7,7 @@ import Testing
 struct SecondaryConstructorBoundaryTests {
 
     private func buildAST(_ source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source)
+        try buildASTModule(from: source, includeStdlib: true)
     }
 
     private func classDecl(named name: String, in ast: ASTModule, ctx: CompilationContext) throws -> ClassDecl {
