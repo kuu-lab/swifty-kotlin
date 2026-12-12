@@ -95,6 +95,10 @@ theorem plan_nodup (graph : Graph) (any : Nat) : (plan graph any).Nodup := by
   exact List.Pairwise.sublist List.filter_sublist (visit_nodup ..).1
 
 theorem plan_empty (any : Nat) : plan #[] any = [] := by
-  simp [plan, orderedSupertypes, visit, default]
+  unfold plan
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  intro node membership
+  have marked := (visit_nodup ..).2 node (List.mem_filter.mp membership).1
+  simp at marked
 
 end ParserProofs.SupertypeCompanionInit
