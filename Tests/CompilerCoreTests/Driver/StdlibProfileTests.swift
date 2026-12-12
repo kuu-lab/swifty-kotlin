@@ -53,6 +53,16 @@ struct StdlibProfileTests {
         return false
     }
 
+    private func legacyDeclaredPackage(in contents: Data) -> String {
+        guard let text = String(data: contents, encoding: .utf8) else { return "" }
+        for line in text.split(separator: "\n") where line.hasPrefix("package ") {
+            return line.dropFirst("package ".count)
+                .trimmingCharacters(in: .whitespaces)
+                .trimmingCharacters(in: CharacterSet(charactersIn: ";"))
+        }
+        return ""
+    }
+
     @Test
     func declaredPackageReadsFirstPackageLine() {
         let source = "// header\n/* block */\npackage kotlin.text\n\nfun f() {}\n"
@@ -61,17 +71,58 @@ struct StdlibProfileTests {
     }
 
     @Test
+    func profileSelectsFilesUsingLegacyPackageLineRules() throws {
+        let cases: [(name: String, bytes: Data, package: String, keepInMinimal: Bool)] = [
+            ("trim", Data("package \t\u{200B};;kotlin.test.assertions;;\u{3000}\n".utf8), "kotlin.test.assertions", false),
+            ("sibling", Data("package kotlin.testing\n".utf8), "kotlin.testing", true),
+            ("exact", Data("package kotlinx.atomicfu\n".utf8), "kotlinx.atomicfu", false),
+            ("exactChild", Data("package kotlinx.atomicfu.locks\n".utf8), "kotlinx.atomicfu.locks", true),
+            ("semicolon", Data("package ; kotlin.test ;\n".utf8), " kotlin.test ", true),
+            ("crlfAfterHeader", Data("// header\r\npackage kotlin.test\r\n".utf8), "", true),
+            ("crlfInPackage", Data("package kotlin.test\r\nfun f() {}\n".utf8), "kotlin.test\r\nfun f() {}", true),
+            ("bom", Data("\u{FEFF}package kotlin.test\n".utf8), "kotlin.test", false),
+            ("embeddedBOM", Data("package \u{FEFF}kotlin.test\n".utf8), "\u{FEFF}kotlin.test", true),
+            ("invalidUTF8", Data("package kotlin.test\n".utf8) + Data([0xFF]), "", true),
+            ("firstEmpty", Data("package ;;;\npackage kotlin.test\n".utf8), "", true),
+            ("grapheme", Data("package \u{0301}p\n package ignored\npackage kotlin.test\n".utf8), "kotlin.test", false),
+        ]
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("KSwiftKProfile-\(UUID().uuidString)", isDirectory: true)
+        let stdlib = root.appendingPathComponent("Stdlib", isDirectory: true)
+        try FileManager.default.createDirectory(at: stdlib, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        for entry in cases {
+            try entry.bytes.write(to: stdlib.appendingPathComponent(entry.name + ".kt"))
+            #expect(StdlibProfile.declaredPackage(in: entry.bytes) == entry.package, "\(entry.name)")
+            #expect(legacyDeclaredPackage(in: entry.bytes) == entry.package, "\(entry.name)")
+        }
+
+        let full = try BundledStdlib.collectBundledStdlibSources(resourcePath: root.path, profile: .full)
+        let minimal = try BundledStdlib.collectBundledStdlibSources(resourcePath: root.path, profile: .minimal)
+        #expect(full.map(\.path) == cases.map { "__bundled_\($0.name).kt" }.sorted())
+        #expect(minimal.map(\.path) == cases.filter(\.keepInMinimal).map { "__bundled_\($0.name).kt" }.sorted())
+    }
+
+    @Test
     func minimalSourcesAreStrictSubsetOfFull() throws {
         let full = try BundledStdlib.collectBundledStdlibSources(profile: .full)
         let minimal = try BundledStdlib.collectBundledStdlibSources(profile: .minimal)
         #expect(!minimal.isEmpty)
         #expect(minimal.count < full.count)
-        let fullPaths = Set(full.map(\.path))
-        #expect(minimal.allSatisfy { fullPaths.contains($0.path) })
+        let expected = full.filter {
+            !legacyIsExcludedFromMinimal(package: legacyDeclaredPackage(in: $0.contents))
+        }
+        #expect(minimal.map(\.path) == expected.map(\.path))
         #expect(minimal.contains { $0.path == "__bundled_kotlin/Pair/Pair.kt" })
         for source in minimal {
             let package = StdlibProfile.declaredPackage(in: source.contents)
             #expect(!StdlibProfile.isExcludedFromMinimal(package: package), "\(source.path) -> \(package)")
+        }
+        for source in full {
+            #expect(
+                StdlibProfile.declaredPackage(in: source.contents) == legacyDeclaredPackage(in: source.contents),
+                "\(source.path)"
+            )
         }
         // Order stays deterministic (fileID order is a golden-stability invariant).
         #expect(minimal.map(\.path) == minimal.map(\.path).sorted())

@@ -22,7 +22,7 @@ struct ObjectLiteralNestedInnerClassTests {
                 \(members)
             }.a.ok
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics
             .filter { $0.severity == .error }

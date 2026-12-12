@@ -17,7 +17,7 @@ struct WhenDataFlowExhaustivenessTests {
             val x = when (e) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -29,7 +29,7 @@ struct WhenDataFlowExhaustivenessTests {
             val x = when (v) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -43,7 +43,7 @@ struct WhenDataFlowExhaustivenessTests {
             val y = when (c) { true -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 2, "Got: \(ctx.diagnostics.diagnostics)")
@@ -59,7 +59,7 @@ struct WhenDataFlowExhaustivenessTests {
             val y = when (n) { null -> 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 2, "Got: \(ctx.diagnostics.diagnostics)")
@@ -86,7 +86,7 @@ struct WhenDataFlowExhaustivenessTests {
         ]
         let packagedSources = sources.enumerated().map { "package value\($0.offset)\n\($0.element)" }
         try withTemporaryFiles(contents: packagedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -110,7 +110,7 @@ struct WhenDataFlowExhaustivenessTests {
             val d = when (x) { E.A -> 1 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -140,7 +140,7 @@ struct WhenDataFlowExhaustivenessTests {
             val f = when (v) { E.B -> 1 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -152,7 +152,7 @@ struct WhenDataFlowExhaustivenessTests {
             return when (e) { E.B -> 1; null -> 2 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -165,7 +165,7 @@ struct WhenDataFlowExhaustivenessTests {
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -197,7 +197,7 @@ struct WhenDataFlowExhaustivenessTests {
             val r2 = when (anyV) { is Any -> 1 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -215,11 +215,47 @@ struct WhenDataFlowExhaustivenessTests {
             val r5 = when (e) { E.A -> 1; null -> 0 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0004"
         }.count == 5, "Got: \(ctx.diagnostics.diagnostics)")
     }
+    @Test func testCoverageInputSelectionRespectsAliasesAndGuards() throws {
+        let source = """
+        enum class Color { RED, BLUE }
+        typealias ColorAlias = Color
+        sealed interface Shape
+        class Circle : Shape
+        class Square : Shape
+        typealias CircleAlias = Circle
+        sealed interface Node
+        interface Tag
+        class Leaf : Node, Tag
+        object End : Node
+        fun test(color: Color?, shape: Shape, node: Node, flag: Boolean, guard: Boolean) {
+            val byEnum = when (color) { ColorAlias.RED -> 1; ColorAlias.BLUE -> 2; null -> 0 }
+            val byType = when (shape) { is CircleAlias -> 1; is Square -> 2 }
+            val byNegatedType = when (node) { !is Tag -> 1; is Tag -> 2 }
+            val byGuardedType = when (node) { is Tag if guard -> 1; End -> 2 }
+            val byGuard = when (flag) { true if guard -> 1; false -> 0 }
+        }
+        """
+        let ctx = try semaContext(
+            from: source,
+            expecting: [
+                .anySeverity("KSWIFTK-SEMA-0004", atLeast: true),
+                .anySeverity("KSWIFTK-SEMA-0071", containing: "Missing branches: Leaf.", atLeast: true),
+            ],
+            includeStdlib: false
+        )
+        #expect(ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0004"
+        }.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0071"
+        }.contains { $0.message.contains("Missing branches: Leaf.") }, "Got: \(ctx.diagnostics.diagnostics)")
+    }
+
 }
 
 @Suite
@@ -265,7 +301,7 @@ struct WhenConditionKeyTests {
             M.Get.value, M.Post.value -> true
             else -> false
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -298,7 +334,7 @@ struct WhenConditionKeyTests {
             left.method.value, right.method.value -> 1
             else -> 0
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -323,7 +359,7 @@ struct WhenConditionKeyTests {
             M.Get.value -> 2
             else -> 0
         }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -366,7 +402,7 @@ struct WhenConditionKeyTests {
         """,
     ])
     func qualifiedAndImportedSingletonValuesKeepSymbolIdentity(source: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -389,7 +425,7 @@ struct WhenConditionKeyTests {
             Factory.next(), Factory.next() -> 2
             else -> 0
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)

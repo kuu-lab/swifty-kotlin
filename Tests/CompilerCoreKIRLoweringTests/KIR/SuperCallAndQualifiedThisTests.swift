@@ -47,7 +47,7 @@ struct SuperCallAndQualifiedThisTests {
         class C1 : A1(), B1 {
             override fun f(): Int = super<A1>.f() + super<B1>.f()
         }
-        """)
+        """, includeStdlib: true)
         if fullyLowered {
             try runToLowering(ctx)
         } else {
@@ -81,7 +81,7 @@ struct SuperCallAndQualifiedThisTests {
         class Child : Base() {
             override fun f(x: Int): Int = super<Base>.f(x) + 10
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         _ = try #require(ctx.sema)
@@ -101,7 +101,7 @@ struct SuperCallAndQualifiedThisTests {
             inner class D { val result: String = super<B>@C.foo }
         }
         fun probe(): String = C().D().result
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics.map(\.message))")
     }
@@ -206,7 +206,7 @@ struct SuperCallAndQualifiedThisTests {
         }
 
         fun main() { println(EntryCall.ONE.call()) }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
@@ -241,7 +241,7 @@ struct SuperCallAndQualifiedThisTests {
             E2 { override fun f() = super<E>.f() + "K" };
             open fun f() = ""
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
@@ -277,7 +277,7 @@ struct SuperCallAndQualifiedThisTests {
         class Child : Base() {
             override fun f(): Int = super<\(qualifier)>.f()
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0054", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0054", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0054", in: ctx)
     }
 
@@ -290,7 +290,7 @@ struct SuperCallAndQualifiedThisTests {
             override fun greet(): String = super.greet()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "Expected super call program to compile without sema errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -311,7 +311,7 @@ struct SuperCallAndQualifiedThisTests {
             fun callGreet(): String = this.greet()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "Expected regular call program to compile without errors.")
@@ -335,7 +335,7 @@ struct SuperCallAndQualifiedThisTests {
             override fun greet(): String = super.greet()
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "Expected super call program to compile and lower without errors.")
@@ -360,7 +360,7 @@ struct SuperCallAndQualifiedThisTests {
             override fun process(x: Any): Any = super.process(x)
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(!(ctx.diagnostics.hasError),
                        "Expected ABI boxing super call to compile and lower without errors.")
@@ -383,7 +383,7 @@ struct SuperCallAndQualifiedThisTests {
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         // Should compile without errors — this@Outer resolves to Outer type
         let hasError = ctx.diagnostics.diagnostics.contains { $0.severity == .error }
@@ -399,7 +399,7 @@ struct SuperCallAndQualifiedThisTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
@@ -427,13 +427,13 @@ struct SuperCallAndQualifiedThisTests {
     }
 
     @Test func testCalleeLabelQualifiedThisResolvesInReceiverLambda() throws {
-        let ctx = try semaContext(from: Self.nestedReceiverLambdaSource)
+        let ctx = try semaContext(from: Self.nestedReceiverLambdaSource, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.message)
         #expect(errors.isEmpty, "this@withA / this.w / this@ext inside receiver lambdas must type-check, got: \(errors)")
     }
 
     @Test func testNestedCalleeLabelThisBindsOuterLambdaReceiverAndIsCaptured() throws {
-        let ctx = try semaContext(from: Self.nestedReceiverLambdaSource)
+        let ctx = try semaContext(from: Self.nestedReceiverLambdaSource, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let lambdas = try lambdaLiterals(in: ctx)
         let outer = try #require(lambdas.first { $0.label == "withA" && $0.id.rawValue < 1000 })
@@ -463,13 +463,13 @@ struct SuperCallAndQualifiedThisTests {
         fun <T> withW(w: W, f: W.() -> T): T = w.f()
         fun String.ext(): Int = withW(W(3)) { this.w }
         class C { fun f(): Int = withW(W(4)) { this.w } }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.message)
         #expect(errors.isEmpty, "explicit `this` must be the lambda receiver W, got: \(errors)")
     }
 
     @Test func testNestedReceiverLambdaLowersToKIRWithoutErrors() throws {
-        let ctx = try kirContext(from: Self.nestedReceiverLambdaSource)
+        let ctx = try kirContext(from: Self.nestedReceiverLambdaSource, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         _ = try #require(ctx.kir)
     }
@@ -483,7 +483,7 @@ struct SuperCallAndQualifiedThisTests {
             override fun greet(): String = super.greet()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
 
@@ -498,7 +498,7 @@ struct SuperCallAndQualifiedThisTests {
         fun greet(): String = "hello"
         fun main() = greet()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let dumpOutput = module.dump(interner: ctx.interner, symbols: ctx.sema?.symbols)
@@ -518,7 +518,7 @@ struct SuperCallAndQualifiedThisTests {
             fun callLeft(): String = super<Left>.default1()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
 
@@ -543,7 +543,7 @@ struct SuperCallAndQualifiedThisTests {
                 return super.add(el)
             }
         }
-        """)
+        """, includeStdlib: true)
         if fullyLowered {
             try runToLowering(ctx)
         } else {
@@ -602,9 +602,9 @@ struct SuperCallAndQualifiedThisTests {
         }
         """
         let ctx = if fullyLowered {
-            try loweringContext(from: source)
+            try loweringContext(from: source, includeStdlib: true)
         } else {
-            try kirContext(from: source)
+            try kirContext(from: source, includeStdlib: true)
         }
 
         let module = try #require(ctx.kir)

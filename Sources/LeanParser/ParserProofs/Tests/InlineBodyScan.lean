@@ -1,4 +1,4 @@
-import ParserProofs.InlineBodyScan
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs
 

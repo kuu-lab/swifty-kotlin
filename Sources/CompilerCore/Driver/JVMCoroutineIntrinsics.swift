@@ -40,23 +40,15 @@ extension JVMFunctionBuilder {
     func coroutineMember(_ receiver: ExprID, name: String, args: [CallArgument], id: ExprID) throws -> JVMIntrinsicResult? {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let continuation: JVMValueType = .reference("kotlin/coroutines/Continuation", nullable: false)
-        if ["startCoroutine", "createCoroutine"].contains(name), let signature = functionType(receiver), signature.isSuspend {
-            if name == "createCoroutine" {
-                guard let binding = program.sema.bindings.callBinding(for: id),
-                      let callee = program.sema.symbols.symbol(binding.chosenCallee),
-                      callee.fqName.map(context.interner.resolve) == ["kotlin", "coroutines", name],
-                      callee.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true
-                else { return nil }
-            }
-            let source = try requireValue(receiver)
-            var values = [source]
-            for arg in args { values.append(try requireValue(arg.expr)) }
-            guard values.count == (signature.receiver == nil ? 2 : 3) else { throw fail("Unsupported \(name) arguments.", id) }
-            let parameters: [JVMValueType] = [.reference("kotlin/jvm/functions/Function" + String(signature.receiver == nil ? 1 : 2), nullable: false)] + (signature.receiver == nil ? [] : [object]) + [continuation]
-            let result: JVMValueType = name == "createCoroutine" ? continuation : .unit
-            return JVMIntrinsicResult(value: try jdkCall("kotlin/coroutines/ContinuationKt", name, parameters, result, arguments: values))
+        let signature = functionType(receiver)
+        let createCoroutineCalleeValid: Bool
+        if let binding = program.sema.bindings.callBinding(for: id),
+           let callee = program.sema.symbols.symbol(binding.chosenCallee) {
+            createCoroutineCalleeValid = callee.fqName.map(context.interner.resolve) == ["kotlin", "coroutines", "createCoroutine"]
+                && callee.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) == true
+        } else {
+            createCoroutineCalleeValid = false
         }
-        guard let semantic = program.sema.bindings.exprType(for: receiver) else { return nil }
         func nominal(_ id: TypeID, _ target: String, visited: Set<SymbolID> = []) -> Bool {
             switch program.sema.types.kind(of: id) {
             case let .classType(t):
@@ -69,36 +61,69 @@ extension JVMFunctionBuilder {
             default: return false
             }
         }
-        if nominal(semantic, "kotlin/coroutines/Continuation") {
-            if name == "context", args.isEmpty { return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "getContext", [], .reference("kotlin/coroutines/CoroutineContext", nullable: false), receiver: requireValue(receiver), interface: true)) }
-            if ["resume", "resumeWith", "resumeWithException"].contains(name), args.count == 1 {
-                let receiver = try requireValue(receiver), argument = try requireValue(args[0].expr)
-                let result = try name == "resumeWithException" ? jdkCall("kotlin/ResultKt", "createFailure", [.reference("java/lang/Throwable", nullable: false)], object, arguments: [argument])! : convert(argument, to: object)
-                return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "resumeWith", [object], .unit, receiver: receiver, arguments: [result], interface: true))
-            }
+        let semantic = program.sema.bindings.exprType(for: receiver)
+        let decision = requireLeanResult(LeanJVMCoroutineMemberPlan.decision(
+            memberName: name,
+            argumentCount: args.count,
+            hasSuspendFunctionType: signature?.isSuspend == true,
+            suspendFunctionHasReceiver: signature?.receiver != nil,
+            createCoroutineCalleeValid: createCoroutineCalleeValid,
+            isContinuationReceiver: semantic.map { nominal($0, "kotlin/coroutines/Continuation") } ?? false,
+            isResultReceiver: semantic.map { nominal($0, "kotlin/Result") } ?? false
+        ))
+
+        var source: JVMValue?
+        var evaluatedArguments: [JVMValue] = []
+        if decision.evaluateReceiver { source = try requireValue(receiver) }
+        switch decision.argumentEvaluation {
+        case .none:
+            break
+        case .allSupplied:
+            for arg in args { evaluatedArguments.append(try requireValue(arg.expr)) }
+        case .single:
+            if let argument = args.first { evaluatedArguments.append(try requireValue(argument.expr)) }
         }
-        if nominal(semantic, "kotlin/Result"), args.isEmpty {
-            let source = try requireValue(receiver)
-            if name == "getOrThrow" {
-                _ = try jdkCall("kotlin/ResultKt", "throwOnFailure", [object], .unit, arguments: [source])
-                if try program.expressionType(id) == .unit { return JVMIntrinsicResult(value: nil) }
-                return JVMIntrinsicResult(value: try convert(source, to: program.expressionType(id)))
-            }
-            if ["isSuccess", "isFailure"].contains(name) {
-                let check = try value(.boolean)
-                instructions.append(.instanceOf(source, "kotlin/Result$Failure", check))
-                if name == "isSuccess" { instructions.append(.unary(.not, check, check)) }
-                return JVMIntrinsicResult(value: check)
-            }
-            if name == "exceptionOrNull" {
-                let check = try value(.boolean), result = try value(.reference("java/lang/Throwable", nullable: true)), no = label(), end = label()
-                instructions.append(.instanceOf(source, "kotlin/Result$Failure", check)); instructions.append(.jumpIfFalse(check, no))
-                let failure = try convert(source, to: .reference("kotlin/Result$Failure", nullable: false))
-                instructions.append(.getField(JVMField(owner: "kotlin/Result$Failure", name: "exception", type: .reference("java/lang/Throwable", nullable: false), access: 0x11), failure, result)); jump(end)
-                mark(no); instructions.append(.constant(.null, result)); mark(end)
-                return JVMIntrinsicResult(value: result)
-            }
+
+        switch decision.lowering {
+        case .passThrough:
+            return nil
+        case .startCoroutine, .createCoroutine, .unsupportedSuspendFunctionArity:
+            guard let signature, let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            var values = [source]
+            values.append(contentsOf: evaluatedArguments)
+            guard decision.lowering != .unsupportedSuspendFunctionArity,
+                  values.count == (signature.receiver == nil ? 2 : 3)
+            else { throw fail("Unsupported \(name) arguments.", id) }
+            let parameters: [JVMValueType] = [.reference("kotlin/jvm/functions/Function" + String(signature.receiver == nil ? 1 : 2), nullable: false)] + (signature.receiver == nil ? [] : [object]) + [continuation]
+            let result: JVMValueType = decision.lowering == .createCoroutine ? continuation : .unit
+            return JVMIntrinsicResult(value: try jdkCall("kotlin/coroutines/ContinuationKt", name, parameters, result, arguments: values))
+        case .continuationContext:
+            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "getContext", [], .reference("kotlin/coroutines/CoroutineContext", nullable: false), receiver: source, interface: true))
+        case .continuationResume, .continuationResumeWithException:
+            guard let source, evaluatedArguments.count == 1, let argument = evaluatedArguments.first
+            else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            let result = try decision.lowering == .continuationResumeWithException ? jdkCall("kotlin/ResultKt", "createFailure", [.reference("java/lang/Throwable", nullable: false)], object, arguments: [argument])! : convert(argument, to: object)
+            return JVMIntrinsicResult(value: try jdkCall(continuation.referenceName!, "resumeWith", [object], .unit, receiver: source, arguments: [result], interface: true))
+        case .resultGetOrThrow:
+            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            _ = try jdkCall("kotlin/ResultKt", "throwOnFailure", [object], .unit, arguments: [source])
+            if try program.expressionType(id) == .unit { return JVMIntrinsicResult(value: nil) }
+            return JVMIntrinsicResult(value: try convert(source, to: program.expressionType(id)))
+        case .resultIsSuccess, .resultIsFailure:
+            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            let check = try value(.boolean)
+            instructions.append(.instanceOf(source, "kotlin/Result$Failure", check))
+            if decision.lowering == .resultIsSuccess { instructions.append(.unary(.not, check, check)) }
+            return JVMIntrinsicResult(value: check)
+        case .resultExceptionOrNull:
+            guard let source else { throw fail("Lean selected an invalid JVM coroutine member lowering.", id) }
+            let check = try value(.boolean), result = try value(.reference("java/lang/Throwable", nullable: true)), no = label(), end = label()
+            instructions.append(.instanceOf(source, "kotlin/Result$Failure", check)); instructions.append(.jumpIfFalse(check, no))
+            let failure = try convert(source, to: .reference("kotlin/Result$Failure", nullable: false))
+            instructions.append(.getField(JVMField(owner: "kotlin/Result$Failure", name: "exception", type: .reference("java/lang/Throwable", nullable: false), access: 0x11), failure, result)); jump(end)
+            mark(no); instructions.append(.constant(.null, result)); mark(end)
+            return JVMIntrinsicResult(value: result)
         }
-        return nil
     }
 }

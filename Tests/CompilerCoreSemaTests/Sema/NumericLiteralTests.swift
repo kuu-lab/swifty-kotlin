@@ -10,7 +10,7 @@ struct AppleNestedNumericConversionInferenceTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
         return ctx
@@ -123,7 +123,7 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(1, 2L))
             println(minOf(1, 2L))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -147,7 +147,7 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(1, 2, 3L))
             println(minOf(1, 2L, 3))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -174,7 +174,7 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(1, x))
             println(minOf(x, 2))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -198,7 +198,7 @@ struct MinMaxOfLiteralWideningTests {
             println(minOf(1, 5000000000))
             println(maxOf(1, 2, 5000000000))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -234,7 +234,7 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(i, 2L))
             println(maxOf(b, s))
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -244,7 +244,7 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(1, 2.0))
             println(maxOf(1.0, 2))
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -258,7 +258,7 @@ struct MinMaxOfLiteralWideningTests {
             println(maxOf(1u, 2))
             println(maxOf(1, 2uL))
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -277,6 +277,7 @@ struct NumberNameResolutionTests {
         fun asCancellation(timeout: TimeoutCancellationException): CancellationException = timeout
         """],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -305,6 +306,7 @@ struct NumberNameResolutionTests {
         }
         """],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -342,6 +344,7 @@ struct NumberNameResolutionTests {
             """,
         ],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -381,6 +384,7 @@ struct NumberNameResolutionTests {
             """,
         ],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -417,6 +421,7 @@ struct NumberNameResolutionTests {
             """,
         ],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

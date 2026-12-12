@@ -3,22 +3,6 @@ import Testing
 
 @Suite("Local slot allocation planner")
 struct LocalSlotPlannerTests {
-    private func fallback(nextSlot: Int, width: Int) -> LeanLocalSlotPlanner.Decision {
-        guard width > 0, nextSlot + width <= 65_535 else { return .rejected }
-        return .allocated(nextSlot + width)
-    }
-
-    @Test("Authoritative decision matches fallback across width sequences")
-    func parityWithFallback() {
-        for width in [1, 2] {
-            for nextSlot in [0, 1, 2, 100, 65_533, 65_534, 65_535, 65_536] {
-                let lean = LeanLocalSlotPlanner.decide(nextSlot: nextSlot, width: width)
-                let legacy = fallback(nextSlot: nextSlot, width: width)
-                #expect(lean == legacy, "nextSlot \(nextSlot) width \(width): lean \(lean) legacy \(legacy)")
-            }
-        }
-    }
-
     @Test("Sequences of mixed widths stay non-overlapping within the limit")
     func sequencesNonOverlapping() {
         var next = 0

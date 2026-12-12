@@ -115,7 +115,7 @@ private final class IndependentFileWork: @unchecked Sendable {
 
 extension TypeCheckDriver {
     func checkIndependentBodies(files: [ASTFile], fileScopes: [Int32: FileScope], frontendJobs: Int) throws -> [DeclID: IndependentBodyResult] {
-        guard frontendJobs > 1, !sema.symbols.hasLazySymbolMaterialization else { return [:] }
+        guard frontendJobs > 1, files.count > 1, !sema.symbols.hasLazySymbolMaterialization else { return [:] }
         let work = files.compactMap { file -> IndependentFileInput? in
             guard let fileScope = fileScopes[file.fileID.rawValue] else { return nil }
             let declarations = file.topLevelDecls.compactMap { declaration -> (DeclID, FunDecl, SymbolID, [ExprID])? in
@@ -137,66 +137,17 @@ extension TypeCheckDriver {
     }
 
     func independentScalarExpressions(_ function: FunDecl, symbol: SymbolID) -> [ExprID]? {
-        guard function.returnType != nil, function.receiverType == nil,
-              function.contextReceivers.isEmpty, function.typeParams.isEmpty,
-              !function.isInline, !function.isSuspend, function.annotations.isEmpty,
-              let signature = sema.symbols.functionSignature(for: symbol),
-              signature.typeParameterSymbols.isEmpty, signature.contextReceiverTypes.isEmpty,
-              signature.receiverType == nil, isIndependentScalarType(signature.returnType),
-              signature.parameterTypes.allSatisfy(isIndependentScalarType),
-              !signature.valueParameterIsVararg.contains(true),
-              !signature.valueParameterHasDefaultValues.contains(true),
-              signature.valueParameterSymbols.count == function.valueParams.count
+        guard let words = encodeIndependentScalarExpressions(function, symbol: symbol),
+              let result = LeanParser.runScan(IndependentScalarExpressionsInput(words: words)),
+              result.valid == 1, result.eligible == 1
         else { return nil }
-        var names = Set(function.valueParams.map(\.name))
-        var referencedNames: Set<InternedString> = []
-        var pending: [ExprID]
-        switch function.body {
-        case let .expr(root, _): pending = [root]
-        case let .block(statements, _): pending = statements
-        case .unit: return nil
+        var expressions: [ExprID] = []
+        expressions.reserveCapacity(result.expressions.count)
+        for rawValue in result.expressions {
+            guard let id = Int32(exactly: rawValue), id >= 0 else { return nil }
+            expressions.append(ExprID(rawValue: id))
         }
-        var visited: Set<ExprID> = []
-        while let expr = pending.popLast() {
-            guard visited.insert(expr).inserted else { continue }
-            switch ast.arena.expr(expr) {
-            case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
-                 .doubleLiteral, .charLiteral, .boolLiteral, .stringLiteral:
-                break
-            case let .nameRef(name, _):
-                referencedNames.insert(name)
-            case let .localDecl(name, _, _, initializer, delegated, lateinit, _):
-                guard !delegated, !lateinit, let initializer else { return nil }
-                names.insert(name)
-                pending.append(initializer)
-            case let .localAssign(name, value, _):
-                referencedNames.insert(name)
-                pending.append(value)
-            case let .returnExpr(value, label, _):
-                guard label == nil, let value else { return nil }
-                pending.append(value)
-            case let .blockExpr(statements, trailing, _):
-                pending += statements
-                if let trailing { pending.append(trailing) }
-            case let .unaryExpr(_, operand, _):
-                pending.append(operand)
-            case let .binary(op, lhs, rhs, _):
-                switch op {
-                case .add, .subtract, .multiply, .divide, .modulo, .equal, .notEqual,
-                     .identityEqual, .notIdentityEqual, .lessThan, .lessOrEqual,
-                     .greaterThan, .greaterOrEqual, .logicalAnd, .logicalOr:
-                    pending += [lhs, rhs]
-                default: return nil
-                }
-            case let .ifExpr(condition, thenExpr, elseExpr, _):
-                pending += [condition, thenExpr]
-                if let elseExpr { pending.append(elseExpr) }
-            default:
-                return nil
-            }
-        }
-        guard referencedNames.isSubset(of: names) else { return nil }
-        return Array(visited)
+        return expressions
     }
 
     func isIndependentScalarType(_ type: TypeID) -> Bool {

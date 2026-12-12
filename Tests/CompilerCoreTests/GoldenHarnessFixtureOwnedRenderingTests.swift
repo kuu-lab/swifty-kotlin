@@ -327,7 +327,7 @@ struct GoldenHarnessFixtureOwnedRenderingTests {
             n.copy("b")
             val listed = listOf(n)
         }
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let sourceFileID = try #require(ctx.sourceManager.fileIDs().first {

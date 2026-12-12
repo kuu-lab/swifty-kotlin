@@ -15,7 +15,7 @@ struct OperatorConventionModifierTests {
         class C { fun get(i: Int) = 1 }
         fun probe(): Int = C()[0]
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -26,7 +26,7 @@ struct OperatorConventionModifierTests {
         class C { fun set(i: Int, v: Int) {} }
         fun probe() { C()[0] = 1 }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -37,7 +37,7 @@ struct OperatorConventionModifierTests {
         class C { fun get(i: Int) = 0; operator fun set(i: Int, v: Int) {} }
         fun probe() { C()[0] += 1 }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -48,7 +48,7 @@ struct OperatorConventionModifierTests {
         class C { operator fun get(i: Int) = 0; fun set(i: Int, v: Int) {} }
         fun probe() { C()[0] += 1 }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -59,7 +59,7 @@ struct OperatorConventionModifierTests {
         class C { fun component1() = 1 }
         fun probe(): Int { val (a) = C(); return a }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -71,7 +71,7 @@ struct OperatorConventionModifierTests {
             class C { fun compareTo(o: C) = 1 }
             fun probe(): Boolean = C() \(op) C()
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0432", atLeast: true)], includeStdlib: true)
             assertHasDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(op) should be rejected")
         }
@@ -92,7 +92,7 @@ struct OperatorConventionModifierTests {
             return if (C() < C()) C()[0] + a else a
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -110,7 +110,7 @@ struct OperatorConventionModifierTests {
         }
         fun probe(): Int = if (C() < C()) C()[0] else C()[1]
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -129,7 +129,7 @@ struct OperatorConventionModifierTests {
             return C().get(0) + C().component1() + C().compareTo(C())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -145,7 +145,7 @@ struct OperatorConventionModifierTests {
             return if (s && n) a[0] else 0
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -165,7 +165,7 @@ struct OperatorConventionModifierTests {
             return total
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -183,7 +183,7 @@ struct OperatorConventionModifierTests {
             l.run { this += 4 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -195,7 +195,7 @@ struct OperatorConventionModifierTests {
             l.apply { this += 2; this += 3 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -210,7 +210,7 @@ struct OperatorConventionModifierTests {
             Box().apply { this += 1 }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -226,7 +226,7 @@ struct OperatorConventionModifierTests {
             run { b?.v += 1 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -240,7 +240,7 @@ struct OperatorConventionModifierTests {
             this[key]!! += value
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -269,7 +269,7 @@ struct OperatorConventionModifierTests {
         }
         fun main() {}
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0439", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -301,7 +301,7 @@ struct OperatorConventionModifierTests {
         }
         fun main() {}
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0439", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -316,7 +316,7 @@ struct OperatorConventionModifierTests {
         fun directCall(haystack: Haystack): Boolean = haystack.contains(1)
         fun explicitCall(haystack: Haystack): Boolean = haystack.contains(1, true)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -328,7 +328,7 @@ struct OperatorConventionModifierTests {
             operator fun String.times(n: Int, m: Int) = n
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0439", atLeast: true)], includeStdlib: true)
         let arityErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0439" }
         #expect(arityErrors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
@@ -355,7 +355,7 @@ struct OperatorConventionModifierTests {
         }
         fun main() {}
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0439", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -366,7 +366,7 @@ struct OperatorConventionModifierTests {
         data class P(val x: Int, val y: Int)
         fun probe(): Int { val (a, b) = P(1, 2); return a + b }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0432", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -387,7 +387,7 @@ struct OperatorExtensionScopeTests {
         """) { path in
             if useArtifact { TestStdlibCache.shared.prepare() }
             let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, allowDefaultStdlibLibrary: useArtifact
+                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
             try requireNoErrors(ctx)
@@ -414,7 +414,7 @@ struct OperatorExtensionScopeTests {
         """) { path in
             if useArtifact { TestStdlibCache.shared.prepare() }
             let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, allowDefaultStdlibLibrary: useArtifact
+                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
             try requireNoErrors(ctx)
@@ -430,7 +430,7 @@ struct OperatorExtensionScopeTests {
         class Counter { operator fun plusAssign(value: Int) {} }
         operator fun Counter.plusAssign(value: Int) {}
         fun main() { val scope = Counter(); scope += 1 }
-        """)
+        """, includeStdlib: true)
         try requireNoErrors(ctx)
         let (sema, callee) = try compoundAssignmentCallee(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -449,7 +449,7 @@ struct OperatorExtensionScopeTests {
             val scope = mutableMapOf<String, Boolean>()
             scope += "x" to true
         }
-        """)
+        """, includeStdlib: true)
         try requireNoErrors(ctx)
         let (sema, callee) = try compoundAssignmentCallee(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -467,7 +467,7 @@ struct OperatorExtensionScopeTests {
         class Counter
         \(declaration)
         fun main() { val scope = Counter(); scope += 1 }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected invalid compound assignment to be rejected")
     }
 
@@ -484,6 +484,7 @@ struct OperatorExtensionScopeTests {
         ],
             expecting: [.error(atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: false
         )
         #expect(ctx.diagnostics.hasError, "An unimported extension must not become an operator candidate")
@@ -508,7 +509,7 @@ struct OperatorExtensionScopeTests {
         """) { path in
             if useArtifact { TestStdlibCache.shared.prepare() }
             let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, allowDefaultStdlibLibrary: useArtifact
+                inputs: [path], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
             try requireNoErrors(ctx)
@@ -531,7 +532,7 @@ struct OperatorExtensionScopeTests {
             val single = ms + M("b")
             println(single.map { it.name })
         }
-        """)
+        """, includeStdlib: true)
         try requireNoErrors(ctx)
         let sema = try #require(ctx.sema)
         // `ms + M("b")` is the only `+` whose RHS is not a `listOf` call: the
