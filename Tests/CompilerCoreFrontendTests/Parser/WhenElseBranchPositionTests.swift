@@ -15,7 +15,7 @@ struct WhenElseBranchPositionTests {
         }
         fun repeatedElse(): Int = when (1) { else -> 1; else -> 2 }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -35,7 +35,7 @@ struct WhenElseBranchPositionTests {
             when (value) { 1 -> println(2); else -> println(1) }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
