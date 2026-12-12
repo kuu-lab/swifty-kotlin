@@ -6,6 +6,11 @@ struct JVMJDKClasspath {
         let contents: Data
     }
 
+    struct ExtractionPlan {
+        let patterns: [String]
+        let requiredLazyClassNames: Set<String>
+    }
+
     let classFiles: [ClassFile]
     let requiredLazyClassNames: Set<String>
 
@@ -17,33 +22,43 @@ struct JVMJDKClasspath {
               FileManager.default.isExecutableFile(atPath: jimage.path)
         else { return empty }
 
+        let sources = ctx.sourceManager.fileIDs().lazy
+            .filter {
+                ctx.sourceManager.origin(of: $0) == .user
+                    && !ctx.sourceManager.path(of: $0).hasPrefix("<kswiftk-jvm>/")
+            }
+            .map { String(decoding: ctx.sourceManager.contents(of: $0), as: UTF8.self) }
+        let plan = extractionPlan(for: sources)
+        let classFiles = try JVMJDKClasspathCache.load(image: image, jimage: jimage, patterns: plan.patterns) {
+            if let classFiles = JVMJDKImageReader.read(image: image, jimage: jimage, patterns: plan.patterns) {
+                return classFiles
+            }
+            return try extractClasses(image: image, jimage: jimage, patterns: plan.patterns)
+        }
+        return JVMJDKClasspath(classFiles: classFiles, requiredLazyClassNames: plan.requiredLazyClassNames)
+    }
+
+    static func extractionPlan(for sources: some Sequence<String>) -> ExtractionPlan {
         // java.lang is always needed; java.math is required by the injected
         // Kotlin BigDecimal operator declarations even when user code does not
         // import java.math itself.
         var packages: Set<String> = ["java/lang", "java/math"]
         var recursivePackages: Set<String> = []
         var requiredLazyClassNames: Set<String> = ["java/net/URL"]
-        for file in ctx.sourceManager.fileIDs()
-        where ctx.sourceManager.origin(of: file) == .user
-            && !ctx.sourceManager.path(of: file).hasPrefix("<kswiftk-jvm>/")
-        {
-            let source = String(decoding: ctx.sourceManager.contents(of: file), as: UTF8.self)
+        for source in sources {
             for path in importedPaths(in: source) {
-                if path == "kotlin.io.path" || path.hasPrefix("kotlin.io.path.") || path == "kotlin.io.Path" {
+                let importedPackages = packagePaths(for: path)
+                let selection = importSelection(for: path, package: importedPackages.first ?? "")
+                if selection.usesKotlinPath {
                     recursivePackages.insert("java/nio")
                     requiredLazyClassNames.insert("java/nio/file/Path")
                     continue
                 }
-                let importedPackages = packagePaths(for: path)
                 packages.formUnion(importedPackages)
-                if importedPackages.contains("java/time") {
-                    recursivePackages.insert("java/time")
+                if selection.recursiveImport {
+                    recursivePackages.formUnion(importedPackages)
                 }
-                if importedPackages.contains("java/nio") {
-                    recursivePackages.insert("java/nio")
-                }
-                if importedPackages.contains("java/util/concurrent") {
-                    recursivePackages.insert("java/util/concurrent")
+                if selection.includeConcurrentParent {
                     packages.insert("java/util")
                 }
             }
@@ -52,13 +67,7 @@ struct JVMJDKClasspath {
         var patterns = packages.sorted().map { "glob:**/\($0)/*.class" }
             + recursivePackages.sorted().map { "glob:**/\($0)/**/*.class" }
         patterns += ["glob:**/java/util/Iterator.class", "glob:**/java/io/Closeable.class", "glob:**/java/net/URL.class"]
-        let classFiles = try JVMJDKClasspathCache.load(image: image, jimage: jimage, patterns: patterns) {
-            if let classFiles = JVMJDKImageReader.read(image: image, jimage: jimage, patterns: patterns) {
-                return classFiles
-            }
-            return try extractClasses(image: image, jimage: jimage, patterns: patterns)
-        }
-        return JVMJDKClasspath(classFiles: classFiles, requiredLazyClassNames: requiredLazyClassNames)
+        return ExtractionPlan(patterns: patterns, requiredLazyClassNames: requiredLazyClassNames)
     }
 
     private static func extractClasses(image: URL, jimage: URL, patterns: [String]) throws -> [ClassFile] {
@@ -147,36 +156,32 @@ struct JVMJDKClasspath {
         return paths
     }
 
-    static func usesKotlinPath(in source: String) -> Bool {
-        importedPaths(in: source).contains {
-            $0 == "kotlin.io.path" || $0.hasPrefix("kotlin.io.path.") || $0 == "kotlin.io.Path"
-        }
+    private static func importSelection(for path: String, package: String) -> JVMJDKImportSelectionResult {
+        var bytes = Array(path.utf8)
+        let pathLength = UInt64(bytes.count)
+        bytes.append(contentsOf: package.utf8)
+        return requireLeanResult(LeanParser.runScan(JVMJDKImportSelectionInput(bytes: bytes, pathLength: pathLength)))
     }
 
-    private static func packagePaths(for path: String) -> Set<String> {
-        let isStarImport = path.hasSuffix(".*")
-        var components = path
+    static func usesKotlinPath(in source: String) -> Bool {
+        importedPaths(in: source).contains { importSelection(for: $0, package: "").usesKotlinPath }
+    }
+
+    static func packagePaths(for path: String) -> Set<String> {
+        let components = path
             .replacingOccurrences(of: "`", with: "")
             .split(separator: ".")
             .map(String.init)
-        guard components.count >= 2 else { return [] }
-        if isStarImport {
-            components.removeLast()
-            let typeIndex = components.indices.dropFirst(2).first {
-                guard let first = components[$0].first else { return false }
-                return first.isUppercase
-            }
-            let packageEnd = typeIndex ?? components.count
-            guard packageEnd >= 2 else { return [] }
-            return [components.prefix(packageEnd).joined(separator: "/")]
+        let input = JVMJDKPackageBoundaryInput(uppercaseFlags: components.map {
+            $0.first?.isUppercase == true ? 1 : 0
+        })
+        guard let result = LeanParser.runScan(input),
+              let packageEnd = Int(exactly: result.packageEnd),
+              packageEnd == 0 || (packageEnd >= 2 && packageEnd < components.count)
+        else {
+            preconditionFailure("Lean JDK package boundary selection did not return a valid result")
         }
-
-        let firstType = components.indices.dropFirst(2).first {
-            guard let first = components[$0].first else { return false }
-            return first.isUppercase
-        }
-        let packageEnd = firstType ?? (components.count - 1)
-        guard packageEnd >= 2 else { return [] }
+        guard packageEnd != 0 else { return [] }
         return [components.prefix(packageEnd).joined(separator: "/")]
     }
 

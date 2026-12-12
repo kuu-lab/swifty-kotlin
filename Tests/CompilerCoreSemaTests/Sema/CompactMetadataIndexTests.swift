@@ -58,28 +58,33 @@ struct CompactMetadataIndexTests {
     }
 
     @Test func legacyV3GeneratedBytesRemainReadable() throws {
+        func appendLegacy<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
+            var littleEndian = value.littleEndian
+            withUnsafeBytes(of: &littleEndian) { data.append(contentsOf: $0) }
+        }
+
         let bodyLine = Data("class _box fq=demo.Box schema=v1\n".utf8)
         var strings = Data()
-        CompactMetadataIndex.append(UInt32(0), to: &strings)
-        CompactMetadataIndex.append(UInt32(8), to: &strings)
+        appendLegacy(UInt32(0), to: &strings)
+        appendLegacy(UInt32(8), to: &strings)
         strings.append(Data("demo.Box".utf8))
-        CompactMetadataIndex.append(UInt32(4), to: &strings)
+        appendLegacy(UInt32(4), to: &strings)
         strings.append(Data("_box".utf8))
 
         var data = CompactMetadataIndex.magic
-        CompactMetadataIndex.append(UInt32(1), to: &data)
-        CompactMetadataIndex.append(UInt32(3), to: &data)
-        CompactMetadataIndex.append(UInt32(strings.count), to: &data)
-        CompactMetadataIndex.append(UInt32(CompactMetadataIndex.entrySize), to: &data)
+        appendLegacy(UInt32(1), to: &data)
+        appendLegacy(UInt32(3), to: &data)
+        appendLegacy(UInt32(strings.count), to: &data)
+        appendLegacy(UInt32(CompactMetadataIndex.entrySize), to: &data)
         data.append(strings)
-        CompactMetadataIndex.append(UInt64(0), to: &data)
-        CompactMetadataIndex.append(UInt64(bodyLine.count), to: &data)
-        CompactMetadataIndex.append(UInt32(0), to: &data)
-        CompactMetadataIndex.append(UInt32(1 << 15), to: &data)
-        CompactMetadataIndex.append(UInt32(1), to: &data)
-        CompactMetadataIndex.append(UInt32(0), to: &data)
+        appendLegacy(UInt64(0), to: &data)
+        appendLegacy(UInt64(bodyLine.count), to: &data)
+        appendLegacy(UInt32(0), to: &data)
+        appendLegacy(UInt32(1 << 15), to: &data)
+        appendLegacy(UInt32(1), to: &data)
+        appendLegacy(UInt32(0), to: &data)
         for id in [UInt32(1), 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] {
-            CompactMetadataIndex.append(id, to: &data)
+            appendLegacy(id, to: &data)
         }
         data.append(bodyLine)
 

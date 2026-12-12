@@ -117,7 +117,7 @@ extension BuildKIRRegressionTests {
             }
             """
         ]
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
         return ctx
     }

@@ -86,6 +86,9 @@ final class TypeCheckDriver {
     var isCheckingAnnotationConstruction = false
     var callSuspensionContexts: [ExprID: SuspensionContext] = [:]
     var callComposableContexts: [ExprID: SuspensionContext] = [:]
+    /// The lexical context captured before entering each anonymous local function.
+    /// Composable validation uses it only when that function is an inline argument.
+    var anonymousFunctionOuterSuspensionContexts: [SymbolID: (exprID: ExprID, context: SuspensionContext)] = [:]
     var specialSuspendingCallNames: [ExprID: String] = [:]
     var coroutineContextPropertySuspensionContexts: [ExprID: SuspensionContext] = [:]
     var precheckedPropertyDecls: Set<DeclID> = []

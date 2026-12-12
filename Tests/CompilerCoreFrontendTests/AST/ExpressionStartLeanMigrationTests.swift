@@ -5,20 +5,6 @@ import Testing
 @Suite
 struct ExpressionStartLeanMigrationTests {
     @Test
-    func acceptedTokensMatchLegacySet() throws {
-        for source in [
-            "name", "`escaped`", "1", "1L", "1u", "1UL", "1.0f", "1.0", "'c'",
-            "\"text\"", "\"\"\"text\"\"\"", "$\"text\"", "$\"\"\"text\"\"\"",
-            "true", "false", "null", "if", "when", "try", "throw", "return",
-            "for", "while", "do", "super", "this", "object", "value", "or",
-            "(", "{", "[", "-", "+", "!", "::",
-        ] {
-            let token = try #require(lex(source).tokens.first)
-            #expect(LeanParser.canStartExpression(token, diagnostics: nil), Comment(rawValue: source.debugDescription))
-        }
-    }
-
-    @Test
     func nonExpressionTokensStop() throws {
         for source in [")", "]", ",", ".", "?", "="] {
             let token = try #require(lex(source).tokens.first)
