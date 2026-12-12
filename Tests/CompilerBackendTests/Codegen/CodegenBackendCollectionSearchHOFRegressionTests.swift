@@ -190,8 +190,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test
-    func codegenListBinarySearchUsesSourceImplementation() throws {
+    @Test(arguments: [false, true])
+    func codegenListBinarySearchUsesSourceImplementation(useArtifact: Bool) throws {
         let source = """
         fun main() {
             val nums = listOf(1, 3, 5, 7, 9)
@@ -202,6 +202,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             println(nums.binarySearchBy(7) { it })
             val natural = naturalOrder<Int>()
             println(nums.binarySearch(6, natural))
+            println(nums.binarySearch(3, natural, fromIndex = 2))
+            println(nums.binarySearch(9, natural, toIndex = 4))
             println(nums.binarySearch(6, natural, toIndex = 4))
             println(nums.binarySearch(6, natural, fromIndex = 1, toIndex = 4))
         }
@@ -210,7 +212,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         try assertKotlinOutput(
             source,
             moduleName: "ListBinarySearchSource",
-            expected: "2\n-3\n2\n3\n3\n-4\n-4\n-4\n"
+            expected: "2\n-3\n2\n3\n3\n-4\n-3\n-5\n-4\n-4\n",
+            allowDefaultStdlibLibrary: useArtifact
         )
     }
 }
