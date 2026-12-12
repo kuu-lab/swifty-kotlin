@@ -32,7 +32,7 @@ struct PrimitiveBitFunctionTypeTests {
     @Test
     func testLongBitFunctionsAndCompoundAssignmentsTypeCheck() throws {
         try withTemporaryFiles(contents: Self.sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
         }
@@ -50,7 +50,7 @@ struct PrimitiveBitFunctionTypeTests {
             val safeULong: ULong? = (ul as ULong?)?.rotateRight(count)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -72,7 +72,7 @@ struct PrimitiveBitFunctionTypeTests {
             val safeUShort: UShort? = (us as UShort?)?.rotateLeft(count)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -86,7 +86,7 @@ struct PrimitiveBitFunctionTypeTests {
             l.lowestOneBit()
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 4)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
@@ -150,7 +150,7 @@ struct PrimitiveBoundMemberOperatorTests {
         fun lessOrEqual(x: Boolean, y: Boolean): Boolean = x <= y
         fun greater(x: Boolean, y: Boolean): Boolean = x > y
         fun greaterOrEqual(x: Boolean, y: Boolean): Boolean = x >= y
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -177,7 +177,7 @@ struct PrimitiveBoundMemberOperatorTests {
         }
         fun <T : Double> custom(v: T): Int { val c = Counter(0); c += v; return c.result }
         fun <T : Comparable<T>> generic(a: T, b: T): Int = a.compareTo(b)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -192,7 +192,7 @@ struct PrimitiveBoundMemberOperatorTests {
         fun <T : Int> mixedCompare(v: T): Int = v.compareTo(3u)
         fun <T : Long> invalidCharLong(v: T) { var c = 'a'; c += v }
         fun <T : Byte> invalidCharByte(v: T) { var c = 'a'; c -= v }
-        """, expecting: [.error(count: 8)])
+        """, expecting: [.error(count: 8)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 8,
                 "\(ctx.diagnostics.diagnostics)")
     }
@@ -262,7 +262,7 @@ struct PrimitiveEqualityCompatibilityTests {
         fun sameType() = 0.6 == 0.6
         fun orderedComparison() = 0.6 < 1
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "Expected errors only for mixed-type equality: \(errors)")
@@ -283,7 +283,7 @@ struct PrimitiveShiftImplicitReceiverTests {
         infix fun Long.longShifts(bits: Int): Long = shl(bits) + shr(bits) + ushr(bits)
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
             #expect(diagnostics.isEmpty, "Unexpected diagnostics: \(diagnostics)")
@@ -330,7 +330,7 @@ struct NumericUnaryMemberCallTests {
             }
             """
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -385,7 +385,7 @@ struct NumericUnaryMemberCallTests {
         } + ["fun badNullable(x: Int?) { x.unaryPlus(); x.unaryMinus() }",
              "fun badArity(x: Int) { x.unaryPlus(1); x.unaryMinus(1) }"]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(types.count) {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -423,7 +423,7 @@ struct NumericNarrowPrimitiveTimesDivRemMemberCallTests {
         """
 
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)

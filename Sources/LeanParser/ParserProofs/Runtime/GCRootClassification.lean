@@ -1,4 +1,4 @@
-import ParserProofs.GCRootFramePlan
+import ParserProofs.CoroutineGC
 
 set_option warningAsError true
 

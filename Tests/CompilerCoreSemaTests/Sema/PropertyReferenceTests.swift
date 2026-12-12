@@ -31,7 +31,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
             val value: String = ref(null)
             String?::bar.set(null, null)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -57,7 +57,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         fun main() {
             val ref = C::v
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -81,7 +81,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         class Sample { companion object { const val value = 1 } }
         fun take(property: KProperty0<Int>): Int = property.get()
         fun main() { take(Sample::value) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -103,7 +103,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         let ctx = try semaContext(from: """
         class Sample { companion object { const val value = 1 } }
         fun main() { val ref = Sample::missing }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error
                 && $0.code == "KSWIFTK-SEMA-0022"
@@ -119,7 +119,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
             val ref = Child<Int>::value
             val value: Int = ref.get(Child(42))
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
@@ -148,7 +148,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         fun main(c: C) {
             val ref = c::v
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -234,7 +234,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         fun main() {
             val ref = C::v
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -257,7 +257,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         fun main() {
             val ref = ::answer
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -285,7 +285,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         fun main() {
             val ref: KProperty1<C, Int> = C::v
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -314,7 +314,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         fun main() {
             val f: (C) -> Int = C::v
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
