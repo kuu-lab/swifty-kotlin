@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.ControlFlowBlocks
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs.WasmDispatcherBlocks
 

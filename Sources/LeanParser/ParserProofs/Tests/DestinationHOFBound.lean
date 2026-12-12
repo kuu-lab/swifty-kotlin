@@ -1,4 +1,4 @@
-import ParserProofs.DestinationHOFBound
+import ParserProofs.TypeVarianceBounds
 
 namespace ParserProofs.Tests.DestinationHOFBound
 

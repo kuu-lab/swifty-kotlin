@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.ExpectActualTypeShapeLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ExpectActualTypeShapeLeanMigrationTests/' "$@"

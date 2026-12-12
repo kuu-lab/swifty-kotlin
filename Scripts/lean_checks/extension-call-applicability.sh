@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.ExtensionCallApplicabilityLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ExtensionCallApplicabilityLeanMigrationTests/' "$@"

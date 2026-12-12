@@ -13,7 +13,7 @@ struct JsExportAnnotationTests {
             @kotlin.OptIn(kotlin.js.ExperimentalJsExport::class)
             @kotlin.js.JsExport
             class ExportedBox(val value: Int = 7)
-            """)
+            """, includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -66,7 +66,7 @@ struct JsExportAnnotationTests {
                 val exportedProperty: Int = 2
 
                 class ExportedByFile
-                """)
+                """, includeStdlib: true)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(ctx.diagnostics.diagnostics)")
@@ -103,7 +103,7 @@ struct JsExportAnnotationTests {
                     val value: Int get() = 1
                 }
                 """,
-            ])
+            ], includeStdlib: true)
             try runSema(ctx)
 
             let diagnostics = ctx.diagnostics.diagnostics
@@ -135,7 +135,7 @@ struct JsExportAnnotationTests {
             fun useMarkerWithoutOptIn(value: MarkerOnly) {}
 
             fun useExportedWithoutOptIn(value: ExportedWithoutOptIn) {}
-            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 2)])
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 2)], includeStdlib: true)
 
             let optInWarnings = ctx.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
@@ -161,7 +161,7 @@ struct JsExportAnnotationTests {
                 class ExperimentalApi
 
                 fun use(value: ExperimentalApi) {}
-                """)
+                """, includeStdlib: true)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains {
@@ -178,7 +178,7 @@ struct JsExportAnnotationTests {
             class ExportedBox(val value: Int = 7)
 
             fun readExportedValue(): Int = ExportedBox().value
-            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 2)])
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 2)], includeStdlib: true)
 
             let warnings = ctx.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
@@ -193,7 +193,7 @@ struct JsExportAnnotationTests {
             package jscontract
 
             class FileMarkerUse
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)], includeStdlib: true)
 
             #expect(ctx.diagnostics.diagnostics.contains {
                 $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" && $0.severity == .error
@@ -224,7 +224,7 @@ struct JsExportAnnotationTests {
             @kotlin.OptIn(kotlin.js.ExperimentalJsExport::class)
             @JsExport.Default
             fun defaultExported(): Int = 2
-            """)
+            """, includeStdlib: true)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -278,7 +278,7 @@ struct JsExportAnnotationTests {
                 @Ignore
                 fun hidden(): Int = 0
             }
-            """)
+            """, includeStdlib: true)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
@@ -302,7 +302,7 @@ struct JsExportAnnotationTests {
             @kotlin.OptIn(kotlin.js.ExperimentalJsExport::class)
             @kotlin.js.JsExport
             fun exposesInternalType(): InternalBox = InternalBox()
-            """)
+            """, includeStdlib: true)
             try runSema(ctx)
 
             #expect(ctx.diagnostics.diagnostics.contains {
@@ -378,7 +378,7 @@ struct JsFileNameAnnotationTests {
                 class ExperimentalApi
                 fun use(value: ExperimentalApi) {}
                 """,
-            ])
+            ], includeStdlib: true)
             try runSema(ctx)
 
             let diagnostics = ctx.diagnostics.diagnostics
@@ -430,7 +430,7 @@ struct JsFileNameAnnotationTests {
                 package jsannotations
 
                 class FileNamedDeclaration
-                """)
+                """, includeStdlib: true)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(ctx.diagnostics.diagnostics)")

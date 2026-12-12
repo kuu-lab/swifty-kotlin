@@ -85,16 +85,17 @@ fi
 
 # Verify source_fingerprint excludes ParserProofs/Tests/ and reacts to non-test proof edits.
 fp_repo="$TMP_DIR/fp-repo"
-mkdir -p "$fp_repo/Scripts/lean_bindings" "$fp_repo/Sources/LeanParser/ParserProofs/Tests" "$fp_repo/Sources/LeanParser/Bridge"
+mkdir -p "$fp_repo/Scripts/lean_bindings" "$fp_repo/Sources/LeanParser/ParserProofs/Runtime" "$fp_repo/Sources/LeanParser/ParserProofs/Tests" "$fp_repo/Sources/LeanParser/Bridge"
 cp "$REPO_ROOT/Scripts/build_lean.sh" "$fp_repo/Scripts/build_lean.sh"
+cp "$REPO_ROOT/Scripts/lean_bindings/RuntimeModules.py" "$fp_repo/Scripts/lean_bindings/RuntimeModules.py"
 printf '# dummy\n' > "$fp_repo/Scripts/lean_bindings/Generate.py"
 printf '%s\n' '-- dummy' > "$fp_repo/Scripts/lean_bindings/Describe.lean"
 printf '/* bridge */\n' > "$fp_repo/Sources/LeanParser/Bridge.c"
 printf '/* header */\n' > "$fp_repo/Sources/LeanParser/BridgeSupport.h"
-printf 'name = "ParserProofs"\n' > "$fp_repo/Sources/LeanParser/lakefile.toml"
+printf '[[lean_lib]]\nname = "ParserRuntime"\nroots = ["ParserProofs.Runtime"]\nglobs = ["ParserProofs.Runtime.+"]\n' > "$fp_repo/Sources/LeanParser/lakefile.toml"
 printf '{}\n' > "$fp_repo/Sources/LeanParser/lake-manifest.json"
 cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$fp_repo/Sources/LeanParser/lean-toolchain"
-printf 'def foo : Nat := 1\n' > "$fp_repo/Sources/LeanParser/ParserProofs/Sample.lean"
+printf 'def foo : Nat := 1\n' > "$fp_repo/Sources/LeanParser/ParserProofs/Runtime/Sample.lean"
 printf 'example : True := trivial\n' > "$fp_repo/Sources/LeanParser/ParserProofs/Tests/SampleTest.lean"
 
 fp_before="$(bash "$fp_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
@@ -107,7 +108,7 @@ if [[ "$fp_before" != "$fp_after_test_edit" ]]; then
   exit 1
 fi
 
-printf 'def bar : Nat := 2\n' >> "$fp_repo/Sources/LeanParser/ParserProofs/Sample.lean"
+printf 'def bar : Nat := 2\n' >> "$fp_repo/Sources/LeanParser/ParserProofs/Runtime/Sample.lean"
 fp_after_proof_edit="$(bash "$fp_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
 
 if [[ "$fp_before" == "$fp_after_proof_edit" ]]; then

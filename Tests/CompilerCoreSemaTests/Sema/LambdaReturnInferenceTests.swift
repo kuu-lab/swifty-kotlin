@@ -19,7 +19,7 @@ struct LambdaLocalReturnInferenceTests {
             val direct: ULong = { 9223372036854775808uL }()
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         try expectLambdaReturns([
@@ -59,7 +59,7 @@ struct LambdaLocalReturnInferenceTests {
             val standalone = standalone@{ return@standalone 6 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         try expectLambdaReturns([
@@ -107,7 +107,7 @@ struct LambdaLocalReturnInferenceTests {
             return "done"
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         try expectLambdaReturns([
@@ -147,7 +147,7 @@ struct LambdaLocalReturnInferenceTests {
                 8
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -159,7 +159,7 @@ struct LambdaLocalReturnInferenceTests {
     func rejectsIncompatibleLocalReturn(source: String) throws {
         let ctx = try semaContext(from: [
             "fun <T> evaluate(action: () -> T): T = action()\n" + source
-        ], expecting: [.error(atLeast: true)])
+        ], expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected an incompatible local return to be rejected")
     }
 
@@ -218,7 +218,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(ops2.map { it(10) })
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -233,7 +233,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(fib(10))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -248,7 +248,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(fact(5))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0031", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
@@ -268,7 +268,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(ops.getValue("-")(9, 4))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
@@ -292,7 +292,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(useElvisReturn("42"))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -314,7 +314,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(useIfReturn(false))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -336,7 +336,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(useWhenReturn(2))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -359,7 +359,7 @@ struct LambdaExpectedTypeReassignmentTests {
                 println(useTryReturn(true))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -424,7 +424,7 @@ struct LambdaPostfixIncrementTypingTests {
                 return { counter++; counter }
             }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let ast = try #require(ctx.ast)

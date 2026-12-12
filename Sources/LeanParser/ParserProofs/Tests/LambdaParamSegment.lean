@@ -1,4 +1,4 @@
-import ParserProofs.LambdaParamSegment
+import ParserProofs.LambdaParameters
 
 namespace ParserProofs.Tests.LambdaParamSegment
 

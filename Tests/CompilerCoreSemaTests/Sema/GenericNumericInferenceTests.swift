@@ -11,6 +11,7 @@ struct GenericNumericInputLiteralTests {
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(inputs: [path], frontendFlags: cache ? ["sema-cache"] : [],
+                                         includeStdlib: true,
                                          stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         #expect(ctx.options.stdlibLibraryPath == artifact)
@@ -386,7 +387,7 @@ struct GenericSignedIntegerBoundLiteralTests {
             val ub: UByte = ubyteEcho(1u)
             val us: UShort = ushortEcho(1u)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -406,7 +407,7 @@ struct GenericSignedIntegerBoundLiteralTests {
         fun badExplicit() { byteEcho<Int>(1) }
         fun badFloating() { floatEcho(1) }
         fun badSignedToUnsigned() { unsignedEcho(1) }
-        """, expecting: [.error(count: 9)])
+        """, expecting: [.error(count: 9)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 9,
                 "\(ctx.diagnostics.diagnostics)")
     }
@@ -436,7 +437,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         let source = try sourceFixture("Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound.kt")
         try #require(FileFingerprint.sha256Hex(source)
                      == "081298d6e0a89d16722c41906cb59ba4940e03aed9f1de95d8b59f5540637396")
-        let ctx = try semaContext(from: String(decoding: source, as: UTF8.self))
+        let ctx = try semaContext(from: String(decoding: source, as: UTF8.self), includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -466,7 +467,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         )
         try #require(FileFingerprint.sha256Hex(source)
                      == "e32a333f7225b1e8ead1e3b1f8b907fa063210634ba9ec1cef54cba11a740ef9")
-        let ctx = try semaContext(from: String(decoding: source, as: UTF8.self))
+        let ctx = try semaContext(from: String(decoding: source, as: UTF8.self), includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -513,7 +514,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         fun wrongUByteRange(): String = asUByte(256u)
         fun wrongUShortRange(): String = asUShort(65536u)
         """
-        let ctx = try semaContext(from: source, expecting: [.error(count: 3)])
+        let ctx = try semaContext(from: source, expecting: [.error(count: 3)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "\(errors)")
     }

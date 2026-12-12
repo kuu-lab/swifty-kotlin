@@ -10,6 +10,7 @@ struct LocalClassSiblingScopeTests {
         TestStdlibCache.shared.prepare()
         return makeCompilationContext(
             inputs: inputs, frontendFlags: useCache ? ["sema-cache"] : [],
+            includeStdlib: true,
             stdlibLibraryPath: CompilerOptions.defaultStdlibLibraryPath
         )
     }
@@ -469,6 +470,7 @@ struct LocalClassSecondarySuperConstructorTests {
             .appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
             inputs: [path],
+            includeStdlib: true,
             stdlibLibraryPath: useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))

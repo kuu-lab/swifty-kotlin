@@ -1,4 +1,4 @@
-import ParserProofs.ExtensionCallApplicability
+import ParserProofs.SemaReceiverExtension
 
 namespace ParserProofs.Tests.ExtensionCallApplicability
 

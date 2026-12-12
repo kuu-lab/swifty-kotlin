@@ -38,7 +38,6 @@ esac
 resource_dir=Sources/CompilerCore/LeanParserResources
 fingerprint_file="$resource_dir/.lean-parser-fingerprint"
 build_id="$resource_dir/.build-id"
-legacy_swift_identity=Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
 
 hash_sorted_paths() {
     local batch=() path
@@ -61,7 +60,7 @@ source_fingerprint() {
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
-        { find "$source_dir/ParserProofs" -path "$source_dir/ParserProofs/Tests" -prune -o -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean' -print;
+        { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
             find "$source_dir/Bridge" -type f -name '*.c' ! -name 'TypedDispatch.c' ! -name 'TypedScalar.c'; } |
             LC_ALL=C sort | hash_sorted_paths
     } | "${hash[@]}" | cut -d ' ' -f 1
@@ -199,7 +198,14 @@ generate_bindings() {
                 exit 1
             fi
             if [[ -z "${fn:-}" ]]; then
+                if [[ "$mod_name" == "TypeInferenceRuntime" || "$mod_name" == "TypeVarianceBoundsRuntime" ]]; then
+                    echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
+                    exit 1
+                fi
                 fn="ParserProofs.Runtime.$mod_name.run"
+            elif [[ ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                echo "error: -- @describe function must be fully qualified: $lean_file: $line" >&2
+                exit 1
             fi
             describes+=("#describe $abi $fn")
             file_matches=$((file_matches + 1))
@@ -223,7 +229,8 @@ generate_bindings() {
         printf 'import %s\n' "${modules[@]}"
         awk '!/^import Lean$/' "$binding_tools/Describe.lean"
         printf '\n'
-        printf '%s\n' "${describes[@]}"
+        # Keep binding output order independent of where the functions are defined.
+        printf '%s\n' "${describes[@]}" | LC_ALL=C sort -k3,3
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
     python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
@@ -248,15 +255,15 @@ binding_output TypedScalar.c "$source_dir/Bridge/TypedScalar.c"
 binding_output GeneratedLeanBindings.swift "$binding_swift"
 if [[ "$binding_mode" == --generate-bindings ]]; then exit 0; fi
 
-library_modules=()
+(cd "$source_dir" && "$lean_prefix/bin/lake" build ParserRuntime)
 generated=()
-for module in "$source_dir"/ParserProofs/*.lean "$source_dir"/ParserProofs/Runtime/*.lean; do
-    relative=${module#"$source_dir"/}
-    mod_name=${relative%.lean}
-    library_modules+=("${mod_name//\//.}")
-    generated+=("$source_dir/.lake/build/ir/${relative%.lean}.c")
-done
-(cd "$source_dir" && "$lean_prefix/bin/lake" build "${library_modules[@]}")
+while IFS= read -r ir_path; do
+    [[ -n "$ir_path" ]] && generated+=("$ir_path")
+done < <(python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --format ir)
+if (( ${#generated[@]} == 0 )); then
+    echo "error: No Lean runtime IR files discovered for ParserRuntime." >&2
+    exit 1
+fi
 
 # Initialize every runtime module so a feature bridge in Bridge/*.c needs no edit to Bridge.c.
 # Lean module initializers are idempotent, so modules that Bridge.c already initializes are harmless.
@@ -400,6 +407,5 @@ for artifact in "${libraries[@]}"; do
     mv "$build_dir/$artifact" "$resource_dir/$artifact"
 done
 printf '%s\n' "$compiled_id" > "$build_dir/build-id"
-rm -f "$legacy_swift_identity"
 mv "$build_dir/build-id" "$build_id"
 mv "$build_dir/fingerprint" "$fingerprint_file"
