@@ -1,4 +1,4 @@
-import ParserProofs.ActualTypeAlias
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ActualTypeAlias
 

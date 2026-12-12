@@ -116,49 +116,83 @@ extension CallTypeChecker {
         in ctx: TypeInferenceContext
     ) -> [SymbolID] {
         guard let enclosingClass = ctx.enclosingClassSymbol else { return [] }
-
         let sema = ctx.sema
-        let classSupertypes: (SymbolID) -> [SymbolID] = { owner in
-            sema.symbols.directSupertypes(for: owner).filter { supertype in
-                ctx.cachedSymbol(supertype)?.kind == .class
-            }
-        }
-        let typeKinds: Set<SymbolKind> = [.class, .enumClass, .annotationClass, .object]
-        var pendingOwners = classSupertypes(enclosingClass)
-        var visited: Set<SymbolID> = [enclosingClass]
 
-        while !pendingOwners.isEmpty {
-            var nextOwners: [SymbolID] = []
-            var matches: [SymbolID] = []
-            for ownerID in pendingOwners where visited.insert(ownerID).inserted {
-                guard let owner = ctx.cachedSymbol(ownerID) else { continue }
-                let nestedFQName = owner.fqName + [name]
-                let nestedSymbols = sema.symbols.lookupAll(fqName: nestedFQName).filter { candidate in
-                    guard let symbol = ctx.cachedSymbol(candidate),
-                          typeKinds.contains(symbol.kind),
-                          sema.symbols.parentSymbol(for: candidate) == ownerID
-                    else { return false }
-                    return !symbol.flags.contains(.expectDeclaration)
-                        || sema.symbols.actualSymbol(for: candidate) == nil
-                }
-                let accessibleMatches = nestedSymbols.filter { candidate in
-                    guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-                    if symbol.visibility == .protected { return true }
-                    return ctx.visibilityChecker.isAccessible(
-                        symbol,
-                        fromFile: ctx.currentFileID,
-                        enclosingClass: ctx.enclosingClassSymbol
-                    )
-                }
-                matches.append(contentsOf: accessibleMatches)
-                if accessibleMatches.isEmpty {
-                    nextOwners.append(contentsOf: classSupertypes(ownerID))
+        // Every legal SymbolID — including the negative raw values of
+        // synthetic symbols — round-trips through the sign-extended word
+        // encoding; the selection rule only compares symbols for equality.
+        func rawWord(_ id: SymbolID) -> UInt64 {
+            UInt64(bitPattern: Int64(id.rawValue))
+        }
+
+        func symbolID(_ word: UInt64) -> SymbolID {
+            SymbolID(rawValue: Int32(truncatingIfNeeded: word))
+        }
+
+        func ownerFacts(_ ownerID: SymbolID, includeCandidates: Bool) -> InheritedNestedClassifierOwnerFacts {
+            let ownerSymbol = ctx.cachedSymbol(ownerID)
+            // A pending owner whose symbol is missing is skipped entirely by
+            // the walk — no candidate scan and no expansion — while the
+            // enclosing-class seed always contributes its supertypes, since
+            // the initial pending list never depends on the seed's symbol.
+            let expands = ownerSymbol != nil || !includeCandidates
+            var supers: [(symbol: UInt64, kind: UInt64)] = []
+            if expands {
+                for supertype in sema.symbols.directSupertypes(for: ownerID) {
+                    let kindCode = ctx.cachedSymbol(supertype).map {
+                        UInt64(LeanParser.symbolKindTransportOrdinal($0.kind))
+                    } ?? 0
+                    supers.append((symbol: rawWord(supertype), kind: kindCode))
                 }
             }
-            if !matches.isEmpty {
-                return matches
+            var candidates: [InheritedNestedClassifierCandidateFacts] = []
+            if includeCandidates, let ownerSymbol {
+                let nestedFQName = ownerSymbol.fqName + [name]
+                for candidate in sema.symbols.lookupAll(fqName: nestedFQName) {
+                    guard let symbol = ctx.cachedSymbol(candidate) else {
+                        continue
+                    }
+                    let isExpect = symbol.flags.contains(.expectDeclaration)
+                    let externallyAccessible = symbol.visibility != .protected
+                        && ctx.visibilityChecker.isAccessible(
+                            symbol,
+                            fromFile: ctx.currentFileID,
+                            enclosingClass: ctx.enclosingClassSymbol
+                        )
+                    candidates.append(InheritedNestedClassifierCandidateFacts(
+                        symbol: rawWord(candidate),
+                        kind: UInt64(LeanParser.symbolKindTransportOrdinal(symbol.kind)),
+                        parent: sema.symbols.parentSymbol(for: candidate).map(rawWord),
+                        isExpect: isExpect,
+                        hasActual: isExpect && sema.symbols.actualSymbol(for: candidate) != nil,
+                        visibility: UInt64(bitPattern: Int64(symbol.visibility.rawValue)),
+                        externallyAccessible: externallyAccessible
+                    ))
+                }
             }
-            pendingOwners = nextOwners
+            return InheritedNestedClassifierOwnerFacts(
+                symbol: rawWord(ownerID),
+                supers: supers,
+                candidates: candidates
+            )
+        }
+
+        // The walk terminates without an iteration cap: scanTier only expands
+        // fresh owners, so any continuing tier strictly grows the visited set,
+        // and a tier whose owners are all already visited yields no next
+        // owners and ends the loop. The inheritance graph is finite, and
+        // cyclic hierarchies cannot re-enter a visited owner.
+        var visited: [UInt64] = []
+        var pendingInputs: [(id: SymbolID, includeCandidates: Bool)] = [(enclosingClass, false)]
+        while !pendingInputs.isEmpty {
+            let owners = pendingInputs.map { ownerFacts($0.id, includeCandidates: $0.includeCandidates) }
+            let outcome = LeanParser.inheritedNestedClassifierTier(visited: visited, owners: owners)
+            if !outcome.found.isEmpty {
+                return outcome.found.map(symbolID)
+            }
+            guard !outcome.nextOwners.isEmpty else { return [] }
+            visited = outcome.visited
+            pendingInputs = outcome.nextOwners.map { (id: symbolID($0), includeCandidates: true) }
         }
         return []
     }

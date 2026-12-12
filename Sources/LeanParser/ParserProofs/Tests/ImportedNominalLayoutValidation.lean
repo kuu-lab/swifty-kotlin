@@ -1,4 +1,4 @@
-import ParserProofs.ImportedNominalLayoutValidation
+import ParserProofs.SemaLookupImport
 
 namespace ParserProofs.Tests.ImportedNominalLayoutValidation
 

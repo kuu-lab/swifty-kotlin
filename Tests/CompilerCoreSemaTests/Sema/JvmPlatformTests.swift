@@ -60,7 +60,7 @@ struct JVMUnsignedCollectionOperationsTests {
         fun minOrNullULongArray(values: ULongArray): ULong? = values.minOrNull()
         """
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], emit: .jvmJar)
+            let context = makeCompilationContext(inputs: [path], emit: .jvmJar, includeStdlib: true)
             try JVMPreparationPhase().run(context)
             try runSema(context)
             #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
@@ -84,7 +84,8 @@ struct JVMSumByTests {
             fun sequenceSumBy(v: Sequence<Int>): Int = v.sumBy { it + 1 }
             fun sequenceSumByDouble(v: Sequence<Int>): Double = v.sumByDouble { it.toDouble() }
             """,
-            emit: .jvmJar
+            emit: .jvmJar,
+            includeStdlib: true
         )
         try JVMPreparationPhase().run(context)
         try runSema(context)
@@ -114,7 +115,8 @@ struct JVMSumByTests {
                 val j: Double = uints.sumByDouble { it.toDouble() }
             }
             """,
-            emit: .jvmJar
+            emit: .jvmJar,
+            includeStdlib: true
         )
         try JVMPreparationPhase().run(context)
         try runSema(context)
@@ -154,7 +156,7 @@ struct JVMSerializableBoundTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .jvmJar)
+            let ctx = makeCompilationContext(inputs: paths, emit: .jvmJar, includeStdlib: true)
             try JVMPreparationPhase().run(ctx)
             try runSema(ctx)
 
@@ -188,7 +190,7 @@ struct JVMCollectionBuilderAPITests {
 
     private func check(_ source: String, expectsError: Bool) throws {
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], emit: .jvmJar)
+            let context = makeCompilationContext(inputs: [path], emit: .jvmJar, includeStdlib: true)
             try JVMPreparationPhase().run(context)
             try runSema(context)
             #expect(context.diagnostics.hasError == expectsError, "\(context.diagnostics.diagnostics)")
@@ -208,7 +210,8 @@ struct JVMCharTitlecaseTests {
             fun expandedTitlecase(): String = 'ß'.titlecase()
             fun stringTitlecase(): String = "a".titlecase()
             """,
-            emit: .jvmJar
+            emit: .jvmJar,
+            includeStdlib: true
         )
         try JVMPreparationPhase().run(context)
         try runSema(context)
@@ -249,7 +252,7 @@ struct JvmRecordValidationTests {
             """,
         ]
         for source in sources {
-            let ctx = try semaContext(from: source, frontendFlags: ["full-value-classes"], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+            let ctx = try semaContext(from: source, frontendFlags: ["full-value-classes"], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
     }
@@ -280,7 +283,7 @@ struct JvmRecordValidationTests {
         @JvmRecord interface NotAClass
         fun local() { @JvmRecord data class Local(val x: Int) }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-JVM-RECORD", atLeast: true)], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-JVM-RECORD", atLeast: true)], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
         #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -330,7 +333,7 @@ struct JvmRecordValidationTests {
         fun local() { @Record data class Local(val x: Int) }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
             try runSema(ctx)
             let diagnostics = ctx.diagnostics.diagnostics
             let records = diagnostics.filter { $0.code == "KSWIFTK-SEMA-JVM-RECORD" }
@@ -362,7 +365,7 @@ struct JvmClassMappingTests {
         fun kotlinType(type: KClass<Int>): KClass<Int> = type
         fun objectClass(value: String): java.lang.Class<String> = value.javaClass
         fun main() {}
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -380,7 +383,7 @@ struct JvmClassMappingTests {
         "fun wrong(type: java.lang.Class<String?>) = type.kotlin",
     ])
     func rejectsInvalidMapping(source: String) throws {
-        let ctx = try semaContext(from: "import kotlin.reflect.KClass\n" + source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: "import kotlin.reflect.KClass\n" + source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, Comment(rawValue: source))
     }
 }
@@ -404,6 +407,7 @@ struct JvmSynchronizedAnnotationTests {
         }
         @Synchronized fun topLevel() = 2
         """,
+            includeStdlib: true,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
@@ -412,7 +416,7 @@ struct JvmSynchronizedAnnotationTests {
 
     @Test
     func classTargetRemainsInvalid() throws {
-        let ctx = try semaContext(from: "@Synchronized class NotAValidTarget", expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
+        let ctx = try semaContext(from: "@Synchronized class NotAValidTarget", expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
     }
 }
@@ -434,6 +438,7 @@ struct JvmStaticAccessorAnnotationTests {
             @JvmStatic fun method() = 1
         }
         """,
+            includeStdlib: true,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )
@@ -442,7 +447,7 @@ struct JvmStaticAccessorAnnotationTests {
 
     @Test
     func classTargetRemainsInvalid() throws {
-        let ctx = try semaContext(from: "@JvmStatic class NotAValidTarget", expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
+        let ctx = try semaContext(from: "@JvmStatic class NotAValidTarget", expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
     }
 }

@@ -34,7 +34,7 @@ struct AbstractListOpenMemberTests {
         """
         try withTemporaryFile(contents: source) { path in
             let libraryPath = useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: libraryPath)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: libraryPath)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
@@ -106,7 +106,7 @@ struct AbstractDoubleTimeSourceConstructorTests {
         @OptIn(ExperimentalTime::class)
         abstract class Probe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let sema = try #require(ctx.sema)
@@ -151,7 +151,7 @@ struct BufferedWriterSourceOwnershipTests {
         let ctx = try semaContext(from: """
         import kotlin.io.bufferedWriter
         fun writer(out: java.io.OutputStream) = out.bufferedWriter()
-        """, emit: libraryMode ? .executable : .kirDump, allowDefaultStdlibLibrary: libraryMode)
+        """, emit: libraryMode ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: libraryMode)
         #expect(!ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0102" })
         let sema = try #require(ctx.sema)
@@ -193,7 +193,7 @@ struct KtorIOCoverageSourceTests {
 
             fun importedIODispatcher(): CoroutineDispatcher = IO
             """,
-        ])
+        ], includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -245,7 +245,7 @@ struct KtorIOCoverageSourceTests {
                 return buffer.readString()
             }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
@@ -285,7 +285,7 @@ struct Base64MemberAvailabilityTests {
             val decPem: Int = Base64.Pem.decodeIntoByteArray("aGVsbG8=", decDst, 1)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected Base64 members to resolve: \(errors)")
     }
@@ -315,7 +315,7 @@ struct Base64MemberAvailabilityTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -340,7 +340,7 @@ struct DurationFactoryImportTests {
 
     @Test(arguments: ["", "import kotlin.time.*", "import kotlin.time.Duration"])
     func factoriesRequireCompanionImports(imports: String) throws {
-        let ctx = try semaContext(from: "\(imports)\nfun main() {\n\(Self.factories)\n}", expecting: [.error(count: 21)])
+        let ctx = try semaContext(from: "\(imports)\nfun main() {\n\(Self.factories)\n}", expecting: [.error(count: 21)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 21, "Got: \(errors)")
         for unit in Self.units {
@@ -352,7 +352,7 @@ struct DurationFactoryImportTests {
     func explicitImportsResolveAllNumericFactories() throws {
         let imports = Self.units.map { "import kotlin.time.Duration.Companion.\($0)" }
             .joined(separator: "\n")
-        let (sema, interner) = try SemaFixture(surface: "Duration factories").make(
+        let (sema, interner) = try SemaFixture(surface: "Duration factories", includeStdlib: true).make(
             source: "\(imports)\nfun main() {\n\(Self.factories)\n}"
         )
         let package = ["kotlin", "time"].map { interner.intern($0) }
@@ -373,7 +373,7 @@ struct DurationFactoryImportTests {
 
     @Test
     func aliasesAndCompanionReceiverScopesResolve() throws {
-        _ = try SemaFixture(surface: "Duration companion scope").make(source: """
+        _ = try SemaFixture(surface: "Duration companion scope", includeStdlib: true).make(source: """
         import kotlin.time.Duration
         import kotlin.time.Duration.Companion.seconds as sec
 
@@ -397,7 +397,7 @@ struct DurationFactoryImportTests {
             "package kotlin.time\nfun samePackage() = 1.seconds",
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             #expect(diagnosticsForPath(paths[0], in: ctx).allSatisfy { $0.severity != .error })
             for path in paths.dropFirst() {
@@ -439,7 +439,7 @@ struct RemovedSystemTimeFunctionTests {
             }
         }
         // Compile the bundled stdlib once while keeping each import scope isolated.
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         do {
             try runSema(ctx)
         } catch {
@@ -469,7 +469,7 @@ struct RemovedSystemTimeFunctionTests {
         fun getTimeMicros(): Long = 2L
         fun getTimeNanos(): Long = 2L
         fun now(): Long = getTimeMillis() + getTimeMicros() + getTimeNanos()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }
 }
@@ -483,7 +483,7 @@ struct RemovedStringIndentFunctionTests {
         package probe
         fun noArgument(): String = "a".indent()
         fun withArgument(): String = "a".indent(2)
-        """)
+        """, includeStdlib: true)
 
         do {
             try runSema(ctx)
