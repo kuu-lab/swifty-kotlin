@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_imported_object_dispatch_resolve(
-    size_t context, uint64_t name, size_t import_count, size_t candidate_count);
-
 typedef uint64_t (*imported_object_dispatch_query_fn)(void *, uint8_t, uint64_t, uint64_t);
 
 typedef struct {

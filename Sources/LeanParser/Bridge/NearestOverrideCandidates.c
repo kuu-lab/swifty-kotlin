@@ -10,8 +10,6 @@ typedef struct {
     read_override_member read;
 } nearest_override_io;
 
-extern lean_object *kswiftk_lean_nearest_override_compute(size_t context, uint32_t owner);
-
 lean_object *kswiftk_lean_nearest_override_read_members(size_t context, uint32_t owner,
                                                        uint8_t want_matches) {
     nearest_override_io *io = (nearest_override_io *)context;

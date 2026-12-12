@@ -9,8 +9,6 @@ typedef struct {
     scan_dependencies_fn scan;
 } snapshot_callbacks;
 
-extern lean_object *kswiftk_lean_inline_snapshot_schedule(size_t context, lean_object *roots);
-
 static void append_dependency(void *output, uint32_t symbol, uint8_t is_bodyless_call) {
     lean_object **edges = output;
     lean_object *edge = lean_alloc_ctor(0, 2, 0);

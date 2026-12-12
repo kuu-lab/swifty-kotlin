@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_argument_mapping_compute(size_t context, uint64_t input_count);
-extern lean_object *kswiftk_lean_callable_value_order_compute(size_t context, uint64_t input_count);
-
 typedef struct {
     const uint64_t *input;
     size_t input_count;

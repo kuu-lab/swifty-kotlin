@@ -7,9 +7,6 @@ typedef struct {
     signature_query_fn query;
 } signature_callbacks;
 
-extern lean_object *kswiftk_lean_match_expect_actual_function_signature(
-    size_t context, size_t expect_count, size_t actual_count, uint8_t defer_return_type);
-
 lean_object *kswiftk_lean_query_expect_actual_function_signature(
     size_t context, uint8_t stage, size_t index) {
     signature_callbacks *callbacks = (signature_callbacks *)context;

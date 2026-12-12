@@ -6,8 +6,6 @@ typedef struct {
     size_t *arguments_end;
 } secondary_constructor_delegation_output;
 
-extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t context, size_t count, size_t start);
-
 lean_object *kswiftk_lean_emit_secondary_constructor_delegation(size_t context, size_t keyword_index,
                                                                size_t arguments_start, size_t arguments_end) {
     parser_callbacks *callbacks = (parser_callbacks *)context;

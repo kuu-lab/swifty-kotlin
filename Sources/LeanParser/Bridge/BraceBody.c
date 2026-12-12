@@ -1,6 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_brace_body(size_t context, size_t count, size_t start, size_t rewind);
 uint64_t kswiftk_lean_parser_brace_body(void *state, read_token_fn read_token,
                                         size_t count, size_t start, size_t rewind) {
     if (!kswiftk_lean_bridge_prepare_thread()) {

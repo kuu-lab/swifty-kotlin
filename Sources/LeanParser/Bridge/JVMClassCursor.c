@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_jvm_class_cursor_scan(size_t context, size_t size, size_t offset,
-                                                        uint8_t width, uint64_t distance);
-
 typedef struct {
     const uint8_t *bytes;
     size_t size;

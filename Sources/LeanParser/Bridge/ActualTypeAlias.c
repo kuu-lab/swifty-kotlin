@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_actual_typealias_target(size_t, uint32_t, uint8_t);
-extern lean_object *kswiftk_lean_actual_typealias_member(size_t, uint32_t, uint8_t, uint32_t, uint8_t);
-
 typedef uint64_t (*actual_typealias_lookup_fn)(void *, uint8_t, uint32_t);
 
 typedef struct {

@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_local_declaration_tail(size_t context, size_t count);
-
 lean_object *kswiftk_lean_write_local_declaration_tail(size_t context, size_t annotation_start,
                                                      size_t annotation_end, size_t diagnostic_index,
                                                      size_t initializer_marker) {

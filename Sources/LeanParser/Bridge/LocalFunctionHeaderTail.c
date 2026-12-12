@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_local_function_header_tail(size_t context, size_t count, size_t start,
-                                                          uint8_t allows_where_clause);
-
 lean_object *kswiftk_lean_write_local_function_return_type_end(size_t context, size_t end) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
     size_t *return_type_end = callbacks->feature;

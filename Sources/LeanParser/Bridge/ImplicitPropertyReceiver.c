@@ -7,8 +7,6 @@ typedef struct {
     receiver_probe_fn probe;
 } receiver_lookup;
 
-extern lean_object *kswiftk_lean_implicit_property_receiver_select(size_t lookup);
-
 lean_object *kswiftk_lean_probe_implicit_property_receiver(size_t lookup, uint8_t candidate) {
     const receiver_lookup *state = (const receiver_lookup *)lookup;
     return lean_io_result_mk_ok(lean_box(state->probe(state->context, candidate)));

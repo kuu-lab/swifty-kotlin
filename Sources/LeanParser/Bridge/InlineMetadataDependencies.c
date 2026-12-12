@@ -12,8 +12,6 @@ typedef struct {
     emit_symbol_fn emit_symbol;
 } inline_metadata_query;
 
-extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, size_t);
-
 uint64_t kswiftk_lean_inline_metadata_root(size_t context, size_t index) {
     const inline_metadata_query *query = (const inline_metadata_query *)context;
     return query->roots[index];

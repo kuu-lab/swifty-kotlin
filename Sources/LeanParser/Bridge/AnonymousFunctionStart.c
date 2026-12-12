@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_anonymous_function_start_compute(size_t context, uint64_t input_count);
-
 typedef struct {
     const uint64_t *input;
     size_t input_count;
@@ -41,8 +39,6 @@ uint64_t kswiftk_lean_parser_anonymous_function_start(const uint64_t *input, siz
     uint64_t count = kswiftk_lean_bridge_unpack_uint64(result);
     return io.invalid || io.written != count ? UINT64_MAX : count;
 }
-
-extern lean_object *kswiftk_lean_context_parameter_function_offset(size_t context, size_t count);
 
 uint64_t kswiftk_lean_parser_context_parameter_function_offset(void *state, read_token_fn read_token,
                                                               size_t count) {

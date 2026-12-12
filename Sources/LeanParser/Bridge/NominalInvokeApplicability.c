@@ -7,10 +7,6 @@ typedef struct {
     nominal_invoke_tier_query query;
 } nominal_invoke_callbacks;
 
-extern lean_object *kswiftk_lean_nominal_invoke_select_tier(size_t context);
-extern uint8_t kswiftk_lean_nominal_invoke_lambda_matches_arity(uint64_t arity, uint64_t expected,
-                                                              uint8_t has_expected, uint8_t accepts_unknown);
-
 lean_object *kswiftk_lean_nominal_invoke_read_tier(size_t context, uint8_t tier) {
     const nominal_invoke_callbacks *callbacks = (const nominal_invoke_callbacks *)context;
     return lean_io_result_mk_ok(lean_box(callbacks->query(callbacks->state, tier)));

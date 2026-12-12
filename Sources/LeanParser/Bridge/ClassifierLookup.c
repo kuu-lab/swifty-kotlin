@@ -7,8 +7,6 @@ typedef struct {
     classifier_lookup_query_fn query;
 } classifier_lookup_callbacks;
 
-extern lean_object *kswiftk_lean_classifier_lookup_compute(size_t context);
-
 uint8_t kswiftk_lean_classifier_lookup_query(size_t context, uint8_t operation) {
     const classifier_lookup_callbacks *callbacks = (const classifier_lookup_callbacks *)context;
     return callbacks->query(callbacks->state, operation);

@@ -9,9 +9,6 @@ typedef struct {
     read_annotation_argument_fn read_argument;
 } annotation_constant_callbacks;
 
-extern lean_object *kswiftk_lean_annotation_constant_compute(
-    size_t context, uint32_t root);
-
 lean_object *kswiftk_lean_annotation_constant_read_node(size_t context, uint32_t id) {
     const annotation_constant_callbacks *callbacks = (const annotation_constant_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_uint64(callbacks->read_node(callbacks->state, id)));

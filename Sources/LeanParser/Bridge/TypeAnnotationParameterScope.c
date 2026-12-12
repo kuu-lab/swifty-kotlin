@@ -9,9 +9,6 @@ typedef struct {
     type_annotation_scope_emit emit;
 } type_annotation_scope_callbacks;
 
-extern lean_object *kswiftk_lean_type_annotation_scope_compute(
-    size_t context, uint32_t first);
-
 lean_object *kswiftk_lean_type_annotation_scope_query(
     size_t context, uint8_t operation, uint64_t index) {
     type_annotation_scope_callbacks *callbacks = (type_annotation_scope_callbacks *)context;

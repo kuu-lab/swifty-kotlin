@@ -11,8 +11,6 @@ typedef struct {
     accessor_read_fn read;
 } accessor_callbacks;
 
-extern lean_object *kswiftk_lean_scan_accessor_backing_field(size_t context);
-
 lean_object *kswiftk_lean_accessor_inspect(size_t context, uint32_t id) {
     accessor_callbacks *callbacks = (accessor_callbacks *)context;
     return lean_io_result_mk_ok(lean_box(callbacks->inspect(callbacks->state, id)));

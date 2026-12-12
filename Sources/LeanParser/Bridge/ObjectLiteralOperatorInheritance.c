@@ -11,9 +11,6 @@ typedef struct {
     read_candidate candidate;
 } object_literal_operator_lookup;
 
-extern lean_object *kswiftk_lean_object_literal_inherits_operator(
-    size_t context, uint32_t owner, uint32_t name, uint64_t arity);
-
 lean_object *kswiftk_lean_object_literal_operator_parent(
     size_t context, uint32_t owner, uint64_t index) {
     const object_literal_operator_lookup *lookup = (const object_literal_operator_lookup *)context;

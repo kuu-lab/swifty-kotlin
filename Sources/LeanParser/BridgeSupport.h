@@ -6,6 +6,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Prototypes of every kswiftk_lean_* @[export] and @[extern] function, generated
+// by Scripts/build_lean.sh from the C that Lean emitted. Bridges must not redeclare them.
+#include "GeneratedLeanFFI.h"
+
 // Helpers shared by Bridge.c and the feature bridges in Bridge/*.c.
 // They stay internal to liblean_parser; Swift resolves only kswiftk_lean_* entry points.
 #define KSWIFTK_LEAN_INTERNAL __attribute__((visibility("hidden")))

@@ -10,13 +10,6 @@ typedef struct {
     function_callable_argument_probe probe;
 } function_callable_shape_callbacks;
 
-extern lean_object *kswiftk_lean_function_callable_shape_accepts(
-    size_t context, uint8_t site, uint8_t has_receiver, uint8_t non_null, uint8_t has_type_arguments,
-    uint8_t has_labels, uint8_t has_spread, uint64_t parameter_count, uint64_t inferred_count,
-    uint64_t argument_count);
-extern uint8_t kswiftk_lean_function_callable_shape_argument_accepts(
-    uint8_t tag, uint64_t first, uint64_t second);
-
 lean_object *kswiftk_lean_function_callable_shape_dispatch_matches(size_t context) {
     const function_callable_shape_callbacks *callbacks = (const function_callable_shape_callbacks *)context;
     return lean_io_result_mk_ok(lean_box(callbacks->dispatch_matches(callbacks->state)));

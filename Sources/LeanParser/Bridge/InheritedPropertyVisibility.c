@@ -11,8 +11,6 @@ typedef struct {
     read_property_id read_id;
 } property_visibility_context;
 
-extern lean_object *kswiftk_lean_inherited_property_compute(size_t, uint32_t);
-
 lean_object *kswiftk_lean_inherited_property_read_fact(size_t context, uint32_t node,
                                                        uint8_t field) {
     property_visibility_context *lookup = (property_visibility_context *)context;

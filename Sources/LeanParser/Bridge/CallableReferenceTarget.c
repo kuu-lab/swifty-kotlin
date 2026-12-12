@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_callable_reference_target_compute(
-    size_t context, size_t count);
-
 typedef struct {
     const uint32_t *candidates;
     const void *swift_context;

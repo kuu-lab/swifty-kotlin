@@ -7,9 +7,6 @@ typedef struct {
     normal_completion_ask_fn ask;
 } normal_completion_input;
 
-extern lean_object *kswiftk_lean_normal_completion_decide(
-    size_t context, uint8_t shape, uint8_t inlined, size_t count);
-
 lean_object *kswiftk_lean_normal_completion_ask(
     size_t context, uint8_t query, size_t index) {
     const normal_completion_input *input = (const normal_completion_input *)context;

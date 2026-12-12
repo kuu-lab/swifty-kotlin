@@ -9,9 +9,6 @@ typedef struct {
     resolve_type_fn resolve;
 } callable_signature_context;
 
-extern lean_object *kswiftk_lean_klib_callable_compute(size_t context, uint8_t flags,
-                                                       size_t context_count, size_t value_count);
-
 uint64_t kswiftk_lean_klib_callable_input(size_t context, size_t offset) {
     const callable_signature_context *callable = (const callable_signature_context *)context;
     return callable->input[offset];

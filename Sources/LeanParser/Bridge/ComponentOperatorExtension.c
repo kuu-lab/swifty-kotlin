@@ -9,8 +9,6 @@ typedef struct {
     read_component_candidate_fn read;
 } component_extension_callbacks;
 
-extern lean_object *kswiftk_lean_component_extension_compute(size_t context, size_t scoped_count);
-
 lean_object *kswiftk_lean_component_extension_load_fallback(size_t context) {
     component_extension_callbacks *callbacks = (component_extension_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_usize(callbacks->load_fallback(callbacks->state)));

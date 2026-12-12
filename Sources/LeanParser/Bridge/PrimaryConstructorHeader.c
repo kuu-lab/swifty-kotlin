@@ -7,8 +7,6 @@ typedef struct {
     emit_primary_constructor_header_item_fn emit_item;
 } primary_constructor_header_callbacks;
 
-extern lean_object *kswiftk_lean_primary_constructor_header(size_t context, size_t count, size_t start);
-
 lean_object *kswiftk_lean_emit_primary_constructor_header_item(
     size_t context, uint8_t is_annotation, size_t start, size_t name_start, size_t name_end,
     size_t arguments_start, size_t end) {

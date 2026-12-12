@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_object_outer_compute(size_t context, uint64_t enclosing, uint64_t implicit);
-
 typedef struct {
     void *swift_context;
     uint64_t (*read)(void *, uint8_t, uint32_t);

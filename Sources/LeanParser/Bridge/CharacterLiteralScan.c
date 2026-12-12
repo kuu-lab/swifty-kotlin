@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_char_literal_scan(size_t, size_t, size_t, size_t, size_t);
-
 uint8_t kswiftk_lean_char_literal_read_byte(size_t buffer, size_t index) {
     return ((const uint8_t *)buffer)[index];
 }

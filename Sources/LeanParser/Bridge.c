@@ -23,88 +23,34 @@ typedef struct {
     size_t word_count;
 } liveness_callbacks;
 
-
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmBranchDepth(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin);
-extern uint64_t kswiftk_lean_wasm_branch_depth(size_t context, size_t count, uint32_t target);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_LocalDestructuringFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_CoroutineLivenessFFI(uint8_t builtin);
-extern lean_object *kswiftk_lean_coroutine_liveness_compute(size_t context, size_t instruction_count,
-                                                           size_t variable_count);
 
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TailrecPlanFFI(uint8_t builtin);
-extern lean_object *kswiftk_lean_tailrec_compute(size_t context, uint64_t input_count);
 
 static uint64_t unpack_scan_result(lean_object *result);
-
 
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin);
-extern uint64_t kswiftk_lean_wasm_static_data_place(uint64_t cursor, uint64_t length);
-extern uint64_t kswiftk_lean_wasm_static_data_finish(uint64_t cursor);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_JVMClassfileRuntime(uint8_t builtin);
-extern lean_object *kswiftk_lean_jvm_mutf8_encode(size_t input, size_t count, size_t output,
-                                               size_t capacity);
-extern lean_object *kswiftk_lean_jvm_mutf8_decode(size_t input, size_t count, size_t output,
-                                               size_t capacity);
-extern uint8_t kswiftk_lean_can_start_type_arguments(size_t context, size_t count, size_t start,
-                                                     uint8_t has_anchor);
-extern uint64_t kswiftk_lean_function_parameter_boundary(size_t context, size_t count,
-                                                        size_t start, size_t end_index);
-extern uint64_t kswiftk_lean_default_value_separator(size_t context, size_t count);
-extern uint64_t kswiftk_lean_string_literal_scan(size_t context, size_t count, size_t start,
-                                                uint64_t delimiter);
-extern size_t kswiftk_lean_parser_lookahead(size_t context, size_t count, size_t start,
-                                          uint8_t operation, size_t argument);
-extern uint8_t kswiftk_lean_parser_continues_before_newline(uint8_t kind);
-extern uint8_t kswiftk_lean_parser_should_split_on_newline(uint8_t kind);
-extern uint8_t kswiftk_lean_parser_should_stop_statement(uint8_t kind, uint8_t in_block, uint8_t newline);
-extern uint8_t kswiftk_lean_dispatch_control_flow_body(uint8_t kind);
-extern lean_object *kswiftk_lean_type_arguments(size_t context, size_t count, size_t start,
-                                               uint32_t work_limit);
-extern lean_object *kswiftk_lean_genuine_declaration(size_t context, size_t count, size_t start,
-                                                    uint8_t mode, uint32_t work_limit);
-extern lean_object *kswiftk_lean_block_dispatch(size_t context, size_t count, size_t start,
-                                                uint8_t flags, uint32_t work_limit);
-extern lean_object *kswiftk_lean_parse_file(size_t context, size_t count, size_t start,
-                                           uint32_t work_limit);
-extern lean_object *kswiftk_lean_property_accessor(size_t context, size_t count, size_t start,
-                                                  uint8_t allows_bodyless, uint32_t work_limit);
-extern lean_object *kswiftk_lean_annotation_prefix(size_t context, size_t count, size_t start,
-                                                   uint32_t work_limit);
-extern lean_object *kswiftk_lean_balanced_group(size_t context, size_t count, size_t start,
-                                               uint8_t opening, uint8_t closing, uint8_t options,
-                                               uint32_t work_limit);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_IdentifierRecognitionFFI(uint8_t builtin);
-extern uint64_t kswiftk_lean_identifier_recognition_from_bytes(size_t source, size_t count);
 
 static uint64_t unpack_scan_result(lean_object *result);
-
-
 
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin);
 
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeInferenceRuntime(uint8_t builtin);
-extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
-                                                           size_t variable_count);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin);
-extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t candidate_count, size_t argument_count);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_MemberCallBindingFFI(uint8_t builtin);
-extern uint64_t kswiftk_lean_member_call_binding_compute(size_t context, uint64_t root,
-                                                        uint64_t owner_limit, uint8_t nullable_receiver,
-                                                        uint8_t name_is_null_or_empty, uint64_t argument_count);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin);
-extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count);
 extern lean_object *initialize_leanParserProofs_ParserProofs_MethodDescriptor(uint8_t builtin);
-extern lean_object *kswiftk_lean_method_descriptor_ends(lean_obj_arg bytes);
 
 static uint64_t unpack_scan_result(lean_object *result);
-
-extern lean_object *kswiftk_lean_lambda_parameter_ranges(size_t context, size_t count,
-                                                        uint8_t preserve_empty);
 
 static pthread_key_t thread_key;
 
@@ -291,8 +237,6 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-
-
 
     if (!ok) {
         return 0;
@@ -512,19 +456,6 @@ uint64_t kswiftk_lean_parser_identifier_recognition(const uint8_t *source, size_
     return kswiftk_lean_identifier_recognition_from_bytes((size_t)source, count);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 uint64_t kswiftk_lean_parser_wasm_static_data_place(uint64_t cursor, uint64_t length) {
     return prepare_thread() ? kswiftk_lean_wasm_static_data_place(cursor, length) : UINT64_MAX;
 }
@@ -568,7 +499,6 @@ uint64_t kswiftk_lean_parser_jvm_mutf8_decode(const uint8_t *input, size_t count
     return unpack_scan_result(kswiftk_lean_jvm_mutf8_decode(
         (size_t)input, count, (size_t)output, capacity));
 }
-
 
 typedef struct {
     const uint64_t *input;
@@ -618,25 +548,6 @@ uint64_t kswiftk_lean_bridge_run_word_plan(const uint64_t *input, size_t input_c
                                            size_t capacity, kswiftk_lean_word_plan_compute compute) {
     return run_word_plan(input, input_count, output, capacity, compute);
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 uint32_t kswiftk_lean_read_token(size_t context, size_t index) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
@@ -762,8 +673,6 @@ uint64_t kswiftk_lean_parser_scan_string_literal(void *state, read_string_token_
     return kswiftk_lean_string_literal_scan((size_t)&callbacks, count, start, delimiter);
 }
 
-
-
 size_t kswiftk_lean_parser_run_lookahead(void *state, read_token_fn read_token, size_t count,
                                        size_t start, uint8_t operation, size_t argument) {
     if (!prepare_thread()) {
@@ -867,14 +776,6 @@ uint64_t kswiftk_lean_parser_property_accessor(void *state, read_token_fn read_t
     return unpack_scan_result(kswiftk_lean_property_accessor((size_t)&callbacks, count, start,
                                                             allows_bodyless, work_limit));
 }
-
-
-
-
-
-
-
-
 
 typedef struct {
     const uint64_t *records;
@@ -1020,17 +921,6 @@ uint64_t kswiftk_lean_parser_tailrec(const uint64_t *input, size_t input_count,
     }
     return encoded;
 }
-
-
-
-
-
-
-
-
-
-
-
 
 size_t kswiftk_lean_parser_method_descriptor(const uint8_t *input, size_t length, size_t *ends) {
     if (!prepare_thread()) return SIZE_MAX;

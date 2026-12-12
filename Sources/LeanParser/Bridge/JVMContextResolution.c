@@ -5,9 +5,6 @@ typedef struct {
     uint8_t (*probe)(void *, uint8_t, size_t);
 } jvm_context_probe;
 
-extern lean_object *kswiftk_lean_jvm_context_resolution_compute(
-    size_t context, uint8_t has_bound_symbol, size_t scope_count, size_t implicit_count);
-
 lean_object *kswiftk_lean_jvm_context_probe(size_t context, uint8_t kind, size_t index) {
     jvm_context_probe *probe = (jvm_context_probe *)context;
     return lean_io_result_mk_ok(lean_box(probe->probe(probe->state, kind, index)));

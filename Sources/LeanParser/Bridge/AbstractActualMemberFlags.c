@@ -7,10 +7,6 @@ typedef struct {
     member_query_fn query;
 } member_callbacks;
 
-extern lean_object *kswiftk_lean_inherit_abstract_actual_member_flags(
-    size_t context, uint8_t expect_class, uint8_t actual_class, uint8_t expect_abstract,
-    uint8_t actual_abstract);
-
 lean_object *kswiftk_lean_query_abstract_actual_member_flags(
     size_t context, uint8_t stage, size_t expected, size_t actual) {
     member_callbacks *callbacks = (member_callbacks *)context;
