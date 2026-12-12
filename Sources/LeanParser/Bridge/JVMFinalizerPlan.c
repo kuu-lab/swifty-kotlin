@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_jvm_exited_finalizer_indices(size_t, size_t, lean_object *);
-extern lean_object *kswiftk_lean_jvm_live_finalizer_regions(size_t, size_t, lean_object *);
+extern lean_object *kswiftk_lean_jvm_exited_finalizer_indices(size_t, size_t);
+extern lean_object *kswiftk_lean_jvm_live_finalizer_regions(size_t, size_t);
 
 int32_t kswiftk_lean_batch_jvm_exited_finalizer_indices(
     uint32_t version, const uint64_t *input, size_t input_count, uint64_t *output,

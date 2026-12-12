@@ -12,27 +12,24 @@ typedef struct {
     emit_symbol_fn emit_symbol;
 } inline_metadata_query;
 
-extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, size_t, lean_object *);
+extern lean_object *kswiftk_lean_inline_metadata_dependencies_compute(size_t, size_t);
 
 uint64_t kswiftk_lean_inline_metadata_root(size_t context, size_t index) {
     const inline_metadata_query *query = (const inline_metadata_query *)context;
     return query->roots[index];
 }
 
-lean_object *kswiftk_lean_inline_metadata_load_row(size_t context, uint64_t node, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_inline_metadata_load_row(size_t context, uint64_t node) {
     const inline_metadata_query *query = (const inline_metadata_query *)context;
     return lean_io_result_mk_ok(lean_box_usize(query->load_row(query->state, node)));
 }
 
-lean_object *kswiftk_lean_inline_metadata_read_edge(size_t context, size_t index, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_inline_metadata_read_edge(size_t context, size_t index) {
     const inline_metadata_query *query = (const inline_metadata_query *)context;
     return lean_io_result_mk_ok(lean_box_uint64(query->read_edge(query->state, index)));
 }
 
-lean_object *kswiftk_lean_inline_metadata_emit_symbol(size_t context, uint32_t symbol, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_inline_metadata_emit_symbol(size_t context, uint32_t symbol) {
     const inline_metadata_query *query = (const inline_metadata_query *)context;
     query->emit_symbol(query->state, symbol);
     return lean_io_result_mk_ok(lean_box(0));
@@ -47,7 +44,7 @@ int32_t kswiftk_lean_inline_metadata_dependencies(
     }
     inline_metadata_query query = {roots, state, load_row, read_edge, emit_symbol};
     lean_object *result = kswiftk_lean_inline_metadata_dependencies_compute(
-        (size_t)&query, root_count, lean_io_mk_world()
+        (size_t)&query, root_count
     );
     bool ok = lean_io_result_is_ok(result);
     lean_dec_ref(result);

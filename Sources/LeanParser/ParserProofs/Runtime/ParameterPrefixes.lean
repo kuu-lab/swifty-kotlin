@@ -23,7 +23,7 @@ theorem annotationTypeArgumentsStopAfterFirstOuterClose
     (outer : depth.isNested = false)
     (close : (input.get (start + steps)).kind = .closeAngle) :
     endOfAnnotationTypeArguments input start = start + steps + 1 := by
-  simp only [endOfAnnotationTypeArguments, opens, beq_self_eq_true, if_true, offsetPastAngles]
+  simp only [endOfAnnotationTypeArguments, opens, beq_self_eq_true, ite_true, offsetPastAngles]
   rw [positiveFuelAfterSteps enough, skipAnglesThroughPath path]
   simp [skipAngles, angleStep, outer, close]
 
@@ -33,7 +33,7 @@ theorem annotationTypeArgumentsLeaveEOF
     (enough : steps < input.count - start + 1)
     (eof : (input.get (start + steps)).kind = .eof) :
     endOfAnnotationTypeArguments input start = start + steps := by
-  simp only [endOfAnnotationTypeArguments, opens, beq_self_eq_true, if_true, offsetPastAngles]
+  simp only [endOfAnnotationTypeArguments, opens, beq_self_eq_true, ite_true, offsetPastAngles]
   rw [positiveFuelAfterSteps enough, skipAnglesThroughPath path]
   simp [skipAngles, angleStep, eof]
 
@@ -361,7 +361,7 @@ theorem whenSubjectTypeChargesEachToken
   induction path with
   | empty => simp
   | @step index state next steps endState advance rest ih =>
-    simpa [Nat.add_right_comm steps 1 work, Nat.add_right_comm index 1 steps,
+    simpa [Nat.add_right_comm steps 1 work, Nat.add_assoc, Nat.add_comm 1 steps,
       whenSubjectTypeLookahead, advance] using ih
 
 theorem whenSubjectTypeExhaustsAtNextToken

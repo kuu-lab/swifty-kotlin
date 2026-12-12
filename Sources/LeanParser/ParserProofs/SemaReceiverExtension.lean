@@ -778,7 +778,7 @@ theorem shadowFilter_singleton (c : ShadowCandidate) :
   cases hb : c.isBundled with
   | false => simp [keep, hb]
   | true =>
-    simp only [keep, hb, Bool.not_true, Bool.false_or, Bool.not_eq_true]
+    simp only [keep, hb, Bool.not_true, Bool.false_or]
     simp [hasUserTwin, isUserTwin]
 
 theorem shadowFilter_nil : shadowFilter [] = [] := rfl
