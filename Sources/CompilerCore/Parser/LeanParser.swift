@@ -1321,6 +1321,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
+    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+        guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
+            preconditionFailure("Lean stdlib comparison call classification is unavailable")
+        }
+        return result.kind
+    }
+
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
         guard input.count == 3,
               let result = runScan(
