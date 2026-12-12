@@ -637,8 +637,8 @@ extension NativeEmitter.FunctionEmissionContext {
         // otherwise smuggle in an object that does not implement the
         // bound, and the vtable lookup would either index a foreign
         // layout or misdispatch instead of throwing ClassCastException.
-        if case .vtable = dispatch,
-           let boundaryTypeID = erasedVirtualDispatchBoundaryTypeID(
+        if let boundaryTypeID = erasedVirtualDispatchBoundaryTypeID(
+               plan: physicalPlan,
                memberSymbol: normalizedSymbol,
                receiverExpr: receiver
            ),
@@ -1108,54 +1108,19 @@ extension NativeEmitter.FunctionEmissionContext {
     }
 
     private func erasedVirtualDispatchBoundaryTypeID(
+        plan: LeanVirtualCallPlanner.Plan,
         memberSymbol: SymbolID?,
         receiverExpr: KIRExprID
     ) -> Int64? {
         guard let memberSymbol,
               let symbols,
               let typeSystem,
-              let receiverType = module.arena.exprType(receiverExpr)
-        else {
-            return nil
-        }
-        var parameterType = receiverType
-        if case let .intersection(parts) = typeSystem.kind(of: receiverType),
-           parts.count == 2,
-           parts.contains(where: { typeSystem.kind(of: $0) == .any(.nonNull) }),
-           let inner = parts.first(where: {
-               if case .typeParam = typeSystem.kind(of: $0) { return true }
-               return false
-           })
-        {
-            parameterType = inner
-        }
-        guard case let .typeParam(typeParam) = typeSystem.kind(of: parameterType),
-              symbols.symbol(typeParam.symbol)?.flags.contains(.reifiedTypeParameter) != true
-        else {
-            return nil
-        }
-        var visited: Set<SymbolID> = []
-        var erasure = parameterType
-        while case let .typeParam(parameter) = typeSystem.kind(of: erasure) {
-            guard visited.insert(parameter.symbol).inserted,
-                  let bound = symbols.typeParameterUpperBounds(for: parameter.symbol).first
-            else {
-                return nil
-            }
-            erasure = parameter.nullability == .nullable
-                ? typeSystem.makeNullable(bound)
-                : bound
-        }
-        guard let owner = virtualCallNominalOwner(for: memberSymbol, symbols: symbols),
+              let receiverType = module.arena.exprType(receiverExpr),
+              let erasure = plan.erasedReceiverErasure(receiverType, types: typeSystem, symbols: symbols),
+              let owner = virtualCallNominalOwner(for: memberSymbol, symbols: symbols),
               let ownerInfo = symbols.symbol(owner),
-              !ownerInfo.fqName.isEmpty,
-              ownerInfo.kind != .enumClass,
-              !(ownerInfo.kind == .interface && ownerInfo.flags.contains(.synthetic))
+              LeanVirtualCallPlanner.needsErasedReceiverCheckcast(erasure: erasure, owner: ownerInfo, types: typeSystem)
         else {
-            return nil
-        }
-        let ownerType = typeSystem.make(.classType(ClassType(classSymbol: owner)))
-        guard !typeSystem.isSubtype(erasure, ownerType) else {
             return nil
         }
         let fqName = ownerInfo.fqName.map { interner.resolve($0) }.joined(separator: ".")
