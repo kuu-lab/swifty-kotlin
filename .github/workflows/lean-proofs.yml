@@ -18,6 +18,9 @@ jobs:
         uses: ./.github/actions/setup-lean-cache
         with:
           save: "false"
+          use-restore-keys: "false"
+      - name: Generate Swift enum codes
+        run: bash Scripts/build_lean.sh --generate-enum-codes
       - name: Build Lean proof modules
         working-directory: Sources/LeanParser
         run: lake build

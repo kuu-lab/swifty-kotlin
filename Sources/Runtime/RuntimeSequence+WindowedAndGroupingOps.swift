@@ -324,15 +324,6 @@ public func kk_sequence_flatten(_ seqRaw: Int) -> Int {
     return registerRuntimeObject(newSeq)
 }
 
-//
-// IMPORTANT: Both plus and minus eagerly materialize the entire input
-// sequence via evaluateSequence.  Unlike Kotlin's stdlib (which returns
-// a lazy sequence), our implementation is eager.  This is an intentional
-// simplification -- eager evaluation is correct for finite sequences and
-// keeps the implementation simple.  A future optimisation can add
-// .concat / .minus step kinds to RuntimeSequenceBox for lazy evaluation
-// without changing the public ABI.
-//
 // ABI CONTRACT:
 // - kk_sequence_plus(seqRaw, otherRaw): `otherRaw` MUST be a collection
 //   handle (sequence, list, or array).  The compiler wraps single-element
@@ -345,16 +336,7 @@ public func kk_sequence_flatten(_ seqRaw: Int) -> Int {
 
 @_cdecl("kk_sequence_plus")
 public func kk_sequence_plus(_ seqRaw: Int, _ otherRaw: Int) -> Int {
-    let lhsElements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-    let rhsElements = runtimeSequenceSourceElementsOrPanic(from: otherRaw, caller: #function)
-    let totalCount = lhsElements.count + rhsElements.count
-    let combined = [Int](unsafeUninitializedCapacity: totalCount) { buffer, initializedCount in
-        var idx = 0
-        for e in lhsElements { buffer[idx] = e; idx += 1 }
-        for e in rhsElements { buffer[idx] = e; idx += 1 }
-        initializedCount = idx
-    }
-    let newSeq = RuntimeSequenceBox(steps: [.source(elements: combined)])
+    let newSeq = RuntimeSequenceBox(steps: [.concatSource(lhsRaw: seqRaw, rhsRaw: otherRaw)])
     return registerRuntimeObject(newSeq)
 }
 
@@ -366,11 +348,6 @@ public func kk_sequence_plus_element(_ seqRaw: Int, _ element: Int) -> Int {
 
 @_cdecl("kk_sequence_minus")
 public func kk_sequence_minus(_ seqRaw: Int, _ element: Int) -> Int {
-    let elements = runtimeSequenceSourceElementsOrPanic(from: seqRaw, caller: #function)
-    var result = elements
-    if let index = result.firstIndex(where: { runtimeLookupValuesEqual($0, element) }) {
-        result.remove(at: index)
-    }
-    let newSeq = RuntimeSequenceBox(steps: [.source(elements: result)])
+    let newSeq = RuntimeSequenceBox(steps: [.minusSource(sourceRaw: seqRaw, element: element)])
     return registerRuntimeObject(newSeq)
 }

@@ -22,7 +22,7 @@ struct CompilerPluginPowerAssertTests {
             require(a + b == c)
         }
         """
-        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Power-assert compilation must succeed cleanly, got: \(errors.map(\.message))")
 
@@ -48,7 +48,8 @@ struct CompilerPluginPowerAssertTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: [pluginFlag]
+                frontendFlags: [pluginFlag],
+                includeStdlib: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -69,7 +70,7 @@ struct CompilerPluginPowerAssertTests {
             require(a == b) { "explicit custom message" }
         }
         """
-        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let sema = try #require(ctx.sema)
         #expect(sema.powerAssertCalls.isEmpty, "Call with explicit message lambda must not be rewritten")
     }
@@ -97,7 +98,8 @@ struct CompilerPluginPowerAssertTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runToLowering(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }

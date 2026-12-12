@@ -10,6 +10,20 @@ struct MetadataSerializerTests {
     private static let expectedVisibilityNames: Set<String> = ["Outer", "Outer.Inner", "Outer.Inner.member", "Outer.Inner.value"]
 
     @Test
+    func inlineKIRFileNameUsesStableFNV1aDigestForUnsafeOrLongNames() {
+        #expect(MetadataEncoder.inlineKIRFileName(for: "safe_Name-123") == "safe_Name-123.kirbin")
+        #expect(
+            MetadataEncoder.inlineKIRFileName(for: "unsafe/name with spaces")
+                == "8647280029711134856.kirbin"
+        )
+        #expect(
+            MetadataEncoder.inlineKIRFileName(for: String(repeating: "x", count: 65))
+                == "9038906031697053191.kirbin"
+        )
+        #expect("hello".fnv1a64Hash == 0xA430_D846_80AA_BD0B)
+    }
+
+    @Test
     func precomputedStdlibSyntheticRecordsAreExportedOnlyForStdlibArtifacts() {
         let interner = StringInterner()
         let symbols = SymbolTable()

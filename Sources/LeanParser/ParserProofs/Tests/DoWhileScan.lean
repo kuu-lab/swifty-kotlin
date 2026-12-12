@@ -1,4 +1,4 @@
-import ParserProofs.DoWhileScan
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs
 
