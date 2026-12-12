@@ -14,7 +14,7 @@ extension FoldUninferredAccumulatorInferenceTests {
             values.foldRightIndexed("seed" to (0 to 0)) { index, value, acc ->
                 acc.first to ((acc.second.first + value) to index)
             }
-        """)
+        """, includeStdlib: true)
     }
 }
 #endif
