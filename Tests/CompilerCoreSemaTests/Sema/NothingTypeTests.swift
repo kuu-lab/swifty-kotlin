@@ -78,7 +78,7 @@ struct NothingTypeFlowTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -266,7 +266,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             val ush1: Int = i.ushr(TODO())
             val ush2: Long = l.ushr(TODO())
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
@@ -292,7 +292,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             d.minus(TODO())
             c.minus(TODO())
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.count >= 13,
@@ -308,7 +308,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             ui.plus(null)
             i.floorDiv(null)
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.count >= 3,
@@ -341,7 +341,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             val m2: Int = ui.compareTo(n())
             val m3: Int = ul.compareTo(n())
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
@@ -370,7 +370,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             d.compareTo(n())
             l.compareTo(n())
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.count >= 18,
@@ -401,7 +401,7 @@ struct NothingOperandOperatorTests {
             TODO() + TODO()
             TODO() - 1
         }
-        """, expecting: [.error(count: 11)])
+        """, expecting: [.error(count: 11)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
     }
@@ -417,7 +417,7 @@ struct NothingOperandOperatorTests {
             val ushortResult: UInt = us + TODO()
             val stringResult: String = "x" + TODO()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -455,7 +455,7 @@ struct NothingOperandOperatorTests {
             nn = null
             val rem: Int = nn!! % 2
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -478,7 +478,7 @@ struct NothingOperandOperatorTests {
             nn = null
             nn!! + nn!!
         }
-        """, expecting: [.error(count: 2)])
+        """, expecting: [.error(count: 2)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
@@ -504,7 +504,7 @@ struct NothingOperandOperatorTests {
             c.compareTo(TODO())
             str.compareTo(TODO())
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0003"
         }

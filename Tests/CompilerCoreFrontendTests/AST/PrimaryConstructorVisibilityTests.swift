@@ -23,7 +23,7 @@ struct PrimaryConstructorVisibilityTests {
 
     @Test
     func privateConstructorPropertyAllowsContravariantParameter() throws {
-        let ctx = try semaContext(from: ["class Sink<in T>(private val value: T)"])
+        let ctx = try semaContext(from: ["class Sink<in T>(private val value: T)"], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -33,7 +33,7 @@ struct PrimaryConstructorVisibilityTests {
         open class Owner(\(visibility) val value: Int)
         fun reveal(owner: Owner): Int = owner.value
         """
-        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         let expectedCode = visibility == "private" ? "KSWIFTK-SEMA-0040" : "KSWIFTK-SEMA-0041"
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == expectedCode })

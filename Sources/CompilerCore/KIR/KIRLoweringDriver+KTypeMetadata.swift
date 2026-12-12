@@ -150,19 +150,21 @@ extension KIRLoweringDriver {
                     parent = sema.symbols.parentSymbol(for: owner)
                 }
 
-                var remainingCount = classType.enclosingTypeArgs.count
-                var result: [TypeArg] = []
-                for owner in enclosingOwners {
-                    let parameterCount = sema.types.nominalTypeParameterSymbols(for: owner).count
-                    guard parameterCount > 0, parameterCount <= remainingCount else { continue }
-                    let start = remainingCount - parameterCount
-                    result.append(contentsOf: classType.enclosingTypeArgs[start ..< remainingCount])
-                    remainingCount = start
+                // The slice order is planned in Lean: owner tiles are consumed
+                // from the back of the storage list innermost-first, owners
+                // whose arity is zero or exceeds the remaining count are
+                // skipped, and the unattributed leading remainder goes last.
+                // The plan is a permutation of the storage positions, so
+                // applying it is a plain gather.
+                let ownerArities = enclosingOwners.map {
+                    sema.types.nominalTypeParameterSymbols(for: $0).count
                 }
-                if remainingCount > 0 {
-                    result.append(contentsOf: classType.enclosingTypeArgs[..<remainingCount])
-                }
-                return result
+                return LeanKTypeEnclosingArgumentOrderPlanner
+                    .authoritativeReflectionOrder(
+                        ownerArities: ownerArities,
+                        enclosingArgumentCount: classType.enclosingTypeArgs.count
+                    )
+                    .map { classType.enclosingTypeArgs[$0] }
             }
 
             func lowerProjection(_ argument: TypeArg) -> KIRExprID {
