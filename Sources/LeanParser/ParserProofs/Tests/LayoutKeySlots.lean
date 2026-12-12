@@ -1,4 +1,4 @@
-import ParserProofs.LayoutKeySlots
+import ParserProofs.NativeLinker
 
 namespace ParserProofs.Tests.LayoutKeySlots
 
