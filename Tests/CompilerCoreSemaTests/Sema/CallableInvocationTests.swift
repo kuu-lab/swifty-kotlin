@@ -6,7 +6,7 @@ import Testing
 extension CallableReferenceCallByExtensionTests {
     private func checkJVM(_ sources: [String], mode: EmitMode, expectsError: Bool = false) throws {
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: mode)
+            let ctx = makeCompilationContext(inputs: paths, emit: mode, includeStdlib: true)
             if mode.isJVM { try JVMPreparationPhase().run(ctx) }
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError == expectsError, "\(ctx.diagnostics.diagnostics)")
@@ -104,7 +104,7 @@ extension CallableReferenceCallByContextTests {
             val cast = bound as KFunction<*>
             val erased: Any? = cast.callBy(emptyMap())
         }
-        """, emit: mode)
+        """, emit: mode, includeStdlib: true)
         try check(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -118,7 +118,7 @@ extension CallableReferenceCallByContextTests {
             val bound = Sample()::value
             bound.callBy(emptyMap<String, Any?>())
         }
-        """, emit: mode)
+        """, emit: mode, includeStdlib: true)
         try check(ctx)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
@@ -142,7 +142,7 @@ struct ImmediateCallableInvocationTests {
             unsigned(65535u)
             Holder(byte).f(-1)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let getterContext = annotatedContextPropertyCompilation()
@@ -204,7 +204,7 @@ struct ImmediateCallableInvocationTests {
             byte(value)
             byte(1L)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 4)
 
         let getterContext = annotatedContextPropertyCompilation(includeWrongArgument: true)
@@ -227,7 +227,7 @@ struct ImmediateCallableInvocationTests {
             }
             parser(42)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0473", in: ctx)
     }
@@ -278,7 +278,7 @@ struct ImmediateCallableInvocationTests {
                 println(value)
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -320,7 +320,7 @@ struct ImmediateCallableInvocationTests {
                 val direct: Int = { 10 }()
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -331,7 +331,7 @@ struct ImmediateCallableInvocationTests {
                 val value: String = with(1) { { 2 } }()
             }
             """
-        ], expecting: [.error(atLeast: true)])
+        ], expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -345,7 +345,7 @@ struct ImmediateCallableInvocationTests {
                 false -> ::parseBooleanValue
             }("42").toString()
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

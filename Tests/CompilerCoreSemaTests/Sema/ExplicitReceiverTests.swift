@@ -13,7 +13,7 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
     private func compileAndCollectDiagnostics(_ source: String) throws -> DiagnosticEngine {
         var result: DiagnosticEngine?
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             result = ctx.diagnostics
         }
@@ -207,7 +207,7 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
         let ctx = try kirContext(from: """
         operator fun Int.invoke(delta: Int): Int = this + delta
         fun read(): Int = 'a'.code(20)
-        """, emit: .kirDump)
+        """, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "read", in: module, interner: ctx.interner)
@@ -226,7 +226,7 @@ struct ExplicitReceiverFunctionInvocationSyntaxTests {
         fun main() {
             println('a'.code())
         }
-        """, emit: .kirDump)
+        """, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)

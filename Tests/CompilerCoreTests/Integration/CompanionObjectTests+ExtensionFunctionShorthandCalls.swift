@@ -107,7 +107,7 @@ extension CompanionObjectTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // testCompanionExtensionFunctionShorthandCall
@@ -215,7 +215,7 @@ extension CompanionObjectTests {
             val result: String = MyClass.extensionFun()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -245,7 +245,7 @@ extension CompanionObjectTests {
         companion var Host.compExtVar: Int = 1
         fun main() { println(Host.compExtVal + Host.compExtVar) }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -311,7 +311,7 @@ extension CompanionObjectTests {
             println(Host.compExtVar)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected no KIR errors for companion extension var write, got: \(ctx.diagnostics.diagnostics.map(\.code))"
@@ -351,7 +351,7 @@ extension CompanionObjectTests {
             println(Blocks.blockVar)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected no KIR errors for companion-block member write, got: \(ctx.diagnostics.diagnostics.map(\.code))"

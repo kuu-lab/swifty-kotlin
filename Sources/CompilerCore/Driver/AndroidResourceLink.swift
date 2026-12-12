@@ -96,12 +96,26 @@ package final class AndroidResourceLink {
         for library in libraries?.libraries ?? [] {
             if let assets = library.assets { arguments += ["-A", assets.path] }
         }
-        var generatesR = false
+        let overlayPlan = androidResourceOverlayPlanWithLean(
+            resourcePackages: resourceLibraries.map(\.package),
+            appPackage: appPackage,
+            hasAppResources: options.resourcePath != nil
+        )
+        // The application marker is the resource-library count. Validate only
+        // its placement here; the library order itself comes from Lean.
+        let appInput = resourceLibraries.count
+        let libraryInputs = overlayPlan.resourceInputOrder.filter { $0 != appInput }
+        precondition(
+            overlayPlan.resourceInputOrder == libraryInputs + (options.resourcePath == nil ? [] : [appInput]),
+            "Lean did not place the application resource input last"
+        )
         if !resourceLibraries.isEmpty {
-            // Overlays apply in order, later winning: dependencies before the
-            // libraries that depend on them (the resolver lists dependents
-            // first), and the app's own resources last.
-            for (index, library) in resourceLibraries.enumerated().reversed() {
+            // Lean orders resource inputs; Swift owns compilation and argument
+            // emission. Later inputs win, so dependency archives precede their
+            // dependents and the application marker is the final input.
+            for index in libraryInputs {
+                precondition(resourceLibraries.indices.contains(index), "Invalid Lean Android resource overlay index")
+                let library = resourceLibraries[index]
                 let archive = directory.appendingPathComponent("library-res-\(index).zip").path
                 try AndroidBuildTool.run(
                     tool: "aapt2", executable: aapt2,
@@ -111,11 +125,16 @@ package final class AndroidResourceLink {
                 arguments += ["-R", archive]
             }
             arguments.append("--auto-add-overlay")
-            let packages = Set(resourceLibraries.compactMap { $0.package }).subtracting([appPackage]).sorted()
+            let packages = overlayPlan.extraPackageIndices.map { index in
+                precondition(resourceLibraries.indices.contains(index), "Invalid Lean Android extra-package index")
+                guard let package = resourceLibraries[index].package else {
+                    preconditionFailure("Lean selected a resource library without a package")
+                }
+                return package
+            }
             if !packages.isEmpty {
                 arguments += ["--extra-packages", packages.joined(separator: ":")]
             }
-            generatesR = true
         }
         if let resources = options.resourcePath {
             let resURL = URL(fileURLWithPath: resources).standardizedFileURL
@@ -134,11 +153,14 @@ package final class AndroidResourceLink {
             )
             // With library overlays the app's resources must overlay last so
             // they override library values; alone they are the base input.
-            arguments += resourceLibraries.isEmpty ? [resArchive] : ["-R", resArchive]
-            generatesR = true
+            switch overlayPlan.appResourceInput {
+            case .overlay: arguments += ["-R", resArchive]
+            case .base: arguments.append(resArchive)
+            case .none: preconditionFailure("Lean omitted the application resource input")
+            }
         }
         let javaSources = directory.appendingPathComponent("java", isDirectory: true)
-        if generatesR {
+        if overlayPlan.generatesR {
             try FileManager.default.createDirectory(at: javaSources, withIntermediateDirectories: true)
             arguments += ["--java", javaSources.path]
         }
@@ -146,7 +168,7 @@ package final class AndroidResourceLink {
             tool: "aapt2", executable: aapt2, arguments: arguments,
             phaseTimer: phaseTimer, subPhaseName: "Android/aapt2-link"
         )
-        if generatesR {
+        if overlayPlan.generatesR {
             let appDirectory = appPackage.replacingOccurrences(of: ".", with: "/") + "/"
             let compiled = try compileResourceClasses(phaseTimer: phaseTimer)
             classFiles = compiled.filter { $0.0.hasPrefix(appDirectory) && !$0.0.dropFirst(appDirectory.count).contains("/") }

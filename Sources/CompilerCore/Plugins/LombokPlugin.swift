@@ -1247,7 +1247,7 @@ struct LombokPlugin: CompilerPlugin {
 
     private static func isBooleanType(_ typeID: TypeID, types: TypeSystem) -> Bool {
         if typeID == types.booleanType { return true }
-        if case let .primitive(.boolean, _) = types.kind(of: typeID) { return true }
+        if case .primitive(.boolean, _) = types.kind(of: typeID) { return true }
         return false
     }
 

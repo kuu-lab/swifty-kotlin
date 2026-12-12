@@ -12,6 +12,7 @@ struct CharArraySumOfSelectorTypeTests {
         let ctx = makeContextFromSource(
             source,
             emit: useStdlibLibrary ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useStdlibLibrary
         )
         #expect((ctx.options.stdlibLibraryPath != nil) == useStdlibLibrary)
@@ -150,7 +151,7 @@ struct CharProgressionSourceShellTests {
             fun makeRange(): CharRange = 'a'..'g'
             fun progressionIterator(p: CharProgression): CharIterator = p.iterator()
             fun rangeIterator(r: CharRange): CharIterator = r.iterator()
-            """)
+            """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Char progression and range must still resolve: \(errors)")
 
@@ -208,7 +209,7 @@ struct CharProgressionSourceShellTests {
             iterator.nextChar()
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -245,7 +246,7 @@ struct CharSequenceRegexReplaceTransformTests {
             return "abcb".replace(regex) { it.value }
         }
         """#
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
             .joined(separator: " | ")
@@ -270,7 +271,7 @@ struct CharSequenceRegexReplaceTransformTests {
 struct CharRangeValueMembersSourceTests {
     @Test
     func valueMembersAreSourceBackedOverrides() throws {
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected bundled source diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

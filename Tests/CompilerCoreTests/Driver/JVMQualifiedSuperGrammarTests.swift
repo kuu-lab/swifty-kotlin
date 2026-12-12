@@ -11,7 +11,7 @@ import Testing
         "class Outer { fun call() { super@Outer.call() } }",
     ])
     func acceptsQualifiedSuperLabels(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -24,7 +24,7 @@ import Testing
         "fun main() { super<Base>@ }",
     ])
     func rejectsMalformedQualifiedSuperLabels(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)

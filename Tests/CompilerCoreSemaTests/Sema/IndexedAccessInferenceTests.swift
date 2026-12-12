@@ -14,7 +14,7 @@ struct IndexedAccessClassNameReceiverTests {
         let ctx = try semaContext(from: """
         class K { companion object { operator fun get(i: Int) = "got$i" } }
         fun probe(): String = K[1]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -26,7 +26,7 @@ struct IndexedAccessClassNameReceiverTests {
         let ctx = try semaContext(from: """
         enum class Month { JAN, FEB; companion object { operator fun get(i: Int) = "m$i" } }
         fun probe(): String = Month[0]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -38,7 +38,7 @@ struct IndexedAccessClassNameReceiverTests {
         let ctx = try semaContext(from: """
         class Outer { class Nested { companion object { operator fun get(i: Int) = i * 2 } } }
         fun probe(): Int = Outer.Nested[3]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -54,7 +54,7 @@ struct IndexedAccessClassNameReceiverTests {
             companion object { operator fun get(i: Int) = "comp$i" }
         }
         fun probe(): String = Both[1]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -66,7 +66,7 @@ struct IndexedAccessClassNameReceiverTests {
         let ctx = try semaContext(from: """
         class Only { operator fun get(i: Int) = "inst$i" }
         fun probe(): String = Only[1]
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" },
                 "\(ctx.diagnostics.diagnostics)")
@@ -82,7 +82,7 @@ struct IndexedAccessClassNameReceiverTests {
             }
         }
         fun probe() { Box[1] = "z" }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -113,7 +113,7 @@ struct IndexedAccessClassNameReceiverTests {
             }
         }
         fun probe() { Counter[0] += 2 }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -131,7 +131,7 @@ struct IndexedAccessClassNameReceiverTests {
         let ctx = try semaContext(from: """
         class Host { companion { operator fun get(i: Int) = "b$i" } }
         fun probe(): String = Host[7]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try indexedCallee(in: ctx)
         let owner = try #require(sema.symbols.parentSymbol(for: callee))
@@ -146,7 +146,7 @@ struct IndexedAccessClassNameReceiverTests {
             val Slots = listOf(4, 5, 6)
             return Slots[1]
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -263,7 +263,7 @@ struct IndexedNumericArrayIncrementTests {
             aDouble[0]++
             aDouble[0]--
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -277,7 +277,7 @@ struct IndexedNumericArrayIncrementTests {
             val doubles = mutableListOf(0.0, 0.0)
             doubles[1] += 5
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -289,7 +289,7 @@ struct IndexedNumericArrayIncrementTests {
             val values = byteArrayOf(1)
             values[0] += 1L
         }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
     }
@@ -312,7 +312,7 @@ struct IndexedNumericArrayIncrementTests {
             ushorts[0]++
             ushorts[1]--
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -337,7 +337,7 @@ struct IndexedSetExpectedTypeInferenceTests {
         }
         operator fun Array<Array<Int>>.set(point: Point, value: Char) {}
         fun builtin(grid: Array<Array<Int>>) { grid[0] = emptyArray() }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -385,7 +385,7 @@ struct IndexedSetExpectedTypeInferenceTests {
             val box = Box()
             box[if (x < 0) 0 else x] = 9
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
