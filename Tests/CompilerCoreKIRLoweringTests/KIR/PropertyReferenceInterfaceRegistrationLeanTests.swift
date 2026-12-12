@@ -64,7 +64,7 @@ struct PropertyReferenceInterfaceRegistrationLeanTests {
 
         fun readOnly(holder: Holder): KProperty0<String> = holder::value
         fun mutable(holder: Holder): KMutableProperty0<String> = holder::value
-        """)
+        """, includeStdlib: true)
         try runToLowering(ctx)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
