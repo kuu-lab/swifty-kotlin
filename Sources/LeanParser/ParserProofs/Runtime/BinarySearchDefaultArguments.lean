@@ -50,7 +50,7 @@ theorem editsHaveArgumentSlots (input : Input) :
     · simp [plan, comparator, mask, short]
     by_cases singleBound : input.argumentCount = 4
     · by_cases label : input.lastLabelIsToIndex = 0 <;>
-        simp [plan, comparator, mask, short, singleBound, label]
+        simp [plan, comparator, mask, singleBound, label]
     · simp [plan, comparator, mask, short, singleBound]
   · rw [plan, ite_eq_right comparator, ite_eq_right mask]
     dsimp only
