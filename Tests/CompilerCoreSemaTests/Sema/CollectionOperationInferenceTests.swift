@@ -273,7 +273,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
             }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: nil)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
             try runSema(ctx)
             #expect(
                 !ctx.diagnostics.hasError,
