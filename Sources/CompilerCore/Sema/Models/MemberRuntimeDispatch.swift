@@ -406,39 +406,7 @@ enum MemberRuntimeDispatch {
             return nil
         }
 
-        switch (key.memberName, key.arity) {
-        case ("lowercase", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "kk_string_lowercase_flat")
-        case ("uppercase", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "kk_string_uppercase_flat")
-        case ("toDouble", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_toDouble_flat", canThrow: true)
-        case ("toDoubleOrNull", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_toDoubleOrNull_flat")
-        case ("toFloatOrNull", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_toFloatOrNull_flat")
-        case ("toRegex", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_toRegex_flat")
-        case ("firstOrNull", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_firstOrNull_flat")
-        case ("lastOrNull", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_lastOrNull_flat")
-        case ("singleOrNull", 0):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_singleOrNull_flat")
-        case ("get", 1):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_get_flat")
-        case ("compareTo", 1):
-            return MemberRuntimeCallSpec(runtimeLinkName: "kk_string_compareTo_flat")
-        case ("matches", 1):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_matches_regex_flat")
-        case ("encodeToByteArray", 1):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_encodeToByteArray_charset_flat")
-        case ("toByteArray", 1):
-            return MemberRuntimeCallSpec(runtimeLinkName: "__kk_string_toByteArray_charset_flat")
-
-        default:
-            return nil
-        }
+        return LeanParser.stringRuntimeCall(memberName: key.memberName, arity: key.arity)
     }
 
     private static let unsignedRangeSourceBackedHOFs: Set<String> = [
