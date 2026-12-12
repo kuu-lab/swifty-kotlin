@@ -63,7 +63,7 @@ struct ReifiedTypeTokenCaptureTests {
             println(throughLambda<String>())
             println(throughLambda<Int>())
         }
-        """)
+        """, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
