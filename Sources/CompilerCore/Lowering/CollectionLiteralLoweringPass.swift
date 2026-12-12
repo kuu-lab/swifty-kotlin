@@ -723,6 +723,24 @@ extension CollectionLiteralLoweringSupport {
         return entry.kind
     }
 
+    func trackedStaticTypeKind(
+        of expr: KIRExprID,
+        module: KIRModule,
+        sema: SemaModule?,
+        lookup: CollectionLiteralLookupTables
+    ) -> CollectionLiteralTrackedStaticTypeKind? {
+        guard let sema,
+              let typeID = module.arena.exprType(expr)
+        else {
+            return nil
+        }
+        let nonNullType = sema.types.makeNonNullable(typeID)
+        guard let (_, symbol) = resolveClassTypeSymbol(nonNullType, sema: sema) else {
+            return nil
+        }
+        return trackedStaticTypeKind(of: symbol, lookup: lookup)
+    }
+
     func isKnownSourceObjectConstructingAsSequenceReceiver(
         symbol: SymbolID,
         sema: SemaModule,
