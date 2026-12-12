@@ -24,7 +24,7 @@ struct StdlibComparisonCallTests {
             let arguments = names.joined(separator: ", ")
             return "fun probe\(index)(\(parameters)): \(probe.type) = \(probe.name)(\(arguments))"
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
 
@@ -57,7 +57,7 @@ struct StdlibComparisonCallTests {
             val maxOf: (Int, Int) -> Int = { a, b -> a + b }
             return maxOf(1, 2) + minOf(1, 2)
         }
-        """)
+        """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let localCall = try #require(nameRefCallExprID(named: "maxOf", in: ast, interner: ctx.interner))
