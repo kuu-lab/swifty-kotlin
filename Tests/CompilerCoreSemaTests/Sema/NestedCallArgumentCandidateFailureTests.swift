@@ -326,6 +326,7 @@ struct NestedCallArgumentCandidateFailureTests {
         try withTemporaryFiles(contents: [imported, usage]) { paths in
             let context = makeCompilationContext(
                 inputs: paths,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlib,
                 allowDefaultStdlibLibrary: false
             )

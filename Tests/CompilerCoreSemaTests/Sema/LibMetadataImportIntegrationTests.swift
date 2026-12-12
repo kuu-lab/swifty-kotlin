@@ -79,7 +79,7 @@ struct LibMetadataImportIntegrationTests {
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "InputOnlyApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "InputOnlyApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
@@ -118,7 +118,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoVersionApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -155,7 +156,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "BadVersionApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -187,7 +189,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoModuleNameApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -220,7 +223,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "EmptyModuleNameApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -254,7 +258,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "BadLangApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -289,7 +294,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "WrongTargetApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -330,7 +336,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "GoodTargetApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -365,7 +372,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoMetaApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -403,7 +411,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "MissingObjApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -444,7 +453,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "MissingInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -496,7 +506,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "HugeInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -562,7 +573,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: moduleName,
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
             result = ctx
@@ -686,7 +698,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: moduleName + "App",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)

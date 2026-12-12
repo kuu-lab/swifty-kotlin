@@ -1,4 +1,4 @@
-import ParserProofs.OptInMarkerNames
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.OptInMarkerNames
 
