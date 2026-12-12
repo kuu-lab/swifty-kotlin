@@ -858,13 +858,13 @@ extension JVMProgramBuilder {
         if plan.isEnum {
             function.access = 0; function.isPrivate = true; function.parameterNames = declaration.valueParams.map { context.interner.resolve($0.name) }; function.kotlinParameterOffset = 2
             function.genericSignature = "(Ljava/lang/String;I" + String(function.genericSignature!.dropFirst())
-            function.javaParameters = [
+            function.javaParameters.insert(contentsOf: [
                 JVMMethodParameter("$enum$name", access: 0x1000),
                 JVMMethodParameter("$enum$ordinal", access: 0x1000),
-            ]
+            ], at: 0)
         } else if plan.isInner {
             function.kotlinParameterOffset = 1; function.parameterNames = declaration.valueParams.map { context.interner.resolve($0.name) }
-            function.javaParameters = [JVMMethodParameter("this$0", access: 0x8000)]
+            function.javaParameters.insert(JVMMethodParameter("this$0", access: 0x8000), at: 0)
         } else {
             if !plan.captures.isEmpty {
                 function.kotlinParameterOffset = plan.captures.count
@@ -872,7 +872,6 @@ extension JVMProgramBuilder {
             }
             if plan.modifiers.contains(.sealed), declaration.modifiers.isEmpty { function.access = 4 }
         }
-        function.javaParameters += function.parameterNames.map { JVMMethodParameter($0) }
         return function
     }
     func bridges(_ plan: JVMClassPlan, functions: [JVMFunction]) throws -> [JVMFunction] {

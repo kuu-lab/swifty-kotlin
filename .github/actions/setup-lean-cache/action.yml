@@ -10,6 +10,10 @@ inputs:
     description: Set to 'true' to save the cache after this job completes.
     required: false
     default: "false"
+  use-restore-keys:
+    description: Set to 'false' to disable prefix fallback restores and require an exact cache hit.
+    required: false
+    default: "true"
 
 outputs:
   cache-hit:
@@ -23,8 +27,8 @@ runs:
       id: key
       shell: bash
       run: |
-        lean_hash="${{ hashFiles('Sources/LeanParser/**', 'Scripts/build_lean.sh', 'Scripts/lean_bindings/**') }}"
-        schema="v2"
+        lean_hash="$(bash Scripts/build_lean.sh --print-source-fingerprint)"
+        schema="v3"
         prefix="lean-parser-${schema}-${{ runner.os }}-${{ runner.arch }}-"
         primary="${prefix}${lean_hash}"
 
@@ -46,8 +50,7 @@ runs:
           Sources/LeanParser/Bridge/TypedDispatch.c
           Sources/LeanParser/Bridge/TypedScalar.c
         key: ${{ steps.key.outputs.primary }}
-        restore-keys: |
-          ${{ steps.key.outputs.prefix }}
+        restore-keys: ${{ inputs.use-restore-keys == 'true' && steps.key.outputs.prefix || '' }}
 
     - name: Restore Lean parser cache
       id: restore
@@ -64,8 +67,7 @@ runs:
           Sources/LeanParser/Bridge/TypedDispatch.c
           Sources/LeanParser/Bridge/TypedScalar.c
         key: ${{ steps.key.outputs.primary }}
-        restore-keys: |
-          ${{ steps.key.outputs.prefix }}
+        restore-keys: ${{ inputs.use-restore-keys == 'true' && steps.key.outputs.prefix || '' }}
 
     - name: Export Lean parser cache result
       id: result

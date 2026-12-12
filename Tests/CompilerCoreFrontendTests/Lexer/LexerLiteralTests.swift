@@ -6,16 +6,20 @@ import Testing
 @Suite
 struct CharacterLiteralRecoveryTests {
     enum Problem: Sendable {
-        case empty, extra, unterminated, invalidUnicode, nonBMP
+        case empty, extra, unterminated, incompleteEscape, invalidEscape, invalidUnicode, invalidUTF8, nonBMP
 
-        var code: String { self == .unterminated ? "KSWIFTK-LEX-0002" : "KSWIFTK-LEX-0003" }
+        var code: String {
+            self == .unterminated || self == .incompleteEscape ? "KSWIFTK-LEX-0002" : "KSWIFTK-LEX-0003"
+        }
 
         var message: String {
             switch self {
             case .empty: "Empty character literal."
             case .extra: "Character literal must contain exactly one character."
             case .unterminated: "Unterminated character literal."
+            case .incompleteEscape, .invalidEscape: "Invalid escape sequence in character literal."
             case .invalidUnicode: "Invalid unicode escape in character literal."
+            case .invalidUTF8: "Invalid UTF-8 sequence in character literal."
             case .nonBMP: "Character literal must contain exactly one UTF-16 code unit."
             }
         }
@@ -54,6 +58,9 @@ struct CharacterLiteralRecoveryTests {
         Example(#"'\u3042x'"#, 0x3042, [(.extra, 0 ..< 8)], hasNextToken: true),
         Example("'あé'", 0x3042, [(.extra, 0 ..< 5)], hasNextToken: true),
         Example("'😀x'", 0, [(.nonBMP, 0 ..< 6)], hasNextToken: true),
+        Example("'😀x", 0, [(.nonBMP, 0 ..< 6), (.unterminated, 0 ..< 7)], separator: "\r\n", hasNextToken: true),
+        Example(#"'\uD800'"#, 0xD800, [], hasNextToken: true),
+        Example(#"'\qxy"#, 0, [(.invalidEscape, 1 ..< 3), (.unterminated, 0 ..< 6)], separator: "\n", hasNextToken: true),
         Example(#"'\u12x'"#, 0, [(.invalidUnicode, 1 ..< 7)], hasNextToken: true),
         Example(#"'\'x'"#, 0x27, [(.extra, 0 ..< 4)], hasNextToken: true),
     ])
@@ -69,29 +76,82 @@ struct CharacterLiteralRecoveryTests {
         tokens.append(Token(kind: .eof, range: range(end ..< end), leadingTrivia: []))
 
         #expect(result.tokens == tokens)
-        #expect(result.diagnostics.diagnostics == example.problems.map { problem, offsets in
-            Diagnostic(severity: .error, code: problem.code, message: problem.message, primaryRange: range(offsets), secondaryRanges: [])
-        })
+        #expect(result.diagnostics.diagnostics == example.problems.map { diagnostic($0.0, $0.1) })
     }
 
     @Test(arguments: ["'\n", "\n'", "\r'", ""])
-    func leanBridgeScansLongSurplusFromByteOffset(_ suffix: String) throws {
-        let prefix = "'あ"
+    func longSurplusPreservesByteOffsets(_ suffix: String) {
+        let leading = "  "
+        let content = "'あ"
         let surplus = String(repeating: "é", count: 4096)
-        let start = prefix.utf8.count
+        let source = leading + content + surplus + suffix
+        let start = leading.utf8.count
+        let diagnostics = DiagnosticEngine()
+        let lexer = KotlinLexer(
+            file: FileID(rawValue: 0), source: Data(source.utf8), interner: StringInterner(), diagnostics: diagnostics
+        )
+        lexer.offset = start
+        let token = lexer.scanCharLiteral(leadingTrivia: [.spaces(start)], start: start)
         let closed = suffix.hasPrefix("'")
-        let result = try #require(LeanParser.recoverCharacterLiteral(Data((prefix + surplus + suffix).utf8), at: start))
+        let cursor = start + content.utf8.count + surplus.utf8.count + (closed ? 1 : 0)
+        let extra = start ..< (start + content.utf8.count + 1)
+        var expected = [diagnostic(.extra, extra)]
+        if !closed {
+            expected.append(diagnostic(.unterminated, start ..< min(cursor + 1, source.utf8.count)))
+        }
 
-        #expect(result.end == start + surplus.utf8.count + (closed ? 1 : 0))
-        #expect(result.closed == closed)
+        #expect(token == Token(kind: .charLiteral(0x3042), range: range(start ..< cursor), leadingTrivia: [.spaces(start)]))
+        #expect(lexer.offset == cursor)
+        #expect(diagnostics.diagnostics == expected)
+    }
+
+    @Test
+    func incompleteEscapeLeavesBackslashForTheNextScan() {
+        let diagnostics = DiagnosticEngine()
+        let lexer = KotlinLexer(
+            file: FileID(rawValue: 0), source: Data([0x27, 0x5C]), interner: StringInterner(), diagnostics: diagnostics
+        )
+
+        #expect(lexer.scanCharLiteral(leadingTrivia: [], start: 0) ==
+            Token(kind: .charLiteral(0), range: range(0 ..< 2), leadingTrivia: []))
+        #expect(lexer.offset == 1)
+        #expect(diagnostics.diagnostics == [diagnostic(.incompleteEscape, 0 ..< 2)])
+    }
+
+    @Test(arguments: [[UInt8(0xFF)], [0xED, 0xA0, 0x80], [0xF0, 0x9F]])
+    func invalidUTF8ReportsContentBeforeUnterminated(_ malformed: [UInt8]) {
+        let diagnostics = DiagnosticEngine()
+        let source = Data([0x27] + malformed + [0x0A, 0x2B])
+        let lexer = KotlinLexer(
+            file: FileID(rawValue: 0), source: source, interner: StringInterner(), diagnostics: diagnostics
+        )
+        let stop = 1 + malformed.count
+
+        #expect(lexer.lexAll() == [
+            Token(kind: .charLiteral(0), range: range(0 ..< stop), leadingTrivia: []),
+            Token(kind: .symbol(.plus), range: range((stop + 1) ..< (stop + 2)), leadingTrivia: [.newline]),
+            Token(kind: .eof, range: range((stop + 2) ..< (stop + 2)), leadingTrivia: []),
+        ])
+        let unterminatedEnd = malformed.count == 1 ? stop : stop + 1
+        #expect(diagnostics.diagnostics == [
+            diagnostic(.invalidUTF8, 1 ..< 2), diagnostic(.unterminated, 0 ..< unterminatedEnd),
+        ])
+    }
+
+    private func diagnostic(_ problem: Problem, _ offsets: Range<Int>) -> Diagnostic {
+        Diagnostic(severity: .error, code: problem.code, message: problem.message, primaryRange: range(offsets), secondaryRanges: [])
     }
 
     @Test
     func scansOffsetsInBorrowedDataSlice() throws {
         let source = Data("zz'abc'x".utf8).dropFirst(2)
-        let outcome = try #require(LeanParser.recoverCharacterLiteral(source, at: 2))
-        #expect(outcome.end == 5)
-        #expect(outcome.closed)
+        let outcome = try #require(LeanParser.scanCharacterLiteral(source, at: 0))
+        #expect(outcome.tokenEnd == 5)
+        #expect(outcome.cursor == 5)
+        #expect(outcome.diagnostics.count == 1)
+        #expect(outcome.diagnostics.first?.problem == .surplus)
+        #expect(outcome.diagnostics.first?.start == 0)
+        #expect(outcome.diagnostics.first?.end == 3)
     }
 
     private func range(_ offsets: Range<Int>) -> SourceRange {

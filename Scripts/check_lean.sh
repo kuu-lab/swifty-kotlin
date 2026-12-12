@@ -17,6 +17,14 @@ if [[ ! -f "${registrations[0]}" ]]; then
 fi
 
 dry_run="${LEANCHECK_DRY_RUN:-0}"
+check_scope="${LEAN_CHECK_SCOPE:-all}"
+case "$check_scope" in
+    all|ffi|sema) ;;
+    *)
+        echo "error: LEAN_CHECK_SCOPE must be all, ffi, or sema (got: $check_scope)." >&2
+        exit 2
+        ;;
+esac
 
 build_parser=true
 for argument in "$@"; do
@@ -98,7 +106,7 @@ ensure_oracle_modules_built() {
     : > "$stamp"
 }
 
-run_lean_check() {
+record_lean_check() {
     local filter="$1"
     shift
     filter_matches_selected_modules "$filter" || return 0
@@ -121,10 +129,21 @@ run_lean_check() {
         "$check_name" "$module" "$envsig" "$extrasig" "$filter" >> "$manifest"
 }
 
+run_lean_check() {
+    [[ "$check_scope" == all || "$check_scope" == ffi ]] || return 0
+    record_lean_check "$@"
+}
+
+run_lean_integration_check() {
+    [[ "$check_scope" == all || "$check_scope" == sema ]] || return 0
+    record_lean_check "$@"
+}
+
 run_lean_oracle_check() (
     local formal_test=$1 oracle_variable=$2 filter=$3
     local output="$work_dir/${formal_test%.lean}.json"
     shift 3
+    [[ "$check_scope" == all || "$check_scope" == ffi ]] || exit 0
     filter_matches_selected_modules "$filter" || exit 0
     if [[ ! -f "$output" && "$dry_run" != "1" ]]; then
         ensure_oracle_modules_built
@@ -158,11 +177,14 @@ done
 # startup cover many registrations. Filters are joined verbatim with `|`:
 # each keeps its own `^` anchor inside the alternation, which is exactly the
 # union the separate invocations used to compute.
-declare -A group_filter=() group_names=() group_module=() group_env=() group_extra=()
+declare -A group_filter=() group_names=() group_module=() group_env=() group_extra=() seen_checks=()
 group_order=()
 while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
     [[ -z "$filter" ]] && continue
     group_key="$module"$'\x1e'"$envsig"$'\x1e'"$extrasig"
+    seen_key="$group_key"$'\x1e'"$filter"
+    [[ -z "${seen_checks[$seen_key]+x}" ]] || continue
+    seen_checks[$seen_key]=1
     if [[ -z "${group_names[$group_key]+x}" ]]; then
         group_order+=("$group_key")
         group_names[$group_key]="$check_name"

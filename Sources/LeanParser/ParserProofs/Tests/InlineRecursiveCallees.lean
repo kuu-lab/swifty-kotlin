@@ -1,4 +1,4 @@
-import ParserProofs.InlineRecursiveCallees
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs.Tests.InlineRecursiveCallees
 

@@ -211,10 +211,9 @@ public enum StdlibSemaSnapshotArchive {
 
     static func fingerprint(_ data: Data) -> String {
         let first = StableFNV1a64.digest(bytes: data)
-        var second: UInt64 = 0x9e3779b97f4a7c15
-        for byte in data {
-            second ^= UInt64(byte) &+ 0x9e3779b97f4a7c15 &+ (second << 6) &+ (second >> 2)
-        }
+        let second = requireLeanResult(
+            LeanParser.runScan(StdlibSnapshotFingerprintInput(bytes: Array(data)))
+        ).secondLane
         return "\(data.count)-\(String(first, radix: 16))-\(String(second, radix: 16))"
     }
 
@@ -223,5 +222,193 @@ public enum StdlibSemaSnapshotArchive {
         let path = url.standardizedFileURL.path
         guard path.hasPrefix(rootPath + "/") else { return nil }
         return String(path.dropFirst(rootPath.count + 1))
+    }
+}
+
+// Cached tables and arenas are frozen before publication. Compilations mutate
+// only their copy-on-write clones.
+final class StdlibSemaSnapshot: @unchecked Sendable {
+    private static let shared = try? LargeStackExecutor.run { try build() }
+
+    private let sourceManager: SourceManager
+    private let interner: StringInterner
+    private let allTokens: [Token]
+    private let tokensByFile: [(FileID, [Token])]
+    private let syntaxTrees: [(FileID, SyntaxArena, NodeID)]
+    let frontendState: IncrementalFrontendState
+    private let syntaxDiagnostics: [Diagnostic]
+    private let semaDiagnostics: [Diagnostic]
+    private let sema: SemaModule
+    private let collectedHeaders: SemaModule?
+    private let headerDiagnostics: [Diagnostic]
+    private let predeclared: [DeclID: SymbolID]
+    private let reservedPackageRoots: Set<InternedString>
+
+    private init(
+        context: CompilationContext,
+        frontendState: IncrementalFrontendState,
+        syntaxDiagnostics: [Diagnostic],
+        sema: SemaModule,
+        collectedHeaders: SemaModule?,
+        predeclared: [DeclID: SymbolID]
+    ) {
+        sourceManager = context.sourceManager
+        interner = context.interner
+        allTokens = context.tokens
+        tokensByFile = context.tokensByFile
+        syntaxTrees = context.syntaxTrees
+        self.frontendState = frontendState
+        self.syntaxDiagnostics = syntaxDiagnostics
+        semaDiagnostics = Array(context.diagnostics.diagnostics.dropFirst(syntaxDiagnostics.count))
+        self.sema = sema
+        self.collectedHeaders = collectedHeaders
+        headerDiagnostics = collectedHeaders?.diagnostics.diagnostics ?? []
+        self.predeclared = predeclared
+        reservedPackageRoots = Set(sema.symbols.allSymbols().compactMap { $0.fqName.first })
+    }
+
+    private static func build() throws -> StdlibSemaSnapshot? {
+        let context = CompilationContext(
+            options: CompilerOptions(
+                moduleName: "KSwiftKBundledStdlibSnapshot",
+                inputs: [],
+                outputPath: "",
+                emit: .kirDump,
+                target: .hostDefault(),
+                stdlibOnly: true,
+                allowDefaultStdlibLibrary: false
+            ),
+            sourceManager: SourceManager(),
+            diagnostics: DiagnosticEngine(),
+            interner: StringInterner()
+        )
+        try runFrontendSyntaxPhases(context)
+        guard let ast = context.ast, !context.diagnostics.hasError,
+              let frontendState = IncrementalFrontendState(context: context, buildConfigurationHash: "")
+        else { return nil }
+        let syntaxDiagnostics = context.diagnostics.diagnostics
+        let phase = DataFlowSemaPhase()
+        let (sema, _, predeclared) = phase.prepareModule(ctx: context, ast: ast)
+        guard !context.diagnostics.hasError else { return nil }
+
+        let headerContext = CompilationContext(
+            options: context.options, sourceManager: context.sourceManager,
+            diagnostics: DiagnosticEngine(), interner: context.interner
+        )
+        headerContext.storeAST(ast)
+        let collectedHeaders = cloneModule(
+            sema, diagnostics: headerContext.diagnostics, interner: context.interner, options: context.options
+        )
+        let scopes = phase.buildFileScopes(ast: ast, symbols: collectedHeaders.symbols, interner: context.interner)
+        phase.collectAllHeaders(
+            ast: ast, fileScopes: scopes,
+            symbols: collectedHeaders.symbols, types: collectedHeaders.types,
+            bindings: collectedHeaders.bindings, ctx: headerContext,
+            predeclared: predeclared, bundledIndex: sema.bundledIndex
+        )
+
+        return StdlibSemaSnapshot(
+            context: context,
+            frontendState: frontendState,
+            syntaxDiagnostics: syntaxDiagnostics,
+            sema: sema,
+            collectedHeaders: headerContext.diagnostics.hasError ? nil : collectedHeaders,
+            predeclared: predeclared
+        )
+    }
+
+    static func makeContext(options: CompilerOptions) -> CompilationContext? {
+        guard options.includeStdlib, !options.stdlibOnly, options.stdlibProfile == .full,
+              options.emit == .kirDump, options.target == .hostDefault(),
+              options.effectiveLibrarySearchPaths.isEmpty, options.frontendFlags.isEmpty,
+              options.incrementalCachePath == nil, !options.inputs.isEmpty,
+              options.inputs.allSatisfy({ !$0.hasPrefix("__bundled_") }),
+              let snapshot = shared
+        else { return nil }
+        let context = CompilationContext(
+            options: options,
+            sourceManager: snapshot.sourceManager.makeSnapshotCopy(),
+            diagnostics: DiagnosticEngine(),
+            interner: snapshot.interner.makeWorkerInterner()
+        )
+        context.stdlibSemaSnapshot = snapshot
+        return context
+    }
+
+    func contains(_ file: FileID) -> Bool {
+        (0 ..< sourceManager.fileCount).contains(Int(file.rawValue))
+    }
+
+    func restoreSyntax(in ctx: CompilationContext) {
+        ctx.storeLexResults(allTokens: ctx.tokens + allTokens, tokensByFile: ctx.tokensByFile + tokensByFile)
+        ctx.storeSyntaxTrees(ctx.syntaxTrees + syntaxTrees.map { ($0.0, $0.1.makeSnapshotCopy(), $0.2) })
+        for diagnostic in syntaxDiagnostics {
+            ctx.diagnostics.emit(diagnostic)
+        }
+        ctx.diagnostics.sortBySourceLocation()
+    }
+
+    func canRestoreSema(in ast: ASTModule) -> Bool {
+        // Package symbols exist before synthetic bootstrap. A user package
+        // in a bundled namespace can change its lookups and early header plan.
+        ast.files.allSatisfy { file in
+            guard !contains(file.fileID), let root = file.packageFQName.first else { return true }
+            return !reservedPackageRoots.contains(root)
+        }
+    }
+
+    func canRestoreHeaders(in ast: ASTModule) -> Bool {
+        guard collectedHeaders != nil else { return false }
+        // Nominals, aliases, and file annotations run in passes interleaved
+        // with bundled header collection and can affect what it resolves.
+        return ast.files.allSatisfy { file in
+            contains(file.fileID) || file.annotations.isEmpty && file.topLevelDecls.allSatisfy { id in
+                switch ast.arena.decl(id) {
+                case .funDecl, .propertyDecl: true
+                default: false
+                }
+            }
+        }
+    }
+
+    func restoreSema(
+        phase: DataFlowSemaPhase, ctx: CompilationContext, ast: ASTModule, reuseBundledHeaders: Bool
+    ) -> (SemaModule, [Int32: FileScope], [DeclID: SymbolID]) {
+        for diagnostic in semaDiagnostics {
+            ctx.diagnostics.emit(diagnostic)
+        }
+        let base = reuseBundledHeaders ? collectedHeaders ?? sema : sema
+        if reuseBundledHeaders {
+            ctx.diagnostics.copySuppressions(from: base.diagnostics)
+            for diagnostic in headerDiagnostics {
+                ctx.diagnostics.emit(diagnostic)
+            }
+        }
+        let module = Self.cloneModule(
+            base, diagnostics: ctx.diagnostics, interner: ctx.interner, options: ctx.options
+        )
+        let scopes = phase.buildFileScopes(ast: ast, symbols: module.symbols, interner: ctx.interner)
+        return (module, scopes, reuseBundledHeaders ? [:] : predeclared)
+    }
+
+    private static func cloneModule(
+        _ base: SemaModule, diagnostics: DiagnosticEngine, interner: StringInterner, options: CompilerOptions
+    ) -> SemaModule {
+        let symbols = base.symbols.makeSemaWorkerSymbols()
+        let types = base.types.makeSemaWorkerTypes()
+        types.symbolTable = symbols
+        let module = SemaModule(
+            symbols: symbols,
+            types: types,
+            bindings: base.bindings.makeSemaWorkerBindings(),
+            diagnostics: diagnostics,
+            interner: interner,
+            nameBasedDestructuringMode: options.nameBasedDestructuringMode,
+            bundledIndex: base.bundledIndex
+        )
+        module.stdlibProfile = options.stdlibProfile
+        module.implicitSignedToUnsignedIntegerConversionEnabled =
+            options.implicitSignedToUnsignedIntegerConversionEnabled
+        return module
     }
 }

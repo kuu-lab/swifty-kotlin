@@ -428,7 +428,7 @@ struct KirDumpSkippedBundledObjectLazyInitTests {
         fun defaultTimeSource(timeSource: TimeSource = TimeSource.Monotonic): TimeSource = timeSource
 
         fun main() { defaultTimeSource() }
-        """)
+        """, includeStdlib: true)
     }
 }
 #endif

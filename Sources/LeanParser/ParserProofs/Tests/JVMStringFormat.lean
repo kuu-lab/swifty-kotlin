@@ -1,4 +1,4 @@
-import ParserProofs.JVMStringFormat
+import ParserProofs.JVMCodegenPlans
 
 namespace ParserProofs.Tests.JVMStringFormat
 
@@ -24,9 +24,9 @@ example : evaluationSteps true [true, false, true] =
 example : evaluationSteps false [false, false] =
     [.format, .value 0, .value 1, .pack, .call] := by native_decide
 
-example : encodeDecision true (evaluationSteps false [true]) =
+example : ParserProofs.JVMStringFormat.encodeDecision true (evaluationSteps false [true]) =
     [1, 5, 2, 0, 4, 0, 5, 0, 6, 0, 7, 0] := by native_decide
 
-example : encodeDecision false [] = [0] := by native_decide
+example : ParserProofs.JVMStringFormat.encodeDecision false [] = [0] := by native_decide
 
 end ParserProofs.Tests.JVMStringFormat
