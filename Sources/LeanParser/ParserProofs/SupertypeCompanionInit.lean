@@ -38,11 +38,11 @@ private theorem mark_decreases {visited : Array Bool} {node : Nat}
     (bound : node < visited.size) (unseen : visited[node] = false) :
     (visited.set node true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, if_true] using
+    simpa only [unseen, beq_self_eq_true, ite_true] using
       Array.boole_getElem_le_count (a := false) bound
   rw [Array.count_set bound]
   change visited.count false - (if (visited[node] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, if_true, Nat.add_zero]
+  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
   omega
 
 private def visit (graph : Graph) (any : Nat) (pending : List Nat)
@@ -68,9 +68,9 @@ private theorem visit_nodup (graph : Graph) (any : Nat) (pending : List Nat)
     (visit graph any pending visited).Nodup ∧
       ∀ node ∈ visit graph any pending visited, visited[node]? = some false := by
   fun_induction visit with
-  | case1 visited => simp [visit]
+  | case1 visited => simp
   | case2 visited node rest bound unseen ih =>
-    rw [visit, dif_pos bound, dif_pos unseen, List.nodup_cons]
+    rw [List.nodup_cons]
     have nodeMarked : (visited.set node true)[node]? = some true := by simp [bound]
     refine ⟨⟨fun h => by simpa [nodeMarked] using ih.2 node h, ih.1⟩, ?_⟩
     intro other membership
@@ -81,9 +81,9 @@ private theorem visit_nodup (graph : Graph) (any : Nat) (pending : List Nat)
         simpa [nodeMarked] using ih.2 node inTail
       · simpa [Array.getElem?_set_ne bound (Ne.symm same)] using ih.2 other inTail
   | case3 visited node rest bound seen ih =>
-    simpa only [visit, dif_pos bound, dif_neg seen] using ih
+    exact ih
   | case4 visited node rest bound ih =>
-    simpa only [visit, dif_neg bound] using ih
+    exact ih
 
 def plan (graph : Graph) (any : Nat) : List Nat :=
   let roots := orderedSupertypes graph any true (graph[0]?.getD default).supertypes
