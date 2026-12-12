@@ -1001,13 +1001,8 @@ enum LeanParser {
         case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
     }
 
-    static func explicitAnnotationUsageSite(
-        _ target: String,
-        on category: AnnotationDeclCategory,
-        diagnostics: DiagnosticEngine,
-        at range: SourceRange?
-    ) -> ExplicitAnnotationUsageSite? {
-        let targetCode: UInt8 = switch target.lowercased() {
+    static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
+        switch target.lowercased() {
         case "property": 1
         case "field": 2
         case "delegate": 3
@@ -1016,8 +1011,16 @@ enum LeanParser {
         case "receiver": 6
         default: 0
         }
+    }
+
+    static func explicitAnnotationUsageSite(
+        _ target: String,
+        on category: AnnotationDeclCategory,
+        diagnostics: DiagnosticEngine,
+        at range: SourceRange?
+    ) -> ExplicitAnnotationUsageSite? {
         guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.rawValue, target: targetCode)
+            AnnotationUseSiteTargetInput(category: category.rawValue, target: annotationUseSiteTargetCode(target))
         )?.site else {
             reportUnavailable(diagnostics, at: range)
             return nil
