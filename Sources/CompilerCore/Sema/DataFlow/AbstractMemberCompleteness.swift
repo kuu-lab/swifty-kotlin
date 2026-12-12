@@ -16,7 +16,7 @@ struct MemberRequirementKey: Hashable {
 func collectInheritedAbstractMembers(
     for classSymbol: SymbolID,
     symbols: SymbolTable
-) -> [SymbolID] {
+) -> (members: [SymbolID], visitedNominals: Set<SymbolID>) {
     var abstractMembersByKey: [MemberRequirementKey: [SymbolID]] = [:]
     var concreteOwnersByKey: [MemberRequirementKey: [SymbolID]] = [:]
     var visited: Set<SymbolID> = [classSymbol]
@@ -68,7 +68,7 @@ func collectInheritedAbstractMembers(
             }
         }
     }
-    return result.sorted(by: { $0.rawValue < $1.rawValue })
+    return (result.sorted(by: { $0.rawValue < $1.rawValue }), visited)
 }
 
 private func isNominalSubtypeViaDirectSupertypes(
@@ -298,49 +298,26 @@ func unimplementedAbstractMembers(
     types: TypeSystem,
     interner _: StringInterner
 ) -> [SymbolID] {
-    // A `by`-delegated interface covers members inherited through its
-    // super-interfaces too: `class C : MutableMap<K,V> by m` must not owe an
-    // implementation for `Map.values`, which is declared on MutableMap's
-    // parent interface rather than on MutableMap itself (BUG-240).
-    var delegatedPairs: [(declaringClass: SymbolID, interface: SymbolID)] =
-        delegatedInterfaces.map { (classSymbol, $0) }
-    var delegatedQueue = delegatedInterfaces
-    var classAncestorQueue = symbols.directSupertypes(for: classSymbol)
-    var visitedClassAncestors: Set<SymbolID> = [classSymbol]
-    while let ancestor = classAncestorQueue.popLast() {
-        guard let ancestorSym = symbols.symbol(ancestor),
-              ancestorSym.kind == .class || ancestorSym.kind == .object
-                || ancestorSym.kind == .enumClass || ancestorSym.kind == .annotationClass,
-              visitedClassAncestors.insert(ancestor).inserted
-        else {
-            continue
-        }
-        for ancestorInterface in symbols.delegatedInterfaces(forClass: ancestor) {
-            delegatedQueue.append(ancestorInterface)
-            delegatedPairs.append((ancestor, ancestorInterface))
-        }
-        classAncestorQueue.append(contentsOf: symbols.directSupertypes(for: ancestor))
-    }
-
-    var delegatedNominals: Set<SymbolID> = []
-    while let interface = delegatedQueue.popLast() {
-        guard delegatedNominals.insert(interface).inserted else { continue }
-        for supertype in symbols.directSupertypes(for: interface)
-        where symbols.symbol(supertype)?.kind == .interface {
-            delegatedQueue.append(supertype)
-        }
-    }
+    let inherited = collectInheritedAbstractMembers(for: classSymbol, symbols: symbols)
+    // Materialize this class's reachable inherited metadata before building the
+    // graph snapshot; unrelated lazy library shells remain unmaterialized.
+    let delegationTraversal = requireLeanResult(LeanAbstractMemberDelegationTraversal.plan(
+        for: classSymbol,
+        directDelegatedInterfaces: delegatedInterfaces,
+        reachableNominals: inherited.visitedNominals,
+        symbols: symbols
+    ))
 
     let providedMembers = delegatedProvidedMembers(
-        delegations: delegatedPairs, symbols: symbols, types: types
+        delegations: delegationTraversal.pairs, symbols: symbols, types: types
     )
 
-    return collectInheritedAbstractMembers(for: classSymbol, symbols: symbols).filter { abstractMember in
+    return inherited.members.filter { abstractMember in
         guard let abstractSym = symbols.symbol(abstractMember) else {
             return false
         }
         if let owner = symbols.parentSymbol(for: abstractMember),
-           delegatedNominals.contains(owner)
+           delegationTraversal.delegatedNominals.contains(owner)
         {
             return false
         }
