@@ -6,13 +6,10 @@ typedef struct {
     size_t *arguments_end;
 } secondary_constructor_delegation_output;
 
-extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t context, size_t count, size_t start,
-                                                                  lean_object *world);
+extern lean_object *kswiftk_lean_secondary_constructor_delegation(size_t context, size_t count, size_t start);
 
 lean_object *kswiftk_lean_emit_secondary_constructor_delegation(size_t context, size_t keyword_index,
-                                                               size_t arguments_start, size_t arguments_end,
-                                                               lean_object *world) {
-    (void)world;
+                                                               size_t arguments_start, size_t arguments_end) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
     secondary_constructor_delegation_output *output = callbacks->feature;
     *output->keyword_index = keyword_index;
@@ -32,5 +29,5 @@ uint64_t kswiftk_lean_parser_secondary_constructor_delegation(
     };
     parser_callbacks callbacks = {.state = state, .read_token = read_token, .feature = &output};
     return kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_secondary_constructor_delegation((size_t)&callbacks, count, start, lean_io_mk_world()));
+        kswiftk_lean_secondary_constructor_delegation((size_t)&callbacks, count, start));
 }
