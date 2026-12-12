@@ -78,7 +78,7 @@ theorem context_symbol_index_uses_bound_prefix (input : Input) (index : Nat)
       input.contextParameterSymbolCount - input.contextParameterCount + (index - input.receiverCount) := by
   have hsymbolIndex : input.contextParameterSymbolCount - input.contextParameterCount +
       (index - input.receiverCount) < input.contextParameterSymbolCount := by omega
-  simp [parameterPlan, hreceiver, hcontext, hvalid, hsetter, hsymbolIndex]
+  simp [parameterPlan, hreceiver, hcontext, hsetter, hsymbolIndex]
 
 theorem setter_uses_its_final_name_source (input : Input) (index : Nat) (hsetter : input.isSetter = true)
     (hindex : index + 1 = input.parameterCount) :
