@@ -1,4 +1,4 @@
-import ParserProofs.JVMConstantPool
+import ParserProofs.JVMClassfile
 import ParserProofs.PhysicalTypeLowering
 import ParserProofs.StdlibRuntimeSupport
 
