@@ -1340,19 +1340,23 @@ final class KlibBodyLowerer {
     }
 
     private func inlineFinallyBlocks(leavingTo depth: Int, into body: inout KIRLoweringEmitContext) {
-        for index in finallyBlocks.indices.dropFirst(depth).reversed() {
-            let block = finallyBlocks[index]
-            let outerHandler = driver.ctx.exceptionHandlerStack.prefix(block.exceptionHandlerDepth).last
-            let skipping = finallyBlocks.count - index
+        guard !finallyBlocks.isEmpty else { return }
+        let plan = LeanKlibFinallyPlanner.plan(
+            handlerDepths: finallyBlocks.map(\.exceptionHandlerDepth),
+            destinationDepth: depth
+        )
+        for step in plan {
+            let block = finallyBlocks[step.stackIndex]
+            let outerHandler = step.outerHandlerIndex.map { driver.ctx.exceptionHandlerStack[$0] }
 
             var cleanup = KIRLoweringEmitContext()
-            withFinallyStackDepth(index) {
+            withFinallyStackDepth(step.stackIndex) {
                 driver.ctx.withExceptionHandlerStackDepth(block.exceptionHandlerDepth) {
                     translateFinally(block.expression, into: &cleanup)
                 }
             }
 
-            var instructions: [KIRInstruction] = [.beginFinallyCleanup(skipping: skipping)]
+            var instructions: [KIRInstruction] = [.beginFinallyCleanup(skipping: step.skipping)]
             driver.controlFlowLowerer.appendFinallyInstructions(
                 cleanup.instructions, outerHandler: outerHandler,
                 sema: sema, arena: arena, interner: interner,
