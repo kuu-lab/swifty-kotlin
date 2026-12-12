@@ -68,6 +68,6 @@ theorem mixed_metadata_lengths_follow_retained_indices :
     project ⟨#[true, true], #[false, false, true, false, true], #[false, false, true], 1⟩
       true #[0, 2, 3] =
       #[⟨true, false, false, true⟩, ⟨false, true, true, false⟩, ⟨false, false, false, false⟩] := by
-  decide
+  decide +kernel
 
 end ParserProofs.IntroducedAtWrapper
