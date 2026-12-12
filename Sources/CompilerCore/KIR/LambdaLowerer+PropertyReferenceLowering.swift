@@ -1517,32 +1517,60 @@ extension LambdaLowerer {
             guard let ifaceLayout = sema.symbols.nominalLayout(for: interfaceSymbol) else { continue }
             for (methodSymbol, methodSlot) in ifaceLayout.vtableSlots {
                 guard let methodInfo = sema.symbols.symbol(methodSymbol) else { continue }
-                let implementation: SymbolID?
-                switch interner.resolve(methodInfo.name) {
-                case "get", "invoke": implementation = getterMethodSymbol
-                case "set": implementation = setterMethodSymbol
-                case "getDelegate": implementation = getDelegateMethodSymbol
-                default: implementation = nil
+                let getterFunction = arena.function(for: getterMethodSymbol)
+                let getterReturnsString: Bool
+                if let getterFunction, case .stringStruct = sema.types.kind(of: getterFunction.returnType) {
+                    getterReturnsString = true
+                } else {
+                    getterReturnsString = false
                 }
-                guard let implementation else { continue }
+                let interfaceSignature = sema.symbols.functionSignature(for: methodSymbol)
+                let route = LeanPropertyReferenceInterfaceRegistrationPlanner.route(
+                    methodName: interner.resolve(methodInfo.name),
+                    setterAvailable: setterMethodSymbol != nil,
+                    implementationReturnsString: getterReturnsString,
+                    interfaceSignatureAvailable: interfaceSignature != nil
+                )
+                let implementation: SymbolID
+                switch route {
+                case .omitted:
+                    continue
+                case .getterItableBridge, .getterErasedStringBridge:
+                    implementation = getterMethodSymbol
+                case .setterItableBridge:
+                    guard let setterMethodSymbol else { continue }
+                    implementation = setterMethodSymbol
+                case .getDelegateItableBridge:
+                    implementation = getDelegateMethodSymbol
+                }
                 let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: intType)
                 instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
-                let registeredImplementation = propertyReferenceStringReturnBridge(
-                    interfaceMethod: methodSymbol,
-                    implementation: implementation,
-                    driver: driver,
-                    arena: arena,
-                    sema: sema,
-                    interner: interner
-                ) ?? itableBridgeSymbolForMethod(
-                    interfaceMethod: methodSymbol,
-                    implementation: implementation,
-                    nominalSymbol: wrapperSymbol,
-                    driver: driver,
-                    arena: arena,
-                    sema: sema,
-                    interner: interner
-                )
+                let registeredImplementation: SymbolID
+                if route == .getterErasedStringBridge,
+                   let getterFunction,
+                   let interfaceSignature
+                {
+                    registeredImplementation = propertyReferenceStringReturnBridge(
+                        interfaceMethod: methodSymbol,
+                        implementation: implementation,
+                        implementationFunction: getterFunction,
+                        interfaceSignature: interfaceSignature,
+                        driver: driver,
+                        arena: arena,
+                        sema: sema,
+                        interner: interner
+                    )
+                } else {
+                    registeredImplementation = itableBridgeSymbolForMethod(
+                        interfaceMethod: methodSymbol,
+                        implementation: implementation,
+                        nominalSymbol: wrapperSymbol,
+                        driver: driver,
+                        arena: arena,
+                        sema: sema,
+                        interner: interner
+                    )
+                }
                 let methodFnExpr = arena.appendExpr(.symbolRef(registeredImplementation), type: intType)
                 instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredImplementation)))
                 let registerMethodResult = arena.appendTemporary(type: intType)
@@ -1562,20 +1590,13 @@ extension LambdaLowerer {
     private func propertyReferenceStringReturnBridge(
         interfaceMethod: SymbolID,
         implementation: SymbolID,
+        implementationFunction: KIRFunction,
+        interfaceSignature: FunctionSignature,
         driver: KIRLoweringDriver,
         arena: KIRArena,
         sema: SemaModule,
         interner: StringInterner
-    ) -> SymbolID? {
-        guard let methodInfo = sema.symbols.symbol(interfaceMethod),
-              (interner.resolve(methodInfo.name) == "get" || interner.resolve(methodInfo.name) == "invoke"),
-              let implementationFunction = arena.function(for: implementation),
-              case .stringStruct = sema.types.kind(of: implementationFunction.returnType),
-              let interfaceSignature = sema.symbols.functionSignature(for: interfaceMethod)
-        else {
-            return nil
-        }
-
+    ) -> SymbolID {
         let bridgeSymbol = driver.ctx.allocateSyntheticGeneratedSymbol()
         let bridgeName = interner.intern(
             "kk_kproperty_string_bridge_"
