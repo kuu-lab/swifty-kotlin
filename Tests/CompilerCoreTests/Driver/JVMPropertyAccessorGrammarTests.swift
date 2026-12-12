@@ -20,7 +20,7 @@ import Testing
         "class A { val x get(): @Suppress(\"UNCHECKED_CAST\") Int = 1 }",
     ])
     func acceptsGetterReturnTypes(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -35,7 +35,7 @@ import Testing
         "var x: Int get() = 1 set(value): Unit { field = value }",
     ])
     func rejectsMalformedAccessorReturnTypes(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)
@@ -48,7 +48,7 @@ import Testing
         "class A { val x get(unused: Int): Int { return 1 } }",
     ])
     func rejectsGetterParameters(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try ParsePhase().run(context)
         try JVMSourceValidationPhase().run(context)
@@ -62,7 +62,7 @@ import Testing
         "class A { var x: Int = 0 get() = field set(value) { field = value } }",
     ])
     func acceptsParameterlessAccessors(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try ParsePhase().run(context)
         try JVMSourceValidationPhase().run(context)

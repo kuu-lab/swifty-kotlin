@@ -94,6 +94,7 @@ struct LocalClassSuperConstructorOuterCaptureTests {
             .appendingPathComponent(UUID().uuidString + ".kt").path
         let ctx = makeCompilationContext(
             inputs: [path],
+            includeStdlib: true,
             stdlibLibraryPath: useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
@@ -417,7 +418,7 @@ struct LocalClassVtableLayoutTests {
             class Sq(val s: Int) : Shape() { override fun area() = s * s }
         }
         """
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols
         let interner = ctx.interner

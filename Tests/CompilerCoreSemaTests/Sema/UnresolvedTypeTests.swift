@@ -373,7 +373,7 @@ struct EponymousExtensionResolutionTests {
             try { cancel(null) } catch (cause: Throwable) { cancel(cause) }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected implicit member calls: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let member = try #require(ctx.symbol("Chan.cancel"))
@@ -391,7 +391,7 @@ struct EponymousExtensionResolutionTests {
         interface ChannelJob { val job: Job }
         fun ChannelJob.getCancellationException(): CancellationException = job.getCancellationException()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected extension delegation: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -420,7 +420,7 @@ struct EponymousExtensionResolutionTests {
         class Chan : BaseChan()
         fun Chan.cancel(): Int = cancel(null)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Expected inherited member delegation: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let member = try #require(ctx.symbol("BaseChan.cancel"))
@@ -442,7 +442,7 @@ struct EponymousExtensionResolutionTests {
         interface ChannelJob { val job: Job }
         fun ChannelJob.getCancellationException(): Int = job.getCancellationException()
         """
-        let ctx = try semaContext(from: [declarations, usage], expecting: importExtension ? [] : [.error(count: 1)])
+        let ctx = try semaContext(from: [declarations, usage], expecting: importExtension ? [] : [.error(count: 1)], includeStdlib: true)
         if importExtension {
             #expect(!ctx.diagnostics.hasError, "Expected imported delegation: \(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)

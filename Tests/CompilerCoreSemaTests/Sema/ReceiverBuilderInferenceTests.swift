@@ -441,7 +441,7 @@ struct ReceiverBuilderInferenceTests {
         fun <R : Number> build(builder: Builder<R>.() -> Unit): R = null as R
         fun main() { val result = build { use { "wrong" } } }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -449,7 +449,7 @@ struct ReceiverBuilderInferenceTests {
         let ctx = try semaContext(from: builder + """
 
         fun main() { val result: Int = build { use { "wrong" } } }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -458,7 +458,7 @@ struct ReceiverBuilderInferenceTests {
         let ctx = try semaContext(from: builder + """
 
         fun main() { val result = build { \(body) } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
     }
 
@@ -483,7 +483,7 @@ struct ReceiverBuilderInferenceTests {
         class Builder<T>
         fun <R, S> build(seed: S, builder: Builder<R>.() -> Unit): R = null as R
         fun main() { val result = build(1) {} }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
     }
 
@@ -506,7 +506,7 @@ struct ReceiverBuilderInferenceTests {
     }
 
     private func expectIntResult(_ source: String, callee: String = "build", callCount: Int = 1) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
