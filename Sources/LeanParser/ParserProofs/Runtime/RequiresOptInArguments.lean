@@ -13,9 +13,9 @@ structure ScanResult where
 
 private def decodeArgument (row : String) : Argument :=
   match row.front.toNat with
-  | 1 => .positional (row.drop 1)
+  | 1 => .positional (row.drop 1).copy
   | 2 => .namedMessage
-  | 3 => .namedLevel (row.drop 1)
+  | 3 => .namedLevel (row.drop 1).copy
   | _ => .ignored
 
 -- @describe word
