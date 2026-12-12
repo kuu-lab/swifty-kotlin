@@ -201,7 +201,7 @@ theorem aoAppResourceInput_none_iff (libraryCount : Nat) (hasAppResources : Bool
 theorem aoSortedPackageEntries_sorted (entries : List AOIndexedPackage) :
     (aoSortedPackageEntries entries).Pairwise (fun lhs rhs => aoPackageEntryLE lhs rhs = true) := by
   unfold aoSortedPackageEntries
-  apply List.sorted_mergeSort
+  apply List.pairwise_mergeSort
   · intro lhs mid rhs lhsMid midRhs
     exact aoByteLE_trans lhs.key mid.key rhs.key lhsMid midRhs
   · intro lhs rhs
@@ -453,7 +453,7 @@ theorem missing_platform_lists_installed_in_descending_order :
 
 theorem empty_selection (requested : AVBytes) :
     select [] none = .empty ∧ select [] (some requested) = .requestedMissing [] := by
-  simp [select, List.mergeSort]
+  simp [select]
 
 end ParserProofs.AndroidSDKPlatform
 
@@ -566,7 +566,7 @@ def trimChars (chars : List Char) : List Char :=
 
 def trimUTF8 (bytes : List UInt8) : List UInt8 :=
   match String.fromUTF8? bytes.toByteArray with
-  | some text => (trimChars text.toList).asString.toUTF8.data.toList
+  | some text => (String.ofList (trimChars text.toList)).toUTF8.data.toList
   | none => bytes
 
 def indentBytes (depth : Nat) : List UInt8 :=

@@ -726,9 +726,9 @@ theorem fileLoopContinuesOnlyWithProgress :
     nextFileCursor before expected actual limit = some next ↔
       next = actual ∧ actual = expected ∧ before < actual ∧ actual ≤ limit := by
   by_cases valid : actual = expected ∧ before < actual ∧ actual ≤ limit
-  · rw [nextFileCursor, if_pos valid, Option.some.injEq]
+  · rw [nextFileCursor, ite_eq_left valid, Option.some.injEq]
     exact ⟨fun same => ⟨same.symm, valid⟩, fun result => result.1.symm⟩
-  · rw [nextFileCursor, if_neg valid]
+  · rw [nextFileCursor, ite_eq_right valid]
     constructor
     · intro impossible
       cases impossible
