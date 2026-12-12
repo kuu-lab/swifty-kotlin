@@ -147,7 +147,7 @@ struct PlatformUnitTests {
             identity(local)
             println(q.peekLast())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let assertions = sema.bindings.platformNullAssertionTypes.filter { isUserSourceExpr($0.key, in: ctx) }
@@ -260,7 +260,7 @@ struct IntersectionTypeFlowTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -383,7 +383,7 @@ struct IntersectionTypeFlowTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)
@@ -509,7 +509,7 @@ struct KUU3940NativeConcurrentFreezingImportTests {
         }
         """
 
-        let context = try semaContext(from: source, moduleName: "KUU3940AtomicfuConsumer", emit: .library)
+        let context = try semaContext(from: source, moduleName: "KUU3940AtomicfuConsumer", emit: .library, includeStdlib: true)
         #expect(
             context.errorDiagnostics.isEmpty,
             "Expected native.concurrent freezing imports to resolve, got: \(context.errorDiagnostics)"
@@ -546,6 +546,7 @@ struct WeakReferenceValueTypeTests {
         fun clearStarProjected(reference: WeakReference<*>) { reference.clear() }
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")

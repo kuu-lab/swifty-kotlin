@@ -1,4 +1,4 @@
-import ParserProofs.DoBodyScan
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs
 

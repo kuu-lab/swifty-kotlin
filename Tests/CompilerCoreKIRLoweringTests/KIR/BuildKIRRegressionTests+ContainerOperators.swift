@@ -9,7 +9,7 @@ extension BuildKIRRegressionTests {
         class IntRange { operator fun contains(a: Int) = (1..2).contains(a) }
         class C { operator fun rangeTo(i: Int): IntRange = IntRange() }
         fun check(): Boolean = 2 in C()..2
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "check", in: module, interner: ctx.interner)
@@ -34,7 +34,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -61,7 +61,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -83,7 +83,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -110,7 +110,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -131,7 +131,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -157,7 +157,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -200,7 +200,7 @@ extension BuildKIRRegressionTests {
             i = 0
             grid[i, ++i] += 2
         }
-        """)
+        """, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -260,7 +260,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
@@ -295,7 +295,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
@@ -317,7 +317,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumChars", in: module, interner: ctx.interner)
@@ -351,7 +351,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
@@ -387,7 +387,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
@@ -419,7 +419,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)
@@ -442,7 +442,7 @@ extension BuildKIRRegressionTests {
         fun usesNotIn(): Boolean = 4 !in (1..10).step(2)
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         for functionName in ["usesIn", "usesNotIn"] {
@@ -475,7 +475,7 @@ extension BuildKIRRegressionTests {
         fun checkIsEmpty(): Boolean = topRange.isEmpty()
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let doubleContains = runtimeCallee(.doubleRangeContains)
@@ -509,7 +509,7 @@ extension BuildKIRRegressionTests {
         fun checkMember(range: ClosedRange<Double>): Boolean = range.contains(0.0)
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         for functionName in ["check", "checkMember"] {
@@ -525,7 +525,7 @@ extension BuildKIRRegressionTests {
         fun check(range: ClosedRange<Int>): Boolean = 3 in range && range.contains(3)
         fun checkNotIn(range: ClosedRange<Int>): Boolean = 7 !in range
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         for functionName in ["check", "checkNotIn"] {
             let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
@@ -576,7 +576,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         for functionName in ["sumInts", "sumTyped", "sumProgression", "sumLongs", "sumChars"] {
@@ -622,7 +622,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let ast = try #require(ctx.ast)
@@ -665,7 +665,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "sumAll", in: module, interner: ctx.interner)

@@ -9,22 +9,60 @@
 /// `kk_char_compareTo` reproduces that without changing how the local is
 /// stored (the runtime helper unboxes either representation).
 extension CallLowerer {
-    private func comparableCharReceiverSymbol(
+    private typealias CompareToPlanner = LeanComparableCharCompareToPlanner
+
+    private func comparableCharReceiverFacts(
         _ exprID: ExprID,
         ast: ASTModule,
         sema: SemaModule
-    ) -> SymbolID? {
+    ) -> (shape: CompareToPlanner.ReceiverShape, nonEscaping: Bool) {
         var current = exprID
+        var shape: CompareToPlanner.ReceiverShape = .other
         if case let .nullAssert(inner, _) = ast.arena.expr(current) {
             current = inner
+            if case .nameRef = ast.arena.expr(current) {
+                shape = .nullAssertedName
+            }
+        } else if case .nameRef = ast.arena.expr(current) {
+            shape = .directName
         }
-        guard case .nameRef = ast.arena.expr(current),
-              let symbol = sema.bindings.identifierSymbols[current],
-              sema.bindings.nonEscapingComparableCharLocals.contains(symbol)
+        guard shape != .other,
+              case .nameRef = ast.arena.expr(current),
+              let symbol = sema.bindings.identifierSymbols[current]
         else {
-            return nil
+            return (shape, false)
         }
-        return symbol
+        return (shape, sema.bindings.nonEscapingComparableCharLocals.contains(symbol))
+    }
+
+    private func comparableCharCompareToDecision(
+        _ exprID: ExprID,
+        receiverExpr: ExprID,
+        calleeName: InternedString,
+        args: [CallArgument],
+        safeCall: Bool,
+        ast: ASTModule,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> CompareToPlanner.Decision {
+        let receiverFacts = comparableCharReceiverFacts(receiverExpr, ast: ast, sema: sema)
+        let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
+        let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        let chosenCallee = sema.bindings.callBindings[exprID]?.chosenCallee
+        let isKnownComparableCallee = chosenCallee.flatMap {
+            sema.symbols.externalLinkName(for: $0)
+        } == "__kk_comparable_compareTo"
+        return CompareToPlanner.authoritativeDecision(
+            CompareToPlanner.Input(
+                singleArgument: args.count == 1,
+                compareToName: calleeName == KnownCompilerNames(interner: interner).compareTo,
+                knownComparableCallee: isKnownComparableCallee,
+                receiverShape: receiverFacts.shape,
+                receiverNonEscaping: receiverFacts.nonEscaping,
+                safeCall: safeCall,
+                receiverNullable: receiverType != nonNullReceiverType
+            )
+        )
     }
 
     func tryLowerComparableCharCompareTo(
@@ -40,12 +78,17 @@ extension CallLowerer {
         precomputedReceiver: KIRExprID? = nil,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        guard args.count == 1,
-              calleeName == KnownCompilerNames(interner: interner).compareTo,
-              let chosenCallee = sema.bindings.callBindings[exprID]?.chosenCallee,
-              sema.symbols.externalLinkName(for: chosenCallee) == "__kk_comparable_compareTo",
-              comparableCharReceiverSymbol(receiverExpr, ast: ast, sema: sema) != nil
-        else {
+        let decision = comparableCharCompareToDecision(
+            exprID,
+            receiverExpr: receiverExpr,
+            calleeName: calleeName,
+            args: args,
+            safeCall: false,
+            ast: ast,
+            sema: sema,
+            interner: interner
+        )
+        guard decision.route == .directPrimitiveCompare else {
             return nil
         }
         let lhsID = precomputedReceiver ?? driver.lowerExpr(
@@ -86,18 +129,28 @@ extension CallLowerer {
         let sema = shared.sema
         let arena = shared.arena
         let interner = shared.interner
-        guard args.count == 1,
-              calleeName == KnownCompilerNames(interner: interner).compareTo,
-              let chosenCallee = sema.bindings.callBindings[exprID]?.chosenCallee,
-              sema.symbols.externalLinkName(for: chosenCallee) == "__kk_comparable_compareTo",
-              comparableCharReceiverSymbol(receiverExpr, ast: ast, sema: sema) != nil
+        let decision = comparableCharCompareToDecision(
+            exprID,
+            receiverExpr: receiverExpr,
+            calleeName: calleeName,
+            args: args,
+            safeCall: true,
+            ast: ast,
+            sema: sema,
+            interner: interner
+        )
+        guard decision.route == .nullMergedPrimitiveCompare,
+              decision.usesNullableResult,
+              decision.defersArgumentEvaluation
         else {
             return nil
         }
         let nonNullLabel = driver.ctx.makeLoopLabel()
         let endLabel = driver.ctx.makeLoopLabel()
         let callResultType = sema.types.makeNonNullable(boundType ?? sema.types.intType)
-        let nullableResultType = sema.types.makeNullable(callResultType)
+        let nullableResultType = decision.usesNullableResult
+            ? sema.types.makeNullable(callResultType)
+            : callResultType
         let nullableResult = arena.appendTemporary(type: nullableResultType)
         instructions.append(.jumpIfNotNull(value: loweredReceiverID, target: nonNullLabel))
         let nullValue = arena.appendExpr(.unit, type: nullableResultType)
@@ -108,7 +161,7 @@ extension CallLowerer {
         var receiverArgument = loweredReceiverID
         let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
-        if receiverType != nonNullReceiverType {
+        if decision.unwrapsReceiver {
             receiverArgument = arena.appendTemporary(type: nonNullReceiverType)
             instructions.append(.copy(from: loweredReceiverID, to: receiverArgument))
         }
