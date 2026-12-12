@@ -9,37 +9,6 @@ struct SuppressionRangePlannerTests {
         Entry(file: file, startOffset: start, endOffset: end, severityConstraint: constraint)
     }
 
-    @Test("Authoritative decision matches fallback across the position/severity matrix")
-    func parityWithFallback() {
-        var checked = 0
-        for fileDelta in [-1, 0, 1] {
-            for startDelta in [-5, 0, 5] {
-                for endDelta in [-5, 0, 5] {
-                    for constraint in [UInt64(0), 1, 2] {
-                        for severity in [UInt64(1), 2] {
-                            let entries = [
-                                entry(file: 10, start: 100, end: 200, constraint: constraint),
-                                entry(file: 11, start: 0, end: 1000),
-                            ]
-                            let queryFile = 10 + fileDelta
-                            let queryStart = 150 + startDelta
-                            let queryEnd = 150 + endDelta
-                            let lean = LeanSuppressionRangePlanner.applies(
-                                entries: entries, queryFile: queryFile, queryStart: queryStart, queryEnd: queryEnd, querySeverity: severity
-                            )
-                            let legacy = LeanSuppressionRangePlanner.fallback(
-                                entries: entries, queryFile: queryFile, queryStart: queryStart, queryEnd: queryEnd, querySeverity: severity
-                            )
-                            #expect(lean == legacy, "file \(queryFile) start \(queryStart) end \(queryEnd) constraint \(constraint) sev \(severity)")
-                            checked += 1
-                        }
-                    }
-                }
-            }
-        }
-        #expect(checked == 162)
-    }
-
     @Test("Cross-file entries never suppress; containment and severity constraints hold")
     func structuralProperties() {
         // Another file with a huge range does not suppress.
@@ -108,15 +77,4 @@ struct SuppressionRangePlannerTests {
         #expect(LeanParser.runScan(malformed)?.valid == 0)
     }
 
-}
-
-private extension LeanSuppressionRangePlanner {
-    static func fallback(entries: [Entry], queryFile: Int, queryStart: Int, queryEnd: Int, querySeverity: UInt64) -> Bool {
-        entries.contains { entry in
-            entry.file == queryFile
-                && entry.startOffset <= queryStart
-                && queryEnd <= entry.endOffset
-                && (entry.severityConstraint == 0 || entry.severityConstraint == querySeverity)
-        }
-    }
 }

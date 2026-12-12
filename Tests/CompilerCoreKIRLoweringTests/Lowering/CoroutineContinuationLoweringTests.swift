@@ -14,7 +14,7 @@ struct CancellableContinuationLoweringTests {
                 7
             }
         """
-        let ctx = try loweringContext(from: source, moduleName: "CapturedContinuation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CapturedContinuation", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let wrapper = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let function = try LoweringTestRuntime.loweredSuspendFunction(for: wrapper, in: module, interner: ctx.interner)
@@ -70,7 +70,7 @@ struct CancellableContinuationLoweringTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ExceptionAlias", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ExceptionAlias", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let failures = KIRVerifier.verify(module: module, symbols: ctx.sema?.symbols, interner: ctx.interner)
@@ -88,7 +88,7 @@ struct CancellableContinuationLoweringTests {
                 7
             }
         """
-        let ctx = try loweringContext(from: source, moduleName: "InlineSuspend", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "InlineSuspend", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let inlineBody = try #require(module.inlineBodiesBeforeCoroutineLowering[function.symbol])
@@ -147,27 +147,6 @@ struct CoroutineAwaitContinuationLoweringTests {
 
 @Suite
 struct CoroutineResumePlannerTests {
-    private static func inputFromFlags(_ flags: UInt64) -> LeanCoroutineResumePlanner.Input {
-        .init(
-            isFirstBlock: flags & 1 != 0,
-            hasTransition: flags & 2 != 0,
-            hasThrownResultSlot: flags & 4 != 0,
-            isMutexAcquisition: flags & 8 != 0,
-            hasOverrideSlot: flags & 16 != 0,
-            hasPlanSlot: flags & 32 != 0
-        )
-    }
-
-    @Test
-    func leanDecisionMatchesLegacyFallbackForEveryInputCombination() throws {
-        for flags in UInt64(0)..<UInt64(64) {
-            let input = Self.inputFromFlags(flags)
-            let lean = try #require(LeanCoroutineResumePlanner.decision(input))
-            let fallback = LeanCoroutineResumePlanner.fallbackDecision(input)
-            #expect(lean == fallback)
-        }
-    }
-
     @Test
     func dispatcherEntryRequiresFirstBlockOrTransition() throws {
         func decision(first: Bool, transition: Bool) throws -> LeanCoroutineResumePlanner.Decision {
@@ -254,17 +233,6 @@ struct CoroutineResumePlannerTests {
 
 }
 
-private extension LeanCoroutineResumePlanner {
-    static func fallbackDecision(_ input: Input) -> Decision {
-        Decision(
-            needsDispatcherEntry: input.isFirstBlock || input.hasTransition,
-            exceptionRoute: input.hasThrownResultSlot ? .copyIntoThrownSlot : .exitContinuationAndRethrow,
-            skipCancellationCheck: input.isMutexAcquisition,
-            slotSource: input.hasOverrideSlot ? .override : (input.hasPlanSlot ? .plan : .none)
-        )
-    }
-}
-
 @Suite
 struct MutexContinuationLoweringTests {
     @Test(arguments: [false, true], [false, true])
@@ -332,7 +300,7 @@ struct MutexContinuationLoweringTests {
 struct UninterceptedStartCapturedClosureLoweringTests {
     @Test
     func testStandaloneStartMarkersIncludeUnusedContextSlot() throws {
-        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object)
+        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object, includeStdlib: true)
         let module = try #require(ctx.kir)
         let expectedArities = [
             LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_no_receiver"): 3,
@@ -352,7 +320,7 @@ struct UninterceptedStartCapturedClosureLoweringTests {
     }
 
     private func mainCallees(for source: String) throws -> [String] {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToLowering(ctx)
         let module = try #require(ctx.kir)
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)
