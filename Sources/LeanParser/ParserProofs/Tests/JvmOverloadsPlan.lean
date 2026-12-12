@@ -1,4 +1,4 @@
-import ParserProofs.JvmOverloadsPlan
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.JvmOverloadsPlan
 

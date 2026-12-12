@@ -7,6 +7,7 @@ import fcntl
 import os
 import pathlib
 import platform
+import re
 import signal
 import subprocess
 import sys
@@ -275,6 +276,25 @@ item._worker({'object': 'digest'}, {'toolchain': 'fixture'})
         self.assertEqual(provenance.product_from_command(base + ["--filter", "Example"]), "CompilerBackendTests")
         for extra in (["--skip-build"], ["-Xlinker", "-interposable"], ["--scratch-path", "/tmp/other"]):
             self.assertIsNone(provenance.product_from_command(base + list(extra)))
+
+    def test_products_match_package_test_targets_using_test_stdlib_cache(self):
+        package_swift = (pathlib.Path(__file__).resolve().parent.parent / "Package.swift").read_text()
+        matches = re.findall(
+            r'\.testTarget\(\s*name:\s*"([^"]+)"\s*,\s*dependencies:\s*\[([^\]]*)\]',
+            package_swift,
+            flags=re.DOTALL,
+        )
+        self.assertTrue(matches, "failed to parse .testTarget declarations from Package.swift")
+        expected = {name for name, deps in matches if '"TestStdlibCache"' in deps}
+        self.assertEqual(provenance.PRODUCTS, expected)
+        for product in sorted(expected):
+            self.assertEqual(
+                provenance.product_from_command(["swift", "test", "--test-product", product]),
+                product,
+            )
+        self.assertIsNone(
+            provenance.product_from_command(["swift", "test", "--test-product", "CompilerCoreFrontendTests"])
+        )
 
     @unittest.skipUnless(os.environ.get("KSWIFTK_TEST_STDLIB_WORKER_TEST_PATH"), "requires a linked worker")
     def test_worker_exits_when_its_parent_is_killed(self):

@@ -138,5 +138,4 @@ struct ProtoVarintParityTests {
         let truncated = LeanParser.runScan(ProtoVarintInput(bytes: [0x96]))
         #expect(truncated?.outcome == 1)
     }
-
 }

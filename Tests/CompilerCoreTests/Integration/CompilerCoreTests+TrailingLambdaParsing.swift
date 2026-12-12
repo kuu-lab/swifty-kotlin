@@ -169,7 +169,8 @@ extension CompilerCoreTests {
             nullable?.forEach lit@{ println(it) }
             nullable?.map<Int, Int> m@{ value -> value * 2 }
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -289,7 +290,7 @@ extension CompilerCoreTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
 
             for path in paths {
@@ -589,7 +590,7 @@ extension CompilerCoreTests {
         val broken: String by DelegateWithoutGetValue { "broken" }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0103", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0103", atLeast: true)], includeStdlib: true)
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         let missingGetValueErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0103" }

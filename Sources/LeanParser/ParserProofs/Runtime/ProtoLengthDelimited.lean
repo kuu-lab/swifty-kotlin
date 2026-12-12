@@ -1,4 +1,4 @@
-import ParserProofs.ProtoFields
+import ParserProofs.Proto
 
 namespace ParserProofs.Runtime.ProtoLengthDelimited
 
