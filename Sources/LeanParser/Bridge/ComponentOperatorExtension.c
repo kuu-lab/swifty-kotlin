@@ -9,17 +9,14 @@ typedef struct {
     read_component_candidate_fn read;
 } component_extension_callbacks;
 
-extern lean_object *kswiftk_lean_component_extension_compute(size_t context, size_t scoped_count,
-                                                            lean_object *world);
+extern lean_object *kswiftk_lean_component_extension_compute(size_t context, size_t scoped_count);
 
-lean_object *kswiftk_lean_component_extension_load_fallback(size_t context, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_component_extension_load_fallback(size_t context) {
     component_extension_callbacks *callbacks = (component_extension_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_usize(callbacks->load_fallback(callbacks->state)));
 }
 
-lean_object *kswiftk_lean_component_extension_read(size_t context, size_t index, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_component_extension_read(size_t context, size_t index) {
     component_extension_callbacks *callbacks = (component_extension_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_uint64(callbacks->read(callbacks->state, index)));
 }
@@ -34,6 +31,6 @@ uint64_t kswiftk_lean_parser_select_component_extension(void *state, size_t scop
         .state = state, .load_fallback = load_fallback, .read = read
     };
     return kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_component_extension_compute((size_t)&callbacks, scoped_count, lean_io_mk_world())
+        kswiftk_lean_component_extension_compute((size_t)&callbacks, scoped_count)
     );
 }

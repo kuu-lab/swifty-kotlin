@@ -10,18 +10,16 @@ typedef struct {
 } type_annotation_scope_callbacks;
 
 extern lean_object *kswiftk_lean_type_annotation_scope_compute(
-    size_t context, uint32_t first, lean_object *world);
+    size_t context, uint32_t first);
 
 lean_object *kswiftk_lean_type_annotation_scope_query(
-    size_t context, uint8_t operation, uint64_t index, lean_object *world) {
-    (void)world;
+    size_t context, uint8_t operation, uint64_t index) {
     type_annotation_scope_callbacks *callbacks = (type_annotation_scope_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_uint64(callbacks->query(callbacks->state, operation, index)));
 }
 
 lean_object *kswiftk_lean_type_annotation_scope_emit(
-    size_t context, uint32_t name, uint32_t symbol, lean_object *world) {
-    (void)world;
+    size_t context, uint32_t name, uint32_t symbol) {
     type_annotation_scope_callbacks *callbacks = (type_annotation_scope_callbacks *)context;
     callbacks->emit(callbacks->state, name, symbol);
     return lean_io_result_mk_ok(lean_box(0));
@@ -34,5 +32,5 @@ uint64_t kswiftk_lean_parser_type_annotation_parameter_scope(
     }
     type_annotation_scope_callbacks callbacks = {.state = state, .query = query, .emit = emit};
     return kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_type_annotation_scope_compute((size_t)&callbacks, first, lean_io_mk_world()));
+        kswiftk_lean_type_annotation_scope_compute((size_t)&callbacks, first));
 }
