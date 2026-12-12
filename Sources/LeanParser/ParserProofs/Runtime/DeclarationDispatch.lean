@@ -1,5 +1,5 @@
 import ParserProofs.Runtime.SemaPropertiesDelegatesRuntime
-import ParserProofs.Runtime.EmptyLambdaParamType
+import ParserProofs.Runtime.TypeSAMSubtypeRuntime
 import ParserProofs.Runtime.FileHeaders
 import ParserProofs.Runtime.FrontendOperatorsRuntime
 import ParserProofs.Runtime.FrontendDeclarationsRuntime
