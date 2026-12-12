@@ -124,31 +124,25 @@ enum JVMMetadata {
             var proto = Proto(); if flags != 0 { proto.int(1, flags) }; proto.int(2, index(name)); proto.data(3, source.map(sourceType) ?? type(parameterType)); if let vararg { proto.data(4, sourceType(vararg)) }; return proto.bytes
         }
         func contract(_ function: JVMFunction) -> Data? {
-            var effects: [Data] = []
-            if let condition = function.normalReturnConditionParameter,
-               function.parameterNames.indices.contains(condition) {
-                // A normal return implies that this one-based value parameter
-                // is true. These fields follow metadata.proto's Contract model.
-                var expression = Proto(); expression.int(2, condition + 1)
-                var effect = Proto(); effect.int(1, 0); effect.data(3, expression.bytes)
-                effects.append(effect.bytes)
-            }
-            for (parameter, kind) in function.callsInPlaceEffects.sorted(by: { $0.key < $1.key }) {
-                let invocation: Int
-                switch kind {
-                case .atMostOnce: invocation = 0
-                case .exactlyOnce: invocation = 1
-                case .atLeastOnce: invocation = 2
-                case .unknown: continue
-                }
-                var argument = Proto(); argument.int(2, parameter + 1)
-                var effect = Proto(); effect.int(1, 1); effect.data(2, argument.bytes); effect.int(4, invocation)
-                effects.append(effect.bytes)
-            }
-            guard !effects.isEmpty else { return nil }
             var result = Proto()
-            for effect in effects { result.data(1, effect) }
-            return result.bytes
+            for planned in jvmMetadataContractEffects(for: function) {
+                var effect = Proto()
+                switch planned {
+                case let .normalReturn(parameter):
+                    var expression = Proto()
+                    expression.int(2, parameter)
+                    effect.int(1, 0)
+                    effect.data(3, expression.bytes)
+                case let .callsInPlace(parameter, invocation):
+                    var argument = Proto()
+                    argument.int(2, parameter)
+                    effect.int(1, 1)
+                    effect.data(2, argument.bytes)
+                    effect.int(4, invocation)
+                }
+                result.data(1, effect.bytes)
+            }
+            return result.bytes.isEmpty ? nil : result.bytes
         }
         func function(_ function: JVMFunction) -> Data {
             let ref = function.reference
