@@ -56,4 +56,4 @@ fixture_dir="$PWD/Tests/CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21"
 ```
 
 Fixture SHA-256:
-`1bf8bbaee11dc4ddeb3e4081659d9d4f4a4dbb23fc398a702997a58402a389e6`.
+`eba616a36a13df5ff539a3d0e4d1e9f1f9684bfc340c2707d65ddac8e4c6f7b3`.
