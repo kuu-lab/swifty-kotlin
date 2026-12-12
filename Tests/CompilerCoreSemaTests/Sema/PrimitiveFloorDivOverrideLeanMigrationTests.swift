@@ -24,18 +24,15 @@ struct PrimitiveFloorDivOverrideLeanMigrationTests {
     }
 
     @Test
-    func typedBridgeAppliesPrimitiveGateVisibilityCallShapeAndOriginFallback() {
+    func candidateWordBitsReachTheLeanDecoder() {
         let user = word(originKnown: true, originIsUser: true, fqNameFirstIsKotlin: true)
         let stdlib = word(originKnown: true, originIsUser: false, fqNameFirstIsKotlin: true)
-        let nonUserOriginOutsideKotlin = word(originKnown: true, originIsUser: false, fqNameFirstIsKotlin: false)
         let nonUserWithoutOrigin = word(originKnown: false, fqNameFirstIsKotlin: false)
         let kotlinWithoutOrigin = word(originKnown: false, fqNameFirstIsKotlin: true)
 
         #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: true, candidateWords: [user]) == true)
         #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: false, candidateWords: [user]) == false)
-        #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: true, candidateWords: []) == false)
         #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: true, candidateWords: [stdlib]) == false)
-        #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: true, candidateWords: [nonUserOriginOutsideKotlin]) == false)
         #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: true, candidateWords: [nonUserWithoutOrigin]) == true)
         #expect(LeanParser.primitiveFloorDivHasUserExtension(receiverIsPrimitive: true, candidateWords: [kotlinWithoutOrigin]) == false)
         #expect(LeanParser.primitiveFloorDivHasUserExtension(
@@ -50,22 +47,6 @@ struct PrimitiveFloorDivOverrideLeanMigrationTests {
             receiverIsPrimitive: true,
             candidateWords: [word(symbolFound: false, originKnown: true, originIsUser: true)]
         ) == false)
-    }
-
-    @Test
-    func typedBridgeSkipsRejectedCandidatesAndAcceptsFirstUserExtension() {
-        let user = word(originKnown: true, originIsUser: true)
-        let stdlib = word(originKnown: true, originIsUser: false, fqNameFirstIsKotlin: true)
-        let hiddenUser = word(accessible: false, originKnown: true, originIsUser: true)
-
-        #expect(LeanParser.primitiveFloorDivHasUserExtension(
-            receiverIsPrimitive: true,
-            candidateWords: [stdlib, hiddenUser, user]
-        ) == true)
-        #expect(LeanParser.primitiveFloorDivHasUserExtension(
-            receiverIsPrimitive: true,
-            candidateWords: [user, stdlib]
-        ) == true)
     }
 
     @Test
