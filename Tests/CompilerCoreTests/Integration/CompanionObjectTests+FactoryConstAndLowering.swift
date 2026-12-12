@@ -33,7 +33,7 @@ extension CompanionObjectTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -99,7 +99,7 @@ extension CompanionObjectTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // testCompanionFactoryFunctionResolvesEndToEnd
@@ -168,7 +168,7 @@ extension CompanionObjectTests {
             val m: Int = Foo.MAX_COUNT
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -203,7 +203,7 @@ extension CompanionObjectTests {
             val v: Int = Host.get()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -235,7 +235,7 @@ extension CompanionObjectTests {
             val f: Foo = Foo.of(1)
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -253,7 +253,7 @@ extension CompanionObjectTests {
         fun main(): Int = Config.defaultTimeout
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -296,7 +296,7 @@ extension CompanionObjectTests {
     /// See `Scripts/diff_cases/object_const_val_no_lazy_init.kt`.
     @Test func testConstValReadDoesNotTriggerLazyInit() throws {
         func mainLazyInitCalls(_ source: String) throws -> [String] {
-            let ctx = try kirContext(from: source)
+            let ctx = try kirContext(from: source, includeStdlib: true)
             #expect(
                 !ctx.diagnostics.hasError,
                 "Expected no KIR errors, got: \(ctx.diagnostics.diagnostics.map(\.code))"

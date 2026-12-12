@@ -19,7 +19,7 @@ struct StarProjectedFunctionTypeAliasTests {
         fun extension(block: Int.() -> Unit): Extension<*> = block
         fun produce(block: () -> String): Producer<*> = block
         fun keep(handlers: List<Handler<*>>, handler: (Long) -> Unit): List<Handler<*>> = handlers + handler
-        """)
+        """, includeStdlib: true)
         #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
     }
 }
@@ -212,7 +212,7 @@ struct StarProjectedMemberSmartCastTests {
         interface Copyable<T : Throwable> { fun createCopy(): T? }
         class Holder(val origin: Throwable?)
         \(functions)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -240,7 +240,7 @@ struct StarProjectedMemberSmartCastTests {
         }
         fun check(error: Throwable): Throwable? =
             if (error is Copyable<*>) error.createCopy() else error
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -276,7 +276,7 @@ struct StarProjectedMemberSmartCastTests {
             fun createCopy(): T?
         }
         fun invalid(value: Copyable<Throwable>) = value.createCopy()
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-BOUND", in: ctx)
     }
 
@@ -288,7 +288,7 @@ struct StarProjectedMemberSmartCastTests {
             is Copyable<*> -> origin.createCopy()
             else -> origin
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -301,7 +301,7 @@ struct StarProjectedMemberSmartCastTests {
             is Copyable<*> -> origin.createCopy()
             else -> origin
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -324,7 +324,7 @@ struct StarProjectedMemberSmartCastTests {
             }
             else -> origin
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2)
     }
 
@@ -337,7 +337,7 @@ struct StarProjectedMemberSmartCastTests {
             is Copyable<*> -> origin.createCopy()
             else -> origin
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -350,7 +350,7 @@ struct StarProjectedMemberSmartCastTests {
         class D<R>(val defaultValue: R?)
         fun <R> check(d: D<R>): Boolean =
             d.defaultValue != null && (d.defaultValue is List<*> && d.defaultValue.isNotEmpty() || d.defaultValue !is List<*>)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -393,7 +393,7 @@ struct StarProjectedMemberSmartCastTests {
             fun inRun(): Boolean = run { defaultValue != null && (defaultValue is List<*> && defaultValue.isNotEmpty() || defaultValue !is List<*>) }
         }
         fun read(d: D<List<Int>>): Boolean = d.defaultValueSet && d.explicitDefaultValueSet
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -409,7 +409,7 @@ struct StarProjectedMemberSmartCastTests {
             is Copyable<*> -> origin.createCopy()
             else -> origin
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
     }
 }
