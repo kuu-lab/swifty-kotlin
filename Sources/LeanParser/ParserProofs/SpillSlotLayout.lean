@@ -27,7 +27,7 @@ def lookupSpillSlot {α : Type} [BEq α] (target : α) : List (α × Nat) → Op
 theorem assignSlotsFrom_slots {α : Type} (xs : List α) (start : Nat) :
     (assignSlotsFrom xs start).map Prod.snd = List.range' start xs.length := by
   induction xs generalizing start with
-  | nil => simp [assignSlotsFrom, List.range']
+  | nil => simp [assignSlotsFrom]
   | cons x rest ih =>
       simp only [assignSlotsFrom, List.map, List.length]
       have hrange : List.range' start (rest.length + 1)
@@ -72,12 +72,12 @@ theorem all_targets_assigned {α : Type} [BEq α] [LawfulBEq α]
       cases hbeq : (x == target) with
       | true => simp
       | false =>
-          simp only [hbeq, Bool.false_eq_true, ↓reduceIte]
+          simp only [Bool.false_eq_true, ↓reduceIte]
           have h2 : target = x ∨ target ∈ rest := List.mem_cons.mp h
           cases h2 with
           | inl heq =>
               subst heq
-              simp [LawfulBEq.rfl] at hbeq
+              simp at hbeq
           | inr hmem =>
               exact ih (start + 1) hmem
 
@@ -86,8 +86,7 @@ theorem head_slot {α : Type} [BEq α] [LawfulBEq α]
     (x : α) (rest : List α) (start : Nat) :
     lookupSpillSlot x (assignSlotsFrom (x :: rest) start) = some start := by
   simp only [assignSlotsFrom, lookupSpillSlot]
-  have hrfl : (x == x) = true := LawfulBEq.rfl
-  simp [hrfl]
+  simp
 
 /-- Every assigned slot is at least the starting index, so slot zero belongs
     to the first spilled expression and restores never read a negative slot. -/

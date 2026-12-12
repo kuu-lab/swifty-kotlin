@@ -1,8 +1,8 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_expect_actual_order_compute(size_t, size_t, lean_object *);
-extern lean_object *kswiftk_lean_expect_actual_candidates_compute(size_t, size_t, lean_object *);
-extern lean_object *kswiftk_lean_expect_actual_missing_compute(uint8_t, uint8_t, uint8_t, lean_object *);
+extern lean_object *kswiftk_lean_expect_actual_order_compute(size_t, size_t);
+extern lean_object *kswiftk_lean_expect_actual_candidates_compute(size_t, size_t);
+extern lean_object *kswiftk_lean_expect_actual_missing_compute(uint8_t, uint8_t, uint8_t);
 
 int32_t kswiftk_lean_batch_expect_actual_order(uint32_t version, const uint64_t *input,
                                              size_t input_count, uint64_t *output,
@@ -25,6 +25,6 @@ uint64_t kswiftk_lean_parser_expect_actual_missing(
         return UINT64_MAX;
     }
     return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_expect_actual_missing_compute(
-        common_module, has_direct_actual, optional_expectation, lean_io_mk_world()
+        common_module, has_direct_actual, optional_expectation
     ));
 }

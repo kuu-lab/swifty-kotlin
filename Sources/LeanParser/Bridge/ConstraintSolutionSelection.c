@@ -17,7 +17,7 @@ typedef struct {
 } constraint_solution_callbacks;
 
 extern lean_object *kswiftk_lean_constraint_solution_compute(
-    size_t context, size_t row_count, uint32_t error_type, lean_object *world);
+    size_t context, size_t row_count, uint32_t error_type);
 
 uint64_t kswiftk_lean_constraint_solution_read(size_t context, size_t index) {
     constraint_solution_callbacks *callbacks = (constraint_solution_callbacks *)context;
@@ -52,9 +52,7 @@ uint8_t kswiftk_lean_constraint_solution_is_subtype(size_t context, uint32_t low
 }
 
 lean_object *kswiftk_lean_constraint_solution_emit(size_t context, uint8_t kind, size_t row,
-                                                   uint32_t candidate, uint32_t other,
-                                                   lean_object *world) {
-    (void)world;
+                                                   uint32_t candidate, uint32_t other) {
     constraint_solution_callbacks *callbacks = (constraint_solution_callbacks *)context;
     if (row >= callbacks->row_count || kind > 2) {
         callbacks->valid = false;
@@ -85,7 +83,7 @@ int32_t kswiftk_lean_parser_select_constraint_solutions(
         .valid = true,
     };
     lean_object *result = kswiftk_lean_constraint_solution_compute(
-        (size_t)&callbacks, row_count, error_type, lean_io_mk_world());
+        (size_t)&callbacks, row_count, error_type);
     bool ok = lean_io_result_is_ok(result) && lean_unbox(lean_io_result_get_value(result));
     lean_dec_ref(result);
     return ok && callbacks.valid ? 1 : 0;

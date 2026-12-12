@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_gc_root_liveness_compute(size_t context, size_t count, lean_object *world);
+extern lean_object *kswiftk_lean_gc_root_liveness_compute(size_t context, size_t count);
 
 typedef struct {
     const uint64_t *input;
@@ -14,14 +14,12 @@ uint64_t kswiftk_lean_gc_root_liveness_input(size_t context, size_t index) {
     return ((gc_root_liveness *)context)->input[index];
 }
 
-lean_object *kswiftk_lean_gc_root_liveness_get(size_t context, uint8_t live, size_t index, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_gc_root_liveness_get(size_t context, uint8_t live, size_t index) {
     gc_root_liveness *state = (gc_root_liveness *)context;
     return lean_io_result_mk_ok(lean_box_uint64((live ? state->live : state->summary)[index]));
 }
 
-lean_object *kswiftk_lean_gc_root_liveness_set(size_t context, uint8_t live, size_t index, uint64_t word, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_gc_root_liveness_set(size_t context, uint8_t live, size_t index, uint64_t word) {
     gc_root_liveness *state = (gc_root_liveness *)context;
     (live ? state->live : state->summary)[index] = word;
     return lean_io_result_mk_ok(lean_box(0));
@@ -39,7 +37,7 @@ uint64_t kswiftk_lean_parser_gc_root_liveness(const uint64_t *input, size_t coun
     memset(output, 0, capacity * sizeof(uint64_t));
     gc_root_liveness state = { input, summary, output };
     uint64_t result = kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_gc_root_liveness_compute((size_t)&state, count, lean_io_mk_world()));
+        kswiftk_lean_gc_root_liveness_compute((size_t)&state, count));
     free(summary);
     return result;
 }

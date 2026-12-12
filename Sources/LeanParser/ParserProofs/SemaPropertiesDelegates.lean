@@ -246,7 +246,7 @@ theorem first_subtype_index_is_ordered_match (receiverSubtypes : List Bool) (ind
           ∀ prior ∈ before, (!prior.1) = true := by
   intro found
   unfold firstSubtypeIndex at found
-  rw [Option.map_eq_some'] at found
+  rw [Option.map_eq_some_iff] at found
   obtain ⟨entry, matched, indexEq⟩ := found
   refine ⟨entry, indexEq, ?_⟩
   exact (first_subtype_search_order receiverSubtypes entry).mp matched
@@ -359,7 +359,7 @@ theorem unboundDefers (file scope : UInt64) (count : Nat)
 theorem enclosingContainsOwner (parent : UInt64 → Id UInt64) (owner : UInt64)
     (fuel : Nat) (known : owner ≠ absent) :
     enclosingContains parent owner (fuel + 1) owner = true := by
-  simp [enclosingContains, known, pure, bind]
+  simp [enclosingContains, known, pure]
 
 end ParserProofs.LateinitIsInitialized
 

@@ -117,8 +117,8 @@ theorem predefined_out_of_range (raw : Array (Array UInt16)) (index : Nat)
   simp [Source.resolve, Nat.not_lt.mpr outOfRange]
 
 theorem invalid_utf8_rejected (raw : Array (Array UInt16)) (bytes : ByteArray)
-    (invalid : String.validateUTF8 bytes = false) : (Source.literal bytes).resolve raw = none := by
-  simp [Source.resolve, String.fromUTF8?, invalid]
+    (invalid : ByteArray.validateUTF8 bytes = false) : (Source.literal bytes).resolve raw = none := by
+  simp [Source.resolve, String.fromUTF8?, ByteArray.validateUTF8_eq_false_iff.mp invalid]
 
 theorem invalid_range_rejected (raw : Array (Array UInt16)) (record : Record) (position : Nat)
     (names : Array ResolvedName) (invalid : record.count = 0 ∨ raw.size < position + record.count) :

@@ -43,7 +43,7 @@ private theorem scan_selects_jump (read : Nat → Instruction) (slots : Std.Hash
       simp only [scan, instruction] at selected ⊢
       cases tracked : slots.contains operand
       · simp [tracked] at selected
-      · simp [tracked, instruction] <;> omega
+      · simp [instruction] <;> omega
     | other => simp [scan, instruction] at selected
 
 theorem prefix_selects_jump (read : Nat → Instruction) (count : Nat) (thrown : UInt32)

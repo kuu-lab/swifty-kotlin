@@ -150,7 +150,7 @@ def scanFrom (context : USize) : IO UInt64 := do
       return (decodeShape code, code &&& 0x80 != 0))
     (bindRaw context)
     (fun slot branch index => do
-      let raw ← readRaw context (UInt8.ofNat slot.toCtorIdx) branch index
+      let raw ← readRaw context (UInt8.ofNat slot.ctorIdx) branch index
       return if raw > 0xFFFFFFFF then none else some raw.toUInt32)
   return if found then 1 else 0
 
@@ -284,7 +284,7 @@ theorem retainedDelegateIndicesInOrder :
     rw [List.range'_succ, retainedDelegateIndices]
     split
     · exact .cons _ ih
-    · exact .cons₂ _ ih
+    · exact .cons_cons _ ih
 
 theorem delegateSpanEndAtOrAfterStart : index ≤ delegateExpressionSpanEnd input index depth fuel := by
   induction fuel generalizing index depth with

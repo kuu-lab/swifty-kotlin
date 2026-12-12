@@ -281,7 +281,7 @@ theorem rmIntern_valid (bytes : List UInt8) (state : RMInternState)
   | some index => simpa [rmIntern, found] using valid
   | none =>
       intro needle
-      simp only [rmIntern, found, Std.HashMap.getElem?_insert, Array.push_toList, rmFindIndex_append,
+      simp only [rmIntern, found, Std.HashMap.getElem?_insert, Array.toList_push, rmFindIndex_append,
         ← valid needle, Nat.zero_add, Array.length_toList]
       by_cases equal : bytes = needle
       · subst needle
@@ -430,10 +430,10 @@ private theorem scanStringsRev_eq (input : Input) (stringsEnd remaining cursor :
     · by_cases lengthFits : littleEndian input cursor 4 ≤ stringsEnd - (cursor + 4)
       · simp only [scanStringsRev, scanStrings, prefixFits, lengthFits, ↓reduceIte, ih]
         cases scanned : scanStrings input stringsEnd remaining (cursor + 4 + littleEndian input cursor 4)
-        · simp [scanned]
+        · simp
         · rename_i tail
           cases tail
-          simp [scanned, List.reverse_cons, List.append_assoc]
+          simp [List.reverse_cons, List.append_assoc]
       · simp [scanStringsRev, scanStrings, prefixFits, lengthFits]
     · simp [scanStringsRev, scanStrings, prefixFits]
 
@@ -1182,7 +1182,7 @@ theorem suppliedHashCompletes (manifest : Manifest) (target hash : String)
     (isStdlib : Bool) (profile : Profile) :
     plan manifest target isStdlib (some hash) ≠ .needsHash profile := by
   cases isStdlib <;> cases h : nonempty manifest.stdlibHash <;> simp [plan, h, Id.run]
-  split <;> simp [Id.run]
+  split <;> simp
 
 theorem warningOnlyAccepted :
     accepted [.missingLanguageVersion, .missingLibraryTarget, .emptyCompilerVersion] = true := by
@@ -1263,117 +1263,25 @@ def scanStepInv : ScanState → Prop
     (∀ n ∈ stack, ∀ c ∈ n, c ≠ semiB ∧ c ≠ ltB ∧ c ≠ dotB) ∧
     (∀ r ∈ refs, ∀ c ∈ r, c ≠ semiB ∧ c ≠ ltB ∧ c ≠ dotB)
 
-private def emptyNameInv : ∀ c' ∈ ([] : List UInt8), c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB :=
+private theorem emptyNameInv : ∀ c' ∈ ([] : List UInt8), c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB :=
   fun _ hc' => nomatch hc'
 
 theorem scanStep_preserves (st : ScanState) (c : UInt8) (h : scanStepInv st) : scanStepInv (scanStep st c) := by
   cases st with
   | mk mode depth name stack refs =>
     obtain ⟨hn, hs, hr⟩ := h
-    unfold scanStep scanStepInv
-    cases mode with
-    | outside =>
-      simp only
-      by_cases hl : (c == lB) = true
-      · simp only [hl, ite_true]
-        refine ⟨emptyNameInv, ?_, hr⟩
-        intro n hmem
-        simp at hmem
-        cases hmem with
-        | inl hh =>
-          subst hh
-          exact hn
-        | inr hh => exact hs n hh
-      · simp only [hl, ite_false]
-        by_cases ht : (c == tB) = true
-        · simp only [ht, ite_true]
-          exact ⟨hn, hs, hr⟩
-        · simp only [ht, ite_false]
-          by_cases hg : (c == gtB) = true
-          · simp only [hg, ite_true]
-            by_cases h0 : (depth == 0) = true
-            · simp only [h0, ite_true]
-              exact ⟨hn, hs, hr⟩
-            · simp only [h0, ite_false]
-              exact ⟨hn, hs, hr⟩
-          · simp only [hg, ite_false]
-            exact ⟨hn, hs, hr⟩
-    | inTypeVar =>
-      simp only
-      by_cases hsb : (c == semiB || c == colonB) = true
-      · simp only [hsb, ite_true]
-        exact ⟨hn, hs, hr⟩
-      · simp only [hsb, ite_false]
-        exact ⟨hn, hs, hr⟩
-    | inClass =>
-      simp only
-      by_cases hsb : (c == semiB) = true
-      · simp only [hsb, ite_true]
-        have hdrop : ∀ n ∈ stack.drop 1, ∀ c' ∈ n, c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB := by
-          intro n hmem
-          exact hs n (List.mem_of_mem_drop hmem)
-        have hhead : ∀ c' ∈ stack.getD 0 [], c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB := by
-          intro c' hc'
-          cases stack with
-          | nil => nomatch hc'
-          | cons top rest =>
-            simp [List.getD] at hc'
-            exact hs top (by simp) c' hc'
-        constructor
-        · exact hhead
-        constructor
-        · exact hdrop
-        · by_cases he : name.isEmpty = true
-          · simp only [he, ite_true]
-            exact hr
-          · simp only [he, ite_false]
-            intro r hmem
-            simp at hmem
-            cases hmem with
-            | inl hh =>
-              subst hh
-              intro c' hc'
-              exact hn c' (List.mem_reverse.mp hc')
-            | inr hh => exact hr r hh
-      · simp only [hsb, ite_false]
-        by_cases hlt : (c == ltB) = true
-        · simp only [hlt, ite_true]
-          constructor
-          · exact hn
-          constructor
-          · exact hs
-          · by_cases he : name.isEmpty = true
-            · simp only [he, ite_true]
-              exact hr
-            · simp only [he, ite_false]
-              intro r hmem
-              simp at hmem
-              cases hmem with
-              | inl hh =>
-                subst hh
-                intro c' hc'
-                exact hn c' (List.mem_reverse.mp hc')
-              | inr hh => exact hr r hh
-        · simp only [hlt, ite_false]
-          by_cases hd : (c == dotB) = true
-          · simp only [hd, ite_true]
-            refine ⟨?_, hs, hr⟩
-            intro c' hc'
-            simp at hc'
-            cases hc' with
-            | inl hh =>
-              subst hh
-              exact ⟨by decide, by decide, by decide⟩
-            | inr hh => exact hn c' hh
-          · simp only [hd, ite_false]
-            refine ⟨?_, hs, hr⟩
-            intro c' hc'
-            simp at hc'
-            cases hc' with
-            | inl hh =>
-              subst hh
-              exact ⟨by simp_all, by simp_all, by simp_all⟩
-            | inr hh => exact hn c' hh
+    cases mode <;> simp only [scanStep, scanStepInv]
+    · split
+      · grind [emptyNameInv]
+      · split <;> grind
+    · grind
+    · have hhead : ∀ c' ∈ stack.getD 0 [], c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB := by
+        cases stack <;> grind
+      have hdrop : ∀ n ∈ stack.drop 1, ∀ c' ∈ n, c' ≠ semiB ∧ c' ≠ ltB ∧ c' ≠ dotB :=
+        fun n hmem => hs n (List.mem_of_mem_drop hmem)
+      split
+      · grind
+      · split <;> grind [semiB, ltB, dotB, dollarB]
 
 theorem foldl_inv (init : ScanState) (h0 : scanStepInv init) :
     ∀ (bytes : List UInt8), scanStepInv (bytes.foldl scanStep init) := by
@@ -1385,24 +1293,8 @@ theorem foldl_inv (init : ScanState) (h0 : scanStepInv init) :
     exact ih (scanStep init b) (scanStep_preserves init b h0)
 
 theorem emit_inv (st : ScanState) (m : ScanMode) (h : scanStepInv st) : scanStepInv (emit st m) := by
-  cases st with
-  | mk mode depth name stack refs =>
-    obtain ⟨hn, hs, hr⟩ := h
-    unfold emit scanStepInv
-    simp only
-    by_cases he : name.isEmpty = true
-    · simp only [he, ite_true]
-      exact ⟨emptyNameInv, hs, hr⟩
-    · simp only [he, ite_false]
-      refine ⟨emptyNameInv, hs, ?_⟩
-      intro r hmem
-      simp at hmem
-      cases hmem with
-      | inl hh =>
-        subst hh
-        intro c' hc'
-        exact hn c' (List.mem_reverse.mp hc')
-      | inr hh => exact hr r hh
+  cases st
+  grind [emit, scanStepInv, emptyNameInv]
 
 theorem finalizeScan_inv (st : ScanState) (h : scanStepInv st) : scanStepInv (finalizeScan st) := by
   unfold finalizeScan

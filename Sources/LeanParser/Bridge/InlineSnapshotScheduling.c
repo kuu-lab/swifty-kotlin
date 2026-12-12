@@ -9,8 +9,7 @@ typedef struct {
     scan_dependencies_fn scan;
 } snapshot_callbacks;
 
-extern lean_object *kswiftk_lean_inline_snapshot_schedule(size_t context, lean_object *roots,
-                                                         lean_object *world);
+extern lean_object *kswiftk_lean_inline_snapshot_schedule(size_t context, lean_object *roots);
 
 static void append_dependency(void *output, uint32_t symbol, uint8_t is_bodyless_call) {
     lean_object **edges = output;
@@ -21,8 +20,7 @@ static void append_dependency(void *output, uint32_t symbol, uint8_t is_bodyless
 }
 
 lean_object *kswiftk_lean_inline_snapshot_read_dependencies(
-    size_t context, uint32_t symbol, lean_object *world) {
-    (void)world;
+    size_t context, uint32_t symbol) {
     snapshot_callbacks *callbacks = (snapshot_callbacks *)context;
     lean_object *edges = lean_mk_empty_array();
     callbacks->scan(callbacks->state, symbol, &edges, append_dependency);
@@ -41,7 +39,7 @@ uint8_t kswiftk_lean_parser_inline_snapshot_schedule(
     }
     snapshot_callbacks callbacks = {.state = state, .scan = scan};
     lean_object *result = kswiftk_lean_inline_snapshot_schedule(
-        (size_t)&callbacks, input, lean_io_mk_world());
+        (size_t)&callbacks, input);
     if (!lean_io_result_is_ok(result)) {
         lean_dec_ref(result);
         return 0;

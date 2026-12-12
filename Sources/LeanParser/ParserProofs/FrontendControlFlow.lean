@@ -56,7 +56,7 @@ theorem apply_indexed_entries (xs : List InstructionKind) (pairs : List (Instruc
       exact valid q (by simp [member])
     simp only [List.map_cons]
     rw [ih tailValid]
-    simp [instructionAtEntry, positive, headLookup]
+    simp [instructionAtEntry, headLookup]
 
 
 theorem zipIdx_filtered_fst (xs : List InstructionKind) :
@@ -115,16 +115,15 @@ theorem normalize_no_blocks (xs : List InstructionKind) :
     cases member with
     | inl keptMember => exact kept_no_blocks xs instruction keptMember
     | inr appended =>
-      simp at appended
       simp [appended, isBlock]
 
 theorem normalize_terminates (xs : List InstructionKind) :
     terminates (normalize xs) = true := by
   unfold normalize
   by_cases terminal : terminates (kept xs) = true
-  · rw [if_pos terminal]
+  · rw [ite_eq_left terminal]
     exact terminal
-  · rw [if_neg terminal]
+  · rw [ite_eq_right terminal]
     unfold terminates
     rw [List.getLast?_append]
     simp [isReturn]
@@ -792,7 +791,7 @@ theorem dbsScanList_bounded (l : List Nat) (state : DBSState) (acc : Nat) :
 theorem dbsScanBody_bounded (words : List Nat) :
     dbsScanBody words ≤ words.length := by
   have h := dbsScanList_bounded words DBSState.zero 0
-  simpa using h
+  simpa [dbsScanBody] using h
 
 end ParserProofs
 
@@ -1103,7 +1102,7 @@ def confirmedAtExits (exits : List Bool) : Bool :=
 /-- A single uninitialized exit defeats confirmation. -/
 theorem uninitialized_exit_defeats (before : List Bool) (after : List Bool) :
     confirmedAtExits (before ++ [false] ++ after) = false := by
-  simp [confirmedAtExits, List.all_eq_true]
+  simp [confirmedAtExits]
 
 /-- An exit where the variable is absent (different or missing symbol) is
     encoded as `false` — absence defeats confirmation exactly like an
@@ -2171,7 +2170,7 @@ theorem wbScanLoop_bounded (remaining : List Nat) (scan : Nat) (depth : WBBDepth
 theorem wbScanBodyEnd_bounded (words : List Nat) :
     wbScanBodyEnd words ≤ words.length := by
   have h := wbScanLoop_bounded words 0 WBBDepth.zero []
-  simpa using h
+  simpa [wbScanBodyEnd] using h
 
 /-- The scan is monotone in its absolute scan position: recursive calls only
     move forward, and every immediate stop returns the current position. -/
@@ -2416,96 +2415,19 @@ theorem isSublistCoverageSpec (candidates covered : List Nat)
   | nil =>
     cases candidates with
     | nil => simp [List.isSublist]
-    | cons candidate candidates =>
-      constructor
-      · intro h
-        cases h
-      · intro hall
-        have hmem := hall candidate List.mem_cons_self
-        cases hmem
+    | cons c _ => exact ⟨(fun h => nomatch h), (fun hall => nomatch hall c List.mem_cons_self)⟩
   | cons value coveredTail ih =>
     cases candidates with
     | nil => simp [List.isSublist]
     | cons candidate candidates =>
-      have hcTail := (List.pairwise_cons.mp hc).2
-      have hcHead := (List.pairwise_cons.mp hc).1
-      have hnTail := (List.nodup_cons.mp hn).2
-      have hnHead := (List.nodup_cons.mp hn).1
-      have hvTail := (List.pairwise_cons.mp hv).2
-      have hvHead := (List.pairwise_cons.mp hv).1
+      have := List.pairwise_cons.mp hc
+      have := List.nodup_cons.mp hn
+      have := List.pairwise_cons.mp hv
       by_cases heq : candidate = value
-      · subst value
-        have hspec :
-            (∀ x ∈ candidate :: candidates, x ∈ candidate :: coveredTail) ↔
-              (∀ x ∈ candidates, x ∈ coveredTail) := by
-          constructor
-          · intro hall x hx
-            have hmem := hall x (List.mem_cons_of_mem _ hx)
-            simp only [List.mem_cons] at hmem
-            rcases hmem with hEq | hmem
-            · subst x
-              exact False.elim (hnHead hx)
-            · exact hmem
-          · intro hall x hx
-            simp only [List.mem_cons] at hx
-            rcases hx with rfl | hx
-            · exact List.mem_cons_self
-            · exact List.mem_cons_of_mem _ (hall _ hx)
-        have hrec := ih candidates hcTail hnTail hvTail
-        have hbeq : (candidate == candidate) = true := by simp
-        rw [List.isSublist]
-        simp only [hbeq]
-        exact hrec.trans hspec.symm
-      · by_cases hlt : candidate < value
-        · have hnot : ¬(∀ x ∈ candidate :: candidates, x ∈ value :: coveredTail) := by
-            intro hall
-            have hmem := hall candidate List.mem_cons_self
-            simp only [List.mem_cons] at hmem
-            rcases hmem with hEq | hmem
-            · exact heq hEq
-            · have hvalue := hvHead candidate hmem
-              omega
-          have hnotTail : ¬(∀ x ∈ candidate :: candidates, x ∈ coveredTail) := by
-            intro hall
-            have hmem := hall candidate List.mem_cons_self
-            have hvalue := hvHead candidate hmem
-            omega
-          have hrec := ih (candidate :: candidates) hc hn hvTail
-          have hbeq : (candidate == value) = false := by simp [heq]
-          rw [List.isSublist]
-          simp only [hbeq]
-          constructor
-          · intro hsub
-            exact False.elim (hnotTail (hrec.mp hsub))
-          · intro hall
-            exact False.elim (hnot hall)
-        · have hgt : value < candidate := by omega
-          have hnone : value ∉ candidate :: candidates := by
-            intro hmem
-            simp only [List.mem_cons] at hmem
-            rcases hmem with h | h
-            · subst candidate
-              omega
-            · have hvalue := hcHead value h
-              omega
-          have hspec :
-              (∀ x ∈ candidate :: candidates, x ∈ value :: coveredTail) ↔
-                (∀ x ∈ candidate :: candidates, x ∈ coveredTail) := by
-            constructor
-            · intro hall x hx
-              have hmem := hall x hx
-              simp only [List.mem_cons] at hmem
-              rcases hmem with hEq | hmem
-              · subst x
-                exact False.elim (hnone hx)
-              · exact hmem
-            · intro hall x hx
-              exact List.mem_cons_of_mem _ (hall x hx)
-          have hrec := ih (candidate :: candidates) hc hn hvTail
-          have hbeq : (candidate == value) = false := by simp [heq]
-          rw [List.isSublist]
-          simp only [hbeq]
-          exact hrec.trans hspec.symm
+      · have hrec := ih candidates (by grind) (by grind) (by grind)
+        grind [List.isSublist]
+      · have hrec := ih (candidate :: candidates) hc hn (by grind)
+        grind [List.isSublist]
 
 def isExhaustive (hasElse : Bool) (candidates covered : List Nat) : Bool :=
   hasElse || candidates.isSublist covered

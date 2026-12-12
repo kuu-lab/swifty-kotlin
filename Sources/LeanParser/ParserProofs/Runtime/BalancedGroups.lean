@@ -343,7 +343,7 @@ theorem annotationArgumentScanNeverExhaustsInputBound
     by_cases eof : (input.get index).kind = .eof
     · simp [scanAnnotationPrefix, annotationNextCharge, annotationChargedStep, eof]
     · by_cases recover : annotationArgsAtRecoveryBoundary input index stack = true
-      · simp [scanAnnotationPrefix, annotationNextCharge, annotationChargedStep, eof, recover]
+      · simp [scanAnnotationPrefix, annotationNextCharge, annotationChargedStep, recover]
       · cases stepped : groupStackStep stack (input.get index).kind with
         | nil =>
           cases fuel <;>
@@ -368,7 +368,7 @@ theorem annotationArgumentsStopBeforeDeclaration
   have notEOF : (input.get index).kind ≠ .eof := by
     intro eof
     simp [annotationArgumentBoundary, eof] at boundary
-  simp only [scanAnnotationArguments, opens, beq_self_eq_true, ne_eq, not_true_eq_false, if_false]
+  simp only [scanAnnotationArguments, opens]
   rw [positiveFuelAfterSteps withinInput, annotationScanLeavesOuterRecoveryBoundary path newline boundary]
   simp [notEOF]
 
@@ -378,7 +378,7 @@ theorem annotationArgumentsStopBeforeEOF
     (withinInput : steps < input.count - opening + 1)
     (eof : (input.get index).kind = .eof) :
     scanAnnotationArguments input opening = ⟨.eof, index⟩ := by
-  simp only [scanAnnotationArguments, opens, beq_self_eq_true, ne_eq, not_true_eq_false, if_false]
+  simp only [scanAnnotationArguments, opens]
   rw [positiveFuelAfterSteps withinInput, annotationScanLeavesEOFInArguments path eof]
   simp [eof]
 

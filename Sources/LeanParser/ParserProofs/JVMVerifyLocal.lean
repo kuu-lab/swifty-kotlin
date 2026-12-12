@@ -49,13 +49,13 @@ inductive JVMInstr where
 
 /-- Step outcomes: out-of-scope opcodes are distinguished from in-scope
     verification failures. -/
-inductive StepResult where
+inductive JVMStepResult where
   | ok (stack : VStack) (init : InitState)
   | typeFailure
   | outOfScope
 
 /-- Local stepping rule. -/
-def jvmStep (instr : JVMInstr) (stack : VStack) (init : InitState) : StepResult :=
+def jvmStep (instr : JVMInstr) (stack : VStack) (init : InitState) : JVMStepResult :=
   match instr, stack with
   | .iconst, s => .ok (.int :: s) init
   | .lconst, s => .ok (.long :: s) init

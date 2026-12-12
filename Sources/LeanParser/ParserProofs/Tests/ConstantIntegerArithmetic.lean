@@ -20,19 +20,19 @@ private theorem narrow_wrapped (width : Width) (value : Int) :
 theorem add_wraps (width : Width) (lhs rhs : BitVec 64) :
     (evaluate width .add lhs rhs).map BitVec.toInt =
       some ((lhs.toInt + rhs.toInt).bmod (2 ^ width.bits)) := by
-  simp only [evaluate, Option.map_some',
+  simp only [evaluate, Option.map_some,
     BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_add, narrow_wrapped]
 
 theorem subtract_wraps (width : Width) (lhs rhs : BitVec 64) :
     (evaluate width .subtract lhs rhs).map BitVec.toInt =
       some ((lhs.toInt - rhs.toInt).bmod (2 ^ width.bits)) := by
-  simp only [evaluate, Option.map_some',
+  simp only [evaluate, Option.map_some,
     BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_sub, narrow_wrapped]
 
 theorem multiply_wraps (width : Width) (lhs rhs : BitVec 64) :
     (evaluate width .multiply lhs rhs).map BitVec.toInt =
       some ((lhs.toInt * rhs.toInt).bmod (2 ^ width.bits)) := by
-  simp only [evaluate, Option.map_some',
+  simp only [evaluate, Option.map_some,
     BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_mul, narrow_wrapped]
 
 theorem fails_iff_zero_divisor (width : Width) (op : Operation) (lhs rhs : BitVec 64) :
@@ -42,13 +42,13 @@ theorem fails_iff_zero_divisor (width : Width) (op : Operation) (lhs rhs : BitVe
 theorem division_truncates (width : Width) (lhs rhs : BitVec 64) (h : rhs ≠ 0) :
     (evaluate width .divide lhs rhs).map BitVec.toInt =
       some ((lhs.toInt.tdiv rhs.toInt).bmod (2 ^ width.bits)) := by
-  rw [evaluate, if_neg h]
+  rw [evaluate, ite_eq_right h]
   simp
 
 theorem remainder_truncates (width : Width) (lhs rhs : BitVec 64) (h : rhs ≠ 0) :
     (evaluate width .remainder lhs rhs).map BitVec.toInt =
       some ((lhs.toInt.tmod rhs.toInt).bmod (2 ^ width.bits)) := by
-  rw [evaluate, if_neg h]
+  rw [evaluate, ite_eq_right h]
   simp
 
 theorem shift_count_is_masked (width : Width) (rhs : BitVec 64) :
@@ -64,13 +64,13 @@ theorem shift_count_in_range (width : Width) (rhs : BitVec 64) :
 theorem left_shift_wraps (width : Width) (lhs rhs : BitVec 64) :
     (evaluate width .shl lhs rhs).map BitVec.toInt =
       some ((lhs.toNat <<< shiftCount width rhs : Int).bmod (2 ^ width.bits)) := by
-  simp only [evaluate, Option.map_some',
+  simp only [evaluate, Option.map_some,
     BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_shiftLeft, narrow_wrapped]
 
 theorem arithmetic_shift_preserves_sign_before_narrowing (width : Width) (lhs rhs : BitVec 64) :
     (evaluate width .shr lhs rhs).map BitVec.toInt =
       some ((lhs.toInt >>> shiftCount width rhs).bmod (2 ^ width.bits)) := by
-  simp only [evaluate, Option.map_some',
+  simp only [evaluate, Option.map_some,
     BitVec.toInt_signExtend_eq_toInt_bmod_of_le _ (width_le width), BitVec.toInt_sshiftRight]
 
 theorem logical_shift_uses_operand_width (width : Width) (lhs rhs : BitVec 64) :

@@ -9,17 +9,17 @@ runs:
         set -euo pipefail
         toolchain=$(<Sources/LeanParser/lean-toolchain)
         case "$toolchain" in
-          leanprover/lean4:v4.19.0) version=4.19.0 ;;
+          leanprover/lean4:v4.36.0) version=4.36.0 ;;
           *) echo "Missing release checksums for Lean toolchain: $toolchain" >&2; exit 1 ;;
         esac
         case "$(uname -s):$(uname -m)" in
           Linux:x86_64)
             platform=linux
-            checksum=6fe3ce97a58f44e2b3567d455b994eacec5bfe9ae7774f2a573444480ba813fe
+            checksum=2b7ab1ed8b92d2e6abfaf41344823b510064dbc9c0260cac73eb496ab2dea6eb
             ;;
           Darwin:arm64)
             platform=darwin_aarch64
-            checksum=94d4246fd90a152a4819419498d3e45c941a31638a57a0a8e32561494ab6cea7
+            checksum=49acada8749ad1343eff1224a3d2510ac61ed53363d37b5e738e8c587e7deabd
             ;;
           *) echo "Unsupported Lean CI runner: $(uname -sm)" >&2; exit 1 ;;
         esac

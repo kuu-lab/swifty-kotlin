@@ -62,14 +62,14 @@ theorem skipNegative (size offset : Nat) (distance : Int) (negative : distance <
     skip size offset distance = (none, offset) := by
   have invalid : ¬ (0 ≤ distance ∧ distance.toNat ≤ size - offset ∧ offset ≤ size) := by
     omega
-  simp only [skip, if_neg invalid]
+  simp only [skip, ite_eq_right invalid]
 
 theorem skipOverrun (size offset : Nat) (distance : Int)
     (overrun : size < offset + distance.toNat) :
     skip size offset distance = (none, offset) := by
   have invalid : ¬ (0 ≤ distance ∧ distance.toNat ≤ size - offset ∧ offset ≤ size) := by
     omega
-  simp only [skip, if_neg invalid]
+  simp only [skip, ite_eq_right invalid]
 
 theorem skipFits (size offset : Nat) (distance : Int) (nonnegative : 0 ≤ distance)
     (fits : offset + distance.toNat ≤ size) :

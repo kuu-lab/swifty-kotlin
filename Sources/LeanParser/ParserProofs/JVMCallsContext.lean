@@ -201,7 +201,7 @@ def resolve [Monad m] (probe : Query → m Bool) (hasBoundSymbol : Bool)
 theorem boundReceiverWins (probe : Query → Bool) (scopeCount implicitCount : Nat)
     (available : probe .boundReceiver = true) :
     resolve (m := Id) probe true scopeCount implicitCount = true := by
-  simp [resolve, available]
+  simp [resolve, available, bind, pure]
 
 theorem absentSymbolSkipsBoundLookup (probe : Query → Bool) (scopeCount implicitCount : Nat) :
     resolve (m := Id) probe false scopeCount implicitCount =
@@ -281,7 +281,7 @@ theorem explicit_iff (contextCount sourceCount : Nat) (hasReceiver : Bool) (sign
   by_cases zero : signature.contextCount = 0 <;>
     by_cases arity : signature.parameterCount = sourceCount + contextCount + (if hasReceiver then 1 else 0) <;>
     by_cases compatible : signature.contextCount = contextCount ∧ signature.hasContextMapping = false <;>
-    simp only [classify, zero, arity, compatible, if_true, if_false] <;> simp_all
+    simp only [classify, zero, arity, compatible, ite_true, ite_false] <;> simp_all
 
 theorem implicit_iff (contextCount sourceCount : Nat) (hasReceiver : Bool) (signature : Signature) :
     classify contextCount sourceCount hasReceiver signature = .implicit ↔
@@ -290,7 +290,7 @@ theorem implicit_iff (contextCount sourceCount : Nat) (hasReceiver : Bool) (sign
   by_cases zero : signature.contextCount = 0 <;>
     by_cases arity : signature.parameterCount = sourceCount + contextCount + (if hasReceiver then 1 else 0) <;>
     by_cases compatible : signature.contextCount = contextCount ∧ signature.hasContextMapping = false <;>
-    simp only [classify, zero, arity, compatible, if_true, if_false] <;> simp_all
+    simp only [classify, zero, arity, compatible, ite_true, ite_false] <;> simp_all
 
 end ParserProofs.JVMImportedContextArguments
 

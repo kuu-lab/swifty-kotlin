@@ -81,10 +81,10 @@ private theorem mark_decreases {visited : Array Bool} {node : Nat}
     (bound : node < visited.size) (unseen : visited[node] = false) :
     (visited.set node true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, if_true] using Array.boole_getElem_le_count (a := false) bound
+    simpa only [unseen, beq_self_eq_true, ite_true] using Array.boole_getElem_le_count (a := false) bound
   rw [Array.count_set bound]
   change visited.count false - (if (visited[node] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, if_true, Nat.add_zero]
+  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
   omega
 
 /-- Follows a functional alias graph. Re-entering any already visited node
@@ -241,7 +241,7 @@ theorem resolve_follows_clean_cycle (steps : StepTable) (start repeated : Nat)
   unfold resolve
   have emptyMarked : (fun _ : Nat => False) = Marked (Array.replicate steps.size false) := by
     funext node
-    exact propext (by simp [Marked])
+    by_cases h : node < steps.size <;> exact propext (by simp [Marked, h])
   exact walk_follows_clean_cycle_aux path (Array.replicate steps.size false)
     emptyMarked (by simpa using bound) (by simp)
 
@@ -253,7 +253,7 @@ theorem resolve_follows_clean_terminal (steps : StepTable) (start terminal : Nat
   unfold resolve
   have emptyMarked : (fun _ : Nat => False) = Marked (Array.replicate steps.size false) := by
     funext node
-    exact propext (by simp [Marked])
+    by_cases h : node < steps.size <;> exact propext (by simp [Marked, h])
   exact walk_follows_clean_terminal_aux path (Array.replicate steps.size false)
     emptyMarked (by simpa using bound) (by simp) (by simp)
 

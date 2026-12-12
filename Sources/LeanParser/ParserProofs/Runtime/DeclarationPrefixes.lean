@@ -44,7 +44,7 @@ theorem annotationArgumentIncompleteAtEOFOrBoundary
       · have boundary := recovery
         rw [annotationArgsRecoveryRequiresOuterLevel] at boundary
         simp only [Bool.and_eq_true] at boundary
-        simp [scanAnnotationPrefix, annotationNextCharge, annotationChargedStep, eof, recovery] at result
+        simp [scanAnnotationPrefix, annotationNextCharge, annotationChargedStep, recovery] at result
         subst stop
         exact .inr boundary.2
       · cases next : groupStackStep stack (input.get index).kind with
@@ -224,7 +224,7 @@ theorem accessorParameterEndThroughPath (path : AccessorParameterPath input inde
   induction path with
   | empty => simp
   | @next index depth nextDepth steps lastDepth step rest ih =>
-    simpa [Nat.add_right_comm steps 1 work, Nat.add_right_comm index 1 steps,
+    simpa [Nat.add_right_comm steps 1 work, Nat.add_assoc, Nat.add_comm 1 steps,
       accessorParameterEnd, step] using ih
 
 theorem accessorParameterEndAtMatchingClose

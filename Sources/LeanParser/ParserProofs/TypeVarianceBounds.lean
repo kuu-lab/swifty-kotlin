@@ -109,7 +109,6 @@ theorem same_depth_covariant_and_contravariant_are_invariant (parameter : UInt32
       (fun type => if type == 0 then .branches [.child 1 .out, .child 1 .input]
         else .parameter parameter) parameter 2 .out 0) = 3 := by
   simp [positions, composeVariance, positionBit, declaredVarianceTag, List.foldlM, bind, pure]
-  decide
 
 end ParserProofs.AliasParameterVariance
 

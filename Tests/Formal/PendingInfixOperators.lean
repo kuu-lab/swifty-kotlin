@@ -74,7 +74,7 @@ theorem allOfLengthHasPowerCount (length : Nat) : (allOfLength length).length = 
     simp [allOfLength, alphabet, ih, fivePower]
     omega
 
-def Case := String × List Sample
+abbrev Case := String × List Sample
 
 def additionalCases : List Case :=
   [("a or", [.identifier, .identifier]),

@@ -130,7 +130,7 @@ fi
 
 lean_lib="$lean_prefix/lib/lean"
 if [[ "$library" == *.dylib ]]; then
-    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
+    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_lib/libcadical.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
 else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
@@ -288,7 +288,7 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
             echo "error: Lean runtime module name must be alphanumeric: $module" >&2
             exit 1
         fi
-        printf 'extern lean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world);\n' "$name"
+        printf 'extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin);\n' "$name"
     done
     # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
     while read -r previous current; do
@@ -300,7 +300,7 @@ WasmStaticDataLayoutFFI WasmSectionsRuntime
 EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
-        printf '    result = initialize_ParserProofs_Runtime_%s(1, lean_io_mk_world());\n' "$(basename "$module" .lean)"
+        printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"
         printf '    if (!lean_io_result_is_ok(result)) {\n        lean_dec_ref(result);\n        return 0;\n    }\n'
         printf '    lean_dec_ref(result);\n'
     done

@@ -9,7 +9,7 @@ struct inline_unboxed_argument_input {
 };
 
 extern lean_object *kswiftk_lean_inline_unboxed_argument_compute(
-    size_t context, uint64_t instruction_count, uint32_t argument, uint64_t callee_count, lean_object *world);
+    size_t context, uint64_t instruction_count, uint32_t argument, uint64_t callee_count);
 
 uint64_t kswiftk_lean_inline_argument_read_definition(size_t context, uint64_t index, uint32_t value) {
     const struct inline_unboxed_argument_input *input = (const struct inline_unboxed_argument_input *)context;
@@ -29,5 +29,5 @@ uint64_t kswiftk_lean_parser_inline_argument_already_unboxed(
     }
     const struct inline_unboxed_argument_input input = {instructions, read_definition, callees};
     return kswiftk_lean_bridge_unpack_uint64(kswiftk_lean_inline_unboxed_argument_compute(
-        (size_t)&input, instruction_count, argument, callee_count, lean_io_mk_world()));
+        (size_t)&input, instruction_count, argument, callee_count));
 }

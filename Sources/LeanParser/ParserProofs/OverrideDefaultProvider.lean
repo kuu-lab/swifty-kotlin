@@ -68,9 +68,9 @@ theorem resolve_provider_has_default
     hasDefault hit = true := by
   rw [resolveDefaultProvider] at h
   by_cases hd : hasDefault root
-  · rw [if_pos hd] at h
+  · rw [ite_eq_left hd] at h
     simp at h
-  · rw [if_neg hd] at h
+  · rw [ite_eq_right hd] at h
     exact scan_override_hit_has_default candOf hasDefault isOverride [root] (nodeCount + 1) (candOf root) hit h
 
 end ParserProofs

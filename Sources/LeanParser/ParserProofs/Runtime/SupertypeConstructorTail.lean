@@ -40,7 +40,7 @@ theorem supertypeConstructorCallIff :
   · simp [scanSupertypeConstructorTail, complete]
   by_cases opening : (input.get typeEnd).kind = .openParen
   · simp only [scanSupertypeConstructorTail, complete, beq_iff_eq, ↓reduceIte,
-      opening, bne_self_eq_false, Bool.false_eq_true, not_false_eq_true, true_and]
+      opening, bne_self_eq_false, Bool.false_eq_true, true_and]
     split <;> simp_all [Bool.and_eq_true, and_assoc]
     exact eq_comm
   · simp [scanSupertypeConstructorTail, complete, opening]

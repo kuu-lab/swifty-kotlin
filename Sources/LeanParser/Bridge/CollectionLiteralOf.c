@@ -2,7 +2,7 @@
 
 extern uint8_t kswiftk_lean_collection_literal_of_invalid_site(uint8_t is_companion_member);
 extern lean_object *kswiftk_lean_collection_literal_of_targets(
-    size_t context, uint64_t input_count, lean_object *world);
+    size_t context, uint64_t input_count);
 
 uint8_t kswiftk_lean_parser_collection_literal_of_invalid_site(uint8_t is_companion_member) {
     if (!kswiftk_lean_bridge_prepare_thread()) {

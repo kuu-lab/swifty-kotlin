@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_enum_lazy_init_triggers_compute(
-    size_t context, size_t input_count, lean_object *world);
+    size_t context, size_t input_count);
 
 int32_t kswiftk_lean_batch_enum_lazy_init_triggers(
     uint32_t version, const uint64_t *input, size_t input_count,

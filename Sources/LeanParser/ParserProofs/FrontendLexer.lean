@@ -35,16 +35,16 @@ theorem scanStopsAtFirstDelimiterOrDiagnosesAtEOF
     by_cases closes : readByte position = delimiter
     · simp [scan, closes]
       omega
-    · simp only [scan, if_neg closes]
+    · simp only [scan, ite_eq_right closes]
       specialize ih (position + 1)
       by_cases diagnose : (scan readByte (position + 1) remaining).needsDiagnostic = true
-      · simp only [diagnose, if_true] at ih ⊢
+      · simp only [diagnose, ite_true] at ih ⊢
         refine ⟨by omega, ?_⟩
         intro i start before
         rcases Nat.eq_or_lt_of_le start with rfl | later
         · exact closes
         · exact ih.2 i (by omega) before
-      · simp only [diagnose, if_false] at ih ⊢
+      · simp only [diagnose] at ih ⊢
         obtain ⟨afterStart, inBounds, delimiterAtEnd, beforeDelimiter⟩ := ih
         refine ⟨by omega, by omega, delimiterAtEnd, ?_⟩
         intro i start before
@@ -156,7 +156,7 @@ theorem scanRun_spec (keep : Nat → Bool) (start fuel : Nat) :
       omega
     | true =>
       obtain ⟨lower, upper, consumed, stop⟩ := ih (start + 1)
-      rw [scanRun, if_pos (by simp [step])]
+      rw [scanRun, ite_eq_left (by simp [step])]
       refine ⟨by omega, by omega, ?_, fun h => stop (by omega)⟩
       intro i fromStart beforeEnd
       rcases Nat.eq_or_lt_of_le fromStart with same | later
@@ -184,7 +184,7 @@ def scan (read : Nat → UInt8) (count start : Nat) : Scan :=
 theorem scan_crlf {read : Nat → UInt8} (next : start + 1 < count)
     (cr : read start = 0x0D) (lf : read (start + 1) = 0x0A) :
     scan read count start = ⟨.newline, start + 2⟩ := by
-  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, cr, lf]
+  simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, cr, lf]
 
 theorem scan_lf {read : Nat → UInt8} (inBounds : start < count)
     (lf : read start = 0x0A) : scan read count start = ⟨.newline, start + 1⟩ := by
@@ -215,12 +215,12 @@ theorem scan_lineComment {read : Nat → UInt8} (next : start + 1 < count)
     (slash : read start = 0x2F) (secondSlash : read (start + 1) = 0x2F) :
     scan read count start =
       ⟨.lineComment, scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2))⟩ := by
-  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, slash, secondSlash]
+  simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, slash, secondSlash]
 
 theorem scan_blockComment {read : Nat → UInt8} (next : start + 1 < count)
     (slash : read start = 0x2F) (star : read (start + 1) = 0x2A) :
     scan read count start = ⟨.blockComment, start⟩ := by
-  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, slash, star]
+  simp [scan, scanWith, classify, ite_eq_left (show start < count by omega), next, slash, star]
 
 theorem scan_spaces {read : Nat → UInt8} (inBounds : start < count) (space : read start = 0x20) :
     scan read count start =
@@ -250,8 +250,8 @@ theorem scan_nontrivia {read : Nat → UInt8}
       have kindEq : classify start (read start) (read (start + 1)) = .stop := by
         unfold classify
         simp only [beq_iff_eq, Bool.and_eq_true, Bool.or_eq_true, and_assoc]
-        simp only [if_neg space, if_neg tab, if_neg (not_or.mpr ⟨cr, lf⟩),
-          if_neg notShebang, if_neg notLine, if_neg notBlock]
+        simp only [ite_eq_right space, ite_eq_right tab, ite_eq_right (not_or.mpr ⟨cr, lf⟩),
+          ite_eq_right notShebang, ite_eq_right notLine, ite_eq_right notBlock]
       simp [scan, scanWith, inBounds, next, kindEq]
     · simp [scan, scanWith, classify, inBounds, next, space, tab, cr, lf]
   · simp [scan, scanWith, inBounds]
@@ -268,7 +268,7 @@ theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < 
   have bound : start + 2 + (count - (start + 2)) = count := by omega
   have endEq : (scan read count start).endOffset =
       scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2)) := by
-    simp only [scan, scanWith, inBounds, next, if_true] at comment ⊢
+    simp only [scan, scanWith, inBounds, next, ite_true] at comment ⊢
     rcases comment with comment | comment <;> simp [comment]
   dsimp only
   rw [endEq]
@@ -467,7 +467,7 @@ def utf8Length (text : List Char) : Nat :=
 def utf8ColumnFrom (text : String) (byteOffset remaining : Nat) : Nat :=
   if _h : remaining = 0 then byteOffset
   else
-    match text.get? ⟨byteOffset⟩ with
+    match String.Pos.Raw.get? text ⟨byteOffset⟩ with
     | none => byteOffset
     | some scalar =>
       if isLineBreak scalar then byteOffset
@@ -477,10 +477,10 @@ decreasing_by
   have positive : 0 < utf16Width scalar := by unfold utf16Width; split <;> omega
   omega
 
-private theorem scalarAtBoundary (before suffix : List Char) (start : String.Pos) :
-    String.utf8GetAux? (before ++ suffix) start ⟨start.byteIdx + utf8Length before⟩ = suffix.head? := by
+private theorem scalarAtBoundary (before suffix : List Char) (start : String.Pos.Raw) :
+    String.Pos.Raw.utf8GetAux? (before ++ suffix) start ⟨start.byteIdx + utf8Length before⟩ = suffix.head? := by
   induction before generalizing start with
-  | nil => cases suffix <;> cases start <;> simp [String.utf8GetAux?, utf8Length]
+  | nil => cases suffix <;> cases start <;> simp [String.Pos.Raw.utf8GetAux?, utf8Length]
   | cons scalar before ih =>
     have advance : 0 < utf8Length (scalar :: before) := by
       have := Char.utf8Size_pos scalar
@@ -488,10 +488,10 @@ private theorem scalarAtBoundary (before suffix : List Char) (start : String.Pos
       omega
     have different : start ≠ ⟨start.byteIdx + utf8Length (scalar :: before)⟩ := by
       intro same
-      have eq := congrArg String.Pos.byteIdx same
+      have eq := congrArg String.Pos.Raw.byteIdx same
       dsimp at eq
       omega
-    simp only [List.cons_append, String.utf8GetAux?, different, if_false]
+    simp only [List.cons_append, String.Pos.Raw.utf8GetAux?, different, ite_false]
     simpa [utf8Length, Nat.add_assoc] using ih (start + scalar)
 
 private theorem utf8Length_appendScalar (before : List Char) (scalar : Char) :
@@ -499,35 +499,35 @@ private theorem utf8Length_appendScalar (before : List Char) (scalar : Char) :
   induction before with
   | nil => simp [utf8Length]
   | cons head tail ih =>
-    simpa [utf8Length, Nat.add_assoc] using congrArg (head.utf8Size + ·) ih
+    simp [utf8Length, Nat.add_assoc]
 
 private theorem utf8ColumnFrom_atBoundary (before suffix : List Char) (remaining : Nat) :
-    utf8ColumnFrom ⟨before ++ suffix⟩ (utf8Length before) remaining =
+    utf8ColumnFrom (String.ofList (before ++ suffix)) (utf8Length before) remaining =
       utf8Column suffix remaining (utf8Length before) := by
   induction suffix generalizing before remaining with
   | nil =>
-    have atEnd : (⟨before⟩ : String).get? ⟨utf8Length before⟩ = none := by
-      simpa [String.get?] using scalarAtBoundary before [] 0
+    have atEnd : String.Pos.Raw.get? (String.ofList before) ⟨utf8Length before⟩ = none := by
+      simpa [String.Pos.Raw.get?, String.toList_ofList] using scalarAtBoundary before [] 0
     rw [utf8ColumnFrom]
     simp [atEnd, utf8Column]
   | cons scalar suffix ih =>
-    have current : (⟨before ++ scalar :: suffix⟩ : String).get? ⟨utf8Length before⟩ =
+    have current : String.Pos.Raw.get? (String.ofList (before ++ scalar :: suffix)) ⟨utf8Length before⟩ =
         some scalar := by
-      simpa [String.get?] using scalarAtBoundary before (scalar :: suffix) 0
+      simpa [String.Pos.Raw.get?, String.toList_ofList] using scalarAtBoundary before (scalar :: suffix) 0
     rw [utf8ColumnFrom, utf8Column]
     by_cases zero : remaining = 0
     · simp [zero]
-    · rw [dif_neg zero, current]
+    · rw [dite_eq_right zero, current]
       by_cases lineBreak : isLineBreak scalar = true
       · simp [lineBreak]
       · have next := ih (before ++ [scalar]) (remaining - utf16Width scalar)
-        simp [List.append_assoc, utf8Length_appendScalar] at next
+        simp [utf8Length_appendScalar] at next
         simpa [zero, lineBreak] using next
 
 theorem utf8ColumnFrom_start (text : String) (remaining : Nat) :
     utf8ColumnFrom text 0 remaining = utf8Column text.toList remaining := by
-  cases text with
-  | mk chars => simpa [utf8Length, String.toList] using utf8ColumnFrom_atBoundary [] chars remaining
+  have h := utf8ColumnFrom_atBoundary [] text.toList remaining
+  simpa [utf8Length, String.ofList_toList] using h
 
 theorem utf16Column_cons (scalar : Char) (tail : List Char) :
     utf16Column (scalar :: tail) = utf16Width scalar + utf16Column tail := by
@@ -558,7 +558,7 @@ theorem utf8Column_afterPrefix (before suffix : List Char) (extra bytes : Nat)
     have remaining : utf16Width scalar + utf16Column before + extra - utf16Width scalar =
         utf16Column before + extra := by omega
     simp only [nonzero, decide_false, withinLine scalar (by simp), Bool.or_false,
-      Bool.false_eq_true, if_false, remaining]
+      Bool.false_eq_true, ite_false, remaining]
     rw [ih (bytes + scalar.utf8Size) (fun c hc => withinLine c (by simp [hc]))]
     simp [utf8Length, Nat.add_assoc]
 
@@ -601,7 +601,7 @@ theorem representedPositionRoundTrips
       start line ∧ start line + utf8Column (before ++ suffix) (utf16Column before) = byteOffset := by
   dsimp
   have nonnegative : ¬(line : Int) < 0 := by omega
-  rw [prefixAtOffset_eq start lineCount fileSize _ line ascending inBounds (by omega)
+  rw [← Int.natCast_add, prefixAtOffset_eq start lineCount fileSize _ line ascending inBounds (by omega)
     withinFile beforeNext]
   simp [windowAtLine, nonnegative, Nat.not_le_of_lt inBounds,
     utf8Column_atBoundary before suffix 0 withinLine]

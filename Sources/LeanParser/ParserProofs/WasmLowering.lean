@@ -360,18 +360,7 @@ def plan (labels : List LabelPosition) (edges : List BranchEdge) : Option (List 
 private theorem accepted_plan {labels edges intervals} (accepted : plan labels edges = some intervals) :
     ∃ initial, seedIntervals labels edges = some initial ∧ normalize initial = intervals ∧
       intervals.Pairwise NestedOrDisjoint := by
-  unfold plan at accepted
-  cases seeded : seedIntervals labels edges with
-  | none => simp [seeded] at accepted
-  | some initial =>
-    rw [seeded] at accepted
-    change (if (normalize initial).Pairwise NestedOrDisjoint then some (normalize initial) else none) =
-      some intervals at accepted
-    split at accepted
-    · rename_i nested
-      cases accepted
-      exact ⟨initial, rfl, rfl, nested⟩
-    · contradiction
+  cases h : seedIntervals labels edges <;> grind [plan]
 
 theorem accepted_intervals_are_nested {labels edges intervals}
     (accepted : plan labels edges = some intervals) : intervals.Pairwise NestedOrDisjoint := by
@@ -381,13 +370,7 @@ theorem accepted_intervals_are_nested {labels edges intervals}
 private theorem seed_loop_origin {label first last interval}
     (seeded : seed label first last = some interval) (loop : interval.isLoop = true) :
     label.label = interval.label ∧ label.position = interval.openAt := by
-  unfold seed at seeded
-  split at seeded
-  · split at seeded
-    · contradiction
-    · cases seeded
-      exact ⟨rfl, rfl⟩
-  · split at seeded <;> cases seeded <;> contradiction
+  grind [seed]
 
 private theorem seeded_loop_origin {labels edges intervals interval}
     (seeded : seedIntervals labels edges = some intervals)

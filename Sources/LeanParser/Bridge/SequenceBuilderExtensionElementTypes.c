@@ -2,8 +2,7 @@
 #include <stdint.h>
 
 extern lean_object *kswiftk_lean_sequence_builder_extension_element_types(lean_object *builder,
-                                                                          lean_object *events,
-                                                                          lean_object *world);
+                                                                          lean_object *events);
 
 size_t kswiftk_lean_parser_sequence_builder_extension_element_types(uint64_t builder,
                                                                      const uint64_t *input,
@@ -19,7 +18,7 @@ size_t kswiftk_lean_parser_sequence_builder_extension_element_types(uint64_t bui
         events = lean_array_push(events, lean_uint64_to_nat(input[index]));
     }
     lean_object *result = kswiftk_lean_sequence_builder_extension_element_types(
-        lean_uint64_to_nat(builder), events, lean_io_mk_world());
+        lean_uint64_to_nat(builder), events);
     if (!lean_io_result_is_ok(result)) {
         lean_dec_ref(result);
         return SIZE_MAX;

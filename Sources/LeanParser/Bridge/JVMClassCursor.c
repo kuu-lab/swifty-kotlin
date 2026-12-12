@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_jvm_class_cursor_scan(size_t context, size_t size, size_t offset,
-                                                        uint8_t width, uint64_t distance, lean_object *world);
+                                                        uint8_t width, uint64_t distance);
 
 typedef struct {
     const uint8_t *bytes;
@@ -19,8 +19,7 @@ uint8_t kswiftk_lean_jvm_class_cursor_byte(size_t context, size_t index) {
     return cursor->bytes[index];
 }
 
-lean_object *kswiftk_lean_jvm_class_cursor_position(size_t context, size_t position, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_jvm_class_cursor_position(size_t context, size_t position) {
     ((class_cursor *)context)->next = position;
     return lean_io_result_mk_ok(lean_box(0));
 }
@@ -32,7 +31,7 @@ uint64_t kswiftk_lean_parser_scan_jvm_class_cursor(const uint8_t *bytes, size_t 
     }
     class_cursor cursor = {.bytes = bytes, .size = size, .next = *position, .invalid = false};
     uint64_t result = kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_jvm_class_cursor_scan((size_t)&cursor, size, *position, width, distance, lean_io_mk_world()));
+        kswiftk_lean_jvm_class_cursor_scan((size_t)&cursor, size, *position, width, distance));
     if (cursor.invalid || result == UINT64_MAX) {
         return UINT64_MAX;
     }

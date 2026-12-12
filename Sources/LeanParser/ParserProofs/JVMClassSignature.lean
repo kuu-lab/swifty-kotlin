@@ -144,9 +144,9 @@ theorem referenceEnd_primitive_rejected (bytes : ByteArray) (start room : Nat) (
     (hByte : bytes[start]? = some byte) (hPrimitive : primitive byte = true) :
     referenceEnd bytes start (room + 1) = none := by
   simp only [referenceEnd, hByte]
-  have hClass : primitive (76 : UInt8) = false := by decide
-  have hVariable : primitive (84 : UInt8) = false := by decide
-  have hArray : primitive (91 : UInt8) = false := by decide
+  have hClass : primitive (76 : UInt8) = false := by decide +kernel
+  have hVariable : primitive (84 : UInt8) = false := by decide +kernel
+  have hArray : primitive (91 : UInt8) = false := by decide +kernel
   split <;> simp_all
 
 inductive Part where
@@ -236,16 +236,16 @@ private def parts (signature : String) : Option (Array Part) :=
 theorem orderedClassAndInterfaceBounds :
     parts "<T:LA;:LB;U::LC;>LD<TT;>;LE<TU;>;" =
       some #[.parameter 1 2, .bound 3 6, .bound 7 10, .parameter 10 11, .bound 13 16,
-        .supertype 17 25 (some 19), .supertype 25 33 (some 27)] := by decide
+        .supertype 17 25 (some 19), .supertype 25 33 (some 27)] := by decide +kernel
 
 theorem unicodeIdentifierAndWildcardArray :
     parts "<型:>L包<+[I-[[J*>;" =
-      some #[.parameter 1 4, .supertype 6 21 (some 10)] := by decide
+      some #[.parameter 1 4, .supertype 6 21 (some 10)] := by decide +kernel
 
 theorem unclosedTypeArgumentsRejected :
-    parts "LFoo<Ljava/lang/String;" = none := by decide
+    parts "LFoo<Ljava/lang/String;" = none := by decide +kernel
 
 theorem primitiveWildcardRejected :
-    parts "LFoo<+I>;" = none := by decide
+    parts "LFoo<+I>;" = none := by decide +kernel
 
 end ParserProofs.JVMClassSignature

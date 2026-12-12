@@ -316,7 +316,7 @@ def generate(operations, out):
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))
-            c_decls.append(f"extern lean_object *kswiftk_typed_op_{key}(size_t, uint64_t, lean_object *);")
+            c_decls.append(f"extern lean_object *kswiftk_typed_op_{key}(size_t, uint64_t);")
             c_cases.append(f"    case {key}ULL: return kswiftk_typed_op_{key};")
         elif op["abi"] == "scalar":
             key = None

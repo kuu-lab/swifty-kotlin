@@ -205,7 +205,7 @@ theorem value_copy_frozen :
     let env : Env := [("x", .valueCopy 7)]
     let heap := cellStore 0 100 [(0, 7)]
     readCapture env heap "x" = some 7 := by
-  simp [readCapture, cellStore]
+  simp [readCapture]
 
 -- ---------------------------------------------------------------------------
 -- Slot renaming: reindexing an environment preserves every referent exactly

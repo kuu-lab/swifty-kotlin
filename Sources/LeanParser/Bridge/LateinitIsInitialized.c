@@ -8,13 +8,11 @@ typedef struct {
 } lateinit_queries;
 
 extern lean_object *kswiftk_lean_lateinit_is_initialized_compute(
-    size_t, uint8_t, uint64_t, uint64_t, size_t, lean_object *
-);
+    size_t, uint8_t, uint64_t, uint64_t, size_t);
 
 lean_object *kswiftk_lean_lateinit_is_initialized_query(
-    size_t context, uint8_t kind, uint64_t id, lean_object *world
+    size_t context, uint8_t kind, uint64_t id
 ) {
-    (void)world;
     const lateinit_queries *queries = (const lateinit_queries *)context;
     return lean_io_result_mk_ok(lean_box_uint64(queries->query(queries->context, kind, id)));
 }
@@ -28,7 +26,7 @@ int32_t kswiftk_lean_parser_lateinit_is_initialized(
     }
     const lateinit_queries queries = {.context = context, .query = query};
     lean_object *result = kswiftk_lean_lateinit_is_initialized_compute(
-        (size_t)&queries, literal, file, scope, count, lean_io_mk_world()
+        (size_t)&queries, literal, file, scope, count
     );
     int32_t decision = lean_io_result_is_ok(result)
         ? (int32_t)lean_unbox(lean_io_result_get_value(result)) : -1;
