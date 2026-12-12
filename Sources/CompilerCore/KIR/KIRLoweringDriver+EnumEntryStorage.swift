@@ -223,32 +223,35 @@ extension KIRLoweringDriver {
             }
         }
 
-        // Even literal/empty varargs are arrays with observable identity and
-        // mutation. Pack them once in the entry initializer, never in a getter.
-        // A mutable stored property likewise needs a real slot: the literal
-        // path only emits getter helpers that re-lower the constructor
-        // argument per read, so `var` writes (`M.P.v = 99`, property-ref
-        // `set`) would have nowhere to go.
-        let needsStorage = params.contains(where: \.isVararg)
-            || storedProperties.contains(where: \.isMutable)
-            || entryConstructorBindings.contains { binding in
-                guard let chosen = binding?.chosenCallee else { return false }
-                return chosen != primaryConstructorSymbol
-            }
-            || !classDecl.initBlocks.isEmpty
-            || classDecl.enumEntries.contains(where: { !$0.initBlocks.isEmpty })
-            || !bodyStoredPropertySymbols.isEmpty
-            || entryBodyProperties.contains(where: { !$0.isEmpty })
-            || entryBodyGetterSymbols.contains(where: { !$0.isEmpty })
-            || zip(classDecl.enumEntries, argumentMappings).contains { entry, mapping in
-                params.indices.contains { paramIndex in
-                    if let argIndex = mapping.first(where: { $0.value == paramIndex })?.key {
-                        return !isPureLiteralExpr(entry.constructorArgs[argIndex].expr, ast: ast, interner: interner)
-                    }
-                    guard let defaultExpr = params[paramIndex].defaultValue else { return false }
-                    return !isPureLiteralExpr(defaultExpr, ast: ast, interner: interner)
+        // Literal getters re-lower values, so vararg identity and mutable writes require entry storage.
+        var expressionShapes: [[EnumEntryStorageExpressionKind]] = []
+        for (entry, mapping) in zip(classDecl.enumEntries, argumentMappings) {
+            for paramIndex in params.indices {
+                if let argIndex = mapping.first(where: { $0.value == paramIndex })?.key {
+                    expressionShapes.append(enumEntryStorageExpressionShape(
+                        entry.constructorArgs[argIndex].expr,
+                        ast: ast
+                    ))
+                } else if let defaultExpr = params[paramIndex].defaultValue {
+                    expressionShapes.append(enumEntryStorageExpressionShape(defaultExpr, ast: ast))
                 }
             }
+        }
+
+        let needsStorage = requireLeanResult(LeanParser.enumEntryStorageDecision(
+            hasVararg: params.contains(where: \.isVararg),
+            hasMutableStoredProperty: storedProperties.contains(where: \.isMutable),
+            hasNonPrimaryConstructorBinding: entryConstructorBindings.contains { binding in
+                guard let chosen = binding?.chosenCallee else { return false }
+                return chosen != primaryConstructorSymbol
+            },
+            hasClassInitBlock: !classDecl.initBlocks.isEmpty,
+            hasEntryInitBlock: classDecl.enumEntries.contains(where: { !$0.initBlocks.isEmpty }),
+            hasEnumBodyStoredProperty: !bodyStoredPropertySymbols.isEmpty,
+            hasEntryBodyProperty: entryBodyProperties.contains(where: { !$0.isEmpty }),
+            hasEntryBodyGetter: entryBodyGetterSymbols.contains(where: { !$0.isEmpty }),
+            expressionShapes: expressionShapes
+        ))
 
         if !needsStorage {
             return synthesizeLiteralEnumPropertyGetters(
@@ -282,15 +285,25 @@ extension KIRLoweringDriver {
             && (property.setter?.body ?? .unit) == .unit
     }
 
-    private func isPureLiteralExpr(_ exprID: ExprID, ast: ASTModule, interner: StringInterner) -> Bool {
-        switch ast.arena.expr(exprID) {
-        case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
-             .doubleLiteral, .charLiteral, .boolLiteral, .stringLiteral, .nullLiteral:
-            true
-        case let .unaryExpr(_, operand, _):
-            isPureLiteralExpr(operand, ast: ast, interner: interner)
-        default:
-            false
+    private func enumEntryStorageExpressionShape(
+        _ exprID: ExprID,
+        ast: ASTModule
+    ) -> [EnumEntryStorageExpressionKind] {
+        var shape: [EnumEntryStorageExpressionKind] = []
+        var current = exprID
+        while true {
+            switch ast.arena.expr(current) {
+            case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral,
+                 .doubleLiteral, .charLiteral, .boolLiteral, .stringLiteral, .nullLiteral:
+                shape.append(.literal)
+                return shape
+            case let .unaryExpr(_, operand, _):
+                shape.append(.unary)
+                current = operand
+            default:
+                shape.append(.other)
+                return shape
+            }
         }
     }
 
