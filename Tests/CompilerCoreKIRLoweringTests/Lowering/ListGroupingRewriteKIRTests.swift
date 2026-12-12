@@ -53,7 +53,7 @@ struct ListGroupingRewriteKIRTests {
 
     @Test
     func preservesSingleAndDualSourceSelectorsWithAndWithoutCapture() throws {
-        let ctx = try kirContext(from: Self.source, moduleName: "ListGroupingRewriteKIR")
+        let ctx = try kirContext(from: Self.source, moduleName: "ListGroupingRewriteKIR", includeStdlib: true)
         let initialModule = try #require(ctx.kir)
         let initialBody = try findKIRFunctionBody(named: "main", in: initialModule, interner: ctx.interner)
         let sourceCalls = Self.calls(named: Set(Self.sourceCallees), in: initialBody, interner: ctx.interner)
