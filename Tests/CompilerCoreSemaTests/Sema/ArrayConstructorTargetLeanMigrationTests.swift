@@ -13,7 +13,7 @@ struct ArrayConstructorTargetLeanMigrationTests {
         let ctx = try semaContext(from: """
         \(declaration)
         fun make(): IntArray = IntArray("local")
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let call = try call(named: "IntArray", in: ctx)
         let callType = try #require(sema.bindings.exprType(for: call))
@@ -35,7 +35,8 @@ struct ArrayConstructorTargetLeanMigrationTests {
             fun Values(): Int = 1
             fun make(): Array<Int> = Values(1) { 0 }
             """,
-            expecting: [.error()]
+            expecting: [.error()],
+            includeStdlib: true
         )
         let call = try call(named: "Values", in: ctx)
         #expect(ctx.sema?.bindings.stdlibSpecialCallKind(for: call) == nil)
@@ -49,7 +50,7 @@ struct ArrayConstructorTargetLeanMigrationTests {
         typealias IntValues = IntArray
         fun generic() = NestedArray<Int>(1) { it }
         fun primitive() = IntValues(1) { it }
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let genericArray = try #require(sema.symbols.lookup(fqName: [
             ctx.interner.intern("kotlin"), ctx.interner.intern("Array"),
