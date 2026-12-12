@@ -205,12 +205,25 @@ enum JVMMetadata {
                     customAccessor: property.customSetter, inlineAccessor: property.isSetterInline)))
                 proto.data(6, parameter(setter.parameterNames.first ?? "value", property.type, property.kotlinType))
             }
+            guard let plan = LeanJVMPropertySignature.plan(for: property, hasGetter: getter != nil) else {
+                throw JVMEmissionError.limit("Lean JVM property signature planner is unavailable.")
+            }
             var jvm = Proto()
-            if let field = property.delegateField ?? property.field ?? property.relocatedField { jvm.data(1, signature(field.name, field.type.descriptor)) }
-            else if property.modifiers.contains(.const) { jvm.data(1, signature(property.name, property.type.descriptor)) }
-            if let carrier = property.annotationsMethod { jvm.data(2, signature(carrier.name, carrier.descriptor)) }
-            if !property.modifiers.contains(.const), getter != nil { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
-            if let method = property.setter { jvm.data(4, signature(method.name, method.descriptor)) }
+            let field: JVMField? = switch plan.fieldSource {
+            case .none, .constant: nil
+            case .delegateField: property.delegateField
+            case .backingField: property.field
+            case .relocatedField: property.relocatedField
+            }
+            if let field { jvm.data(1, signature(field.name, field.type.descriptor)) }
+            if plan.fieldSource == .constant { jvm.data(1, signature(property.name, property.type.descriptor)) }
+            if plan.emitAnnotationsMethod, let carrier = property.annotationsMethod {
+                jvm.data(2, signature(carrier.name, carrier.descriptor))
+            }
+            if plan.emitGetter { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
+            if plan.emitSetter, let method = property.setter {
+                jvm.data(4, signature(method.name, method.descriptor))
+            }
             if flags.jvmFlags != 0 { proto.int(101, flags.jvmFlags) }
             proto.data(100, jvm.bytes); return proto.bytes
         }
