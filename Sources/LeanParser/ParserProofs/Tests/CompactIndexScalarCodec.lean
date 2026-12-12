@@ -1,6 +1,4 @@
 import ParserProofs.Runtime.ReflectionMetadataRuntime
-import ParserProofs.Runtime.ReflectionMetadataRuntime
-import Std.Tactic.BVDecide
 
 namespace ParserProofs.CompactIndexScalarCodec
 
@@ -14,14 +12,16 @@ theorem encode_byte_order (bits : UInt64) :
     bytes.b5.toBitVec = bits.toBitVec.extractLsb' 40 8 ∧
     bytes.b6.toBitVec = bits.toBitVec.extractLsb' 48 8 ∧
     bytes.b7.toBitVec = bits.toBitVec.extractLsb' 56 8 := by
-  simp only [Runtime.CompactIndexScalarEncode.run, encode, UInt64.toBitVec_toUInt8]
-  bv_decide
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+    (ext i; simp [Runtime.CompactIndexScalarEncode.run, encode])
 
 theorem decode_encode (bits : UInt64) : decode (encode bits) = bits := by
   apply UInt64.eq_of_toBitVec_eq
   simp only [decode, encode, UInt64.toBitVec_or, UInt64.toBitVec_shiftLeft,
-    UInt8.toBitVec_toUInt64, UInt64.toBitVec_toUInt8]
-  bv_decide
+    UInt8.toBitVec_toUInt64, UInt64.toBitVec_toUInt8, UInt64.toBitVec_shiftRight]
+  ext i
+  simp
+  grind
 
 private def loadAt (read : Nat → UInt8) (offset width : Nat) : Bytes :=
   let byte i := if i < width then read (offset + i) else 0
@@ -36,15 +36,14 @@ theorem unaligned_load (read : Nat → UInt8) (offset : Nat) :
       (b 3 ++ b 2 ++ b 1 ++ b 0).zeroExtend 64 ∧
     (Runtime.CompactIndexScalarDecode.run (loadAt read offset 8)).bits.toBitVec =
       b 7 ++ b 6 ++ b 5 ++ b 4 ++ b 3 ++ b 2 ++ b 1 ++ b 0 := by
-  simp only [Runtime.CompactIndexScalarDecode.run, loadAt, decode]
-  simp
-  all_goals bv_decide
+  refine ⟨?_, ?_, ?_, ?_⟩ <;>
+    (ext i; simp [Runtime.CompactIndexScalarDecode.run, loadAt, decode]; try grind)
 
 theorem signed_roundtrip (width : Nat) (hwidth : width ≤ 64) (bits : BitVec width) :
     ((decode (encode (UInt64.ofBitVec (bits.zeroExtend 64)))).toBitVec.truncate width).toInt =
       bits.toInt := by
   rw [decode_encode]
-  simp only [UInt64.toBitVec_ofBitVec, BitVec.truncate, BitVec.zeroExtend_eq_setWidth,
+  simp only [BitVec.truncate, BitVec.zeroExtend_eq_setWidth,
     BitVec.setWidth_setWidth_of_le bits hwidth, BitVec.setWidth_eq]
 
 end ParserProofs.CompactIndexScalarCodec

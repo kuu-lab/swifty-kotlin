@@ -1,6 +1,6 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_long_branch_literal_candidates_compute(size_t, size_t, lean_object *);
+extern lean_object *kswiftk_lean_long_branch_literal_candidates_compute(size_t, size_t);
 
 int32_t kswiftk_lean_batch_long_branch_literal_candidates(
     uint32_t version, const uint64_t *input, size_t input_count, uint64_t *output,

@@ -14,31 +14,27 @@ typedef struct {
 } nested_call_callbacks;
 
 extern lean_object *kswiftk_lean_nested_call_expected_compute(
-    size_t context, uint8_t mode, uint32_t original, uint32_t expected, lean_object *world);
+    size_t context, uint8_t mode, uint32_t original, uint32_t expected);
 
 lean_object *kswiftk_lean_nested_call_expected_shape(
-    size_t context, uint32_t type, lean_object *world) {
-    (void)world;
+    size_t context, uint32_t type) {
     const nested_call_callbacks *callbacks = (const nested_call_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_uint64(callbacks->read_shape(callbacks->state, type)));
 }
 
 lean_object *kswiftk_lean_nested_call_expected_argument(
-    size_t context, uint32_t type, size_t index, lean_object *world) {
-    (void)world;
+    size_t context, uint32_t type, size_t index) {
     const nested_call_callbacks *callbacks = (const nested_call_callbacks *)context;
     return lean_io_result_mk_ok(lean_box_uint64(callbacks->read_argument(callbacks->state, type, index)));
 }
 
-lean_object *kswiftk_lean_nested_call_expected_is_linked_hash_map(size_t context, lean_object *world) {
-    (void)world;
+lean_object *kswiftk_lean_nested_call_expected_is_linked_hash_map(size_t context) {
     const nested_call_callbacks *callbacks = (const nested_call_callbacks *)context;
     return lean_io_result_mk_ok(lean_box(callbacks->is_linked_hash_map(callbacks->state)));
 }
 
 lean_object *kswiftk_lean_nested_call_expected_emit_invariant_argument(
-    size_t context, uint32_t type, lean_object *world) {
-    (void)world;
+    size_t context, uint32_t type) {
     const nested_call_callbacks *callbacks = (const nested_call_callbacks *)context;
     callbacks->emit_argument(callbacks->state, type);
     return lean_io_result_mk_ok(lean_box(0));
@@ -54,5 +50,5 @@ uint64_t kswiftk_lean_parser_nested_call_expected_type(
     }
     const nested_call_callbacks callbacks = {state, read_shape, read_argument, is_linked_hash_map, emit_argument};
     return kswiftk_lean_bridge_unpack_uint64(
-        kswiftk_lean_nested_call_expected_compute((size_t)&callbacks, mode, original, expected, lean_io_mk_world()));
+        kswiftk_lean_nested_call_expected_compute((size_t)&callbacks, mode, original, expected));
 }

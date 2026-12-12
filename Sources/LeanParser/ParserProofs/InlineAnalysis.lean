@@ -604,7 +604,7 @@ theorem mem_requiredSymbols {graph : Graph} {nodes : Array UInt64} {node : UInt6
     split at output
     · contradiction
     · rename_i nonroot
-      obtain ⟨lookup, symbol⟩ := Option.filter_eq_some.mp output
+      obtain ⟨lookup, symbol⟩ := Option.filter_eq_some_iff.mp output
       exact ⟨index, reachable, nonroot, Option.mem_def.mp lookup, symbol⟩
   · rintro ⟨index, reachable, nonroot, lookup, symbol⟩
     exact ⟨index, reachable, by simp [nonroot, lookup, symbol]⟩

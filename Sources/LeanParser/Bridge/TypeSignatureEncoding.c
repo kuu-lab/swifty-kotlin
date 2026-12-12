@@ -1,7 +1,7 @@
 #include "../BridgeSupport.h"
 
 extern lean_object *kswiftk_lean_type_signature_encoding_compute(
-    size_t context, size_t input_count, lean_object *world);
+    size_t context, size_t input_count);
 
 int32_t kswiftk_lean_parser_type_signature_encoding(
     uint32_t version, const uint64_t *input, size_t input_count, uint64_t *output,
