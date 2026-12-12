@@ -286,7 +286,8 @@ struct LibraryMetadataCacheBehaviorTests {
                 inputs: [path],
                 moduleName: "CacheApp1",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
 
             let symbols1 = SymbolTable()
@@ -324,7 +325,8 @@ struct LibraryMetadataCacheBehaviorTests {
                 inputs: [path],
                 moduleName: "CacheApp2",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
 
             let symbols2 = SymbolTable()
@@ -388,7 +390,8 @@ struct LibraryMetadataCacheBehaviorTests {
                 inputs: [path],
                 moduleName: "SigMemoApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runFrontend(ctx)
             try BuildASTPhase().run(ctx)
@@ -468,7 +471,8 @@ struct LibraryMetadataCacheBehaviorTests {
                         inputs: [path],
                         moduleName: "BenchNoCache",
                         emit: .kirDump,
-                        searchPaths: libDirs
+                        searchPaths: libDirs,
+                        includeStdlib: true
                     )
                     try runFrontend(ctx)
                     try BuildASTPhase().run(ctx)
@@ -511,7 +515,8 @@ struct LibraryMetadataCacheBehaviorTests {
                         inputs: [path],
                         moduleName: "BenchWithCache",
                         emit: .kirDump,
-                        searchPaths: libDirs
+                        searchPaths: libDirs,
+                        includeStdlib: true
                     )
                     try runFrontend(ctx)
                     try BuildASTPhase().run(ctx)
