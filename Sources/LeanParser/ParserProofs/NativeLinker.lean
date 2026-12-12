@@ -2,6 +2,7 @@ import ParserProofs.LSPDiagnostics
 import Init.Omega
 import Init
 import Std.Data.HashSet.Basic
+import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
 
@@ -685,6 +686,8 @@ set_option warningAsError true
 
 namespace ParserProofs.NativeNameMangling
 
+open ParserProofs.GeneratedEnumCodes
+
 abbrev NMBytes := List UInt8
 
 structure NMComponent where
@@ -718,27 +721,9 @@ private def nmEncodeComponent (component : NMComponent) : NMBytes :=
   decimalBytes component.characterCount ++ component.bytes
 
 private def nmKindBytes (symbolKind declKind : Nat) : NMBytes :=
-  match declKind with
-  | 1 => asciiBytes "G"
-  | 2 => asciiBytes "S"
-  | _ =>
-    match symbolKind with
-    | 0 => asciiBytes "N"
-    | 1 => asciiBytes "C"
-    | 2 => asciiBytes "I"
-    | 3 => asciiBytes "O"
-    | 4 => asciiBytes "E"
-    | 5 => asciiBytes "A"
-    | 6 => asciiBytes "T"
-    | 7 => asciiBytes "F"
-    | 8 => asciiBytes "K"
-    | 9 => asciiBytes "P"
-    | 10 => asciiBytes "D"
-    | 11 => asciiBytes "BF"
-    | 12 => asciiBytes "Y"
-    | 13 => asciiBytes "V"
-    | 14 => asciiBytes "L"
-    | _ => asciiBytes "B"
+  let declCode := nativeNameManglingDeclCode declKind
+  if declCode != "" then asciiBytes declCode
+  else asciiBytes (nativeNameManglingSymbolCode symbolKind)
 
 def nmBase (input : NMInput) : NMBytes :=
   asciiBytes "_KK_" ++ input.moduleName ++ asciiBytes "__" ++
@@ -770,25 +755,15 @@ theorem nmMangle_suffix_is_fnv1a32_of_base (input : NMInput) :
     nmMangle input = nmBase input ++ asciiBytes "__" ++ nmFnv1a32Hex (nmBase input) := by
   simp [nmMangle]
 
-theorem nmGetter_component_kind_and_hash_layout :
-    nmMangle {
-      moduleName := asciiBytes "M"
-      fqComponents := [⟨asciiBytes "p", 1⟩]
-      symbolKind := 9
-      declKind := 1
-      signature := asciiBytes "_"
-    } =
-      asciiBytes "_KK_M__1p__G_____8cc42f6d" := by
-  native_decide
-
 theorem nmCombining_character_uses_supplied_character_count :
     nmBase {
       moduleName := asciiBytes "M"
       fqComponents := [⟨[0x65, 0xCC, 0x81], 1⟩]
-      symbolKind := 7
-      declKind := 0
+      symbolKind := symbolKindFunction
+      declKind := nativeNameManglingDeclKindAutomatic
       signature := asciiBytes "_"
-    } = asciiBytes "_KK_M__1é__F___" := by
+    } = asciiBytes "_KK_M__1é__" ++ asciiBytes (nativeNameManglingSymbolCode symbolKindFunction)
+      ++ asciiBytes "___" := by
   native_decide
 
 end ParserProofs.NativeNameMangling

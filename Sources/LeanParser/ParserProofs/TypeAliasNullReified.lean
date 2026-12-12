@@ -3,12 +3,14 @@ import ParserProofs.CoroutineGC
 import ParserProofs.NullabilitySubtype
 import Std.Data.HashMap
 import Std.Data.HashSet
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.ActualTypeAlias
 
--- Symbol kind ordinals from Swift's symbolKindTransportOrdinal.
-def classKind : UInt8 := 1
-def aliasKind : UInt8 := 6
+open ParserProofs.GeneratedEnumCodes
+
+def classKind : UInt8 := UInt8.ofNat symbolKindClass
+def aliasKind : UInt8 := UInt8.ofNat symbolKindTypeAlias
 
 structure SymbolInfo where
   kind : UInt8
