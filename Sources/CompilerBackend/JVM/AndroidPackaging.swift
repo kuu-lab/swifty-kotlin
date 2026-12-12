@@ -243,26 +243,7 @@ enum AndroidPackaging {
     }
 
     static func isPackagedJavaResource(_ name: String) -> Bool {
-        if name.utf8.contains(0) || name.hasSuffix(".class") || name.hasPrefix("/") || name.split(separator: "/").contains("..") {
-            return false
-        }
-        let components = name.split(separator: "/")
-        if components.contains(where: { $0.hasPrefix(".") || $0.hasPrefix("_") || $0.hasSuffix("~") }) {
-            return false
-        }
-        let upper = name.uppercased()
-        let root = ["LICENSE", "LICENSE.TXT", "NOTICE", "NOTICE.TXT"]
-        if components.count == 1 { return !root.contains(upper) }
-        guard components[0] == "META-INF" else { return true }
-        if components.count == 2 {
-            let file = upper.dropFirst("META-INF/".count)
-            if root.contains(String(file)) || file == "MANIFEST.MF" || file == "INDEX.LIST" { return false }
-            for suffix in [".SF", ".RSA", ".DSA", ".EC", ".KOTLIN_MODULE"] where file.hasSuffix(suffix) {
-                return false
-            }
-            return true
-        }
-        return !["maven", "proguard", "com.android.tools", "versions"].contains(String(components[1]))
+        shouldPackageAndroidJavaResourceWithLean(name)
     }
 
     private static func stageNativeLibraries(_ libraries: AndroidLibrarySet?, into directory: URL) throws -> [String] {

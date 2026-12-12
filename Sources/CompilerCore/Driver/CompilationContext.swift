@@ -18,6 +18,7 @@ public final class CompilationContext: @unchecked Sendable {
     public internal(set) var sema: SemaModule?
     public internal(set) var kir: KIRModule?
     public internal(set) var jvmProgram: JVMProgram?
+    var stdlibSemaSnapshot: StdlibSemaSnapshot?
     var jvmImports: JVMClasspathIndex?
     var jvmClasspathArchiveCache: JVMClasspathArchiveCache?
     var jvmStdlibDeclarationFiles: Set<FileID> = []

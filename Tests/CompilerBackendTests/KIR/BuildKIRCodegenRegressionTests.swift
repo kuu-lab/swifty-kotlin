@@ -686,7 +686,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -704,7 +704,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -767,7 +767,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -821,7 +821,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -840,7 +840,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -865,7 +865,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let sema = try #require(ctx.sema)
@@ -904,7 +904,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -969,7 +969,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -991,7 +991,7 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         let module = try #require(ctx.kir)
@@ -1030,7 +1030,7 @@ struct BuildKIRCodegenRegressionTests {
         enum class Kind { A, B }
         """
 
-        let ctx = try kirContext(from: source, moduleName: "Typed", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "Typed", emit: .kirDump, includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let declarations = ast.arena.declarations()
@@ -1092,7 +1092,7 @@ struct BuildKIRCodegenRegressionTests {
             ("implicit", "fun main() { var s = 0; repeat(5) { if (it == 3) return@repeat; s += it }; println(s) }"),
             ("explicit", "fun main() { var s = 0; repeat(5) lbl@{ if (it == 3) return@lbl; s += it }; println(s) }"),
         ] {
-            let ctx = try kirContext(from: source, emit: .kirDump)
+            let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             let returnCount = body.filter { instruction in

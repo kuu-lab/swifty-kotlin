@@ -10,7 +10,7 @@ struct NestedGenericConstructorInferenceTests {
         class D<T : Any, R>(val t: T, val w: Int, val dv: R? = null)
         class W1<T : Any>(val d: D<T, T>, val o: Int)
         fun <T : Any> f(t: T) = W1(D(t, 1), 0)
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -20,7 +20,7 @@ struct NestedGenericConstructorInferenceTests {
         class D<T : Any, R>(val t: T, val w: Int, val dv: R? = null)
         class W2<T : Any, R>(val d: D<T, R>)
         fun <T : Any, R> g(t: T): W2<T, Unit> = W2<T, Unit>(D(t, 1))
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -32,7 +32,7 @@ struct NestedGenericConstructorInferenceTests {
             val d = if (b) OD<Boolean, Boolean>(false) else OD(false)
             return d
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -43,7 +43,7 @@ struct NestedGenericConstructorInferenceTests {
         class W2<T : Any, R>(val d: D<T, R>)
         fun <T : Any> f1(t: T): D<T, Unit> = D(t, 1)
         fun <T : Any> f2(t: T): W2<T, Unit> = W2(D(t, 1))
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -57,7 +57,7 @@ struct NestedGenericConstructorInferenceTests {
         class D<T : Any, R>(val t: T, val w: Int, val dv: R? = null)
         class W2<T : Any, R>(val d: D<T, R>)
         fun <T : Any> g(t: T): W2<T, Unit> = \(expression)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected the invalid nested constructor call to fail")
     }
@@ -71,7 +71,7 @@ struct NestedGenericConstructorInferenceTests {
             }
             return d
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -93,7 +93,7 @@ struct NestedGenericConstructorInferenceTests {
                 return mutableNode
             }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -112,7 +112,7 @@ struct NestedGenericConstructorInferenceTests {
                 return mutableNode
             }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -127,7 +127,7 @@ struct NestedGenericConstructorInferenceTests {
                 else -> OD("x")
             }
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected a when whose branches disagree to fail")
     }
@@ -138,7 +138,7 @@ struct NestedGenericConstructorInferenceTests {
         fun h(b: Boolean) {
             val d = if (b) OD<Boolean, Boolean>(false) else OD("x")
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected an if/else whose branches disagree to fail")
     }
@@ -147,7 +147,7 @@ struct NestedGenericConstructorInferenceTests {
         let ctx = try semaContext(from: """
         class D<T : Any, R>(val t: T, val w: Int, val dv: R? = null)
         fun <T : Any> f(t: T) { val x = D(t, 1) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-INFER"))
     }
@@ -164,7 +164,7 @@ struct NestedGenericConstructorInferenceTests {
         fun main() {
             val x = arrayOf(arrayOf(1))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let inner = try innerCall(named: "arrayOf", in: ctx)
@@ -188,7 +188,7 @@ struct NestedGenericConstructorInferenceTests {
             val b = Box()
             val y = b.wrap(b.wrap(1))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let inner = try innerCall(named: "wrap", in: ctx)
@@ -257,7 +257,7 @@ struct NestedGenericConstructorExpectedTypeTests {
             fun box(value: Box<Thing>) {}
             fun main() { box(Box(Thing())) }
             """,
-        ])
+        ], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
 
@@ -286,7 +286,7 @@ struct NestedGenericConstructorExpectedTypeTests {
         class Box<T>(val value: T)
         fun accept(value: Box<Thing>) {}
         fun test() { accept(Box(Other())) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -306,7 +306,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             val second: Box<String> = makeBox()
             return consume(Box("first"), second)
         }
-        """)
+        """, includeStdlib: true)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected earlier argument inference to contextualize the nested factory, got: \(diagnostics)")
@@ -327,7 +327,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             test<Int>().bar(test())
             return result1 + result2
         }
-        """)
+        """, includeStdlib: true)
         let hasErrors = context.diagnostics.hasError
         let diagnostics = context.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
         #expect(!hasErrors, "Expected the extension receiver to contextualize the nested generic call, got: \(diagnostics)")
@@ -345,7 +345,7 @@ struct NestedGenericFunctionTypeConstraintTests {
             val first = Box<Any>(Any())
             choose(first, makeBox(), 0)
         }
-        """)
+        """, includeStdlib: true)
         let errorCodes = context.diagnostics.diagnostics
             .filter { $0.severity == .error }
             .map(\.code)
@@ -371,7 +371,7 @@ struct NestedGenericFunctionTypeConstraintTests {
         }
         """
 
-        let context = try semaContext(from: source)
+        let context = try semaContext(from: source, includeStdlib: true)
 
         let diagnostics = context.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
@@ -396,7 +396,7 @@ struct NestedGenericFunctionTypeConstraintTests {
         }
         """
 
-        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         let failures = context.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-TYPE-0001"
@@ -418,7 +418,7 @@ struct NestedGenericOverloadAmbiguityTests {
             val tag: Any? = null
             choose(Box(Impl()), tag)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -448,7 +448,7 @@ struct NestedGenericOverloadAmbiguityTests {
         fun choose(value: Box<Thing>, tag: Any?) {}
         fun choose(value: Box<Impl>, tag: String) {}
         fun main() { choose(Box(Impl()), "tag") }
-        """)
+        """, includeStdlib: true)
 
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }

@@ -1,4 +1,4 @@
-import ParserProofs.InterpreterGraph
+import ParserProofs.KIRCore
 
 namespace ParserProofs.Tests.InterpreterGraph
 
