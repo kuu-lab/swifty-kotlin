@@ -734,6 +734,7 @@ extension DataFlowSemaPhase {
             ast: ast,
             symbols: symbols,
             bindings: bindings,
+            diagnostics: diagnostics,
             interner: interner,
             resolutionContext: resolutionContext
         ) {
@@ -814,6 +815,7 @@ extension DataFlowSemaPhase {
         ast: ASTModule,
         symbols: SymbolTable,
         bindings: BindingTable,
+        diagnostics: DiagnosticEngine,
         interner: StringInterner,
         resolutionContext: AnnotationTargetResolutionContext
     ) -> [(kind: Int, target: Int)]? {
@@ -859,7 +861,7 @@ extension DataFlowSemaPhase {
             propertyCount += 1
             let offending = property.delegateExpression != nil || propertyAllowsFieldTarget(
                 property, symbol: bindings.declSymbols[propertyID], symbols: symbols,
-                validator: resolutionContext.propertyValidator, bindings: bindings
+                validator: resolutionContext.propertyValidator, bindings: bindings, diagnostics: diagnostics
             )
             bytes.append(offending ? 1 : 0)
         }
