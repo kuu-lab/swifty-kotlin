@@ -17,7 +17,7 @@ struct OverrideDefaultArgumentInheritanceTests {
     @Test
     func classOverrideAcceptsOmittedArgumentThroughBaseType() throws {
         let source = KotlinSourceFixtures.classOverrideInheritedDefaultArgument
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -47,7 +47,7 @@ struct OverrideDefaultArgumentInheritanceTests {
     @Test
     func interfaceOverrideAcceptsOmittedArgument() throws {
         let source = KotlinSourceFixtures.interfaceOverrideInheritedDefaultArgument
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -60,7 +60,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class C : B() { override fun f(x: Int) = "C$x" }
         fun probe(): String = C().f()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -85,7 +85,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Wrapper(impl: Greeter) : Greeter by impl
         fun probe(): String = Wrapper(GreeterImpl()).greet()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -104,7 +104,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Impl : A2, B { override fun foo(a: String) = a }
         fun probe(): String = Impl().foo()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -125,7 +125,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Impl : B, A2 { override fun foo(a: String) = a }
         fun probe(): String = Impl().foo()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -147,7 +147,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Impl : C { override fun foo(a: String) = a }
         fun probe(): String = Impl().foo()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -166,7 +166,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Impl2 : Impl() { override fun foo(a: String) = a }
         fun probe(): String = Impl2().foo()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -184,7 +184,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Impl : A2, B { override fun foo(a: String) = a }
         fun probe(): String = Impl().foo()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -202,7 +202,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         let ctx = try semaContext(from: """
         open class A { open fun f(x: Int = 1): Int = x }
         class B : A() { override fun f(x: Int = 2): Int = x }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", in: ctx)
     }
 
@@ -211,7 +211,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         let ctx = try semaContext(from: """
         open class A { open fun g(x: Int): Int = x }
         class B : A() { override fun g(x: Int = 2): Int = x }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", in: ctx)
     }
 
@@ -222,7 +222,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class GreeterImpl : Greeter {
             override fun greet(name: String = "Me") = "Hello, $name!"
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", in: ctx)
     }
 
@@ -231,7 +231,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         let ctx = try semaContext(from: """
         open class A { open fun f(a: Int, b: Int = 0): Int = a + b }
         class B : A() { override fun f(a: Int, b: Int = 9): Int = a - b }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", in: ctx)
     }
 
@@ -240,7 +240,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         let ctx = try semaContext(from: """
         open class A { open fun f(x: Int = 1): Int = x }
         class B : A() { fun g(x: Int = 3): Int = x }
-        """)
+        """, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE-DEFAULT-ARGS", in: ctx)
     }
 
@@ -253,7 +253,7 @@ struct OverrideDefaultArgumentInheritanceTests {
         class Impl : A2, B { override fun foo(a: String) = a }
         fun probe(): String = Impl().foo()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -450,7 +450,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class B : A() { override fun plus(n: Int) = n * 2 }
         fun probe(): Int = B() + 1
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -468,7 +468,7 @@ struct OverrideOperatorModifierInheritanceTests {
         class C : B() { override fun contains(x: Int) = x % 2 == 0 }
         fun probe(): Boolean = 4 in C() && 1 in B()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -494,7 +494,7 @@ struct OverrideOperatorModifierInheritanceTests {
         }
         fun lookup(): Item? = Empty()[Item]
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -510,7 +510,7 @@ struct OverrideOperatorModifierInheritanceTests {
         open class A { open fun plus(n: Int) = n }
         class B : A() { override fun plus(n: Int) = n * 2 }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let bPlus = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("B"), ctx.interner.intern("plus")]).first)

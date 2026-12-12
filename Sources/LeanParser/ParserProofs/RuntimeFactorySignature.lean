@@ -1,4 +1,4 @@
-import ParserProofs.FlatStringArgument
+import ParserProofs.FrontendLiterals
 
 namespace ParserProofs.RuntimeFactorySignature
 

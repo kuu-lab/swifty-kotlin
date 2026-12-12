@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationMemberType
+import ParserProofs.Annotation
 
 namespace ParserProofs.Tests.AnnotationMemberType
 

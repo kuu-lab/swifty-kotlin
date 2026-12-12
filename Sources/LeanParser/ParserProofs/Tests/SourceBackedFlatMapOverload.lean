@@ -1,4 +1,4 @@
-import ParserProofs.SourceBackedFlatMapOverload
+import ParserProofs.SemaReceiverExtension
 
 set_option warningAsError true
 

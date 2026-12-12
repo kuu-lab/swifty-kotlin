@@ -1,4 +1,4 @@
-import ParserProofs.LambdaBodyRanges
+import ParserProofs.Lambda
 
 namespace ParserProofs.Tests
 

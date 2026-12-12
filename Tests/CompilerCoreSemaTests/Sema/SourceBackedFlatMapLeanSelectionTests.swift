@@ -17,7 +17,7 @@ struct SourceBackedFlatMapLeanSelectionTests {
                 collectionIterableInput.flatMap { iterableValues(it) }
             fun collectionSequence(collectionSequenceInput: Collection<Int>): List<Int> =
                 collectionSequenceInput.flatMap { sequenceOf(it) }
-            """)
+            """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
