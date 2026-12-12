@@ -91,7 +91,7 @@ struct ReifiedMemberDefaultLoweringTests {
         fun direct(factory: Factory<String>) = factory.choice<E>({ 9 })
         fun defaults(factory: Factory<String>) = factory.choice<E>()
         fun orderedProbe(factory: Factory<String>) = factory.ordered<String, Int>()
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -144,7 +144,7 @@ struct ExtensionFunctionLabelTests {
             return direct
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
 
@@ -163,7 +163,7 @@ struct ExtensionFunctionLabelTests {
             }
         }
         fun CScope.launch2(context: CC, block: suspend CScope.() -> Unit): Job = TODO()
-        """)
+        """, includeStdlib: true)
         if fullyLowered {
             try runToLowering(ctx)
         } else {
@@ -213,7 +213,7 @@ struct ExtensionFunctionLabelTests {
         let ctx = try semaContext(from: """
         class Scope
         fun Scope.reader() { val receiver = this@missing }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
 
@@ -226,7 +226,7 @@ struct ExtensionFunctionLabelTests {
             this@g is L<A> && p(value)
         fun <A, B> E<A, B>.h(): Int =
             if (this@h is L<*>) this@h.value.hashCode() else -1
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
 
@@ -236,7 +236,7 @@ struct ExtensionFunctionLabelTests {
         class D {
             fun bar(): D = this@bar
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0053", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0053", in: ctx)
     }
 }
@@ -435,6 +435,60 @@ struct ErasedBridgeChecksLeanMigrationTests {
 
         #expect(kirErasedDispatchImplementationAcceptsNull(t.type, sema: sema))
         #expect(kirErasedDispatchBarrierCheckType(implementationParamType: t.type, sema: sema) == nil)
+    }
+
+    @Test
+    func castTargetUsesPrimitiveNullabilityThroughChainedBounds() {
+        let (sema, _, types, interner) = makeSemaModule()
+        let dispatch = typeParameter("Dispatch", sema: sema, interner: interner)
+        let outer = typeParameter("Outer", sema: sema, interner: interner)
+        let inner = typeParameter("Inner", sema: sema, interner: interner, nullable: true)
+        sema.symbols.setTypeParameterUpperBounds([inner.type], for: outer.symbol)
+        sema.symbols.setTypeParameterUpperBounds([types.intType], for: inner.symbol)
+
+        let cast = kirErasedDispatchArgumentCastTarget(
+            implementationType: outer.type, dispatchType: dispatch.type, sema: sema
+        )
+        #expect(cast == types.makeNullable(types.intType))
+
+        let definitelyNonNull = types.definitelyNonNullForm(of: outer.type)
+        let nonNullCast = kirErasedDispatchArgumentCastTarget(
+            implementationType: definitelyNonNull, dispatchType: dispatch.type, sema: sema
+        )
+        #expect(nonNullCast == types.intType)
+    }
+
+    @Test
+    func castTargetUsesErasedDispatchSubtypeAndKeepsReferencesNullable() {
+        let (sema, _, types, interner) = makeSemaModule()
+        let dispatch = typeParameter("Dispatch", sema: sema, interner: interner)
+        sema.symbols.setTypeParameterUpperBounds([types.stringType], for: dispatch.symbol)
+
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType, dispatchType: dispatch.type, sema: sema
+        ) == nil)
+
+        sema.symbols.setTypeParameterUpperBounds([dispatch.type], for: dispatch.symbol)
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType, dispatchType: dispatch.type, sema: sema
+        ) == types.makeNullable(types.stringType))
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: dispatch.type, dispatchType: dispatch.type, sema: sema
+        ) == nil)
+    }
+
+    @Test
+    func castTargetAllowsConcreteDispatchOnlyWhenRequested() {
+        let (sema, _, types, _) = makeSemaModule()
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType, dispatchType: types.nullableAnyType, sema: sema
+        ) == nil)
+        #expect(kirErasedDispatchArgumentCastTarget(
+            implementationType: types.stringType,
+            dispatchType: types.nullableAnyType,
+            sema: sema,
+            allowNonTypeParameterDispatchType: true
+        ) == types.makeNullable(types.stringType))
     }
 }
 

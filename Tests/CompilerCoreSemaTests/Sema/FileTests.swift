@@ -38,7 +38,7 @@ struct FileInvariantSeparatorsPathTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             #expect(
                 !ctx.diagnostics.hasError,
@@ -78,7 +78,7 @@ struct FileInvariantSeparatorsPathTests {
 /// `kk_file_isRooted` (see `Sources/Runtime/RuntimeFileIO.swift`).
 @Suite
 struct FileIsRootedTests {
-    private static let fixture = SemaFixture(surface: "File.isRooted")
+    private static let fixture = SemaFixture(surface: "File.isRooted", includeStdlib: true)
 
     private func sharedSema(
         sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -170,7 +170,7 @@ struct FileIsRootedTests {
 /// constructor arity binds to its own runtime storage entry point.
 @Suite
 struct FileSystemExceptionStdlibTests {
-    private static let fixture = SemaFixture(surface: "FileSystemException", diagnostics: .unchecked)
+    private static let fixture = SemaFixture(surface: "FileSystemException", diagnostics: .unchecked, includeStdlib: true)
 
     private func sharedSema(
         sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -446,7 +446,7 @@ struct FileSuppressAnnotationTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path])
+            let context = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(context)
             let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")

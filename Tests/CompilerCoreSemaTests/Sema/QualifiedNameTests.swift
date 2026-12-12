@@ -36,7 +36,7 @@ struct QualifiedCompanionNestedConstructorResolutionTests {
         let ctx = try semaContext(from: """
         class A { companion object { fun B(x: Int) = 42 }; class B(val xs: List<String>) }
         fun main() { println(A.B(5)) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

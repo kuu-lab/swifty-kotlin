@@ -34,7 +34,7 @@ struct BuildASTCooperativePoolTests {
         for _ in 0 ..< callers {
             Task.detached {
                 do {
-                    let ctx = makeCompilationContext(inputs: inputs, frontendFlags: ["jobs=4"])
+                    let ctx = makeCompilationContext(inputs: inputs, frontendFlags: ["jobs=4"], includeStdlib: true)
                     try LoadSourcesPhase().run(ctx)
                     try LexPhase().run(ctx)
                     try ParsePhase().run(ctx)

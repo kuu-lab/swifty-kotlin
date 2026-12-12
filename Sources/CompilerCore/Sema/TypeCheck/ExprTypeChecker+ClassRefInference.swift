@@ -211,16 +211,13 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: kClassType)
             return kClassType
         }
-        var visited: Set<TypeID> = []
-        let isFlowNonNull: Bool
-        if case let .nameRef(name, _) = ctx.ast.arena.expr(receiver),
-           let local = locals[name],
-           let flow = ctx.flowState.variables[local.symbol] {
-            isFlowNonNull = flow.isStable && flow.nullability == .nonNull
+        let flow: VariableFlowState?
+        if case let .nameRef(name, _) = ctx.ast.arena.expr(receiver), let local = locals[name] {
+            flow = ctx.flowState.variables[local.symbol]
         } else {
-            isFlowNonNull = false
+            flow = nil
         }
-        if !isFlowNonNull, classRefReceiverCanBeNull(receiverType, sema: sema, visited: &visited) {
+        if classRefReceiverCanBeNull(receiverType, flow: flow, sema: sema) {
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-CLASS-REF-NULLABLE",
                 "Expression in a class literal has a nullable type. Use '!!' to make it non-nullable.",
@@ -242,21 +239,52 @@ extension ExprTypeChecker {
         return kClassType
     }
 
-    private func classRefReceiverCanBeNull(_ type: TypeID, sema: SemaModule, visited: inout Set<TypeID>) -> Bool {
-        guard visited.insert(type).inserted else {
-            return true
+    private func classRefReceiverCanBeNull(_ type: TypeID, flow: VariableFlowState?, sema: SemaModule) -> Bool {
+        enum NodeKind: UInt64 {
+            case leaf
+            case parameter
+            case intersection
         }
-        switch sema.types.kind(of: type) {
-        case let .typeParam(parameter):
-            if parameter.nullability == .nullable {
-                return true
+
+        var types = [type]
+        var indices = [type: 0]
+        var input: [UInt64] = [flow?.isStable == true ? 1 : 0, flow?.nullability == .nonNull ? 1 : 0, 0]
+        var index = 0
+        while index < types.count {
+            let current = types[index]
+            let kind: NodeKind
+            let nullable: Bool
+            let dependencies: [TypeID]
+            switch sema.types.kind(of: current) {
+            case let .typeParam(parameter):
+                kind = .parameter
+                nullable = parameter.nullability == .nullable
+                dependencies = sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+            case let .intersection(parts):
+                kind = .intersection
+                nullable = false
+                dependencies = parts
+            default:
+                kind = .leaf
+                nullable = sema.types.nullability(of: current) == .nullable
+                dependencies = []
             }
-            let bounds = sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-            return bounds.allSatisfy { classRefReceiverCanBeNull($0, sema: sema, visited: &visited) }
-        case let .intersection(parts):
-            return parts.allSatisfy { classRefReceiverCanBeNull($0, sema: sema, visited: &visited) }
-        default:
-            return sema.types.nullability(of: type) == .nullable
+
+            input.append(kind.rawValue)
+            input.append(nullable ? 1 : 0)
+            input.append(UInt64(dependencies.count))
+            for dependency in dependencies {
+                if let existing = indices[dependency] {
+                    input.append(UInt64(existing))
+                } else {
+                    input.append(UInt64(types.count))
+                    indices[dependency] = types.count
+                    types.append(dependency)
+                }
+            }
+            index += 1
         }
+        input[2] = UInt64(types.count)
+        return requireLeanResult(LeanParser.classRefReceiverCanBeNull(input))
     }
 }

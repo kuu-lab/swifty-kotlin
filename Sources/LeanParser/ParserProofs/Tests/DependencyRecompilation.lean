@@ -1,4 +1,4 @@
-import ParserProofs.DependencyRecompilation
+import ParserProofs.IncrementalCache
 
 namespace ParserProofs.Tests.DependencyRecompilation
 
