@@ -37,7 +37,7 @@ struct TypeParameterUpperBoundArgumentTests {
         }
         """
         // The atomicfu API comes from the bundled stdlib.
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let task = try #require(ctx.symbol("Ch.Slot.Task"))
@@ -240,7 +240,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         fun <T, R, F> useFn(t: T, c: F): R where F : (T) -> R = c(t)
         fun inc(x: Int) = x + 1
         fun main() { println(useFn(2, ::inc)) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -250,7 +250,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         fun <T, R, F : (T) -> R> applyBound(t: T, c: F): R = c(t)
         fun inc(x: Int) = x + 1
         fun main() { println(applyBound(2, ::inc)) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -261,7 +261,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KCallable
         fun <T, R, F> having(t: T, callable: F): R where F : (T) -> R, F : KCallable<R> = callable(t)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -271,7 +271,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         fun <T, R, G : (T) -> R, F : G> chained(t: T, c: F): R = c(t)
         fun inc(x: Int) = x + 1
         fun main() { println(chained(2, ::inc)) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -285,7 +285,7 @@ struct TypeParameterFunctionBoundInvocationTests {
             println(explicit(2, ::inc))
             println(safeCall(3, ::inc))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -301,7 +301,7 @@ struct TypeParameterFunctionBoundInvocationTests {
             println(Box(9, ::inc).go())
             println(Box(9, ::inc).goExplicit())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -315,7 +315,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         fun <F : ((Int) -> Int) -> Int> higherOrder(c: F): Int = c { it + 1 }
         fun twice(f: (Int) -> Int): Int = f(10) + f(20)
         fun main() { println(higherOrder(::twice)) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -329,7 +329,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         fun <T, R, F : (T) -> R> callIt(t: T, c: F): R = c(t)
         fun inc(x: Int) = x + 1
         fun main() { println(callIt(2, ::inc)) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -345,7 +345,7 @@ struct TypeParameterFunctionBoundInvocationTests {
         """,
     ])
     func rejectsInvalidInvocationThroughBound(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected rejection: \(source)")
     }
 }

@@ -405,7 +405,7 @@ extension VirtualDispatchTests {
         class BufferedWriter : Writer { override suspend fun flush(): Int = 42 }
         fun Writer.flushLater(): suspend () -> Int = ::flush
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let virtualFlushCalls = findAllKIRFunctions(in: module).flatMap { function in
@@ -435,7 +435,7 @@ extension VirtualDispatchTests {
         fun callSpeak(a: Animal): String = a.speak()
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, includeStdlib: true)
             do {
                 try runToKIR(ctx)
             } catch {
@@ -466,7 +466,7 @@ extension VirtualDispatchTests {
         fun callSpeak(a: Animal?): String? = a?.speak()
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, includeStdlib: true)
             do {
                 try runToKIR(ctx)
             } catch {
@@ -494,7 +494,7 @@ extension VirtualDispatchTests {
         fun callFinal(x: FinalClass): Int = x.doSomething()
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, includeStdlib: true)
             do {
                 try runToKIR(ctx)
             } catch {

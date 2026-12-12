@@ -27,7 +27,7 @@ extension LoweringPassRegressionTests {
             println(render(Foo(1)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ClassInterpolation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ClassInterpolation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -54,7 +54,7 @@ extension LoweringPassRegressionTests {
             println(render(Foo(1)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ClassConcatenation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ClassConcatenation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -87,7 +87,7 @@ extension LoweringPassRegressionTests {
             println(render(Foo(1)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "NullableClassConcatenation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "NullableClassConcatenation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -119,7 +119,7 @@ extension LoweringPassRegressionTests {
             println(render(Dog()))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ClassPolyConcatenation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ClassPolyConcatenation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -152,7 +152,7 @@ extension LoweringPassRegressionTests {
             println(render(Derived()))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "InheritedClassConcatenation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "InheritedClassConcatenation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -186,7 +186,7 @@ extension LoweringPassRegressionTests {
             println(render(Point(1, 2)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "DataClassInterpolation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "DataClassInterpolation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -230,7 +230,7 @@ extension LoweringPassRegressionTests {
             println(render(Box(1)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ClassInterpolation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ClassInterpolation", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -270,7 +270,7 @@ extension LoweringPassRegressionTests {
             println(render(Meters(5)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ValueClassConcat", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ValueClassConcat", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -312,7 +312,7 @@ extension LoweringPassRegressionTests {
             println(Distance(Meters(5)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "DataClassFieldToString", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "DataClassFieldToString", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -362,7 +362,7 @@ extension LoweringPassRegressionTests {
             println(render(Holder(1)))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ClassNoOwnToString", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ClassNoOwnToString", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -480,7 +480,7 @@ extension LoweringPassRegressionTests {
         fun dataObjectHashCodes(): Int =
             DataObject.hashCode() + DataObject.Inner.hashCode() + Host.Inner.hashCode()
         """
-        let ctx = try loweringContext(from: source, moduleName: "DataObjectHashCode", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "DataObjectHashCode", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -531,7 +531,7 @@ extension LoweringPassRegressionTests {
         data object InheritedFromAbstract : WithAbstractToString()
         fun renderDataObject(): String = InheritedFromAbstract.toString()
         """
-        let ctx = try loweringContext(from: source, moduleName: "DataObjectAbstractToString", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "DataObjectAbstractToString", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)

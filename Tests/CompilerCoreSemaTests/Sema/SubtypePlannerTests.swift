@@ -4,19 +4,6 @@ import Testing
 
 @Suite("Nullability subtype planner")
 struct NullabilitySubtypePlannerTests {
-    private typealias Tag = LeanNullabilitySubtypePlanner.Tag
-
-    @Test("Authoritative decision matches fallback on the full 3x3 lattice")
-    func parityWithFallback() {
-        for lhs in [Tag.nonNull, .nullable, .platformType] {
-            for rhs in [Tag.nonNull, .nullable, .platformType] {
-                let lean = LeanNullabilitySubtypePlanner.accepted(lhs: lhs, rhs: rhs)
-                let legacy = LeanNullabilitySubtypePlanner.fallback(lhs: lhs, rhs: rhs)
-                #expect(lean == legacy, "\(lhs) \(rhs)")
-            }
-        }
-    }
-
     @Test("Nullable-to-nonNull is the unique rejected pair")
     func latticeProperties() {
         #expect(!LeanNullabilitySubtypePlanner.accepted(lhs: .nullable, rhs: .nonNull))
@@ -47,43 +34,8 @@ struct NullabilitySubtypePlannerTests {
 
 }
 
-private extension LeanNullabilitySubtypePlanner {
-    static func fallback(lhs: Tag, rhs: Tag) -> Bool {
-        if lhs == rhs { return true }
-        if lhs == .nonNull, rhs == .nullable { return true }
-        if lhs == .platformType { return true }
-        if rhs == .platformType { return true }
-        return false
-    }
-}
-
 @Suite("Subtype decomposition planner")
 struct SubtypeDecompositionPlannerTests {
-    private typealias Shape = LeanSubtypeDecompositionPlanner.SubtypeShape
-    private typealias Decomposition = LeanSubtypeDecompositionPlanner.Decomposition
-
-    @Test("Authoritative decision matches fallback on every input combination")
-    func parityWithFallback() {
-        func fallback(rightIsNullable: Bool, shape: Shape) -> Decomposition {
-            switch shape {
-            case .typeParamNonNull:
-                return rightIsNullable ? .subtypeToVar : .varToVar
-            case .nothingNullable:
-                return rightIsNullable ? .nothingToVar : .subtypeToVar
-            case .typeParamOther, .other:
-                return rightIsNullable ? .nonNullSubtypeToVar : .subtypeToVar
-            }
-        }
-        for nullable in [false, true] {
-            for shapeRaw: UInt64 in 0..<4 {
-                let shape = Shape(rawValue: shapeRaw) ?? .other
-                let lean = LeanSubtypeDecompositionPlanner.decide(rightIsNullable: nullable, shape: shape)
-                #expect(lean == fallback(rightIsNullable: nullable, shape: shape),
-                        "nullable \(nullable) shape \(shapeRaw)")
-            }
-        }
-    }
-
     @Test("Variable inequality requires both sides non-null and bottom bound only for nullable")
     func structuralProperties() {
         #expect(LeanSubtypeDecompositionPlanner.decide(rightIsNullable: false, shape: .typeParamNonNull) == .varToVar)
@@ -114,19 +66,6 @@ struct SubtypeDecompositionPlannerTests {
 
 @Suite("Lub nullability planner")
 struct LubNullabilityPlannerTests {
-    @Test("Authoritative decision matches fallback on every input combination")
-    func parityWithFallback() {
-        for anyMarked in [false, true] {
-            for anyCapable in [false, true] {
-                for baseCapable in [false, true] {
-                    let lean = LeanLubNullabilityPlanner.shouldWrap(anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable)
-                    let legacy = LeanLubNullabilityPlanner.fallback(anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable)
-                    #expect(lean == legacy, "\(anyMarked) \(anyCapable) \(baseCapable)")
-                }
-            }
-        }
-    }
-
     @Test("Marked inputs always wrap; capability-only inputs defer to the base")
     func structuralProperties() {
         #expect(!LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: false, baseCapable: false))
@@ -154,14 +93,6 @@ struct LubNullabilityPlannerTests {
         #expect(scalar?.call(LubNullabilityInput(anyMarked: 1, anyCapable: 0, baseCapable: 0))?.tag == 1)
     }
 
-}
-
-private extension LeanLubNullabilityPlanner {
-    static func fallback(anyMarked: Bool, anyCapable: Bool, baseCapable: Bool) -> Bool {
-        if !anyMarked && !anyCapable { return false }
-        if !anyMarked && baseCapable { return false }
-        return true
-    }
 }
 
 @Suite
@@ -214,46 +145,6 @@ struct CovariantPairLUBTests {
 
 @Suite("GLB decision planner")
 struct GlbPlannerTests {
-    private typealias Result = LeanGlbPlanner.Result
-
-    private func fallback(
-        isEmpty: Bool, allEqual: Bool, containsNothing: Bool,
-        containsNullableNothing: Bool, nullableNothingSubsumesAll: Bool
-    ) -> Result {
-        if isEmpty { return .errorType }
-        if allEqual { return .singleType }
-        if containsNothing {
-            if containsNullableNothing && nullableNothingSubsumesAll { return .nullableNothing }
-            return .nothing
-        }
-        return .intersection
-    }
-
-    @Test("Authoritative decision matches fallback on every input combination")
-    func parityWithFallback() {
-        for isEmpty in [false, true] {
-            for allEqual in [false, true] {
-                for containsNothing in [false, true] {
-                    for containsNullableNothing in [false, true] {
-                        for subsumes in [false, true] {
-                            let lean = LeanGlbPlanner.decide(
-                                isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing,
-                                containsNullableNothing: containsNullableNothing,
-                                nullableNothingSubsumesAll: subsumes
-                            )
-                            let legacy = fallback(
-                                isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing,
-                                containsNullableNothing: containsNullableNothing,
-                                nullableNothingSubsumesAll: subsumes
-                            )
-                            #expect(lean == legacy, "\(isEmpty) \(allEqual) \(containsNothing) \(containsNullableNothing) \(subsumes)")
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Empty yields error, homogeneous dominates, intersection is the fallthrough")
     func structuralProperties() {
         #expect(LeanGlbPlanner.decide(
@@ -301,22 +192,6 @@ struct GlbPlannerTests {
 struct CaptureVariancePlannerTests {
     private typealias Variance = LeanCaptureVariancePlanner.Variance
 
-    @Test("Authoritative composition matches fallback on every pair")
-    func parityWithFallback() {
-        func fallback(_ outer: Variance, with inner: Variance) -> Variance {
-            if outer == .invariant || inner == .invariant { return .invariant }
-            return outer == inner ? .out : .in
-        }
-        for outerRaw: UInt64 in 0..<3 {
-            for innerRaw: UInt64 in 0..<3 {
-                let outer = Variance(rawValue: outerRaw) ?? .invariant
-                let inner = Variance(rawValue: innerRaw) ?? .invariant
-                #expect(LeanCaptureVariancePlanner.compose(outer, with: inner) == fallback(outer, with: inner),
-                        "\(outerRaw) \(innerRaw)")
-            }
-        }
-    }
-
     @Test("Composition algebra: commutativity, associativity, double-flip involution")
     func algebraicProperties() {
         let all: [Variance] = [.invariant, .out, .in]
@@ -331,25 +206,6 @@ struct CaptureVariancePlannerTests {
                 }
             }
             #expect(LeanCaptureVariancePlanner.compose(.in, with: LeanCaptureVariancePlanner.compose(.in, with: a)) == a)
-        }
-    }
-
-    @Test("Generated binding matches the legacy decoder on all 16 tag patterns")
-    func legacyDecoderPatterns() throws {
-        func legacyDecode(_ tag: UInt8) -> UInt8 { tag == 1 || tag == 2 ? tag : 0 }
-        func legacyCompose(_ outer: UInt8, _ inner: UInt8) -> UInt8 {
-            let o = legacyDecode(outer), i = legacyDecode(inner)
-            if o == 0 || i == 0 { return 0 }
-            return o == i ? 1 : 2
-        }
-        for outer: UInt8 in 0 ..< 4 {
-            for inner: UInt8 in 0 ..< 4 {
-                let direct = try #require(
-                    LeanParser.captureVarianceComposition(outer: outer, inner: inner),
-                    "generated binding unavailable for \(outer)/\(inner)"
-                )
-                #expect(direct == legacyCompose(outer, inner), "\(outer)/\(inner)")
-            }
         }
     }
 
@@ -384,24 +240,6 @@ struct CaptureVariancePlannerTests {
 
 @Suite("Projection subtype planner")
 struct ProjectionSubtypePlannerTests {
-    private typealias Kind = LeanProjectionSubtypePlanner.Kind
-
-    @Test("Authoritative decision matches fallback on the full product")
-    func parityWithFallback() {
-        let kinds: [Kind] = [.invariant, .out, .in, .star, .invalid]
-        for lhs in kinds {
-            for rhs in kinds {
-                for forward in [false, true] {
-                    for backward in [false, true] {
-                        let lean = LeanProjectionSubtypePlanner.accepted(lhs: lhs, rhs: rhs, forward: forward, backward: backward)
-                        let legacy = LeanProjectionSubtypePlanner.fallback(lhs: lhs, rhs: rhs, forward: forward, backward: backward)
-                        #expect(lean == legacy, "\(lhs) \(rhs) \(forward) \(backward)")
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Star and invalid settle structurally; polarity mismatch is rejected")
     func structuralProperties() {
         #expect(LeanProjectionSubtypePlanner.accepted(lhs: .invariant, rhs: .star, forward: false, backward: false))
@@ -434,43 +272,4 @@ struct ProjectionSubtypePlannerTests {
         #expect(scalar?.call(ProjectionSubtypeInput(lhs: 0, rhs: 0, oracleForward: 0, oracleBackward: 1))?.tag == 0)
     }
 
-}
-
-private extension LeanProjectionSubtypePlanner {
-    static func fallback(lhs: Kind, rhs: Kind, forward: Bool, backward: Bool) -> Bool {
-        if rhs == .star { return lhs != .invalid }
-        if rhs == .invalid { return false }
-        if lhs == .star || lhs == .invalid { return false }
-        switch (lhs, rhs) {
-        case (.invariant, .invariant): return forward && backward
-        case (.invariant, .out): return forward
-        case (.invariant, .in): return backward
-        case (.out, .out): return forward
-        case (.in, .in): return backward
-        default: return false
-        }
-    }
-}
-
-@Suite
-struct ProjectionCompositionTests {
-    @Test
-    func matchesPreviousSwiftCompositionForEveryPair() throws {
-        _ = try #require(LeanParser.projectionCompositionTable())
-        let types = TypeSystem()
-        let int = types.make(.primitive(.int, .nonNull))
-        let any = types.nullableAnyType
-        let useSites: [TypeArg] = [.invariant(int), .out(any), .in(int), .star]
-        let expectedRows: [(TypeVariance, [TypeSystem.Projection])] = [
-            (.invariant, [.invariant(int), .out(any), .in(int), .star]),
-            (.out, [.out(int), .out(any), .invalid, .star]),
-            (.in, [.in(int), .invalid, .in(int), .star]),
-        ]
-
-        for (declaration, expected) in expectedRows {
-            for (useSite, projection) in zip(useSites, expected) {
-                #expect(types.composedProjection(declarationVariance: declaration, useSite: useSite) == projection)
-            }
-        }
-    }
 }

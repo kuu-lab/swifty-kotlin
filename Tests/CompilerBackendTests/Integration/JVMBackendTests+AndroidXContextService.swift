@@ -21,6 +21,9 @@ extension JVMBackendTests {
 
                 object ContextCompat {
                     @JvmStatic
+                    fun getSystemService(context: Context, ignored: Int): Any? = null
+
+                    @JvmStatic
                     fun <T : Any> getSystemService(context: Context, clazz: Class<T>): T? =
                         if (context.enabled && clazz == TestService::class.java) clazz.cast(TestService("service")) else null
                 }
@@ -41,6 +44,17 @@ extension JVMBackendTests {
             let compiled = try jvmTool("kotlinc", providers.map { $0.0 } + ["-d", library.path], root: root)
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let classpath = [library.path, own.path]
+            let index = try JVMClasspathIndex.load(classpath)
+            let facade = try #require(index.classes[JVMAndroidXContextService.facade])
+            #expect(facade.isKotlinFileFacade == true)
+            #expect(facade.methods.contains(where: JVMAndroidXContextService.isEntry))
+            #expect(index.classes["android/content/Context"] != nil)
+            let service = try #require(index.contextServiceMethod)
+            #expect(service.owner == JVMAndroidXContextService.compat)
+            #expect(service.name == "getSystemService")
+            #expect(service.descriptor == "(Landroid/content/Context;Ljava/lang/Class;)Ljava/lang/Object;")
+            #expect(service.isStatic)
+            #expect(!service.isProtected)
             let source = """
             import android.content.Context
             import android.content.TestService
