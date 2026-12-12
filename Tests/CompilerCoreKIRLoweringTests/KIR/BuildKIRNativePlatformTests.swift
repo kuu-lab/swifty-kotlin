@@ -46,7 +46,7 @@ extension BuildKIRRegressionTests {
 
         // Executable KIR includes bundled stdlib bodies; kirDump consumer
         // modules intentionally omit them in favor of the stdlib artifact.
-        let context = try kirContext(from: source, emit: .executable)
+        let context = try kirContext(from: source, emit: .executable, includeStdlib: true)
 
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -123,7 +123,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -203,7 +203,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -249,7 +249,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -332,7 +332,7 @@ extension BuildKIRRegressionTests {
             file: #filePath
         )
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -433,7 +433,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,

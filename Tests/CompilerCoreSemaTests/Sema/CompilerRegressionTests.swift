@@ -19,7 +19,7 @@ struct AssertionHelperRegressionTests {
             return a == null || b == null
         }
         """
-        let ctx = try semaContext(from: declarations)
+        let ctx = try semaContext(from: declarations, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -34,7 +34,7 @@ struct AssertionHelperRegressionTests {
             either(a, b)
             println(a.length + b.length)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0026" })
     }
 
@@ -48,7 +48,7 @@ struct AssertionHelperRegressionTests {
             stringify(null)
             equal(array, null)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -57,7 +57,7 @@ struct AssertionHelperRegressionTests {
         fun <R, V> probe(array: R, element: V, contains: R.(V) -> Boolean): Boolean {
             return array.contains(element)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -78,7 +78,7 @@ struct AssertionHelperRegressionTests {
             println(IntArray::get.invoke(intArrayOf(7), 0))
             println(arrayOf(42)::get.invoke(0))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -91,7 +91,7 @@ struct AssertionHelperRegressionTests {
             bound(42)
             unbound(listOf("a"), 42)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -99,7 +99,7 @@ struct AssertionHelperRegressionTests {
         let ctx = try semaContext(from: """
         fun <T> Array<T>.choose(value: T): T = value
         fun probe() { val bound: (Any) -> Any = arrayOf("a")::choose }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -109,7 +109,7 @@ struct AssertionHelperRegressionTests {
         class Bounded<T : Number>
         fun widen(value: Dep<String, *>): Dep<String, out String> = value
         fun bound(value: Bounded<*>): Bounded<out Number> = value
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -127,7 +127,7 @@ struct AssertionHelperRegressionTests {
             val b: B<Any, Any> = broad
             return b.foo()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -142,7 +142,7 @@ struct AssertionHelperRegressionTests {
             println(narrowBase.value)
         }
         class MarkerImpl : Marker
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -151,7 +151,7 @@ struct AssertionHelperRegressionTests {
         class Dep<A, B : A> {
             fun bad(value: Dep<Any?, *>): Dep<Any?, out A> = value
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -159,7 +159,7 @@ struct AssertionHelperRegressionTests {
         let ctx = try semaContext(from: """
         class Dep<A, B : A>
         fun bad(value: Dep<in String, *>): Dep<in String, out String> = value
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -168,7 +168,7 @@ struct AssertionHelperRegressionTests {
         fun wrongReceiver(contains: String.(Int) -> Boolean) = intArrayOf(1).contains(1)
         fun wrongArity(contains: IntArray.() -> Boolean) = intArrayOf(1).contains(1)
         fun wrongArgument(contains: IntArray.(String) -> Boolean) = intArrayOf(1).contains(1)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -179,7 +179,7 @@ struct AssertionHelperRegressionTests {
             val pick: String.((Int) -> Int) -> Int = { it(7) }
             println("a".pick { a, b -> a + b })
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -191,7 +191,7 @@ struct AssertionHelperRegressionTests {
             contract { callsInPlace(block, InvocationKind.EXACTLY_ONCE) }
             block()
         }
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("once"))
         #expect(sema.symbols.contractCallsInPlaceEffects(for: symbol).count == 1)
@@ -205,7 +205,7 @@ struct AssertionHelperRegressionTests {
             assertIsNot<Int>(value)
             println(value.length)
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let symbols = sema.symbols.lookupAll(fqName: [
@@ -229,7 +229,7 @@ struct AssertionHelperRegressionTests {
                 s.p = 1
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -247,7 +247,7 @@ struct AssertionHelperRegressionTests {
                 s.p = 1
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -266,7 +266,7 @@ struct AssertionHelperRegressionTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -285,7 +285,7 @@ struct AssertionHelperRegressionTests {
                 x.p = 1
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
     }
 }
@@ -402,7 +402,7 @@ struct Bug219GenericLambdaMemberResolutionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -418,7 +418,7 @@ struct Bug219GenericLambdaMemberResolutionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }

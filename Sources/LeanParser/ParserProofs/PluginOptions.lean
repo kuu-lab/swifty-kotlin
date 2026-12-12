@@ -1,4 +1,4 @@
-import ParserProofs.CLIArguments
+import ParserProofs.IncrementalCache
 
 set_option warningAsError true
 
@@ -79,7 +79,7 @@ def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (L
       if option.pluginID == pluginID && option.key == key then some option.value else none)
 
 def repeatedFixture : List UInt8 :=
-  encodeInput [
+  ParserProofs.CLIArguments.encodeInput [
     asciiBytes "plugin:example:annotation=first",
     asciiBytes "not-a-plugin",
     asciiBytes "plugin:other:annotation=ignored",
@@ -93,12 +93,12 @@ theorem repeated_values_preserve_input_order_instance :
   native_decide
 
 theorem empty_key_and_id_are_preserved_instance :
-    valuesFor (encodeInput [asciiBytes "plugin::=empty=key"])
+    valuesFor (ParserProofs.CLIArguments.encodeInput [asciiBytes "plugin::=empty=key"])
       (asciiBytes "") (asciiBytes "") = some [asciiBytes "empty=key"] := by
   native_decide
 
 theorem incomplete_flags_do_not_contribute_instance :
-    valuesFor (encodeInput [
+    valuesFor (ParserProofs.CLIArguments.encodeInput [
       asciiBytes "plugin:example-no-option-separator",
       asciiBytes "plugin:example:key-without-equals",
       asciiBytes "plugin:example:key=value"

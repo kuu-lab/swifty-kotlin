@@ -10,7 +10,7 @@ struct FunModifierAfterFunKeywordTests {
         let ctx = makeContextFromSource("""
         fun infix f(x: Int) = x
         fun main() { println(f(1)) }
-        """)
+        """, includeStdlib: true)
         try runFrontend(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0002" }
@@ -23,7 +23,7 @@ struct FunModifierAfterFunKeywordTests {
         let ctx = makeContextFromSource("""
         infix fun Int.f(x: Int) = this + x
         fun main() { println(1 f 2) }
-        """)
+        """, includeStdlib: true)
         try runFrontend(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }

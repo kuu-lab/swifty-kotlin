@@ -45,7 +45,7 @@ struct CallableIntersectionInvocationTests {
             testIntersection(Test)
             useSubtype(OK)
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -66,7 +66,7 @@ struct CallableIntersectionInvocationTests {
             val number = higherOrder { it + 1 }
             val higherName = higherReflected.name
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -82,7 +82,7 @@ struct CallableIntersectionInvocationTests {
             having(callable.name, callable)
 
         fun checked(): Assert<Int> = Assert(1).having(Int::inc)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -94,7 +94,7 @@ struct CallableIntersectionInvocationTests {
         fun <T, R> takesPair(callable: (T, T) -> R) = Unit
         fun <T, R, F> use(callable: F) where F : (T) -> R, F : KCallable<R> =
             takesPair(callable)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "(T) -> R bound must not satisfy (T, T) -> R")
     }
 
@@ -115,7 +115,7 @@ struct CallableIntersectionInvocationTests {
         """,
     ])
     func rejectsInvalidInvocationAfterCast(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected rejection: \(source)")
     }
 }
@@ -138,7 +138,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -160,7 +160,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -182,7 +182,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -211,7 +211,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -234,7 +234,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -254,7 +254,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             !errors.isEmpty,
@@ -278,7 +278,7 @@ struct CallableRefSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 

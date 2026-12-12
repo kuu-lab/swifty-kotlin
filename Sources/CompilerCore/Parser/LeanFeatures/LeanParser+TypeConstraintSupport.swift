@@ -1,0 +1,603 @@
+import Foundation
+
+package enum LeanGCRootLivenessPlanner {
+    private static let solve = LeanParser.featureSymbol("kswiftk_lean_parser_gc_root_liveness", as: LeanParser.WordPlan.self)
+
+    package static func packedRows(
+        rootCount: Int, blockStarts: [Int], successors: [[Int]], uses: [[Int]], defs: [[Int]]
+    ) -> [UInt64]? {
+        guard let solve, rootCount > 0, rootCount <= Int.max - 63, blockStarts.first == 0,
+              blockStarts.count == successors.count, uses.count == defs.count else { return nil }
+        let wordsPerBlock = (rootCount + 63) / 64
+        guard blockStarts.count <= Int.max / 2 / wordsPerBlock else { return nil }
+        var input = [UInt64(blockStarts.count), UInt64(rootCount)]
+        for (block, start) in blockStarts.enumerated() {
+            let end = block + 1 < blockStarts.count ? blockStarts[block + 1] : uses.count
+            guard start < end, end <= uses.count else { return nil }
+            input.append(UInt64(successors[block].count))
+            for successor in successors[block] {
+                guard blockStarts.indices.contains(successor) else { return nil }
+                input.append(UInt64(successor))
+            }
+            let eventCountIndex = input.count
+            input.append(0)
+            for instruction in start ..< end {
+                for bit in uses[instruction] {
+                    guard (0 ..< rootCount).contains(bit) else { return nil }
+                    input.append(UInt64(bit) << 1)
+                }
+                for bit in defs[instruction] {
+                    guard (0 ..< rootCount).contains(bit) else { return nil }
+                    input.append((UInt64(bit) << 1) | 1)
+                }
+            }
+            input[eventCountIndex] = UInt64(input.count - eventCountIndex - 1)
+        }
+        var output = [UInt64](repeating: 0, count: blockStarts.count * wordsPerBlock * 2)
+        let count = input.withUnsafeBufferPointer { input in
+            output.withUnsafeMutableBufferPointer { output in
+                solve(input.baseAddress!, input.count, output.baseAddress!, output.count)
+            }
+        }
+        return count == UInt64(output.count) ? output : nil
+    }
+}
+
+extension LeanParser {
+    enum AbstractActualMemberQuery: UInt8 {
+        case expectCount = 0
+        case actualCount = 1
+        case expectDeclaration = 2
+        case expectHasSignature = 3
+        case expectName = 4
+        case actualName = 5
+        case actualDeclaration = 6
+        case signaturesMatch = 7
+        case inheritAbstract = 8
+    }
+
+    private typealias MemberQuery = @convention(c) (UnsafeMutableRawPointer, UInt8, Int, Int) -> UInt
+    private typealias InheritAbstractActualMemberFlags = @convention(c) (
+        UnsafeMutableRawPointer, MemberQuery, UInt8, UInt8, UInt8, UInt8
+    ) -> UInt8
+
+    private static let inheritAbstractActualMemberFlagsEntry = featureSymbol(
+        "kswiftk_lean_parser_inherit_abstract_actual_member_flags", as: InheritAbstractActualMemberFlags.self
+    )
+
+    private static let abstractActualMemberQuery: MemberQuery = { context, rawQuery, expected, actual in
+        guard let query = AbstractActualMemberQuery(rawValue: rawQuery) else {
+            preconditionFailure("Lean requested an invalid abstract actual member query")
+        }
+        let callback = context.assumingMemoryBound(to: ((AbstractActualMemberQuery, Int, Int) -> UInt).self)
+        return callback.pointee(query, expected, actual)
+    }
+
+    static func inheritAbstractActualMemberFlags(
+        expectIsClass: Bool,
+        actualIsClass: Bool,
+        expectIsAbstract: Bool,
+        actualIsAbstract: Bool,
+        query: (AbstractActualMemberQuery, Int, Int) -> UInt
+    ) {
+        guard let inherit = inheritAbstractActualMemberFlagsEntry else {
+            preconditionFailure("Lean abstract actual member selection is unavailable")
+        }
+        let succeeded = withoutActuallyEscaping(query) { query in
+            var callback = query
+            return withUnsafeMutablePointer(to: &callback) { context in
+                inherit(
+                    UnsafeMutableRawPointer(context), abstractActualMemberQuery,
+                    expectIsClass ? 1 : 0, actualIsClass ? 1 : 0,
+                    expectIsAbstract ? 1 : 0, actualIsAbstract ? 1 : 0
+                )
+            }
+        }
+        precondition(succeeded == 1, "Lean failed to select abstract actual members")
+    }
+}
+
+extension LeanParser {
+    static func adaptedReferenceTarget(
+        _ input: AdaptedReferenceTargetInput
+    ) -> AdaptedReferenceTargetResult? {
+        runWordBatch([input])?.first
+    }
+}
+
+extension LeanParser {
+    enum ClassifierScopeKind: UInt8 {
+        case ordinary = 1
+        case file = 2
+        case explicitImport = 3
+        case defaultImport = 4
+        case starImport = 5
+
+        func encode(hasMatches: Bool) -> UInt8 {
+            (rawValue << 1) | (hasMatches ? 1 : 0)
+        }
+    }
+
+    enum ClassifierLookupQuery: UInt8 {
+        case next = 0
+        case saveFile = 1
+        case saveStar = 2
+        case splitDefaults = 3
+    }
+
+    enum ClassifierLookupWinner: UInt64 {
+        case none = 0
+        case current = 1
+        case file = 2
+        case builtin = 3
+        case starImport = 4
+        case defaultImport = 5
+    }
+
+    private typealias ClassifierQuery = @convention(c) (UnsafeRawPointer, UInt8) -> UInt8
+    private typealias ClassifierEntry = @convention(c) (UnsafeRawPointer, ClassifierQuery) -> UInt64
+    private static let classifierLookupEntry = featureSymbol(
+        "kswiftk_lean_parser_classifier_lookup", as: ClassifierEntry.self
+    )
+
+    static func classifierLookup(query: (ClassifierLookupQuery) -> UInt8) -> ClassifierLookupWinner? {
+        guard let entry = classifierLookupEntry else { return nil }
+        return withoutActuallyEscaping(query) { callback in
+            withUnsafePointer(to: callback) { context in
+                let winner = entry(context) { context, operation in
+                    let query = context.assumingMemoryBound(to: ((ClassifierLookupQuery) -> UInt8).self).pointee
+                    return query(ClassifierLookupQuery(rawValue: operation)!)
+                }
+                return ClassifierLookupWinner(rawValue: winner)
+            }
+        }
+    }
+}
+
+extension LeanParser {
+    /// Encodes one enclosing lambda for `ComposableContext.lean`. The bit
+    /// layout must match `disallowedBit`, `composableBit`, `inlineLambdaBit`,
+    /// and `inlineAnonymousFunctionBit` in the Lean proof module.
+    static func composableLambdaFacts(
+        isDisallowed: Bool,
+        isComposable: Bool,
+        isInlineLambda: Bool,
+        isInlineAnonymousFunction: Bool
+    ) -> UInt64 {
+        var facts: UInt64 = 0
+        if isDisallowed { facts |= 1 }
+        if isComposable { facts |= 2 }
+        if isInlineLambda { facts |= 4 }
+        if isInlineAnonymousFunction { facts |= 8 }
+        return facts
+    }
+
+    /// Runs the Lean composable-context state machine for one call context.
+    static func composableContextStatus(
+        lambdaFacts: [UInt64],
+        hasFunction: Bool,
+        isComposable: Bool,
+        isReadOnly: Bool,
+        isSuppressed: Bool
+    ) -> ComposableContextResult? {
+        runScan(ComposableContextInput(
+            lambdaFacts: lambdaFacts,
+            hasFunction: hasFunction,
+            isComposable: isComposable,
+            isReadOnly: isReadOnly,
+            isSuppressed: isSuppressed
+        ))
+    }
+}
+
+extension LeanParser {
+    enum UpperBoundKind: UInt8 {
+        case other = 0
+        case primitive = 1
+        case stringStruct = 2
+        case classType = 3
+        case interfaceType = 4
+    }
+
+    private typealias ReadUpperBoundKind = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt8
+    private typealias CheckUpperBoundSubtype = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> UInt8
+    private typealias EmitUpperBoundConflict = @convention(c) (UnsafeMutableRawPointer, Int, Int) -> Void
+    private typealias ConflictingClassUpperBounds = @convention(c) (
+        UnsafeMutableRawPointer, Int, ReadUpperBoundKind, CheckUpperBoundSubtype, EmitUpperBoundConflict
+    ) -> UInt8
+
+    private static let conflictingClassUpperBoundsEntry = featureSymbol(
+        "kswiftk_lean_parser_conflicting_class_upper_bounds", as: ConflictingClassUpperBounds.self
+    )
+
+    private final class UpperBoundContext {
+        let kindAt: (Int) -> UpperBoundKind
+        let isSubtype: (Int, Int) -> Bool
+        var conflict: (left: Int, right: Int)?
+
+        init(kindAt: @escaping (Int) -> UpperBoundKind, isSubtype: @escaping (Int, Int) -> Bool) {
+            self.kindAt = kindAt
+            self.isSubtype = isSubtype
+        }
+    }
+
+    static func firstConflictingClassUpperBounds(
+        count: Int,
+        diagnostics: DiagnosticEngine,
+        at range: SourceRange?,
+        kindAt: @escaping (Int) -> UpperBoundKind,
+        isSubtype: @escaping (Int, Int) -> Bool
+    ) -> (left: Int, right: Int)? {
+        guard count > 1 else { return nil }
+        guard let selectConflict = conflictingClassUpperBoundsEntry else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+
+        let context = UpperBoundContext(kindAt: kindAt, isSubtype: isSubtype)
+        let ok = withExtendedLifetime(context) {
+            selectConflict(
+                Unmanaged.passUnretained(context).toOpaque(),
+                count,
+                { state, index in
+                    Unmanaged<UpperBoundContext>.fromOpaque(state).takeUnretainedValue().kindAt(index).rawValue
+                },
+                { state, left, right in
+                    let context = Unmanaged<UpperBoundContext>.fromOpaque(state).takeUnretainedValue()
+                    return context.isSubtype(left, right) ? 1 : 0
+                },
+                { state, left, right in
+                    Unmanaged<UpperBoundContext>.fromOpaque(state).takeUnretainedValue().conflict = (left, right)
+                }
+            )
+        }
+        guard ok != 0 else {
+            reportUnavailable(diagnostics, at: range)
+            return nil
+        }
+        return context.conflict
+    }
+}
+
+extension LeanParser {
+    static func constraintBoundInsert(input: [UInt64], capacity: Int) -> [UInt64]? {
+        guard let result = runScan(
+            ConstraintBoundInsertInput(words: input),
+            capacityBoost: capacity + 4
+        ), result.valid != 0, result.output.count <= capacity else { return nil }
+        return result.output
+    }
+}
+
+extension LeanParser {
+    typealias ConstraintSolutionCandidate = @convention(c) (UnsafeMutableRawPointer, Int) -> UInt32
+    typealias ConstraintSolutionSubtype = @convention(c) (UnsafeMutableRawPointer, UInt32, UInt32) -> UInt8
+    typealias ConstraintSolutionEmit = @convention(c) (
+        UnsafeMutableRawPointer, UInt8, Int, UInt32, UInt32
+    ) -> Void
+    private typealias ConstraintSolutionSelection = @convention(c) (
+        UnsafePointer<UInt64>?, Int, Int, UInt32, UnsafeMutableRawPointer,
+        ConstraintSolutionCandidate, ConstraintSolutionCandidate,
+        ConstraintSolutionSubtype, ConstraintSolutionEmit
+    ) -> Int32
+
+    private static let constraintSolutionSelectionEntry = featureSymbol(
+        "kswiftk_lean_parser_select_constraint_solutions", as: ConstraintSolutionSelection.self
+    )
+
+    static func selectConstraintSolutions(
+        input: [UInt64],
+        rowCount: Int,
+        errorType: UInt32,
+        context: UnsafeMutableRawPointer,
+        lowerCandidate: ConstraintSolutionCandidate,
+        upperCandidate: ConstraintSolutionCandidate,
+        isSubtype: ConstraintSolutionSubtype,
+        emit: ConstraintSolutionEmit
+    ) -> Bool {
+        guard rowCount >= 0, let entry = constraintSolutionSelectionEntry
+        else { return false }
+        let (inputCount, overflow) = rowCount.multipliedReportingOverflow(by: 4)
+        guard !overflow, input.count == inputCount else { return false }
+        return input.withUnsafeBufferPointer { buffer in
+            entry(
+                buffer.baseAddress, buffer.count, rowCount, errorType, context,
+                lowerCandidate, upperCandidate, isSubtype, emit
+            ) == 1
+        }
+    }
+}
+
+extension LeanParser {
+    private typealias ExpectActualTypeShapeMatcher = @convention(c) (
+        UnsafePointer<UInt64>?, Int
+    ) -> UInt8
+
+    private static let expectActualTypeShapeEntry = featureSymbol(
+        "kswiftk_lean_parser_match_expect_actual_type_shape", as: ExpectActualTypeShapeMatcher.self
+    )
+
+    static func matchExpectActualTypeShape(words: [UInt64]) -> Bool {
+        guard let match = expectActualTypeShapeEntry else {
+            preconditionFailure("Lean expect/actual type shape matching is unavailable")
+        }
+        let result = words.withUnsafeBufferPointer { buffer in
+            match(buffer.baseAddress, buffer.count)
+        }
+        switch result {
+        case 0: return false
+        case 1: return true
+        default: preconditionFailure("Lean returned an invalid expect/actual type shape decision")
+        }
+    }
+}
+
+extension LeanParser {
+    enum IntegerWidth: UInt8 {
+        case int32 = 32
+        case int64 = 64
+    }
+
+    enum IntegerOperation: UInt8 {
+        case add = 0
+        case subtract = 1
+        case multiply = 2
+        case divide = 3
+        case remainder = 4
+        case bitwiseAnd = 5
+        case bitwiseOr = 6
+        case bitwiseXor = 7
+        case shl = 8
+        case shr = 9
+        case ushr = 10
+        case signedNarrow = 11
+        case unsignedNarrow = 12
+        case narrowedShr = 13
+    }
+
+    enum IntegerEvaluationError: Error {
+        case divisionByZero
+        case unavailable
+    }
+
+    static func evaluateFixedWidthInteger(
+        width: IntegerWidth, operation: IntegerOperation, lhs: Int64, rhs: Int64
+    ) throws(IntegerEvaluationError) -> Int64 {
+        guard let result = runWordBatch([ConstantIntegerArithmeticInput(
+            widthCode: width.rawValue,
+            opCode: operation.rawValue,
+            lhs: UInt64(bitPattern: lhs),
+            rhs: UInt64(bitPattern: rhs)
+        )])?.first else {
+            throw .unavailable
+        }
+        guard result.valid != 0 else { throw .divisionByZero }
+        return Int64(bitPattern: result.value)
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let flatStringReturnScalarBinding: FlatStringReturnScalar? = {
+        FlatStringReturnScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func flatStringReturnMode(resultIsAggregate: UInt8, bridgeable: UInt8) -> UInt8? {
+        flatStringReturnScalarBinding?.call(FlatStringReturnInput(resultIsAggregate: resultIsAggregate, bridgeable: bridgeable))?.mode
+    }
+}
+
+extension LeanParser {
+    /// Floating-point range membership plans use the generated word-ABI batch
+    /// dispatch because type identities are full-width words.
+    static func floatingPointRangeContainsDecision(
+        _ input: FloatingPointRangeContainsInput
+    ) -> FloatingPointRangeContainsResult? {
+        runWordBatch([input])?.first
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let glbDecisionScalarBinding: GlbDecisionScalar? = {
+        GlbDecisionScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func glbSelection(isEmpty: UInt8, allEqual: UInt8, containsNothing: UInt8, containsNullableNothing: UInt8, nullableNothingSubsumesAll: UInt8) -> UInt8? {
+        glbDecisionScalarBinding?.call(GlbDecisionInput(isEmpty: isEmpty, allEqual: allEqual, containsNothing: containsNothing, containsNullableNothing: containsNullableNothing, nullableNothingSubsumesAll: nullableNothingSubsumesAll))?.tag
+    }
+}
+
+extension LeanParser {
+    static func kirRelocatedLabelTargets(
+        rows: [UInt64], hasExistingMax: Bool, existingMaxBits: UInt64, rowCount: Int
+    ) -> [UInt64]? {
+        guard let result = runScan(KIRLabelRelocationScanInput(
+            rows: rows, hasExistingMax: hasExistingMax, existingMax: existingMaxBits
+        )), result.valid, result.targets.count == rowCount else { return nil }
+        return result.targets
+    }
+}
+
+extension LeanParser {
+    static func kirLabelFailureIndices(_ input: [UInt64], limit: Int, bodyCount: Int) -> [Int]? {
+        guard input.count >= 2, limit > 0 else { return nil }
+        guard let result = runScan(KIRLabelVerificationInput(words: input)), result.valid != 0 else { return nil }
+        var indices: [Int] = []
+        for rawIndex in result.failures {
+            guard let index = Int(exactly: rawIndex), index > (indices.last ?? -1), index < bodyCount else {
+                return nil
+            }
+            indices.append(index)
+        }
+        return indices
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let lubNullabilityScalarBinding: LubNullabilityScalar? = {
+        LubNullabilityScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func lubNullabilityDecision(anyMarked: UInt8, anyCapable: UInt8, baseCapable: UInt8) -> UInt8? {
+        lubNullabilityScalarBinding?.call(LubNullabilityInput(anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable))?.tag
+    }
+}
+
+extension LeanParser {
+    static func canonicalizeMangledTypeParameterIDs(_ bytes: [UInt8]) -> [UInt8]? {
+        // Each token consumes at least two bytes, and its canonical index can add digits.
+        let maximumTokenCount = bytes.count / 2
+        let extraDigitsPerToken = String(maximumTokenCount).utf8.count - 1
+        let (extraBytes, overflow) = maximumTokenCount.multipliedReportingOverflow(by: extraDigitsPerToken)
+        guard !overflow,
+              let result = runScan(MangledTypeParameterIDsInput(bytes: bytes), capacityBoost: extraBytes / 8 + 1),
+              let byteCountWord = result.words.first,
+              byteCountWord <= UInt64(Int.max)
+        else { return nil }
+        let byteCount = Int(byteCountWord)
+        let packedWordCount = byteCount / 8 + (byteCount % 8 == 0 ? 0 : 1)
+        guard result.words.count == 1 + packedWordCount else { return nil }
+        var output: [UInt8] = []
+        output.reserveCapacity(byteCount)
+        for index in 0 ..< byteCount {
+            let word = result.words[1 + index / 8]
+            output.append(UInt8(truncatingIfNeeded: word >> UInt64((index % 8) * 8)))
+        }
+        return output
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let nominalAlignmentScalarBinding: NominalAlignmentScalar? = {
+        NominalAlignmentScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func nominalAlignmentDecision(nullabilityOk: UInt8, sameSymbol: UInt8, reachable: UInt8) -> UInt8? {
+        nominalAlignmentScalarBinding?.call(NominalAlignmentInput(nullabilityOk: nullabilityOk, sameSymbol: sameSymbol, reachable: reachable))?.tag
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let nullAssertPlanScalarBinding: NullAssertPlanScalar? = {
+        NullAssertPlanScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func nullAssertDecision(
+        probeCannotBeNull: UInt8, hasMessage: UInt8, hasPrimitiveUnbox: UInt8, hasValueClassUnbox: UInt8
+    ) -> NullAssertPlanResult? {
+        nullAssertPlanScalarBinding?.call(
+            NullAssertPlanInput(
+                probeCannotBeNull: probeCannotBeNull, hasMessage: hasMessage,
+                hasPrimitiveUnbox: hasPrimitiveUnbox, hasValueClassUnbox: hasValueClassUnbox
+            )
+        )
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar bindings: a
+    /// missing symbol disables only this feature.
+    private static let physicalReprScalarBinding: PhysicalReprScalar? = {
+        PhysicalReprScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    private static let physicalFieldIndexScalarBinding: PhysicalFieldIndexScalar? = {
+        PhysicalFieldIndexScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func physicalReprTag(isStringStruct: UInt8) -> UInt8? {
+        physicalReprScalarBinding?.call(PhysicalReprInput(isStringStruct: isStringStruct))?.repr
+    }
+
+    static func physicalFieldIndexTag(field: UInt8) -> UInt8? {
+        physicalFieldIndexScalarBinding?.call(PhysicalFieldIndexInput(field: field))?.index
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: the
+    /// symbol is resolved once, and a missing symbol disables only this
+    /// feature without affecting others.
+    private static let signatureVarianceScalarBinding: SignatureVarianceScalar? = {
+        SignatureVarianceScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func signatureVarianceScalar(
+        kind: UInt8,
+        declVariance: UInt8,
+        parameterPosition: Bool,
+        suppressed: Bool,
+        argumentFinal: Bool,
+        forcedWildcard: Bool
+    ) -> UInt8? {
+        signatureVarianceScalarBinding?.call(
+            SignatureVarianceInput(
+                kind: kind,
+                declVariance: declVariance,
+                parameterPosition: parameterPosition ? 1 : 0,
+                suppressed: suppressed ? 1 : 0,
+                argumentFinal: argumentFinal ? 1 : 0,
+                forcedWildcard: forcedWildcard ? 1 : 0
+            )
+        )?.tag
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let suspendConversionScalarBinding: SuspendConversionScalar? = {
+        SuspendConversionScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func suspendConversionDecision(targetIsSuspendFunction: UInt8, kind: UInt8, isSuspend: UInt8, nonNull: UInt8) -> UInt8? {
+        suspendConversionScalarBinding?.call(SuspendConversionInput(targetIsSuspendFunction: targetIsSuspendFunction, kind: kind, isSuspend: isSuspend, nonNull: nonNull))?.tag
+    }
+}
+
+extension LeanParser {
+    private static let thrownChannelPlanScalarBinding: ThrownChannelPlanScalar? = {
+        ThrownChannelPlanScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func thrownSlotPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> UInt8? {
+        thrownChannelPlanScalarBinding?.call(ThrownChannelPlanInput(
+            hasSlot: hasSlot ? 1 : 0, hasResult: hasResult ? 1 : 0, hasCopyTarget: hasCopyTarget ? 1 : 0
+        ))?.planCode
+    }
+}
+
+extension LeanParser {
+    /// Cached per-feature resolution of the generated scalar binding: a
+    /// missing symbol disables only this feature.
+    private static let valueClassReadPlanScalarBinding: ValueClassReadPlanScalar? = {
+        ValueClassReadPlanScalar(resolve: resolveFeatureSymbol)
+    }()
+
+    static func valueClassReadPlan(
+        executingConstructorThis: UInt8, valueClassReceiver: UInt8, nullableUnderlyingReceiver: UInt8,
+        nullableUnderlyingRepresentation: UInt8, primitivePayloadUnbox: UInt8,
+        nullableReferenceBackedReceiver: UInt8, nonNullValueClassReceiver: UInt8, receiverAlreadyRawPayload: UInt8
+    ) -> ValueClassReadPlanResult? {
+        valueClassReadPlanScalarBinding?.call(
+            ValueClassReadPlanInput(
+                executingConstructorThis: executingConstructorThis, valueClassReceiver: valueClassReceiver,
+                nullableUnderlyingReceiver: nullableUnderlyingReceiver,
+                nullableUnderlyingRepresentation: nullableUnderlyingRepresentation,
+                primitivePayloadUnbox: primitivePayloadUnbox,
+                nullableReferenceBackedReceiver: nullableReferenceBackedReceiver,
+                nonNullValueClassReceiver: nonNullValueClassReceiver,
+                receiverAlreadyRawPayload: receiverAlreadyRawPayload
+            )
+        )
+    }
+}

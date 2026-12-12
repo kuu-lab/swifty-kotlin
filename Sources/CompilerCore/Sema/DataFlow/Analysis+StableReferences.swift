@@ -129,35 +129,53 @@ extension DataFlowAnalyzer {
     }
 
     func isStableTopLevelProperty(_ property: SymbolID, ast: ASTModule, sema: SemaModule) -> Bool {
-        guard sema.symbols.symbol(property)?.kind == .property,
-              sema.symbols.extensionPropertyReceiverType(for: property) == nil,
-              sema.symbols.parentSymbol(for: property).map({
-                  sema.symbols.symbol($0)?.kind == .package
-              }) ?? true
-        else {
-            return false
+        guard sema.symbols.symbol(property)?.kind == .property else { return false }
+        var facts: LeanPropertyStability.Facts = []
+        if sema.symbols.extensionPropertyReceiverType(for: property) != nil {
+            facts.insert(.extensionProperty)
+        } else if let parent = sema.symbols.parentSymbol(for: property),
+                  sema.symbols.symbol(parent)?.kind != .package
+        {
+            facts.insert(.nonPackageParent)
         }
+        guard LeanPropertyStability.accepts(.topLevel, facts: facts) else { return false }
         return isStableMemberProperty(property, ast: ast, sema: sema)
     }
 
     private func hasStableMemberDeclaration(_ property: SymbolID, ast: ASTModule, sema: SemaModule) -> Bool {
-        guard let symbol = sema.symbols.symbol(property), symbol.kind == .property,
-              !symbol.flags.contains(.mutable), !symbol.flags.contains(.openType),
-              !symbol.flags.contains(.abstractType), !symbol.flags.contains(.importedLibrary),
-              sema.symbols.extensionPropertyReceiverType(for: property) == nil,
-              let declID = sema.bindings.declSymbols.first(where: { $0.value == property })?.key,
-              case let .propertyDecl(decl) = ast.arena.decl(declID)
-        else { return false }
-        if decl.modifiers.contains(.override), !decl.modifiers.contains(.final),
-           let owner = sema.symbols.parentSymbol(for: property),
-           let ownerSymbol = sema.symbols.symbol(owner),
-           ownerSymbol.flags.contains(.openType) || ownerSymbol.flags.contains(.abstractType)
+        guard let symbol = sema.symbols.symbol(property), symbol.kind == .property else { return false }
+        var symbolFacts: LeanPropertyStability.Facts = []
+        if symbol.flags.contains(.mutable) { symbolFacts.insert(.mutable) }
+        if symbol.flags.contains(.openType) { symbolFacts.insert(.openProperty) }
+        if symbol.flags.contains(.abstractType) { symbolFacts.insert(.abstractProperty) }
+        if symbol.flags.contains(.importedLibrary) { symbolFacts.insert(.imported) }
+        guard LeanPropertyStability.accepts(.memberSymbol, facts: symbolFacts) else { return false }
+
+        var declarationFacts: LeanPropertyStability.Facts = []
+        if sema.symbols.extensionPropertyReceiverType(for: property) != nil {
+            declarationFacts.insert(.extensionProperty)
+        } else if let declID = sema.bindings.declSymbols.first(where: { $0.value == property })?.key,
+                  case let .propertyDecl(decl) = ast.arena.decl(declID)
         {
-            return false
+            declarationFacts.insert(.sourceDeclaration)
+            if decl.delegateExpression != nil { declarationFacts.insert(.delegated) }
+            if decl.modifiers.contains(.open) { declarationFacts.insert(.openProperty) }
+            if decl.modifiers.contains(.abstract) { declarationFacts.insert(.abstractProperty) }
+            if decl.getter.map({ $0.body != .unit }) == true { declarationFacts.insert(.customGetter) }
+
+            let isOverride = decl.modifiers.contains(.override)
+            let isFinal = decl.modifiers.contains(.final)
+            if isOverride { declarationFacts.insert(.overrideProperty) }
+            if isFinal { declarationFacts.insert(.finalProperty) }
+            if isOverride, !isFinal,
+               let owner = sema.symbols.parentSymbol(for: property),
+               let ownerFlags = sema.symbols.symbol(owner)?.flags
+            {
+                if ownerFlags.contains(.openType) { declarationFacts.insert(.openOwner) }
+                if ownerFlags.contains(.abstractType) { declarationFacts.insert(.abstractOwner) }
+            }
         }
-        return decl.delegateExpression == nil
-            && !decl.modifiers.contains(.open) && !decl.modifiers.contains(.abstract)
-            && (decl.getter == nil || decl.getter?.body == .unit)
+        return LeanPropertyStability.accepts(.memberDeclaration, facts: declarationFacts)
     }
 
     func whenElseState(subjectSymbol: SymbolID, subjectType: TypeID, hasExplicitNullBranch: Bool, base: DataFlowState, sema: SemaModule) -> DataFlowState {

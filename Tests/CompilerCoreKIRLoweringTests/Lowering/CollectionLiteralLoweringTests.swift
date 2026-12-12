@@ -1910,6 +1910,8 @@ struct CollectionLiteralLoweringTests {
         ("firstOrNull", "kk_sequence_firstOrNull"),
         ("last", "kk_sequence_last"),
         ("lastOrNull", "kk_sequence_lastOrNull"),
+        ("single", "kk_sequence_single"),
+        ("singleOrNull", "kk_sequence_singleOrNull"),
         ("count", "kk_sequence_count"),
     ])
     func testSequenceBoxCallRewritesToRuntimeBridge(
@@ -1979,6 +1981,60 @@ struct CollectionLiteralLoweringTests {
         )
     }
 
+    @Test
+    func testLinkedStubSingleOnSequenceBoxRewritesViaSymbolFQName() throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (ctx, _, symbols) = makeKIRContextWithSema(interner: interner)
+        let singleSymbol = symbols.define(
+            kind: .function,
+            name: interner.intern("single"),
+            fqName: [interner.intern("kotlin"), interner.intern("sequences"), interner.intern("single")],
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
+        let seq = arena.appendExpr(.temporary(0))
+        let seed = arena.appendExpr(.temporary(1))
+        let next = arena.appendExpr(.temporary(2))
+        let result = arena.appendExpr(.temporary(3))
+        let (module, declID) = makeModule(body: [
+            .call(
+                callee: interner.intern("__kk_sequence_generate"),
+                arguments: [seed, next],
+                result: seq,
+                canThrow: false
+            ),
+            .call(
+                symbol: singleSymbol,
+                callee: interner.intern("kk_fn_single_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_6x73696e676c65"),
+                arguments: [seq],
+                result: result,
+                canThrow: true
+            ),
+            .returnUnit,
+        ], interner: interner, arena: arena)
+        try runPass(module: module, kirCtx: ctx)
+        let callees = calleesInDecl(declID, module: module, interner: interner)
+        #expect(callees.contains("kk_sequence_single"), "linked single should use its runtime bridge, got: \(callees)")
+    }
+
+    @Test(arguments: ["first", "firstOrNull", "last", "lastOrNull", "single", "singleOrNull", "count"])
+    func testPredicateSequenceTerminalsKeepBundledCall(name: String) throws {
+        let interner = StringInterner()
+        let arena = KIRArena()
+        let (module, declID) = buildSequenceCall(
+            callee: name,
+            argCount: 1,
+            interner: interner,
+            arena: arena
+        )
+        try runPass(module: module, kirCtx: makeKIRContext(interner: interner))
+        let callees = calleesInDecl(declID, module: module, interner: interner)
+        #expect(callees.contains(name), "predicate overload should retain the bundled \(name) call, got: \(callees)")
+        #expect(!callees.contains("kk_sequence_\(name)"), "predicate overload has no unary runtime bridge, got: \(callees)")
+    }
+
     /// A `Sequence`-typed value with no confirmed runtime-box provenance must
     /// keep the bundled `take`/`last` implementations (source-backed or
     /// unknown receivers are never rewritten).
@@ -2032,6 +2088,15 @@ struct CollectionLiteralLoweringTests {
         let seq = arena.appendExpr(.temporary(2))
         let n = arena.appendExpr(.temporary(3))
         let taken = arena.appendExpr(.temporary(4))
+        let firstSymbol = symbols.define(
+            kind: .function,
+            name: interner.intern("first"),
+            fqName: [interner.intern("kotlin"), interner.intern("sequences"), interner.intern("first")],
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
+        let first = arena.appendExpr(.temporary(5))
         let (module, declID) = makeModule(body: [
             .call(
                 symbol: genSymbol,
@@ -2041,6 +2106,13 @@ struct CollectionLiteralLoweringTests {
                 canThrow: true
             ),
             .call(callee: interner.intern("take"), arguments: [seq, n], result: taken, canThrow: true),
+            .call(
+                symbol: firstSymbol,
+                callee: interner.intern("kk_fn_first_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_5x6669727374"),
+                arguments: [seq],
+                result: first,
+                canThrow: true
+            ),
             .returnUnit,
         ], interner: interner, arena: arena)
         try runPass(module: module, kirCtx: ctx)
@@ -2050,6 +2122,8 @@ struct CollectionLiteralLoweringTests {
             "source-object generateSequence result must not rewrite take, got: \(callees)"
         )
         #expect(callees.contains("take"), "bundled take call should survive, got: \(callees)")
+        #expect(!callees.contains("kk_sequence_first"), "source-object terminal must keep its source implementation, got: \(callees)")
+        #expect(callees.contains("kk_fn_first_25356__13x4B53776966744B5374646c6962_6x6b6f746c696e_9x73657175656e636573_5x6669727374"))
     }
 
     /// The seeded `generateSequence(seed, nextFunction)` overload returns a

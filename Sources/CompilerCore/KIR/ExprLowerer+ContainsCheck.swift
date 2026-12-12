@@ -216,52 +216,37 @@ extension ExprLowerer {
         return false
     }
 
-    private enum FloatingPointRangeContainsPlan {
-        /// `x in a..b` / `x in a..<b` on a Float range with a Double operand.
-        /// The JVM `in` intrinsic compares the promoted bounds
-        /// (`a.toDouble() <= x && x <= b.toDouble()`), so the operand keeps its
-        /// full Double precision at the boundary — a `value.toFloat()`
-        /// membership check rounds edge Doubles onto the bound and disagrees.
-        case promoteFloatBounds(endExclusive: Bool)
-        case truncateValueToFloat
-        case floatDirect
-        case doubleDirect
-    }
-
     private func floatingPointRangeContainsPlan(
         for rangeExpr: ExprID,
         value valueExpr: ExprID,
         sema: SemaModule,
-        ast: ASTModule) -> FloatingPointRangeContainsPlan? {
+        ast: ASTModule) -> LeanFloatingPointRangeContainsPlanner.Plan? {
         let elementType = sema.bindings.floatingPointRangeElementType(forExpr: rangeExpr)
             ?? sema.bindings.identifierSymbol(for: rangeExpr).flatMap {
                 sema.bindings.floatingPointRangeElementType(forSymbol: $0)
         }
-        guard let elementType else { return nil }
         let valueType = sema.types.makeNonNullable(
             sema.bindings.exprTypes[valueExpr] ?? sema.types.anyType
         )
-        if elementType == sema.types.floatType {
-            if valueType == sema.types.floatType {
-                return .floatDirect
-            }
-            guard valueType == sema.types.doubleType else { return nil }
-            if case let .binary(op, _, _, _) = ast.arena.expr(rangeExpr),
-               op == .rangeTo || op == .rangeUntil
-            {
-                return .promoteFloatBounds(endExclusive: op == .rangeUntil)
-            }
-            return .truncateValueToFloat
+        let rangeOperator: BinaryOp?
+        if case let .binary(op, _, _, _) = ast.arena.expr(rangeExpr) {
+            rangeOperator = op
+        } else {
+            rangeOperator = nil
         }
-        if elementType == sema.types.doubleType {
-            guard valueType == sema.types.doubleType || valueType == sema.types.floatType else { return nil }
-            return .doubleDirect
-        }
-        return nil
+        return LeanFloatingPointRangeContainsPlanner.authoritativePlan(
+            .init(
+                elementType: elementType,
+                valueType: valueType,
+                floatType: sema.types.floatType,
+                doubleType: sema.types.doubleType,
+                rangeOperator: rangeOperator
+            )
+        )
     }
 
     private func emitFloatingPointRangeContains(
-        _ plan: FloatingPointRangeContainsPlan,
+        _ plan: LeanFloatingPointRangeContainsPlanner.Plan,
         rangeID: KIRExprID,
         valueID: KIRExprID,
         valueExpr: ExprID,
