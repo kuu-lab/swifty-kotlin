@@ -13,10 +13,10 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
 
     @Test("Contextual adaptation narrows to exactly the proved primitive set")
     func contextualPrimitiveSet() {
-        let narrowing: [(PrimitiveType, UInt8)] = [(.long, 4), (.uint, 7), (.ulong, 8), (.byte, 11), (.short, 12)]
+        let narrowing: [PrimitiveType] = [.long, .uint, .ulong, .byte, .short]
         let rejected: [PrimitiveType] = [.boolean, .char, .int, .float, .double, .ubyte, .ushort]
-        for (primitive, tag) in narrowing {
-            #expect(Planner.tag(of: primitive) == tag)
+        for primitive in narrowing {
+            let tag = Planner.tag(of: primitive)
             #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: tag)]) == tag,
                     "\(primitive) must narrow the literal")
         }

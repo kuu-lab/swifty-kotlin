@@ -10,7 +10,7 @@ package kotlin.reflect
 import kotlin.internal.KsSymbolName
 
 // `__kk_kclass_cast` is a throwing runtime entry (`isThrowing: true` in
-// RuntimeABISpec+Operator.swift); ABILoweringPass appends the `outThrown`
+// RuntimeABISpec+NumericOperations.swift); ABILoweringPass appends the `outThrown`
 // argument automatically, so the Kotlin declaration lists only the two value
 // parameters.
 @KsSymbolName("__kk_kclass_cast")

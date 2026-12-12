@@ -63,6 +63,13 @@ public final class DiagnosticEngine: @unchecked Sendable {
         return worker
     }
 
+    func copySuppressions(from source: DiagnosticEngine) {
+        let entries = source.lock.withLock { source.suppressions }
+        lock.withLock {
+            suppressions.merge(entries) { current, imported in current + imported }
+        }
+    }
+
     public func addSuppression(code: String, range: SourceRange) {
         let expandedCodes = DiagnosticRegistry.suppressionCodes(for: code)
         guard !expandedCodes.isEmpty else {

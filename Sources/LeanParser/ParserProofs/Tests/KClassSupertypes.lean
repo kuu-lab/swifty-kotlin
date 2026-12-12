@@ -1,4 +1,4 @@
-import ParserProofs.KClassSupertypes
+import ParserProofs.ReflectionMetadata
 
 namespace ParserProofs.Tests.KClassSupertypes
 
