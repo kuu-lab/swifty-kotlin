@@ -1,4 +1,4 @@
-import ParserProofs.CaptureVariance
+import ParserProofs.TypeVarianceBounds
 
 namespace ParserProofs.MemberWriteApproximation
 
