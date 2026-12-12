@@ -136,71 +136,11 @@ extension BuildASTPhase {
             return []
         }
 
-        var segments: [[Token]] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var seenOpeningBrace = false
-
-        for token in tokens {
-            if !seenOpeningBrace {
-                if token.kind == .symbol(.lBrace) {
-                    seenOpeningBrace = true
-                }
-                continue
-            }
-
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.rBrace)
-            {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                break
-            }
-
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.semicolon)
-            {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                break
-            }
-
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.comma)
-            {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                continue
-            }
-
-            depth.track(token.kind)
-            current.append(token)
-        }
-        if !current.isEmpty {
-            segments.append(current)
-        }
-
+        let ranges = requireLeanResult(LeanParser.enumEntryFallbackRanges(tokens))
         var entries: [EnumEntryDecl] = []
-        entries.reserveCapacity(segments.count)
-        for segment in segments {
-            let hasDeclKeyword = segment.contains(where: { token in
-                switch token.kind {
-                case .keyword(.val), .keyword(.var), .keyword(.fun),
-                     .keyword(.class), .keyword(.object), .keyword(.interface),
-                     .keyword(.typealias), .keyword(.constructor), .softKeyword(.constructor):
-                    return true
-                default:
-                    return false
-                }
-            })
-            if hasDeclKeyword { continue }
-
+        entries.reserveCapacity(ranges.count)
+        for range in ranges {
+            let segment = Array(tokens[range])
             var annotations: [AnnotationNode] = []
             var annotIndex = 0
             while annotIndex < segment.count, segment[annotIndex].kind == .symbol(.at) {

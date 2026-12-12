@@ -611,16 +611,27 @@ def enumBodyActionCode : EnumBodyAction → Nat
 def encodeEnumBodyPlan (plan : EnumBodyPlan) : Nat :=
   enumBodyActionCode plan.action * 2 + (if plan.entryListEnded then 1 else 0)
 
+inductive EnumBodyBoundary where
+  | comma | semicolon | closeBrace
+  deriving DecidableEq
+
+def enumBodyBoundary : Kind → Option EnumBodyBoundary
+  | .comma => some .comma
+  | .semicolon => some .semicolon
+  | .closeBrace => some .closeBrace
+  | _ => none
+
 def enumBodyPlanModel (input : Input) (index : Nat) (entryListEnded declarationStarts : Bool) : EnumBodyPlan :=
   let token := input.get index
+  let boundary := enumBodyBoundary token.kind
   let result : EnumBodyAction × Bool :=
     if token.kind == .eof then (.eof, entryListEnded)
-    else if token.kind == .closeBrace then (.close, entryListEnded)
+    else if boundary == some .closeBrace then (.close, entryListEnded)
     else if declarationStarts then (.declaration, entryListEnded)
     else if !entryListEnded && (token.identifierLike || enumEntryAfterAnnotations input index) then
       (.enumEntry, entryListEnded)
-    else if token.kind == .comma || token.kind == .semicolon then
-      (.separator, entryListEnded || token.kind == .semicolon)
+    else if boundary.isSome then
+      (.separator, entryListEnded || boundary == some .semicolon)
     else
       (.statement, entryListEnded)
   ⟨result.1, index, result.2⟩
@@ -628,7 +639,7 @@ def enumBodyPlanModel (input : Input) (index : Nat) (entryListEnded declarationS
 def enumBodyItemPlan (input : Input) (index : Nat) (entryListEnded : Bool)
     (probe : IO GenuineVerdict) : IO EnumBodyPlan := do
   let token := input.get index
-  if token.kind == .eof || token.kind == .closeBrace then
+  if token.kind == .eof || enumBodyBoundary token.kind == some .closeBrace then
     return enumBodyPlanModel input index entryListEnded false
   let declarationStarts ← enumBodyStartsDeclaration input index probe
   return enumBodyPlanModel input index entryListEnded declarationStarts
@@ -636,7 +647,7 @@ def enumBodyItemPlan (input : Input) (index : Nat) (entryListEnded : Bool)
 theorem enumBodyItemPlanStopsAtCloseBrace (close : (input.get index).kind = .closeBrace) :
     enumBodyItemPlan input index entryListEnded probe =
       pure ⟨.close, index, entryListEnded⟩ := by
-  simp [enumBodyItemPlan, enumBodyPlanModel, close]
+  simp [enumBodyItemPlan, enumBodyPlanModel, close, enumBodyBoundary]
 
 theorem enumBodyItemPlanStopsAtEOF (eof : (input.get index).kind = .eof) :
     enumBodyItemPlan input index entryListEnded probe =
@@ -650,7 +661,7 @@ theorem enumBodyPlanKeepsCursor (input : Input) (index : Nat) (entryListEnded de
 theorem enumBodyPlanStopsAtCloseBrace (close : (input.get index).kind = .closeBrace) :
     let plan := enumBodyPlanModel input index entryListEnded declarationStarts
     plan.action = .close ∧ plan.cursor = index ∧ plan.entryListEnded = entryListEnded := by
-  simp [enumBodyPlanModel, close]
+  simp [enumBodyPlanModel, close, enumBodyBoundary]
 
 theorem enumBodyPlanStopsAtEOF (eof : (input.get index).kind = .eof) :
     let plan := enumBodyPlanModel input index entryListEnded declarationStarts
@@ -663,7 +674,7 @@ theorem enumBodySemicolonEndsEntryList
     (notDeclaration : declarationStarts = false) :
     let plan := enumBodyPlanModel input index entryListEnded declarationStarts
     plan.action = .separator ∧ plan.cursor = index ∧ plan.entryListEnded = true := by
-  simp [enumBodyPlanModel, semicolon, notIdentifier, notDeclaration, enumEntryAfterAnnotations]
+  simp [enumBodyPlanModel, enumBodyBoundary, semicolon, notIdentifier, notDeclaration, enumEntryAfterAnnotations]
 
 theorem enumBodyCommaPreservesEntryList
     (comma : (input.get index).kind = .comma)
@@ -671,14 +682,14 @@ theorem enumBodyCommaPreservesEntryList
     (notDeclaration : declarationStarts = false) :
     let plan := enumBodyPlanModel input index entryListEnded declarationStarts
     plan.action = .separator ∧ plan.cursor = index ∧ plan.entryListEnded = entryListEnded := by
-  simp [enumBodyPlanModel, comma, notIdentifier, notDeclaration, enumEntryAfterAnnotations]
+  simp [enumBodyPlanModel, enumBodyBoundary, comma, notIdentifier, notDeclaration, enumEntryAfterAnnotations]
 
 theorem enumBodyNamedIdentifierStartsEntry
     (identifier : (input.get index).kind = .identifier)
     (identifierLike : (input.get index).identifierLike = true)
     (notDeclaration : declarationStarts = false) :
     (enumBodyPlanModel input index false declarationStarts).action = .enumEntry := by
-  simp [enumBodyPlanModel, identifier, identifierLike, notDeclaration, enumEntryAfterAnnotations]
+  simp [enumBodyPlanModel, enumBodyBoundary, identifier, identifierLike, notDeclaration, enumEntryAfterAnnotations]
 
 theorem enumBodyIdentifierAfterEntryListIsStatement
     (identifier : (input.get index).kind = .identifier)
@@ -686,7 +697,7 @@ theorem enumBodyIdentifierAfterEntryListIsStatement
     (notDeclaration : declarationStarts = false) :
     let plan := enumBodyPlanModel input index true declarationStarts
     plan.action = .statement ∧ plan.cursor = index ∧ plan.entryListEnded := by
-  simp [enumBodyPlanModel, identifier, identifierLike, notDeclaration, enumEntryAfterAnnotations]
+  simp [enumBodyPlanModel, enumBodyBoundary, identifier, identifierLike, notDeclaration, enumEntryAfterAnnotations]
 
 theorem enumBodyCompanionObjectStartsDeclaration
     (companion : (input.get index).kind = .companionKeyword)
