@@ -122,7 +122,7 @@ theorem local_fields (entry : Entry) :
   have crcFits : entry.crc.toNat < 256 ^ 4 := entry.crc.toBitVec.isLt
   have sizeFits : entry.size.toNat < 256 ^ 4 := entry.size.toBitVec.isLt
   have nameFits : entry.nameLength.toNat < 256 ^ 2 := entry.nameLength.toBitVec.isLt
-  simp [localHeader, storedFields, List.drop_append_eq_append_drop, List.take_append_eq_append_take,
+  simp [localHeader, storedFields, List.drop_append, List.take_append,
     List.drop_of_length_le, List.take_of_length_le,
     readLE_le _ _ crcFits, readLE_le _ _ sizeFits, readLE_le _ _ nameFits] <;> decide
 
@@ -132,7 +132,7 @@ theorem central_fields (entry : Entry) (offset : Nat) (fits : offset < 256 ^ 4) 
     ((centralHeader entry offset).drop 16 |>.take 16) =
       ((localHeader entry).drop 14 |>.take 16) ∧
     readLE ((centralHeader entry offset).drop 42 |>.take 4) = offset := by
-  simp [localHeader, centralHeader, storedFields, List.drop_append_eq_append_drop, List.take_append_eq_append_take,
+  simp [localHeader, centralHeader, storedFields, List.drop_append, List.take_append,
     List.drop_of_length_le, List.take_of_length_le,
     readLE_le _ _ fits] <;> decide
 
@@ -144,7 +144,7 @@ theorem end_fields (count size offset : Nat)
     readLE ((endRecord count size offset).drop 12 |>.take 4) = size ∧
     readLE ((endRecord count size offset).drop 16 |>.take 4) = offset ∧
     (endRecord count size offset).drop 20 = [0, 0] := by
-  simp [endRecord, List.drop_append_eq_append_drop, List.take_append_eq_append_take,
+  simp [endRecord, List.drop_append, List.take_append,
     List.drop_of_length_le, List.take_of_length_le, readLE_le _ _ countFits,
     readLE_le _ _ sizeFits, readLE_le _ _ offsetFits] <;> decide
 
