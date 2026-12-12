@@ -5,6 +5,7 @@ import RuntimeABI
 enum JVMEmissionError: Error, CustomStringConvertible {
     case limit(String)
     case constantPoolPlannerUnavailable
+    case metadataFlagsUnavailable
     case jarChecksumUnavailable
     case duplicateJarEntry(String)
     case runtimeBuildFailed(String)
@@ -13,6 +14,7 @@ enum JVMEmissionError: Error, CustomStringConvertible {
         switch self {
         case let .limit(message): message
         case .constantPoolPlannerUnavailable: "Unable to run the bundled Lean JVM constant pool planner."
+        case .metadataFlagsUnavailable: "Unable to run the bundled Lean JVM metadata flag encoder."
         case .jarChecksumUnavailable: "Unable to run the bundled Lean JVM JAR checksum."
         case let .duplicateJarEntry(name): "Duplicate JVM JAR entry: \(name)."
         case let .runtimeBuildFailed(message): "Cannot build the bundled JVM runtime: \(message)"
@@ -25,12 +27,16 @@ struct JVMBytes {
 
     mutating func u1(_ value: UInt8) { data.append(value) }
     mutating func u2(_ value: UInt16) {
-        data.append(UInt8(truncatingIfNeeded: value >> 8))
-        data.append(UInt8(truncatingIfNeeded: value))
+        let (high, low) = LeanJVMClassfileScalar.u2(value)
+        u1(high)
+        u1(low)
     }
     mutating func u4(_ value: UInt32) {
-        u2(UInt16(truncatingIfNeeded: value >> 16))
-        u2(UInt16(truncatingIfNeeded: value))
+        let (b0, b1, b2, b3) = LeanJVMClassfileScalar.u4(value)
+        u1(b0)
+        u1(b1)
+        u1(b2)
+        u1(b3)
     }
 }
 

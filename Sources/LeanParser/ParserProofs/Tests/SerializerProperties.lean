@@ -2,7 +2,7 @@
 Tests for the serializer property selection: eligibility filtering with
 order preservation and the SerialName shaping rules.
 -/
-import ParserProofs.SerializerProperties
+import ParserProofs.CompilerPluginsCore
 
 namespace ParserProofs.Tests
 

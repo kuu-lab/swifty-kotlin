@@ -1,4 +1,4 @@
-import ParserProofs.IndexedAccessControl
+import ParserProofs.SemaPropertiesDelegates
 
 namespace ParserProofs.Tests.IndexedAccessControl
 
