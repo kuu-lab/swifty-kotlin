@@ -18,6 +18,7 @@ jobs:
         uses: ./.github/actions/setup-lean-cache
         with:
           save: "false"
+          use-restore-keys: "false"
       - name: Build Lean proof modules
         working-directory: Sources/LeanParser
         run: lake build

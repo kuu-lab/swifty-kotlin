@@ -1,4 +1,4 @@
-import ParserProofs.ArrayMemberFallback
+import ParserProofs.SemaReceiverExtension
 
 namespace ParserProofs.Tests.ArrayMemberFallback
 

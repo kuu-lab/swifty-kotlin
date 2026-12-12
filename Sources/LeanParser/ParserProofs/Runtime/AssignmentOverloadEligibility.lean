@@ -1,5 +1,5 @@
 import ParserProofs.AssignmentOverloadEligibility
-import ParserProofs.Runtime.CoroutineReachabilityScan
+import ParserProofs.Runtime.CoroutineGCRuntime
 
 namespace ParserProofs.Runtime.AssignmentOverloadEligibility
 

@@ -1,4 +1,4 @@
-import ParserProofs.ObjectLiteralMemberRanges
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.ObjectLiteralMemberRanges
 
