@@ -12,7 +12,7 @@ extension BuildKIRRegressionTests {
         fun probe(): Int = count()
         fun probeNonEmpty(): Int = count(1, 2)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         for name in ["probe", "probeNonEmpty"] {
@@ -29,7 +29,7 @@ extension BuildKIRRegressionTests {
         fun trailing(n: Int = 1, block: (Int) -> String = { "d$it" }) = block(n)
         fun probe(): String = trailing()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let original = try findKIRFunction(named: "trailing", in: module, interner: ctx.interner)
@@ -49,7 +49,7 @@ extension BuildKIRRegressionTests {
             return addBase(5)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let original = try findKIRFunction(named: "addBase", in: module, interner: ctx.interner)
@@ -104,7 +104,7 @@ extension BuildKIRRegressionTests {
             constructor(s: String) : this(s.length)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let constructors = findAllKIRFunctions(in: module).filter { $0.name == ctx.interner.intern("Ctor") }
@@ -124,7 +124,7 @@ extension BuildKIRRegressionTests {
         open class Base(val p: Int, val q: String = "q$p")
         class Derived : Base(3)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let base = try findKIRFunction(named: "Base", in: module, interner: ctx.interner)
@@ -144,7 +144,7 @@ extension BuildKIRRegressionTests {
     ])
     func localClassDefaultStubRestoresCapturedCell(_ declaration: String) throws {
         let source = KotlinSourceFixtures.localNamedNominalTypingSource(declaration: declaration)
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
@@ -201,7 +201,7 @@ extension BuildKIRRegressionTests {
     @Test
     func classOverrideOmittedArgumentRoutesThroughBaseStubOnly() throws {
         let source = KotlinSourceFixtures.classOverrideInheritedDefaultArgument
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let functions = findAllKIRFunctions(in: module)
@@ -227,7 +227,7 @@ extension BuildKIRRegressionTests {
     @Test
     func interfaceOverrideOmittedArgumentGetsADefaultStub() throws {
         let source = KotlinSourceFixtures.interfaceOverrideInheritedDefaultArgument
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let functions = findAllKIRFunctions(in: module)
@@ -272,7 +272,7 @@ extension BuildKIRRegressionTests {
             println(ordinary(intArrayOf(8, 9)))
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Local vararg bodies must resolve: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -304,7 +304,7 @@ extension BuildKIRRegressionTests {
             fun va(vararg a: String): Array<out String> = a
             return va("x", "y").size
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Local vararg call must resolve: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -321,7 +321,7 @@ extension BuildKIRRegressionTests {
             fun local(vararg xs: Int) { sink(xs) }
             local(1, 2)
         }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0473" })
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
@@ -375,7 +375,7 @@ extension BuildKIRRegressionTests {
         fun sum(vararg items: Int): Int = 0
         fun main() = sum(1, 2, 3)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).first { function in
@@ -393,7 +393,7 @@ extension BuildKIRRegressionTests {
         fun greet(prefix: String = "Hi", vararg names: Int): Int = 0
         fun main() = greet("Hello", 1, 2)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).first { function in
@@ -410,7 +410,7 @@ extension BuildKIRRegressionTests {
         fun noArgs(vararg items: Int): Int = 0
         fun main() = noArgs()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let mainFunction = findAllKIRFunctions(in: module).first { function in
@@ -426,7 +426,7 @@ extension BuildKIRRegressionTests {
         fun greetUser(name: String, greeting: String = "Hello"): String = greeting
         fun main() = greetUser("Alice")
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let allFunctions = findAllKIRFunctions(in: module)
@@ -440,7 +440,7 @@ extension BuildKIRRegressionTests {
         fun add(a: Int, b: Int = 10): Int = a + b
         fun main() = add(5)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -453,7 +453,7 @@ extension BuildKIRRegressionTests {
         fun compute(x: Int, y: Int = 1, z: Int = 2): Int = x + y + z
         fun main() = compute(10)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let stubSymbol = try defaultStubSymbol(named: "compute", in: ctx)
@@ -474,7 +474,7 @@ extension BuildKIRRegressionTests {
         fun ordered(a: Int = 1, b: Int = 2, c: Int = 3): Int = a + b + c
         fun main() = ordered()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let stubSymbol = try defaultStubSymbol(named: "ordered", in: ctx)

@@ -43,6 +43,7 @@ struct ExplicitImportResolutionTests {
         }
         let ctx = makeCompilationContext(
             inputs: inputs,
+            includeStdlib: true,
             stdlibLibraryPath: artifact,
             allowDefaultStdlibLibrary: false
         )
@@ -501,7 +502,7 @@ struct ExplicitImportResolutionTests {
             fun use(): Token = token()
             """,
         ]
-        let ctx = try semaContext(from: sources, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -722,6 +723,69 @@ struct ExplicitImportResolutionTests {
 
             #expect(aliasedCall.fqName == "imported.unsafeFlow")
             #expect(fallbackCall.fqName == "builders.pick")
+        }
+    }
+
+    /// The explicit-import tier is deliberately disabled for star imports.
+    /// A same-package declaration must therefore remain reachable even when
+    /// a wildcard import contributes an identically shaped candidate.
+    @Test
+    func wildcardImportDoesNotClaimExplicitTierWithoutStdlib() throws {
+        let sources = [
+            """
+            package imported
+            fun pick(value: Int): Int = value
+            """,
+            """
+            package app
+            import imported.*
+            fun pick(value: Int): Int = value
+            fun result(): Int = pick(1)
+            """,
+        ]
+
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let call = try #require(selectedCall(
+                named: "pick", inFunction: "result", ast: ast, sema: sema, interner: ctx.interner
+            ))
+            #expect(call.fqName == "app.pick")
+        }
+    }
+
+    /// Functional-literal fitting still runs in Swift. When the imported
+    /// candidate has a non-function parameter, tier selection must fold that
+    /// fact back into the original candidate set instead of hiding the
+    /// same-package lambda overload.
+    @Test
+    func functionalLiteralMismatchFallsBackToSamePackageCandidateWithoutStdlib() throws {
+        let sources = [
+            """
+            package imported
+            fun pick(value: Int): Int = value
+            """,
+            """
+            package app
+            import imported.pick
+            fun pick(block: () -> Int): Int = block()
+            fun result(): Int = pick { 1 }
+            """,
+        ]
+
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let call = try #require(selectedCall(
+                named: "pick", inFunction: "result", ast: ast, sema: sema, interner: ctx.interner
+            ))
+            #expect(call.fqName == "app.pick")
         }
     }
 

@@ -195,7 +195,7 @@ struct ReifiedCallableReferenceTests {
 struct ReifiedEnumValuesTests {
     @Test
     func acceptsReifiedSelfBoundAndPreservesElementType() throws {
-        let fixture = SemaFixture(surface: "reified enumValues")
+        let fixture = SemaFixture(surface: "reified enumValues", includeStdlib: true)
         let (sema, _) = try fixture.make(source: """
         enum class E { A, B }
         inline fun <reified T : Enum<T>> values(): List<T> = enumValues<T>().toList()
@@ -226,7 +226,7 @@ struct ReifiedEnumValuesTests {
         "fun bad() = enumValues<String>()",
     ])
     func rejectsInvalidTypeArguments(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("non-nullable enum")
         })

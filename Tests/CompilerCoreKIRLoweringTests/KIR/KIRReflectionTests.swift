@@ -8,7 +8,7 @@ import RuntimeABI
 struct KClassBooleanIntrospectionTests {
 
     private func callsForMain(_ source: String) throws -> (CompilationContext, [KIRCallSite]) {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(
             !(ctx.diagnostics.hasError),
@@ -249,7 +249,7 @@ struct ReifiedKClassCaptureTests {
         private inline fun <reified T : Any> name(): String =
             invoke { T::class.simpleName!! }
         fun main() { println(name<OK2>()) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         // KUU-4018: reified `T::class` lowers to `__kk_kclass_create_array` —
@@ -280,7 +280,7 @@ struct ContextCallableReflectionTests {
         context(c: String) fun ctxLen(): Int = c.length
         fun <T> withCtx(v: String, f: context(String) () -> T): T = with(v) { f() }
         fun main() { println(withCtx("hi", ::ctxLen)) }
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "ctxLen", in: module, interner: ctx.interner)
@@ -307,7 +307,7 @@ struct ContextCallableReflectionTests {
         context(c: String) fun Int.plusContext(delta: Int): Int = this + delta + c.length
         fun apply(f: context(String) (Int, Int) -> Int): Int = with("hi") { f(3, 4) }
         fun main() { println(apply(Int::plusContext)) }
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "plusContext", in: module, interner: ctx.interner)
@@ -333,7 +333,7 @@ struct ContextCallableReflectionTests {
         context(c: String, offset: Int) fun combine(value: Int): Int = c.length + offset + value
         fun apply(f: context(String, Int) (Int) -> Int): Int = f("hi", 3, 4)
         fun main() { println(apply(::combine)) }
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let target = try findKIRFunction(named: "combine", in: module, interner: ctx.interner)
@@ -368,7 +368,7 @@ struct ContextCallableReflectionTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let getter = try #require(findAllKIRFunctions(in: module).first {

@@ -130,51 +130,34 @@ extension DataFlowSemaPhase {
             )
         }
 
-        let symbolID = bindings.declSymbols[declID]
-        let explicitlyExported = symbolID.map {
-            symbols.annotations(for: $0).contains {
+        if let symbolID = bindings.declSymbols[declID] {
+            let kind: JsExportDeclarationKind = switch decl {
+            case .funDecl: .function
+            case .propertyDecl: .property
+            case .classDecl, .interfaceDecl, .objectDecl: .classLike
+            case .typeAliasDecl, .enumEntryDecl: .other
+            }
+            let explicitlyExported = symbols.annotations(for: symbolID).contains {
                 $0.annotationFQName == KnownCompilerAnnotation.jsExport.qualifiedName
             }
-        } ?? false
-        let isExported = explicitlyExported || (isTopLevel && exportsFileDeclarations)
-
-        if isExported, let symbolID, let symbol = symbols.symbol(symbolID) {
-            switch decl {
-            case .funDecl:
-                validateExportedFunction(
-                    symbolID,
-                    symbolName: interner.resolve(symbol.name),
+            let check = requireLeanResult(LeanParser.jsExportDeclarationCheck(
+                kind: kind,
+                site: .declaration(
+                    isTopLevel: isTopLevel,
+                    fileExported: exportsFileDeclarations,
+                    explicitlyExported: explicitlyExported
+                )
+            ))
+            if check != .none, let symbol = symbols.symbol(symbolID) {
+                validateJsExportSymbol(
+                    symbol,
+                    check: check,
                     symbols: symbols,
                     types: types,
                     externalTypes: externalTypes,
                     diagnostics: diagnostics,
                     interner: interner
                 )
-            case .propertyDecl:
-                if let propertyType = symbols.propertyType(for: symbolID) {
-                    validateExportedType(
-                        propertyType,
-                        position: "property '\(interner.resolve(symbol.name))'",
-                        allowUnit: false,
-                        symbols: symbols,
-                        types: types,
-                        externalTypes: externalTypes,
-                        diagnostics: diagnostics,
-                        range: symbol.declSite,
-                        interner: interner
-                    )
-                }
-            case .classDecl, .interfaceDecl, .objectDecl:
-                validateExportedClassMembers(
-                    of: symbolID,
-                    symbols: symbols,
-                    types: types,
-                    externalTypes: externalTypes,
-                    diagnostics: diagnostics,
-                    interner: interner
-                )
-            case .typeAliasDecl, .enumEntryDecl:
-                break
             }
         }
 
@@ -183,7 +166,7 @@ extension DataFlowSemaPhase {
                 declID: childID,
                 file: file,
                 isTopLevel: false,
-                exportsFileDeclarations: false,
+                exportsFileDeclarations: exportsFileDeclarations,
                 ast: ast,
                 bindings: bindings,
                 symbols: symbols,
@@ -241,6 +224,71 @@ extension DataFlowSemaPhase {
         }
     }
 
+    private func validateJsExportSymbol(
+        _ symbol: SemanticSymbol,
+        check: JsExportDeclarationCheck,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        externalTypes: Set<SymbolID>,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner
+    ) {
+        switch check {
+        case .none:
+            break
+        case .function:
+            validateExportedFunction(
+                symbol,
+                symbols: symbols,
+                types: types,
+                externalTypes: externalTypes,
+                diagnostics: diagnostics,
+                interner: interner
+            )
+        case .property:
+            if let propertyType = symbols.propertyType(for: symbol.id) {
+                validateExportedType(
+                    propertyType,
+                    position: "property '\(interner.resolve(symbol.name))'",
+                    allowUnit: false,
+                    symbols: symbols,
+                    types: types,
+                    externalTypes: externalTypes,
+                    diagnostics: diagnostics,
+                    range: symbol.declSite,
+                    interner: interner
+                )
+            }
+        case .members:
+            validateExportedClassMembers(
+                of: symbol.id,
+                symbols: symbols,
+                types: types,
+                externalTypes: externalTypes,
+                diagnostics: diagnostics,
+                interner: interner
+            )
+        case .constructorParameters:
+            guard let signature = symbols.functionSignature(for: symbol.id) else {
+                return
+            }
+            let name = interner.resolve(symbol.name)
+            for (index, parameterType) in signature.parameterTypes.enumerated() {
+                validateExportedType(
+                    parameterType,
+                    position: "constructor parameter \(index + 1) of '\(name)'",
+                    allowUnit: false,
+                    symbols: symbols,
+                    types: types,
+                    externalTypes: externalTypes,
+                    diagnostics: diagnostics,
+                    range: symbol.declSite,
+                    interner: interner
+                )
+            }
+        }
+    }
+
     private func validateExportedClassMembers(
         of classSymbol: SymbolID,
         symbols: SymbolTable,
@@ -250,102 +298,79 @@ extension DataFlowSemaPhase {
         interner: StringInterner
     ) {
         for memberID in symbols.children(of: classSymbol) {
-            guard let member = symbols.symbol(memberID), member.visibility == .public else { continue }
-            switch member.kind {
-            case .constructor:
-                guard let signature = symbols.functionSignature(for: member.id) else {
-                    continue
-                }
-                for (index, parameterType) in signature.parameterTypes.enumerated() {
-                    validateExportedType(
-                        parameterType,
-                        position: "constructor parameter \(index + 1) of '\(interner.resolve(member.name))'",
-                        allowUnit: false,
-                        symbols: symbols,
-                        types: types,
-                        externalTypes: externalTypes,
-                        diagnostics: diagnostics,
-                        range: member.declSite,
-                        interner: interner
-                    )
-                }
-            case .function:
-                validateExportedFunction(
-                    member.id,
-                    symbolName: interner.resolve(member.name),
-                    symbols: symbols,
-                    types: types,
-                    externalTypes: externalTypes,
-                    diagnostics: diagnostics,
-                    interner: interner
-                )
-            case .property:
-                if let propertyType = symbols.propertyType(for: member.id) {
-                    validateExportedType(
-                        propertyType,
-                        position: "property '\(interner.resolve(member.name))'",
-                        allowUnit: false,
-                        symbols: symbols,
-                        types: types,
-                        externalTypes: externalTypes,
-                        diagnostics: diagnostics,
-                        range: member.declSite,
-                        interner: interner
-                    )
-                }
-            default:
-                continue
+            guard let member = symbols.symbol(memberID) else { continue }
+            let kind: JsExportDeclarationKind = switch member.kind {
+            case .constructor: .constructor
+            case .function: .function
+            case .property: .property
+            case .class, .interface, .object, .enumClass, .annotationClass: .classLike
+            default: .other
             }
+            let check = requireLeanResult(LeanParser.jsExportDeclarationCheck(
+                kind: kind, site: .member(visibility: member.visibility)
+            ))
+            validateJsExportSymbol(
+                member,
+                check: check,
+                symbols: symbols,
+                types: types,
+                externalTypes: externalTypes,
+                diagnostics: diagnostics,
+                interner: interner
+            )
         }
     }
 
     private func validateExportedFunction(
-        _ function: SymbolID,
-        symbolName: String,
+        _ symbol: SemanticSymbol,
         symbols: SymbolTable,
         types: TypeSystem,
         externalTypes: Set<SymbolID>,
         diagnostics: DiagnosticEngine,
         interner: StringInterner
     ) {
-        guard let symbol = symbols.symbol(function),
-              let signature = symbols.functionSignature(for: function)
-        else {
+        guard let signature = symbols.functionSignature(for: symbol.id) else {
             return
         }
 
-        if signature.isSuspend {
-            diagnostics.error(
-                "KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION",
-                "Suspend function '\(symbolName)' cannot be exported to JavaScript.",
-                range: symbol.declSite
-            )
+        let symbolName = interner.resolve(symbol.name)
+        let checks = requireLeanResult(LeanParser.jsExportFunctionChecks(isSuspend: signature.isSuspend))
+        for check in checks {
+            switch check {
+            case .suspendDiagnostic:
+                diagnostics.error(
+                    "KSWIFTK-SEMA-JS-EXPORT-WRONG-DECLARATION",
+                    "Suspend function '\(symbolName)' cannot be exported to JavaScript.",
+                    range: symbol.declSite
+                )
+            case .parameters:
+                for (index, parameterType) in signature.parameterTypes.enumerated() {
+                    validateExportedType(
+                        parameterType,
+                        position: "parameter \(index + 1) of '\(symbolName)'",
+                        allowUnit: false,
+                        symbols: symbols,
+                        types: types,
+                        externalTypes: externalTypes,
+                        diagnostics: diagnostics,
+                        range: symbol.declSite,
+                        interner: interner
+                    )
+                }
+            case .returnType:
+                validateExportedType(
+                    signature.returnType,
+                    position: "return type of '\(symbolName)'",
+                    allowUnit: true,
+                    symbols: symbols,
+                    types: types,
+                    externalTypes: externalTypes,
+                    diagnostics: diagnostics,
+                    range: symbol.declSite,
+                    interner: interner
+                )
+            }
         }
-
-        for (index, parameterType) in signature.parameterTypes.enumerated() {
-            validateExportedType(
-                parameterType,
-                position: "parameter \(index + 1) of '\(symbolName)'",
-                allowUnit: false,
-                symbols: symbols,
-                types: types,
-                externalTypes: externalTypes,
-                diagnostics: diagnostics,
-                range: symbol.declSite,
-                interner: interner
-            )
-        }
-        validateExportedType(
-            signature.returnType,
-            position: "return type of '\(symbolName)'",
-            allowUnit: true,
-            symbols: symbols,
-            types: types,
-            externalTypes: externalTypes,
-            diagnostics: diagnostics,
-            range: symbol.declSite,
-            interner: interner
-        )
     }
 
     private func validateExportedType(

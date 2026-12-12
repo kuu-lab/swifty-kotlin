@@ -1035,6 +1035,9 @@ extension LocalDeclTypeChecker {
             visibility: .private,
             flags: functionFlags
         )
+        if isAnonymousFunction {
+            driver.anonymousFunctionOuterSuspensionContexts[funSymbol] = (exprID: id, context: ctx.suspensionContext)
+        }
 
         let signature = FunctionSignature(
             receiverType: receiverType,
