@@ -22,7 +22,7 @@ struct CompanionCompoundAssignTests {
             C.log += "top"
             C.\(companionName).log += "explicit"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -79,7 +79,7 @@ struct CompanionCompoundAssignTests {
             fun f() { log += 2 }
         }
         fun mutate() { C.log += 3 }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0014", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0014", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 4)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0014" })
@@ -96,7 +96,7 @@ struct CompanionCompoundAssignTests {
             C.item += 1
             C.log += 2
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("private") })
     }
@@ -117,7 +117,7 @@ struct CompanionCompoundAssignTests {
             c.log += 2
             C.log += "companion"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -135,7 +135,7 @@ struct CompanionCompoundAssignTests {
             }
         }
         fun use(c: C): Int = C.count(c)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -151,7 +151,7 @@ struct ExtensionPropertyCompoundAssignTests {
             set(v) { x = v }
         fun mutate(b: Box): Int = b.y++
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sourceFile = try #require(ctx.sourceManager.fileIDs().first {
@@ -189,7 +189,7 @@ struct ExtensionPropertyCompoundAssignTests {
             b.y--
             --b.y
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -227,7 +227,7 @@ struct ExtensionPropertyCompoundAssignTests {
         class Box { val x: Int = 0 }
         val Box.y: Int get() = x
         fun mutate(b: Box) { \(operation) }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0022" })
@@ -243,7 +243,7 @@ struct ExtensionPropertyCompoundAssignTests {
         class Box(val item: Accumulator)
         val Box.y: Accumulator get() = item
         fun mutate(b: Box) { b.y += 3 }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "mutate", in: module, interner: ctx.interner)
@@ -297,7 +297,7 @@ struct IODeferredValCaptureTests {
         let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
         try withTemporaryFiles(contents: sources) { paths in
             let ctx = makeCompilationContext(
-                inputs: paths, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
+                inputs: paths, includeStdlib: true, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
             )
             try runSema(ctx)
             for path in paths {
@@ -319,7 +319,7 @@ struct IODeferredValCaptureTests {
             library = nil
         }
         let ctx = makeCompilationContext(
-            inputs: [source.path], stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
+            inputs: [source.path], includeStdlib: true, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
         )
         #expect(ctx.options.includeStdlib == !useLibrary)
         try runToLowering(ctx)
@@ -339,7 +339,7 @@ struct RangeEndInclusiveLoweringTests {
     func testFloatingPointRangeParameterUsesRuntimeProbeAndInterfaceGetter(element: String) throws {
         let ctx = try kirContext(from: """
         fun bounds(range: ClosedFloatingPointRange<\(element)>): \(element) = range.endInclusive - range.start
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "bounds", in: module, interner: ctx.interner)
         let calls = kirCalls(in: body)
@@ -368,7 +368,7 @@ struct RangeEndInclusiveLoweringTests {
     }
 
     private func loweredCalls(in source: String, function: String) throws -> (StringInterner, [KIRCallSite]) {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)

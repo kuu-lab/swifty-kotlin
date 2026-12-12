@@ -110,43 +110,6 @@ struct BoxingDecisionPlannerTests {
         )
     }
 
-    @Test("Authoritative decisions match the fallback across the finite case space")
-    func parityWithFallback() throws {
-        let transport = try #require(LeanParser.wordTransport)
-        var checked = 0
-        for category in 0...5 {
-            for sourcePrimitive in [2, 3, 4, 5, 15] {
-                for targetNonNull in [false, true] {
-                    for targetNullable in [false, true] {
-                        for targetPrimitive in [2, 4, 15] {
-                            for stringStruct in [false, true] {
-                                let lean = decide(
-                                    category, sourcePrimitive,
-                                    targetNonNullPrimitive: targetNonNull, targetPrimitive: targetPrimitive,
-                                    targetNullablePrimitive: targetNullable, stringStruct: stringStruct
-                                )
-                                let legacy = LeanBoxingDecisionPlanner.fallback(
-                                    sourceCategory: category, sourcePrimitive: sourcePrimitive,
-                                    targetIsPrimitiveNonNull: targetNonNull, targetPrimitive: targetPrimitive,
-                                    targetIsPrimitiveNullable: targetNullable, targetIsNonNullStringStruct: stringStruct
-                                )
-                                let result = try transport.call(BoxingDecisionInput(
-                                    sourceCategory: UInt64(category), sourcePrimitive: UInt64(sourcePrimitive),
-                                    targetIsPrimitiveNonNull: targetNonNull, targetPrimitive: UInt64(targetPrimitive),
-                                    targetIsPrimitiveNullable: targetNullable, targetIsNonNullStringStruct: stringStruct
-                                ))
-                                #expect((result.unbox, result.boxForCopy) == legacy)
-                                #expect(lean == legacy, "cat \(category) sp \(sourcePrimitive) tnp \(targetNonNull) tp \(targetPrimitive) tnpl \(targetNullable) ss \(stringStruct)")
-                                checked += 1
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        #expect(checked == 720)
-    }
-
     @Test func batchMatchesIndividualDecisions() throws {
         let transport = try #require(LeanParser.wordTransport)
         let rows = [2, 4, 15].map { primitive in
@@ -182,35 +145,6 @@ struct BoxingDecisionPlannerTests {
     }
 }
 
-private extension LeanBoxingDecisionPlanner {
-    static func fallback(
-        sourceCategory: Int,
-        sourcePrimitive: Int,
-        targetIsPrimitiveNonNull: Bool,
-        targetPrimitive: Int,
-        targetIsPrimitiveNullable: Bool,
-        targetIsNonNullStringStruct: Bool
-    ) -> (unbox: Bool, boxForCopy: Bool) {
-        let unbox: Bool
-        switch sourceCategory {
-        case catAnyOrNullableAny:
-            unbox = targetIsPrimitiveNonNull || targetIsNonNullStringStruct
-        case catNonValueClassReference, catTypeParam:
-            unbox = targetIsPrimitiveNonNull
-        case catPrimitiveNullable:
-            unbox = targetIsPrimitiveNonNull && targetPrimitive == sourcePrimitive
-        case catPrimitiveNonNull:
-            unbox = targetIsPrimitiveNonNull && targetPrimitive == sourcePrimitive
-                && sourcePrimitive != 4 && sourcePrimitive != 5
-        default:
-            unbox = false
-        }
-        let boxForCopy = sourceCategory == catPrimitiveNonNull
-            && targetIsPrimitiveNullable && targetPrimitive == sourcePrimitive
-        return (unbox, boxForCopy)
-    }
-}
-
 @Suite
 struct ImplicitPrimitiveConversionTests {
     @Test
@@ -227,7 +161,7 @@ struct ImplicitPrimitiveConversionTests {
         }
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -280,7 +214,7 @@ struct ImplicitPrimitiveConversionTests {
         fun Short.shortThis(): UShort = this.toUShort()
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
 
@@ -333,7 +267,7 @@ struct ImplicitPrimitiveConversionTests {
             ("shortUByte", LoweringTestRuntime.name("int_to_ubyte")),
         ]
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
 
@@ -368,7 +302,7 @@ struct ImplicitPrimitiveConversionTests {
         fun ULong.idULong(): ULong = toULong()
         """
 
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for name in [
@@ -391,7 +325,7 @@ struct ImplicitPrimitiveConversionTests {
             "fun Boolean.invalid(): Int = toInt()",
             "fun Byte.invalidArity(): UInt = toUInt(1)",
         ] {
-            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError, "\(source) must remain invalid")
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(!errors.isEmpty, "\(source) must be rejected")

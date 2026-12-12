@@ -1,4 +1,4 @@
-import ParserProofs.TryHandlerDecision
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs.Tests
 

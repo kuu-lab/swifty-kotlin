@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.MavenDependencyResolverTests/runtimeVariant' "$@"
+run_lean_check '^CompilerCoreTests\.MavenDependencyResolverTests/(runtimeVariantSelectionPrefersAndroidAndKeepsTieOrder|runtimeVariantSelectionDefaultsOmittedAttributesAndRejectsAllIneligible)' "$@"

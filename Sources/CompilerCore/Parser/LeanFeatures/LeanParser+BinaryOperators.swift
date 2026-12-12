@@ -1,7 +1,7 @@
 import Foundation
 
 extension BinaryOp {
-    fileprivate var leanCode: UInt8 {
+    var leanCode: UInt8 {
         switch self {
         case .add: 1
         case .subtract: 2

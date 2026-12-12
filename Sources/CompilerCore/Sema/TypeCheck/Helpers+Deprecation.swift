@@ -395,7 +395,7 @@ extension TypeCheckHelpers {
             hiddenSince: packed(arguments.hiddenSince)
         ) else { return nil }
         return switch word {
-        case 0: .none
+        case 0: TypeCheckHelpers.DeprecatedSeverity.none
         case 1: .warning
         case 2: .error
         case 3: .hidden
