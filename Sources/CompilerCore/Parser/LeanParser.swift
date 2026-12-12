@@ -924,6 +924,17 @@ enum LeanParser {
         )?.indices.map { Int($0) }
     }
 
+    private static let jvmTailrecCandidateScalarBinding = JVMTailrecCandidateScalar(resolve: resolveFeatureSymbol)
+    private static let jvmTailrecDefaultsScalarBinding = JVMTailrecDefaultsScalar(resolve: resolveFeatureSymbol)
+
+    static func isJVMTailrecCandidate(_ input: JVMTailrecCandidateInput) -> Bool {
+        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible != 0
+    }
+
+    static func allowsJVMTailrecDefaults(_ input: JVMTailrecDefaultsInput) -> Bool {
+        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible != 0
+    }
+
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
         JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
     }()
