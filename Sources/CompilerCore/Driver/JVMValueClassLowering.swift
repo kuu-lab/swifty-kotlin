@@ -45,23 +45,23 @@ extension JVMProgramBuilder {
             valueSignatures[plan.name] = (try signatureType(semantic), try signatureType(semantic, parameterPosition: true), plan.declaration!.typeParams.map { context.interner.resolve($0.name) })
         }
         var resolvedSignatures: Set<String> = []
-        func resolveSignature(_ name: String) {
+        func resolveSignature(_ name: String) throws {
             guard resolvedSignatures.insert(name).inserted, let info = values[name],
                   info.sourceField.type.descriptor != info.underlying.descriptor,
                   let inner = info.sourceField.type.referenceName, values[inner] != nil else { return }
-            resolveSignature(inner)
+            try resolveSignature(inner)
             let logical = valueSignatures[name]!
             var result = rawFunction(name, name: "$signature", parameters: [], result: info.sourceField.type, access: 9, locals: [], instructions: [])
             result.genericSignature = "()" + logical.underlying
             let reference = JVMFunctionReference(name: "$signature", parameters: [], result: info.underlying)
-            let outputSignature = adaptedValueSignature(result, reference: reference, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst(2)) } ?? info.underlying.descriptor
+            let outputSignature = try adaptedValueSignature(result, reference: reference, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst(2)) } ?? info.underlying.descriptor
             var input = rawFunction(name, name: "$signature", parameters: [info.sourceField.type], result: .unit, access: 9, locals: [], instructions: [])
             input.genericSignature = "(" + logical.underlying + ")V"
             let inputRef = JVMFunctionReference(name: "$signature", parameters: [info.underlying], result: .unit)
-            let inputSignature = adaptedValueSignature(input, reference: inputRef, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst().dropLast(2)) } ?? info.underlying.descriptor
+            let inputSignature = try adaptedValueSignature(input, reference: inputRef, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst().dropLast(2)) } ?? info.underlying.descriptor
             valueSignatures[name] = (outputSignature, inputSignature, logical.parameters)
         }
-        for name in values.keys { resolveSignature(name) }
+        for name in values.keys { try resolveSignature(name) }
         func importedCarrier(_ type: JVMValueType) -> JVMValueType? {
             guard !type.isNullable else { return nil }
             return context.jvmImports?.importedValueCarrier(for: type)
@@ -135,11 +135,11 @@ extension JVMProgramBuilder {
             var f = original; f.isSynthetic = true; f.access = (f.access ?? (f.isPrivate ? 10 : 9)) | 0x1000
             return f
         }
-        func finish(_ b: JVMFunctionBuilder, original: JVMFunction, reference: JVMFunctionReference, offset: Int = 0) -> JVMFunction {
+        func finish(_ b: JVMFunctionBuilder, original: JVMFunction, reference: JVMFunctionReference, offset: Int = 0) throws -> JVMFunction {
             var result = original; result.reference = reference; result.locals = b.locals; result.instructions = b.instructions
             result.handlers = b.handlers; result.parameterCount = reference.parameters.count + (b.isStaticBody ? 0 : 1)
             result.access = (original.access ?? (original.isPrivate ? 2 : 1)) & ~UInt16(0x0408) | (b.isStaticBody ? 8 : 0)
-            result.genericSignature = adaptedValueSignature(original, reference: reference, receiverOffset: offset, values: valueSignatures); result.metadataParameterOffset = offset
+            result.genericSignature = try adaptedValueSignature(original, reference: reference, receiverOffset: offset, values: valueSignatures); result.metadataParameterOffset = offset
             result.sourceName = original.sourceName ?? original.reference.name
             if offset > 0 {
                 result.parameterAnnotations = Array(repeating: [], count: offset) + original.parameterAnnotations
@@ -251,7 +251,7 @@ extension JVMProgramBuilder {
                 b.instructions.append(.foreignCall(target, receiver: receiver, arguments: args, result: returned))
                 b.instructions.append(.returnValue(try returned.map { try convert($0, to: result, b: b) }))
             }
-            var adapter = finish(b, original: original, reference: physicalRef, offset: ownValue != nil && !isStatic ? 1 : 0)
+            var adapter = try finish(b, original: original, reference: physicalRef, offset: ownValue != nil && !isStatic ? 1 : 0)
             if original.isSuspend, ref.result.referenceName != nil,
                physical(ref.result) != ref.result, physical(ref.result).referenceName != nil {
                 adapter.suspendValueResult = JVMSuspendValueResult(boxed: ref.result, underlying: physical(ref.result))
@@ -445,7 +445,7 @@ extension JVMProgramBuilder {
                     if !isDefault {
                         let returnSignature = info.underlying.referenceName?.hasPrefix("[") == true ? info.underlying.descriptor : valueSignatures[info.name]!.underlying
                         let virtual = JVMFunctionReference(name: name, parameters: params, result: .unit)
-                        let adapted = adaptedValueSignature(source, reference: virtual, receiverOffset: 0, values: valueSignatures)
+                        let adapted = try adaptedValueSignature(source, reference: virtual, receiverOffset: 0, values: valueSignatures)
                         if let adapted, let close = adapted.lastIndex(of: ")") {
                             factory.genericSignature = (output.classes[i].typeParameters.isEmpty ? "" : "<" + output.classes[i].typeParameters.map(\.signature).joined() + ">") + String(adapted[...close]) + (returnSignature.hasPrefix("T") ? info.underlying.descriptor : returnSignature)
                         }
