@@ -221,36 +221,7 @@ theorem mem_dedupAdjacent (id : Int) (ids : List Int) :
   induction ids with
   | nil => rfl
   | cons x xs ih =>
-    simp only [dedupAdjacent]
-    split
-    · rename_i hhead
-      rw [ih]
-      constructor
-      · intro h
-        exact List.mem_cons_of_mem _ h
-      · intro h
-        rcases List.mem_cons.mp h with heq | htail
-        · subst heq
-          have hmem : id ∈ dedupAdjacent xs := by
-            cases hh : dedupAdjacent xs with
-            | nil => simp [hh] at hhead
-            | cons z zs =>
-              have hzx : z = id := by
-                simp [hh, List.head?] at hhead
-                exact hhead
-              subst hzx
-              exact List.mem_cons_self
-          exact ih.mp hmem
-        · exact htail
-    · constructor
-      · intro h
-        rcases List.mem_cons.mp h with heq | htail
-        · exact heq ▸ List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (ih.mp htail)
-      · intro h
-        rcases List.mem_cons.mp h with heq | htail
-        · exact heq ▸ List.mem_cons_self
-        · exact List.mem_cons_of_mem _ (ih.mpr htail)
+    cases hh : dedupAdjacent xs <;> grind [dedupAdjacent]
 
 /-- The sorted, duplicate-free label id set of the stream, mirroring the
 `Set<Int32>` collection plus `sorted()` of the Swift implementation. -/
@@ -275,34 +246,14 @@ theorem assignIDs_target_bounds {id t : Int} {ids : List Int} {next : Int}
     next ≤ t ∧ t < next + ids.length := by
   induction ids generalizing next with
   | nil => simp [assignIDs] at h
-  | cons head rest ih =>
-    rw [assignIDs] at h
-    rcases List.mem_cons.mp h with heq | htail
-    · cases heq
-      simp only [List.length_cons]
-      omega
-    · obtain ⟨lo, hi⟩ := ih htail
-      simp only [List.length_cons]
-      omega
+  | cons head rest ih => grind [assignIDs]
 
 theorem assignIDs_target_unique {a b t : Int} {ids : List Int} {next : Int}
     (ha : (a, t) ∈ assignIDs ids next) (hb : (b, t) ∈ assignIDs ids next) :
     a = b := by
   induction ids generalizing next with
   | nil => simp [assignIDs] at ha
-  | cons head rest ih =>
-    rw [assignIDs] at ha hb
-    rcases List.mem_cons.mp ha with haeq | htail
-    · rcases List.mem_cons.mp hb with hbeq | hbtail
-      · cases haeq; cases hbeq; rfl
-      · cases haeq
-        obtain ⟨lo, _⟩ := assignIDs_target_bounds hbtail
-        omega
-    · rcases List.mem_cons.mp hb with hbeq | hbtail
-      · cases hbeq
-        obtain ⟨lo, _⟩ := assignIDs_target_bounds htail
-        omega
-      · exact ih htail hbtail
+  | cons head rest ih => grind [assignIDs, → assignIDs_target_bounds]
 
 private theorem lookup_mem {entries : List (Int × Int)}
     (h : entries.lookup source = some target) :
@@ -355,32 +306,20 @@ def relocate (rows : List Row) (existingMax : Option Int) : List Row :=
 
 theorem relocate_length (rows : List Row) (existingMax : Option Int) :
     (relocate rows existingMax).length = rows.length := by
-  simp only [relocate]
-  split
-  · rfl
-  · split
-    · rfl
-    · split
-      · simp
-      · rfl
+  cases existingMax <;> grind [relocate]
 
 theorem relocate_eq_self_of_none (rows : List Row) :
-    relocate rows none = rows := by
-  simp [relocate]
+    relocate rows none = rows := rfl
 
 theorem relocate_eq_self_of_empty (rows : List Row) (m : Int)
     (h : collectIDs rows = []) :
     relocate rows (some m) = rows := by
-  simp only [relocate]
-  rw [h]
+  grind [relocate]
 
 theorem relocate_eq_self_of_above (rows : List Row) (m lowest : Int) (rest : List Int)
     (h : collectIDs rows = lowest :: rest) (above : m < lowest) :
     relocate rows (some m) = rows := by
-  unfold relocate
-  rw [h]
-  show (if lowest ≤ m then rows.map (rewriteRow (assignIDs (lowest :: rest) (m + 1))) else rows) = rows
-  rw [if_neg (by omega)]
+  grind [relocate]
 
 /-- Domain characterization: an id enters the relocation set only because
 some instruction references it as a plain target or definition, or because
@@ -390,24 +329,7 @@ theorem mem_collectIDs_cases {id : Int} {rows : List Row}
     (∃ row ∈ rows, maxTargetOf row = some id) ∨ id ∈ locallyDefined rows := by
   rw [mem_collectIDs] at h
   obtain ⟨⟨k, t⟩, hrow, hid⟩ := List.mem_flatMap.mp h
-  cases k <;> simp only [rowIDs] at hid
-  · rcases List.mem_singleton.mp hid with rfl
-    exact Or.inl ⟨⟨.labelDef, _⟩, hrow, rfl⟩
-  · split at hid
-    · rename_i hnone
-      rcases List.mem_singleton.mp hid with rfl
-      refine Or.inl ⟨⟨.jump, _⟩, hrow, ?_⟩
-      simp only [maxTargetOf, hnone, Option.isNone_none, if_true]
-    · rename_i external hext
-      split at hid
-      · rename_i contained
-        rcases List.mem_singleton.mp hid with rfl
-        right
-        rw [List.contains_iff_mem] at contained
-        exact contained
-      · simp at hid
-  · rcases List.mem_singleton.mp hid with rfl
-    exact Or.inl ⟨⟨.plainTarget, _⟩, hrow, rfl⟩
+  cases k <;> grind [rowIDs, maxTargetOf]
 
 /-- Coverage in the other direction: every locally defined label is part of
 the relocation set, so definitions and their references are relocated
@@ -516,7 +438,7 @@ private theorem failureStream_sublist (defined : Labels) (inlineOnly : Bool)
   | cons instruction rest ih =>
     simp only [failureStream]
     split
-    · exact .cons₂ instruction (ih _)
+    · exact .cons_cons instruction (ih _)
     · exact .cons instruction (ih _)
 
 theorem verify_preserves_instruction_order (instructions : List Instruction)
@@ -971,7 +893,7 @@ theorem encodeSorted_pcs (pcs : List Nat) :
 theorem sorted_sortPCs (pcs : List Nat) :
     (sortPCs pcs).Pairwise (fun a b => decide (a ≤ b) = true) := by
   unfold sortPCs
-  apply List.sorted_mergeSort
+  apply List.pairwise_mergeSort
   · intro a b c h1 h2
     have ab : a ≤ b := of_decide_eq_true h1
     have bc : b ≤ c := of_decide_eq_true h2
@@ -1079,7 +1001,7 @@ theorem accepted_iff_supported_prefix (input : List UInt8) :
         kkBoxPrefix <+: input ∨
         kkIntNarrowPrefix <+: input ∨
         kkLongNarrowPrefix <+: input := by
-  simp [isTailResultConversionCallee, conversionPrefixes, List.any_eq_true, List.isPrefixOf_iff_prefix]
+  simp [isTailResultConversionCallee, conversionPrefixes, List.isPrefixOf_iff_prefix]
 
 theorem valid_conversion_forwards :
     classifyCall (kkOpCastPrefix ++ "_static".toUTF8.toList) false false false true true = .forwardDerivedResult := by
@@ -1277,7 +1199,7 @@ theorem planCall_some_iff (body : Array Instruction) (function stub : UInt64)
       else call.callee = some function) ∧
       isTailContinuation body call = true ∧ planArguments call.argumentCount parameterCount = plan := by
   by_cases h : call.callee = some stub <;>
-    simp [planCall, canReenter, h, List.all_eq_true, Bool.and_eq_true, List.isEmpty_iff, and_assoc]
+    simp [planCall, canReenter, h, List.all_eq_true, Bool.and_eq_true, and_assoc]
 
 def planCalls (body : Array Instruction) (function stub : UInt64) (parameterCount : Nat)
     (calls : List CallSite) : List (Nat × ArgumentPlan) :=

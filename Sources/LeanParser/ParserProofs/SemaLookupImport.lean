@@ -30,7 +30,7 @@ theorem inputs_for_covers_input_once
     (h : targetOf input = some target) (hrange : input < inputCount) :
     input ∈ inputsFor targetOf inputCount target := by
   unfold inputsFor
-  simp only [List.mem_filter, List.mem_range, decide_eq_true_eq, beq_iff_eq]
+  simp only [List.mem_filter, List.mem_range, beq_iff_eq]
   exact ⟨hrange, h⟩
 
 theorem inputs_for_only_mapped
@@ -38,7 +38,7 @@ theorem inputs_for_only_mapped
     (h : input ∈ inputsFor targetOf inputCount target) :
     targetOf input = some target := by
   unfold inputsFor at h
-  simp only [List.mem_filter, List.mem_range, decide_eq_true_eq, beq_iff_eq] at h
+  simp only [List.mem_filter, List.mem_range, beq_iff_eq] at h
   exact h.2
 
 end ParserProofs
@@ -798,7 +798,7 @@ theorem compactSingle (shape : Shape) (candidate : Candidate)
     (signatures : Signatures Id) (indexed : candidate.isIndexed = true)
     (isMatch : (candidate.compactShape == some shape) = true) :
     resolve shape [candidate] signatures = some candidate.index := by
-  simp [resolve, bySymbolID, indexed, isMatch]
+  simp [resolve, bySymbolID, indexed, isMatch, pure]
 
 end ParserProofs.ImportedMethodResolution
 
@@ -1102,12 +1102,12 @@ def recognitionWidth : Option Recognition → Nat
 theorem doubleBangIsPriorityForIs (suffix : List UInt8)
     (boundary : identifierBoundary suffix = true) :
     recognize ([0x21, 0x21, 0x69, 0x73] ++ suffix) = some ⟨10, 1⟩ := by
-  simp [recognize, specialBangBang, boundary, specialQuestionDoubleColon]
+  simp [recognize, specialBangBang, boundary]
 
 theorem doubleBangIsPriorityForIn (suffix : List UInt8)
     (boundary : identifierBoundary suffix = true) :
     recognize ([0x21, 0x21, 0x69, 0x6E] ++ suffix) = some ⟨10, 1⟩ := by
-  simp [recognize, specialBangBang, boundary, specialQuestionDoubleColon]
+  simp [recognize, specialBangBang, boundary]
 
 theorem questionDoubleColonIsPriority (suffix : List UInt8) :
     recognize ([0x3F, 0x3A, 0x3A] ++ suffix) = some ⟨28, 1⟩ := by
@@ -1145,7 +1145,7 @@ theorem mismatchConsumesNothing (input : List UInt8)
     (noMatches : ∀ candidate, candidate ∈ genericCandidates →
       Candidate.matches candidate input = false) :
     recognitionWidth (recognize input) = 0 := by
-  simp only [recognize, noBangBang, noQuestionDoubleColon, ↓reduceIte]
+  simp only [recognize, noBangBang, noQuestionDoubleColon]
   exact genericMismatchConsumesNothing input noMatches
 
 end SymbolRecognition
