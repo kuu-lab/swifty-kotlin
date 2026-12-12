@@ -13,7 +13,7 @@ extension CallLowerer {
             return false
         }
         let abiValueParameters = spec.parameters.filter { parameter in
-            !(spec.isThrowing && parameter.name == "outThrown" && parameter.type == .nullableIntptrPointer)
+            !(spec.isThrowing && parameter.isThrownResult)
         }
         // Coroutine rewrite adds functionID / launcherArgCount after CallLowerer
         // expands the suspend block to (fnPtr, closureRaw), so the Kotlin
@@ -36,26 +36,16 @@ extension CallLowerer {
         _ signature: FunctionSignature,
         sema: SemaModule
     ) -> Bool {
-        var abiIndex = 0
-        for parameterType in signature.parameterTypes {
-            guard abiIndex < abiParameters.count else { return false }
+        let functionParameters = signature.parameterTypes.map { parameterType in
             if case .functionType = sema.types.kind(of: sema.types.makeNonNullable(parameterType)) {
-                guard abiIndex + 1 < abiParameters.count,
-                      abiParameters[abiIndex].type == .intptr,
-                      abiParameters[abiIndex + 1].type == .intptr
-                else {
-                    return false
-                }
-                abiIndex += 2
-                continue
+                return true
             }
-            if isFlatStringGroup(at: abiIndex, in: abiParameters) {
-                abiIndex += 4
-            } else {
-                abiIndex += 1
-            }
+            return false
         }
-        return abiIndex == abiParameters.count
+        return LeanParser.runtimeFactorySignatureMatches(
+            functionParameters: functionParameters,
+            abiParameters: abiParameters
+        )
     }
 
     func runtimeExternalOmitsObjectReceiver(_ symbolID: SymbolID, sema: SemaModule) -> Bool {
@@ -67,39 +57,7 @@ extension CallLowerer {
         else {
             return false
         }
-        let valueParameters = spec.parameters.filter {
-            !($0.name == "outThrown" && $0.type == .nullableIntptrPointer)
-        }
+        let valueParameters = spec.parameters.filter { !$0.isThrownResult }
         return abiParametersMatchFactorySignature(valueParameters, signature, sema: sema)
-    }
-
-    private func isFlatStringGroup(
-        at index: Int,
-        in parameters: [RuntimeABIParameter]
-    ) -> Bool {
-        guard index + 3 < parameters.count else { return false }
-        let dataParam = parameters[index]
-        let lengthParam = parameters[index + 1]
-        let byteCountParam = parameters[index + 2]
-        let hashParam = parameters[index + 3]
-        guard dataParam.type == .nullableConstUInt8Pointer,
-              lengthParam.type == .intptr,
-              byteCountParam.type == .intptr,
-              hashParam.type == .intptr
-        else {
-            return false
-        }
-        if dataParam.name == "data"
-            && lengthParam.name == "length"
-            && byteCountParam.name == "byteCount"
-            && hashParam.name == "hash"
-        {
-            return true
-        }
-        guard dataParam.name.hasSuffix("Data") else { return false }
-        let prefix = String(dataParam.name.dropLast(4))
-        return lengthParam.name == "\(prefix)Length"
-            && byteCountParam.name == "\(prefix)ByteCount"
-            && hashParam.name == "\(prefix)Hash"
     }
 }
