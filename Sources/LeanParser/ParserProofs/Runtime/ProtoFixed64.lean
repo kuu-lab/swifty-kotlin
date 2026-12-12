@@ -29,7 +29,7 @@ theorem run_success (input : ScanInput) (value next : Nat)
     rw [valueEq]
     exact ProtoFixed64.littleEndian_fits_uint64 _ _ (fun index => UInt8.toNat_lt _)
   have consumed : next - input.offset.toNat = 8 := by omega
-  simp [run, decoded, consumed, UInt64.toNat_ofNat, Nat.mod_eq_of_lt fits]
+  simp [run, decoded, consumed, Nat.mod_eq_of_lt fits]
 
 theorem run_failure_does_not_consume (input : ScanInput) (error : ProtoFixed64.ReadError)
     (decoded : ProtoFixed64.decode input.bytes.size
