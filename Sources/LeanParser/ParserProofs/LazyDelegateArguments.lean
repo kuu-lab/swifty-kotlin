@@ -22,6 +22,6 @@ theorem selectsRightmostLock (earlier : List Bool) (trailingModes : Nat) (initia
   have dropInitializer (arguments : List Bool) : (arguments ++ [initializer]).dropLast = arguments := by
     simp
   rw [lockSlot, dropInitializer]
-  simp [Nat.add_comm, Nat.add_sub_cancel_left]
+  simp [List.findIdx?_cons]
 
 end ParserProofs.LazyDelegateArguments
