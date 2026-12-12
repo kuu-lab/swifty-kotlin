@@ -17,56 +17,46 @@ public struct JVMRawConstantPool: Sendable {
     /// Parses `constant_pool_count` and the entries that follow it at `offset`.
     /// Returns the offset of the first byte after the pool.
     public static func parse(_ bytes: [UInt8], at start: Int) throws -> (pool: JVMRawConstantPool, end: Int) {
-        var offset = start
-        func need(_ count: Int) throws {
-            guard count >= 0, offset + count <= bytes.count else { throw Invalid() }
-        }
-        try need(2)
-        let count = Int(bytes[offset]) << 8 | Int(bytes[offset + 1])
-        offset += 2
+        guard bytes.indices.contains(start),
+              let scan = LeanParser.runScan(
+                  JVMConstantPoolScanInput(bytes: bytes, start: UInt64(start)),
+                  capacityBoost: min((bytes.count - start) / 3, Int(UInt16.max))
+              ),
+              let end = Int(exactly: scan.endOffset),
+              end <= bytes.count, start <= end - 2 else { throw Invalid() }
+
         var pool = JVMRawConstantPool()
+        pool.entries.reserveCapacity(scan.sizes.count + 1)
+        pool.reifiedScanEntries.reserveCapacity(scan.sizes.count + 1)
         var prefixes: [UInt64] = [0]
-        var index = 1
-        while index < count {
-            try need(1)
-            let tag = bytes[offset]
-            let size: Int
-            switch tag {
-            case 1:
-                try need(3)
-                size = 3 + (Int(bytes[offset + 1]) << 8 | Int(bytes[offset + 2]))
-            case 3, 4, 9, 10, 11, 12, 17, 18: size = 5
-            case 5, 6: size = 9
-            case 7, 8, 16, 19, 20: size = 3
-            case 15: size = 4
-            default: throw Invalid()
-            }
-            try need(size)
-            let entry = bytes[offset..<offset + size]
+        prefixes.reserveCapacity(scan.sizes.count + 1)
+        var offset = start + 2
+        for size in scan.sizes {
+            guard size <= UInt64(end - offset) else { throw Invalid() }
+            let next = offset + Int(size)
+            let entry = bytes[offset..<next]
             pool.entries.append(Data(entry))
-            pool.reifiedScanEntries.append(Self.reifiedScanEntry(entry, tag: tag))
-            // The Lean input keeps the tag in bits 32–39, followed by the first four bytes.
-            var prefix: UInt64 = 0
-            for (position, byte) in bytes[offset..<offset + min(size, 5)].enumerated() {
-                prefix |= UInt64(byte) << ((4 - position) * 8)
-            }
-            prefixes.append(prefix)
-            offset += size
-            index += 1
-            if tag == 5 || tag == 6 {
-                guard index < count else { throw Invalid() }
-                pool.entries.append(Data())
+            if size == 0 {
                 pool.reifiedScanEntries.append(0)
                 prefixes.append(0)
-                index += 1
+            } else {
+                pool.reifiedScanEntries.append(Self.reifiedScanEntry(entry, tag: bytes[offset]))
+                // The Lean input keeps the tag in bits 32–39, followed by the first four bytes.
+                var prefix: UInt64 = 0
+                for (position, byte) in bytes[offset..<offset + min(Int(size), 5)].enumerated() {
+                    prefix |= UInt64(byte) << ((4 - position) * 8)
+                }
+                prefixes.append(prefix)
             }
+            offset = next
         }
+        guard offset == end else { throw Invalid() }
         if prefixes.count > 1 {
             let plan = requireLeanResult(LeanParser.runScan(JVMRawConstantPoolPlanInput(prefixes: prefixes)))
             precondition(plan.references.count == prefixes.count)
             pool.referencePlan = plan
         }
-        return (pool, offset)
+        return (pool, end)
     }
 
     fileprivate func scanReifiedBody(_ code: [UInt8]) -> JVMReifiedBodyScanResult? {
