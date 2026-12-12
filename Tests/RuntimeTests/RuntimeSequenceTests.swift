@@ -11,6 +11,11 @@ import Testing
 private let lazyTestYieldCounterLock = NSLock()
 nonisolated(unsafe) private var __lazyTestYieldCounter = 0
 
+private let incrementingSequenceGenerator: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, current, _ in
+    _lazyTestYieldCounter += 1
+    return current + 1
+}
+
 var _lazyTestYieldCounter: Int {
     get {
         lazyTestYieldCounterLock.lock()
@@ -1054,6 +1059,13 @@ struct RuntimeSequenceTests {
         kk_sequence_from_list(runtimeTestMakeList(elements))
     }
 
+    private func makeInfiniteIncrementingSequence() -> Int {
+        let fnPtr = unsafeBitCast(incrementingSequenceGenerator, to: Int.self)
+        return registerRuntimeObject(RuntimeSequenceBox(steps: [
+            .generator(seed: 1, fnPtr: fnPtr, closureRaw: 0),
+        ]))
+    }
+
     @Test func constrainOnceReportsIllegalStateOnSecondToList() {
         let seq = kk_sequence_constrainOnce(makeSequence([1, 2, 3]))
         var firstThrown = 0
@@ -1470,25 +1482,28 @@ struct RuntimeSequenceTests {
         #expect(runtimeTestListElements(asList) == [1, 3])
     }
 
-    // MARK: - Eager Materialization (Intentional Simplification)
+    // MARK: - Lazy Materialization
 
-    @Test func plusEagerlyMaterializesResult() {
-        // NOTE: Kotlin's Sequence.plus returns a lazy sequence, but our
-        // runtime intentionally materializes eagerly via evaluateSequence.
-        // This test documents the current eager behavior; it should be
-        // updated if/when lazy concat steps are added to the pipeline.
-        let seq1 = makeSequence([10, 20])
-        let seq2 = makeSequence([30, 40])
-        let combined = kk_sequence_plus(seq1, seq2)
-        // The result is immediately available (eagerly materialized).
-        #expect(sequenceElements(combined) == [10, 20, 30, 40])
+    @Test func plusDefersIterationAndPullsOnlyRequestedElements() {
+        let seq = makeInfiniteIncrementingSequence()
+        let combined = kk_sequence_plus(seq, makeSequence([99]))
+
+        #expect(_lazyTestYieldCounter == 0)
+        let taken = kk_sequence_take(combined, 2, nil)
+        #expect(_lazyTestYieldCounter == 0)
+        #expect(sequenceElements(taken) == [1, 2])
+        #expect(_lazyTestYieldCounter == 1)
     }
 
-    @Test func minusEagerlyMaterializesResult() {
-        // Same as above: documents intentional eager materialization.
-        let seq = makeSequence([5, 10, 15, 10])
-        let result = kk_sequence_minus(seq, 10)
-        #expect(sequenceElements(result) == [5, 15, 10])
+    @Test func minusDefersIterationAndPullsPastFirstMatchOnlyAsNeeded() {
+        let seq = makeInfiniteIncrementingSequence()
+        let result = kk_sequence_minus(seq, 3)
+
+        #expect(_lazyTestYieldCounter == 0)
+        let taken = kk_sequence_take(result, 5, nil)
+        #expect(_lazyTestYieldCounter == 0)
+        #expect(sequenceElements(taken) == [1, 2, 4, 5, 6])
+        #expect(_lazyTestYieldCounter == 5)
     }
 
     // MARK: - Plus with array as RHS
