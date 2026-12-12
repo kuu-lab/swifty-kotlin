@@ -387,7 +387,7 @@ struct ImportedMemberSetterRoutingTests {
             var plain: Int = 0
         }
         fun main() {}
-        """)
+        """, includeStdlib: true)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let value = try #require(context.symbol("Box.value"))
@@ -414,7 +414,7 @@ struct ImportedMemberSetterRoutingTests {
             }
         }
         fun main() {}
-        """)
+        """, includeStdlib: true)
         let module = try #require(context.kir)
         let sema = try #require(context.sema)
         let property = try #require(context.symbol("Box.value"))
@@ -432,7 +432,7 @@ struct ImportedMemberSetterRoutingTests {
     }
 
     @Test func importedSetterGuardRejectsMissingLinkAndNonpropertyKinds() throws {
-        let context = try kirContext(from: "fun main() {}")
+        let context = try kirContext(from: "fun main() {}", includeStdlib: true)
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
         let driver = KIRLoweringDriver(ctx: KIRLoweringContext())
@@ -494,7 +494,7 @@ struct ImportedMemberSetterRoutingTests {
         fun main() {}
         """
         try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], searchPaths: [directory.path])
+            let context = makeCompilationContext(inputs: [path], searchPaths: [directory.path], includeStdlib: true)
             try runToKIR(context)
             let module = try #require(context.kir)
             let sema = try #require(context.sema)
