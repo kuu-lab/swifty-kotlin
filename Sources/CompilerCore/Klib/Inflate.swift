@@ -239,8 +239,8 @@ package enum Inflater {
             _ = try lookahead.peek(maxLength)
             guard let scan = LeanParser.decodeDeflateHuffman(
                 counts: counts,
-                word: lookahead.bitBuffer,
-                available: min(maxLength, lookahead.bitCount),
+                word: lookahead.state.buffer,
+                available: min(maxLength, lookahead.state.count),
                 maxLength: maxLength
             ) else {
                 throw KlibFormatError.unavailableDeflateTable
