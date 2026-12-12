@@ -46,7 +46,7 @@ struct AdvancedTypeInferenceTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let diagnostics = ctx.diagnostics.diagnostics
             #expect(diagnostics.filter { $0.severity == .error }.isEmpty, "\(diagnostics)")
@@ -78,7 +78,7 @@ struct AdvancedTypeInferenceTests {
         "val values = sequence<Int> { val range: IntRange? = null; yieldAll(range) }",
     ])
     func testSequenceBuilderBootstrapPreservesRealErrors(statement: String) throws {
-        let ctx = try semaContext(from: "fun demo() { \(statement) }", expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: "fun demo() { \(statement) }", expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -89,7 +89,7 @@ struct AdvancedTypeInferenceTests {
             val values = sequence { val value: Int? = null; yield(value) }
             val result: Int? = values.first()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -106,7 +106,7 @@ struct AdvancedTypeInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
         #expect(!ctx.diagnostics.hasError, "Expected collect's receiver lambda to infer T from add(), got: \(diagnostics)")
     }
@@ -124,7 +124,7 @@ struct AdvancedTypeInferenceTests {
                 a + 1
             }
         }
-        """)
+        """, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
         #expect(!ctx.diagnostics.hasError, "Expected bind() to solve the builder's E, got: \(diagnostics)")
 
@@ -162,7 +162,7 @@ struct AdvancedTypeInferenceTests {
                 a + 1
             }
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected an inference failure for the unmatched bind() receiver")
     }
 
@@ -205,7 +205,7 @@ struct AdvancedTypeInferenceTests {
         }.toList()
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
         #expect(!ctx.diagnostics.hasError, "Expected yieldAll(List<Int>) to select Iterable<T>, got: \(diagnostics)")
     }
@@ -217,7 +217,7 @@ struct AdvancedTypeInferenceTests {
             val values = sequence { yieldAll(\(range)) }
             val result: \(element) = values.first()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -236,7 +236,7 @@ struct AdvancedTypeInferenceTests {
             return \(access)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -275,7 +275,8 @@ struct AdvancedTypeInferenceTests {
                 "new-inference",
                 "unrestricted-builder-inference",
                 "ProperTypeInferenceConstraintsProcessing",
-            ]
+            ],
+            includeStdlib: true
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
 
@@ -301,7 +302,7 @@ struct AdvancedTypeInferenceTests {
             val checkedMutation: List<Int> = seedAndMutation
             val checkedExplicit: List<Int> = explicit
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -324,7 +325,8 @@ struct AdvancedTypeInferenceTests {
                 "new-inference",
                 "unrestricted-builder-inference",
                 "ProperTypeInferenceConstraintsProcessing",
-            ]
+            ],
+            includeStdlib: true
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
 
@@ -353,7 +355,8 @@ struct AdvancedTypeInferenceTests {
                 "new-inference",
                 "unrestricted-builder-inference",
                 "ProperTypeInferenceConstraintsProcessing",
-            ]
+            ],
+            includeStdlib: true
         )
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
 
@@ -376,7 +379,7 @@ struct AdvancedTypeInferenceTests {
         fun demo() {}
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }
 
         #expect(

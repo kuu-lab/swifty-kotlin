@@ -1,4 +1,4 @@
-import ParserProofs.ComparableCharComponents
+import ParserProofs.FrontendLiterals
 
 namespace ParserProofs.Tests.ComparableCharComponents
 

@@ -21,7 +21,7 @@ struct AsyncStartModeLoweringTests {
             println(deferred.await())
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         try LoweringPhase().run(ctx)
 
@@ -76,7 +76,7 @@ struct AsyncStartModeLoweringTests {
             println(deferred.await())
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         #expect(
@@ -104,15 +104,15 @@ struct AsyncStartModeLoweringTests {
 struct CoroutineReachabilityTests {
     @Test
     func leanBridgeHandlesEmptyGraphAndSelfLoop() throws {
-        #expect(try #require(LeanParser.coroutineReachableBlockOrder([])) == [])
-        #expect(try #require(LeanParser.coroutineReachableBlockOrder([[0]])) == [0])
-        #expect(LeanParser.coroutineReachableBlockOrder([[1]]) == nil)
+        #expect(try #require(LeanParser.reachableGraphNodeOrder([])) == [])
+        #expect(try #require(LeanParser.reachableGraphNodeOrder([[0]])) == [0])
+        #expect(LeanParser.reachableGraphNodeOrder([[1]]) == nil)
     }
 
     @Test
     func leanBridgeReturnsReachableBlocksInSourceOrderAcrossJoinAndLoop() throws {
         let successors = [[3, 1], [3], [2], [4, 4], [1]]
-        let order = try #require(LeanParser.coroutineReachableBlockOrder(successors))
+        let order = try #require(LeanParser.reachableGraphNodeOrder(successors))
 
         #expect(order == [0, 1, 3, 4])
     }
@@ -165,7 +165,7 @@ struct CoroutineScopeAsyncLoweringTests {
             scope.cancel()
         }
         """
-        let ctx = try kirContext(from: source, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -190,7 +190,7 @@ struct CoroutineScopeAsyncLoweringTests {
             val block: suspend CoroutineScope.() -> Unit = { println(captured) }
             this.launch(context, block = block).join()
         }
-        """, allowDefaultStdlibLibrary: useArtifact)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         let module = try #require(ctx.kir)
@@ -227,7 +227,7 @@ struct CoroutineStartModeLoweringTests {
             job.join()
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         try LoweringPhase().run(ctx)
 
@@ -276,7 +276,7 @@ struct NestedWithContextLoweringTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try loweringContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)

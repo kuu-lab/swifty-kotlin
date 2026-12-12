@@ -317,7 +317,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             f(listOf(0, 2, 4))
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "f", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -353,7 +353,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -377,7 +377,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
