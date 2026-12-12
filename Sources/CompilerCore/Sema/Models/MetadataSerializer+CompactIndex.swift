@@ -247,27 +247,14 @@ enum CompactMetadataIndex {
 extension MetadataEncoder {
     package func serializeCompactIndexed(_ records: [MetadataRecord]) -> Data {
         let lines = serialize(records).split(whereSeparator: \.isNewline).dropFirst()
+        let rows = zip(records, lines)
+        let strings = LeanParser.compactMetadataStrings(rows.lazy.flatMap { Self.compactStringFields($0.0) })
         var body = Data()
         var table = Data()
-        var stringData = Data()
-        var ids: [String: UInt32] = [:]
-        func intern(_ value: String?) -> UInt32 {
-            guard let value else { return 0 }
-            if let id = ids[value] { return id }
-            let id = UInt32(ids.count)
-            ids[value] = id
-            let bytes = Data(value.utf8)
-            CompactMetadataIndex.append(UInt32(bytes.count), to: &stringData)
-            stringData.append(bytes)
-            return id
-        }
-        func optionalID(_ value: String?) -> UInt64 {
-            value.map { UInt64(intern($0)) } ?? .max
-        }
+        var stringIndexOffset = 0
         var requests: [CompactMetadataRecordEncodeInput] = []
         requests.reserveCapacity(min(records.count, CompactMetadataIndex.recordBatchSize))
-        _ = intern("")
-        for (record, line) in zip(records, lines) {
+        for (record, line) in rows {
             let callable = record.kind == .function || record.kind == .constructor
             let property = record.kind == .property || record.kind == .field
             let nominal = Self.nominalKinds.contains(record.kind)
@@ -293,23 +280,18 @@ extension MetadataEncoder {
             if record.modality == .abstract { flags |= 2 << 16 }
             let setterVisibility = property ? record.propertySetterVisibility : nil
             let bodyLine = Data((line + "\n").utf8)
+            let ids = strings.indices[stringIndexOffset ..< stringIndexOffset + 12].map(UInt64.init)
+            stringIndexOffset += 12
             requests.append(CompactMetadataRecordEncodeInput(
                 offset: UInt64(body.count), length: UInt64(bodyLine.count),
                 arity: UInt32(callable ? record.arity : 0), flags: flags,
                 kind: UInt32(CompactMetadataIndex.kinds.firstIndex(of: record.kind)!),
                 visibility: UInt32(CompactMetadataIndex.visibilities.firstIndex(of: record.visibility)!),
                 setterVisibility: setterVisibility.map { UInt64(CompactMetadataIndex.visibilities.firstIndex(of: $0)!) } ?? .max,
-                fqName: intern(record.fqName), mangledName: intern(record.mangledName),
-                receiverOwner: optionalID(record.receiverOwnerFQName),
-                defaultStub: optionalID(callable ? record.defaultStubExternalLinkName : nil),
-                externalName: optionalID(record.externalLinkName),
-                receiverType: optionalID(property ? record.propertyReceiverTypeSignature : nil),
-                getter: optionalID(property ? record.propertyGetterExternalLinkName : nil),
-                typeParameters: optionalID(nominal ? record.nominalTypeParametersSignature : nil),
-                companion: optionalID(nominal ? record.companionObjectFQName : nil),
-                objectInit: optionalID(nominal ? record.objectInitializerLinkName : nil),
-                companionInit: optionalID(nominal ? record.companionInitializerLinkName : nil),
-                enumInit: optionalID(nominal ? record.enumStaticInitLinkName : nil)
+                fqName: UInt32(ids[0]), mangledName: UInt32(ids[1]),
+                receiverOwner: ids[2], defaultStub: ids[3], externalName: ids[4],
+                receiverType: ids[5], getter: ids[6], typeParameters: ids[7],
+                companion: ids[8], objectInit: ids[9], companionInit: ids[10], enumInit: ids[11]
             ))
             if requests.count == CompactMetadataIndex.recordBatchSize {
                 CompactMetadataIndex.appendRecords(requests, to: &table)
@@ -320,13 +302,33 @@ extension MetadataEncoder {
         CompactMetadataIndex.appendRecords(requests, to: &table)
         var result = CompactMetadataIndex.magic
         CompactMetadataIndex.append(UInt32(records.count), to: &result)
-        CompactMetadataIndex.append(UInt32(ids.count), to: &result)
-        CompactMetadataIndex.append(UInt32(stringData.count), to: &result)
+        CompactMetadataIndex.append(strings.entryCount, to: &result)
+        CompactMetadataIndex.append(UInt32(strings.table.count), to: &result)
         CompactMetadataIndex.append(UInt32(CompactMetadataIndex.entrySize), to: &result)
-        result.append(stringData)
+        result.append(strings.table)
         result.append(table)
         result.append(body)
         return result
+    }
+
+    private static func compactStringFields(_ record: MetadataRecord) -> [String?] {
+        let callable = record.kind == .function || record.kind == .constructor
+        let property = record.kind == .property || record.kind == .field
+        let nominal = nominalKinds.contains(record.kind)
+        return [
+            record.fqName,
+            record.mangledName,
+            record.receiverOwnerFQName,
+            callable ? record.defaultStubExternalLinkName : nil,
+            record.externalLinkName,
+            property ? record.propertyReceiverTypeSignature : nil,
+            property ? record.propertyGetterExternalLinkName : nil,
+            nominal ? record.nominalTypeParametersSignature : nil,
+            nominal ? record.companionObjectFQName : nil,
+            nominal ? record.objectInitializerLinkName : nil,
+            nominal ? record.companionInitializerLinkName : nil,
+            nominal ? record.enumStaticInitLinkName : nil,
+        ]
     }
 
     package static func compactInlineKIRMangledNames(in data: Data) -> [String]? {

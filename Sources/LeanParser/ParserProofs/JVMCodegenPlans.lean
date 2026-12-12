@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 import ParserProofs.JVMNumeric
 import Std
 

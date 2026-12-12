@@ -1,4 +1,4 @@
-import ParserProofs.CompactMetadataIndex
+import ParserProofs.ReflectionMetadata
 import ParserProofs.Runtime.CompactMetadataRecordEncode
 import ParserProofs.Runtime.CompactMetadataRecordDecode
 import Std.Tactic.BVDecide
