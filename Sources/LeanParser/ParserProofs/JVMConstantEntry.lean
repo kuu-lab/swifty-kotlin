@@ -1,4 +1,4 @@
-import ParserProofs.JVMConstantPool
+import ParserProofs.JVMClassfile
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.JVMConstantEntry
