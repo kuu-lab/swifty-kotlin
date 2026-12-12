@@ -95,41 +95,45 @@ enum JVMJarArchive {
         ]
         entries += classes
         if let module { entries.append(module) }
-        guard entries.count <= 65_535 else { throw JVMEmissionError.limit("JVM JAR entry limit exceeded.") }
-        var archive = Data()
-        var directory = Data()
+        return try emit(entries: entries)
+    }
+
+    static func emit(entries: [(String, Data)]) throws -> Data {
+        guard entries.count <= Int(UInt16.max) else { throw JVMEmissionError.limit("JVM JAR entry limit exceeded.") }
+        let sizeLimit = JVMEmissionError.limit("JVM JAR exceeds the supported ZIP size limits.")
         var seen: Set<String> = []
+        var filenames: [Data] = []
+        var metadata: [LeanJVMJarRecords.Entry] = []
+        filenames.reserveCapacity(entries.count)
+        metadata.reserveCapacity(entries.count)
         for (name, contents) in entries {
             guard seen.insert(name).inserted else { throw JVMEmissionError.duplicateJarEntry(name) }
             let filename = Data(name.utf8)
-            guard filename.count <= 65_535, contents.count <= Int(UInt32.max),
-                  archive.count <= Int(UInt32.max) else {
-                throw JVMEmissionError.limit("JVM JAR exceeds the supported ZIP size limits.")
-            }
+            guard let nameLength = UInt16(exactly: filename.count),
+                  let size = UInt32(exactly: contents.count)
+            else { throw sizeLimit }
             guard let crc = LeanCRC32.checksum(of: contents) else {
                 throw JVMEmissionError.jarChecksumUnavailable
             }
-            let entryOffset = UInt32(archive.count)
-            archive.le4(0x04034B50)
-            archive.le2(20); archive.le2(0x0800); archive.le2(0) // version, UTF-8, stored
-            archive.le2(0); archive.le2(0x0021) // 1980-01-01, deterministic timestamp
-            archive.le4(crc); archive.le4(UInt32(contents.count)); archive.le4(UInt32(contents.count))
-            archive.le2(UInt16(filename.count)); archive.le2(0)
-            archive.append(filename); archive.append(contents)
-
-            directory.le4(0x02014B50)
-            directory.le2(20); directory.le2(20); directory.le2(0x0800); directory.le2(0)
-            directory.le2(0); directory.le2(0x0021)
-            directory.le4(crc); directory.le4(UInt32(contents.count)); directory.le4(UInt32(contents.count))
-            directory.le2(UInt16(filename.count)); directory.le2(0); directory.le2(0)
-            directory.le2(0); directory.le2(0); directory.le4(0); directory.le4(entryOffset)
-            directory.append(filename)
+            filenames.append(filename)
+            metadata.append(.init(crc: crc, size: size, nameLength: nameLength))
         }
-        let directoryOffset = UInt32(archive.count)
+        guard let records = LeanJVMJarRecords.encode(metadata) else { throw sizeLimit }
+        var archive = Data()
+        var directory = Data()
+        for index in entries.indices {
+            let start = index * LeanJVMJarRecords.entryStride
+            let centralStart = start + LeanJVMJarRecords.localHeaderSize
+            let centralEnd = centralStart + LeanJVMJarRecords.centralHeaderSize
+            archive.append(records[start ..< centralStart])
+            archive.append(filenames[index])
+            archive.append(entries[index].1)
+            directory.append(records[centralStart ..< centralEnd])
+            directory.append(filenames[index])
+        }
+        let endStart = entries.count * LeanJVMJarRecords.entryStride
         archive.append(directory)
-        archive.le4(0x06054B50)
-        archive.le2(0); archive.le2(0); archive.le2(UInt16(entries.count)); archive.le2(UInt16(entries.count))
-        archive.le4(UInt32(directory.count)); archive.le4(directoryOffset); archive.le2(0)
+        archive.append(records[endStart ..< endStart + LeanJVMJarRecords.endRecordSize])
         return archive
     }
 
@@ -143,18 +147,6 @@ enum JVMJarArchive {
         }
         input.append(hasMain ? 1 : 0)
         return LeanManifestWrap.wrap(input)
-    }
-}
-
-private extension Data {
-    mutating func le2(_ value: UInt16) {
-        append(UInt8(truncatingIfNeeded: value))
-        append(UInt8(truncatingIfNeeded: value >> 8))
-    }
-
-    mutating func le4(_ value: UInt32) {
-        le2(UInt16(truncatingIfNeeded: value))
-        le2(UInt16(truncatingIfNeeded: value >> 16))
     }
 }
 
