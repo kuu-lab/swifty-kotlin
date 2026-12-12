@@ -17,9 +17,10 @@ bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
-`java_interop.kt` is marked for the JVM backend. `unsigned_progressions.kt` and
-`collections_wasm.kt` are checked by the WASM lane. A header `// XFAIL: reason`
-allows only a successful-run stdout mismatch; matching output reports XPASS and
-fails the run. Use it only for a tracked difference and remove it when the case
-matches `kotlinc`. The same backend markers apply to single-file runs. Nightly
-CI uses Kotlin 2.4.20 with JDK 21.
+`collections_jvm.kt`, `interfaces_value_classes.kt`, and `strings_numbers.kt`
+opt into the JVM lane. `unsigned_progressions.kt` and `collections_wasm.kt` opt
+into the WASM lane. A header `// XFAIL: reason` allows only a successful-run
+stdout mismatch; matching output reports XPASS and fails the run. Use it only
+for a tracked difference and remove it when the case matches `kotlinc`. The same
+backend markers apply to single-file runs. Nightly CI uses Kotlin 2.4.20 with
+JDK 21.
