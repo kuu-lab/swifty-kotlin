@@ -523,16 +523,13 @@ public struct CompilerOptions: Equatable {
     }
 
     /// Default frontend worker count when `-Xfrontend jobs=N` is absent.
-    /// Matches the stdlib artifact builder's default and lets BuildAST use the
-    /// same parallelism Lex/Parse already get from `DispatchQueue.concurrentPerform`.
+    /// Matches the stdlib artifact builder's default.
     public static let defaultFrontendJobs = min(max(ProcessInfo.processInfo.activeProcessorCount, 1), 8)
 
     /// The number of frontend parallel jobs parsed from `-Xfrontend jobs=N`.
-    /// Controls BuildASTPhase concurrency and, when `semaParallelEnabled`,
-    /// independent Sema preparation/body workers. LexPhase and ParsePhase
-    /// always submit all file tasks concurrently (unchanged from pre-PR
-    /// behaviour). Returns `defaultFrontendJobs` when no valid jobs flag is
-    /// present; `jobs=1` forces sequential BuildAST.
+    /// Controls LexPhase, ParsePhase, BuildASTPhase and, when
+    /// `semaParallelEnabled`, independent Sema preparation/body workers.
+    /// Returns `defaultFrontendJobs` when no valid jobs flag is present.
     public var frontendJobs: Int {
         for flag in frontendFlags {
             if flag.hasPrefix("jobs="),
