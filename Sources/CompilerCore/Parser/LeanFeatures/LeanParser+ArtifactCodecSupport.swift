@@ -321,6 +321,28 @@ extension LeanParser {
         default: return nil
         }
     }
+
+    static func decodeProtoLengthDelimited(
+        _ bytes: ArraySlice<UInt8>, at position: Int
+    ) -> Result<Range<Int>, KlibFormatError>? {
+        let remaining = bytes[position...]
+        let prefix = Array(remaining.prefix(10))
+        guard let result = runScan(ProtoLengthDelimitedInput(bytes: prefix, available: UInt64(remaining.count))) else {
+            return nil
+        }
+        switch result.outcome {
+        case 0:
+            guard result.payloadStart > 0, result.payloadStart <= UInt64(prefix.count),
+                  result.payloadLength <= UInt64(remaining.count) - result.payloadStart else { return nil }
+            let start = position + Int(result.payloadStart)
+            return .success(start ..< start + Int(result.payloadLength))
+        case 1: return .failure(.corruptProto("truncated varint"))
+        case 2: return .failure(.corruptProto("varint exceeds 64 bits"))
+        case 3: return .failure(.corruptProto("length-delimited field is too large"))
+        case 4: return .failure(.corruptProto("truncated length-delimited field"))
+        default: return nil
+        }
+    }
 }
 
 extension LeanParser {

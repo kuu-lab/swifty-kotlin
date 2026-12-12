@@ -57,6 +57,14 @@ struct JVMKotlinTypeAliasInfo {
 
 extension JVMKotlinClassMetadata {
     static func read(_ annotation: JVMAnnotation) throws -> Self? {
+        do {
+            return try decodeAnnotation(annotation)
+        } catch is KlibFormatError {
+            throw JVMClassReader.Invalid()
+        }
+    }
+
+    private static func decodeAnnotation(_ annotation: JVMAnnotation) throws -> Self? {
         func value(_ key: String) -> JVMAnnotationValue? {
             annotation.values.first { $0.0 == key }?.1
         }
@@ -67,8 +75,8 @@ extension JVMKotlinClassMetadata {
         let kind: Int
         if case let .constant(.int(raw)) = value("k") { kind = Int(raw) } else { kind = 1 }
         guard [1, 2, 5].contains(kind), !strings("d1").isEmpty else { return nil }
-        var stream = JVMMetadataWire(bytes: decode(strings("d1"))[...])
-        let stringTable = try JVMMetadataMessage(stream.lengthDelimited())
+        var stream = ProtoCursor(decode(strings("d1"))[...])
+        let stringTable = try JVMMetadataMessage(stream.readLengthDelimited())
         let names = try resolveStrings(strings("d2"), table: stringTable)
         let message = try JVMMetadataMessage(stream.remaining)
         let decoder = try JVMKotlinMetadataTypes(names: names, table: message.message(30))
@@ -360,34 +368,6 @@ private struct JVMKotlinMetadataTypes {
     }
 }
 
-private struct JVMMetadataWire {
-    var bytes: ArraySlice<UInt8>
-
-    var remaining: ArraySlice<UInt8> { bytes }
-
-    mutating func varint() throws -> UInt64 {
-        var result: UInt64 = 0
-        for shift in stride(from: 0, through: 63, by: 7) {
-            guard let byte = bytes.popFirst(), shift != 63 || byte <= 1 else { throw JVMClassReader.Invalid() }
-            result |= UInt64(byte & 0x7F) << shift
-            if byte & 0x80 == 0 { return result }
-        }
-        throw JVMClassReader.Invalid()
-    }
-
-    mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
-        guard count <= bytes.count else { throw JVMClassReader.Invalid() }
-        let result = bytes.prefix(count)
-        bytes = bytes.dropFirst(count)
-        return result
-    }
-
-    mutating func lengthDelimited() throws -> ArraySlice<UInt8> {
-        guard let length = Int(exactly: try varint()) else { throw JVMClassReader.Invalid() }
-        return try take(length)
-    }
-}
-
 private struct JVMMetadataMessage {
     enum Field {
         case integer(UInt64)
@@ -397,16 +377,16 @@ private struct JVMMetadataMessage {
     let fields: [Int: [Field]]
 
     init(_ bytes: ArraySlice<UInt8>) throws {
-        var stream = JVMMetadataWire(bytes: bytes)
+        var stream = ProtoCursor(bytes)
         var fields: [Int: [Field]] = [:]
-        while !stream.remaining.isEmpty {
-            let key = try stream.varint()
+        while !stream.isAtEnd {
+            let key = try stream.readVarint()
             guard let number = Int(exactly: key >> 3), number > 0 else { throw JVMClassReader.Invalid() }
             switch key & 7 {
-            case 0: fields[number, default: []].append(.integer(try stream.varint()))
-            case 2: fields[number, default: []].append(.bytes(try stream.lengthDelimited()))
-            case 1: _ = try stream.take(8)
-            case 5: _ = try stream.take(4)
+            case 0: fields[number, default: []].append(.integer(try stream.readVarint()))
+            case 2: fields[number, default: []].append(.bytes(try stream.readLengthDelimited()))
+            case 1: _ = try stream.readBytes(8)
+            case 5: _ = try stream.readBytes(4)
             default: throw JVMClassReader.Invalid()
             }
         }
@@ -425,9 +405,9 @@ private struct JVMMetadataMessage {
             case .integer(let value):
                 if let value = Int(exactly: value) { result.append(value) }
             case .bytes(let bytes):
-                var stream = JVMMetadataWire(bytes: bytes)
-                while !stream.remaining.isEmpty {
-                    if let value = Int(exactly: try stream.varint()) { result.append(value) }
+                var stream = ProtoCursor(bytes)
+                while !stream.isAtEnd {
+                    if let value = Int(exactly: try stream.readVarint()) { result.append(value) }
                 }
             }
         }

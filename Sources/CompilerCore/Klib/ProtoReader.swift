@@ -163,6 +163,7 @@ package struct ProtoCursor {
     }
 
     package var isAtEnd: Bool { position >= bytes.endIndex }
+    var remaining: ArraySlice<UInt8> { bytes[position...] }
 
     package mutating func readVarint() throws -> UInt64 {
         guard let decoded = LeanParser.decodeProtoVarint(bytes, at: position) else {
@@ -176,6 +177,15 @@ package struct ProtoCursor {
         let decoded = try LeanParser.decodeProtoFixed32(bytes[position...])
         position += decoded.consumed
         return decoded.value
+    }
+
+    mutating func readLengthDelimited() throws -> ArraySlice<UInt8> {
+        guard let decoded = LeanParser.decodeProtoLengthDelimited(bytes, at: position) else {
+            throw KlibFormatError.corruptProto("Lean length-delimited decoder unavailable")
+        }
+        let range = try decoded.get()
+        position = range.upperBound
+        return bytes[range]
     }
 
     package mutating func readBytes(_ count: Int) throws -> ArraySlice<UInt8> {
