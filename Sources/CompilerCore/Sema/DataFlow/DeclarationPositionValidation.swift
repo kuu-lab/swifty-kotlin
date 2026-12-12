@@ -1,3 +1,14 @@
+enum AnnotationMemberTypeNodeKind: UInt8 {
+    case primitive = 0
+    case string
+    case kClass
+    case enumClass
+    case annotationClass
+    case `class`
+    case interface
+    case other
+    case star
+}
 
 extension DataFlowSemaPhase {
     func validateDeclarationPositions(
@@ -344,34 +355,35 @@ extension DataFlowSemaPhase {
     ) -> Bool {
         guard depth < 128, nodes.count < 65534 else { return false }
         let index = nodes.count
-        var kind: UInt8 = 7
+        var kind = AnnotationMemberTypeNodeKind.other.transportOrdinal
         var nullability: UInt8 = 0
         var fqName = ""
         var arguments: [TypeArg] = []
         switch types.kind(of: type) {
         case let .primitive(_, typeNullability):
-            kind = 0
-            nullability = nullabilityCode(typeNullability)
+            kind = AnnotationMemberTypeNodeKind.primitive.transportOrdinal
+            nullability = typeNullability.transportOrdinal
         case let .stringStruct(typeNullability):
-            kind = 1
-            nullability = nullabilityCode(typeNullability)
+            kind = AnnotationMemberTypeNodeKind.string.transportOrdinal
+            nullability = typeNullability.transportOrdinal
         case let .kClassType(kClass):
-            kind = 2
-            nullability = nullabilityCode(kClass.nullability)
+            kind = AnnotationMemberTypeNodeKind.kClass.transportOrdinal
+            nullability = kClass.nullability.transportOrdinal
         case let .classType(classType):
-            nullability = nullabilityCode(classType.nullability)
+            nullability = classType.nullability.transportOrdinal
             guard let symbol = symbols.symbol(classType.classSymbol) else { return false }
             fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
-            kind = switch symbol.kind {
-            case .enumClass: 3
-            case .annotationClass: 4
-            case .class: 5
-            case .interface: 6
-            default: 7
+            let nodeKind: AnnotationMemberTypeNodeKind = switch symbol.kind {
+            case .enumClass: .enumClass
+            case .annotationClass: .annotationClass
+            case .class: .class
+            case .interface: .interface
+            default: .other
             }
+            kind = nodeKind.transportOrdinal
             arguments = classType.args
         default:
-            kind = 7
+            kind = AnnotationMemberTypeNodeKind.other.transportOrdinal
         }
 
         let fqBytes = Array(fqName.utf8)
@@ -400,16 +412,8 @@ extension DataFlowSemaPhase {
         nodes: inout [AnnotationTypeNode]
     ) -> Bool {
         guard nodes.count < 65534 else { return false }
-        nodes.append((8, 0, projection, parent, 0, 0))
+        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, projection, parent, 0, 0))
         return true
-    }
-
-    private func nullabilityCode(_ nullability: Nullability) -> UInt8 {
-        switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
     }
 
     /// JVM rejects `actual` declarations without a matching `expect`, and
