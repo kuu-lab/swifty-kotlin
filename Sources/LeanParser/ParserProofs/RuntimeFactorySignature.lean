@@ -25,7 +25,7 @@ private def flatStringGroup (parameters : List AbiParameter) : Bool :=
   match parameters with
   | [] => false
   | data :: _ =>
-    let namePrefix := (data.name.dropSuffix? "Data").map Substring.toString
+    let namePrefix := (data.name.dropSuffix? "Data").map (·.toString)
     parameters.length == flatStringFields.length &&
       (flatStringFields.zip parameters).all fun (field, parameter) =>
         let kind := if field == .data then AbiKind.nullableConstUInt8Pointer else .intptr
