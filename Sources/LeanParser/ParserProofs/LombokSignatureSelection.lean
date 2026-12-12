@@ -35,7 +35,7 @@ theorem matchingCallableAbsent (kind : Kind) (owner arity : UInt64) (candidates 
     firstMatchingCallable kind owner arity candidates = none ↔
       ∀ candidate ∈ candidates,
         ¬ (candidate.kind = kind ∧ candidate.owner = some owner ∧ candidate.arity = some arity) := by
-  simp [firstMatchingCallable, List.findIdx?_eq_none_iff, matchesSignature, and_assoc]
+  simp [firstMatchingCallable, List.findIdx?_eq_none_iff, matchesSignature]
 
 theorem matchingCallableFirst (kind : Kind) (owner arity : UInt64) (rest : List Callable) :
     firstMatchingCallable kind owner arity (⟨kind, some owner, some arity⟩ :: rest) = some 0 := by
