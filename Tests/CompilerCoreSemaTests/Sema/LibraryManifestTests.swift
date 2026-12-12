@@ -28,7 +28,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let cache = LibraryMetadataCache()
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "MultiApp", emit: .kirDump, searchPaths: libDirs)
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "MultiApp", emit: .kirDump, searchPaths: libDirs, includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -79,7 +79,7 @@ extension LibraryMetadataCacheBehaviorTests {
         var noCacheFn1ReturnType: TypeKind?
         var noCacheFn2ParamType: TypeKind?
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NoCacheTypeID", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "NoCacheTypeID", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -111,7 +111,7 @@ extension LibraryMetadataCacheBehaviorTests {
         var cachedFn1ReturnType: TypeKind?
         var cachedFn2ParamType: TypeKind?
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "CachedTypeID", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "CachedTypeID", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -170,7 +170,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let cache = LibraryMetadataCache()
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "SuspendApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "SuspendApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -233,7 +233,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let cache = LibraryMetadataCache()
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NullableApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "NullableApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
