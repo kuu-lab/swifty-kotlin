@@ -277,12 +277,9 @@ final class ConsolePrintLoweringPass: LoweringPass {
         intType: TypeID,
         newBody: inout KIRLoweringEmitContext
     ) -> KIRExprID? {
-        let argType = arena.exprType(argument) ?? inferPrimitiveType(
-            argument: argument,
-            sema: sema,
-            interner: interner,
-            newBody: newBody.instructions
-        )
+        let argType = arena.exprType(argument) ?? LeanParser.consolePrintPrimitive(
+            for: argument, in: newBody.instructions, interner: interner
+        ).map { sema.types.make(.primitive($0, .nonNull)) } ?? sema.types.anyType
         let nonNullType = sema.types.makeNonNullable(argType)
         let kind = sema.types.kind(of: nonNullType)
 
@@ -346,68 +343,6 @@ final class ConsolePrintLoweringPass: LoweringPass {
         let result = arena.appendTemporary(type: stringType)
         newBody.append(.call(callee: anyToStringCallee, arguments: [argument, tagExpr], result: result, canThrow: false, isSuperCall: false))
         return result
-    }
-
-    private func inferPrimitiveType(
-        argument: KIRExprID,
-        sema: SemaModule,
-        interner: StringInterner,
-        newBody: [KIRInstruction]
-    ) -> TypeID {
-        for instruction in newBody.reversed() {
-            switch instruction {
-            case let .copy(from, to):
-                if to == argument {
-                    return inferPrimitiveType(
-                        argument: from,
-                        sema: sema,
-                        interner: interner,
-                        newBody: newBody
-                    )
-                }
-            case let .call(_, callee, _, result, _, _, _, _):
-                if result == argument {
-                    let calleeName = interner.resolve(callee)
-                    if let primitive = primitiveType(forRuntimeCallee: calleeName) {
-                        return sema.types.make(.primitive(primitive, .nonNull))
-                    }
-                }
-            default:
-                break
-            }
-        }
-        return sema.types.anyType
-    }
-
-    private func primitiveType(forRuntimeCallee calleeName: String) -> PrimitiveType? {
-        let unboxMapping: [String: PrimitiveType] = [
-            "kk_unbox_char": .char,
-            "kk_char_sequence_get": .char,
-            "kk_unbox_bool": .boolean,
-            "kk_unbox_int": .int,
-            "kk_unbox_long": .long,
-            "kk_unbox_ulong": .ulong,
-            "kk_unbox_float": .float,
-            "kk_unbox_double": .double,
-        ]
-        if let primitive = unboxMapping[calleeName] {
-            return primitive
-        }
-        let boxMapping: [String: PrimitiveType] = [
-            "kk_box_char": .char,
-            "kk_box_bool": .boolean,
-            "kk_box_int": .int,
-            "kk_box_byte": .byte,
-            "kk_box_short": .short,
-            "kk_box_long": .long,
-            "kk_box_long_nonnull": .long,
-            "kk_box_ulong": .ulong,
-            "kk_box_ulong_nonnull": .ulong,
-            "kk_box_float": .float,
-            "kk_box_double": .double,
-            "kk_box_double_nonnull": .double,
-        ]
-        return boxMapping[calleeName]
     }
 
     private struct KIRExprWithInstructions {
