@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.TypeAliasConstructorInferenceTests/specializedSignatureRoutesBoundsAndReifiedIndices' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.TypeAliasConstructorInferenceTests/specializedSignatureRoutesBoundsAndReifiedIndices' "$@"

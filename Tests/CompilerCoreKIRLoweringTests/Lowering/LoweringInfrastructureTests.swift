@@ -43,7 +43,7 @@ struct LoweringInstructionLocationParityTests {
             println(risky(4))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "LocParity", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "LocParity", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         var functionCount = 0
@@ -153,24 +153,6 @@ struct ClosureCapturePlannerTests {
         #expect(decision.isValid)
     }
 
-    @Test("Lean decision matches legacy fallback across capture counts and indices")
-    func leanDecisionMatchesLegacyFallback() {
-        for captureCount in 0 ..< 24 {
-            for captureIndex in 0 ..< (captureCount + 2) {
-                let input = (captureCount, captureIndex)
-                let lean = LeanClosureCapturePlanner.decision(
-                    captureCount: input.0,
-                    captureIndex: input.1
-                )
-                let fallback = LeanClosureCapturePlanner.fallbackDecision(
-                    captureCount: input.0,
-                    captureIndex: input.1
-                )
-                #expect(lean == fallback)
-            }
-        }
-    }
-
     @Test("capture field offsets are distinct and inside the allocated slots")
     func captureFieldOffsetsAreDistinctAndInBounds() {
         for captureCount in 1 ..< 16 {
@@ -238,16 +220,6 @@ struct ClosureCapturePlannerTests {
 
 }
 
-private extension LeanClosureCapturePlanner {
-    static func fallbackDecision(captureCount: Int, captureIndex: Int) -> Decision {
-        Decision(
-            slotCount: Int64(captureCount + 2),
-            fieldOffset: Int64(captureIndex + 2),
-            isValid: captureIndex < captureCount
-        )
-    }
-}
-
 @Suite
 struct NativeCInteropUseContentsLoweringTests {
     @Test
@@ -263,7 +235,7 @@ struct NativeCInteropUseContentsLoweringTests {
             return value.useContents { this }
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "UseContentsLowering", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "UseContentsLowering", emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 

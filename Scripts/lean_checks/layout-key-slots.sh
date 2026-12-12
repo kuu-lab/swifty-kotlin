@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.LayoutKeySlotsLeanMigrationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.LayoutKeySlotsLeanMigrationTests/' "$@"

@@ -1,11 +1,9 @@
-import ParserProofs.Runtime.ControlFlowBodyDispatch
-import ParserProofs.Runtime.BlockDispatch
-import ParserProofs.Runtime.FileLoop
-import ParserProofs.Runtime.LambdaParameterRangesFFI
+import ParserProofs.Runtime.FrontendControlFlowRuntime
+import ParserProofs.Runtime.LambdaRuntime
 import ParserProofs.Runtime.SupertypeHeaderScans
-import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.Runtime.FrontendDeclarationsRuntime
 import ParserProofs.MultiDollarInterpolation
-import ParserProofs.Runtime.LexerByteScans
+import ParserProofs.Runtime.FrontendLexerRuntime
 import ParserProofs.TypeRefArgumentSteps
 
 set_option warningAsError true
