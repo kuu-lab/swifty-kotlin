@@ -31,6 +31,7 @@ struct UnsignedPrimitiveMemberCallTests {
             let ctx = makeCompilationContext(
                 inputs: [path],
                 emit: allowDefaultStdlibLibrary ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
             )
             try runSema(ctx)
@@ -70,7 +71,7 @@ struct UnsignedPrimitiveMemberCallTests {
             nl?.ushr(1)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(count: 9)])
+        let ctx = try semaContext(from: source, expecting: [.error(count: 9)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 9, "Expected every unsigned ushr call to fail: \(errors)")
         #expect(errors.allSatisfy { $0.message.contains("ushr") })
@@ -111,7 +112,7 @@ struct UnsignedPrimitiveMemberCallTests {
             nl?.ushr(1)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -171,7 +172,7 @@ struct UnsignedPrimitiveMemberCallTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)
@@ -265,7 +266,7 @@ struct UnsignedPrimitiveMemberCallTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)
@@ -431,7 +432,7 @@ struct UnsignedPrimitiveMemberCallTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -648,7 +649,7 @@ struct UnsignedPrimitiveMemberCallTests {
             """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let diagnostics = diagnosticsForPath(path, in: ctx)
             #expect(

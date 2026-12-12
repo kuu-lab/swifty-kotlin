@@ -1,4 +1,4 @@
-import ParserProofs.IntegerLiteral
+import ParserProofs.FrontendLiterals
 
 namespace ParserProofs.Runtime.ImplicitIntegerCoercion
 

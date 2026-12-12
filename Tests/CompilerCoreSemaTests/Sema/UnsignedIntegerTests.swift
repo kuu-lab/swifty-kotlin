@@ -11,7 +11,7 @@ struct UnsignedArrayOptInTests {
         frontendFlags: [String] = [],
         expectedWarningLines: Set<Int> = []
     ) throws -> [Diagnostic] {
-        let ctx = try semaContext(from: source, expecting: expectedWarningLines.isEmpty ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], frontendFlags: frontendFlags)
+        let ctx = try semaContext(from: source, expecting: expectedWarningLines.isEmpty ? [] : [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], frontendFlags: frontendFlags, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let bundledWarnings = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-OPT-IN"
@@ -164,7 +164,7 @@ struct UnsignedArrayConstructorResolutionTests {
 
         fun fromBytes(storage: ByteArray): UByteArray = UByteArray(storage)
         fun fromInts(storage: IntArray): UIntArray = UIntArray(storage)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -208,7 +208,7 @@ struct UnsignedArrayConstructorResolutionTests {
         let ctx = try semaContext(from: """
         fun allocateUBytes(size: Int): UByteArray = UByteArray(size)
         fun allocateUInts(size: Int): UIntArray = UIntArray(size)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -330,7 +330,7 @@ struct UnsignedIndexedAssignmentTests {
             a[0] = \(literal)
             println(a[0])
         }
-        """)
+        """, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.isEmpty, "\(diagnostics)")
         try expectAssignedType(elementName, ctx: ctx)
@@ -347,7 +347,7 @@ struct UnsignedIndexedAssignmentTests {
         fun assign(slot: Slot<\(elementName)>) {
             slot[0] = \(literal)
         }
-        """)
+        """, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.isEmpty, "\(diagnostics)")
         let assignment = try expectAssignedType(elementName, ctx: ctx)
@@ -368,7 +368,7 @@ struct UnsignedIndexedAssignmentTests {
         fun assign(a: \(arrayName), value: UInt) {
             a[0] = \(value)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics
         #expect(diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0473"

@@ -1,4 +1,4 @@
-import ParserProofs.MetroQualifierKey
+import ParserProofs.AndroidDIPlugins
 
 namespace ParserProofs.Tests.MetroQualifierKey
 

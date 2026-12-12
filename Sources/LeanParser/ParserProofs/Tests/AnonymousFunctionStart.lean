@@ -1,4 +1,4 @@
-import ParserProofs.AnonymousFunctionStart
+import ParserProofs.FrontendExpressionsClosures
 
 namespace ParserProofs.Tests.AnonymousFunctionStart
 
