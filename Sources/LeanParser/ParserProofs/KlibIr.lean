@@ -1,5 +1,5 @@
 import Init.Omega
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 
 set_option warningAsError true
 

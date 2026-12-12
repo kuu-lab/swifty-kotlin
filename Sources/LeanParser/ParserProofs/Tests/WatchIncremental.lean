@@ -17,14 +17,15 @@ example : shouldAppend false (args ["-Xfrontend", "-Xfrontend", "incremental"]) 
 example : shouldAppend false (args ["--incremental-cache"]) = false := by
   decide
 
-example : parseInput (encodeInput (args ["", "日本語", "-Xfrontend", "no-incremental"])) =
+example : parseInput (ParserProofs.CLIArguments.encodeInput
+    (args ["", "日本語", "-Xfrontend", "no-incremental"])) =
     some (args ["", "日本語", "-Xfrontend", "no-incremental"]) := by
   decide
 
-example : parseInput (encodeInput (args ["input.kt"]) ++ [0]) = none := by
+example : parseInput (ParserProofs.CLIArguments.encodeInput (args ["input.kt"]) ++ [0]) = none := by
   decide
 
-example : parseInput ((encodeInput (args ["input.kt"])).take 20) = none := by
+example : parseInput ((ParserProofs.CLIArguments.encodeInput (args ["input.kt"])).take 20) = none := by
   decide
 
 end ParserProofs.Tests.WatchIncremental

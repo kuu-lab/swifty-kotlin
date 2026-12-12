@@ -1,4 +1,4 @@
-import ParserProofs.SuspensionContexts
+import ParserProofs.CoroutineGC
 
 namespace ParserProofs.Tests.SuspensionContexts
 

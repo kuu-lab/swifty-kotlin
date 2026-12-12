@@ -1,4 +1,4 @@
-import ParserProofs.ReifiedEnumValuesLowering
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ReifiedEnumValuesLowering
 

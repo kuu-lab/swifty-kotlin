@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.DefaultMaskLayout
+import ParserProofs.NativeLinker
 
 set_option warningAsError true
 

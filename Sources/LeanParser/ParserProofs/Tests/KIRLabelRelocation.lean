@@ -1,4 +1,4 @@
-import ParserProofs.KIRLabelRelocation
+import ParserProofs.KIRCore
 
 namespace ParserProofs.Tests.KIRLabelRelocation
 

@@ -1,4 +1,4 @@
-import ParserProofs.ErasedBridgeChecks
+import ParserProofs.TypeSAMSubtype
 
 namespace ParserProofs.Tests.ErasedBridgeChecks
 

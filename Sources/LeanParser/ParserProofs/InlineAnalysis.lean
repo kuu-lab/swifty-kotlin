@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 import ParserProofs.TypeAliasCycles
 import Std.Data.HashMap
 import Std.Data.HashSet
