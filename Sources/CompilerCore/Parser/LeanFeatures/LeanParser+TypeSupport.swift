@@ -378,11 +378,7 @@ extension LeanParser {
             case .owner:
                 symbols.ensureLazyImportedMetadataLoaded(for: owner)
                 guard let symbol = symbols.symbol(owner) else { return 0 }
-                let kind: UInt64 = switch symbol.kind {
-                case .class, .interface, .object, .enumClass, .annotationClass: 1
-                case .typeAlias: 2
-                default: 0
-                }
+                let kind = symbol.kind.typeAnnotationScopeOwnerCode
                 let inner: UInt64 = symbol.flags.contains(.innerClass) ? 4 : 0
                 let local: UInt64 = symbol.flags.contains(.localDeclSynthetic) ? 8 : 0
                 return kind | inner | local
