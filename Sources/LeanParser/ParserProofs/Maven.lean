@@ -136,13 +136,13 @@ theorem mvInherited_without_explicit_blocks_bom
     (module : MVModule) (inheritedVersion bomVersion : MVBytes) :
     mvLookup module (mvMerge [(module, inheritedVersion)] [] [[(module, bomVersion)]]) =
       some inheritedVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup]
 
 theorem mvFirst_imported_bom_wins
     (module : MVModule) (firstVersion secondVersion : MVBytes) :
     mvLookup module (mvMerge [] [] [[(module, firstVersion)], [(module, secondVersion)]]) =
       some firstVersion := by
-  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvUpsert, mvLookup]
+  simp [mvMerge, mvImportBoms, mvAddImported, mvExplicitBase, mvLookup]
 
 private def mvBytes (text : String) : MVBytes := text.toUTF8.toList
 private def mvModule (group artifact : String) : MVModule := (mvBytes group, mvBytes artifact)
@@ -411,7 +411,7 @@ def graphemeClusterLoop : List Char → List Char → List (List Char) → List 
       graphemeClusterLoop rest [char] (prependGraphemeCluster clustersRev currentRev)
 
 def graphemeClusters (text : String) : List (List Char) :=
-  (graphemeClusterLoop text.data [] []).reverse
+  (graphemeClusterLoop text.toList [] []).reverse
 
 def prependVersionToken (tokensRev : List VersionToken) (charsRev : List Char) (isDigit : Bool) : List VersionToken :=
   if charsRev == [] then tokensRev else ⟨charsRev.reverse, isDigit⟩ :: tokensRev
@@ -438,7 +438,7 @@ def lowerNFCC (chars : List Char) : List Char :=
   normalizeNFCChars (chars.flatMap lowerScalars)
 
 def tokenKeyBytes (chars : List Char) : List UInt8 :=
-  (lowerNFCC chars).asString.toUTF8.data.toList
+  (String.ofList (lowerNFCC chars)).toUTF8.data.toList
 
 def intMaxValue : Nat := 9223372036854775807
 
@@ -493,8 +493,8 @@ theorem non_ascii_utf8_bytes_are_preserved_instance :
     encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by native_decide
 
 theorem integer_overflow_keeps_word_encoding_instance :
-    encodeVersion (String.mk (List.replicate 25 '9')) =
-      [.word (String.mk (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
+    encodeVersion (String.ofList (List.replicate 25 '9')) =
+      [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
 
 end ParserProofs.MavenVersion
 

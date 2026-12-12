@@ -4,6 +4,7 @@ version encoding. Tables are generated from Python UnicodeData 15.0.0; Hangul is
 implemented algorithmically below.
 -/
 set_option warningAsError true
+set_option maxRecDepth 20000
 
 namespace ParserProofs.UnicodeCanonicalNormalization
 structure Composition where
@@ -4098,7 +4099,7 @@ def normalizeNFCChars (chars : List Char) : List Char :=
   composeChars (reorderCombiningMarks (decomposeChars chars))
 
 def normalizeNFC (text : String) : String :=
-  (normalizeNFCChars text.data).asString
+  String.ofList (normalizeNFCChars text.toList)
 
 theorem latin_composition_instance :
     normalizeNFC "e\u0301" = "é" ∧ normalizeNFC "A\u0300" = "À" := by native_decide

@@ -178,7 +178,7 @@ theorem regular_selection_is_in_range {shape : InvokeShape} {arity : Nat}
   by_cases suspend : shape.isSuspend = true
   · simp [suspend] at selected
     split at selected <;> contradiction
-  · have isFalse : shape.isSuspend = false := eq_false_of_ne_true suspend
+  · have isFalse : shape.isSuspend = false := Bool.eq_false_of_ne_true suspend
     simp [isFalse] at selected
     by_cases inRange : valueArity shape ≤ 22
     · simp [inRange] at selected
@@ -197,7 +197,7 @@ theorem suspend_selection_is_in_range {shape : InvokeShape} {arity : Nat}
       cases selected
       exact ⟨suspend, inRange⟩
     · simp [inRange] at selected
-  · have isFalse : shape.isSuspend = false := eq_false_of_ne_true suspend
+  · have isFalse : shape.isSuspend = false := Bool.eq_false_of_ne_true suspend
     simp [isFalse] at selected
     split at selected <;> contradiction
 

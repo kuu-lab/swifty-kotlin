@@ -2,6 +2,7 @@ import Init
 import Init.Omega
 import Std
 import Std.Data.HashSet
+import ParserProofs.GeneratedEnumCodes
 
 -- KUU-4859: the boxing/unboxing necessity decision. Whether a value must be
 -- unboxed (or boxed for copy) at the ABI boundary is decided from the source
@@ -11,14 +12,16 @@ import Std.Data.HashSet
 
 namespace ParserProofs
 
+open ParserProofs.GeneratedEnumCodes
+
 /-- Primitive type ids, mirroring the compiler's PrimitiveType ordering.
     15 encodes "not a primitive". -/
-def primBoolean : Nat := 0
-def primChar : Nat := 1
-def primInt : Nat := 2
-def primLong : Nat := 3
-def primFloat : Nat := 4
-def primDouble : Nat := 5
+def primBoolean : Nat := primitiveTypeBoolean
+def primChar : Nat := primitiveTypeChar
+def primInt : Nat := primitiveTypeInt
+def primLong : Nat := primitiveTypeLong
+def primFloat : Nat := primitiveTypeFloat
+def primDouble : Nat := primitiveTypeDouble
 
 /-- Source type categories. -/
 def catAnyOrNullableAny : Nat := 0
@@ -86,7 +89,8 @@ theorem safe_primitives_unbox :
     ∧ needsUnboxing (mkInput catPrimitiveNonNull primChar 1 primChar false false) = true
     ∧ needsUnboxing (mkInput catPrimitiveNonNull primInt 1 primInt false false) = true
     ∧ needsUnboxing (mkInput catPrimitiveNonNull primLong 1 primLong false false) = true := by
-  simp [needsUnboxing, mkInput, catPrimitiveNonNull, primBoolean, primChar, primInt, primLong, primFloat, primDouble]
+  simp [needsUnboxing, mkInput, catPrimitiveNonNull, primBoolean, primChar, primInt, primLong, primFloat, primDouble,
+    primitiveTypeBoolean, primitiveTypeChar, primitiveTypeInt, primitiveTypeLong, primitiveTypeFloat, primitiveTypeDouble]
 
 /-- The exception is exactly double/float: every other small primitive id
     unboxes. Proved over the finite list of the remaining primitives in one
@@ -130,7 +134,8 @@ theorem boxing_for_copy_cases :
     needsBoxingForCopy (mkInput catPrimitiveNonNull primInt 0 primInt true false) = true
     ∧ needsBoxingForCopy (mkInput catPrimitiveNullable primInt 0 primInt true false) = false
     ∧ needsBoxingForCopy (mkInput catPrimitiveNonNull primInt 0 primLong true false) = false := by
-  simp [needsBoxingForCopy, mkInput, catPrimitiveNonNull, catPrimitiveNullable, primInt, primLong]
+  simp [needsBoxingForCopy, mkInput, catPrimitiveNonNull, catPrimitiveNullable, primInt, primLong,
+    primitiveTypeInt, primitiveTypeLong]
 
 /-- Other categories never unbox. -/
 theorem other_category_never_unboxes (tp : Nat) (ss : Bool) :
@@ -797,7 +802,7 @@ theorem repeated_type_discards_classifiers (lookup : Lookup Id) (anyType input :
     walk lookup anyType useReified input types parameters classifiers (fuel + 1) = .unknown := by
   rw [walk]
   change (if types.contains (lookup.normalize input) then Plan.unknown else _) = Plan.unknown
-  rw [if_pos h]
+  rw [ite_eq_left h]
 
 end ParserProofs.RuntimeArrayComponent
 
@@ -1031,11 +1036,19 @@ inductive RecordInputs where
   | constructor
   deriving DecidableEq
 
-def recordInputs : Nat → RecordInputs
-  | 1 | 2 | 3 | 4 | 5 => .nominal
-  | 7 => .function
-  | 8 => .constructor
-  | _ => .none
+def recordInputs (kind : Nat) : RecordInputs :=
+  if [ParserProofs.GeneratedEnumCodes.symbolKindClass,
+      ParserProofs.GeneratedEnumCodes.symbolKindInterface,
+      ParserProofs.GeneratedEnumCodes.symbolKindObject,
+      ParserProofs.GeneratedEnumCodes.symbolKindEnumClass,
+      ParserProofs.GeneratedEnumCodes.symbolKindAnnotationClass].contains kind then
+    .nominal
+  else if kind == ParserProofs.GeneratedEnumCodes.symbolKindFunction then
+    .function
+  else if kind == ParserProofs.GeneratedEnumCodes.symbolKindConstructor then
+    .constructor
+  else
+    .none
 
 inductive SignatureLookup where
   | materialize
@@ -1533,7 +1546,7 @@ def spDeclaredPackage (source : List UInt64) : SPBytes :=
   | none => []
   | some suffix =>
     let chars := trimMatching suffix.toList foundationWhitespace
-    utf8 (String.mk (trimMatching chars (· == ';')))
+    utf8 (String.ofList (trimMatching chars (· == ';')))
 
 theorem spDeclaredPackage_first_match_concrete :
     spDeclaredPackage
