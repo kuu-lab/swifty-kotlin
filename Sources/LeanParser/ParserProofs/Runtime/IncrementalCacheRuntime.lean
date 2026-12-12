@@ -1,6 +1,6 @@
 import Init.Data.SInt.Basic
 import ParserProofs.IncrementalCache
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 
 namespace ParserProofs.Runtime.DeclarationHashRangesFFI
 
