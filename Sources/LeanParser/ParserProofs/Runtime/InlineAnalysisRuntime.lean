@@ -111,7 +111,7 @@ structure Result where
   output : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def natAt (values : Array UInt64) (index : Nat) : Nat :=
   (inputAt values index).toNat

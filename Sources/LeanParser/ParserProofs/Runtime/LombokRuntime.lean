@@ -92,7 +92,7 @@ def encodeConfig (config : Config) : List UInt8 :=
   stringFrame config.logFieldName
 
 def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  ByteArray.mk bytes.toArray
+  bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)

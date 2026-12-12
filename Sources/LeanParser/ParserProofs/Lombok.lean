@@ -82,7 +82,7 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
     none
 
 def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  ByteArray.mk bytes.toArray
+  bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -357,7 +357,7 @@ def parseInput (bytes : List UInt8) : Option PlanInput := do
     none
 
 def containsName (names : List (List UInt8)) (name : List UInt8) : Bool :=
-  names.any (· == name)
+  names.contains name
 
 def selectIndexes (input : PlanInput) : List Nat :=
   (input.properties.zipIdx.filterMap fun pair =>

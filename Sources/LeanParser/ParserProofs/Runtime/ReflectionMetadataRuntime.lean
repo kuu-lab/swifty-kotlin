@@ -270,7 +270,7 @@ structure ScanResult where
   words : Array UInt64
 
 private def wordAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def decodeSymbols (values : Array UInt64) : Nat → Nat → List Nat → Option (List Nat × Nat)
   | 0, cursor, reversed => some (reversed.reverse, cursor)

@@ -932,7 +932,7 @@ def omittedIndices (bytes : List UInt8) (threshold : Nat) : List Nat :=
   omittedFrom bytes threshold 0
 
 def containsNat (values : List Nat) (needle : Nat) : Bool :=
-  values.any (· == needle)
+  values.contains needle
 
 def keptFrom (bytes : List UInt8) (omitted : List Nat) (index : Nat) : List Nat :=
   match bytes with
@@ -964,12 +964,8 @@ def overloadPlans (bytes : List UInt8) : List ParameterPlan :=
 def encodePlan (plan : ParameterPlan) : List Nat :=
   [plan.kept.length, plan.omitted.length] ++ plan.kept ++ plan.omitted
 
-def flatten : List (List Nat) → List Nat
-  | [] => []
-  | x :: rest => x ++ flatten rest
-
 def encodePlans (plans : List ParameterPlan) : List Nat :=
-  [plans.length] ++ flatten (plans.map encodePlan)
+  [plans.length] ++ (plans.map encodePlan).flatten
 
 def encodeOverloadPlans (bytes : List UInt8) : List Nat :=
   encodePlans (overloadPlans bytes)

@@ -356,7 +356,7 @@ def selectIndices (count : Nat) (edges : List (Nat × Nat)) (bad : List Nat) : L
   nodes.filter fun index =>
     let root := findRoot parents index (parents.size + 1)
     !nodes.any fun other =>
-      bad.any (· == other) && findRoot parents other (parents.size + 1) == root
+      bad.contains other && findRoot parents other (parents.size + 1) == root
 
 theorem chain_without_escape_is_accepted_instance :
     selectIndices 4 [(0, 1), (1, 2)] [] = [0, 1, 2, 3] := by

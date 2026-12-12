@@ -28,7 +28,7 @@ def encodeKind : ParserProofs.RouteKind → UInt64
   | .unfilled => 4
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 -- @describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
 def run (input : Input) : Result :=
@@ -451,7 +451,7 @@ structure ScanResult where
   decision : UInt64
   operationIndexPlusOne : UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -527,24 +527,22 @@ def readCandidates (bytes : List UInt8) (pos : Nat) : Nat → Option (List Candi
 
 def parseInput (bytes : List UInt8) : Option (Option LibraryFacts × Query × List Candidate) := do
   let (hasLibraryEntry, afterEntry) ← readU64 bytes 0
-  match (if hasLibraryEntry != 0 then do
-    let (facts, next) ← readLibraryFacts bytes afterEntry
-    some (some facts, next)
-    else some (none, afterEntry)) with
-  | none => none
-  | some (libraryEntry, afterLibrary) => do
-    let (sourcePath, afterPath) ← readOptionalString bytes afterLibrary
-    let (receiverReferenceName, afterReceiverName) ← readOptionalString bytes afterPath
-    let (receiverIsNullable, afterNullable) ← readFlag bytes afterReceiverName
-    let (functionName, afterFunction) ← readString bytes afterNullable
-    let (parameterCount, afterParameterCount) ← readU64 bytes afterFunction
-    let (parameterDescriptors, afterDescriptors) ← readStrings bytes afterParameterCount parameterCount
-    let (operationCount, afterOperationCount) ← readU64 bytes afterDescriptors
-    let (candidates, finish) ← readCandidates bytes afterOperationCount operationCount
-    if finish == bytes.length then
-      some (libraryEntry, ⟨sourcePath, receiverReferenceName, receiverIsNullable,
-        functionName, parameterDescriptors⟩, candidates)
-    else none
+  let (libraryEntry, afterLibrary) ← if hasLibraryEntry != 0 then do
+      let (facts, next) ← readLibraryFacts bytes afterEntry
+      pure (some facts, next)
+    else pure (none, afterEntry)
+  let (sourcePath, afterPath) ← readOptionalString bytes afterLibrary
+  let (receiverReferenceName, afterReceiverName) ← readOptionalString bytes afterPath
+  let (receiverIsNullable, afterNullable) ← readFlag bytes afterReceiverName
+  let (functionName, afterFunction) ← readString bytes afterNullable
+  let (parameterCount, afterParameterCount) ← readU64 bytes afterFunction
+  let (parameterDescriptors, afterDescriptors) ← readStrings bytes afterParameterCount parameterCount
+  let (operationCount, afterOperationCount) ← readU64 bytes afterDescriptors
+  let (candidates, finish) ← readCandidates bytes afterOperationCount operationCount
+  if finish == bytes.length then
+    some (libraryEntry, ⟨sourcePath, receiverReferenceName, receiverIsNullable,
+      functionName, parameterDescriptors⟩, candidates)
+  else none
 
 def encodeDecision : Target → Nat × Nat
   | .none => (0, 0)

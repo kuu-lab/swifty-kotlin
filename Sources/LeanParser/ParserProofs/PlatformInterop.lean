@@ -470,7 +470,7 @@ def retainedIndices (params : List Parameter) (threshold : Option Nat) : List Na
   retainedIndicesFrom params threshold 0
 
 def containsNat (values : List Nat) (needle : Nat) : Bool :=
-  values.any (· == needle)
+  values.contains needle
 
 def stableDefaultIndicesFrom (params : List Parameter) (retained : List Nat) (sourceIndex wrapperIndex : Nat) : Bool :=
   match params with
@@ -543,12 +543,8 @@ def overloadPlans (params : List Parameter) (versionCount : Nat) (includeJvmOver
 def encodePlan (plan : Plan) : List Nat :=
   [if plan.preservesDefaults then 1 else 0, plan.indices.length] ++ plan.indices
 
-def flatten : List (List Nat) → List Nat
-  | [] => []
-  | plan :: rest => plan ++ flatten rest
-
 def encodePlans (plans : List Plan) : List Nat :=
-  [plans.length] ++ flatten (plans.map encodePlan)
+  [plans.length] ++ (plans.map encodePlan).flatten
 
 def encodeOverloadPlans (params : List Parameter) (versionCount : Nat) (includeJvmOverloads : Bool) : List Nat :=
   encodePlans (overloadPlans params versionCount includeJvmOverloads)

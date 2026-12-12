@@ -2,7 +2,7 @@ import Batteries.Data.List.Basic
 
 namespace ParserProofs.Runtime.DescriptionTransport
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
