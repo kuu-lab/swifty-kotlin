@@ -1,4 +1,5 @@
 import Init.Data.List.Sort.Lemmas
+import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
 
@@ -332,9 +333,10 @@ where
       let parameterCount := nodeField input isExpect nodeIndex 6
       let edgeStart := nodeField input isExpect nodeIndex 7
       let childCount := nodeField input isExpect nodeIndex 8
-      if tag > typeArgumentsTag || nullability > 2 || edgeStart + childCount > edgeCount then
+      if tag > typeArgumentsTag || nullability > ParserProofs.GeneratedEnumCodes.nullabilityPlatformType
+          || edgeStart + childCount > edgeCount then
         valid := false
-      if tag == primitiveTag && nodeField input isExpect nodeIndex 2 > 11 then
+      if tag == primitiveTag && nodeField input isExpect nodeIndex 2 > ParserProofs.GeneratedEnumCodes.primitiveTypeMax then
         valid := false
       if tag == functionTag && (isSuspend > 1 || receiverPresent > 1
           || childCount != contextCount + receiverPresent + parameterCount + 1) then

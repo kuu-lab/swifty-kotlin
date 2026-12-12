@@ -135,11 +135,7 @@ private struct TypeDisplayInput {
         hasReceiver: Bool = false,
         isSuspend: Bool = false
     ) {
-        let nullabilityTag: UInt64 = switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
+        let nullabilityTag = UInt64(nullability.transportOrdinal)
         let bytes = name.utf8
         names.append(contentsOf: bytes)
         nodes.append(contentsOf: [

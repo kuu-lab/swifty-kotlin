@@ -28,8 +28,12 @@ struct NullabilitySubtypePlannerTests {
     func directGeneratedBinding() {
         let scalar = NullabilitySubtypeScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(NullabilitySubtypeInput(lhs: 0, rhs: 1))?.tag == 1)
-        #expect(scalar?.call(NullabilitySubtypeInput(lhs: 1, rhs: 0))?.tag == 0)
+        #expect(scalar?.call(NullabilitySubtypeInput(
+            lhs: Nullability.nonNull.transportOrdinal, rhs: Nullability.nullable.transportOrdinal
+        ))?.tag == 1)
+        #expect(scalar?.call(NullabilitySubtypeInput(
+            lhs: Nullability.nullable.transportOrdinal, rhs: Nullability.nonNull.transportOrdinal
+        ))?.tag == 0)
     }
 
 }
