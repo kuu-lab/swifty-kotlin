@@ -50,7 +50,7 @@ struct KClassMemberCallLeanMigrationTests {
         fun fromClassLiteral(): String = Int::class.properties
         fun missingArgument(k: KClass<Int>): Boolean = k.isInstance()
         fun nullableReceiver(k: KClass<Int>?): Boolean = k.isInstance(42)
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.errorDiagnostics.count >= 2, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.errorDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" }, "\(ctx.errorDiagnostics)")
