@@ -1,7 +1,7 @@
 /-
 Record-shaped contextual integer literal adaptation for the generated word binding.
 -/
-import ParserProofs.IndexedLiteralExpectedType
+import ParserProofs.TypeInference
 
 namespace ParserProofs.Runtime.ContextualIndexLiteral
 

@@ -33,7 +33,7 @@ struct WhenStatementContextTests {
             when (values[index]) { 1 -> println(index) }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -73,7 +73,7 @@ struct WhenStatementContextTests {
             while (flag) when { flag -> break }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sourceDiagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         #expect(!sourceDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0096" }, "Got: \(sourceDiagnostics)")
@@ -114,7 +114,7 @@ struct WhenStatementContextTests {
             when { flag -> println(2) }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -137,7 +137,7 @@ struct WhenStatementContextTests {
         ]
         let packagedSources = sources.enumerated().map { "package value\($0.offset)\n\($0.element)" }
         try withTemporaryFiles(contents: packagedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -161,7 +161,7 @@ struct WhenStatementContextTests {
         ]
         let packagedSources = sources.enumerated().map { "package closed\($0.offset)\n\($0.element)" }
         try withTemporaryFiles(contents: packagedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -180,7 +180,7 @@ struct WhenSubjectDeclarationTypeTests {
             null -> "literal"
             else -> missing.toString()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -196,7 +196,7 @@ struct WhenSubjectDeclarationTypeTests {
         "when (val value: String = 42) { else -> 1 }",
     ])
     func rejectsIncompatibleInitializers(_ expression: String) throws {
-        let ctx = makeContextFromSource("fun classify(): Int = \(expression)")
+        let ctx = makeContextFromSource("fun classify(): Int = \(expression)", includeStdlib: true)
         try? runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty)
@@ -208,7 +208,7 @@ struct WhenSubjectDeclarationTypeTests {
         fun classify(): Int = when (val missing: Int? = null) {
             null -> 1
         }
-        """)
+        """, includeStdlib: true)
         try? runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0004" && $0.severity == .error
@@ -235,7 +235,7 @@ struct WhenSubjectDeclarationTypeTests {
             in 40L..45L -> item
             else -> 0L
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -251,7 +251,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
                 else -> println("else")
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Got: \(errors)")
@@ -267,7 +267,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
                 true -> println(2)
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Got: \(errors)")
@@ -294,7 +294,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
             1 -> 1
             else -> 2
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
