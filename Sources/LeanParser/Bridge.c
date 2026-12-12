@@ -89,11 +89,15 @@ static uint64_t unpack_scan_result(lean_object *result);
 
 extern lean_object *initialize_ParserProofs_Runtime_ClosureCapturePlanFFI(uint8_t builtin, lean_object *world);
 
-extern lean_object *initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(uint8_t builtin, lean_object *world);
+extern lean_object *initialize_ParserProofs_Runtime_TypeInferenceRuntime(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_constraint_bounds_compute(size_t context, size_t record_count, size_t row_count,
                                                            size_t variable_count, lean_object *world);
 extern lean_object *initialize_ParserProofs_Runtime_OverloadSelectionFFI(uint8_t builtin, lean_object *world);
 extern uint64_t kswiftk_lean_overload_selection_compute(size_t context, size_t candidate_count, size_t argument_count);
+extern lean_object *initialize_ParserProofs_Runtime_MemberCallBindingFFI(uint8_t builtin, lean_object *world);
+extern uint64_t kswiftk_lean_member_call_binding_compute(size_t context, uint64_t root,
+                                                        uint64_t owner_limit, uint8_t nullable_receiver,
+                                                        uint8_t name_is_null_or_empty, uint64_t argument_count);
 extern lean_object *initialize_ParserProofs_Runtime_OverrideDefaultProviderFFI(uint8_t builtin, lean_object *world);
 extern lean_object *kswiftk_lean_override_default_provider_compute(size_t context, size_t input_count,
                                                                    lean_object *world);
@@ -322,15 +326,21 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *constraint_bounds_result = initialize_ParserProofs_Runtime_ConstraintBoundPropagationFFI(1, lean_io_mk_world());
-    ok = lean_io_result_is_ok(constraint_bounds_result);
-    lean_dec_ref(constraint_bounds_result);
+    lean_object *type_inference_runtime_result = initialize_ParserProofs_Runtime_TypeInferenceRuntime(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(type_inference_runtime_result);
+    lean_dec_ref(type_inference_runtime_result);
     if (!ok) {
         return 0;
     }
     lean_object *overload_selection_result = initialize_ParserProofs_Runtime_OverloadSelectionFFI(1, lean_io_mk_world());
     ok = lean_io_result_is_ok(overload_selection_result);
     lean_dec_ref(overload_selection_result);
+    if (!ok) {
+        return 0;
+    }
+    lean_object *member_call_binding_result = initialize_ParserProofs_Runtime_MemberCallBindingFFI(1, lean_io_mk_world());
+    ok = lean_io_result_is_ok(member_call_binding_result);
+    lean_dec_ref(member_call_binding_result);
     if (!ok) {
         return 0;
     }
@@ -945,6 +955,30 @@ uint64_t kswiftk_lean_parser_select_overload(size_t candidate_count, size_t argu
     }
     overload_selection_callbacks callbacks = {.state = state, .query = query};
     return kswiftk_lean_overload_selection_compute((size_t)&callbacks, candidate_count, argument_count);
+}
+
+typedef uint64_t (*member_call_binding_query_fn)(const void *, uint8_t, uint64_t, uint64_t);
+
+typedef struct {
+    const void *state;
+    member_call_binding_query_fn query;
+} member_call_binding_callbacks;
+
+uint64_t kswiftk_lean_member_call_binding_query(size_t context, uint8_t kind, uint64_t left, uint64_t right) {
+    const member_call_binding_callbacks *callbacks = (const member_call_binding_callbacks *)context;
+    return callbacks->query(callbacks->state, kind, left, right);
+}
+
+uint64_t kswiftk_lean_parser_member_call_binding(uint64_t root, uint64_t owner_limit,
+                                                 uint8_t nullable_receiver, uint8_t name_is_null_or_empty,
+                                                 uint64_t argument_count, const void *state,
+                                                 member_call_binding_query_fn query) {
+    if (!prepare_thread()) {
+        return UINT64_MAX;
+    }
+    member_call_binding_callbacks callbacks = {.state = state, .query = query};
+    return kswiftk_lean_member_call_binding_compute((size_t)&callbacks, root, owner_limit,
+                                                    nullable_receiver, name_is_null_or_empty, argument_count);
 }
 
 int32_t kswiftk_lean_batch_override_default_provider(uint32_t version, const uint64_t *input, size_t input_count,

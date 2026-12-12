@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.ControlFlowConditions
+import ParserProofs.Runtime.FrontendOperatorsRuntime
 
 namespace TypeArguments.FFI
 
