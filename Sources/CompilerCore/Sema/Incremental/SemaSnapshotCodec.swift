@@ -122,9 +122,6 @@ struct SnapshotExprMapping {
 }
 
 final class SemaSnapshotCodec {
-    private static let lambdaParameterBase: Int64 = -1_000_000
-    private static let lambdaSlotStride: Int64 = 256
-
     private let exprMapping: SnapshotExprMapping
     private let interner: StringInterner
     private let symbols: SymbolTable
@@ -170,20 +167,18 @@ final class SemaSnapshotCodec {
     /// symbol table stays unrepresentable, so an unknown synthetic family makes
     /// the declaration uncacheable instead of being guessed at.
     private func encodeLambdaParameter(_ id: SymbolID) -> SnapshotSymbol? {
-        let distance = Self.lambdaParameterBase - Int64(id.rawValue)
-        guard distance >= 0 else { return nil }
-        let lambda = ExprID(rawValue: Int32(clamping: distance / Self.lambdaSlotStride))
-        let slot = Int(distance % Self.lambdaSlotStride)
-        guard exprMapping.isLambda(lambda), let index = exprMapping.relativeIndex(lambda) else { return nil }
-        return .lambdaParameter(lambdaIndex: index, slot: slot)
+        guard let parameter = LeanParser.decodeSnapshotLambdaSymbol(id),
+              exprMapping.isLambda(parameter.owner),
+              let index = exprMapping.relativeIndex(parameter.owner)
+        else { return nil }
+        return .lambdaParameter(lambdaIndex: index, slot: parameter.slot)
     }
 
     func decode(symbol ref: SnapshotSymbol) -> SymbolID? {
         switch ref {
         case let .lambdaParameter(index, slot):
-            guard let lambda = exprMapping.expr(index) else { return nil }
-            return SymbolID(rawValue: Int32(clamping: Self.lambdaParameterBase
-                - Int64(lambda.rawValue) * Self.lambdaSlotStride - Int64(slot)))
+            guard let lambda = exprMapping.expr(index), exprMapping.isLambda(lambda) else { return nil }
+            return LeanParser.encodeSnapshotLambdaSymbol(owner: lambda, slot: slot)
         case let .local(ordinal):
             return localsByOrdinal[ordinal]
         case let .global(key, fqName):
