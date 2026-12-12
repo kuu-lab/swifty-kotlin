@@ -182,39 +182,44 @@ extension CallTypeChecker {
                 sema: sema
             )
         }
-        return userCandidates + sourceCandidates.filter { sourceCandidate in
-            guard !userCandidates.contains(sourceCandidate),
-                  let sourceSignature = sema.symbols.functionSignature(for: sourceCandidate)
+        guard !userCandidates.isEmpty || !sourceCandidates.isEmpty else { return [] }
+        let suppressMatchingCharArraySumOf = calleeName == knownNames.sumOf
+            && receiverSymbol.name == knownNames.charArray
+            && arguments?.count == 1
+            && arguments?.first?.isSpread == false
+        let argumentLabel = suppressMatchingCharArraySumOf ? arguments?.first?.label : nil
+        func plannerCandidate(
+            _ candidate: SymbolID,
+            isUserCandidate: Bool
+        ) -> LeanArraySourceBackedCandidatesPlanner.Candidate {
+            guard let signature = sema.symbols.functionSignature(for: candidate),
+                  let receiver = signature.receiverType
             else {
-                return false
+                preconditionFailure("Array source-backed candidate lost its function signature")
             }
-            guard calleeName == knownNames.sumOf,
-                  receiverSymbol.name == knownNames.charArray,
-                  sourceSignature.parameterTypes.count == 1,
-                  let arguments, arguments.count == 1,
-                  !arguments[0].isSpread
-            else {
-                return true
+            let labelMatches: Bool
+            if isUserCandidate, let argumentLabel {
+                labelMatches = signature.valueParameterSymbols.first
+                    .flatMap { sema.symbols.symbol($0)?.name } == argumentLabel
+            } else {
+                labelMatches = true
             }
-            return !userCandidates.contains { userCandidate in
-                guard let userSignature = sema.symbols.functionSignature(for: userCandidate),
-                      userSignature.typeParameterSymbols.isEmpty,
-                      sourceSignature.typeParameterSymbols.isEmpty,
-                      !userSignature.valueParameterIsVararg.contains(true),
-                      !sourceSignature.valueParameterIsVararg.contains(true),
-                      userSignature.contextReceiverTypes == sourceSignature.contextReceiverTypes,
-                      userSignature.isSuspend == sourceSignature.isSuspend
-                else {
-                    return false
-                }
-                return userSignature.receiverType == sourceSignature.receiverType
-                    && userSignature.parameterTypes == sourceSignature.parameterTypes
-                    && (arguments[0].label == nil
-                        || userSignature.valueParameterSymbols.first.flatMap {
-                            sema.symbols.symbol($0)?.name
-                        } == arguments[0].label)
-            }
+            return LeanArraySourceBackedCandidatesPlanner.Candidate(
+                symbol: candidate,
+                hasTypeParameters: !signature.typeParameterSymbols.isEmpty,
+                hasVararg: signature.valueParameterIsVararg.contains(true),
+                isSuspend: signature.isSuspend,
+                receiverType: receiver,
+                contextReceiverTypes: signature.contextReceiverTypes,
+                parameterTypes: signature.parameterTypes,
+                labelMatches: labelMatches
+            )
         }
+        return LeanArraySourceBackedCandidatesPlanner.select(
+            userCandidates: userCandidates.map { plannerCandidate($0, isUserCandidate: true) },
+            sourceCandidates: sourceCandidates.map { plannerCandidate($0, isUserCandidate: false) },
+            suppressMatchingCharArraySumOf: suppressMatchingCharArraySumOf
+        )
     }
 
     func tryArrayMemberFallback(

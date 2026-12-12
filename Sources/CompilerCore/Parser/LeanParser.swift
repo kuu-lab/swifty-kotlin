@@ -890,6 +890,14 @@ enum LeanParser {
         return result.output
     }
 
+    static func arraySourceBackedCandidates(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
+        guard candidateCount >= 0,
+              let result = runScan(
+                  ArraySourceBackedCandidatesScanInput(values: input),
+                  capacityBoost: candidateCount + 1
+              ), result.valid != 0 else { return nil }
+        return result.output
+    }
 
     static func finallyCleanupPlan(_ input: [UInt64]) -> [UInt64]? {
         guard let result = runScan(
