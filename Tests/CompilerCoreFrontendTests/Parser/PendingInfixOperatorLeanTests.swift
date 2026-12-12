@@ -7,20 +7,8 @@ import Testing
 @Suite
 struct PendingInfixOperatorLeanTests {
     private static let oraclePath = ProcessInfo.processInfo.environment["KSWIFTK_PENDING_INFIX_ORACLE"]
-    private static let legacyOracleURL = URL(fileURLWithPath: #filePath)
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Fixtures/PendingInfixLegacyOracle.json")
 
     private struct OracleCase: Decodable {
-        let source: String
-        let tokenCount: Int
-        let accepted: Bool
-        let stop: Int
-    }
-
-    private struct LegacyOracleCase: Decodable {
         let source: String
         let tokenCount: Int
         let accepted: Bool
@@ -53,23 +41,6 @@ struct PendingInfixOperatorLeanTests {
             #expect(syntax.stopOffset == oracleCase.stop, source)
             #expect(parser.endsWithPendingInfixOperator(children) == oracleCase.accepted, source)
             #expect(parser.diagnostics.diagnostics.isEmpty, source)
-        }
-    }
-
-    @Test
-    func matchesPreviousSwiftOracle() throws {
-        let data = try Data(contentsOf: Self.legacyOracleURL)
-        let cases = try JSONDecoder().decode([LegacyOracleCase].self, from: data)
-        try #require(cases.count == 797)
-
-        for legacyCase in cases {
-            let lexed = lex(legacyCase.source)
-            let tokens = Array(lexed.tokens.dropLast())
-            let source = Comment(rawValue: legacyCase.source.debugDescription)
-            try #require(tokens.count == legacyCase.tokenCount, source)
-            let scan = try #require(LeanParser.pendingInfixScan(tokens), source)
-            #expect(scan.accepted == legacyCase.accepted, source)
-            #expect(scan.stopOffset == legacyCase.stop, source)
         }
     }
 

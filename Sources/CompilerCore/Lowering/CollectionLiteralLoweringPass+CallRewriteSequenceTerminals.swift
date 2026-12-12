@@ -12,63 +12,43 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-        // STDLIB-pipeline §5 / KSP-441〜447: Bundled Kotlin source implementations
-        // (e.g. flatten, toSet) take priority over runtime shortcuts. Only a
-        // confirmed RuntimeSequenceBox may use the `kk_*` helper; source objects,
-        // non-Sequence receivers, and unknown provenance stay on the source
-        // iterator path.
-        if isSourceBacked(symbol: symbol, ctx: ctx),
-           let receiverID = arguments.first,
-           state.sequenceRuntimeRepresentation(of: receiverID) != .runtimeBox {
+        let declaration = symbol.flatMap { ctx.sema?.symbols.symbol($0) }
+        let declarationFQName = declaration?.fqName
+            .map(ctx.interner.resolve)
+            .joined(separator: ".")
+        let receiverRepresentation = arguments.first.map { state.sequenceRuntimeRepresentation(of: $0) }
+        let decision = LeanSequenceTerminalPlanner.authoritativeDecision(.init(
+            calleeName: ctx.interner.resolve(callee),
+            declarationFQName: declarationFQName,
+            hasResolvedSymbol: symbol != nil,
+            isFunctionSymbol: declaration?.kind == .function,
+            sourceBackedSymbol: isSourceBacked(symbol: symbol, ctx: ctx),
+            hasReceiver: !arguments.isEmpty,
+            receiver: receiverRepresentation.map {
+                switch $0 {
+                case .runtimeBox: .runtimeBox
+                case .sourceObject: .sourceObject
+                case .notSequence: .notSequence
+                case .unknown: .unknown
+                }
+            } ?? .notSequence,
+            argumentCount: arguments.count
+        ))
+        if decision.action == .preserveSourceCall {
             return false
         }
-        // KUU-3850: the bundled `first`/`last`/`count`/`firstOrNull`/`lastOrNull`
-        // Sequence extensions drive every element through `kk_iterator_*`
-        // dispatch under a generated GC frame. On a confirmed RuntimeSequenceBox
-        // the direct traversal keeps the same semantics — including
-        // NoSuchElementException on `first`/`last` over an empty sequence and
-        // producer exceptions via outThrown — without the per-element dispatch.
-        //
-        // kklib-imported stdlib callees arrive as `kk_fn_*` link names, so the
-        // resolved `kotlin.sequences`/`kotlin.collections` declaration (the
-        // bundled stdlib declares `Sequence.count` in `kotlin.collections`) is
-        // matched as well as the plain callee name.
-        let sequenceDeclName = sequenceExtensionSimpleName(
-            symbol: symbol,
-            sema: ctx.sema,
-            interner: ctx.interner
-        )
-        func matchesTerminal(_ name: InternedString) -> Bool {
-            sequenceDeclName == name || (symbol == nil && callee == name)
-        }
-        if matchesTerminal(lookup.firstName) || matchesTerminal(lookup.firstOrNullName)
-            || matchesTerminal(lookup.lastName) || matchesTerminal(lookup.lastOrNullName)
-            || matchesTerminal(lookup.countName),
-           arguments.count == 1
+        if decision.action == .rewriteRuntimeCall,
+           let terminal = decision.terminal,
+           let receiverID = arguments.first
         {
-            let receiverID = arguments[0]
-            if state.sequenceRuntimeRepresentation(of: receiverID) == .runtimeBox {
-                let kkName: InternedString
-                if matchesTerminal(lookup.firstName) {
-                    kkName = lookup.kkSequenceFirstName
-                } else if matchesTerminal(lookup.firstOrNullName) {
-                    kkName = lookup.kkSequenceFirstOrNullName
-                } else if matchesTerminal(lookup.lastName) {
-                    kkName = lookup.kkSequenceLastName
-                } else if matchesTerminal(lookup.lastOrNullName) {
-                    kkName = lookup.kkSequenceLastOrNullName
-                } else {
-                    kkName = lookup.kkSequenceCountName
-                }
-                loweredBody.append(.call(
-                    callee: kkName,
-                    arguments: [receiverID],
-                    result: result,
-                    canThrow: true,
-                    thrownResult: thrownResult
-                ))
-                return true
-            }
+            loweredBody.append(.call(
+                callee: ctx.interner.intern(terminal.runtimeCallee),
+                arguments: [receiverID],
+                result: result,
+                canThrow: true,
+                thrownResult: thrownResult
+            ))
+            return true
         }
 
     if callee == lookup.toSetName, arguments.count == 1 {
