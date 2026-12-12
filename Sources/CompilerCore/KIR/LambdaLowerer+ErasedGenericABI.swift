@@ -114,55 +114,97 @@ extension KIRLoweringContext {
         ast: ASTModule,
         sema: SemaModule
     ) -> [ExprID: (declaredSymbol: SymbolID, substituted: TypeID)] {
-        var result: [ExprID: (SymbolID, TypeID)] = [:]
+        var words: [UInt64] = [0]
+        var callCount = 0
         for (callExprID, binding) in sema.bindings.callBindings {
             guard let signature = sema.symbols.functionSignature(for: binding.chosenCallee),
                   let arguments = callArguments(of: callExprID, ast: ast)
             else {
                 continue
             }
-            for (argIndex, paramIndex) in binding.parameterMapping {
-                guard argIndex >= 0, argIndex < arguments.count,
-                      paramIndex >= 0, paramIndex < signature.parameterTypes.count
-                else {
-                    continue
-                }
-                let argExprID = arguments[argIndex].expr
-                guard case .lambdaLiteral? = ast.arena.expr(argExprID),
-                      case let .functionType(declared) = sema.types.kind(of: signature.parameterTypes[paramIndex]),
-                      case let .typeParam(parameter) = sema.types.kind(of: declared.returnType)
-                else {
-                    continue
-                }
-                let substituted = substitutedLambdaReturnType(
-                    for: argExprID,
-                    declaredReturnParameter: parameter,
-                    signature: signature,
-                    binding: binding,
-                    sema: sema
-                ) ?? declared.returnType
-                result[argExprID] = (parameter.symbol, substituted)
+            guard arguments.contains(where: { argument in
+                if case .lambdaLiteral? = ast.arena.expr(argument.expr) { true } else { false }
+            }) else {
+                continue
             }
+            words.append(UInt64(arguments.count))
+            words.append(UInt64(signature.parameterTypes.count))
+            words.append(UInt64(binding.parameterMapping.count))
+            words.append(UInt64(signature.typeParameterSymbols.count))
+            words.append(UInt64(binding.substitutedTypeArguments.count))
+            for argument in arguments {
+                let isLambdaLiteral: UInt64
+                if case .lambdaLiteral? = ast.arena.expr(argument.expr) {
+                    isLambdaLiteral = 1
+                } else {
+                    isLambdaLiteral = 0
+                }
+                let hasFunctionType: UInt64
+                let functionReturnType: UInt64
+                if let boundType = sema.bindings.exprType(for: argument.expr),
+                   case let .functionType(functionType) = sema.types.kind(of: boundType) {
+                    hasFunctionType = 1
+                    functionReturnType = rawWord(functionType.returnType.rawValue)
+                } else {
+                    hasFunctionType = 0
+                    functionReturnType = 0
+                }
+                words.append(contentsOf: [
+                    rawWord(argument.expr.rawValue), isLambdaLiteral, hasFunctionType, functionReturnType,
+                ])
+            }
+            for parameterType in signature.parameterTypes {
+                let returnKind: UInt64
+                let returnType: UInt64
+                let returnSymbol: UInt64
+                if case let .functionType(functionType) = sema.types.kind(of: parameterType) {
+                    returnType = rawWord(functionType.returnType.rawValue)
+                    if case let .typeParam(parameter) = sema.types.kind(of: functionType.returnType) {
+                        returnKind = 2
+                        returnSymbol = rawWord(parameter.symbol.rawValue)
+                    } else {
+                        returnKind = 1
+                        returnSymbol = 0
+                    }
+                } else {
+                    returnKind = 0
+                    returnType = 0
+                    returnSymbol = 0
+                }
+                words.append(contentsOf: [returnKind, returnType, returnSymbol])
+            }
+            for (argIndex, paramIndex) in binding.parameterMapping {
+                words.append(rawWord(argIndex))
+                words.append(rawWord(paramIndex))
+            }
+            words.append(contentsOf: signature.typeParameterSymbols.map { rawWord($0.rawValue) })
+            words.append(contentsOf: binding.substitutedTypeArguments.map { rawWord($0.rawValue) })
+            callCount += 1
+        }
+        words[0] = UInt64(callCount)
+        let claims = requireLeanResult(LeanParser.erasedGenericReturnLambdaClaims(words: words))
+        var result: [ExprID: (declaredSymbol: SymbolID, substituted: TypeID)] = [:]
+        for index in stride(from: 0, to: claims.count, by: 3) {
+            guard let exprRaw = UInt32(exactly: claims[index]),
+                  let symbolRaw = UInt32(exactly: claims[index + 1]),
+                  let typeRaw = UInt32(exactly: claims[index + 2])
+            else {
+                preconditionFailure("Lean returned an out-of-range erased lambda claim")
+            }
+            result[ExprID(rawValue: Int32(bitPattern: exprRaw))] = (
+                declaredSymbol: SymbolID(rawValue: Int32(bitPattern: symbolRaw)),
+                substituted: TypeID(rawValue: Int32(bitPattern: typeRaw))
+            )
         }
         return result
     }
 
-    private static func substitutedLambdaReturnType(
-        for lambdaExprID: ExprID,
-        declaredReturnParameter: TypeParamType,
-        signature: FunctionSignature,
-        binding: CallBinding,
-        sema: SemaModule
-    ) -> TypeID? {
-        if binding.substitutedTypeArguments.count == signature.typeParameterSymbols.count,
-           let index = signature.typeParameterSymbols.firstIndex(of: declaredReturnParameter.symbol) {
-            return binding.substitutedTypeArguments[index]
-        }
-        if let boundType = sema.bindings.exprType(for: lambdaExprID),
-           case let .functionType(functionType) = sema.types.kind(of: boundType) {
-            return functionType.returnType
-        }
-        return nil
+    private static func rawWord(_ value: Int32) -> UInt64 {
+        UInt64(UInt32(bitPattern: value))
+    }
+
+    private static func rawWord(_ value: Int) -> UInt64 {
+        UInt64(bitPattern: Int64(value))
     }
 
     private static func callArguments(of exprID: ExprID, ast: ASTModule) -> [CallArgument]? {
