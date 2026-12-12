@@ -178,6 +178,12 @@ package struct ProtoCursor {
         return decoded.value
     }
 
+    package mutating func readFixed64() throws -> UInt64 {
+        let decoded = try LeanParser.decodeProtoFixed64(bytes, at: position)
+        position += decoded.consumed
+        return decoded.value
+    }
+
     package mutating func readBytes(_ count: Int) throws -> ArraySlice<UInt8> {
         guard count >= 0, count <= bytes.endIndex - position else {
             throw KlibFormatError.corruptProto("truncated length-delimited field")
