@@ -95,7 +95,7 @@ struct RuntimeBuiltinCalleePlannerTests {
             StringBuilder(2)
             Regex(7)
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(context.kir)
         let functions = findAllKIRFunctions(in: module)
         let mainFunction = try #require(
