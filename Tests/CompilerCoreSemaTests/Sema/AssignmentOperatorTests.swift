@@ -248,7 +248,7 @@ struct CompoundAssignMemberSmartCastTests {
             requireNotNull(b.s)
             println(b.s.length)
         }
-        """)
+        """, includeStdlib: true)
     }
 
     @Test func binaryCompoundAssignRebindInvalidatesMemberSmartCast() throws {
@@ -259,7 +259,7 @@ struct CompoundAssignMemberSmartCastTests {
             b += 1
             if (b.s != null) println(b.s.length)
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")])
+        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")], includeStdlib: true)
     }
 
     @Test func plainReassignmentAfterInPlaceCompoundAssignInvalidatesMemberSmartCast() throws {
@@ -271,7 +271,7 @@ struct CompoundAssignMemberSmartCastTests {
             b = Box(null)
             if (b.s != null) println(b.s.length)
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")])
+        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")], includeStdlib: true)
     }
 
     @Test func incrementDecrementInvalidatesMemberSmartCast() throws {
@@ -282,7 +282,7 @@ struct CompoundAssignMemberSmartCastTests {
             b++
             if (b.s != null) println(b.s.length)
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")])
+        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")], includeStdlib: true)
     }
 
     @Test func capturedInPlaceCompoundAssignInvalidatesMemberSmartCast() throws {
@@ -294,7 +294,7 @@ struct CompoundAssignMemberSmartCastTests {
             if (b.s != null) println(b.s.length)
             write()
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")])
+        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")], includeStdlib: true)
     }
 
     // A delegated local re-evaluates `getValue` on every read, so it is never a
@@ -312,7 +312,7 @@ struct CompoundAssignMemberSmartCastTests {
             var b by BoxDelegate()
             if (b.s != null) println(b.s.length)
         }
-        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")])
+        """, expecting: [.error("KSWIFTK-SEMA-0026", containing: "Only safe")], includeStdlib: true)
     }
 }
 
@@ -333,7 +333,7 @@ struct CompoundAssignStableReceiverSmartCastTests {
             }
             println(read())
         }
-        """)
+        """, includeStdlib: true)
     }
 
     @Test func inPlacePlusAssignKeepsDirectMemberSmartCast() throws {
@@ -348,7 +348,7 @@ struct CompoundAssignStableReceiverSmartCastTests {
                 println(y)
             }
         }
-        """)
+        """, includeStdlib: true)
     }
 
     // The `plus` fallback is `b = b.plus(1)`, an actual rebinding that can
@@ -367,7 +367,8 @@ struct CompoundAssignStableReceiverSmartCastTests {
                 }
             }
             """,
-            expecting: [.error("KSWIFTK-SEMA-0468", containing: "Initializer type mismatch.")]
+            expecting: [.error("KSWIFTK-SEMA-0468", containing: "Initializer type mismatch.")],
+            includeStdlib: true
         )
     }
 }
@@ -382,7 +383,7 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
             var c = C("a")
             c += C("b")
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -395,7 +396,7 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
             var c = C("a")
             c *= C("b")
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -408,7 +409,7 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
         fun test(container: Container) {
             container.item += C("b")
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -424,7 +425,7 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
         fun test(list: CustomList) {
             list[0] += C("b")
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
@@ -441,7 +442,7 @@ struct UndefinedOperatorCompoundAssignRejectionTests {
             var c = C("a")
             c += C("b")
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -500,7 +501,7 @@ struct ReadOnlyIndexedAssignTests {
         "fun probe() { val s = \"ab\"; s[0] = 'x' }",
     ])
     func readOnlyReceiverIsRejected(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -511,7 +512,7 @@ struct ReadOnlyIndexedAssignTests {
         "fun probe() { val m = mutableMapOf(1 to 2); m[1] = 3 }",
     ])
     func mutableReceiverIsAccepted(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }
 }

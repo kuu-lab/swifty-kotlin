@@ -741,7 +741,7 @@ extension LoweringABIAndPropertyRegressionTests {
             """
         ]
 
-        let ctx = try loweringContext(from: sources)
+        let ctx = try loweringContext(from: sources, includeStdlib: true)
 
         let module = try #require(ctx.kir, "KIR module not available")
         let interner = ctx.interner
@@ -858,7 +858,7 @@ extension LoweringABIAndPropertyRegressionTests {
             """
         ]
 
-        let ctx = try loweringContext(from: sources)
+        let ctx = try loweringContext(from: sources, includeStdlib: true)
 
         let module = try #require(ctx.kir, "KIR module not available")
         let interner = ctx.interner

@@ -20,7 +20,7 @@ extension BuildKIRRegressionTests {
                 return countdown(5)
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -56,7 +56,7 @@ extension BuildKIRRegressionTests {
                 return rxy() + within(x, y)
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -91,7 +91,7 @@ extension BuildKIRRegressionTests {
             }
             return 42.bar()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -141,7 +141,7 @@ extension BuildKIRRegressionTests {
         }
         object Failing { val value: Int = error("boom") }
         """
-        let ctx = try kirContext(from: separateFiles ? [consumer, point] : [consumer + "\n" + point])
+        let ctx = try kirContext(from: separateFiles ? [consumer, point] : [consumer + "\n" + point], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -211,7 +211,7 @@ extension BuildKIRRegressionTests {
         open class Base(val label: String = "base", val transform: (String) -> String)
         \(declaration)
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
@@ -237,7 +237,7 @@ extension BuildKIRRegressionTests {
         }
         \(declaration)
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         let module = try #require(ctx.kir)
 
@@ -265,7 +265,7 @@ extension BuildKIRRegressionTests {
         open class Base(val x: Int = 7, val y: Int = 8)
         object O : Base()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let delegatesThroughStub = findAllKIRFunctions(in: module).contains { function in
@@ -281,7 +281,7 @@ extension BuildKIRRegressionTests {
             constructor(msg: String) : super(msg)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let ctorCallees = findAllKIRFunctions(in: module)
@@ -297,7 +297,7 @@ extension BuildKIRRegressionTests {
         let source = """
         class E(c: Throwable) : Exception(c)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let ctorCallees = findAllKIRFunctions(in: module)
@@ -332,7 +332,7 @@ extension BuildKIRRegressionTests {
             receiver.call({ 0 }) { return value }
             return -1
         }
-        """)
+        """, includeStdlib: true)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map(\.message))")
         let module = try #require(context.kir)

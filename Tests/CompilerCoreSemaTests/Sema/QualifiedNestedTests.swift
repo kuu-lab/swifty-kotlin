@@ -159,7 +159,7 @@ struct QualifiedNestedConstructorLambdaTests {
         let ctx = try semaContext(from: """
         class A { class B(val xs: List<String>, val f: (String) -> String) }
         fun main() { println(A.B(listOf("a"), { it }).xs.size) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -180,7 +180,7 @@ struct QualifiedNestedConstructorLambdaTests {
             val fn: (String) -> String = { it }
             println(\(expression).xs.size)
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -213,7 +213,7 @@ struct QualifiedNestedConstructorLambdaTests {
         """,
     ])
     func acceptsContextualArguments(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
@@ -228,7 +228,7 @@ struct QualifiedNestedConstructorLambdaTests {
         let ctx = try semaContext(from: """
         class A { class B<T : Any>(val xs: List<T>, val f: (String) -> T) }
         fun main() { \(statement) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let sema = try #require(ctx.sema)
@@ -274,7 +274,7 @@ struct QualifiedNestedConstructorLambdaTests {
         """,
     ])
     func rejectsInvalidArguments(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Invalid nested constructor argument must be rejected")
     }
 
@@ -286,7 +286,7 @@ struct QualifiedNestedConstructorLambdaTests {
             constructor(f: (Int) -> Int)
         } }
         fun main() { A.B({ it }) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0003" }, "Expected overload ambiguity: \(errors)")
     }
@@ -463,5 +463,24 @@ struct QualifiedNestedTypeArgumentValidationTests {
         )
 
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0497", severity: .error).count == 1)
+    }
+
+    @Test
+    func qualifierRejectionAndArityErrorsFollowSegmentOrder() throws {
+        let ctx = try semaContext(
+            from: """
+            class Outer<T> {
+                class Middle<A, B> { inner class Leaf<U> }
+            }
+            fun accept(value: Outer<Int, String>.Middle<Int, String, Boolean>.Leaf) {}
+            """,
+            expecting: [
+                .error("KSWIFTK-SEMA-0496", containing: "non-inner nested class's qualifier"),
+                .error("KSWIFTK-SEMA-0497", containing: "expected 2 but got 3"),
+            ],
+            includeStdlib: false
+        )
+
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0496", "KSWIFTK-SEMA-0497"])
     }
 }

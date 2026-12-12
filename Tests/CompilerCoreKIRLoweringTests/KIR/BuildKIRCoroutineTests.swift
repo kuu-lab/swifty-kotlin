@@ -21,7 +21,7 @@ extension BuildKIRRegressionTests {
             return ref(1L, 1L, 1L)
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let module = try #require(ctx.kir)
@@ -40,7 +40,7 @@ extension BuildKIRRegressionTests {
             println(runValue(block))
         }
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = module.arena.declarations.compactMap { $0.function }
@@ -69,7 +69,7 @@ extension BuildKIRRegressionTests {
     @Test
     func suspendLambdaFunctionValueRetainsTypeAndDelayBridge() throws {
         let source = try diffCaseSource("suspend_lambda_delay_function_value.kt", file: #filePath)
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -142,7 +142,7 @@ extension BuildKIRRegressionTests {
             println(async(block = block).await())
         }
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let scopeAsyncCallee = ctx.interner.intern("kk_coroutine_scope_async")
@@ -304,7 +304,7 @@ extension BuildKIRRegressionTests {
                 println("$label:$this")
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = module.arena.declarations.compactMap { declaration -> KIRFunction? in
@@ -363,7 +363,7 @@ extension BuildKIRRegressionTests {
             println(withTimeout(1000L) { delay(1); bonus })
             println(withTimeoutOrNull(1000L) { delay(1); bonus })
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -384,7 +384,7 @@ extension BuildKIRRegressionTests {
                 println(value)
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -432,7 +432,7 @@ extension BuildKIRRegressionTests {
                 println(\(capturesLocal ? "value" : "0"))
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first { function in
@@ -470,7 +470,7 @@ extension BuildKIRRegressionTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "coroutines", "intrinsics", "CoroutineSingletons"].map(ctx.interner.intern)
