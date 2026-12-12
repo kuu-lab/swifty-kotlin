@@ -1,5 +1,5 @@
 import Lean
-import ParserProofs.CoroutineLiveness
+import ParserProofs.CoroutineGC
 
 set_option warningAsError true
 set_option maxHeartbeats 1000000

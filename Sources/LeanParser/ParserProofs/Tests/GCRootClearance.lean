@@ -1,4 +1,4 @@
-import ParserProofs.GCRootClearance
+import ParserProofs.CoroutineGC
 
 namespace ParserProofs.GCRootClearance
 

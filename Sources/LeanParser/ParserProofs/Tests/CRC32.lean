@@ -1,4 +1,4 @@
-import ParserProofs.CRC32
+import ParserProofs.Hashing
 
 namespace ParserProofs.Tests
 

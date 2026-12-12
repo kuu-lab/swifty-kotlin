@@ -1,4 +1,4 @@
-import ParserProofs.InnermostExpr
+import ParserProofs.FrontendExpressionsClosures
 
 namespace ParserProofs.Tests
 

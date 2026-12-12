@@ -17,12 +17,7 @@ extension LeanParser {
         entries: [(display: String, isClass: Bool)]
     ) -> String? {
         let entry = requireLeanResult(kclassSupertypesEntry)
-        let kindTag: UInt8 = switch kind {
-        case .enumClass: 1
-        case .annotationClass: 2
-        case .interface: 3
-        default: 0
-        }
+        let kindTag = kind.transportOrdinal
         var bytes: [UInt8] = []
         var lengths: [Int] = []
         func append(_ string: String) {

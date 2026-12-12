@@ -1,0 +1,624 @@
+// DIFF_JVM
+
+private fun case_sequence_builder_lexical_scope() {
+    println(sequence { for (value in 0 until 3) yield(value) }.count())
+    println(sequence<Int> { for (value in 0 until 3) yield(value) }.count())
+
+    val value = "outer"
+    println(sequence { for (value in 0..2) yield(value) }.toList())
+    println(sequence { val value = 7; yield(value) }.first())
+    println(sequence {
+        for (value in listOf(1, 2)) yieldAll(listOf(value))
+    }.toList())
+    println(sequence {
+        for (value in 0 until 2) {
+            for (value in 2 until 3) yield(value)
+        }
+    }.toList())
+    println(iterator { for (value in 0 until 3) yield(value) }.next())
+    println(iterator<Int> { val value = 7; yield(value) }.next())
+    println(sequence { for (value in 'a'..'c') yield(value) }.toList())
+    println(sequence { val value: Int? = null; yield(value) }.first())
+    println(value)
+}
+
+private fun case_sequence_chunked_windowed_invalid_size() {
+    val seq = sequenceOf(1, 2, 3, 4, 5)
+
+    try {
+        seq.chunked(-1).toList()
+        println("no exception from chunked(-1)")
+    } catch (e: IllegalArgumentException) {
+        println("chunked(-1): ${e.message}")
+    }
+
+    try {
+        seq.chunked(0).toList()
+        println("no exception from chunked(0)")
+    } catch (e: IllegalArgumentException) {
+        println("chunked(0): ${e.message}")
+    }
+
+    try {
+        seq.windowed(-1).toList()
+        println("no exception from windowed(-1)")
+    } catch (e: IllegalArgumentException) {
+        println("windowed(-1): ${e.message}")
+    }
+
+    try {
+        seq.windowed(2, -1).toList()
+        println("no exception from windowed(2, -1)")
+    } catch (e: IllegalArgumentException) {
+        println("windowed(2, -1): ${e.message}")
+    }
+
+    // Positive-path sanity check alongside the negative-path regression guard.
+    println(seq.chunked(2).toList())
+    println(seq.windowed(2).toList())
+}
+
+private fun case_sequence_chunked_windowed_transform() {
+    val seq = sequenceOf(1, 2, 3, 4, 5)
+
+    // Basic transform overloads, all arguments explicit.
+    println(seq.chunked(2) { chunk -> chunk.sum() }.toList())
+    println(seq.windowed(3, 1, false) { window -> window.sum() }.toList())
+
+    // Trailing lambda with defaulted middle parameters skipped.
+    println(seq.windowed(3) { window -> window.sum() }.toList())
+    println(seq.windowed(2, 2) { window -> window.sum() }.toList())
+
+    // Captured variable inside the transform lambda, with and without
+    // defaulted middle parameters skipped.
+    val bonus = 100
+    println(seq.chunked(2) { chunk -> chunk.sum() + bonus }.toList())
+    println(seq.windowed(3) { window -> window.sum() + bonus }.toList())
+    println(seq.windowed(3, 1, false) { window -> window.sum() + bonus }.toList())
+
+    // Empty receiver.
+    println(emptySequence<Int>().chunked(2) { it.sum() }.toList())
+    println(emptySequence<Int>().windowed(2) { it.sum() }.toList())
+
+    // Validation still throws and is still catchable by the caller's
+    // try/catch for the transform-taking overloads.
+    try {
+        seq.chunked(0) { it.sum() }.toList()
+        println("no exception from chunked(0) transform")
+    } catch (e: IllegalArgumentException) {
+        println("chunked(0) transform: ${e.message}")
+    }
+    try {
+        seq.windowed(0) { it.sum() }.toList()
+        println("no exception from windowed(0) transform")
+    } catch (e: IllegalArgumentException) {
+        println("windowed(0) transform: ${e.message}")
+    }
+}
+
+private fun case_sequence_distinct_reiterate() {
+    val distinct = sequenceOf(1, 2, 1, 3, 2).distinct()
+    println(distinct.toList())
+    println(distinct.toList())
+
+    val byLength = sequenceOf("a", "bb", "c", "dd", "eee").distinctBy { it.length }
+    println(byLength.toList())
+    println(byLength.toList())
+
+    val withNull = sequenceOf<String?>(null, "x", null, "x", "y").distinct()
+    println(withNull.toList())
+    println(withNull.count())
+
+    val outer = distinct.iterator()
+    val inner = distinct.iterator()
+    println("${outer.next()} ${inner.next()} ${outer.next()} ${inner.next()}")
+}
+
+private fun case_sequence_drop_distinct_zip() {
+    val d = sequenceOf(1, 2, 3, 4, 5).drop(2).toList()
+    println(d)
+
+    val u = sequenceOf(1, 2, 2, 3, 3, 3).distinct().toList()
+    println(u)
+
+    val z = sequenceOf("a", "b", "c").zip(sequenceOf(1, 2, 3)).toList()
+    println(z)
+}
+
+private fun case_sequence_edge_cases() {
+    val generated = generateSequence(1) { current -> if (current >= 3) null else current + 1 }
+    println(generated.take(2).toList())
+
+    val filtered = sequenceOf(1, 2, 3, 4)
+        .map { it * 2 }
+        .filter { it % 4 == 0 }
+
+    println(filtered.take(1).toList())
+    println(filtered.toList())
+}
+
+// KSP-651: source-backed sequence factory overloads and lifecycle semantics.
+private fun case_sequence_factories_source_backed() {
+    val repeated = generateSequence({
+        10
+    }) { if (it > 1) it / 2 else null }
+    println(repeated.toList())
+
+    val nullSeed: Int? = null
+    println(generateSequence(nullSeed) { it + 1 }.toList())
+}
+
+private fun case_sequence_forEach_flatMap() {
+    sequenceOf(1, 2, 3).forEach { print(it) }
+    println()
+
+    val result = sequenceOf(1, 2, 3).flatMap { sequenceOf(it, it * 10) }.toList()
+    println(result)
+}
+
+private fun case_sequence_generator_unbounded() {
+    for (size in listOf(99999, 100000, 100001, 150000)) {
+        println(generateSequence(0) { it + 1 }.take(size).last())
+    }
+
+    val finite = generateSequence(0) { if (it < 149999) it + 1 else null }
+    println(finite.count())
+    println(finite.last())
+    val materialized = finite.toList()
+    println(materialized.size)
+    println(materialized.last())
+
+    var calls = 0
+    println(generateSequence(0) { calls++; it + 1 }.take(150000).last())
+    println(calls)
+    println(generateSequence(0) { it + 1 }.filter { it >= 150000 }.first())
+    println(generateSequence(0) { it + 1 }.first { it > 100000 })
+    println(generateSequence(0) { it + 1 }.firstOrNull())
+    println(generateSequence(0) { it + 1 }.firstOrNull { it > 100000 })
+    println(generateSequence(0) { it + 1 }.drop(150000).take(1).last())
+
+    var next = 0
+    println(generateSequence {
+        val value = next
+        next += 1
+        value
+    }.take(150000).last())
+    println(next)
+    next = 0
+    val nullableList = generateSequence {
+        if (next < 150000) {
+            val value = next
+            next += 1
+            value
+        } else null
+    }.toList()
+    println(nullableList.size)
+    println(nullableList.last())
+
+    val iterator = generateSequence(0) { if (it < 149999) it + 1 else null }.iterator()
+    var seen = 0
+    var last = -1
+    while (iterator.hasNext()) {
+        last = iterator.next()
+        seen++
+    }
+    println(seen)
+    println(last)
+
+    next = 0
+    val nullableIterator = generateSequence {
+        if (next < 150000) {
+            val value = next
+            next += 1
+            value
+        } else null
+    }.iterator()
+    seen = 0
+    while (nullableIterator.hasNext()) {
+        last = nullableIterator.next()
+        seen++
+    }
+    println(seen)
+    println(last)
+
+    println(sequence {
+        var value = 0
+        while (true) yield(value++)
+    }.take(150000).last())
+    println(sequence {
+        for (value in 0 until 150000) yield(value)
+    }.count())
+
+    try {
+        generateSequence(0) {
+            if (it == 100000) throw IllegalStateException("past former limit")
+            it + 1
+        }.take(150000).toList()
+    } catch (e: IllegalStateException) {
+        println(e.message)
+    }
+}
+
+private fun case_sequence_join_to_string() {
+    println(sequenceOf(1, 2, 3).joinToString(", "))
+    println(sequenceOf("a", "b", "c").joinToString("-"))
+    println(listOf<String>().asSequence().joinToString(prefix = "<", postfix = ">"))
+    println(sequenceOf(1, 2, 3).joinToString(separator = ":", prefix = "[", postfix = "]"))
+    println(sequenceOf(1, 2, 3).joinToString { (it * 10).toString() })
+    println(sequenceOf(1, 2, 3).joinToString(",") { (it * 10).toString() })
+    println(sequenceOf(1, 2, 3).joinToString(",", "[", "]") { (it * 10).toString() })
+}
+
+// STDLIB-563: Verify that sequence {} builder is lazy.
+// Side effects in the builder should only execute when elements are consumed.
+private fun case_sequence_lazy_eval() {
+    // Basic sequence builder: yield values one at a time
+    val seq = sequence {
+        yield(1)
+        yield(2)
+        yield(3)
+    }
+    println(seq.toList())
+
+    // take(2) should not force evaluation beyond the 2nd element
+    val seq2 = sequence {
+        yield(10)
+        yield(20)
+        yield(30)
+        yield(40)
+    }
+    println(seq2.take(2).toList())
+
+    // map + filter chain on sequence builder
+    val seq3 = sequence {
+        yield(1)
+        yield(2)
+        yield(3)
+        yield(4)
+        yield(5)
+    }
+    println(seq3.filter { it % 2 == 0 }.map { it * 10 }.toList())
+
+    // first() should only need one element
+    val seq4 = sequence {
+        yield(100)
+        yield(200)
+    }
+    println(seq4.first())
+
+    // yieldAll inside sequence builder
+    val seq5 = sequence {
+        yield(1)
+        yieldAll(listOf(2, 3, 4))
+        yield(5)
+    }
+    println(seq5.toList())
+
+    // Nested yields with loop
+    val seq6 = sequence {
+        for (i in 1..5) {
+            yield(i * i)
+        }
+    }
+    println(seq6.toList())
+    println(seq6.take(3).toList())
+}
+
+// KSP-441: source 実装の transform をネストさせたケース。内側の map/flatMap は
+// 外側のラムダ本体が inline 展開された後に初めて現れるため、inline lowering を
+// 1 回しか回さないと `undefined reference to 'map'` でリンクに失敗していた。
+// 併せて遅延評価（消費した分しか transform が走らない）も固定する。
+private fun case_sequence_nested_transform_lazy() {
+    val base = sequenceOf(1, 2)
+    println(base.map { x -> sequenceOf(x).map { y -> y + 1 }.toList() }.toList())
+    println(base.flatMap { x -> sequenceOf(x).flatMap { y -> sequenceOf(y, y + 100) } }.toList())
+    println(base.flatMap { x -> sequenceOf(x).map { y -> y * 10 } }.toList())
+
+    var mapped = 0
+    val lazyMapped = generateSequence(1) { it + 1 }.map { mapped++; it * 2 }
+    println(lazyMapped.take(3).toList())
+    println(mapped)
+
+    var flattened = 0
+    val lazyFlatMapped = generateSequence(1) { it + 1 }.flatMap { flattened++; sequenceOf(it, -it) }
+    println(lazyFlatMapped.take(4).toList())
+    println(flattened)
+
+    var filtered = 0
+    val lazyFiltered = generateSequence(1) { it + 1 }.filter { filtered++; it % 2 == 0 }
+    println(lazyFiltered.take(2).toList())
+    println(filtered)
+}
+
+private fun case_sequence_of_generate() {
+    // sequenceOf: basic
+    val s1 = sequenceOf(1, 2, 3).toList()
+    println(s1)
+
+    // sequenceOf: single element
+    val single = sequenceOf(42).toList()
+    println(single)
+
+    // sequenceOf: strings
+    val strs = sequenceOf("hello", "world").toList()
+    println(strs)
+
+    // sequenceOf: count and first/last
+    println(sequenceOf(10, 20, 30).count())
+    println(sequenceOf(10, 20, 30).first())
+    println(sequenceOf(10, 20, 30).last())
+
+    // generateSequence: with null termination
+    val s2 = generateSequence(1) { if (it < 16) it * 2 else null }.toList()
+    println(s2)
+
+    // generateSequence: infinite with take
+    val s3 = generateSequence(1) { it * 2 }.take(5).toList()
+    println(s3)
+
+    // generateSequence: seed function (nullable seed)
+    val s4 = generateSequence({ 10 }) { if (it > 1) it / 2 else null }.toList()
+    println(s4)
+
+    // chained operations on sequenceOf
+    val chained = sequenceOf(1, 2, 3, 4, 5)
+        .filter { it % 2 != 0 }
+        .map { it * it }
+        .toList()
+    println(chained)
+}
+
+private fun case_sequence_single() {
+    println(sequenceOf(42).single())
+    println(sequenceOf("only").single())
+}
+
+private fun case_sequence_single_or_null() {
+    println(sequenceOf(42).singleOrNull() ?: -1)
+    println(emptySequence<Int>().singleOrNull() ?: -1)
+    println(sequenceOf(1, 2).singleOrNull() ?: -1)
+    println(sequenceOf("only").singleOrNull() ?: "missing")
+}
+
+private fun case_sequence_sorted() {
+    println(sequenceOf(3, 1, 2).sorted().toList())
+    println(sequenceOf("cc", "a", "bbb").sortedBy { it.length }.toList())
+    println(sequenceOf(1, 2, 3).sortedBy {
+        when (it) {
+            1 -> "banana"
+            2 -> "apple"
+            else -> "carrot"
+        }
+    }.toList())
+    println(sequenceOf(3, 1, 2).sortedDescending().toList())
+}
+
+private fun case_sequence_sorted_by_descending() {
+    println(sequenceOf("cc", "a", "bbb").sortedByDescending { it.length }.toList())
+    println(sequenceOf(1, 2, 3).sortedByDescending {
+        when (it) {
+            1 -> "banana"
+            2 -> "apple"
+            else -> "carrot"
+        }
+    }.toList())
+}
+
+private fun case_sequence_sorted_descending() {
+    println(sequenceOf(3, 1, 2, 1).sortedDescending().toList())
+    println(sequenceOf("b", "a", "c").sortedDescending().toList())
+}
+
+private fun case_sequence_sum() {
+    println(sequenceOf(1, 2, 3, 4).sum())
+    println(emptySequence<Int>().sum())
+    println(sequenceOf(-3, 5, -2).sum())
+}
+
+private fun case_sequence_sumby() {
+    val values = sequenceOf(1, 2, 3)
+    println(values.sumBy { value ->
+        if (value == 2) 10 else value
+    })
+    println(emptySequence<Int>().sumBy { 5 })
+}
+
+private fun case_sequence_take() {
+    println(sequenceOf(1, 2, 3, 4).take(2).toList())
+    println(sequenceOf(1, 2).take(5).toList())
+    println(sequenceOf(1, 2).take(0).toList())
+}
+
+private fun case_sequence_take_drop_negative() {
+    val seq = sequenceOf(1, 2, 3, 4, 5)
+
+    try {
+        seq.take(-1).toList()
+        println("no exception from take(-1)")
+    } catch (e: IllegalArgumentException) {
+        println("take(-1): ${e.message}")
+    }
+
+    try {
+        seq.drop(-1).toList()
+        println("no exception from drop(-1)")
+    } catch (e: IllegalArgumentException) {
+        println("drop(-1): ${e.message}")
+    }
+
+    // Positive-path sanity check alongside the negative-path regression guard.
+    println(seq.take(2).toList())
+    println(seq.drop(2).toList())
+}
+
+private fun case_sequence_takewhile() {
+    sequenceOf(1, 2, 3, 4, 2).takeWhile { value -> value < 4 }.forEach { value -> println(value) }
+    sequenceOf(4, 1, 2).takeWhile { value -> value < 4 }.forEach { value -> println(value) }
+    sequenceOf(1, 2, 3).takeWhile { value -> value < 10 }.forEach { value -> println(value) }
+}
+
+private fun case_sequence_takewhile_dropwhile() {
+    sequenceOf(1, 2, 3, 4, 5).takeWhile { it < 4 }.forEach { println(it) }
+    sequenceOf(1, 2, 3, 4, 5).dropWhile { it < 3 }.forEach { println(it) }
+}
+
+private fun case_sequence_tolist() {
+    println(sequenceOf(3, 1, 2, 1, 3).toList())
+    println(emptySequence<Int>().toList())
+    println(sequenceOf("a", "bb").map { it.length }.toList())
+}
+
+private fun case_sequence_tomutablelist() {
+    val mutableList = sequenceOf(3, 1, 2, 1, 3).toMutableList()
+    mutableList.add(99)
+    println(mutableList)
+
+    val empty = emptySequence<Int>().toMutableList()
+    empty.add(7)
+    println(empty)
+}
+
+private fun case_sequence_tomutableset() {
+    val mutableSet = sequenceOf(3, 1, 2, 1, 3).toMutableSet()
+    mutableSet.add(42)
+    println(mutableSet)
+
+    val empty = emptySequence<Int>().toMutableSet()
+    empty.add(7)
+    println(empty)
+}
+
+private fun case_sequence_toset() {
+    val set = sequenceOf(3, 1, 2, 1, 3).toSet()
+    println(set)
+    println(set.contains(1))
+    println(set.contains(99))
+
+    val empty = emptySequence<Int>().toSet()
+    println(empty)
+}
+
+private fun case_sequence_windowed() {
+    val windows = sequenceOf(1, 2, 3, 4, 5).windowed(3, 2, true).toList()
+    println(windows)
+
+    val empty = emptySequence<Int>().windowed(3, 1, true).toList()
+    println(empty)
+}
+
+// BUG-255 regression: Verify that yieldAll(sequence) pulls from the source sequence
+// lazily, interleaved with the outer builder's own execution, rather than
+// eagerly draining it up front. If yieldAll materialized the whole inner
+// sequence before yielding, "inner:3" would print before we stop early.
+//
+// Expected output (matches real kotlinc):
+//   start
+//   outer:before
+//   inner:1
+//   1
+//   inner:2
+//   2
+//   stop early
+private fun case_sequence_yieldall_lazy_order() {
+    val inner = sequence {
+        println("inner:1")
+        yield(1)
+        println("inner:2")
+        yield(2)
+        println("inner:3")
+        yield(3)
+    }
+    val outer = sequence {
+        println("outer:before")
+        yieldAll(inner)
+        println("outer:after")
+        yield(99)
+    }
+    val iter = outer.iterator()
+    println("start")
+    println(iter.next())
+    println(iter.next())
+    println("stop early")
+}
+
+private fun case_sequence_zipwithnext() {
+    val pairs = sequenceOf(1, 2, 3, 4).zipWithNext().toList()
+    println(pairs)
+
+    val firstPair = sequenceOf(1, 2, 3, 4).zipWithNext().take(1).toList()
+    println(firstPair)
+
+    val diffs = sequenceOf(1, 3, 6, 10).zipWithNext { left, right -> right - left }.toList()
+    println(diffs)
+
+    val firstDiff = sequenceOf(1, 3, 6, 10).zipWithNext { left, right -> right - left }.take(1).toList()
+    println(firstDiff)
+
+    val single = sequenceOf(42).zipWithNext().toList()
+    println(single)
+}
+
+fun main() {
+    println("=== sequence_builder_lexical_scope ===")
+    case_sequence_builder_lexical_scope()
+    println("=== sequence_chunked_windowed_invalid_size ===")
+    case_sequence_chunked_windowed_invalid_size()
+    println("=== sequence_chunked_windowed_transform ===")
+    case_sequence_chunked_windowed_transform()
+    println("=== sequence_distinct_reiterate ===")
+    case_sequence_distinct_reiterate()
+    println("=== sequence_drop_distinct_zip ===")
+    case_sequence_drop_distinct_zip()
+    println("=== sequence_edge_cases ===")
+    case_sequence_edge_cases()
+    println("=== sequence_factories_source_backed ===")
+    case_sequence_factories_source_backed()
+    println("=== sequence_forEach_flatMap ===")
+    case_sequence_forEach_flatMap()
+    println("=== sequence_generator_unbounded ===")
+    case_sequence_generator_unbounded()
+    println("=== sequence_join_to_string ===")
+    case_sequence_join_to_string()
+    println("=== sequence_lazy_eval ===")
+    case_sequence_lazy_eval()
+    println("=== sequence_nested_transform_lazy ===")
+    case_sequence_nested_transform_lazy()
+    println("=== sequence_of_generate ===")
+    case_sequence_of_generate()
+    println("=== sequence_single ===")
+    case_sequence_single()
+    println("=== sequence_single_or_null ===")
+    case_sequence_single_or_null()
+    println("=== sequence_sorted ===")
+    case_sequence_sorted()
+    println("=== sequence_sorted_by_descending ===")
+    case_sequence_sorted_by_descending()
+    println("=== sequence_sorted_descending ===")
+    case_sequence_sorted_descending()
+    println("=== sequence_sum ===")
+    case_sequence_sum()
+    println("=== sequence_sumby ===")
+    case_sequence_sumby()
+    println("=== sequence_take ===")
+    case_sequence_take()
+    println("=== sequence_take_drop_negative ===")
+    case_sequence_take_drop_negative()
+    println("=== sequence_takewhile ===")
+    case_sequence_takewhile()
+    println("=== sequence_takewhile_dropwhile ===")
+    case_sequence_takewhile_dropwhile()
+    println("=== sequence_tolist ===")
+    case_sequence_tolist()
+    println("=== sequence_tomutablelist ===")
+    case_sequence_tomutablelist()
+    println("=== sequence_tomutableset ===")
+    case_sequence_tomutableset()
+    println("=== sequence_toset ===")
+    case_sequence_toset()
+    println("=== sequence_windowed ===")
+    case_sequence_windowed()
+    println("=== sequence_yieldall_lazy_order ===")
+    case_sequence_yieldall_lazy_order()
+    println("=== sequence_zipwithnext ===")
+    case_sequence_zipwithnext()
+}
