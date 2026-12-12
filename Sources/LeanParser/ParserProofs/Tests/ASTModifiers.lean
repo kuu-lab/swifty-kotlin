@@ -1,4 +1,4 @@
-import ParserProofs.ASTModifiers
+import ParserProofs.FrontendDeclarations
 
 namespace ParserProofs.Tests.ASTModifiers
 
@@ -31,5 +31,14 @@ example : plan (.parameter .setter) [.vararg, .noinline, .var, .crossinline] =
 
 example : plan (.parameter .secondaryConstructor) [.var, .noinline, .vararg] =
     [⟨0, .valVar⟩, ⟨1, .inlineOnly⟩] := by decide
+
+example : plan .localInterface
+    [.funModifier, .public, .open, .abstract, .sealed, .expect, .actual, .val, .var] = [] := by decide
+
+example : plan .localInterface [.private, .external, .open, .inner, .internal, .protected, .private] =
+    [⟨0, .localInterfaceFunctionInapplicable⟩, ⟨1, .localInterfaceClassInapplicable⟩,
+      ⟨3, .localInterfaceInapplicable⟩, ⟨4, .localInterfaceFunctionInapplicable⟩,
+      ⟨5, .localInterfaceFunctionInapplicable⟩, ⟨6, .localInterfaceFunctionInapplicable⟩] := by
+  decide
 
 end ParserProofs.Tests.ASTModifiers

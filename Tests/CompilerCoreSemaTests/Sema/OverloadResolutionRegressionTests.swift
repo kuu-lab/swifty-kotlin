@@ -199,7 +199,7 @@ struct OverloadResolutionByLambdaReturnTypeTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous
         do {

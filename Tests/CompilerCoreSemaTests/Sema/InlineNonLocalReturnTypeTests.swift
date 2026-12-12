@@ -22,7 +22,7 @@ struct InlineNonLocalReturnTypeTests {
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun test() { inlineBlock outer@ { \(statement) } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -35,7 +35,7 @@ struct InlineNonLocalReturnTypeTests {
                 inlineBlock { return@outer }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         let bindings = try #require(ctx.sema?.bindings)
         let returns = bindings.lambdaReturnTargets.keys.filter { exprID in
@@ -85,7 +85,7 @@ struct InlineNonLocalReturnTypeTests {
         fun main() {
             println(applyTwice { if (it == 1) return else it * 2 })
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(errors.first?.code == "KSWIFTK-SEMA-0042")
@@ -175,13 +175,13 @@ struct InlineNonLocalReturnTypeTests {
             testDoubleArray()
             return "OK"
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
 
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
     @Test func bareReturnWithoutEnclosingFunctionIsRejected() throws {
-        let ctx = try semaContext(from: "val block: () -> Unit = { return }", expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
+        let ctx = try semaContext(from: "val block: () -> Unit = { return }", expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -192,7 +192,7 @@ struct InlineNonLocalReturnTypeTests {
             (1L..3L).forEach { action() }
         }
         fun caller() { invoke { return } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -260,7 +260,7 @@ struct InlineNonLocalReturnTypeTests {
         fun main() = runBlocking {
             flowOf(1, 2, 3).collect { if (it == 2) return }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
         let sema = try #require(ctx.sema)
         let flow = try #require(ctx.symbol("kotlinx.coroutines.flow.Flow"))
@@ -279,7 +279,7 @@ struct InlineNonLocalReturnTypeTests {
         fun main() = runBlocking {
             flowOf(1, 2, 3).collect { if (it == 2) return@collect }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
@@ -294,7 +294,7 @@ struct InlineNonLocalReturnTypeTests {
             plain { fun local() { return }; local() }
             inlineBlock { inlineBlock { return } }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
@@ -422,7 +422,7 @@ struct InlineNonLocalReturnTypeTests {
             }
             return 2.local()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 7)
     }
@@ -439,7 +439,7 @@ struct InlineNonLocalReturnTypeTests {
             same { return@same true }
             return "ok"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 0)
     }
@@ -452,7 +452,7 @@ struct InlineNonLocalReturnTypeTests {
             invokeBlock { return@\(name) 9 }
             return -1
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(try userFunctionReturnLambdaPathCount(in: ctx) == 1)
     }
@@ -464,7 +464,7 @@ struct InlineNonLocalReturnTypeTests {
             predicate { return@wrong true }
             return "fallback"
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
@@ -487,7 +487,7 @@ struct InlineNonLocalReturnTypeTests {
         inline fun cross(crossinline block: () -> Unit) { block() }
         inline fun no(noinline block: () -> Unit) { block() }
         fun outer() { \(statement) }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -561,7 +561,7 @@ struct InlineNonLocalReturnTypeTests {
         fun explicitLambdaLabelReturn(source: CharSequence): Char {
             return source.first predicate@ { return@predicate true }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -592,7 +592,7 @@ struct InlineNonLocalReturnTypeTests {
                 return a.y
             }
         }
-        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))
     }
 
@@ -602,7 +602,7 @@ struct InlineNonLocalReturnTypeTests {
             source.first { return "!" }
             return '?'
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
@@ -611,7 +611,7 @@ struct InlineNonLocalReturnTypeTests {
         fun wrongLabeledReturnType(source: CharSequence): Char {
             return source.first { return@first '!' }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
 
@@ -624,7 +624,7 @@ struct InlineNonLocalReturnTypeTests {
             local()
             return "?"
         }
-        """)
+        """, includeStdlib: true)
 
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, Comment(rawValue: diagnosticSummary(in: ctx)))

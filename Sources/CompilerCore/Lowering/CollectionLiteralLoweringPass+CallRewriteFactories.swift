@@ -147,24 +147,39 @@ extension CollectionLiteralConstructionLoweringPass {
         }
 
         if isStdlibArrayListConstructor(symbol: symbol, callee: callee, lookup: lookup, ctx: ctx) {
-            let constructorArguments: [KIRExprID]
-            let resolvedCopyConstructor: Bool
+            let constructorSignature: FunctionSignature?
             if let symbol, let sema = ctx.sema,
-               sema.symbols.symbol(symbol)?.kind == .constructor,
-               let signature = sema.symbols.functionSignature(for: symbol) {
-                constructorArguments = arguments.count == signature.parameterTypes.count + 1
-                    ? Array(arguments.dropFirst()) : arguments
-                resolvedCopyConstructor = signature.parameterTypes.count == 1
-                    && resolveClassTypeSymbol(signature.parameterTypes[0], sema: sema)?.symbol.fqName == [
-                        lookup.kotlinName, ctx.interner.intern("collections"), ctx.interner.intern("Collection"),
-                    ]
+               sema.symbols.symbol(symbol)?.kind == .constructor {
+                constructorSignature = sema.symbols.functionSignature(for: symbol)
             } else {
-                constructorArguments = arguments
-                resolvedCopyConstructor = false
+                constructorSignature = nil
             }
-            if constructorArguments.count == 1,
-               resolvedCopyConstructor
-                || isCollectionCopyConstructorArgument(constructorArguments[0], module: module, ctx: ctx) {
+            let collectionFQName = [
+                lookup.kotlinName, ctx.interner.intern("collections"), ctx.interner.intern("Collection"),
+            ]
+            let signatureParameterIsCollection: Bool
+            if let constructorSignature, let sema = ctx.sema,
+               let parameterType = constructorSignature.parameterTypes.first {
+                signatureParameterIsCollection = resolveClassTypeSymbol(parameterType, sema: sema)?.symbol.fqName == collectionFQName
+            } else {
+                signatureParameterIsCollection = false
+            }
+            let firstArgumentIsCollection = arguments.first.map {
+                isCollectionCopyConstructorArgument($0, module: module, ctx: ctx)
+            } ?? false
+            let secondArgumentIsCollection = arguments.dropFirst().first.map {
+                isCollectionCopyConstructorArgument($0, module: module, ctx: ctx)
+            } ?? false
+            let decision = LeanArrayListConstructorPlanner.authoritativeDecision(
+                argumentCount: arguments.count,
+                signatureParameterCount: constructorSignature?.parameterTypes.count ?? 0,
+                hasResolvedConstructor: constructorSignature != nil,
+                signatureParameterIsCollection: signatureParameterIsCollection,
+                firstArgumentIsCollection: firstArgumentIsCollection,
+                secondArgumentIsCollection: secondArgumentIsCollection
+            )
+            let constructorArguments = Array(arguments.dropFirst(decision.dropSyntheticReceiver ? 1 : 0))
+            if decision.action == .collectionCopy {
                 loweredBody.append(.call(
                     callee: lookup.kkCollectionToArrayListName,
                     arguments: [constructorArguments[0]],
@@ -175,7 +190,7 @@ extension CollectionLiteralConstructionLoweringPass {
                 return true
             }
 
-            if constructorArguments.count == 1 {
+            if decision.action == .initialCapacity {
                 loweredBody.append(.call(
                     callee: ctx.interner.intern("__kk_array_list_new_checked"),
                     arguments: constructorArguments,

@@ -1,0 +1,553 @@
+@testable import CompilerCore
+import Foundation
+import Testing
+@testable import CompilerTestSupport
+
+@Suite(.serialized)
+struct AtomicIntArraySourceMigrationTests {
+    @Test
+    func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
+        import kotlin.concurrent.AtomicIntArray
+
+        fun fromSize(size: Int): AtomicIntArray = AtomicIntArray(size)
+        fun fromArray(values: IntArray): AtomicIntArray = AtomicIntArray(values)
+        """, includeStdlib: true)
+
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected AtomicIntArray constructor source to type-check, got: \(ctx.diagnostics.diagnostics)"
+        )
+
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let constructorFQName = ["kotlin", "concurrent", "AtomicIntArray"].map(interner.intern)
+        let arraySymbol = try #require(sema.symbols.lookup(fqName: constructorFQName))
+        let arrayType = sema.types.make(.classType(ClassType(
+            classSymbol: arraySymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let intArraySymbol = try #require(
+            sema.symbols.lookup(fqName: ["kotlin", "IntArray"].map(interner.intern))
+        )
+        let intArrayType = sema.types.make(.classType(ClassType(
+            classSymbol: intArraySymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+
+        let sizeConstructor = try #require(sema.symbols.lookupAll(fqName: constructorFQName).first { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else {
+                return false
+            }
+            return signature.parameterTypes == [sema.types.intType]
+                && signature.returnType == arrayType
+        })
+        let sizeInfo = try #require(sema.symbols.symbol(sizeConstructor))
+        #expect(sizeInfo.visibility == .public)
+        #expect(!sizeInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(sizeConstructor))
+        #expect(sema.symbols.externalLinkName(for: sizeConstructor) == runtimeABIName(.atomicIntArrayCreate))
+
+        let storageConstructor = try #require(sema.symbols.lookupAll(fqName: constructorFQName).first { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else {
+                return false
+            }
+            return signature.parameterTypes == [intArrayType]
+                && signature.returnType == arrayType
+        })
+        let storageInfo = try #require(sema.symbols.symbol(storageConstructor))
+        #expect(storageInfo.visibility == .internal)
+        #expect(!storageInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(storageConstructor))
+        #expect(sema.symbols.externalLinkName(for: storageConstructor) == nil)
+
+        let sourceFileID = try #require(sema.symbols.sourceFileID(for: sizeConstructor))
+        #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/AtomicIntArray/Stdlib.kt")
+        #expect(sema.symbols.sourceFileID(for: storageConstructor) == sourceFileID)
+
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, _, range) = ast.arena.expr(exprID),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  interner.resolve(name) == "AtomicIntArray"
+            else {
+                return nil
+            }
+            return exprID
+        }
+        #expect(calls.count == 2)
+
+        let chosenCallees = try calls.map { call in
+            try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        }
+        #expect(chosenCallees.contains(sizeConstructor))
+        #expect(chosenCallees.contains(storageConstructor))
+        #expect(chosenCallees.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+        #expect(calls.allSatisfy { sema.bindings.stdlibSpecialCallKind(for: $0) == nil })
+    }
+}
+
+@Suite(.serialized)
+struct AtomicLongArrayCanonicalSourceMigrationTests {
+    @Test
+    func testConstructorsArePublicSourceBackedAtCanonicalPackage() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+
+        import kotlin.concurrent.atomics.AtomicLongArray
+
+        fun fromSize(size: Int): AtomicLongArray = AtomicLongArray(size)
+        fun fromArray(values: LongArray): AtomicLongArray = AtomicLongArray(values)
+        """
+
+        let ctx = try semaContext(from: source, includeStdlib: true)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "Expected canonical AtomicLongArray constructors to type-check, got: \(errors.map { $0.code + ": " + $0.message })"
+        )
+
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let constructorFQName = ["kotlin", "concurrent", "atomics", "AtomicLongArray"].map(interner.intern)
+        let arraySymbol = try #require(sema.symbols.lookup(fqName: constructorFQName))
+        let arrayType = sema.types.make(.classType(ClassType(
+            classSymbol: arraySymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let longArraySymbol = try #require(
+            sema.symbols.lookup(fqName: ["kotlin", "LongArray"].map(interner.intern))
+        )
+        let longArrayType = sema.types.make(.classType(ClassType(
+            classSymbol: longArraySymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+
+        let constructors = sema.symbols.lookupAll(fqName: constructorFQName).filter { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else {
+                return false
+            }
+            return signature.receiverType == nil && signature.returnType == arrayType
+        }
+        let sizeConstructor = try #require(constructors.first { candidate in
+            sema.symbols.functionSignature(for: candidate)?.parameterTypes == [sema.types.intType]
+        })
+        let arrayConstructor = try #require(constructors.first { candidate in
+            sema.symbols.functionSignature(for: candidate)?.parameterTypes == [longArrayType]
+        })
+
+        let sizeInfo = try #require(sema.symbols.symbol(sizeConstructor))
+        #expect(sizeInfo.visibility == .public)
+        #expect(!sizeInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(sizeConstructor))
+        #expect(sema.symbols.externalLinkName(for: sizeConstructor) == runtimeABIName(.atomicLongArrayCreate))
+
+        let arrayInfo = try #require(sema.symbols.symbol(arrayConstructor))
+        #expect(arrayInfo.visibility == .public)
+        #expect(!arrayInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(arrayConstructor))
+        #expect(sema.symbols.externalLinkName(for: arrayConstructor) == nil)
+
+        let sourceFileID = try #require(sema.symbols.sourceFileID(for: sizeConstructor))
+        #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/atomics/AtomicLongArray/Stdlib.kt")
+        #expect(sema.symbols.sourceFileID(for: arrayConstructor) == sourceFileID)
+
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard let expr = ast.arena.expr(exprID),
+                  case let .call(callee, _, _, range) = expr,
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  interner.resolve(name) == "AtomicLongArray"
+            else {
+                return nil
+            }
+            return exprID
+        }
+        #expect(calls.count == 2)
+
+        let chosenCallees = try calls.map { call in
+            try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        }
+        #expect(chosenCallees.contains(sizeConstructor))
+        #expect(chosenCallees.contains(arrayConstructor))
+        #expect(chosenCallees.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+        #expect(calls.allSatisfy { sema.bindings.stdlibSpecialCallKind(for: $0) == nil })
+    }
+}
+
+@Suite(.serialized)
+struct AtomicLongArraySourceMigrationTests {
+    @Test
+    func testConstructorsAreSourceBackedAndUseTheExpectedVisibility() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(kotlin.ExperimentalStdlibApi::class)
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
+        import kotlin.concurrent.AtomicLongArray
+
+        fun fromSize(size: Int): AtomicLongArray = AtomicLongArray(size)
+        fun fromArray(values: LongArray): AtomicLongArray = AtomicLongArray(values)
+        """, includeStdlib: true)
+
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected AtomicLongArray constructor source to type-check, got: \(ctx.diagnostics.diagnostics)"
+        )
+
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let constructorFQName = ["kotlin", "concurrent", "AtomicLongArray"].map(interner.intern)
+        let arraySymbol = try #require(sema.symbols.lookup(fqName: constructorFQName))
+        let arrayType = sema.types.make(.classType(ClassType(
+            classSymbol: arraySymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+        let longArraySymbol = try #require(
+            sema.symbols.lookup(fqName: ["kotlin", "LongArray"].map(interner.intern))
+        )
+        let longArrayType = sema.types.make(.classType(ClassType(
+            classSymbol: longArraySymbol,
+            args: [],
+            nullability: .nonNull
+        )))
+
+        let sizeConstructor = try #require(sema.symbols.lookupAll(fqName: constructorFQName).first { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else {
+                return false
+            }
+            return signature.parameterTypes == [sema.types.intType]
+                && signature.returnType == arrayType
+        })
+        let sizeInfo = try #require(sema.symbols.symbol(sizeConstructor))
+        #expect(sizeInfo.visibility == .public)
+        #expect(!sizeInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(sizeConstructor))
+        #expect(sema.symbols.externalLinkName(for: sizeConstructor) == runtimeABIName(.atomicLongArrayCreate))
+
+        let storageConstructor = try #require(sema.symbols.lookupAll(fqName: constructorFQName).first { candidate in
+            guard let symbol = sema.symbols.symbol(candidate),
+                  symbol.kind == .function,
+                  let signature = sema.symbols.functionSignature(for: candidate)
+            else {
+                return false
+            }
+            return signature.parameterTypes == [longArrayType]
+                && signature.returnType == arrayType
+        })
+        let storageInfo = try #require(sema.symbols.symbol(storageConstructor))
+        #expect(storageInfo.visibility == .internal)
+        #expect(!storageInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(storageConstructor))
+        #expect(sema.symbols.externalLinkName(for: storageConstructor) == nil)
+
+        let sourceFileID = try #require(sema.symbols.sourceFileID(for: sizeConstructor))
+        #expect(ctx.sourceManager.path(of: sourceFileID) == "__bundled_kotlin/concurrent/AtomicLongArray/Stdlib.kt")
+        #expect(sema.symbols.sourceFileID(for: storageConstructor) == sourceFileID)
+
+        let ast = try #require(ctx.ast)
+        let calls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, _, range) = ast.arena.expr(exprID),
+                  ctx.sourceManager.origin(of: range.start.file) == .user,
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  interner.resolve(name) == "AtomicLongArray"
+            else {
+                return nil
+            }
+            return exprID
+        }
+        #expect(calls.count == 2)
+
+        let chosenCallees = try calls.map { call in
+            try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        }
+        #expect(chosenCallees.contains(sizeConstructor))
+        #expect(chosenCallees.contains(storageConstructor))
+        #expect(chosenCallees.allSatisfy { sema.symbols.isSourceBackedSymbol($0) })
+        #expect(calls.allSatisfy { sema.bindings.stdlibSpecialCallKind(for: $0) == nil })
+    }
+}
+
+@Suite
+struct AtomicNativePtrAtomicsConstructorSourceTests {
+    @Test
+    func constructorAndStorageAreSourceBacked() throws {
+        let ctx = try semaContext(from: """
+        @file:OptIn(
+            kotlin.concurrent.atomics.ExperimentalAtomicApi::class,
+            kotlinx.cinterop.ExperimentalForeignApi::class
+        )
+        import kotlin.concurrent.atomics.AtomicNativePtr
+        import kotlinx.cinterop.NativePtr
+
+        fun construct(value: NativePtr): AtomicNativePtr = AtomicNativePtr(value)
+        """, includeStdlib: true)
+        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+
+        let sema = try #require(ctx.sema)
+        let interner = ctx.interner
+        let fqName = ["kotlin", "concurrent", "atomics", "AtomicNativePtr"].map(interner.intern)
+        let classSymbol = try #require(sema.symbols.lookup(fqName: fqName))
+        let classInfo = try #require(sema.symbols.symbol(classSymbol))
+        #expect(classInfo.kind == .class)
+        #expect(sema.symbols.isSourceBackedSymbol(classSymbol))
+
+        let constructor = try #require(
+            sema.symbols.lookupAll(fqName: fqName + [interner.intern("<init>")]).first {
+                sema.symbols.symbol($0)?.kind == .constructor
+            }
+        )
+        let constructorInfo = try #require(sema.symbols.symbol(constructor))
+        #expect(!constructorInfo.flags.contains(.synthetic))
+        #expect(sema.symbols.isSourceBackedSymbol(constructor))
+        #expect(sema.symbols.externalLinkName(for: constructor) == nil)
+        let fileID = try #require(constructorInfo.declSite?.start.file)
+        #expect(ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/concurrent/atomics/AtomicNativePtr/Stdlib.kt")
+
+        let field = try #require(sema.symbols.lookup(fqName: fqName + [interner.intern("value")]))
+        #expect(sema.symbols.isSourceBackedSymbol(field))
+        #expect(sema.symbols.symbol(field)?.flags.contains(.mutable) == true)
+    }
+}
+
+@Suite
+struct AtomicScalarApiSurfaceTests {
+    @Test
+    func canonicalScalarsRejectJavaMethodNames() throws {
+        let arithmeticCalls = [
+            "getAndAdd(3)", "addAndGet(3)", "incrementAndGet()", "decrementAndGet()",
+            "getAndIncrement()", "getAndDecrement()",
+        ]
+        let coreCalls = ["get()", "set(VALUE)", "getAndSet(VALUE)"]
+        let updateCalls = ["getAndUpdate { it }", "updateAndGet { it }"]
+        let calls = [
+            ("ai", arithmeticCalls + coreCalls.map { $0.replacingOccurrences(of: "VALUE", with: "3") } + updateCalls),
+            ("al", arithmeticCalls.map { $0.replacingOccurrences(of: "(3)", with: "(3L)") }
+                + coreCalls.map { $0.replacingOccurrences(of: "VALUE", with: "3L") } + updateCalls),
+            ("ar", coreCalls.map { $0.replacingOccurrences(of: "VALUE", with: "\"z\"") } + updateCalls),
+            ("ab", coreCalls.map { $0.replacingOccurrences(of: "VALUE", with: "false") } + updateCalls),
+        ].flatMap { receiver, methods in methods.map { "\(receiver).\($0)" } }
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.*
+        import kotlin.concurrent.getAndUpdate
+        import kotlin.concurrent.updateAndGet
+        fun main() {
+            val ai = AtomicInt(0)
+            val al = AtomicLong(0L)
+            val ar = AtomicReference("x")
+            val ab = AtomicBoolean(true)
+            \(calls.joined(separator: "\n    "))
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == calls.count, "\(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let memberCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, _, _, _, range) = ast.arena.expr(id),
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return nil }
+            return id
+        }
+        #expect(memberCalls.count == calls.count)
+        for call in memberCalls {
+            #expect(sema.bindings.callBinding(for: call) == nil)
+        }
+    }
+
+    @Test
+    func canonicalAtomicsRejectNonCanonicalMembers() throws {
+        let scalarCalls = [
+            ("ai", ["get()", "set(3)", "getAndSet(3)", "lazySet(3)", "getAndUpdate { it }", "updateAndGet { it }"]),
+            ("al", ["get()", "set(3L)", "getAndSet(3L)", "lazySet(3L)", "getAndUpdate { it }", "updateAndGet { it }"]),
+            ("ar", ["get()", "set(\"z\")", "getAndSet(\"z\")", "lazySet(\"z\")", "getAndUpdate { it }", "updateAndGet { it }"]),
+            ("ab", ["get()", "set(false)", "getAndSet(false)", "fetchAndUpdate { it }", "updateAndFetch { it }", "update { it }"]),
+        ].flatMap { receiver, methods in methods.map { "\(receiver).\($0)" } }
+        let scalarReads = ["ai.value", "al.value", "ar.value", "ab.value"]
+        let arrayCalls = [
+            ("ia", ["getAndSet(0, 1)", "compareAndSet(0, 1, 2)", "compareAndExchange(0, 1, 2)",
+                    "getAndAdd(0, 1)", "addAndGet(0, 1)", "getAndIncrement(0)", "incrementAndGet(0)",
+                    "getAndDecrement(0)", "decrementAndGet(0)"]),
+            ("la", ["getAndSet(0, 1L)", "compareAndSet(0, 1L, 2L)", "compareAndExchange(0, 1L, 2L)",
+                    "getAndAdd(0, 1L)", "addAndGet(0, 1L)", "getAndIncrement(0)", "incrementAndGet(0)",
+                    "getAndDecrement(0)", "decrementAndGet(0)"]),
+            ("ra", ["getAndSet(0, \"y\")", "compareAndSet(0, \"y\", \"z\")", "compareAndExchange(0, \"z\", \"w\")"]),
+        ].flatMap { receiver, methods in methods.map { "\(receiver).\($0)" } }
+        let arrayReads = ["ia[0]", "la[0]", "ra[0]", "ia.length", "la.length", "ra.length"]
+        let arrayWrites = ["ia[0] = 1", "la[0] = 1L", "ra[0] = \"x\""]
+        let factories = ["atomicArrayOf(\"x\")", "AtomicArray<Int>(3)"]
+        let bad = scalarCalls + scalarReads + arrayCalls + arrayReads + arrayWrites + factories
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.*
+        fun main() {
+            val ai = AtomicInt(0)
+            val al = AtomicLong(0L)
+            val ar = AtomicReference("x")
+            val ab = AtomicBoolean(true)
+            val ia = AtomicIntArray(2)
+            val la = AtomicLongArray(2)
+            val ra = atomicArrayOfNulls<String>(1)
+            \(bad.joined(separator: "\n    "))
+        }
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
+            try runSema(ctx)
+            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            #expect(errors.count == bad.count, "\(errors)")
+        }
+    }
+
+    @Test
+    func canonicalAtomicsApiSurfaceResolves() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        import kotlin.concurrent.atomics.*
+        fun main() {
+            val ai = AtomicInt(0)
+            println(ai.load()); ai.store(1); println(ai.exchange(2))
+            println(ai.compareAndSet(2, 3)); println(ai.compareAndExchange(3, 4))
+            println(ai.fetchAndAdd(1)); println(ai.addAndFetch(1))
+            println(ai.fetchAndIncrement()); println(ai.incrementAndFetch())
+            println(ai.fetchAndDecrement()); println(ai.decrementAndFetch())
+            ai.update { it }; println(ai.updateAndFetch { it }); println(ai.fetchAndUpdate { it })
+            ai += 1; ai -= 1; println(ai.toString())
+            val al = AtomicLong(0L); al.update { it }; println(al.fetchAndUpdate { it } + al.updateAndFetch { it })
+            val ab = AtomicBoolean(true)
+            println(ab.load()); ab.store(false); println(ab.exchange(true))
+            println(ab.compareAndSet(true, false)); println(ab.compareAndExchange(false, true)); println(ab.toString())
+            val ar = AtomicReference("x")
+            println(ar.load()); ar.store("y"); println(ar.exchange("z"))
+            println(ar.compareAndSet("z", "w")); println(ar.compareAndExchange("w", "v"))
+            ar.update { it }; println(ar.updateAndFetch { it }); println(ar.fetchAndUpdate { it }); println(ar.toString())
+            val ia = AtomicIntArray(2)
+            val ia2 = AtomicIntArray(intArrayOf(1, 2))
+            val ia3 = AtomicIntArray(2) { it }
+            ia.storeAt(0, 1); println(ia.loadAt(0)); println(ia.exchangeAt(0, 2))
+            println(ia.compareAndSetAt(0, 2, 3)); println(ia.compareAndExchangeAt(0, 3, 4))
+            println(ia.fetchAndAddAt(0, 1)); println(ia.addAndFetchAt(0, 1))
+            println(ia.fetchAndIncrementAt(0)); println(ia.incrementAndFetchAt(0))
+            println(ia.fetchAndDecrementAt(0)); println(ia.decrementAndFetchAt(0))
+            ia.updateAt(0) { it }; println(ia.updateAndFetchAt(0) { it }); println(ia.fetchAndUpdateAt(0) { it })
+            println(ia.size); println(ia.toString()); println(ia2.size); println(ia3.size)
+            val la = AtomicLongArray(1); la.storeAt(0, 1L); println(la.loadAt(0) + la.size)
+            val ra = atomicArrayOfNulls<String>(1)
+            val rb = AtomicArray(arrayOf("a"))
+            val rc = AtomicArray(2) { "i$it" }
+            ra.storeAt(0, "x"); println(ra.loadAt(0) + ra.size + rb.size + rc.size)
+            println(ra.exchangeAt(0, "z")); println(ra.compareAndSetAt(0, "z", "w"))
+            println(ra.compareAndExchangeAt(0, "w", "v"))
+            ra.updateAt(0) { it }; println(ra.updateAndFetchAt(0) { it }); println(ra.fetchAndUpdateAt(0) { it })
+            println(ra.toString())
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    // KUU-4412: java.util.concurrent.atomic.AtomicReference is a Java class,
+    // so its type variable is flexible — `AtomicReference<Any>(null)` and
+    // `set(null)` are legal for any type argument. Kotlin-declared surfaces
+    // (`kotlin.concurrent`, `kotlin.concurrent.atomics`) stay strict.
+    @Test
+    func javaAtomicReferenceAcceptsNullForFlexibleTypeArgument() throws {
+        let source = """
+        import java.util.concurrent.atomic.AtomicReference
+        import kotlin.concurrent.AtomicReference as LegacyReference
+        fun main() {
+            val ref = AtomicReference<Any>(null)
+            ref.set(null)
+            println(ref.get())
+            val s = AtomicReference<String>("a")
+            s.set(null)
+            println(s.get())
+            val n = AtomicReference<Any?>(null)
+            n.set(42)
+            println(n.get())
+            val legacy = LegacyReference("k")
+            println(legacy.get())
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func kotlinAtomicReferenceRejectsNullForNonNullTypeArgument() throws {
+        let source = """
+        import kotlin.concurrent.AtomicReference
+        fun main() {
+            val ref = AtomicReference<Any>(null)
+            println(ref.get())
+        }
+        """
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.contains { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
+    }
+
+    @Test
+    func javaAndLegacyAliasesAndUserExtensionsRemainCallable() throws {
+        let source = """
+        @file:OptIn(kotlin.concurrent.atomics.ExperimentalAtomicApi::class)
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        import kotlin.concurrent.atomics.*
+        import java.util.concurrent.atomic.AtomicInteger
+        import kotlin.concurrent.AtomicInt as LegacyInt
+        import kotlin.concurrent.AtomicReference as LegacyReference
+        fun AtomicInt.getAndAdd(delta: Int): Int = fetchAndAdd(delta)
+        fun main() {
+            val java = AtomicInteger(0)
+            java.getAndAdd(3)
+            java.addAndGet(3)
+            java.incrementAndGet()
+            java.decrementAndGet()
+            java.getAndIncrement()
+            java.getAndDecrement()
+            java.getAndSet(0)
+            java.get()
+            java.set(0)
+            val legacy = LegacyInt(0)
+            legacy.getAndAdd(3)
+            legacy.incrementAndGet()
+            val reference = LegacyReference("x")
+            reference.getAndSet("z")
+            val canonical = AtomicInt(0)
+            canonical.getAndAdd(3)
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
