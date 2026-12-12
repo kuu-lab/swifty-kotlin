@@ -7,7 +7,7 @@ struct CrossFileInferredExtensionReturnTests {
     func unselectedCallableReferenceOverloadDoesNotCreateACycle(broadOverloadFirst: Bool) throws {
         let broad = "fun text(value: Any) = first()"
         let specific = "fun text(value: String): String = value"
-        let (sema, interner) = try SemaFixture(surface: "unselected callable reference overload").make(source: """
+        let (sema, interner) = try SemaFixture(surface: "unselected callable reference overload", includeStdlib: true).make(source: """
         fun first() = consume(::text)
         \(broadOverloadFirst ? broad : specific)
         \(broadOverloadFirst ? specific : broad)
@@ -28,7 +28,7 @@ struct CrossFileInferredExtensionReturnTests {
         class Holder { val word = text() }
         fun Int.measure() = Holder().word\(readLength ? ".length" : "")
         """
-        let (sema, interner) = try SemaFixture(surface: "pending member property dependency").make(
+        let (sema, interner) = try SemaFixture(surface: "pending member property dependency", includeStdlib: true).make(
             sources: sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
         )
         let symbol = try #require(sema.symbols.lookup(fqName: [interner.intern("measure")]))
@@ -47,14 +47,14 @@ struct CrossFileInferredExtensionReturnTests {
         \(form == 0 ? "val word get() = text()" : "val word by lazy { text() }")
         fun Int.measure() = word.length
         """
-        _ = try SemaFixture(surface: "getter and delegate extension dependencies").make(
+        _ = try SemaFixture(surface: "getter and delegate extension dependencies", includeStdlib: true).make(
             sources: sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
         )
     }
 
     @Test
     func inferredReturnPreservesGenericUpperBoundMetadata() throws {
-        let (sema, interner) = try SemaFixture(surface: "inferred extension signature metadata").make(source: """
+        let (sema, interner) = try SemaFixture(surface: "inferred extension signature metadata", includeStdlib: true).make(source: """
         fun read() = "abc".measure()
         fun <T: CharSequence> T.measure() = length
         """)
@@ -74,7 +74,7 @@ struct CrossFileInferredExtensionReturnTests {
         fun consume(action: (String) -> String) = action("abc").length
         fun Int.measure() = consume(::text)
         """
-        _ = try SemaFixture(surface: "inferred overloaded callable reference dependency").make(
+        _ = try SemaFixture(surface: "inferred overloaded callable reference dependency", includeStdlib: true).make(
             sources: sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
         )
     }
@@ -85,7 +85,7 @@ struct CrossFileInferredExtensionReturnTests {
         class Caller { fun call() = wrapped() }
         @Deprecated("old") fun old(): Int = 1
         fun wrapped() = old()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .warning && $0.message.contains("old")
@@ -94,7 +94,7 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func unselectedOverloadDoesNotCreateADependencyCycle() throws {
-        _ = try SemaFixture(surface: "unselected inferred overload dependency").make(source: """
+        _ = try SemaFixture(surface: "unselected inferred overload dependency", includeStdlib: true).make(source: """
         fun Int.start() = this.foo(1)
         fun Int.foo(value: Int) = 1
         fun Int.foo(value: Any) = this.start()
@@ -111,14 +111,14 @@ struct CrossFileInferredExtensionReturnTests {
         class Caller { fun call() = broken() }
         fun broken() = missing()
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("missing") })
     }
 
     @Test
     func callableReferenceDependencyRetainsItsInferredReturn() throws {
-        _ = try SemaFixture(surface: "inferred callable reference dependency").make(sources: [
+        _ = try SemaFixture(surface: "inferred callable reference dependency", includeStdlib: true).make(sources: [
             "fun main() { println(1.measure()) }",
             """
             fun text() = "abc"
@@ -151,7 +151,7 @@ struct CrossFileInferredExtensionReturnTests {
         \(throughProperty ? "val word = text()" : "")
         fun Int.measure() = \(throughProperty ? "word" : "text()").length
         """
-        let (sema, interner) = try SemaFixture(surface: "inferred extension declaration dependencies").make(
+        let (sema, interner) = try SemaFixture(surface: "inferred extension declaration dependencies", includeStdlib: true).make(
             sources: sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
         )
         let symbol = try #require(sema.symbols.lookup(fqName: [interner.intern("measure")]))
@@ -160,7 +160,7 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func sameNamedOverloadDoesNotFormAnInferenceCycle() throws {
-        _ = try SemaFixture(surface: "inferred extension overload dependencies").make(source: """
+        _ = try SemaFixture(surface: "inferred extension overload dependencies", includeStdlib: true).make(source: """
         fun keep() = listOf(1).filter { it.checked() }
         fun Int.checked() = this.checked(1)
         fun Int.checked(value: Int) = value > 0
@@ -169,7 +169,7 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func moreSpecificOverloadDoesNotFormAnInferenceCycle() throws {
-        _ = try SemaFixture(surface: "more specific inferred extension overload").make(source: """
+        _ = try SemaFixture(surface: "more specific inferred extension overload", includeStdlib: true).make(source: """
         fun keep() = listOf(1).filter { it.checked("value") }
         fun Int.checked(value: Any) = this.checked(1)
         fun Int.checked(value: Int) = true
@@ -178,7 +178,7 @@ struct CrossFileInferredExtensionReturnTests {
 
     @Test
     func explicitReturnBreaksARecursiveInferenceDependency() throws {
-        _ = try SemaFixture(surface: "explicit extension return breaks recursion").make(source: """
+        _ = try SemaFixture(surface: "explicit extension return breaks recursion", includeStdlib: true).make(source: """
         fun Int.first() = this.second()
         fun Int.second(): Boolean = this == 0 || (this - 1).first()
         """)
@@ -194,7 +194,7 @@ struct CrossFileInferredExtensionReturnTests {
         package sample
         fun <T> T.identity() = this
         """
-        let (sema, interner) = try SemaFixture(surface: "forward generic nullable extension return").make(
+        let (sema, interner) = try SemaFixture(surface: "forward generic nullable extension return", includeStdlib: true).make(
             sources: sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
         )
         let symbol = try #require(sema.symbols.lookup(fqName: ["sample", "identity"].map(interner.intern)))
@@ -217,7 +217,7 @@ struct CrossFileInferredExtensionReturnTests {
         fun helper(value: Int): Boolean = value > 0
         """
         let sources = sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
-        let (sema, interner) = try SemaFixture(surface: "forward extension dependencies").make(sources: sources)
+        let (sema, interner) = try SemaFixture(surface: "forward extension dependencies", includeStdlib: true).make(sources: sources)
         for name in ["isSafe", "checked"] {
             let symbol = try #require(sema.symbols.lookup(fqName: ["sample", name].map(interner.intern)))
             #expect(sema.symbols.functionSignature(for: symbol)?.returnType == sema.types.booleanType)
@@ -234,7 +234,7 @@ struct CrossFileInferredExtensionReturnTests {
         package sample
         fun Int.isSafe() = 1
         """
-        let ctx = try semaContext(from: sources(declaration: declaration, use: use, declarationFirst: declarationFirst), expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: sources(declaration: declaration, use: use, declarationFirst: declarationFirst), expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("sample.isSafe"))
@@ -247,7 +247,7 @@ struct CrossFileInferredExtensionReturnTests {
         fun Int.first() = \(mutual ? "this.second()" : "this.first()")
         \(mutual ? "fun Int.second() = this.first()" : "")
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" })
     }
 
@@ -266,7 +266,7 @@ struct CrossFileInferredExtensionReturnTests {
         fun Array<CharArray>.isSafe(at:Point)\(explicitReturn ? ": Boolean" : "") = at.y in this.indices && at.x in this[at.y].indices
         """
         let sources = sources(declaration: declaration, use: use, declarationFirst: declarationFirst)
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("sample.isSafe"))
@@ -317,7 +317,8 @@ struct CrossFileInferredMemberDependencyTests {
 
         for sources in [[use, declarations], [declarations, use]] {
             let (sema, interner) = try SemaFixture(
-                surface: "inferred member return reading an inferred member property"
+                surface: "inferred member return reading an inferred member property",
+                includeStdlib: true
             ).make(sources: sources)
 
             let items = try #require(sema.symbols.lookup(
@@ -355,7 +356,8 @@ struct CrossFileInferredMemberDependencyTests {
 
         for sources in [[use, declarations], [declarations, use]] {
             let (sema, interner) = try SemaFixture(
-                surface: "inferred member return reading a ctor-parameter property"
+                surface: "inferred member return reading a ctor-parameter property",
+                includeStdlib: true
             ).make(sources: sources)
 
             let read = try #require(sema.symbols.lookup(
@@ -381,7 +383,8 @@ struct CrossFileInferredMemberDependencyTests {
 
         for sources in [[use, declarations], [declarations, use]] {
             let (sema, interner) = try SemaFixture(
-                surface: "inferred member return reading an inferred property via this"
+                surface: "inferred member return reading an inferred property via this",
+                includeStdlib: true
             ).make(sources: sources)
 
             let items = try #require(sema.symbols.lookup(
@@ -415,7 +418,8 @@ struct CrossFileInferredMemberDependencyTests {
 
         for sources in [[use, declarations], [declarations, use]] {
             let (sema, interner) = try SemaFixture(
-                surface: "inferred object member return reading an inferred member property"
+                surface: "inferred object member return reading an inferred member property",
+                includeStdlib: true
             ).make(sources: sources)
 
             let sizeOf = try #require(sema.symbols.lookup(
@@ -459,7 +463,8 @@ struct CrossFileInferredMemberDependencyTests {
 
         for sources in [[uses + "\n" + declarations], [uses, declarations], [declarations, uses]] {
             _ = try SemaFixture(
-                surface: "forward-declared operator member inferred returns"
+                surface: "forward-declared operator member inferred returns",
+                includeStdlib: true
             ).make(sources: sources)
         }
     }

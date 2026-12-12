@@ -1,4 +1,4 @@
-import ParserProofs.DefinitelyNullReceiverMemberProbe
+import ParserProofs.SemaReceiverExtension
 
 namespace ParserProofs.Tests.DefinitelyNullReceiverMemberProbe
 

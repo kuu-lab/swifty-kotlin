@@ -1,4 +1,4 @@
-import ParserProofs.LSPEditRange
+import ParserProofs.LSPDiagnostics
 
 namespace ParserProofs.Tests
 

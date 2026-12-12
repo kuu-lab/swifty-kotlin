@@ -5,7 +5,7 @@ import Testing
 
 @Suite
 struct WellKnownSymbolsTests {
-    private static let fixture = SemaFixture(surface: "well-known symbols")
+    private static let fixture = SemaFixture(surface: "well-known symbols", includeStdlib: true)
 
     @Test
     func resolvesRepresentativeSymbolsByExactSymbolID() throws {
@@ -233,7 +233,7 @@ struct KsSymbolNameSemaTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // === interfaceBodylessFunctionDoesNotRequireBody ===
@@ -285,7 +285,7 @@ struct KsSymbolNameSemaTests {
 
     @Test
     func bundledKsSymbolNameCanBindToProperty() throws {
-        let ctx = try semaContext(from: "fun read(pair: Pair<Int, String>): Int = pair.first\n")
+        let ctx = try semaContext(from: "fun read(pair: Pair<Int, String>): Int = pair.first\n", includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let pairFQName = ["kotlin", "Pair"].map(ctx.interner.intern)
@@ -389,6 +389,37 @@ struct KnownCompilerNamesCacheTests {
 
 @Suite
 struct SyntheticSymbolSchemeTests {
+
+    @Test
+    func leanMigrationRoundTripsBoundaryAndMirrorBands() {
+        let firstProperty = SymbolID(rawValue: 0)
+        #expect(SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: firstProperty).rawValue == -10_001)
+        #expect(SyntheticSymbolScheme.propertySetterAccessorSymbol(for: firstProperty).rawValue == -10_002)
+
+        let lastProperty = SymbolID(rawValue: SyntheticSymbolScheme.maxOriginalRawValue)
+        let lastGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: lastProperty)
+        #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(lastGetter) == lastProperty)
+
+        let mirrorOriginal = SymbolID(rawValue: -1_000_000)
+        let mirrorReceiver = SyntheticSymbolScheme.receiverParameterSymbol(for: mirrorOriginal)
+        #expect(mirrorReceiver.rawValue == -1_009_000_000)
+        #expect(SyntheticSymbolScheme.receiverParameterOwner(for: mirrorReceiver) == mirrorOriginal)
+
+        for accessorOriginal in [SymbolID(rawValue: 110_000), lastProperty] {
+            let getter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: accessorOriginal)
+            let receiver = SyntheticSymbolScheme.receiverParameterSymbol(for: getter)
+            #expect(SyntheticSymbolScheme.receiverParameterOwner(for: receiver) == getter)
+        }
+    }
+
+    /// Real symbols, `.invalid`, the exclusive end of the first band, and the
+    /// accessor-receiver band are not getter accessors.
+    @Test
+    func leanMigrationRejectsReservedAndOutsideBands() {
+        for raw in [Int32(0), 1, -1, -1_000_000, -900_000_000] {
+            #expect(SyntheticSymbolScheme.propertyOwnerOfGetterAccessor(SymbolID(rawValue: raw)) == nil)
+        }
+    }
 
     /// `propertyOwnerOfGetterAccessor` inverts the getter encoding and rejects
     /// every other synthetic kind and every real symbol.
