@@ -7,8 +7,7 @@ import Testing
 struct RuntimeTypeCheckTokenTests {
 
     @Test func testKClassTokensEraseTypeArgumentsAndPreserveNullability() throws {
-        let ctx = makeContextFromSource("import kotlin.reflect.KClass\nfun main() {}")
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: "import kotlin.reflect.KClass\nfun main() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
         let symbol = try #require(sema.types.kClassInterfaceSymbol)
         let nominalID = RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: ctx.interner)
@@ -243,6 +242,25 @@ struct RuntimeTypeCheckTokenTests {
         )
     }
 
+    @Test func stableNominalTypeIDMatchesKnownFNV1aVector() {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let sema = makeSemaModule(symbols: symbols, types: TypeSystem()).ctx
+        let className = interner.intern("Foo")
+        let symbol = symbols.define(
+            kind: .class,
+            name: className,
+            fqName: [interner.intern("example"), className],
+            declSite: makeRange(),
+            visibility: .public
+        )
+
+        #expect(
+            RuntimeTypeCheckToken.stableNominalTypeID(symbol: symbol, sema: sema, interner: interner)
+                == 9_193_440_343_185_695
+        )
+    }
+
     @Test func testEncodeNominalConsistencyWithClassify() {
         let interner = StringInterner()
         let types = TypeSystem()
@@ -392,7 +410,7 @@ struct RuntimeTypeCheckTokenTests {
         // Keep the on-disk route, but search only this input so bundled stdlib
         // class references cannot satisfy the predicate.
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runToKIR(ctx)
             // Not asserting `!hasError` here (unlike most tests in this file) —
             // bundled stdlib currently emits an unrelated pre-existing diagnostic

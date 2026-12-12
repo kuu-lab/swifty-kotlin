@@ -70,7 +70,7 @@ struct BuildKIRRegressionTests {
             """,
         ]
 
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
 
         return ctx
@@ -114,7 +114,7 @@ struct BuildKIRRegressionTests {
             """,
         ]
 
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToLowering(ctx)
 
         return ctx
@@ -124,7 +124,7 @@ struct BuildKIRRegressionTests {
         try Self._sharedBuildKIRLoweredCtx.get()
     }
     @Test func testLoadSourcesPhaseReportsMissingInputsAndUnreadableFiles() {
-        let emptyCtx = makeCompilationContext(inputs: [])
+        let emptyCtx = makeCompilationContext(inputs: [], includeStdlib: true)
         #expect(throws: (any Error).self) { try LoadSourcesPhase().run(emptyCtx) }
         #expect(emptyCtx.diagnostics.diagnostics.last?.code == "KSWIFTK-SOURCE-0001")
 
@@ -132,7 +132,7 @@ struct BuildKIRRegressionTests {
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("kt")
             .path
-        let missingCtx = makeCompilationContext(inputs: [missingPath])
+        let missingCtx = makeCompilationContext(inputs: [missingPath], includeStdlib: true)
         #expect(throws: (any Error).self) { try LoadSourcesPhase().run(missingCtx) }
         #expect(missingCtx.diagnostics.diagnostics.last?.code == "KSWIFTK-SOURCE-0002")
     }
@@ -149,8 +149,7 @@ struct BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(module.executedLowerings == [
@@ -318,8 +317,7 @@ struct BuildKIRRegressionTests {
         }
         fun useOperator(a: Vec, b: Vec): Vec = a + b
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -342,7 +340,7 @@ struct BuildKIRRegressionTests {
         #expect(chosenSemanticSymbol.name == KnownCompilerNames(interner: ctx.interner).plus)
         let ownerSymbolID = try #require(sema.symbols.parentSymbol(for: chosenSymbol))
         let ownerSymbol = try #require(sema.symbols.symbol(ownerSymbolID))
-        #expect(ownerSymbol.id == sema.symbols.lookup(fqName: [ctx.interner.intern("Vec")]))
+        #expect(ownerSymbol.id == ctx.symbol("Vec"))
         let signature = try #require(sema.symbols.functionSignature(for: chosenSymbol))
         #expect(signature.receiverType != nil)
         #expect(sema.bindings.exprTypes[operatorExprID] == signature.returnType)
@@ -388,8 +386,7 @@ struct BuildKIRRegressionTests {
         }
         fun useMemberCall(a: Vec, b: Vec): Vec = a.plus(b)
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -411,7 +408,7 @@ struct BuildKIRRegressionTests {
         #expect(chosenSemanticSymbol.name == KnownCompilerNames(interner: ctx.interner).plus)
         let ownerSymbolID = try #require(sema.symbols.parentSymbol(for: chosenSymbol))
         let ownerSymbol = try #require(sema.symbols.symbol(ownerSymbolID))
-        #expect(ownerSymbol.id == sema.symbols.lookup(fqName: [ctx.interner.intern("Vec")]))
+        #expect(ownerSymbol.id == ctx.symbol("Vec"))
         let signature = try #require(sema.symbols.functionSignature(for: chosenSymbol))
         #expect(signature.receiverType != nil)
         #expect(sema.bindings.exprTypes[memberExprID] == signature.returnType)
@@ -444,8 +441,7 @@ struct BuildKIRRegressionTests {
         }
         fun useUnary(a: Vec): Vec = -a
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -465,10 +461,10 @@ struct BuildKIRRegressionTests {
         let resolvedBinding = try #require(sema.bindings.callBindings[operatorExprID])
         let chosenSymbol = resolvedBinding.chosenCallee
         let chosenSemanticSymbol = try #require(sema.symbols.symbol(chosenSymbol))
-        #expect(chosenSymbol == sema.symbols.lookup(fqName: ["Vec", "unaryMinus"].map(ctx.interner.intern)))
+        #expect(chosenSymbol == ctx.symbol("Vec.unaryMinus"))
         let ownerSymbolID = try #require(sema.symbols.parentSymbol(for: chosenSymbol))
         let ownerSymbol = try #require(sema.symbols.symbol(ownerSymbolID))
-        #expect(ownerSymbol.id == sema.symbols.lookup(fqName: [ctx.interner.intern("Vec")]))
+        #expect(ownerSymbol.id == ctx.symbol("Vec"))
         let signature = try #require(sema.symbols.functionSignature(for: chosenSymbol))
         #expect(signature.receiverType != nil)
         #expect(sema.bindings.exprTypes[operatorExprID] == signature.returnType)

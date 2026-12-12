@@ -128,11 +128,10 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testInlineIdentityLambdaPreservesCallerArgument() throws {
-        let context = makeContextFromSource("""
+        let context = try loweringContext(from: """
         inline fun select(value: String, selector: (String) -> String): String = selector(value)
         fun main(): String = select("ab") { it }
-        """)
-        try runToLowering(context)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let module = try #require(context.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: context.interner)

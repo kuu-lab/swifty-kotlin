@@ -118,7 +118,7 @@ import Testing
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // testPackagedClassInCompanionFunctionReturnTypeResolves
@@ -247,7 +247,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)
@@ -262,7 +262,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)
@@ -275,7 +275,7 @@ import Testing
             fun value(): Int = 42
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         assertNoDiagnostic("KSWIFTK-PARSE-0002", in: ctx)
@@ -300,8 +300,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
@@ -319,8 +318,7 @@ import Testing
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -339,8 +337,7 @@ import Testing
         fun <T> T.f(E: (y: T) -> String): Boolean = E(this).isEmpty()
         fun main() = println((String).f { v -> "" })
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)

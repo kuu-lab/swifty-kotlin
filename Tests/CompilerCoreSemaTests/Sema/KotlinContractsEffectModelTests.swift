@@ -401,7 +401,7 @@ struct KotlinContractsEffectModelTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -1033,13 +1033,10 @@ struct KotlinContractsEffectModelTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            let diagnostics = diagnosticsForPath(path, in: ctx)
-            let errors = diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        let errors = diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { $0.code + ": " + $0.message })")
     }
 
 }

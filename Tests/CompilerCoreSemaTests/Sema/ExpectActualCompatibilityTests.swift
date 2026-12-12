@@ -8,7 +8,7 @@ import Testing
 struct ExpectActualCompatibilityTests {
     @Test
     func genericExpectFactoryResultRetainsMutablePropertySetter() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class AtomicRef<T>(initial: T) { var value: T }
@@ -27,9 +27,7 @@ struct ExpectActualCompatibilityTests {
             }
             actual fun <T> atomic(initial: T): AtomicRef<T> = error("stub")
             """,
-        ])
-
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics for a mutable expect property: \(errors)")
@@ -150,15 +148,12 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testOptionalExpectationDoesNotRequireActual() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             package sample.kmp
             @OptIn(ExperimentalMultiplatform::class)
             @OptionalExpectation
             expect annotation class JsName(val name: String)
-            """
-        )
-        try runSema(ctx)
+            """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -176,16 +171,13 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testOptionalExpectationMembersDoNotSuppressUnrelatedExpectRequirement() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             package sample.kmp
             @OptIn(ExperimentalMultiplatform::class)
             @OptionalExpectation
             expect annotation class OptionalTag(val name: String)
             expect fun requiredPlatformValue(): Int
-            """
-        )
-        try runSema(ctx)
+            """, expecting: [.error("KSWIFTK-MPP-UNRESOLVED")], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.map(\.code) == ["KSWIFTK-MPP-UNRESOLVED"], "Unexpected diagnostics: \(errors)")
@@ -193,15 +185,12 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testExpectClassBodylessMembersOnlyReportMissingActual() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             expect abstract class Charset {
                 fun newEncoder(): Int
                 final override fun equals(other: Any?): Boolean
             }
-            """
-        )
-        try runSema(ctx)
+            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty)
@@ -209,40 +198,34 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testExpectClassCompanionBodylessMembersOnlyReportMissingActual() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             interface Sink
             expect class HashingSink : Sink {
                 companion object {
                     fun md5(sink: Sink): HashingSink
                 }
             }
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Expect class companion members are contracts in common modules: \(ctx.diagnostics.diagnostics)"
-            )
-        }
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expect class companion members are contracts in common modules: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     @Test func testExpectActualObjectLinksWithoutDuplicateDeclaration() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             expect object O
             """,
             """
             actual object O
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -326,7 +309,7 @@ struct ExpectActualCompatibilityTests {
             }
             actual typealias ReentrantLock = UnderlyingLock
             """,
-        ]) { ctx in
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)]) { ctx in
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(
                 errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" && $0.message.contains("ReentrantLock.unlock") },
@@ -345,7 +328,7 @@ struct ExpectActualCompatibilityTests {
             package sample.kmp
             actual typealias ReentrantLock = () -> Int
             """,
-        ]) { ctx in
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)]) { ctx in
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(
                 errors.contains { $0.code == "KSWIFTK-MPP-UNRESOLVED" },
@@ -356,24 +339,18 @@ struct ExpectActualCompatibilityTests {
 
     private func withSemaContextFromSourcesWithoutStdlib(
         _ sources: [String],
+        expecting: [ExpectedDiagnostic] = [],
         body: (CompilationContext) throws -> Void
     ) throws {
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            try body(ctx)
-        }
+        let ctx = try semaContext(from: sources, expecting: expecting, includeStdlib: false)
+        try body(ctx)
     }
 
     @Test func testCommonModuleFlagAllowsExpectWithoutActual() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             package common
             expect fun platformName(): String
-            """,
-            frontendFlags: ["common-module"]
-        )
-        try runSema(ctx)
+            """, frontendFlags: ["common-module"], includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Common modules may retain expect declarations: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -393,7 +370,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testExpectClassBodylessMembersLinkToActual() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             expect abstract class Charset {
                 fun newEncoder(): Int
@@ -406,8 +383,7 @@ struct ExpectActualCompatibilityTests {
                 actual final override fun equals(other: Any?): Boolean = false
             }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -423,7 +399,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testExpectClassMemberPropertiesLinkToActualProperties() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package x
             interface IP { val cap: Int }
@@ -441,8 +417,7 @@ struct ExpectActualCompatibilityTests {
             actual class F3 actual constructor(actual override val cap: Int) : IP
             actual abstract class F4 { actual val p: Int get() = 0 }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected expect/actual member properties to pair, got: \(errors)")
@@ -465,7 +440,7 @@ struct ExpectActualCompatibilityTests {
     /// actual counterpart lives under the actual class and is unreachable
     /// from the expect class's scope chain.
     @Test func testExpectClassCompanionDefaultArgSeesNestedObject() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             expect class LocalDateTime {
                 companion object {
@@ -482,8 +457,7 @@ struct ExpectActualCompatibilityTests {
                 actual object Formats { actual val ISO: Int = 1 }
             }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -495,7 +469,7 @@ struct ExpectActualCompatibilityTests {
     /// before `setExpectActualLink`, so the check pairs the declarations
     /// positionally.
     @Test func testSubclassOverrideThroughPairedActualClass() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package x
             interface Pool<T> { fun borrow(): T }
@@ -512,23 +486,21 @@ struct ExpectActualCompatibilityTests {
             }
             class Sub : DP<Int>(8) { override fun produce(): Int = 1 }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected override through expect/actual pair to judge the actual member, got: \(errors)")
     }
 
     @Test func testActualAbstractFunctionMatchesExpectClassMember() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             expect abstract class AC { fun name(): String }
             """,
             """
             actual abstract class AC { actual abstract fun name(): String }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -547,15 +519,14 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testActualFunctionInheritsAbstractnessFromExpectMember() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             expect abstract class AC { fun name(): String }
             """,
             """
             actual abstract class AC { actual fun name(): String }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -569,7 +540,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testExpectActualEnumEntriesAndCompanionMembersPair() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package x
             expect enum class ByteOrder {
@@ -585,8 +556,7 @@ struct ExpectActualCompatibilityTests {
             }
             fun useNativeOrder(): ByteOrder = ByteOrder.nativeOrder()
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -622,7 +592,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testClassNameCallResolvesCompanionAddedByActual() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package x
             expect abstract class Charset
@@ -636,8 +606,7 @@ struct ExpectActualCompatibilityTests {
             }
             fun lookup(name: String): Charset = Charset.forName(name)
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Actual-only companion members must resolve through the expect class: \(errors)")
@@ -651,15 +620,12 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testNonExpectClassBodylessMembersStillRequireBodies() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             abstract class Charset {
                 fun newEncoder(): Int
                 final override fun equals(other: Any?): Boolean
             }
-            """
-        )
-        try runSema(ctx)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "Expected a missing-body error for each member: \(errors)")
@@ -667,15 +633,12 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testUnresolvedExpectExtensionRemainsCallable() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             package sample.kmp
             expect fun Short.reverseByteOrder(): Short
             fun fromShort(value: Short): Short = value.reverseByteOrder()
             fun UShort.rb(): UShort = toShort().reverseByteOrder().toUShort()
-            """
-        )
-        try runSema(ctx)
+            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         // Missing actual is diagnosed independently of overload resolution.
         // Both member-style calls must still bind the expect declaration.
@@ -692,7 +655,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testMemberCallPrefersLinkedActualOverExpect() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect fun Short.reverseByteOrder(): Short
@@ -703,8 +666,7 @@ struct ExpectActualCompatibilityTests {
             fun fromShort(value: Short): Short = value.reverseByteOrder()
             fun UShort.rb(): UShort = toShort().reverseByteOrder().toUShort()
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Linked actual must resolve both calls without ambiguous overloads: \(errors)")
 
@@ -716,7 +678,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testClassConstructorCallsPreferLinkedActualOverExpect() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package x
             expect open class S()
@@ -731,8 +693,7 @@ struct ExpectActualCompatibilityTests {
             typealias AliasS = S
             fun useAlias() { val s = AliasS() }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Paired class constructors should not be ambiguous: \(errors)")
@@ -766,7 +727,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testActualFunctionCanConstructItsLinkedClassReturnType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class RL { fun lock() }
@@ -778,8 +739,7 @@ struct ExpectActualCompatibilityTests {
             actual fun mk(): RL = RL()
             fun u(): RL = RL()
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Paired class construction should satisfy the actual function return type: \(errors)")
@@ -796,7 +756,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testTopLevelInitializerFlowsIntoLinkedActualReturnType() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class RL
@@ -808,15 +768,14 @@ struct ExpectActualCompatibilityTests {
             private val shared = RL()
             actual fun mk(): RL = shared
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A value of the paired actual class should satisfy the linked return type: \(errors)")
     }
 
     @Test func testGenericActualCallAcceptsLinkedClassArgument() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect open class S()
@@ -831,16 +790,14 @@ struct ExpectActualCompatibilityTests {
                 return synchronized(m) { 42 }
             }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "An actual class value should satisfy the paired generic function parameter: \(errors)")
     }
 
     @Test func testSubclassInheritsActualClassLayoutWhenExpectAndActualShareModule() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             expect abstract class Pool<T : Any>(capacity: Int) {
                 protected abstract fun produce(): T
                 protected open fun disposeInstance(instance: T)
@@ -856,9 +813,7 @@ struct ExpectActualCompatibilityTests {
             class IntPool : Pool<Int>(1) {
                 override fun produce(): Int = 42
             }
-            """
-        )
-        try runSema(ctx)
+            """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -1020,8 +975,7 @@ struct ExpectActualCompatibilityTests {
         ]
 
         for testCase in cases {
-            let ctx = makeContextFromSources(testCase.sources)
-            try runSema(ctx)
+            let ctx = try semaContext(from: testCase.sources, includeStdlib: true)
             try testCase.assertion(ctx)
         }
     }
@@ -1029,62 +983,52 @@ struct ExpectActualCompatibilityTests {
     /// KUU-3774: members nested inside an `expect class` body are expected
     /// implicitly — companion-object properties need no initializer.
     @Test func testExpectClassCompanionObjectPropertiesNeedNoInitializer() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             expect class E {
                 companion object {
                     val ZERO: E
                     internal val MIN: E
                 }
             }
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                !errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
-                "Companion-object properties of an expect class declare contracts only: \(errors)"
-            )
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            !errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
+            "Companion-object properties of an expect class declare contracts only: \(errors)"
+        )
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-3774: a secondary constructor inside an `expect class` is a
     /// bodiless declaration — the actual supplies the delegation call.
     @Test func testExpectClassSecondaryConstructorNeedsNoDelegation() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             expect class E(x: Int) {
                 constructor()
             }
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                !errors.contains { $0.code == "KSWIFTK-SEMA-0054" },
-                "Expect-class secondary constructors are bodiless declarations: \(errors)"
-            )
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            !errors.contains { $0.code == "KSWIFTK-SEMA-0054" },
+            "Expect-class secondary constructors are bodiless declarations: \(errors)"
+        )
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-3921: expected declarations stay bodyless when paired with actual
     /// members, and the actual open property remains overridable by subclasses.
     @Test func testExpectMembersPairedWithActualImplementations() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class E {
@@ -1118,8 +1062,7 @@ struct ExpectActualCompatibilityTests {
                 override val id: Int = 1
             }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -1129,7 +1072,7 @@ struct ExpectActualCompatibilityTests {
     }
 
     @Test func testInferredActualPropertyTypeMustMatchExpect() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package sample.kmp
             expect class E {
@@ -1142,8 +1085,7 @@ struct ExpectActualCompatibilityTests {
                 actual companion object { actual val ZERO = 0 }
             }
             """,
-        ])
-        try runSema(ctx)
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let unresolved = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-MPP-UNRESOLVED"
@@ -1219,8 +1161,8 @@ struct ExpectActualCompatibilityTests {
     /// members of a nested class inside an `expect class` need no
     /// initializer either, at any nesting depth.
     @Test func testNestedClassVarMembersInsideExpectClassNeedNoInitializer() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             interface Closeable { fun close() }
             class Segment
             expect class Buffer {
@@ -1240,22 +1182,17 @@ struct ExpectActualCompatibilityTests {
                     class Deeper { val x: Int }
                 }
             }
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                !errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
-                "Nested-class members inside an expect class are contracts too: \(errors)"
-            )
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            !errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
+            "Nested-class members inside an expect class are contracts too: \(errors)"
+        )
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-3921: an `actual` member may omit its type annotation when the
@@ -1377,7 +1314,7 @@ struct ExpectActualCompatibilityTests {
             actual val topX = "str"
             actual fun topF() = 1.5
             """,
-        ]) { ctx in
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)]) { ctx in
             let errorCodes = ctx.diagnostics.diagnostics.compactMap { diagnostic -> String? in
                 guard diagnostic.severity == .error else { return nil }
                 return diagnostic.code
@@ -1407,7 +1344,7 @@ struct ExpectActualCompatibilityTests {
                 }
             }
             """,
-        ]) { ctx in
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0424", atLeast: true)]) { ctx in
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(
                 errors.contains { $0.code == "KSWIFTK-SEMA-0424" },
@@ -1419,74 +1356,61 @@ struct ExpectActualCompatibilityTests {
     /// KUU-3898: kotlinc rejects `val`/`var` parameters in `expect` class
     /// constructors — the actual declaration supplies the properties.
     @Test func testExpectClassConstructorPropertyParameterIsRejected() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             expect class E(val x: Int, var y: Int)
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0456", atLeast: true)],
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            // The diagnostic engine dedupes identical diagnostics, so multiple
-            // property params collapse to a single constructor-level error.
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
-                "Property parameters on an expect class constructor are diagnosed: \(errors)"
-            )
-        }
+        // The diagnostic engine dedupes identical diagnostics, so multiple
+        // property params collapse to a single constructor-level error.
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
+            "Property parameters on an expect class constructor are diagnosed: \(errors)"
+        )
     }
 
     /// KUU-3898: a plain (non-property) constructor parameter stays legal —
     /// only `val`/`var` parameters are prohibited.
     @Test func testExpectClassConstructorPlainParameterIsAccepted() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             expect class E(x: Int)
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                !errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
-                "Non-property expect constructor parameters are legal: \(errors)"
-            )
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            !errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
+            "Non-property expect constructor parameters are legal: \(errors)"
+        )
     }
 
     /// KUU-3898: `expect` classes — including `expect object` declarations —
     /// cannot initialize supertypes; the actual supplies the `super(...)` call.
     @Test func testExpectDeclarationSupertypeInitializationIsRejected() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             interface I
             expect class H : I()
             expect object O : I()
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0457", atLeast: true)],
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.filter { $0.code == "KSWIFTK-SEMA-0457" }.count == 2,
-                "Expect class and object supertype calls are diagnosed: \(errors)"
-            )
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.filter { $0.code == "KSWIFTK-SEMA-0457" }.count == 2,
+            "Expect class and object supertype calls are diagnosed: \(errors)"
+        )
     }
 
     /// KUU-3898: an `expect enum class` cannot declare a constructor — its
@@ -1523,28 +1447,24 @@ struct ExpectActualCompatibilityTests {
     /// KUU-3898: any enum-entry body — including an empty `{}` — is prohibited
     /// inside an expect enum, while a bare entry stays legal.
     @Test func testExpectEnumEntryBodyIsRejected() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             expect enum class E {
                 A { val x: Int },
                 B { },
                 C
             }
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0459", atLeast: true)],
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.filter { $0.code == "KSWIFTK-SEMA-0459" }.count == 2,
-                "Both `A { ... }` and `B {}` are diagnosed but not `C`: \(errors)"
-            )
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.filter { $0.code == "KSWIFTK-SEMA-0459" }.count == 2,
+            "Both `A { ... }` and `B {}` are diagnosed but not `C`: \(errors)"
+        )
     }
 
     /// KUU-3898: members of an `expect` owner are implicitly expect — nested
@@ -1581,25 +1501,20 @@ struct ExpectActualCompatibilityTests {
     /// classes require one, so kotlinc exempts them from the
     /// property-parameter rule.
     @Test func testExpectAnnotationAndValueClassKeepPropertyParameters() throws {
-        try withTemporaryFile(
-            contents: """
+        let ctx = try semaContext(
+            from: """
             expect annotation class A(val x: Int)
             expect value class V(val x: Int)
-            """
-        ) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                frontendFlags: ["common-module"],
-                includeStdlib: false
-            )
-            try runSema(ctx)
+            """,
+            frontendFlags: ["common-module"],
+            includeStdlib: false
+        )
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                !errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
-                "Annotation and value expect classes keep their `val` parameters: \(errors)"
-            )
-        }
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            !errors.contains { $0.code == "KSWIFTK-SEMA-0456" },
+            "Annotation and value expect classes keep their `val` parameters: \(errors)"
+        )
     }
 
     /// KUU-3898: non-expect enums keep their entry bodies and constructor

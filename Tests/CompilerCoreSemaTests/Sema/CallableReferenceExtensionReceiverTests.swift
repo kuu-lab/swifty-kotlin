@@ -7,19 +7,19 @@ import Testing
 struct CallableReferenceExtensionReceiverTests {
 
     @Test func testBoundCallableReferenceCanBeGenericExtensionReceiver() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         class Host { fun t() {} }
         fun <T, R> T.let(block: (T) -> R): R = block(this)
         fun main() { (Host()::t).let { it() } }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "A bound callable reference used as a generic extension receiver must type its lambda parameter: \(errors)"
-            )
-        }
+        """,
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "A bound callable reference used as a generic extension receiver must type its lambda parameter: \(errors)"
+        )
     }
 
     @Test func testBareCallableRefRejectsExtensionFunction() throws {
@@ -32,8 +32,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "Bare `::even` to a package-level extension must be rejected like kotlinc"
@@ -50,8 +49,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "Bare `::lastDigit` to a package-level extension property must be rejected"
@@ -69,8 +67,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(Probe().capture()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "Bare `::even` stays rejected inside an unrelated class scope"
@@ -86,8 +83,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "Bare `::local` to a local extension must be rejected"
@@ -104,8 +100,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(C().capture()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "`this::ext` member-extension reference must be rejected")
     }
 
@@ -119,8 +114,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(C().capture()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "`C::ext` member-extension reference must be rejected")
     }
 
@@ -135,8 +129,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(capture(C())) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "`c::ext` member-extension reference must be rejected")
     }
 
@@ -150,8 +143,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(C().capture()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Bare `::ext` inside the declaring class must be rejected")
     }
 
@@ -165,8 +157,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(C().capture()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Member-extension property `this::mp` must be rejected")
     }
 
@@ -180,8 +171,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "`::tag` inside `with(4)` must reject a String extension (receiver mismatch)"
@@ -198,8 +188,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "`Int::even` unbound extension reference must type-check, got: \(errors)")
     }
@@ -214,8 +203,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "`6::even` bound extension reference must type-check, got: \(errors)")
     }
@@ -232,8 +220,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Extension property refs via `Int::`/`i::` must type-check, got: \(errors)")
     }
@@ -247,8 +234,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun useQuux(): (String) -> (String.() -> String) = String::quux
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Function-type and generic extension property references must resolve: \(errors)")
 
@@ -307,8 +293,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun use(): (String) -> String = String::identity
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Generic extension property reference should specialize T from String: \(errors)")
 
@@ -339,8 +324,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun box(): String = foo(String::id)
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The pinned reified extension-property conformance case should type-check: \(errors)")
 
@@ -383,8 +367,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun use(): (String) -> String = String::numeric
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "A String receiver must not satisfy a generic extension property's Number bound"
@@ -403,8 +386,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -433,8 +415,7 @@ struct CallableReferenceExtensionReceiverTests {
         suspend fun A.B.bExtensionFunction() {}
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -467,8 +448,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(4.evenProbe()()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -486,8 +466,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun main() { println(C().capture()()) }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Bound `::m` member reference must keep working, got: \(errors)")
     }
@@ -503,8 +482,7 @@ struct CallableReferenceExtensionReceiverTests {
         fun capture(probe: Probe): () -> String = probe::label
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The explicit receiver member should remain a valid callable reference: \(errors)")
 
@@ -542,8 +520,7 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A local extension must be visible to an explicit bound reference: \(errors)")
 
@@ -580,21 +557,20 @@ struct CallableReferenceExtensionReceiverTests {
     }
 
     @Test func testExplicitBoundLocalExtensionReferenceCanBeInvoked() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Host { val text = "OK" }
         fun box(): String {
             fun Host.label() = text
             val label = Host()::label
             return label()
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A local extension reference should stay callable from a same-named local value: \(errors)")
     }
 
     @Test func testExplicitBoundReferenceToLocalExtensionRejectsIncompatibleReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Host
         class Other
         fun capture() {
@@ -602,25 +578,23 @@ struct CallableReferenceExtensionReceiverTests {
             val label = Other()::label
             println(label)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "A local extension must not match an incompatible explicit receiver")
     }
 
     @Test func testExplicitBoundReferenceDoesNotLeakLocalExtensionOutsideScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Host
         fun declaresLocalExtension() {
             fun Host.label(): String = "host"
         }
         fun outside(): () -> String = Host()::label
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "A local extension must not escape its declaring function scope")
     }
 
     @Test func testExplicitMemberReferenceOutranksSameNamedLocalExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Probe {
             fun label(): String = "member"
         }
@@ -628,8 +602,7 @@ struct CallableReferenceExtensionReceiverTests {
             fun Probe.label(): String = "local extension"
             return probe::label
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The receiver member should remain a valid reference: \(errors)")
 
@@ -662,14 +635,13 @@ struct CallableReferenceExtensionReceiverTests {
         "with(\"outer\") { with(\"inner\") { ::tag } }",
     ])
     func testImplicitExtensionCallableRefSearchesReceiverStack(expression: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun String.tag(): String = "ext:" + this
         fun main() {
             val f: () -> String = \(expression)
             println(f())
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Implicit reference must bind the matching receiver: \(errors)")
     }
@@ -679,14 +651,13 @@ struct CallableReferenceExtensionReceiverTests {
         "with(37) { with(\"s\") { ::lastDigit } }",
     ])
     func testImplicitExtensionPropertyCallableRefIsBound(expression: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         val Int.lastDigit: Int get() = this % 10
         fun main() {
             val p: kotlin.reflect.KProperty0<Int> = \(expression)
             println(p.get())
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Implicit extension property must be a bound KProperty0: \(errors)")
     }
@@ -696,29 +667,27 @@ struct CallableReferenceExtensionReceiverTests {
         "val Int.ext: Int get() = 1",
     ])
     func testMemberExtensionRejectedInNestedReceiverScope(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class C {
             \(declaration)
             fun capture() = with(1) { ::ext }
         }
         fun main() { println(C().capture()) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Member extensions must remain unreferenceable")
     }
 
     @Test func testBareCallableRefRejectsNominalExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Receiver
         fun Receiver.tag(): String = "extension"
         fun main() { println(::tag) }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Attaching an extension to its receiver must not make it a member")
     }
 
     @Test func testCallableReferenceDoesNotBindDslHiddenReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         @DslMarker annotation class Marker
         @Marker class Outer
         @Marker class Inner
@@ -727,8 +696,7 @@ struct CallableReferenceExtensionReceiverTests {
             val f = with(Outer()) { with(Inner()) { ::tag } }
             println(f)
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "A shared DSL marker hides the outer implicit receiver")
     }
 
@@ -742,20 +710,18 @@ struct CallableReferenceExtensionReceiverTests {
         }
         """
 
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Bare `::double` to a top-level function must keep working, got: \(errors)")
     }
 
     @Test func testTypeParameterReceiverExtensionHonorsUpperBoundForReference() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Foo
         fun Foo.zap(x: Int) = 1
         fun <R : CharSequence> R.zap(x: Int?) = 2
         val f = Foo::zap
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "`Foo::zap` must resolve to the Foo extension, got: \(errors)")
 

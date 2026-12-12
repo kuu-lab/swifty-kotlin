@@ -19,21 +19,18 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println(A().foo()) }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
-            let diamondConflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0171"
-            }
-            #expect(diamondConflicts.count == 1)
-            #expect(diamondConflicts.first?.message.contains("class 'Diamond'") == true)
-
-            let unexpectedErrors = ctx.diagnostics.diagnostics.filter {
-                $0.severity == .error && $0.code != "KSWIFTK-SEMA-0171"
-            }
-            #expect(unexpectedErrors.isEmpty, "Unexpected diagnostics: \(unexpectedErrors)")
+        let diamondConflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0171"
         }
+        #expect(diamondConflicts.count == 1)
+        #expect(diamondConflicts.first?.message.contains("class 'Diamond'") == true)
+
+        let unexpectedErrors = ctx.diagnostics.diagnostics.filter {
+            $0.severity == .error && $0.code != "KSWIFTK-SEMA-0171"
+        }
+        #expect(unexpectedErrors.isEmpty, "Unexpected diagnostics: \(unexpectedErrors)")
     }
 
     @Test
@@ -45,16 +42,13 @@ struct KUU3521InterfaceDiamondSemaTests {
         class F : I1, I2 { override fun g() = 3 }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
-            let conflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0171"
-            }
-            #expect(conflicts.count == 1)
-            #expect(conflicts.first?.message == "class 'E' must override 'g' because it inherits multiple interface methods for it.")
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0171"
         }
+        #expect(conflicts.count == 1)
+        #expect(conflicts.first?.message == "class 'E' must override 'g' because it inherits multiple interface methods for it.")
     }
 
     @Test
@@ -67,7 +61,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
@@ -89,19 +83,16 @@ struct KUU3521InterfaceDiamondSemaTests {
         interface Resolved : I1, I2 { override fun g(): Int }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
-            let conflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0171"
-            }
-            #expect(conflicts.map(\.message).sorted() == [
-                "class 'AC' must override 'g' because it inherits multiple interface methods for it.",
-                "interface 'J' must override 'g' because it inherits multiple interface methods for it.",
-                "object 'O' must override 'g' because it inherits multiple interface methods for it.",
-            ])
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0171"
         }
+        #expect(conflicts.map(\.message).sorted() == [
+            "class 'AC' must override 'g' because it inherits multiple interface methods for it.",
+            "interface 'J' must override 'g' because it inherits multiple interface methods for it.",
+            "object 'O' must override 'g' because it inherits multiple interface methods for it.",
+        ])
     }
 
     @Test
@@ -112,16 +103,13 @@ struct KUU3521InterfaceDiamondSemaTests {
         class Outer { object Inner : I1, I2 }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
-            let conflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0171"
-            }
-            #expect(conflicts.count == 1)
-            #expect(conflicts.first?.message == "object 'Outer.Inner' must override 'g' because it inherits multiple interface methods for it.")
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0171"
         }
+        #expect(conflicts.count == 1)
+        #expect(conflicts.first?.message == "object 'Outer.Inner' must override 'g' because it inherits multiple interface methods for it.")
     }
 
     @Test
@@ -140,12 +128,9 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
-            #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
-        }
+        #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
 
     @Test
@@ -162,12 +147,9 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
-            #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
-        }
+        #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
 
     @Test
@@ -185,12 +167,9 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
-            #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
-        }
+        #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
 
     @Test
@@ -202,12 +181,9 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
-            #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
-        }
+        #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
 
     @Test
@@ -222,16 +198,13 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
-            let conflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0171"
-            }
-            #expect(conflicts.count == 1)
-            #expect(conflicts.first?.message == "class 'C' must override 'm' because it inherits multiple interface methods for it.")
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0171"
         }
+        #expect(conflicts.count == 1)
+        #expect(conflicts.first?.message == "class 'C' must override 'm' because it inherits multiple interface methods for it.")
     }
 
     @Test
@@ -250,12 +223,9 @@ struct KUU3521InterfaceDiamondSemaTests {
         class E : P, Q
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
-            #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
-        }
+        #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
 
     @Test
@@ -270,17 +240,14 @@ struct KUU3521InterfaceDiamondSemaTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
-            let conflicts = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0171"
-            }
-            #expect(conflicts.map(\.message).sorted() == [
-                "class '<anonymous>' must override 'g' because it inherits multiple interface methods for it.",
-                "class 'LC' must override 'g' because it inherits multiple interface methods for it.",
-            ])
+        let conflicts = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0171"
         }
+        #expect(conflicts.map(\.message).sorted() == [
+            "class '<anonymous>' must override 'g' because it inherits multiple interface methods for it.",
+            "class 'LC' must override 'g' because it inherits multiple interface methods for it.",
+        ])
     }
 }

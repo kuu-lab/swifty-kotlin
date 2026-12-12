@@ -160,7 +160,8 @@ extension CompilerCoreTests {
     }
 
     @Test func testLabeledTrailingLambdaBindsCollectionExtensions() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         fun test(values: List<Int>, nullable: List<Int>?) {
             values.forEach lit@{ println(it) }
             values.forEach() lit@{ if (it == 2) return@lit; println(it) }
@@ -168,29 +169,28 @@ extension CompilerCoreTests {
             nullable?.forEach lit@{ println(it) }
             nullable?.map<Int, Int> m@{ value -> value * 2 }
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let names = KnownCompilerNames(interner: ctx.interner)
-            let mapName = ctx.interner.intern("map")
-            let calls = allExprIDs(in: ast, path: path, ctx: ctx) { _, expr in
-                switch expr {
-                case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
-                    [names.forEach, mapName].contains(name)
-                default:
-                    false
-                }
+        """,
+            includeStdlib: true
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let mapName = ctx.interner.intern("map")
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            switch expr {
+            case let .memberCall(_, name, _, _, _), let .safeMemberCall(_, name, _, _, _):
+                [names.forEach, mapName].contains(name)
+            default:
+                false
             }
-            #expect(calls.count == 5)
-            for call in calls {
-                let binding = try #require(sema.bindings.callBinding(for: call))
-                let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
-                #expect(Array(symbol.fqName.dropLast()) == ["kotlin", "collections"].map(ctx.interner.intern))
-                #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType != nil)
-            }
+        }
+        #expect(calls.count == 5)
+        for call in calls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            let symbol = try #require(sema.symbols.symbol(binding.chosenCallee))
+            #expect(Array(symbol.fqName.dropLast()) == ["kotlin", "collections"].map(ctx.interner.intern))
+            #expect(sema.symbols.functionSignature(for: binding.chosenCallee)?.receiverType != nil)
         }
     }
 
@@ -290,7 +290,7 @@ extension CompilerCoreTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
 
             for path in paths {
@@ -590,17 +590,14 @@ extension CompilerCoreTests {
         val broken: String by DelegateWithoutGetValue { "broken" }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0103", atLeast: true)], includeStdlib: true)
 
-            let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
-            let missingGetValueErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0103" }
-            #expect(
-                missingGetValueErrors.count == 1,
-                "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })"
-            )
-        }
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        let missingGetValueErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0103" }
+        #expect(
+            missingGetValueErrors.count == 1,
+            "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })"
+        )
     }
 }
 #endif

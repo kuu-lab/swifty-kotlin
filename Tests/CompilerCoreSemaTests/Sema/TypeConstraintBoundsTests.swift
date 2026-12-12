@@ -23,7 +23,7 @@ struct TypeConstraintBoundsTests {
 
     @Test
     func nullableTypeArgumentsSatisfyImplicitAndNullableUpperBounds() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         fun <T : Any?> nullableBound(value: T): T = value
         class Box<T>(val value: T) {
@@ -36,8 +36,7 @@ struct TypeConstraintBoundsTests {
             val box = Box<Int?>(null)
             val member: String? = box.echo<String?>(null)
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -58,35 +57,33 @@ struct TypeConstraintBoundsTests {
 
         fun <T> explicitReturn(x: T): Base where T : Base = x
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Got diagnostics: \(ctx.diagnostics.diagnostics.map { ($0.code, $0.message) })"
-            )
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Got diagnostics: \(ctx.diagnostics.diagnostics.map { ($0.code, $0.message) })"
+        )
 
-            let sema = try #require(ctx.sema)
-            let baseSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Base")]))
-            let baseType = sema.types.make(.classType(ClassType(classSymbol: baseSymbol)))
-            let function = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("assign")]))
-            let signature = try #require(sema.symbols.functionSignature(for: function))
-            let parameter = try #require(signature.typeParameterSymbols.first)
-            #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [baseType])
-        }
+        let sema = try #require(ctx.sema)
+        let baseSymbol = try #require(ctx.symbol("Base"))
+        let baseType = sema.types.make(.classType(ClassType(classSymbol: baseSymbol)))
+        let function = try #require(ctx.symbol("assign"))
+        let signature = try #require(sema.symbols.functionSignature(for: function))
+        let parameter = try #require(signature.typeParameterSymbols.first)
+        #expect(sema.symbols.typeParameterUpperBounds(for: parameter) == [baseType])
 
-        try withTemporaryFile(contents: """
+        let unbounded = try semaContext(
+            from: """
         open class Base
         fun <T> assign(x: T) {
             val base: Base = x
         }
-        """) { path in
-            let unbounded = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(unbounded)
-            #expect(unbounded.diagnostics.diagnostics.contains {
-                $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468"
-            }, "Got diagnostics: \(unbounded.diagnostics.diagnostics.map { ($0.code, $0.message) })")
-        }
+        """,
+            expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)],
+            includeStdlib: false
+        )
+        #expect(unbounded.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468"
+        }, "Got diagnostics: \(unbounded.diagnostics.diagnostics.map { ($0.code, $0.message) })")
     }
 
     @Test
@@ -100,34 +97,31 @@ struct TypeConstraintBoundsTests {
         class Following
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Got diagnostics: \(ctx.diagnostics.diagnostics.map { ($0.code, $0.message) })"
-            )
+        let ctx = try kirContext(from: source, includeStdlib: false)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Got diagnostics: \(ctx.diagnostics.diagnostics.map { ($0.code, $0.message) })"
+        )
 
-            let ast = try #require(ctx.ast)
-            let file = try #require(ast.files.first)
-            func classDecl(named targetName: String) throws -> ClassDecl {
-                for declID in file.topLevelDecls {
-                    guard let decl = ast.arena.decl(declID),
-                          case let .classDecl(classDecl) = decl,
-                          ctx.interner.resolve(classDecl.name) == targetName
-                    else {
-                        continue
-                    }
-                    return classDecl
+        let ast = try #require(ctx.ast)
+        let file = try #require(ast.files.first)
+        func classDecl(named targetName: String) throws -> ClassDecl {
+            for declID in file.topLevelDecls {
+                guard let decl = ast.arena.decl(declID),
+                      case let .classDecl(classDecl) = decl,
+                      ctx.interner.resolve(classDecl.name) == targetName
+                else {
+                    continue
                 }
-                throw MissingClassDeclaration(name: targetName)
+                return classDecl
             }
-
-            let multiple = try classDecl(named: "Multiple")
-            #expect(multiple.typeParams.first?.upperBounds.count == 2)
-            let following = try classDecl(named: "Following")
-            #expect(multiple.range.end.offset <= following.range.start.offset)
+            throw MissingClassDeclaration(name: targetName)
         }
+
+        let multiple = try classDecl(named: "Multiple")
+        #expect(multiple.typeParams.first?.upperBounds.count == 2)
+        let following = try classDecl(named: "Following")
+        #expect(multiple.range.end.offset <= following.range.start.offset)
     }
 
     @Test(arguments: [
@@ -135,23 +129,21 @@ struct TypeConstraintBoundsTests {
         "fun <T> bounded(value: T): T where T : Any = value",
     ])
     func nullableTypeArgumentsStillViolateExplicitNonNullBounds(declaration: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(declaration)
         fun probe() = bounded<Int?>(null)
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-BOUND"
         }, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func nullableExpectedTypeInfersNonNullComparableBound() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun <T : Comparable<T>> select(element: () -> T): T? = element()
         fun unsignedValue(): UInt? = select { 1u }
         fun signedValue(): Int? = select { 1 }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -221,7 +213,7 @@ struct TypeConstraintBoundsTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // upperBoundViolationEmitsBoundDiagnostic
@@ -296,7 +288,7 @@ struct TypeConstraintBoundsTests {
             = v.toString()
         """
 
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try requireTestValue(ctx.ast, "Missing AST")
@@ -393,11 +385,8 @@ struct TypeConstraintBoundsTests {
             }
             """
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError)
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError)
     }
 
     /// KUU-4409: local functions parse from flat statement tokens rather than
@@ -405,7 +394,7 @@ struct TypeConstraintBoundsTests {
     /// the body used to be swallowed into the return type (PARSE-0024/0020).
     @Test
     func localFunctionWhereClauseIsAccepted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         interface Marker
         fun probe() {
             fun <T> f(t: T): T where T : Comparable<T>, T : Marker = t
@@ -415,21 +404,19 @@ struct TypeConstraintBoundsTests {
             }
             fun <T> h(t: T) where T : Comparable<T> = t
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func localFunctionWhereClauseEnforcesUpperBounds() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class NotComparable
         fun probe() {
             fun <T> f(t: T): T where T : Comparable<T> = t
             f(NotComparable())
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.severity == .error },
             "Expected a bound-constraint error, got: \(ctx.diagnostics.diagnostics)"
@@ -447,10 +434,7 @@ struct TypeConstraintBoundsTests {
             }
             """
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

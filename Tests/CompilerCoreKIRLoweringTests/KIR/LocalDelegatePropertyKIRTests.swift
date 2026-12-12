@@ -21,8 +21,7 @@ struct LocalDelegatePropertyKIRTests {
             println(x)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local custom delegate should compile without errors: \(diagnosticMessages)")
@@ -66,8 +65,7 @@ struct LocalDelegatePropertyKIRTests {
             println(x)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local custom delegate var should compile without errors: \(diagnosticMessages)")
@@ -102,8 +100,7 @@ struct LocalDelegatePropertyKIRTests {
             println(x + 1)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(
@@ -128,8 +125,7 @@ struct LocalDelegatePropertyKIRTests {
             println(name)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local provideDelegate declaration should compile without errors: \(diagnosticMessages)")
@@ -170,8 +166,7 @@ struct LocalDelegatePropertyKIRTests {
             println(counter)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local provideDelegate var should compile without errors: \(diagnosticMessages)")
@@ -204,8 +199,7 @@ struct LocalDelegatePropertyKIRTests {
             println(x)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local lazy delegate should compile without errors: \(diagnosticMessages)")
@@ -261,8 +255,7 @@ struct LocalDelegatePropertyKIRTests {
             println(s.length)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "`s` should be inferred as String: \(diagnosticMessages)")
@@ -277,8 +270,7 @@ struct LocalDelegatePropertyKIRTests {
             println(y)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local observable delegate should compile without errors: \(diagnosticMessages)")
@@ -290,10 +282,8 @@ struct LocalDelegatePropertyKIRTests {
         #expect(virtualCallees.contains("setValue"), "assignment must notify the delegate, got: \(virtualCallees)")
         #expect(virtualCallees.contains("getValue"), "read must query the delegate, got: \(virtualCallees)")
         let callees = kirCalls(in: mainBody)
-        let sema = try #require(ctx.sema)
-        let observable = try #require(sema.symbols.lookup(fqName: [
-            "kotlin", "properties", "Delegates", "observable",
-        ].map(ctx.interner.intern)))
+        _ = try #require(ctx.sema)
+        let observable = try #require(ctx.symbol("kotlin.properties.Delegates.observable"))
         #expect(
             !kirCalls(to: observable, in: mainBody).isEmpty
                 && kirCalls(to: .observableCreate, in: mainBody, interner: ctx.interner).isEmpty,
@@ -310,8 +300,7 @@ struct LocalDelegatePropertyKIRTests {
             println(w)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local notNull delegate should compile without errors: \(diagnosticMessages)")
@@ -332,8 +321,7 @@ struct LocalDelegatePropertyKIRTests {
             println(x)
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "local lazy delegate should compile without errors: \(diagnosticMessages)")
@@ -381,8 +369,7 @@ struct LocalDelegatePropertyKIRTests {
             println(f())
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "capturing a local lazy delegate should compile: \(diagnosticMessages)")
@@ -421,8 +408,7 @@ struct LocalDelegatePropertyKIRTests {
             return foo
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "delegated local captured by an object literal should compile: \(diagnosticMessages)")
@@ -455,8 +441,7 @@ struct LocalDelegatePropertyKIRTests {
             return object { fun baz(): Int = x }.baz()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "delegated val captured by an object literal should compile: \(diagnosticMessages)")

@@ -685,137 +685,134 @@ struct LoweringPassRegressionTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let allFunctions = findAllKIRFunctions(in: module)
-            let allCallees = allFunctions.flatMap { function in
-                extractCallees(from: function.body, interner: ctx.interner)
-            }
+        let ctx = try loweringContext(from: sources, emit: .kirDump, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let allFunctions = findAllKIRFunctions(in: module)
+        let allCallees = allFunctions.flatMap { function in
+            extractCallees(from: function.body, interner: ctx.interner)
+        }
 
-            do {
-                let body = try findKIRFunctionBody(named: "main_sample0", in: module, interner: ctx.interner)
-                let allCallees = extractCallees(from: body, interner: ctx.interner)
+        do {
+            let body = try findKIRFunctionBody(named: "main_sample0", in: module, interner: ctx.interner)
+            let allCallees = extractCallees(from: body, interner: ctx.interner)
 
-                let randomCalls = body.compactMap { instruction -> (String, Int, Bool)? in
-                    guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction else {
-                        return nil
-                    }
-                    let name = ctx.interner.resolve(callee)
-                    guard name == "random"
-                    else {
-                        return nil
-                    }
-                    return (name, arguments.count, canThrow)
+            let randomCalls = body.compactMap { instruction -> (String, Int, Bool)? in
+                guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction else {
+                    return nil
                 }
-
-                #expect(randomCalls.count == 5, "Expected five source-backed range.random calls, got: \(randomCalls); all callees: \(allCallees)")
-                #expect(randomCalls.allSatisfy { _, argumentCount, canThrow in
-                    argumentCount == 2 && canThrow
-                }, "Expected source wrapper receiver + Random argument and canThrow=true, got: \(randomCalls); all callees: \(allCallees)")
-                #expect(
-                    allCallees.allSatisfy { name in
-                        !name.contains("range_random") && !name.contains("randomOrNull")
-                    },
-                    "Legacy range random runtime links must not remain in user call lowering: \(allCallees)"
-                )
-            }
-            do {
-                let mainBody = try findKIRFunctionBody(named: "main_sample1", in: module, interner: ctx.interner)
-                let suspendBody = try loweredSuspendFunction(originalNamed: "delayedValue_1", in: module, interner: ctx.interner).body
-
-                let mainCalls = extractCallees(from: mainBody, interner: ctx.interner)
-                #expect(mainCalls.contains { $0 == "runBlocking" || $0 == "runBlocking$default" }, "Callees: \(mainCalls)")
-                #expect(!mainCalls.contains(RuntimeCall.kxminiRunBlocking.name))
-
-                let delayCalls = extractCallees(from: suspendBody, interner: ctx.interner)
-                #expect(delayCalls.contains(RuntimeCall.kxminiDelay.name))
-
-                let throwFlags = extractThrowFlags(from: suspendBody, interner: ctx.interner)
-                #expect(throwFlags[RuntimeCall.kxminiDelay.name]?.allSatisfy { $0 == false } == true)
-            }
-            do {
-                let suspendBody = try loweredSuspendFunction(originalNamed: "awaitAndJoin", in: module, interner: ctx.interner).body
-
-                let callees = extractCallees(from: suspendBody, interner: ctx.interner)
-                #expect(callees.contains(RuntimeCall.kxminiAsyncAwait.name), "await should lower to kk_kxmini_async_await")
-                #expect(callees.contains(RuntimeCall.jobJoin.name), "join should lower to kk_job_join")
-                #expect(
-                    callees.contains(RuntimeCall.coroutineStateSetLabel.name),
-                    "await/join must be treated as suspend points (resume label install)"
-                )
-
-                let throwFlags = extractThrowFlags(from: suspendBody, interner: ctx.interner)
-                #expect(throwFlags[RuntimeCall.kxminiAsyncAwait.name]?.allSatisfy { $0 == false } == true)
-                let joinABI = try #require(RuntimeABISpec.byName[RuntimeCall.jobJoin.name])
-                #expect(throwFlags[RuntimeCall.jobJoin.name]?.allSatisfy { $0 == joinABI.isThrowing } == true)
-            }
-            do {
-                let sema = try #require(ctx.sema)
-                let unresolvedCalls = KIRVerifier.verify(module: module, symbols: sema.symbols, interner: ctx.interner)
-                    .filter { $0.kind == .unresolvableCallee }
-                #expect(unresolvedCalls.isEmpty, "Unresolved lowering targets: \(unresolvedCalls)")
-                let symbols = sema.symbols.allSymbols()
-                let declaredCallees = Set(RuntimeABIExterns.allExterns.map(\.name))
-                    .union(RuntimeABISpec.compilerInternalNonThrowingCalleeNames)
-                    .union(RuntimeABISpec.compilerInternalBuiltinCalleeNames)
-                    .union(allFunctions.map { ctx.interner.resolve($0.name) })
-                    .union(symbols.map { ctx.interner.resolve($0.name) })
-                    .union(symbols.compactMap { sema.symbols.externalLinkName(for: $0.id) })
-                let undeclaredRuntimeCallees = Set(allCallees.filter { name in
-                    (name.hasPrefix("kk_") || name.hasPrefix("__kk_"))
-                        && !name.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix)
-                }).subtracting(declaredCallees)
-                #expect(undeclaredRuntimeCallees.isEmpty, "Undeclared runtime lowering targets: \(undeclaredRuntimeCallees.sorted())")
-            }
-            do {
-                #expect(
-                    !allCallees.contains(RuntimeCall.lockWithLock.name),
-                    "Mutex.withLock must not be inlined into the Lock.withLock bridge"
-                )
-            }
-            do {
-                let loweredOuter = try loweredSuspendFunction(originalNamed: "outerSuspendHost", in: module, interner: ctx.interner)
-                let loweredLocal = try loweredSuspendFunction(originalNamed: "localSuspendBridge", in: module, interner: ctx.interner)
-
-                let outerCallees = extractCallees(from: loweredOuter.body, interner: ctx.interner)
-                #expect(outerCallees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
-                #expect(!outerCallees.contains("localSuspendBridge"))
-
-                let localCallees = extractCallees(from: loweredLocal.body, interner: ctx.interner)
-                #expect(localCallees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
-                #expect(localCallees.contains(RuntimeCall.coroutineStateEnter.name))
-                #expect(localCallees.contains(RuntimeCall.coroutineStateExit.name))
-            }
-            do {
-                let probeBody = try loweredSuspendFunction(originalNamed: "probe", in: module, interner: ctx.interner).body
-
-                let callees = extractCallees(from: probeBody, interner: ctx.interner)
-                #expect(callees.contains(RuntimeCall.coroutineSuspended.name), "callees: \(callees)")
-                #expect(!callees.contains("suspendCoroutineUninterceptedOrReturn"), "callees: \(callees)")
-            }
-            do {
-                let mainBody = try findKIRFunctionBody(named: "main_sample7", in: module, interner: ctx.interner)
-                let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
-                #expect(
-                    mainCallees.filter { $0 == RuntimeCall.objectRegisterItableMethod.name }.count == 2,
-                    "Callees: \(mainCallees)"
-                )
-                #expect(mainCallees.contains(RuntimeCall.typeRegisterIface.name), "Callees: \(mainCallees)")
-
-                let targets = try ["myCompare", "label"].map {
-                    try findKIRFunction(named: $0, in: module, interner: ctx.interner).symbol
+                let name = ctx.interner.resolve(callee)
+                guard name == "random"
+                else {
+                    return nil
                 }
-                let thunks = allFunctions.filter { function in
-                    function.body.contains { instruction in
-                        guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
-                        return targets.contains(symbol)
-                    }
-                }
-                #expect(thunks.count == 2, "Expected a forwarding thunk for each callable reference")
-                #expect(Set(thunks.map(\.params.count)) == [1, 2])
+                return (name, arguments.count, canThrow)
             }
+
+            #expect(randomCalls.count == 5, "Expected five source-backed range.random calls, got: \(randomCalls); all callees: \(allCallees)")
+            #expect(randomCalls.allSatisfy { _, argumentCount, canThrow in
+                argumentCount == 2 && canThrow
+            }, "Expected source wrapper receiver + Random argument and canThrow=true, got: \(randomCalls); all callees: \(allCallees)")
+            #expect(
+                allCallees.allSatisfy { name in
+                    !name.contains("range_random") && !name.contains("randomOrNull")
+                },
+                "Legacy range random runtime links must not remain in user call lowering: \(allCallees)"
+            )
+        }
+        do {
+            let mainBody = try findKIRFunctionBody(named: "main_sample1", in: module, interner: ctx.interner)
+            let suspendBody = try loweredSuspendFunction(originalNamed: "delayedValue_1", in: module, interner: ctx.interner).body
+
+            let mainCalls = extractCallees(from: mainBody, interner: ctx.interner)
+            #expect(mainCalls.contains { $0 == "runBlocking" || $0 == "runBlocking$default" }, "Callees: \(mainCalls)")
+            #expect(!mainCalls.contains(RuntimeCall.kxminiRunBlocking.name))
+
+            let delayCalls = extractCallees(from: suspendBody, interner: ctx.interner)
+            #expect(delayCalls.contains(RuntimeCall.kxminiDelay.name))
+
+            let throwFlags = extractThrowFlags(from: suspendBody, interner: ctx.interner)
+            #expect(throwFlags[RuntimeCall.kxminiDelay.name]?.allSatisfy { $0 == false } == true)
+        }
+        do {
+            let suspendBody = try loweredSuspendFunction(originalNamed: "awaitAndJoin", in: module, interner: ctx.interner).body
+
+            let callees = extractCallees(from: suspendBody, interner: ctx.interner)
+            #expect(callees.contains(RuntimeCall.kxminiAsyncAwait.name), "await should lower to kk_kxmini_async_await")
+            #expect(callees.contains(RuntimeCall.jobJoin.name), "join should lower to kk_job_join")
+            #expect(
+                callees.contains(RuntimeCall.coroutineStateSetLabel.name),
+                "await/join must be treated as suspend points (resume label install)"
+            )
+
+            let throwFlags = extractThrowFlags(from: suspendBody, interner: ctx.interner)
+            #expect(throwFlags[RuntimeCall.kxminiAsyncAwait.name]?.allSatisfy { $0 == false } == true)
+            let joinABI = try #require(RuntimeABISpec.byName[RuntimeCall.jobJoin.name])
+            #expect(throwFlags[RuntimeCall.jobJoin.name]?.allSatisfy { $0 == joinABI.isThrowing } == true)
+        }
+        do {
+            let sema = try #require(ctx.sema)
+            let unresolvedCalls = KIRVerifier.verify(module: module, symbols: sema.symbols, interner: ctx.interner)
+                .filter { $0.kind == .unresolvableCallee }
+            #expect(unresolvedCalls.isEmpty, "Unresolved lowering targets: \(unresolvedCalls)")
+            let symbols = sema.symbols.allSymbols()
+            let declaredCallees = Set(RuntimeABIExterns.allExterns.map(\.name))
+                .union(RuntimeABISpec.compilerInternalNonThrowingCalleeNames)
+                .union(RuntimeABISpec.compilerInternalBuiltinCalleeNames)
+                .union(allFunctions.map { ctx.interner.resolve($0.name) })
+                .union(symbols.map { ctx.interner.resolve($0.name) })
+                .union(symbols.compactMap { sema.symbols.externalLinkName(for: $0.id) })
+            let undeclaredRuntimeCallees = Set(allCallees.filter { name in
+                (name.hasPrefix("kk_") || name.hasPrefix("__kk_"))
+                    && !name.hasPrefix(RuntimeABISpec.compilerGeneratedLinkNamePrefix)
+            }).subtracting(declaredCallees)
+            #expect(undeclaredRuntimeCallees.isEmpty, "Undeclared runtime lowering targets: \(undeclaredRuntimeCallees.sorted())")
+        }
+        do {
+            #expect(
+                !allCallees.contains(RuntimeCall.lockWithLock.name),
+                "Mutex.withLock must not be inlined into the Lock.withLock bridge"
+            )
+        }
+        do {
+            let loweredOuter = try loweredSuspendFunction(originalNamed: "outerSuspendHost", in: module, interner: ctx.interner)
+            let loweredLocal = try loweredSuspendFunction(originalNamed: "localSuspendBridge", in: module, interner: ctx.interner)
+
+            let outerCallees = extractCallees(from: loweredOuter.body, interner: ctx.interner)
+            #expect(outerCallees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
+            #expect(!outerCallees.contains("localSuspendBridge"))
+
+            let localCallees = extractCallees(from: loweredLocal.body, interner: ctx.interner)
+            #expect(localCallees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
+            #expect(localCallees.contains(RuntimeCall.coroutineStateEnter.name))
+            #expect(localCallees.contains(RuntimeCall.coroutineStateExit.name))
+        }
+        do {
+            let probeBody = try loweredSuspendFunction(originalNamed: "probe", in: module, interner: ctx.interner).body
+
+            let callees = extractCallees(from: probeBody, interner: ctx.interner)
+            #expect(callees.contains(RuntimeCall.coroutineSuspended.name), "callees: \(callees)")
+            #expect(!callees.contains("suspendCoroutineUninterceptedOrReturn"), "callees: \(callees)")
+        }
+        do {
+            let mainBody = try findKIRFunctionBody(named: "main_sample7", in: module, interner: ctx.interner)
+            let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
+            #expect(
+                mainCallees.filter { $0 == RuntimeCall.objectRegisterItableMethod.name }.count == 2,
+                "Callees: \(mainCallees)"
+            )
+            #expect(mainCallees.contains(RuntimeCall.typeRegisterIface.name), "Callees: \(mainCallees)")
+
+            let targets = try ["myCompare", "label"].map {
+                try findKIRFunction(named: $0, in: module, interner: ctx.interner).symbol
+            }
+            let thunks = allFunctions.filter { function in
+                function.body.contains { instruction in
+                    guard case let .call(symbol?, _, _, _, _, _, _, _) = instruction else { return false }
+                    return targets.contains(symbol)
+                }
+            }
+            #expect(thunks.count == 2, "Expected a forwarding thunk for each callable reference")
+            #expect(Set(thunks.map(\.params.count)) == [1, 2])
         }
     }
 
@@ -840,7 +837,7 @@ struct LoweringPassRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
             let module = try #require(ctx.kir)
 
@@ -866,39 +863,36 @@ struct LoweringPassRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .object)
-            try runToLowering(ctx)
-            let module = try #require(ctx.kir)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let ctx = try loweringContext(from: source, emit: .object, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 
-            let printlnCallIndex = mainBody.firstIndex { instruction in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else {
-                    return false
-                }
-                let calleeName = ctx.interner.resolve(callee)
-                return calleeName == "println" && !arguments.isEmpty
-            }
-            let printlnCallInstruction = try #require(printlnCallIndex.map { mainBody[$0] }, "expected println call in main")
-            guard case let .call(_, _, printlnArgs, _, _, _, _, _) = printlnCallInstruction else {
-                return
-            }
-            let printlnArg = printlnArgs[0]
-
-            let hasMaterializedSafeCallResult = mainBody[..<printlnCallIndex!].contains { instruction in
-                if case let .copy(_, to) = instruction {
-                    return to == printlnArg
-                }
-                if case let .call(_, _, args, result, _, _, _, _) = instruction,
-                   let result,
-                   result == printlnArg
-                {
-                    return !args.isEmpty
-                }
+        let printlnCallIndex = mainBody.firstIndex { instruction in
+            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else {
                 return false
             }
-            #expect(hasMaterializedSafeCallResult, "safe-call inline result must be materialized before println")
+            let calleeName = ctx.interner.resolve(callee)
+            return calleeName == "println" && !arguments.isEmpty
         }
+        let printlnCallInstruction = try #require(printlnCallIndex.map { mainBody[$0] }, "expected println call in main")
+        guard case let .call(_, _, printlnArgs, _, _, _, _, _) = printlnCallInstruction else {
+            return
+        }
+        let printlnArg = printlnArgs[0]
+
+        let hasMaterializedSafeCallResult = mainBody[..<printlnCallIndex!].contains { instruction in
+            if case let .copy(_, to) = instruction {
+                return to == printlnArg
+            }
+            if case let .call(_, _, args, result, _, _, _, _) = instruction,
+               let result,
+               result == printlnArg
+            {
+                return !args.isEmpty
+            }
+            return false
+        }
+        #expect(hasMaterializedSafeCallResult, "safe-call inline result must be materialized before println")
     }
 }
 

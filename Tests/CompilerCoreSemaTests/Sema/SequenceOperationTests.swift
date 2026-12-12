@@ -1,0 +1,462 @@
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct SequenceAssociationSourceMigrationTests {
+    @Test
+    func canonicalAliasesBindAllEightSourceOverloads() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.sequences.associate as seqAssociate
+        import kotlin.sequences.associateBy as seqAssociateBy
+        import kotlin.sequences.associateByTo as seqAssociateByTo
+        import kotlin.sequences.associateTo as seqAssociateTo
+        import kotlin.sequences.associateWith as seqAssociateWith
+        import kotlin.sequences.associateWithTo as seqAssociateWithTo
+
+        fun <T> use(values: Sequence<T>, destination: MutableMap<Any?, Any?>) {
+            val pairs: Map<T, T> = values.seqAssociate(transform = { it to it })
+            val by: Map<T, T> = values.seqAssociateBy(keySelector = { it })
+            val transformed: Map<T, T> = values.seqAssociateBy(keySelector = { it }, valueTransform = { it })
+            val byTo: MutableMap<Any?, Any?> = values.seqAssociateByTo(destination, keySelector = { it })
+            val transformedTo: MutableMap<Any?, Any?> = values.seqAssociateByTo(destination, { it }, { it })
+            val to: MutableMap<Any?, Any?> = values.seqAssociateTo(destination, transform = { it to it })
+            val with: Map<T, T> = values.seqAssociateWith(valueSelector = { it })
+            val withTo: MutableMap<Any?, Any?> = values.seqAssociateWithTo(destination, valueSelector = { it })
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        let calls: [ExprID] = ast.arena.exprs.indices.compactMap { index in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile,
+                  ctx.interner.resolve(name).hasPrefix("seqAssociate")
+            else { return nil }
+            return id
+        }
+        #expect(calls.count == 8)
+        var chosenSymbols = Set<SymbolID>()
+        for call in calls {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            chosenSymbols.insert(chosen)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "sequences"])
+            #expect(symbol.visibility == .public)
+            #expect(symbol.flags.contains(.inlineFunction))
+            #expect(!symbol.flags.contains(.synthetic))
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+            #expect(sema.symbols.externalLinkName(for: chosen) == nil)
+            let file = try #require(sema.symbols.sourceFileID(for: chosen))
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceAssociations.kt")
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected Sequence receiver")
+                continue
+            }
+            #expect(sema.symbols.symbol(receiverClass.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+            if ctx.interner.resolve(symbol.name).hasPrefix("associateWith") {
+                let names = signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve)
+                #expect(names.last == "valueSelector")
+            }
+        }
+        #expect(chosenSymbols.count == 8)
+
+        let collections = ["kotlin", "collections"].map(ctx.interner.intern)
+        for name in ["associate", "associateBy", "associateByTo", "associateTo", "associateWith", "associateWithTo"] {
+            let oldSequenceOverloads = sema.symbols.lookupAll(fqName: collections + [ctx.interner.intern(name)]).filter {
+                guard let receiver = sema.symbols.functionSignature(for: $0)?.receiverType,
+                      case let .classType(receiverClass) = sema.types.kind(of: receiver)
+                else { return false }
+                return sema.symbols.symbol(receiverClass.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"]
+            }
+            #expect(oldSequenceOverloads.isEmpty, "No stale kotlin.collections Sequence.\(name) overloads")
+        }
+    }
+}
+
+@Suite
+struct SequenceExtensionReceiverInferenceTests {
+    private let declarations = """
+    import kotlin.sequences.SequenceScope
+    class Path(val n: Int)
+    suspend fun SequenceScope<Int>.yieldI(x: Int) { yield(x) }
+    suspend fun SequenceScope<Path>.collect(path: Path) { yield(path) }
+    suspend fun SequenceScope<Int>.collect(value: Int) { yield(value) }
+    suspend fun <T> SequenceScope<T>.yieldValue(value: T) { yield(value) }
+    fun accept(path: Path) {}
+    """
+
+    @Test
+    func infersElementFromExtensionReceiver() throws {
+        let statements = [
+            "val s = sequence { yieldI(2) }; val n: Int = s.first() + 1",
+            "val s = sequence { collect(Path(1)) }; val n: Int = s.first().n; accept(s.first())",
+            "val s = iterator { collect(Path(1)) }; accept(s.next())",
+            "val s = sequence { this.collect(Path(1)) }; accept(s.first())",
+            "val s = sequence { yield(Path(1)); collect(Path(2)) }; accept(s.first())",
+            "val s = sequence<Path> { collect(Path(1)) }; accept(s.first())",
+            "val s: Sequence<Path> = sequence { collect(Path(1)) }; accept(s.first())",
+            "val s = sequence { yieldValue(Path(1)) }; accept(s.first())",
+            "val s = sequence { val nested = sequence { yieldI(2) }; collect(Path(1)) }; accept(s.first())",
+            "val s = sequence { if (true) collect(Path(1)) else collect(Path(2)) }; accept(s.first())",
+            "val s = sequence { listOf(1).forEach { collect(Path(it)) } }; accept(s.first())",
+            "val s = sequence { with(0) { collect(Path(1)) } }; accept(s.first())",
+        ]
+        let functions = statements.enumerated().map { index, statement in
+            "fun case\(index)() { \(statement) }"
+        }.joined(separator: "\n")
+        _ = try semaContext(
+            from: declarations + "\n" + functions,
+            includeStdlib: true
+        )
+    }
+
+    @Test
+    func memberExtensionUsesBuilderExtensionReceiver() throws {
+        _ = try semaContext(from: declarations + """
+
+        class Owner {
+            suspend fun SequenceScope<Path>.owned() { yield(Path(1)) }
+            fun build() {
+                val s = sequence { owned() }
+                accept(s.first())
+            }
+        }
+        """, includeStdlib: true)
+    }
+
+    @Test
+    func explicitOtherReceiverDoesNotConstrainBuilder() throws {
+        _ = try semaContext(from: declarations + """
+
+        suspend fun SequenceScope<Path>.outer(other: SequenceScope<Int>) {
+            val s = sequence {
+                other.yieldI(2)
+                collect(Path(1))
+            }
+            accept(s.first())
+        }
+        """, includeStdlib: true)
+    }
+}
+
+@Suite
+struct SequenceFactoryLifecycleTests {
+    // KUU-1073: a nullable callback result must infer T = Int, not Int?.
+    @Test(arguments: [
+        "generateSequence { if (true) 1 else null }",
+        "generateSequence { 1 as Int? }",
+        "generateSequence { i = i + 1; if (i <= 3) i else null }",
+        "generateSequence { 1 }",
+    ])
+    func nullableGeneratorLambdaInfersNonNullableElement(expression: String) throws {
+        let source = """
+        fun probe() {
+            var i = 0
+            val values = \(expression)
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let generateSequence = ctx.interner.intern("generateSequence")
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == generateSequence
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(binding.substitutedTypeArguments == [sema.types.intType])
+        let resultType = try #require(sema.bindings.exprType(for: call))
+        guard case let .classType(sequence) = sema.types.kind(of: resultType) else {
+            Issue.record("Expected Sequence<Int>, got \(sema.types.renderType(resultType))")
+            return
+        }
+        #expect(sequence.args == [.invariant(sema.types.intType)])
+    }
+
+    @Test(arguments: [
+        "val values: Sequence<String> = generateSequence { if (true) 1 else null }",
+        "val values = generateSequence<Int?> { 1 as Int? }",
+    ])
+    func nullableGeneratorStillRejectsIncompatibleTypes(statement: String) throws {
+        let ctx = try semaContext(from: "fun probe() { \(statement) }", expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.diagnostics.hasError, "Expected rejection of \(statement)")
+    }
+
+    @Test(arguments: [
+        "Sequence(iterator = { listOf(1).iterator() })",
+        "Sequence({ listOf(1).iterator() })",
+        "Sequence { listOf(1).iterator() }",
+    ])
+    func factoryUsesCanonicalSourceAndIteratorParameter(expression: String) throws {
+        let ctx = try semaContext(from: "fun probe(): Sequence<Int> = \(expression)", includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == names.sequence
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = binding.chosenCallee
+        let symbol = try #require(sema.symbols.symbol(chosen))
+        let signature = try #require(sema.symbols.functionSignature(for: chosen))
+        let file = try #require(sema.symbols.sourceFileID(for: chosen))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceFactories.kt")
+        #expect(symbol.visibility == .public)
+        #expect(!symbol.flags.contains(.synthetic))
+        #expect(symbol.flags.contains(.inlineFunction))
+        #expect(sema.symbols.externalLinkName(for: chosen) == nil)
+        #expect(signature.valueParameterAllowsNonLocalReturn == [false])
+        #expect(signature.valueParameterSymbols.compactMap {
+            sema.symbols.symbol($0)?.name
+        } == [names.iterator])
+        let declarations = sema.symbols.lookupAll(fqName: names.kotlinSequenceFQName)
+        #expect(declarations.filter { sema.symbols.symbol($0)?.kind == .function } == [chosen])
+    }
+
+    @Test(arguments: [
+        ("generateSequence<Int>(nextFunction = { null })", ["nextFunction"]),
+        ("generateSequence(seed = 1, nextFunction = { null })", ["seed", "nextFunction"]),
+        ("generateSequence<Int>(seedFunction = { 1 }, nextFunction = { null })", ["seedFunction", "nextFunction"]),
+        ("generateSequence<Int>(seedFunction = { throw IllegalStateException(\"retry\") }, nextFunction = { null })", ["seedFunction", "nextFunction"]),
+    ])
+    func generatorOverloadsKeepCanonicalSourceAndParameterNames(expression: String, parameters: [String]) throws {
+        let ctx = try semaContext(from: "fun probe(): Sequence<Int> = \(expression)", includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let generateSequence = ctx.interner.intern("generateSequence")
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == generateSequence
+        })
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let chosen = binding.chosenCallee
+        let file = try #require(sema.symbols.sourceFileID(for: chosen))
+        let signature = try #require(sema.symbols.functionSignature(for: chosen))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceFactories.kt")
+        #expect(signature.valueParameterSymbols.compactMap {
+            sema.symbols.symbol($0)?.name
+        } == parameters.map(ctx.interner.intern))
+    }
+
+    @Test
+    func genericGeneratorUsesCanonicalSource() throws {
+        let source = """
+        fun <T : Any> probe(seed: () -> T?, next: (T) -> T?): Sequence<T> =
+            generateSequence(seedFunction = seed, nextFunction = next)
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let generateSequence = ctx.interner.intern("generateSequence")
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .call(callee, _, _, _) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(callee)
+            else { return false }
+            return name == generateSequence
+        })
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let file = try #require(sema.symbols.sourceFileID(for: chosen))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceFactories.kt")
+        #expect(sema.symbols.externalLinkName(for: chosen) == nil)
+        #expect(sema.symbols.symbol(chosen)?.flags.contains(.synthetic) == false)
+    }
+
+    @Test(arguments: [
+        ("Iterator<String?>", "iterator"),
+        ("Iterable<String?>", "elements"),
+        ("Sequence<String?>", "sequence"),
+    ])
+    func nullableYieldAllUsesCanonicalScopeAndParameterNames(argument: String, parameter: String) throws {
+        let source = "suspend fun SequenceScope<String?>.probe(values: \(argument)) { this.yieldAll(\(parameter) = values) }"
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let call = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
+            guard case let .memberCall(_, name, _, _, _) = expr else { return false }
+            return name == names.yieldAll
+        })
+        let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+        let info = try #require(sema.symbols.symbol(chosen))
+        #expect(info.fqName == names.kotlinSequencesPackage + [names.sequenceScope, names.yieldAll])
+        #expect(!info.flags.contains(.synthetic))
+        let file = try #require(sema.symbols.sourceFileID(for: chosen))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceScope/SequenceScope.kt")
+        let signature = try #require(sema.symbols.functionSignature(for: chosen))
+        #expect(signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name } == [ctx.interner.intern(parameter)])
+    }
+}
+
+@Suite
+struct SequenceFirstSourceMigrationTests {
+    @Test
+    func canonicalAliasesBindAllSixSourceOverloads() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.sequences.first as seqFirst
+        import kotlin.sequences.firstOrNull as seqFirstOrNull
+        import kotlin.sequences.firstNotNullOf as seqFirstNotNullOf
+        import kotlin.sequences.firstNotNullOfOrNull as seqFirstNotNullOfOrNull
+        fun <T> use(values: Sequence<T>) {
+            val first: T = values.seqFirst()
+            val match: T = values.seqFirst(predicate = { true })
+            val nullable: T? = values.seqFirstOrNull()
+            val nullableMatch: T? = values.seqFirstOrNull(predicate = { true })
+            val transformed: String = values.seqFirstNotNullOf(transform = { if (it == null) null else "hit" })
+            val transformedOrNull: String? = values.seqFirstNotNullOfOrNull(transform = { if (it == null) null else "hit" })
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let userFile = try #require(ctx.sourceManager.fileIDs().first { ctx.sourceManager.origin(of: $0) == .user })
+        let calls: [ExprID] = ast.arena.exprs.indices.compactMap { index in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.expr(id),
+                  range.start.file == userFile,
+                  ctx.interner.resolve(name).hasPrefix("seqFirst")
+            else { return nil }
+            return id
+        }
+        #expect(calls.count == 6)
+        var chosenSymbols = Set<SymbolID>()
+        for call in calls {
+            let chosen = try #require(sema.bindings.callBinding(for: call)?.chosenCallee)
+            chosenSymbols.insert(chosen)
+            let symbol = try #require(sema.symbols.symbol(chosen))
+            #expect(Array(symbol.fqName.dropLast()).map(ctx.interner.resolve) == ["kotlin", "sequences"])
+            #expect(symbol.visibility == .public)
+            #expect(!symbol.flags.contains(.synthetic))
+            #expect(sema.symbols.isSourceBackedSymbol(chosen))
+            #expect(sema.symbols.externalLinkName(for: chosen) == nil)
+            let file = try #require(sema.symbols.sourceFileID(for: chosen))
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/sequences/SequenceConversionsAndSetOps.kt")
+            let signature = try #require(sema.symbols.functionSignature(for: chosen))
+            #expect(symbol.flags.contains(.inlineFunction) == !signature.valueParameterSymbols.isEmpty)
+            let receiver = try #require(signature.receiverType)
+            guard case let .classType(receiverClass) = sema.types.kind(of: receiver) else {
+                Issue.record("Expected Sequence receiver")
+                continue
+            }
+            #expect(sema.symbols.symbol(receiverClass.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"])
+            let symbolName = ctx.interner.resolve(symbol.name)
+            let names = signature.valueParameterSymbols.compactMap { sema.symbols.symbol($0)?.name }.map(ctx.interner.resolve)
+            switch symbolName {
+            case "first", "firstOrNull":
+                if !names.isEmpty {
+                    #expect(names == ["predicate"])
+                    #expect(signature.valueParameterAllowsNonLocalReturn == [true])
+                }
+            case "firstNotNullOf", "firstNotNullOfOrNull":
+                #expect(names == ["transform"])
+                #expect(signature.valueParameterAllowsNonLocalReturn == [true])
+                #expect(signature.typeParameterSymbols.count == 2)
+                #expect(signature.typeParameterUpperBoundsList[1] == [sema.types.anyType])
+                let transform = try #require(signature.parameterTypes.first)
+                guard case let .functionType(transformType) = sema.types.kind(of: transform),
+                      case let .typeParam(resultType) = sema.types.kind(of: transformType.returnType)
+                else {
+                    Issue.record("Expected nullable transform result type parameter")
+                    continue
+                }
+                #expect(resultType.symbol == signature.typeParameterSymbols[1])
+                #expect(resultType.nullability == .nullable)
+            default:
+                Issue.record("Unexpected symbol name: \(symbolName)")
+            }
+        }
+        #expect(chosenSymbols.count == 6)
+
+        for name in ["first", "firstOrNull"] {
+            let oldSequenceOverloads = sema.symbols.lookupAll(fqName: ["kotlin", "collections", name].map(ctx.interner.intern)).filter {
+                guard let receiver = sema.symbols.functionSignature(for: $0)?.receiverType,
+                      case let .classType(receiverClass) = sema.types.kind(of: receiver)
+                else { return false }
+                return sema.symbols.symbol(receiverClass.classSymbol)?.fqName.map(ctx.interner.resolve) == ["kotlin", "sequences", "Sequence"]
+            }
+            #expect(oldSequenceOverloads.isEmpty, "No stale kotlin.collections Sequence.\(name) overload")
+        }
+    }
+}
+
+/// KSP-1351: the whole last family (`last`, `last(predicate)`,
+/// `lastOrNull`, `lastOrNull(predicate)`) resolves via the canonical
+/// `kotlin.sequences` source declarations — lazy iterator implementations
+/// living in SequenceConversionsAndSetOps.kt — not via a synthetic stub or
+/// an `@KsSymbolName` external link.
+@Suite
+struct SequenceLastFunctionTests {
+    @Test func testSequenceLastFamilyResolvesToCanonicalSource() throws {
+        let ctx = try semaContext(from: """
+        fun final(values: Sequence<Int>): Int {
+            return values.last()
+        }
+
+        fun finalMatching(values: Sequence<Int>): Int {
+            return values.last { it > 1 }
+        }
+
+        fun finalOrNull(values: Sequence<Int>): Int? {
+            return values.lastOrNull()
+        }
+
+        fun finalMatchingOrNull(values: Sequence<Int>): Int? {
+            return values.lastOrNull { it > 1 }
+        }
+        """, includeStdlib: true)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            Comment(rawValue: "Expected Sequence last family to type-check, got: \(errors.map { "\($0.code): \($0.message)" })")
+        )
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+
+        // Bundled stdlib bodies share the AST with user code (and contain
+        // their own `this.last()` calls on List receivers), so select the
+        // user calls by the `values` receiver name.
+        for name in ["last", "lastOrNull"] {
+            for arity in 0...1 {
+                let callExprID = try #require(firstExprID(in: ast) { _, expr in
+                    guard case let .memberCall(receiver, callee, _, arguments, _) = expr,
+                          ctx.interner.resolve(callee) == name,
+                          arguments.count == arity,
+                          case let .nameRef(receiverName, _) = ast.arena.expr(receiver)
+                    else { return false }
+                    return receiverName == ctx.interner.intern("values")
+                }, "Expected \(name) member call with \(arity) args")
+
+                let binding = try #require(sema.bindings.callBinding(for: callExprID))
+                let chosenCallee = binding.chosenCallee
+                let fqName = try #require(sema.symbols.symbol(chosenCallee)?.fqName)
+                    .map { ctx.interner.resolve($0) }
+                #expect(fqName == ["kotlin", "sequences", name])
+                #expect(
+                    sema.symbols.isSourceBackedSymbol(chosenCallee),
+                    "Expected Sequence.\(name) to resolve to bundled source"
+                )
+                #expect(sema.symbols.externalLinkName(for: chosenCallee) == nil)
+            }
+        }
+    }
+}

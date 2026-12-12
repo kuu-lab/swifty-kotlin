@@ -54,53 +54,49 @@ extension CompilerCoreTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)], includeStdlib: true)
 
-            // testInvokeOperatorResolvesForTopLevelPropertyCallee
+        // testInvokeOperatorResolvesForTopLevelPropertyCallee
 
-            do {
-                let sample0Path = paths[0]
-                let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
+        do {
+            let sample0Path = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
 
-            }
-            // testInvokeOperatorResolvesForObjectSingletonCallee
+        }
+        // testInvokeOperatorResolvesForObjectSingletonCallee
 
-            do {
-                let sample1Path = paths[1]
-                let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
-
-
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
-
-            }
-            // testInvokeOperatorResolvesForExpressionResultCallee
-
-            do {
-                let sample2Path = paths[2]
-                let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
+        do {
+            let sample1Path = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
 
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-                        assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
 
-            }
-            // testNonOperatorInvokeDoesNotResolveCallSyntax
+        }
+        // testInvokeOperatorResolvesForExpressionResultCallee
 
-            do {
-                let sample3Path = paths[3]
-                let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
+        do {
+            let sample2Path = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
 
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+                    assertNoDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
 
-            }
+        }
+        // testNonOperatorInvokeDoesNotResolveCallSyntax
+
+        do {
+            let sample3Path = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
+
+
+                    assertHasDiagnostic("KSWIFTK-SEMA-0023", in: sampleDiags)
 
         }
     }
@@ -162,51 +158,48 @@ extension CompilerCoreTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
-            // testInvokeMemberCallOnBareFunctionType
-            do {
-                let sample0Path = paths[0]
-                let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
+        // testInvokeMemberCallOnBareFunctionType
+        do {
+            let sample0Path = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
 
-                assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
-                assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-            }
+            assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
+            assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+        }
 
-            // testInvokeMemberCallOnExtensionFunctionType
-            do {
-                let sample1Path = paths[1]
-                let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
+        // testInvokeMemberCallOnExtensionFunctionType
+        do {
+            let sample1Path = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
 
-                assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
-                assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-            }
+            assertNoDiagnostic("KSWIFTK-SEMA-0024", in: sampleDiags)
+            assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+        }
 
-            // testPositionalReceiverBareCallOnExtensionFunctionType
-            do {
-                let sample2Path = paths[2]
-                let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
+        // testPositionalReceiverBareCallOnExtensionFunctionType
+        do {
+            let sample2Path = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
 
-                assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-            }
+            assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+        }
 
-            // testAmbientReceiverBareCallStillWorksAlongsidePositionalForm
-            do {
-                let sample3Path = paths[3]
-                let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
+        // testAmbientReceiverBareCallStillWorksAlongsidePositionalForm
+        do {
+            let sample3Path = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
 
-                assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-            }
+            assertNoDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
+        }
 
-            // testMissingReceiverInvokeMemberCallIsRejected
-            do {
-                let sample4Path = paths[4]
-                let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
+        // testMissingReceiverInvokeMemberCallIsRejected
+        do {
+            let sample4Path = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(sample4Path, in: ctx)
 
-                assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
-            }
+            assertHasDiagnostic("KSWIFTK-SEMA-0002", in: sampleDiags)
         }
     }
 

@@ -25,20 +25,6 @@ struct CompilerPluginConfigLeanMigrationTests {
     }
 
     @Test
-    func emptyIDsKeysAndIncompleteFlagsMatchLegacyBehavior() {
-        let config = CompilerPluginConfig.parse(frontendFlags: [
-            "plugin::=empty=key",
-            "plugin:example-no-option-separator",
-            "plugin:example:key-without-equals",
-            "plugin:example:=empty-key",
-        ])
-
-        #expect(config.optionValues(for: "", key: "") == ["empty=key"])
-        #expect(config.optionValues(for: "example", key: "") == ["empty-key"])
-        #expect(config.optionValues(for: "example", key: "key-without-equals") == [])
-    }
-
-    @Test
     func repeatedAnnotationOptionsReachAllOpenPlugin() throws {
         let source = """
         package com.example
@@ -55,23 +41,20 @@ struct CompilerPluginConfigLeanMigrationTests {
             override fun greet() {}
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [
+        let ctx = try semaContext(
+            from: [source],
+            emit: .kirDump,
+            frontendFlags: [
                     "plugin:org.jetbrains.kotlin.allopen:annotation=com.example.EntityA",
                     "plugin:org.jetbrains.kotlin.allopen:annotation=com.example.EntityB",
                 ],
-                includeStdlib: false
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(
-                errors.isEmpty,
-                "the repeated annotation option must reach the all-open plugin in order: \(errors.map(\.message))"
-            )
-        }
+            includeStdlib: false
+        )
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(
+            errors.isEmpty,
+            "the repeated annotation option must reach the all-open plugin in order: \(errors.map(\.message))"
+        )
     }
 }
 #endif

@@ -124,12 +124,12 @@ struct PrimaryConstructorNewlineSupertypeTests {
 
     @Test
     func annotatedExceptionAcceptsThrowWithExtensionReceiver() throws {
-        let ctx = try semaContext(for: ["""
+        let ctx = try semaContext(from: ["""
         abstract class ErrorResult
         public class ParseException(@Suppress("CanBeParameter") public val errorResult: ErrorResult)
             : Exception("Could not parse input: $errorResult")
         fun ErrorResult.toParsedOrThrow(): Nothing = throw ParseException(this)
-        """])
+        """], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }

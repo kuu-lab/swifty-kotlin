@@ -7,7 +7,7 @@ import Testing
 struct ConstPropertyEvaluationTests {
     @Test
     func foldsCharArithmeticComparisonsAndInversion() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package expressions
         const val A = 1 + 2
         const val B = "x" + "y"
@@ -39,8 +39,7 @@ struct ConstPropertyEvaluationTests {
         const val SIGNED_ZERO = -0.0 == 0.0
         const val INVERTED = D.inv()
         const val LONG_INVERTED = 0L.inv()
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
@@ -124,7 +123,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsResolvedReferencesAndBitwiseCalls() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package constants
             import constants.Later.CODE as importedCode
@@ -153,8 +152,7 @@ struct ConstPropertyEvaluationTests {
             package constants
             object Later { const val CODE: Int = 65 }
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
         let expectedInts: [String: Int64] = [
@@ -191,7 +189,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsUnsignedPrimitiveCompanionConstants() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package unsignedConstants
         const val UBYTE_MIN = UByte.MIN_VALUE
         const val UBYTE_MAX = UByte.MAX_VALUE
@@ -211,8 +209,7 @@ struct ConstPropertyEvaluationTests {
         const val ULONG_BYTES = ULong.SIZE_BYTES
         const val EXPLICIT_COMPANION_MAX: UInt = UInt.Companion.MAX_VALUE
         const val ALIASED_MAX = UINT_MAX
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
@@ -246,7 +243,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsPrimitiveMemberCallsAndAliasedStringConcatenation() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             package memberConstants.source
             const val TRUE = true
@@ -275,8 +272,7 @@ struct ConstPropertyEvaluationTests {
             const val STRING_MIXED_MEMBER_PLUS = importedText.plus(5)
             const val STRING_BINARY_PLUS = importedText + "?"
             """,
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
@@ -315,15 +311,14 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsSmallSubnormalConcatenationWithJavaDigits() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package subnormalTextConstants
         const val DOUBLE_TWO = "" + 2 * Double.MIN_VALUE
         const val DOUBLE_TEN = "" + 10 * Double.MIN_VALUE
         const val FLOAT_THREE = "" + 3 * Float.MIN_VALUE
         const val FLOAT_MIN = "" + Float.MIN_VALUE
         const val FLOAT_SEVENTY_ONE = "" + 71 * Float.MIN_VALUE
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
@@ -344,15 +339,14 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsMixedIntLongFloorDivAndModWithKotlinResultTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package mixedFloorConstants
         const val INT_MOD_LONG = 7.mod(-3L)
         const val INT_FLOOR_DIV_LONG = 7.floorDiv(-3L)
         const val LONG_MOD_INT = (-5L).mod(3)
         const val LONG_MOD_INT_WRAPS = (5L.mod(3) + Int.MAX_VALUE).toLong()
         const val LONG_FLOOR_DIV_INT = Long.MAX_VALUE.floorDiv(-1)
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
@@ -373,14 +367,13 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsFloatingFloorModWithInfiniteDivisor() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package infiniteModConstants
         const val DOUBLE_NEGATIVE = (-1.0).mod(Double.POSITIVE_INFINITY)
         const val DOUBLE_POSITIVE = 1.0.mod(Double.NEGATIVE_INFINITY)
         const val DOUBLE_SAME_SIGN = 1.0.mod(Double.POSITIVE_INFINITY)
         const val FLOAT_NEGATIVE = (-1.0f).mod(Float.POSITIVE_INFINITY)
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
@@ -400,14 +393,13 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsCharCodeNumericConversionConstInitializers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package charCodeConstants
         private const val CR: Byte = '\\r'.code.toByte()
         private const val LF: Byte = '\\n'.code.toByte()
         const val CODE: Int = '\\r'.code
         const val WIDE_CODE: Long = '\\uFFFF'.code.toLong()
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
@@ -431,7 +423,7 @@ struct ConstPropertyEvaluationTests {
     /// `Double`/`Float` conversions with saturation.
     @Test
     func foldsFloatingPointOrderingModAndConversionsLikeKotlinc() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package floatingConstEval
         const val INF = 1.0 / 0.0
         const val NAN_LT = 0.0 < Double.NaN
@@ -451,8 +443,7 @@ struct ConstPropertyEvaluationTests {
         const val FLOAT_TO_LONG = (-2.5f).toLong()
         const val TO_FLOAT = 1.1.toFloat()
         const val TO_DOUBLE = 0.1f.toDouble()
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
         let sema = try #require(ctx.sema)
         let expected: [String: KIRExprKind] = [
@@ -476,12 +467,11 @@ struct ConstPropertyEvaluationTests {
     /// render it as the text "1" + "2"; kotlinc rejects the initializer.
     @Test
     func rejectsUnsignedArithmeticInsideStringConcatenation() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package unsignedConcat
         const val TEXT = "u " + (1u + 2u)
         const val LONG_TEXT = "l " + (1uL + 2uL)
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }
         #expect(errors.count == 2, "Expected unsigned arithmetic concat to be non-constant: \(errors)")
         let sema = try #require(ctx.sema)
@@ -493,7 +483,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsPrimitiveCompareToToStringAndUnaryMemberCalls() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package primitiveMemberConstants
         const val ONE_BYTE = 1.toByte()
         const val BYTE_COMPARE = ONE_BYTE.compareTo(2.toByte())
@@ -516,8 +506,7 @@ struct ConstPropertyEvaluationTests {
         const val NAN_STRING = Double.NaN.toString()
         val runtimeInt = 1
         const val NOT_CONSTANT = runtimeInt.toString()
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1)
@@ -568,7 +557,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsLengthOfStringLiteralsAndConstProperties() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package stringLengthConstants
         const val BARS = "▁▂▃▄▅▆▇█"
         const val BARS_LENGTH = BARS.length
@@ -578,8 +567,7 @@ struct ConstPropertyEvaluationTests {
         const val CONCAT_LENGTH = ("a" + BARS).length
         val runtimeText = "abc"
         const val NOT_CONSTANT = runtimeText.length
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1)
@@ -607,7 +595,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func foldsMixedTypeStringConcatenationConstInitializers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package mixedStringConstants
         const val SIGNED_VALUE = 5
         const val UNSIGNED_VALUE = 5u
@@ -617,8 +605,7 @@ struct ConstPropertyEvaluationTests {
         const val UNSIGNED_REFERENCE = "x" + UNSIGNED_VALUE
         val RUNTIME_VALUE = 5
         const val NOT_CONSTANT = "x" + RUNTIME_VALUE
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1)
@@ -643,7 +630,7 @@ struct ConstPropertyEvaluationTests {
     /// `mod` across Float/Double argument mixing.
     @Test
     func foldsConstReceiverMemberCallsLikeKotlinc() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package constReceiverCalls
         const val ONE_BYTE = 1.toByte()
         const val CONVERT1 = ONE_BYTE.toByte()
@@ -667,8 +654,7 @@ struct ConstPropertyEvaluationTests {
         const val DOUBLE_MOD_FLOAT = 2.0.mod(1.5f)
         fun nonConstFun(): Int = 5
         const val BAD = nonConstFun()
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
@@ -712,13 +698,12 @@ struct ConstPropertyEvaluationTests {
     /// when their result is a signed primitive or a String.
     @Test
     func rejectsMemberCallsOnUnsignedReceivers() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package unsignedReceiverCalls
         const val UNSIGNED_COMPARE = 1u.compareTo(2u)
         const val UNSIGNED_TOSTRING = 1u.toString()
         const val UNSIGNED_CONCAT_CALL = "x" + 1u.toString()
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }
         #expect(errors.count == 3, "Expected unsigned receiver calls to be non-constant: \(errors)")
         let sema = try #require(ctx.sema)
@@ -736,7 +721,7 @@ struct ConstPropertyEvaluationTests {
         package constants
         const val A: Int get() = 1
         const val B: Int
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0081" }
         // kotlinc: getter-bearing const reports "cannot have a getter" at the
@@ -753,7 +738,7 @@ struct ConstPropertyEvaluationTests {
 
     @Test
     func rejectsNonConstPropertiesUserCallsAndCycles() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package invalidConstants
         object Source {
             val plain: Int = 65
@@ -776,8 +761,7 @@ struct ConstPropertyEvaluationTests {
         const val ZERO: Int = 1 / 0
         const val CONDITIONAL: Int = if (true) 1 else 2
         const val CUSTOM_INVERSION: Int = SMALL.inv()
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0083", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0083" }
         #expect(errors.count == 11, "Expected all nonconstant initializers to be rejected: \(errors)")
         let sema = try #require(ctx.sema)

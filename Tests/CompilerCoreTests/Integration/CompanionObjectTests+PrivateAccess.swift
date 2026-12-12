@@ -207,7 +207,7 @@ extension CompanionObjectTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // testCompanionAccessPrivateConstructor
@@ -357,8 +357,7 @@ extension CompanionObjectTests {
             val item: Item = Item.create()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,

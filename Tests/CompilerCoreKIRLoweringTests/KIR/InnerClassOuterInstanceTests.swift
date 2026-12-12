@@ -17,8 +17,7 @@ struct InnerClassOuterInstanceTests {
     """
 
     @Test func testInnerClassReservesOuterFieldAsFirstOwnSlot() throws {
-        let ctx = makeContextFromSource(Self.source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: Self.source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError),
                        "Expected inner-class program to compile without sema errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -46,8 +45,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testConstructorStoresOuterInstanceLink() throws {
-        let ctx = makeContextFromSource(Self.source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: Self.source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError),
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -68,8 +66,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testMemberFunctionReadsOuterFieldThroughOuterLink() throws {
-        let ctx = makeContextFromSource(Self.source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: Self.source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError),
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -83,15 +80,14 @@ struct InnerClassOuterInstanceTests {
     @Test(arguments: [false, true])
     func testExplicitConstructorDispatchesDefaultArguments(safe: Bool) throws {
         let receiver = safe ? "outer?.Inner()" : "outer.Inner()"
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer(val seed: Int) {
             inner class Inner(val n: Int = seed + 7)
         }
         fun make(outer: Outer\(safe ? "?" : "")) {
             val inner = \(receiver)
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
@@ -103,15 +99,14 @@ struct InnerClassOuterInstanceTests {
     @Test(arguments: [false, true])
     func testExplicitConstructorMaterializesCapturedReceiverLambda(safe: Bool) throws {
         let receiver = safe ? "outer?.Inner" : "outer.Inner"
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer {
             inner class Inner(val block: String.() -> String)
         }
         fun make(outer: Outer\(safe ? "?" : ""), suffix: String) {
             val inner = \(receiver) { this + suffix }
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
@@ -124,7 +119,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testQualifiedThisResolvesAncestorTwoOuterHopsFromObjectLiteral() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer(val tag: String) {
             inner class Middle(val mtag: String) {
                 fun make(): String {
@@ -142,8 +137,7 @@ struct InnerClassOuterInstanceTests {
             val m = o.Middle("world")
             val result = m.make()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "show", in: module, interner: ctx.interner)
@@ -153,7 +147,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testObjectLiteralCapturesPropertyTwoOuterHopsOut() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer(val value: Int) {
             inner class Inner {
                 inner class Deep {
@@ -174,8 +168,7 @@ struct InnerClassOuterInstanceTests {
             val d = i.Deep()
             val result = d.make()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "compute", in: module, interner: ctx.interner)
@@ -184,7 +177,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testBoundOuterCallableReferenceCapturesReceiverAcrossNestedInnerClasses() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer {
             fun greet(extra: Int): String = "outer:$extra"
             inner class Inner {
@@ -205,8 +198,7 @@ struct InnerClassOuterInstanceTests {
             val outer = Outer()
             println(outer.Inner().Deep().make())
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let ast = try #require(ctx.ast)
@@ -230,7 +222,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testQualifiedOuterPropertyAssignmentAfterCallIsEmitted() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer {
             var counter: Int = 0
             fun greet(extra: Int): String = "outer:$extra"
@@ -254,8 +246,7 @@ struct InnerClassOuterInstanceTests {
             val outer = Outer()
             println(outer.Inner().Deep().make())
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let ast = try #require(ctx.ast)
@@ -274,7 +265,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testInnerClassOuterCustomGetterReceivesOuterInstance() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer {
             private var x = 10
             val doubled: Int get() = x * 2
@@ -286,8 +277,7 @@ struct InnerClassOuterInstanceTests {
             val i = Outer().Inner()
             val v = i.read()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError,
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -305,7 +295,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testInnerClassOuterCustomSetterReceivesOuterInstance() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Outer {
             private var x = 10
             var doubled: Int
@@ -319,8 +309,7 @@ struct InnerClassOuterInstanceTests {
             val i = Outer().Inner()
             i.bump()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError,
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 

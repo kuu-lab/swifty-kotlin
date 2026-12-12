@@ -198,26 +198,14 @@ struct FlowSemaTests {
 
     private func cleanCtx() throws -> CompilationContext {
         if let cached = Self._cleanCtx { return cached }
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: Self.cleanSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            result = ctx
-        }
-        let ctx = try #require(result)
+        let ctx = try semaContext(from: Self.cleanSources, includeStdlib: true)
         Self._cleanCtx = ctx
         return ctx
     }
 
     private func errorCtx() throws -> CompilationContext {
         if let cached = Self._errorCtx { return cached }
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: Self.errorSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            result = ctx
-        }
-        let ctx = try #require(result)
+        let ctx = try semaContext(from: Self.errorSources, expecting: [.error(atLeast: true)], includeStdlib: true)
         Self._errorCtx = ctx
         return ctx
     }
@@ -352,7 +340,8 @@ struct FlowSemaTests {
     }
 
     @Test func testProduceNestedLambdaParameterTypesInsideRunBlocking() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.channels.*
         import kotlinx.coroutines.flow.*
@@ -363,25 +352,24 @@ struct FlowSemaTests {
             val ch = produce { source.collect { v -> send(v) } }
             val implicit = produce { source.collect { send(it) } }
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path])
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let ast = try #require(ctx.ast)
-            let produceCalls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
-                guard case let .call(callee, _, _, range) = expr,
-                      ctx.sourceManager.path(of: range.start.file) == path,
-                      case let .nameRef(name, _) = ast.arena.expr(callee),
-                      name == KnownCompilerNames(interner: ctx.interner).produce
-                else { return nil }
-                return ExprID(rawValue: Int32(index))
-            }
-            #expect(produceCalls.count == 2)
-            for call in produceCalls {
-                let binding = try #require(sema.bindings.callBinding(for: call))
-                #expect(binding.substitutedTypeArguments == [sema.types.intType])
-            }
+        """,
+            includeStdlib: true
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let produceCalls = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            guard case let .call(callee, _, _, range) = expr,
+                  ctx.sourceManager.path(of: range.start.file) == ctx.inputPath(),
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  name == KnownCompilerNames(interner: ctx.interner).produce
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(produceCalls.count == 2)
+        for call in produceCalls {
+            let binding = try #require(sema.bindings.callBinding(for: call))
+            #expect(binding.substitutedTypeArguments == [sema.types.intType])
         }
     }
 
@@ -389,8 +377,8 @@ struct FlowSemaTests {
     // resolve for `Flow<T>` and `Flow<*>` receivers alike, and the inline
     // multi-emit `flow { }` builder chain must keep its inferred element type.
     @Test func testFlowNoArgCollectTerminalResolves() throws {
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package flow_noarg_collect
             import kotlinx.coroutines.*
@@ -409,13 +397,9 @@ struct FlowSemaTests {
                 }
             }
             """
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            result = ctx
-        }
-
-        let ctx = try #require(result)
+        ],
+            includeStdlib: true
+        )
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
@@ -433,8 +417,8 @@ struct FlowSemaTests {
     }
 
     @Test func testChannelFlowAndCallbackFlowTypeCheckWithProducerScope() throws {
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package flow_builders
             import kotlinx.coroutines.*
@@ -447,13 +431,9 @@ struct FlowSemaTests {
                 }
             }
             """
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-            result = ctx
-        }
-
-        let ctx = try #require(result)
+        ],
+            includeStdlib: true
+        )
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
@@ -489,15 +469,8 @@ struct FlowSemaTests {
             }
             """
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     /// KUU-4255: a generic expected Flow result must select the imported
@@ -523,22 +496,17 @@ struct FlowSemaTests {
             fun <T> Flow<Flow<T>>.flattenConcat(): Flow<T> = flow { }
             """
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: includeStdlib)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, includeStdlib: includeStdlib)
 
-            let sourceDiagnostics = diagnosticsForPath(paths[1], in: ctx)
-            #expect(
-                sourceDiagnostics.allSatisfy { $0.severity != .error },
-                "\(sourceDiagnostics.filter { $0.severity == .error }.map(\.code))"
-            )
-            #expect(!sourceDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
-            let sema = try #require(ctx.sema)
-            let unsafeFlow = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("model"), ctx.interner.intern("unsafeFlow"),
-            ]))
-            #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == unsafeFlow })
-        }
+        let sourceDiagnostics = diagnosticsForPath(ctx.inputPath(1), in: ctx)
+        #expect(
+            sourceDiagnostics.allSatisfy { $0.severity != .error },
+            "\(sourceDiagnostics.filter { $0.severity == .error }.map(\.code))"
+        )
+        #expect(!sourceDiagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" })
+        let sema = try #require(ctx.sema)
+        let unsafeFlow = try #require(ctx.symbol("model.unsafeFlow"))
+        #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == unsafeFlow })
     }
 }
 #endif

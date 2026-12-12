@@ -51,8 +51,7 @@ struct RuntimeABIExternalLinkValidationTests {
     }
 
     @Test func testRegisteredSemaExternalLinkNamesExistInRuntimeABI() throws {
-        let ctx = makeContextFromSource("fun noop() {}")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
         let runtimeABINames = Set(RuntimeABISpec.allFunctions.map(\.name))
         let platform = ctx.interner.intern("platform")
@@ -324,56 +323,53 @@ struct RuntimeABIExternalLinkValidationTests {
     }
 
     @Test func testBundledKsSymbolNameAnnotationsPropagateToSemaExternalLinks() throws {
-        try withTemporaryFile(contents: "fun noop() {}") { path in
-            let context = makeCompilationContext(inputs: [path])
-            try runSema(context)
-            let sema = try #require(context.sema)
+        let context = try semaContext(from: "fun noop() {}", includeStdlib: true)
+        let sema = try #require(context.sema)
 
-            let annotatedSymbols = sema.symbols.allSymbols().filter { symbol in
-                guard symbol.kind == .function || symbol.kind == .constructor || symbol.kind == .property || symbol.kind == .object,
-                      let fileID = sema.symbols.sourceFileID(for: symbol.id),
-                      context.sourceManager.origin(of: fileID)?.isBundledStdlib == true
-                else {
-                    return false
-                }
-                return sema.symbols.annotations(for: symbol.id).contains {
-                    $0.annotationFQName == "KsSymbolName"
-                        || $0.annotationFQName == "kotlin.internal.KsSymbolName"
-                }
+        let annotatedSymbols = sema.symbols.allSymbols().filter { symbol in
+            guard symbol.kind == .function || symbol.kind == .constructor || symbol.kind == .property || symbol.kind == .object,
+                  let fileID = sema.symbols.sourceFileID(for: symbol.id),
+                  context.sourceManager.origin(of: fileID)?.isBundledStdlib == true
+            else {
+                return false
             }
-            #expect(!annotatedSymbols.isEmpty, "Expected bundled @KsSymbolName symbols in Sema")
-
-            var mismatches: [String] = []
-            for symbol in annotatedSymbols {
-                guard let annotation = sema.symbols.annotations(for: symbol.id).first(where: {
-                    $0.annotationFQName == "KsSymbolName"
-                        || $0.annotationFQName == "kotlin.internal.KsSymbolName"
-                }),
-                      let rawArgument = annotation.arguments.first
-                else {
-                    mismatches.append("missing annotation argument for \(symbol.id)")
-                    continue
-                }
-
-                var expectedLink = rawArgument.trimmingCharacters(in: .whitespacesAndNewlines)
-                if let equals = expectedLink.firstIndex(of: "=") {
-                    expectedLink = String(expectedLink[expectedLink.index(after: equals)...])
-                        .trimmingCharacters(in: .whitespacesAndNewlines)
-                }
-                expectedLink = expectedLink.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-                let actualLink = sema.symbols.externalLinkName(for: symbol.id)
-                if actualLink != expectedLink {
-                    mismatches.append(
-                        "\(symbol.fqName.map { context.interner.resolve($0) }.joined(separator: ".")): expected \(expectedLink), got \(actualLink ?? "nil")"
-                    )
-                }
+            return sema.symbols.annotations(for: symbol.id).contains {
+                $0.annotationFQName == "KsSymbolName"
+                    || $0.annotationFQName == "kotlin.internal.KsSymbolName"
             }
-
-            #expect(
-                mismatches.isEmpty,
-                "Bundled @KsSymbolName annotations did not reach Sema externalLinkName: \(mismatches.joined(separator: "; "))"
-            )
         }
+        #expect(!annotatedSymbols.isEmpty, "Expected bundled @KsSymbolName symbols in Sema")
+
+        var mismatches: [String] = []
+        for symbol in annotatedSymbols {
+            guard let annotation = sema.symbols.annotations(for: symbol.id).first(where: {
+                $0.annotationFQName == "KsSymbolName"
+                    || $0.annotationFQName == "kotlin.internal.KsSymbolName"
+            }),
+                  let rawArgument = annotation.arguments.first
+            else {
+                mismatches.append("missing annotation argument for \(symbol.id)")
+                continue
+            }
+
+            var expectedLink = rawArgument.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let equals = expectedLink.firstIndex(of: "=") {
+                expectedLink = String(expectedLink[expectedLink.index(after: equals)...])
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            expectedLink = expectedLink.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
+            let actualLink = sema.symbols.externalLinkName(for: symbol.id)
+            if actualLink != expectedLink {
+                mismatches.append(
+                    "\(symbol.fqName.map { context.interner.resolve($0) }.joined(separator: ".")): expected \(expectedLink), got \(actualLink ?? "nil")"
+                )
+            }
+        }
+
+        #expect(
+            mismatches.isEmpty,
+            "Bundled @KsSymbolName annotations did not reach Sema externalLinkName: \(mismatches.joined(separator: "; "))"
+        )
     }
 
     private func requiresRuntimeABISpec(_ name: String, isPlatformDeclaration: Bool) -> Bool {

@@ -111,8 +111,7 @@ struct BundledDeclarationIndexTests {
 
     @Test
     func fullSemaSkipsSyntheticStubsCoveredByBundledKotlinCollectionsSource() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             fun useBundledListHOFs(values: List<Int>): Boolean {
                 val joined = values.joinToString(",") { it.toString() }
                 return values.count { it > 0 } > 0 &&
@@ -120,10 +119,7 @@ struct BundledDeclarationIndexTests {
                     values.all { it >= 0 } &&
                     joined.isNotEmpty()
             }
-            """,
-            allowDefaultStdlibLibrary: false
-        )
-        try runSema(ctx)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -277,18 +273,14 @@ struct BundledDeclarationIndexTests {
 
     @Test
     func fullSemaSkipsSyntheticHandleCoroutineExceptionWhenBundledSourceExists() throws {
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try semaContext(from: """
             import kotlinx.coroutines.CoroutineContext
             import kotlinx.coroutines.handleCoroutineException
 
             fun useBundledHandleCoroutineException(context: CoroutineContext, exception: Throwable) {
                 handleCoroutineException(context, exception)
             }
-            """,
-            allowDefaultStdlibLibrary: false
-        )
-        try runSema(ctx)
+            """, includeStdlib: true, allowDefaultStdlibLibrary: false)
 
         let duplicateStubDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0102" && $0.message.contains("handleCoroutineException")
@@ -687,7 +679,7 @@ struct BundledDeclarationIndexTests {
 
     private func buildBundledAST(_ source: String) throws -> (ASTModule, CompilationContext) {
         let path = "__bundled_test.kt"
-        let ctx = makeCompilationContext(inputs: [path])
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .bundledStdlib)
         try LexPhase().run(ctx)
         try ParsePhase().run(ctx)
@@ -696,7 +688,7 @@ struct BundledDeclarationIndexTests {
     }
 
     private func buildBundledAST(sources: [String]) throws -> (ASTModule, CompilationContext) {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         for (index, source) in sources.enumerated() {
             let path = "__bundled_test_\(index).kt"
             _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8), origin: .bundledStdlib)

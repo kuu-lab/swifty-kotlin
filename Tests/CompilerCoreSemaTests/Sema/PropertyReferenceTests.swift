@@ -1,0 +1,433 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+/// KSP-496 follow-up: `inferCallableRefExpr` (`ExprTypeChecker+NameLambdaAndCallableRefInference.swift`)
+/// used to fall back to the property's own *value* type when a property
+/// callable reference (`Type::property`, `instance::property`, or bare
+/// `::property`) had no expected type to adopt — e.g. `val ref = C::v` was
+/// typed as `Int` instead of `KProperty1<C, Int>`. Since the KIR wrapper that
+/// makes `is KProperty<*>` etc. work is only emitted when the bound type is
+/// literally `KProperty0`/`KMutableProperty0`/`KProperty1`/`KMutableProperty1`
+/// (see `LambdaLowerer+PropertyReferenceLowering.swift`), this silently
+/// produced wrong values at runtime (observed: `println(C::v)` printed `0`).
+///
+/// These tests fix the Sema-level regression: a property callable reference
+/// must infer to a real `KPropertyN`/`KMutablePropertyN` type even without an
+/// expected type context, matching what `Type::method` already does for
+/// function references.
+@Suite
+struct PropertyCallableReferenceDefaultTypeTests {
+    @Test func nullableExtensionPropertyReferences() throws {
+        let ctx = try semaContext(from: """
+        class A
+        val A?.foo: String get() = "O"
+        var <T> T.bar: T get() = this; set(v) {}
+        fun test() {
+            val ref = A?::foo
+            val value: String = ref(null)
+            String?::bar.set(null, null)
+        }
+        """, includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+    }
+
+    private func classTypeSymbol(
+        for exprID: ExprID,
+        sema: SemaModule
+    ) throws -> (symbol: SemanticSymbol, args: [TypeArg]) {
+        let exprType = try #require(sema.bindings.exprTypes[exprID])
+        guard case let .classType(classType) = sema.types.kind(of: exprType) else {
+            Issue.record("Expected a class type for the callable reference, got \(sema.types.kind(of: exprType))")
+            throw TestFailure.unexpectedShape
+        }
+        let symbol = try #require(sema.symbols.symbol(classType.classSymbol))
+        return (symbol, classType.args)
+    }
+
+    private enum TestFailure: Error { case unexpectedShape }
+
+    @Test func testUnboundImmutablePropertyReferenceInfersKProperty1WithoutExpectedType() throws {
+        let ctx = try semaContext(from: """
+        class C(val v: Int)
+        fun main() {
+            val ref = C::v
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+
+        let (symbol, args) = try classTypeSymbol(for: callableRefExprID, sema: sema)
+        #expect(
+            symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty1"],
+            "C::v without an expected type should infer KProperty1<C, Int>, got fqName \(symbol.fqName.map { ctx.interner.resolve($0) })"
+        )
+        #expect(args.count == 2, "KProperty1 takes two type arguments (owner, value).")
+    }
+
+    @Test func testClassNameCompanionPropertyReferenceInfersKProperty0() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KProperty0
+        class Sample { companion object { const val value = 1 } }
+        fun take(property: KProperty0<Int>): Int = property.get()
+        fun main() { take(Sample::value) }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let reference = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let (symbol, args) = try classTypeSymbol(for: reference, sema: sema)
+        #expect(
+            symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty0"],
+            "Sample::value is owned by the companion and should infer KProperty0<Int>"
+        )
+        #expect(args == [.invariant(sema.types.intType)])
+        #expect(!sema.bindings.isUnboundCallableRef(reference))
+    }
+
+    @Test func classNameReferenceToMissingCompanionPropertyRemainsUnresolved() throws {
+        let ctx = try semaContext(from: """
+        class Sample { companion object { const val value = 1 } }
+        fun main() { val ref = Sample::missing }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.severity == .error
+                && $0.code == "KSWIFTK-SEMA-0022"
+                && $0.message == "Unresolved reference '::missing'."
+        })
+    }
+
+    @Test func testInheritedGenericPropertyReferenceSubstitutesValueType() throws {
+        let ctx = try semaContext(from: """
+        open class Parent<T>(val value: T)
+        class Child<T>(value: T) : Parent<T>(value)
+        fun main() {
+            val ref = Child<Int>::value
+            val value: Int = ref.get(Child(42))
+        }
+        """, includeStdlib: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let ref = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+        let (symbol, args) = try classTypeSymbol(for: ref, sema: sema)
+        #expect(symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty1"])
+        try #require(args.count == 2)
+        #expect(args[1] == .invariant(sema.types.intType))
+        guard case let .invariant(ownerType) = args[0],
+              case let .classType(owner) = sema.types.kind(of: ownerType) else {
+            Issue.record("Expected a concrete receiver type")
+            return
+        }
+        #expect(sema.symbols.symbol(owner.classSymbol)?.name == ctx.interner.intern("Child"))
+        #expect(owner.args == [.invariant(sema.types.intType)])
+        #expect(!sema.types.typeContainsAnyTypeParam(try #require(sema.bindings.exprTypes[ref])))
+    }
+
+    @Test func testBoundImmutablePropertyReferenceInfersKProperty0WithoutExpectedType() throws {
+        let ctx = try semaContext(from: """
+        class C(val v: Int)
+        fun main(c: C) {
+            val ref = c::v
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+
+        let (symbol, args) = try classTypeSymbol(for: callableRefExprID, sema: sema)
+        #expect(
+            symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty0"],
+            "c::v without an expected type should infer KProperty0<Int>, got fqName \(symbol.fqName.map { ctx.interner.resolve($0) })"
+        )
+        #expect(args.count == 1, "KProperty0 takes one type argument (value).")
+    }
+
+    @Test func testBoundGenericMemberPropertyReferenceSpecializesCapturedReceiverType() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: """
+        fun box(): String {
+            var methodVar = "OK"
+
+            fun localMethod(): String {
+                return lazy { methodVar }::value.get()
+            }
+
+            return localMethod()
+        }
+
+        fun minimized(): String = lazy { "OK" }::value.get()
+        fun directRead(): String = lazy { "OK" }.value
+
+        class ConcreteBox(val value: String)
+        fun nonGenericBoundReference(): String = ConcreteBox("OK")::value.get()
+        """, allowDefaultStdlibLibrary: true)
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let inputPath = try #require(ctx.options.inputs.first)
+        let inputFileID = try #require(ctx.sourceManager.fileID(forPath: inputPath))
+        let references = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let exprID = ExprID(rawValue: Int32(index))
+            guard let expr = ast.arena.expr(exprID),
+                  case .callableRef = expr,
+                  ast.arena.exprRange(exprID)?.start.file == inputFileID
+            else { return nil }
+            return exprID
+        }
+        try #require(references.count == 3)
+
+        for reference in references {
+            let (symbol, args) = try classTypeSymbol(for: reference, sema: sema)
+            #expect(symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty0"])
+            try #require(args.count == 1)
+            #expect(args[0] == .invariant(sema.types.stringType))
+            #expect(!sema.types.typeContainsAnyTypeParam(try #require(sema.bindings.exprTypes[reference])))
+        }
+    }
+
+    @Test(arguments: [
+        "val ref: KProperty0<Int> = Box(\"OK\")::value",
+        "val ref: KProperty1<Box<String>, String> = Box(\"OK\")::value",
+    ])
+    func rejectsIncompatibleBoundGenericPropertyReference(declaration: String) throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KProperty0
+        import kotlin.reflect.KProperty1
+        class Box<T>(val value: T)
+        fun main() { \(declaration) }
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], allowDefaultStdlibLibrary: true)
+        #expect(ctx.diagnostics.diagnostics.contains {
+            $0.severity == .error && $0.code == "KSWIFTK-SEMA-0468"
+        })
+    }
+
+    @Test func testUnboundMutablePropertyReferenceInfersKMutableProperty1WithoutExpectedType() throws {
+        let ctx = try semaContext(from: """
+        class C(var v: Int)
+        fun main() {
+            val ref = C::v
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+
+        let (symbol, _) = try classTypeSymbol(for: callableRefExprID, sema: sema)
+        #expect(
+            symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KMutableProperty1"],
+            "C::v of a `var` property without an expected type should infer KMutableProperty1<C, Int>, got fqName \(symbol.fqName.map { ctx.interner.resolve($0) })"
+        )
+    }
+
+    @Test func testBareTopLevelPropertyReferenceInfersKProperty0WithoutExpectedType() throws {
+        let ctx = try semaContext(from: """
+        val answer: Int = 42
+        fun main() {
+            val ref = ::answer
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+
+        let (symbol, args) = try classTypeSymbol(for: callableRefExprID, sema: sema)
+        #expect(
+            symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty0"],
+            "::answer without an expected type should infer KProperty0<Int>, got fqName \(symbol.fqName.map { ctx.interner.resolve($0) })"
+        )
+        #expect(args.count == 1, "KProperty0 takes one type argument (value).")
+    }
+
+    /// An explicit expected type must still win over the default (unchanged
+    /// pre-existing behavior — this test just pins it so a future change to
+    /// the default-inference path doesn't accidentally start overriding it).
+    @Test func testExplicitExpectedTypeStillWinsOverDefaultInference() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.reflect.KProperty1
+        class C(val v: Int)
+        fun main() {
+            val ref: KProperty1<C, Int> = C::v
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+
+        let (symbol, _) = try classTypeSymbol(for: callableRefExprID, sema: sema)
+        #expect(symbol.fqName.map { ctx.interner.resolve($0) } == ["kotlin", "reflect", "KProperty1"])
+    }
+
+    /// A property reference is also a valid function value in Kotlin
+    /// (`val f: (C) -> Int = C::v`, `list.map(C::v)`), so a function-typed
+    /// expected type must still be honored as-is — the same as before this
+    /// fix — rather than being overridden by the newly-inferred KPropertyN
+    /// default. This only pins the Sema-level type binding: whether the
+    /// resulting KIR/codegen path for a property reference bound to an
+    /// explicit function type actually links and runs correctly is tracked
+    /// separately in TODO.md (a pre-existing, unrelated bug — reproducible
+    /// on stock master with no dependency on this fix).
+    @Test func testExplicitFunctionTypeExpectedTypeStillWinsOverKPropertyDefault() throws {
+        let ctx = try semaContext(from: """
+        class C(val v: Int)
+        fun main() {
+            val f: (C) -> Int = C::v
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Expected clean compile, got: \(ctx.diagnostics.diagnostics)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callableRefExprID = try #require(firstExprID(in: ast) { _, expr in
+            if case .callableRef = expr { return true }
+            return false
+        })
+
+        let exprType = try #require(sema.bindings.exprTypes[callableRefExprID])
+        guard case .functionType = sema.types.kind(of: exprType) else {
+            Issue.record("Expected C::v bound to (C) -> Int to keep a function type, got \(sema.types.kind(of: exprType))")
+            return
+        }
+    }
+}
+
+@Suite
+struct PropertyAccessorSlotPlannerTests {
+    @Test
+    func leanPlannerPreservesInheritedSlotsAndAllocatesFreshSlots() throws {
+        let plan = try #require(LeanPropertyAccessorSlotPlanner.plan(
+            properties: [
+                .init(mutable: true, inheritedGetterSlot: 0, inheritedSetterSlot: 1),
+                .init(mutable: true, inheritedGetterSlot: nil, inheritedSetterSlot: nil),
+                .init(mutable: false, inheritedGetterSlot: nil, inheritedSetterSlot: nil),
+            ],
+            startSlot: 2
+        ))
+
+        #expect(plan.assignments == [
+            .init(getterSlot: 0, setterSlot: 1),
+            .init(getterSlot: 2, setterSlot: 3),
+            .init(getterSlot: 4, setterSlot: nil),
+        ])
+        #expect(plan.nextSlot == 5)
+    }
+
+    @Test
+    func layoutSynthesisUsesLeanAccessorSlotPlan() throws {
+        let interner = StringInterner()
+        let symbols = SymbolTable()
+        let baseName = interner.intern("Base")
+        let derivedName = interner.intern("Derived")
+        let valueName = interner.intern("value")
+        let freshName = interner.intern("fresh")
+
+        let base = symbols.define(
+            kind: .class,
+            name: baseName,
+            fqName: [baseName],
+            declSite: nil,
+            visibility: .public
+        )
+        let baseValue = symbols.define(
+            kind: .property,
+            name: valueName,
+            fqName: [baseName, valueName],
+            declSite: nil,
+            visibility: .public,
+            flags: [.openType, .mutable]
+        )
+        symbols.setParentSymbol(base, for: baseValue)
+
+        let derived = symbols.define(
+            kind: .class,
+            name: derivedName,
+            fqName: [derivedName],
+            declSite: nil,
+            visibility: .public
+        )
+        let derivedValue = symbols.define(
+            kind: .property,
+            name: valueName,
+            fqName: [derivedName, valueName],
+            declSite: nil,
+            visibility: .public,
+            flags: [.overrideMember, .mutable]
+        )
+        symbols.setParentSymbol(derived, for: derivedValue)
+        let fresh = symbols.define(
+            kind: .property,
+            name: freshName,
+            fqName: [derivedName, freshName],
+            declSite: nil,
+            visibility: .public,
+            flags: [.openType, .mutable]
+        )
+        symbols.setParentSymbol(derived, for: fresh)
+        symbols.setDirectSupertypes([base], for: derived)
+
+        let baseGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: baseValue)
+        let baseSetter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: baseValue)
+        let derivedGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: derivedValue)
+        let derivedSetter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: derivedValue)
+        let freshGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: fresh)
+        let freshSetter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: fresh)
+        var slots: [SymbolID: Int] = [:]
+        var nextSlot = 2
+
+        DataFlowSemaPhase.assignPropertyAccessorVtableSlots(
+            for: try #require(symbols.symbol(derived)),
+            symbols: symbols,
+            inheritedVtable: [baseGetter: 0, baseSetter: 1],
+            vtableSlots: &slots,
+            nextVtableSlot: &nextSlot
+        )
+
+        #expect(slots[derivedGetter] == 0)
+        #expect(slots[derivedSetter] == 1)
+        #expect(slots[freshGetter] == 2)
+        #expect(slots[freshSetter] == 3)
+        #expect(nextSlot == 4)
+    }
+}
+#endif

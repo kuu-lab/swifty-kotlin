@@ -16,14 +16,13 @@ struct ObjectLiteralNestedInnerClassTests {
                 val a = A("OK")
                 inner class A(val ok: String)
                 """
-        let ctx = makeContextFromSource("""
+        let ctx = try loweringContext(from: """
         fun box(): String {
             return object {
                 \(members)
             }.a.ok
         }
-        """)
-        try runToLowering(ctx)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics
             .filter { $0.severity == .error }

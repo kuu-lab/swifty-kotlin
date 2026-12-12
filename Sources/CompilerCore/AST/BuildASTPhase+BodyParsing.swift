@@ -214,14 +214,8 @@ extension BuildASTPhase {
             let cls = classifyContinuationToken(kind)
             return cls + (isBinaryOperatorToken(kind) ? 256 : 0)
         }
-        var input: [UInt64] = [UInt64(prevArray.count)]
-        input.reserveCapacity(prevArray.count + 4)
-        for token in prevArray {
-            input.append(encoded(token.kind))
-        }
+        let previous = prevArray.map { encoded($0.kind) }
         let nextArray = Array(nextHead.prefix(2))
-        input.append(nextArray.count > 0 ? encoded(nextArray[0].kind) : 0)
-        input.append(nextArray.count > 1 ? encoded(nextArray[1].kind) : 0)
 
         var oracle: UInt64 = 0
         if KotlinParser.endsWithPendingInfixOperator(previousTail) { oracle |= 1 }
@@ -234,13 +228,16 @@ extension BuildASTPhase {
         {
             oracle |= 8
         }
-        if nextArray.first?.kind == .keyword(.while), isDoWhileExpressionPrefix(previousTail) { oracle |= 16 }
         if let first = nextArray.first, LeanParser.continuesExpressionBeforeNewline(first, diagnostics: diagnostics) { oracle |= 32 }
         if nextArray.first?.kind == .symbol(.assign), isDeclarationAssignmentContinuation(previousTail) { oracle |= 64 }
         if nextArray.first?.kind == .symbol(.lBrace), canAcceptTrailingLambda(on: previousTail) { oracle |= 128 }
         if allowsContextualAnonymousFunctionContinuation { oracle |= 256 }
-        input.append(oracle)
-        return LeanParser.continuationBoundaryDecide(input)
+        return LeanParser.runScan(ContinuationBoundaryInput(
+            previous: previous,
+            nextFirst: nextArray.count > 0 ? encoded(nextArray[0].kind) : 0,
+            nextSecond: nextArray.count > 1 ? encoded(nextArray[1].kind) : 0,
+            oracle: oracle
+        ))?.continues
     }
 
     private static func canStartModifiedAnonymousFunction(_ kind: TokenKind) -> Bool {
@@ -448,23 +445,6 @@ extension BuildASTPhase {
         return nil
     }
 
-    private static func isDoWhileExpressionPrefix<C: BidirectionalCollection>(
-        _ tokens: C
-    ) -> Bool where C.Element == Token {
-        var index = tokens.startIndex
-        while index < tokens.endIndex {
-            guard tokens[index].kind.isLabelName else { break }
-            let afterName = tokens.index(after: index)
-            guard afterName < tokens.endIndex,
-                  tokens[afterName].kind == .symbol(.at)
-            else {
-                break
-            }
-            index = tokens.index(after: afterName)
-        }
-        return index < tokens.endIndex && tokens[index].kind == .keyword(.do)
-    }
-
     private static func isDeclarationAssignmentContinuation<C: Collection>(_ tokens: C) -> Bool where C.Element == Token {
         var depth = BracketDepth()
         var sawDeclaration = false
@@ -484,24 +464,7 @@ extension BuildASTPhase {
     }
 
     func filterTopLevelSemicolons(_ tokens: ArraySlice<Token>) -> [Token] {
-        if let filtered = LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics) {
-            return filtered
-        }
-        var result: [Token] = []
-        result.reserveCapacity(tokens.count)
-        var braceDepth = 0
-        for token in tokens {
-            switch token.kind {
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            default: break
-            }
-            if token.kind == .symbol(.semicolon), braceDepth == 0 {
-                continue
-            }
-            result.append(token)
-        }
-        return result
+        requireLeanResult(LeanParser.filterTopLevelSemicolons(tokens, diagnostics: diagnostics))
     }
 
     private static func trailingLambdaSetBit(_ bit: Int, when value: Bool, into word: inout UInt64) {
@@ -582,8 +545,9 @@ extension BuildASTPhase {
         // propagation, annotation-target validation and symbol annotation
         // registration pick them up (KUU-3920 forwarded only `@Suppress`;
         // KUU-4284 forwards every declaration annotation).
-        let localDeclAnnotations = annotationsFromTokens(filtered, interner: interner)
-        let strippedFiltered = Self.skipLeadingLocalAnnotations(filtered, interner: interner)
+        let declarationTokens = Self.skipLeadingLocalDeclarationLabels(filtered)
+        let localDeclAnnotations = annotationsFromTokens(declarationTokens, interner: interner)
+        let strippedFiltered = Self.skipLeadingLocalAnnotations(declarationTokens, interner: interner)
         if let expr = parseLocalFunDeclExpr(from: raw, interner: interner, astArena: astArena) {
             return expr
         }

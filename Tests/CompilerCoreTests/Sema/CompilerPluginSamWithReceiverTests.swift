@@ -41,16 +41,9 @@ struct CompilerPluginSamWithReceiverTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [pluginFlag]
-            )
-            try runToLowering(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "sam-with-receiver lambda with `this.add(32)` must compile cleanly, got: \(errors.map(\.message))")
-        }
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "sam-with-receiver lambda with `this.add(32)` must compile cleanly, got: \(errors.map(\.message))")
     }
 
     @Test
@@ -77,16 +70,9 @@ struct CompilerPluginSamWithReceiverTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: []
-            )
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(!errors.isEmpty, "Without sam-with-receiver plugin, `this.add(32)` must fail")
-        }
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], emit: .kirDump, frontendFlags: [], includeStdlib: true)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(!errors.isEmpty, "Without sam-with-receiver plugin, `this.add(32)` must fail")
     }
 
     @Test
@@ -113,16 +99,9 @@ struct CompilerPluginSamWithReceiverTests {
             }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [pluginFlag]
-            )
-            try runToLowering(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Multi-param sam-with-receiver must pass remaining args properly, got: \(errors.map(\.message))")
-        }
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Multi-param sam-with-receiver must pass remaining args properly, got: \(errors.map(\.message))")
     }
 
     @Test
@@ -159,7 +138,8 @@ struct CompilerPluginSamWithReceiverTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }

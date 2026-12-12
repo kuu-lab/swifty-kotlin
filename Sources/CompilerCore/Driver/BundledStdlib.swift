@@ -65,9 +65,7 @@ package enum BundledStdlib {
 
         var bundledSources: [(path: String, contents: Data)] = []
         func add(relativePath: String, contents: Data) {
-            if profile != .full,
-               !profile.includes(package: StdlibProfile.declaredPackage(in: contents))
-            {
+            if profile != .full, !profile.includes(source: contents) {
                 return
             }
             bundledSources.append((path: "__bundled_\(relativePath).kt", contents: contents))

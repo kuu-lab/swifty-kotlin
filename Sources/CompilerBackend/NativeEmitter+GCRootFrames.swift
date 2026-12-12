@@ -5,17 +5,77 @@ extension NativeEmitter.FunctionEmissionContext {
         let parameterIndices = function.params.indices.filter {
             usesRuntimeCallbackRawABI || isGCRootReferenceType(function.params[$0].type)
         }
-        let expressionIDs = Set(function.body.flatMap(gcExpressionIDs(in:)))
-            .filter { isGCRootReferenceType(module.arena.exprType($0)) }
-            .sorted { $0.rawValue < $1.rawValue }
-        let rootCount = parameterIndices.count + expressionIDs.count
-        guard rootCount > 0 else { return }
-        guard let rootPlan = LeanGCRootFramePlanner.slots(
+        var instructionWords: [UInt64] = [0]
+        var referenceEligibilityByExpressionID: [Int32: Bool] = [:]
+        for instruction in function.body {
+            switch instruction {
+            case .nop, .beginBlock, .endBlock, .label(_), .jump(_), .returnUnit,
+                 .endNonLocalReturnScope, .beginFinallyCleanup(_), .endFinallyCleanup,
+                 .beginFinallyGuard, .endFinallyGuard:
+                break
+            case let .jumpIfEqual(lhs, rhs, _):
+                try appendGCRootFrameInstruction(.jumpIfEqual, expressions: [lhs, rhs],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .constValue(result, _):
+                try appendGCRootFrameInstruction(.constValue, expressions: [result],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .binary(_, lhs, rhs, result):
+                try appendGCRootFrameInstruction(.binary, expressions: [lhs, rhs, result],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .unary(_, operand, result):
+                try appendGCRootFrameInstruction(.unary, expressions: [operand, result],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .nullAssert(operand, result):
+                try appendGCRootFrameInstruction(.nullAssert, expressions: [operand, result],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .call(_, _, arguments, result, _, thrownResult, _, _):
+                try appendGCRootFrameInstruction(.call, expressions: arguments + [result, thrownResult].compactMap { $0 },
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .virtualCall(_, _, receiver, arguments, result, _, thrownResult, _):
+                try appendGCRootFrameInstruction(.virtualCall, expressions: [receiver] + arguments + [result, thrownResult].compactMap { $0 },
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .jumpIfNotNull(value, _):
+                try appendGCRootFrameInstruction(.jumpIfNotNull, expressions: [value],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .copy(from, to):
+                try appendGCRootFrameInstruction(.copy, expressions: [from, to],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .storeGlobal(value, _):
+                try appendGCRootFrameInstruction(.storeGlobal, expressions: [value],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .loadGlobal(result, _):
+                try appendGCRootFrameInstruction(.loadGlobal, expressions: [result],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .rethrow(value):
+                try appendGCRootFrameInstruction(.rethrow, expressions: [value],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .returnValue(value):
+                try appendGCRootFrameInstruction(.returnValue, expressions: [value],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .resumeNonLocalReturn(value):
+                try appendGCRootFrameInstruction(.resumeNonLocalReturn, expressions: [value],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .returnIfEqual(lhs, rhs):
+                try appendGCRootFrameInstruction(.returnIfEqual, expressions: [lhs, rhs],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .nonLocalReturn(value, _):
+                try appendGCRootFrameInstruction(.nonLocalReturn, expressions: value.map { [$0] } ?? [],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            case let .beginNonLocalReturnScope(value, _, _):
+                try appendGCRootFrameInstruction(.beginNonLocalReturnScope, expressions: [value],
+                    eligibilityByExpressionID: &referenceEligibilityByExpressionID, words: &instructionWords)
+            }
+        }
+        guard !parameterIndices.isEmpty || referenceEligibilityByExpressionID.values.contains(true) else { return }
+        guard let rootPlan = LeanGCRootFramePlanner.plan(
             parameterIndices: parameterIndices,
-            expressionIDs: expressionIDs.map(\.rawValue)
+            instructionWords: instructionWords
         ) else {
             throw LLVMBackendError.nativeEmissionFailed("Lean GC root frame planner unavailable")
         }
+        let expressionIDs = rootPlan.expressionIDs.map(KIRExprID.init(rawValue:))
+        let rootCount = parameterIndices.count + expressionIDs.count
+        guard rootCount > 0 else { return }
         guard bindings.typeOfFn != nil, bindings.getTypeKindFn != nil,
               let pointerType = typeLowering?.dataPointerType,
               let arrayType = bindings.arrayType(element: int64Type, count: rootCount),
@@ -72,14 +132,18 @@ extension NativeEmitter.FunctionEmissionContext {
             gcRootFrameSlotOrdinalByExpression[expressionID.rawValue] = rootPlan.expressionSlots[ordinal]
         }
 
-        for slot in Array(gcRootSlotsByParameter.values) + Array(gcRootSlotsByExpression.values) {
+        let parameterRoots = parameterIndices.compactMap { index in
+            gcRootSlotsByParameter[index].map { (index, $0) }
+        }
+        let expressionRoots = expressionIDs.compactMap { gcRootSlotsByExpression[$0.rawValue] }
+        for slot in parameterRoots.map(\.1) + expressionRoots {
             guard bindings.buildStore(builder, value: zeroValue, pointer: slot) != nil else {
                 throw LLVMBackendError.nativeEmissionFailed("failed to initialize GC root slot")
             }
         }
         // Register the frame with its raw reference parameters already in
         // place, so a collector never observes a partially published frame.
-        for (parameterIndex, slot) in gcRootSlotsByParameter {
+        for (parameterIndex, slot) in parameterRoots {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 throw LLVMBackendError.nativeEmissionFailed("missing GC root parameter")
             }
@@ -112,18 +176,17 @@ extension NativeEmitter.FunctionEmissionContext {
             throw LLVMBackendError.nativeEmissionFailed("failed to register GC root frame")
         }
 
-        for (parameterIndex, slot) in gcRootSlotsByParameter {
+        for (parameterIndex, slot) in parameterRoots {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 continue
             }
-            emitGCRootStore(slot: slot, value: value, name: "gc_param_store_\(parameterIndex)")
+            emitGCRootStore(slot: slot, value: value)
         }
     }
 
     func emitGCRootStore(
         slot: LLVMCAPIBindings.LLVMValueRef,
-        value: LLVMCAPIBindings.LLVMValueRef,
-        name: String
+        value: LLVMCAPIBindings.LLVMValueRef
     ) {
         guard !bindings.isAggregateStructValue(value) else { return }
         // The collector reads these slots only after the mutator parks at a
@@ -137,7 +200,7 @@ extension NativeEmitter.FunctionEmissionContext {
         guard let slot = gcRootSlotsByExpression[expressionID.rawValue] else {
             return
         }
-        emitGCRootStore(slot: slot, value: value, name: "gc_expr_store_\(expressionID.rawValue)")
+        emitGCRootStore(slot: slot, value: value)
     }
 
     func hasGCRootSlot(for expressionID: KIRExprID?) -> Bool {
@@ -251,36 +314,26 @@ extension NativeEmitter.FunctionEmissionContext {
         }
     }
 
-    private func gcExpressionIDs(in instruction: KIRInstruction) -> [KIRExprID] {
-        switch instruction {
-        case let .constValue(result, _):
-            return [result]
-        case let .binary(_, lhs, rhs, result):
-            return [lhs, rhs, result]
-        case let .jumpIfEqual(lhs, rhs, _), let .returnIfEqual(lhs, rhs):
-            return [lhs, rhs]
-        case let .unary(_, operand, result), let .nullAssert(operand, result):
-            return [operand, result]
-        case let .call(_, _, arguments, result, _, thrownResult, _, _):
-            return arguments + [result, thrownResult].compactMap { $0 }
-        case let .virtualCall(_, _, receiver, arguments, result, _, thrownResult, _):
-            return [receiver] + arguments + [result, thrownResult].compactMap { $0 }
-        case let .jumpIfNotNull(value, _), let .rethrow(value), let .returnValue(value), let .resumeNonLocalReturn(value):
-            return [value]
-        case let .copy(from, to):
-            return [from, to]
-        case let .storeGlobal(value, _):
-            return [value]
-        case let .loadGlobal(result, _):
-            return [result]
-        case let .nonLocalReturn(value, _):
-            return value.map { [$0] } ?? []
-        case let .beginNonLocalReturnScope(value, _, _):
-            return [value]
-        case .nop, .beginBlock, .endBlock, .label, .jump, .returnUnit,
-             .endNonLocalReturnScope, .beginFinallyGuard, .endFinallyGuard,
-             .beginFinallyCleanup, .endFinallyCleanup:
-            return []
+    private func appendGCRootFrameInstruction(
+        _ kind: LeanGCRootFramePlanner.InstructionKind,
+        expressions: [KIRExprID],
+        eligibilityByExpressionID: inout [Int32: Bool],
+        words: inout [UInt64]
+    ) throws {
+        guard !expressions.isEmpty else { return }
+        let rootEligible = expressions.map { expressionID in
+            if let cached = eligibilityByExpressionID[expressionID.rawValue] { return cached }
+            let eligible = isGCRootReferenceType(module.arena.exprType(expressionID))
+            eligibilityByExpressionID[expressionID.rawValue] = eligible
+            return eligible
+        }
+        guard LeanGCRootFramePlanner.appendInstruction(
+            kind,
+            expressionIDs: expressions.map(\.rawValue),
+            rootEligible: rootEligible,
+            to: &words
+        ) else {
+            throw LLVMBackendError.nativeEmissionFailed("failed to encode Lean GC root frame input")
         }
     }
 

@@ -686,16 +686,13 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(["box_int_static", "box_bool_static"], in: RuntimeABISpec.staticPrimitiveBoxingFunctions)
-            try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let functions = try abiFunctions(["box_int_static", "box_bool_static"], in: RuntimeABISpec.staticPrimitiveBoxingFunctions)
+        try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
     }
 
     @Test
@@ -707,24 +704,21 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 
-            let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
-            let functions = try abiFunctions(
-                ["box_int_static", "box_bool_static", "unbox_int_static", "unbox_bool_static"],
-                in: RuntimeABISpec.staticPrimitiveBoxingFunctions
-            )
-            #expect(functions.allSatisfy { !$0.isThrowing })
-            let boxingThrowFlags = functions.flatMap { throwFlags[$0.name] ?? [] }
-            #expect(!(boxingThrowFlags.isEmpty))
-            #expect(boxingThrowFlags.allSatisfy { $0 == false })
-        }
+        let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
+        let functions = try abiFunctions(
+            ["box_int_static", "box_bool_static", "unbox_int_static", "unbox_bool_static"],
+            in: RuntimeABISpec.staticPrimitiveBoxingFunctions
+        )
+        #expect(functions.allSatisfy { !$0.isThrowing })
+        let boxingThrowFlags = functions.flatMap { throwFlags[$0.name] ?? [] }
+        #expect(!(boxingThrowFlags.isEmpty))
+        #expect(boxingThrowFlags.allSatisfy { $0 == false })
     }
 
     @Test
@@ -773,15 +767,12 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            try expectArrayRuntimeCallsThrow(body: body, interner: ctx.interner)
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        try expectArrayRuntimeCallsThrow(body: body, interner: ctx.interner)
     }
 
     @Test
@@ -830,15 +821,12 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            try expectArrayRuntimeCallsThrow(body: body, interner: ctx.interner)
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        try expectArrayRuntimeCallsThrow(body: body, interner: ctx.interner)
     }
 
     @Test
@@ -852,20 +840,17 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let viewBridge = try abiFunctions(["shortArray_asUShortArray"], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
-            let objectAllocation = try abiFunctions(["object_new"], in: RuntimeABISpec.arrayFunctions)
-            let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(viewBridge.allSatisfy { callNames.contains($0.name) })
-            #expect(containsKotlinCallee("asShortArray", in: callNames))
-            #expect(objectAllocation.allSatisfy { !callNames.contains($0.name) })
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let viewBridge = try abiFunctions(["shortArray_asUShortArray"], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
+        let objectAllocation = try abiFunctions(["object_new"], in: RuntimeABISpec.arrayFunctions)
+        let callNames = extractCallees(from: body, interner: ctx.interner)
+        #expect(viewBridge.allSatisfy { callNames.contains($0.name) })
+        #expect(containsKotlinCallee("asShortArray", in: callNames))
+        #expect(objectAllocation.allSatisfy { !callNames.contains($0.name) })
     }
 
     @Test
@@ -880,37 +865,34 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let sema = try #require(ctx.sema)
-            let makeSymbol = try #require(sema.symbols.lookupByShortName(ctx.interner.intern("make")).first)
-            let signature = try #require(sema.symbols.functionSignature(for: makeSymbol))
-            guard case let .classType(classType) = sema.types.kind(of: signature.returnType),
-                  let symbol = sema.symbols.symbol(classType.classSymbol)
-            else {
-                Issue.record("Expected make() to return a nominal UIntArray type.")
-                return
-            }
-            let uintArraySymbol = try #require(sema.symbols.lookup(fqName: ["kotlin", "UIntArray"].map(ctx.interner.intern)))
-            #expect(symbol.id == uintArraySymbol)
-
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            try expectArrayRuntimeCallsThrow(body: body, interner: ctx.interner)
-
-            let makeBody = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
-            let makeCallNames = extractCallees(from: makeBody, interner: ctx.interner)
-            let allocation = try abiFunctions(["array_new"], in: RuntimeABISpec.arrayFunctions)
-            let stores = try abiFunctions(["array_set"], in: RuntimeABISpec.arrayFunctions)
-            let genericFactory = try abiFunctions(["array_of"], in: RuntimeABISpec.collectionFunctions)
-            #expect(allocation.allSatisfy { makeCallNames.contains($0.name) })
-            #expect(stores.allSatisfy { function in makeCallNames.filter { $0 == function.name }.count == 2 })
-            #expect(genericFactory.allSatisfy { !makeCallNames.contains($0.name) })
-            #expect(!makeCallNames.contains("uintArrayOf"))
+        let sema = try #require(ctx.sema)
+        let makeSymbol = try #require(sema.symbols.lookupByShortName(ctx.interner.intern("make")).first)
+        let signature = try #require(sema.symbols.functionSignature(for: makeSymbol))
+        guard case let .classType(classType) = sema.types.kind(of: signature.returnType),
+              let symbol = sema.symbols.symbol(classType.classSymbol)
+        else {
+            Issue.record("Expected make() to return a nominal UIntArray type.")
+            return
         }
+        let uintArraySymbol = try #require(ctx.symbol("kotlin.UIntArray"))
+        #expect(symbol.id == uintArraySymbol)
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        try expectArrayRuntimeCallsThrow(body: body, interner: ctx.interner)
+
+        let makeBody = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
+        let makeCallNames = extractCallees(from: makeBody, interner: ctx.interner)
+        let allocation = try abiFunctions(["array_new"], in: RuntimeABISpec.arrayFunctions)
+        let stores = try abiFunctions(["array_set"], in: RuntimeABISpec.arrayFunctions)
+        let genericFactory = try abiFunctions(["array_of"], in: RuntimeABISpec.collectionFunctions)
+        #expect(allocation.allSatisfy { makeCallNames.contains($0.name) })
+        #expect(stores.allSatisfy { function in makeCallNames.filter { $0 == function.name }.count == 2 })
+        #expect(genericFactory.allSatisfy { !makeCallNames.contains($0.name) })
+        #expect(!makeCallNames.contains("uintArrayOf"))
     }
 
     @Test
@@ -922,17 +904,14 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
 
-            #expect(throwFlags["getValue"]?.allSatisfy { $0 == true } == true, "Map.getValue should be lowered as throwing so ABI lowering wires outThrown.")
-        }
+        #expect(throwFlags["getValue"]?.allSatisfy { $0 == true } == true, "Map.getValue should be lowered as throwing so ABI lowering wires outThrown.")
     }
 
     @Test
@@ -990,17 +969,14 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(["mutable_list_add_at", "mutable_list_set"], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
-            #expect(functions.allSatisfy { $0.isThrowing })
-            try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let functions = try abiFunctions(["mutable_list_add_at", "mutable_list_set"], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
+        #expect(functions.allSatisfy { $0.isThrowing })
+        try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
     }
 
     @Test
@@ -1015,19 +991,16 @@ struct BuildKIRCodegenRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+        try LoweringPhase().run(ctx)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions([
-                "mutable_list_add", "mutable_set_add", "mutable_map_put", "mutable_map_remove", "mutable_map_clear",
-            ], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
-            #expect(functions.allSatisfy { $0.isThrowing })
-            try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let functions = try abiFunctions([
+            "mutable_list_add", "mutable_set_add", "mutable_map_put", "mutable_map_remove", "mutable_map_clear",
+        ], in: RuntimeABISpec.collectionFunctions, privateBridge: true)
+        #expect(functions.allSatisfy { $0.isThrowing })
+        try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
     }
 
     @Test
@@ -1057,63 +1030,60 @@ struct BuildKIRCodegenRegressionTests {
         enum class Kind { A, B }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "Typed", emit: .kirDump)
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: source, moduleName: "Typed", emit: .kirDump, includeStdlib: true)
 
-            let ast = try #require(ctx.ast)
-            let declarations = ast.arena.declarations()
-            #expect(declarations.count >= 8)
+        let ast = try #require(ctx.ast)
+        let declarations = ast.arena.declarations()
+        #expect(declarations.count >= 8)
 
-            var sawTypedParameter = false
-            var sawFunctionReturnType = false
-            var sawFunctionReceiverType = false
-            var sawExplicitPropertyType = false
-            var sawDelegatedPropertyWithoutType = false
+        var sawTypedParameter = false
+        var sawFunctionReturnType = false
+        var sawFunctionReceiverType = false
+        var sawExplicitPropertyType = false
+        var sawDelegatedPropertyWithoutType = false
 
-            for decl in declarations {
-                switch decl {
-                case let .funDecl(fn):
-                    if fn.returnType != nil {
-                        sawFunctionReturnType = true
-                    }
-                    if fn.receiverType != nil {
-                        sawFunctionReceiverType = true
-                    }
-                    if fn.valueParams.contains(where: { $0.type != nil }) {
-                        sawTypedParameter = true
-                    }
-                case let .propertyDecl(property):
-                    if let typeID = property.type, let typeRef = ast.arena.typeRef(typeID) {
-                        sawExplicitPropertyType = true
-                        if case let .named(path, _, _) = typeRef {
-                            #expect(!(path.isEmpty))
-                        }
-                    } else if property.delegateExpression != nil {
-                        sawDelegatedPropertyWithoutType = true
-                    }
-                default:
-                    continue
+        for decl in declarations {
+            switch decl {
+            case let .funDecl(fn):
+                if fn.returnType != nil {
+                    sawFunctionReturnType = true
                 }
+                if fn.receiverType != nil {
+                    sawFunctionReceiverType = true
+                }
+                if fn.valueParams.contains(where: { $0.type != nil }) {
+                    sawTypedParameter = true
+                }
+            case let .propertyDecl(property):
+                if let typeID = property.type, let typeRef = ast.arena.typeRef(typeID) {
+                    sawExplicitPropertyType = true
+                    if case let .named(path, _, _) = typeRef {
+                        #expect(!(path.isEmpty))
+                    }
+                } else if property.delegateExpression != nil {
+                    sawDelegatedPropertyWithoutType = true
+                }
+            default:
+                continue
             }
-
-            #expect(sawTypedParameter)
-            #expect(sawFunctionReturnType)
-            #expect(sawFunctionReceiverType)
-            #expect(sawExplicitPropertyType)
-            #expect(sawDelegatedPropertyWithoutType)
-
-            let sema = try #require(ctx.sema)
-            #expect(!(sema.symbols.allSymbols().isEmpty))
-            #expect(!(sema.bindings.exprTypes.isEmpty))
-            let decorateSymbol = try #require(sema.symbols.lookup(fqName: ["typed", "demo", "decorate"].map(ctx.interner.intern)))
-            let signature = try #require(sema.symbols.functionSignature(for: decorateSymbol))
-            #expect(signature.receiverType == sema.types.stringType)
-
-            let codes = Set(ctx.diagnostics.diagnostics.map(\.code))
-            #expect(codes.contains("KSWIFTK-TYPE-0002"))
-            #expect(codes.contains("KSWIFTK-SEMA-0001"))
         }
+
+        #expect(sawTypedParameter)
+        #expect(sawFunctionReturnType)
+        #expect(sawFunctionReceiverType)
+        #expect(sawExplicitPropertyType)
+        #expect(sawDelegatedPropertyWithoutType)
+
+        let sema = try #require(ctx.sema)
+        #expect(!(sema.symbols.allSymbols().isEmpty))
+        #expect(!(sema.bindings.exprTypes.isEmpty))
+        let decorateSymbol = try #require(ctx.symbol("typed.demo.decorate"))
+        let signature = try #require(sema.symbols.functionSignature(for: decorateSymbol))
+        #expect(signature.receiverType == sema.types.stringType)
+
+        let codes = Set(ctx.diagnostics.diagnostics.map(\.code))
+        #expect(codes.contains("KSWIFTK-TYPE-0002"))
+        #expect(codes.contains("KSWIFTK-SEMA-0001"))
     }
 
     @Test
@@ -1122,17 +1092,14 @@ struct BuildKIRCodegenRegressionTests {
             ("implicit", "fun main() { var s = 0; repeat(5) { if (it == 3) return@repeat; s += it }; println(s) }"),
             ("explicit", "fun main() { var s = 0; repeat(5) lbl@{ if (it == 3) return@lbl; s += it }; println(s) }"),
         ] {
-            try withTemporaryFile(contents: source) { path in
-                let ctx = makeCompilationContext(inputs: [path], emit: .kirDump)
-                try runToKIR(ctx)
-                let module = try #require(ctx.kir)
-                let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-                let returnCount = body.filter { instruction in
-                    if case .returnUnit = instruction { return true }
-                    return false
-                }.count
-                #expect(returnCount <= 1, "\(label): return@ must not return from the enclosing function")
-            }
+            let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
+            let module = try #require(ctx.kir)
+            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+            let returnCount = body.filter { instruction in
+                if case .returnUnit = instruction { return true }
+                return false
+            }.count
+            #expect(returnCount <= 1, "\(label): return@ must not return from the enclosing function")
         }
     }
 }

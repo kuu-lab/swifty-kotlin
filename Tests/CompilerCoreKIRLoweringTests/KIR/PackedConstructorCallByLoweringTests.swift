@@ -6,14 +6,13 @@ import Testing
 struct PackedConstructorCallByLoweringTests {
     @Test(arguments: ["Int", "String", "Double"])
     func reflectionConstructorHasSeparatePackedAllocatingWrapper(element: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Packed(vararg values: \(element)) { val count = values.size }
         fun probe() {
             val reference: (\(element)) -> Packed = ::Packed
             val reflected = ::Packed
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -54,11 +53,10 @@ struct PackedConstructorCallByLoweringTests {
     @Test(arguments: ["String", "Double"])
     func optionalConstructorCloneKeepsPackedStorageAndDefaultMask(element: String) throws {
         let defaultValue = element == "String" ? "arrayOf(\"default\")" : "doubleArrayOf(1.5)"
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class OptionalPacked(vararg values: \(element) = \(defaultValue)) { val count = values.size }
         fun probe() { val reference = ::OptionalPacked }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -88,11 +86,10 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test
     func ordinaryOptionalVarargUsesDefaultMaskWithArrayStorage() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun defaults(vararg values: Double = doubleArrayOf(1.5)) = values.size
         fun probe() = defaults()
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -110,21 +107,19 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test(arguments: ["listOf(\"wrong\")", "arrayOf(1)"])
     func referenceVarargDefaultRejectsListAndWrongElement(defaultExpression: String) throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun invalid(vararg values: String = \(defaultExpression)) = values.size
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "A vararg declaration default must be its source array type")
     }
 
     @Test
     func tailrecOptionalReferenceDefaultUsesPackedTemporary() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         tailrec fun repeat(n: Int, vararg values: String = arrayOf("default")): Int =
             if (n == 0) values.size else repeat(n - 1)
         fun probe() = repeat(1)
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -143,15 +138,14 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test
     func referenceBodyAndConstructorPropertyKeepThePackedArray() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Words(vararg val words: String)
         open class BaseWords { open fun pack(vararg words: String): Array<out String> = words }
         class DerivedWords : BaseWords() { override fun pack(vararg words: String): Array<out String> = words }
         fun virtualProbe(base: BaseWords) { val whole: (Array<out String>) -> Array<out String> = base::pack; val scalar: (String) -> Array<out String> = base::pack }
         fun words(vararg values: String): Array<out String> = values
         fun probe() { val function: (Array<out String>) -> Array<out String> = ::words; val constructor: (Array<out String>) -> Words = ::Words }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -173,14 +167,13 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test
     func nonVarargReifiedClassAndComponentSlotsAreIndependent() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         inline fun <reified T> token(value: T): String = T::class.simpleName ?: "?"
         inline fun <reified T> defaults(value: T? = null): Array<T> = emptyArray<T>()
         inline fun <reified A, reified B> ordered(supplier: () -> Array<B> = { emptyArray<B>() }): Pair<Array<A>, Array<B>> = Pair(emptyArray<A>(), supplier())
         fun probe() = token<String>("x")
         fun pairProbe() = ordered<String, Array<String>>()
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let token = try findKIRFunction(named: "token", in: module, interner: ctx.interner)
@@ -219,7 +212,7 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test
     func typedEmptyArrayFactoriesCarryComponentMetadata() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun strings() = emptyArray<String>()
         fun nested() = emptyArray<Array<String>>()
         fun boxedInts() = emptyArray<Int>()
@@ -230,8 +223,7 @@ struct PackedConstructorCallByLoweringTests {
             boxedInts()
             reifiedEmpty<Array<String>>()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for name in ["strings", "nested", "boxedInts", "reifiedEmpty"] {
@@ -246,15 +238,14 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test
     func capturedReifiedDescriptorUsesOneRootedPairAndTwoDecodedSlots() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         inline fun <reified T> capture(): Array<T> { val supplier = { emptyArray<T>() }; return supplier() }
         inline fun <reified T> defaultCapture(value: Array<T> = run { val supplier = { emptyArray<T>() }; supplier() }): Array<T> = value
         inline fun <reified T> defaultSupplier(supplier: () -> Array<T> = { emptyArray<T>() }): Array<T> = supplier()
         fun probe() = capture<Array<String>>()
         fun defaultProbe() = defaultCapture<Array<String>>()
         fun supplierProbe() = defaultSupplier<Array<String>>()
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let capture = try findKIRFunction(named: "capture", in: module, interner: ctx.interner)
@@ -278,7 +269,7 @@ struct PackedConstructorCallByLoweringTests {
 
     @Test
     func genericCallableArrayAndScalarShapesStayDistinct() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun <T> identity(vararg values: T): Array<out T> = values
         fun nestedIdentity(vararg values: Array<String>): Array<out Array<String>> = values
         fun passthrough(values: Array<out String>): Array<out String> = values
@@ -290,8 +281,7 @@ struct PackedConstructorCallByLoweringTests {
             val scalarNullable: (String?) -> Array<out String?> = ::identity
             val nestedWhole: (Array<out Array<String>>) -> Array<out Array<String>> = ::nestedIdentity
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let passthrough = try findKIRFunction(named: "passthroughProbe", in: module, interner: ctx.interner)
@@ -331,11 +321,10 @@ struct PackedConstructorCallByLoweringTests {
         let declaration = generic
             ? "fun <T> identity(vararg values: T): Array<out T> = values"
             : "fun identity(vararg values: Array<String>): Array<out Array<String>> = values"
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         \(declaration)
         fun probe() { val invalid: (Array<String>) -> Array<out Array<String>> = ::identity }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Kotlin2.3.10 rejects generic and concrete Array-shaped scalar callable references")
     }
 

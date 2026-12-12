@@ -68,6 +68,7 @@ struct AtomicfuBundledSourceRegistrationTests {
             stdlib = nil
         }
         let ctx = makeCompilationContext(inputs: [path.path],
+            includeStdlib: true,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false)
         let provenance: [String: Any] = ["input": path.path,
             "stdlib": stdlib ?? "SOURCE", "include_stdlib": ctx.options.includeStdlib,
@@ -407,8 +408,7 @@ struct AtomicfuBundledSourceRegistrationTests {
                 .write(to: URL(fileURLWithPath: input).deletingLastPathComponent()
                     .appendingPathComponent("legacy-deprecation.diagnostics.json"))
             let sema = try #require(ctx.sema)
-            let legacy = try #require(sema.symbols.lookup(fqName:
-                ["kotlin", "native", "concurrent", "MutableData"].map(ctx.interner.intern)))
+            let legacy = try #require(ctx.symbol("kotlin.native.concurrent.MutableData"))
             let symbol = try #require(sema.symbols.symbol(legacy))
             try #require(symbol.kind == .class && symbol.visibility == .public)
             try #require(symbol.flags.contains(.importedLibrary) == library)

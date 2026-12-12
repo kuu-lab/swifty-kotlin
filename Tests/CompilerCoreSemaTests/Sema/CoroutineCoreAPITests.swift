@@ -1,0 +1,493 @@
+@testable import CompilerCore
+import TestStdlibCache
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct CoroutineAPIShapeTests {
+    @Test
+    func internalCoroutineDispatchAndStackTraceHelpersResolve() throws {
+        let ctx = try semaContext(from: """
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+        import kotlinx.coroutines.internal.isDispatchNeeded
+        import kotlinx.coroutines.internal.recoverStackTrace
+
+        fun recover(exception: Throwable, continuation: Continuation<*>): Throwable =
+            recoverStackTrace(exception, continuation)
+
+        fun dispatchNeeded(context: CoroutineContext): Boolean = isDispatchNeeded(context)
+        fun dispatcherMethod(dispatcher: CoroutineDispatcher, context: CoroutineContext): Boolean =
+            dispatcher.isDispatchNeeded(context)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func localInvisibleSuppressionAllowsWildcardInternalCoroutineImport() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.internal.*
+
+        fun recover(exception: Throwable, continuation: Continuation<*>): Throwable = try {
+            @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+            recoverStackTrace(exception, continuation)
+        } catch (_: Throwable) {
+            exception
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func localInvisibleSuppressionAllowsExplicitInternalCoroutineImport() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.internal.recoverStackTrace
+
+        fun recover(exception: Throwable, continuation: Continuation<*>): Throwable = try {
+            @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+            recoverStackTrace(exception, continuation)
+        } catch (_: Throwable) {
+            exception
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func wildcardInternalCoroutineImportStillChecksUnsuppressedUse() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.internal.*
+
+        fun recover(exception: Throwable, continuation: Continuation<*>): Throwable =
+            recoverStackTrace(exception, continuation)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
+                "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func fullyQualifiedInternalCoroutineCallsResolveUnderUseSiteSuppression() throws {
+        // KUU-3920: ktor-utils reaches `kotlinx.coroutines.internal` by FQN
+        // under @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE"), both at
+        // expression position and on a local `val` declaration.
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+
+        fun recoverBridged(exception: Throwable, continuation: Continuation<*>): Throwable = try {
+            @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+            kotlinx.coroutines.internal.recoverStackTrace(exception, continuation)
+        } catch (_: Throwable) {
+            exception
+        }
+
+        fun recoverDeclared(exception: Throwable): Throwable {
+            @Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+            val recovered = kotlinx.coroutines.internal.recoverStackTrace(exception)
+            return recovered
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func explicitJobImportResolvesFactoryAlongsideInterface() throws {
+        let ctx = try semaContext(from: """
+        import kotlinx.coroutines.Job
+        fun f() = Job()
+        fun child(parent: Job?) = Job(parent)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func jobFactoriesAndLaunchMatchPublicCoroutineShape() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+
+        fun factory(): CompletableJob = Job()
+        fun child(parent: Job?): CompletableJob = Job(parent = parent)
+        fun supervisor(parent: Job?): CompletableJob = SupervisorJob(parent)
+        fun launchValue(scope: CoroutineScope, context: CoroutineContext,
+                        block: suspend CoroutineScope.() -> Unit): Job =
+            scope.launch(context = context, start = CoroutineStart.LAZY, block = block)
+        suspend fun probe(scope: CoroutineScope, context: CoroutineContext, job: Job) {
+            scope.launch(context) {
+                val receiver: CoroutineScope = this
+                val ownContext: CoroutineContext = this.coroutineContext
+                launch(ownContext) { this.coroutineContext.job.ensureActive() }
+            }.join()
+            scope.launch(start = CoroutineStart.UNDISPATCHED) { }.join()
+            scope.launch { }.join()
+            val children: kotlin.sequences.Sequence<Job> = job.children
+            val handle: DisposableHandle = job.invokeOnCompletion { cause -> println(cause) }
+            job.cancelChildren()
+            job.getCancellationException()
+            job.join()
+        }
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let root = ["kotlinx", "coroutines"].map(ctx.interner.intern)
+        let launches = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("launch")])
+        #expect(launches.count == 1)
+        let launch = try #require(launches.first)
+        #expect(sema.symbols.isSourceBackedSymbol(launch))
+        let signature = try #require(sema.symbols.functionSignature(for: launch))
+        #expect(signature.valueParameterHasDefaultValues == [true, true, false])
+        #expect(signature.parameterTypes.count == 3)
+        guard case let .classType(contextType) = sema.types.kind(of: signature.parameterTypes[0]) else {
+            Issue.record("Expected a CoroutineContext parameter")
+            return
+        }
+        let contextName = sema.symbols.symbol(contextType.classSymbol)?.fqName.map(ctx.interner.resolve)
+        #expect(contextName == ["kotlin", "coroutines", "CoroutineContext"])
+        guard case let .functionType(block) = sema.types.kind(of: signature.parameterTypes[2]) else {
+            Issue.record("Expected a suspend receiver block")
+            return
+        }
+        #expect(block.receiver == signature.receiverType)
+        #expect(block.isSuspend)
+        #expect(block.returnType == sema.types.unitType)
+        let jobs = sema.symbols.lookupAll(fqName: root + [ctx.interner.intern("Job")]).filter {
+            let kind = sema.symbols.symbol($0)?.kind
+            return kind == .interface || kind == .class
+        }
+        #expect(jobs.count == 1)
+        let job = try #require(jobs.first)
+        let jobKind = sema.symbols.symbol(job)?.kind
+        #expect(jobKind == .interface)
+    }
+
+    @Test
+    func coroutineScopeExtensionCanCallBundledLaunchImplicitlyFromSource() throws {
+        try assertCoroutineScopeCanCallBundledLaunch(useArtifact: false)
+    }
+
+    @Test
+    func coroutineScopeExtensionCanCallBundledLaunchImplicitlyFromKlib() throws {
+        TestStdlibCache.shared.prepare()
+        try assertCoroutineScopeCanCallBundledLaunch(useArtifact: true)
+    }
+
+    private func assertCoroutineScopeCanCallBundledLaunch(useArtifact: Bool) throws {
+        // KUU-3036: the bundled external extension must remain available
+        // through a CoroutineScope extension's implicit receiver.
+        let ctx = makeContextFromSource("""
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+
+        fun CoroutineScope.launchWithContext(context: CoroutineContext): Job = launch(context) {
+            val receiver: CoroutineScope = this
+            println(receiver.coroutineContext)
+        }
+
+        fun CoroutineScope.launchWithDefaults(): Job = launch {
+            val receiver: CoroutineScope = this
+            println(receiver.coroutineContext)
+        }
+        """, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
+        if useArtifact {
+            #expect(ctx.options.stdlibLibraryPath != nil, "Expected the test stdlib artifact to be loaded")
+        }
+        try runSema(ctx)
+
+        let sema = try #require(ctx.sema)
+        let launchFQName = ["kotlinx", "coroutines", "launch"].map(ctx.interner.intern)
+        let launches = sema.symbols.lookupAll(fqName: launchFQName)
+        #expect(launches.count == 1, "Expected one bundled launch declaration, got: \(launches)")
+        let launch = try #require(launches.first)
+        let launchSignature = try #require(sema.symbols.functionSignature(for: launch))
+        let extensionSymbol = try #require(ctx.symbol("launchWithContext"))
+        let extensionSignature = try #require(sema.symbols.functionSignature(for: extensionSymbol))
+        let extensionReceiver = try #require(extensionSignature.receiverType)
+        #expect(launchSignature.receiverType == extensionReceiver)
+        #expect(launchSignature.parameterTypes.count == 3)
+        #expect(launchSignature.valueParameterHasDefaultValues == [true, true, false])
+        if launchSignature.parameterTypes.count == 3,
+           case let .functionType(block) = sema.types.kind(of: launchSignature.parameterTypes[2])
+        {
+            #expect(block.receiver == extensionReceiver)
+            #expect(block.isSuspend)
+            #expect(block.returnType == sema.types.unitType)
+        } else {
+            Issue.record("Expected launch's bundled block to be a suspend CoroutineScope receiver function")
+        }
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Unexpected errors for implicit CoroutineScope.launch calls (artifact: \(useArtifact)): \(ctx.diagnostics.diagnostics)"
+        )
+    }
+}
+
+@Suite
+struct CoroutineContextElementKeySourceTests {
+    @Test(arguments: [false, true])
+    func userKeyValueIsChosenAndUnrelatedObjectRejected(useLibrary: Bool) throws {
+        if useLibrary { TestStdlibCache.shared.prepare() }
+        let source = """
+        import kotlin.coroutines.CoroutineContext
+        object Key : CoroutineContext.Key<Element>
+        class Element : CoroutineContext.Element {
+            override val key: CoroutineContext.Key<*> = Key
+        }
+        object Wrong
+        class BadElement : CoroutineContext.Element {
+            override val key: CoroutineContext.Key<*> = Wrong
+        }
+        """
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: useLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        if useLibrary { #expect(context.options.stdlibLibraryPath != nil) }
+        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.count == 1, "\(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0468")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let keyObject = try #require(context.symbol("Key"))
+        let boundKeyReferences = ast.arena.exprs.enumerated().compactMap { index, expression -> SymbolID? in
+            guard case let .nameRef(name, range) = expression,
+                  context.interner.resolve(name) == "Key",
+                  context.sourceManager.origin(of: range.start.file) == .user else { return nil }
+            return sema.bindings.identifierSymbol(for: ExprID(rawValue: Int32(index)))
+        }
+        #expect(boundKeyReferences.contains(keyObject))
+    }
+
+    @Test
+    func baseContextBridgeSlotsAndSignatures() throws {
+        let ctx = try semaContext(from: """
+        import kotlin.coroutines.CoroutineContext
+        object Key : CoroutineContext.Key<Element>
+        class Element : CoroutineContext.Element {
+            override val key: CoroutineContext.Key<*> = Key
+        }
+        fun lookup(context: CoroutineContext) {
+            val indexed: Element? = context[Key]
+            val explicit: Element? = context.get(Key)
+            val removed: CoroutineContext = context.minusKey(Key)
+            val combined: CoroutineContext = context.plus(Element())
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let context = try #require(ctx.symbol("kotlin.coroutines.CoroutineContext"))
+        let layout = try #require(sema.symbols.nominalLayout(for: context))
+        let members: [(String, Int, SemaRuntimeFunction)] = [
+            ("get", 0, .contextGetDispatch), ("plus", 2, .contextPlusDispatch), ("minusKey", 3, .contextMinusKeyDispatch),
+        ]
+        for (name, slot, bridge) in members {
+            let member = try #require(sema.symbols.lookup(
+                fqName: ["kotlin", "coroutines", "CoroutineContext", name].map(ctx.interner.intern)
+            ))
+            #expect(layout.vtableSlots[member] == slot)
+            #expect(sema.symbols.externalLinkName(for: member) == runtimeABIName(bridge))
+            #expect(sema.symbols.functionSignature(for: member)?.receiverType != nil)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func contextIndexInfersElementFromCompanionKey(useLibrary: Bool) throws {
+        let source = """
+        import kotlin.coroutines.*
+        import kotlinx.coroutines.*
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun lookup(ctx: CoroutineContext) {
+            val job: Job? = ctx[Job]
+            val explicitJob: Job? = ctx[Job.Key]
+            val id: CoroutineId? = ctx[CoroutineId]
+            val explicitId: CoroutineId? = ctx[CoroutineId.Key]
+            val interceptor: ContinuationInterceptor? = ctx[ContinuationInterceptor]
+        }
+
+        fun composed(job: Job) {
+            val ctx = EmptyCoroutineContext + job
+            val found: Job? = ctx[Job]
+        }
+
+        fun concreteEmptyContext() {
+            val job: Job? = EmptyCoroutineContext[Job]
+            val interceptor: ContinuationInterceptor? = EmptyCoroutineContext[ContinuationInterceptor]
+        }
+
+        @OptIn(ExperimentalCoroutinesApi::class)
+        fun main() = runBlocking {
+            val job: Job? = coroutineContext[Job]
+            val id: CoroutineId? = coroutineContext[CoroutineId]
+            val explicitId: CoroutineId? = coroutineContext[CoroutineId.Key]
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let accesses = ast.arena.exprs.enumerated().compactMap { index, expr -> ExprID? in
+            guard case let .indexedAccess(_, _, range) = expr,
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return nil }
+            return ExprID(rawValue: Int32(index))
+        }
+        #expect(accesses.count == 11)
+        var concreteEmptyAccesses = 0
+        for access in accesses {
+            let binding = try #require(sema.bindings.callBinding(for: access))
+            let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
+            let calleeFQName = callee.fqName.map(ctx.interner.resolve)
+            if calleeFQName == ["kotlin", "coroutines", "EmptyCoroutineContext", "get"] {
+                concreteEmptyAccesses += 1
+            } else {
+                #expect(calleeFQName == ["kotlin", "coroutines", "CoroutineContext", "get"])
+            }
+            #expect(binding.substitutedTypeArguments.count == 1)
+            let element = try #require(binding.substitutedTypeArguments.first)
+            #expect(sema.bindings.exprTypes[access] == sema.types.makeNullable(element))
+        }
+        #expect(concreteEmptyAccesses == 2)
+    }
+
+    @Test(arguments: ["", "Named"])
+    func genericIndexAcceptsCompanionValue(companionName: String) throws {
+        let source = """
+        interface Token<T>
+        class Item {
+            companion object \(companionName) : Token<Item>
+        }
+        class Lookup {
+            operator fun <T> get(key: Token<T>): T? = null
+        }
+        fun lookup(value: Lookup): Item? = value[Item]
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func genericIndexRejectsCompanionWithoutKeySupertype() throws {
+        let source = """
+        interface Token<T>
+        class Item {
+            companion object Named
+        }
+        class Lookup {
+            operator fun <T> get(key: Token<T>): T? = null
+        }
+        fun lookup(value: Lookup): Item? = value[Item]
+        """
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        #expect(ctx.diagnostics.hasError)
+    }
+
+    struct ElementMemberExpectation: Sendable {
+        let name: String
+        let expectedKind: SymbolKind
+    }
+
+    @Test(arguments: [
+        ElementMemberExpectation(name: "key", expectedKind: .property),
+        ElementMemberExpectation(name: "get", expectedKind: .function),
+        ElementMemberExpectation(name: "fold", expectedKind: .function),
+        ElementMemberExpectation(name: "minusKey", expectedKind: .function),
+    ])
+    func elementMembersHaveOneSourceOwner(expectation: ElementMemberExpectation) throws {
+        let ctx = try semaContext(from: "import kotlin.coroutines.CoroutineContext", includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "coroutines", "CoroutineContext", "Element", expectation.name].map(ctx.interner.intern)
+        let members = sema.symbols.lookupAll(fqName: fqName)
+        #expect(members.count == 1)
+        let member = try #require(members.first)
+        let info = try #require(sema.symbols.symbol(member))
+        #expect(info.kind == expectation.expectedKind)
+        #expect(!info.flags.contains(.synthetic))
+        #expect(info.declSite != nil)
+        #expect(sema.symbols.isSourceBackedSymbol(member))
+        #expect(sema.symbols.externalLinkName(for: member) == nil)
+        let file = try #require(sema.symbols.sourceFileID(for: member))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/coroutines/CoroutineContext.kt")
+    }
+
+    @Test
+    func keyIsAnOverridableSourceProperty() throws {
+        let source = """
+        import kotlin.coroutines.AbstractCoroutineContextElement
+        import kotlin.coroutines.CoroutineContext
+
+        class Item : AbstractCoroutineContextElement(Key) {
+            companion object Key : CoroutineContext.Key<Item>
+            override val key: CoroutineContext.Key<*> get() = Key
+        }
+
+        fun key(item: AbstractCoroutineContextElement): CoroutineContext.Key<*> = item.key
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlin", "coroutines", "AbstractCoroutineContextElement", "key"].map(ctx.interner.intern)
+        let key = try #require(sema.symbols.lookup(fqName: fqName))
+        let info = try #require(sema.symbols.symbol(key))
+        #expect(info.kind == .property)
+        #expect(!info.flags.contains(.synthetic))
+        let file = try #require(sema.symbols.sourceFileID(for: key))
+        #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/coroutines/CoroutineContextImpl.kt")
+    }
+
+    struct NestedClassifierImportCase: Sendable {
+        let qualifier: String
+        let importClause: String
+    }
+
+    @Test(arguments: [
+        NestedClassifierImportCase(qualifier: "Outer", importClause: "import nested.Outer"),
+        NestedClassifierImportCase(qualifier: "Alias", importClause: "import nested.Outer as Alias"),
+    ])
+    func importedClassifierCanQualifyNestedSupertype(testCase: NestedClassifierImportCase) throws {
+        let declaration = """
+        package nested
+        interface Outer {
+            interface Marker
+        }
+        """
+        let source = """
+        \(testCase.importClause)
+        class Item : \(testCase.qualifier).Marker
+        fun marker(): \(testCase.qualifier).Marker = Item()
+        """
+        let ctx = try semaContext(from: [declaration, source], includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let marker = try #require(ctx.symbol("nested.Outer.Marker"))
+        let item = try #require(ctx.symbol("Item"))
+        #expect(sema.symbols.directSupertypes(for: item).contains(marker))
+    }
+
+    @Test
+    func wildcardPackageDoesNotReplaceQualifiedSupertypePrefix() throws {
+        let imported = """
+        package imported.collision
+        interface Marker
+        """
+        let qualified = """
+        package collision
+        interface Marker
+        """
+        let source = """
+        import imported.collision.*
+        class Item : collision.Marker
+        fun marker(): collision.Marker = Item()
+        """
+        let ctx = try semaContext(from: [imported, qualified, source], includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let marker = try #require(ctx.symbol("collision.Marker"))
+        let unrelated = try #require(ctx.symbol("imported.collision.Marker"))
+        let item = try #require(ctx.symbol("Item"))
+        let supertypes = sema.symbols.directSupertypes(for: item)
+        #expect(supertypes.contains(marker))
+        #expect(!supertypes.contains(unrelated))
+    }
+}

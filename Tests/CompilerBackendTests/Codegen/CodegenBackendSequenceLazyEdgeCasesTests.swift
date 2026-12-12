@@ -995,20 +995,14 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         fun normalize(input: Sequence<Int>?): Sequence<Int> = input.orEmpty()
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "SequenceRegistrationKIR", emit: .kirDump,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "SequenceRegistrationKIR", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "normalize", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            try expectDeclaredRuntimeCalls(in: body, ctx: ctx)
-            try expectSourceBackedCall("orEmpty", in: ctx)
-            #expect(callees.contains("orEmpty"), "Expected the bundled orEmpty call, got: \(callees)")
-        }
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "normalize", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        try expectDeclaredRuntimeCalls(in: body, ctx: ctx)
+        try expectSourceBackedCall("orEmpty", in: ctx)
+        #expect(callees.contains("orEmpty"), "Expected the bundled orEmpty call, got: \(callees)")
     }
 }
 #endif

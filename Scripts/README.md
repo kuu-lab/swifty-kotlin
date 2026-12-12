@@ -23,7 +23,6 @@
 | `test_benchmark_preflight.sh` | ✓ | Regression test for benchmark preflight config and output guards |
 | `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
 | `check_todo_ids.sh` | ✓ | Detect duplicate task IDs in `TODO.md` |
-| `check_mutation_fuzzer_keywords.sh` | ✓ | Verify `mutate_diff_cases.py`'s `IDENTIFIER_KEYWORDS` matches the lexer's `Keyword` enum |
 | `check_workflow_npm_install.sh` | ✓ | Forbid ad-hoc `npm install`/`npx`/etc. in GitHub workflows/actions — npm-based CI tools go through `.github/ci-tools/` lockfile + `npm ci --ignore-scripts` |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
@@ -38,9 +37,27 @@ Add a feature-named `.sh` file under `Scripts/lean_checks/`. The runner loads
 each file in filename order from the repository root. Use the feature's
 anchored Swift Testing filter and forward `"$@"` to preserve caller options.
 
+`run_lean_check` registers Lean parser/FFI contract checks for the PR lane.
+Register full Sema pipeline cases with `run_lean_integration_check`; these run
+in the `all` and `sema` scopes, while the PR workflow selects `ffi`. Set
+`LEAN_CHECK_SCOPE=all` for both categories (the local default), or `ffi` / `sema`
+to select one category.
+
 ```bash
 run_lean_check '^CompilerCoreFrontendTests\.ExampleLeanParityTests/' "$@"
 ```
+
+`swift test` holds an exclusive lock on `.build` for its whole run, so the
+runner does not spawn one process per registration. Instead it records every
+`run_lean_check` and `run_lean_integration_check` call, then merges checks that
+share the same test module, environment requirements, and forwarded arguments into a single
+`swift test --filter` invocation whose regex alternates the member filters.
+Environment variables that differ from the ambient environment (exported
+oracle paths, `KSWIFTK_*` prefix assignments) become per-group requirements,
+so checks that need different environments still run in separate processes.
+Identical filters with the same module, environment, and forwarded arguments
+are scheduled once even when more than one feature registration includes them.
+`LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
 
 Set feature-specific environment variables on the helper invocation. For a
 test that consumes an oracle, pass the filename under `Tests/Formal/` and the
@@ -264,22 +281,6 @@ Detect duplicate task IDs in `TODO.md`:
 bash Scripts/check_todo_ids.sh
 ```
 
-## Mutation fuzzer keyword drift check
-
-`Scripts/mutate_diff_cases.py` classifies scanned tokens as `keyword` vs.
-`identifier` using its own `IDENTIFIER_KEYWORDS` set, kept independent of the
-Swift lexer for simplicity. Verify it still matches the hard-keyword
-`Keyword` enum in `Sources/CompilerCore/Lexer/TokenModel.swift`:
-
-```bash
-bash Scripts/check_mutation_fuzzer_keywords.sh
-```
-
-Soft keywords (`SoftKeyword` enum, e.g. `by`, `get`, `value`) are
-deliberately excluded from this comparison — they are valid identifiers in
-most contexts, so treating them as keywords would misclassify real
-identifier usages in the seed corpus.
-
 ## Golden update workflow
 
 1. Run only the affected golden suite without updating fixtures. For example,
@@ -335,15 +336,14 @@ bash Scripts/swift_test.sh --filter Golden
 
 ## Candidate-only Kotlin cases
 
-Cases under `Scripts/candidate_cases/` do not use the JVM `kotlinc` reference.
-The runner compiles the case and any supplied support sources into one
-candidate module, runs the native executable, and diffs stdout with the
-adjacent `.expected` file:
+Cases marked `// CANDIDATE-ONLY` under `Scripts/diff_cases/` do not use the JVM
+`kotlinc` reference. The runner compiles each case and any supplied support
+sources into one candidate module, runs the native executable, and compares
+output against its sibling `.expected.stdout`, `.expected.stderr`, or
+`.expected` file:
 
 ```bash
-bash Scripts/run_candidate_only.sh \
-  Scripts/candidate_cases/logging_basic.kt \
-  Scripts/candidate_cases/support/slf4j_minimal.kt
+bash Scripts/run_candidate_only.sh Scripts/diff_cases
 ```
 
 The runner reuses `.artifacts/diff_kotlinc/KSwiftKStdlib.kklib` when present.
@@ -454,18 +454,14 @@ are verified before use. The scalar reference runs without the atomicfu plugin:
 ```bash
 atomicfu_jar=/path/to/atomicfu-jvm-0.33.0.jar
 printf '%s  %s\n' cdc94bfe4f739a0121860e61977d5c1e6a3d53c21f2471493393ba9e900d394e "$atomicfu_jar" | sha256sum -c
-kotlinc Scripts/reference_cases/atomicfu_scalar.kt -classpath "$atomicfu_jar" -include-runtime -d /tmp/atomicfu-reference.jar
+kotlinc Scripts/atomicfu_native_reference/atomicfu_scalar.kt -classpath "$atomicfu_jar" -include-runtime -d /tmp/atomicfu-reference.jar
 java -cp "/tmp/atomicfu-reference.jar:$atomicfu_jar" Atomicfu_scalarKt > /tmp/atomicfu-reference.out
-diff -u Scripts/reference_cases/atomicfu_scalar.expected /tmp/atomicfu-reference.out
+diff -u Scripts/atomicfu_native_reference/atomicfu_scalar.expected /tmp/atomicfu-reference.out
 ```
 
 This reference fixture is outside `diff_cases`: candidate-side atomicfu support
 has its own implementation tickets. A reference pass does not establish
 KSwiftK atomic behavior or Kotlin/Native compatibility.
-
-For the separately pinned Kotlin/Native 2.3.10 / atomicfu 0.33.0 Linux/x64
-reference, including Native Trace no-op, lock aliases, parking and exception
-differences, see [atomicfu_native_reference/README.md](atomicfu_native_reference/README.md).
 
 A case can use `// DIFF_EXPECTED_OUTPUT: <relative-path>` when kotlinc is not a
 usable oracle. The runner compiles and runs only kswiftc, then compares stdout

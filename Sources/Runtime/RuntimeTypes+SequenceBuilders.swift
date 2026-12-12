@@ -31,6 +31,8 @@ enum SequenceStepKind {
     case shuffledStep(randomRaw: Int?)
     case lazyBuilder(coroutine: RuntimeSequenceCoroutine)
     case pullSource(produce: () -> Int?)
+    case concatSource(lhsRaw: Int, rhsRaw: Int)
+    case minusSource(sourceRaw: Int, element: Int)
 }
 
 final class RuntimeSequenceConstrainOnceState {

@@ -7,7 +7,7 @@ import Testing
 extension LoweringPassRegressionTests {
     @Test
     func testFunctionNameLabeledReturnLowersAsNonLocalReturn() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         inline fun invokeBlock(block: () -> Unit) { block() }
         inline fun String.tryIt(block: () -> Unit) { block() }
         fun named(): Int {
@@ -20,8 +20,7 @@ extension LoweringPassRegressionTests {
         fun lambdaLocal() {
             invokeBlock { return@invokeBlock }
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try requireTestValue(ctx.kir, "expected KIR module")
         let lambdas = functionValueTargets(in: module)
@@ -44,7 +43,7 @@ extension LoweringPassRegressionTests {
 
     @Test
     func testFunctionNameReturnThroughFinallyDoesNotReadAnUndefinedResult() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         inline fun invokeBlock(block: () -> Unit) { block() }
         fun cleanup(value: Int) {}
         fun uncaptured(): Int {
@@ -62,8 +61,7 @@ extension LoweringPassRegressionTests {
         fun unitReturn() {
             try { invokeBlock { return@unitReturn } } finally { cleanup(1) }
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -74,12 +72,11 @@ extension LoweringPassRegressionTests {
 
     @Test(arguments: ["return 42", "return@value 42"])
     func nestedInlineLambdaReturnKeepsLexicalFunctionTarget(returnStatement: String) throws {
-        let context = makeContextFromSource("""
+        let context = try kirContext(from: """
         inline fun around(block: () -> Unit) { block() }
         inline fun value(): Int { around { around { \(returnStatement) } }; return -1 }
         fun main() { println(value()); println("after") }
-        """)
-        try runToKIR(context)
+        """, includeStdlib: true)
         let module = try #require(context.kir)
         let valueSymbol = try #require(module.arena.declarations.compactMap { declaration -> KIRFunction? in
             if case let .function(function) = declaration { return function }
@@ -127,8 +124,7 @@ extension LoweringPassRegressionTests {
                 return 42
             }
             """
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         guard let module = ctx.kir else {
             Issue.record("expected KIR module")

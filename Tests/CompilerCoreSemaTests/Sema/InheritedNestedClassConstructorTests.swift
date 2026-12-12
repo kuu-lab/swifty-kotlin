@@ -139,11 +139,8 @@ struct InheritedNestedClassConstructorTests {
         interface Base { interface Entry }
         class Child : Base { fun construct(): String = Entry("import").text }
         """
-        try withTemporaryFiles(contents: [declaration, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: [declaration, usage], includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -491,7 +488,7 @@ struct InheritedNestedClassConstructorTests {
         """
         try withTemporaryFile(contents: source) { path in
             let libraryPath = useLibrary ? CompilerOptions.defaultStdlibLibraryPath : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: libraryPath)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: libraryPath)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }

@@ -16,7 +16,7 @@
             class ExportedBox(val value: Int = 7)
             """
 
-            let sourceInjected = makeContextFromSource("""
+            let sourceInjected = try semaContext(from: """
             package jscontract
 
             @kotlin.OptIn(kotlin.js.ExperimentalJsExport::class)
@@ -24,8 +24,7 @@
             class ExportedBox(val value: Int = 7)
 
             fun accept(box: ExportedBox) {}
-            """)
-            try runSema(sourceInjected)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
             let sourceInjectedOptInDiagnostics = sourceInjected.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN"
             }.map { ($0.code, $0.severity) }
@@ -59,7 +58,7 @@
                     #expect(importedOptInDiagnostics.map(\.1) == sourceInjectedOptInDiagnostics.map(\.1))
 
                     let sema = try #require(imported.sema)
-                    let importedBox = try #require(sema.symbols.lookup(fqName: ["jscontract", "ExportedBox"].map(imported.interner.intern)))
+                    let importedBox = try #require(imported.symbol("jscontract.ExportedBox"))
                     #expect(sema.symbols.annotations(for: importedBox).contains { $0.annotationFQName == "kotlin.js.JsExport" })
                 }
             }

@@ -8,33 +8,47 @@ struct ExpectedDiagnostic: Sendable {
     var code: String?
     var messageContains: String?
     var count: Int
+    var atLeast: Bool
 
     init(
         severity: DiagnosticSeverity? = nil,
         code: String? = nil,
         messageContains: String? = nil,
-        count: Int = 1
+        count: Int = 1,
+        atLeast: Bool = false
     ) {
         self.severity = severity
         self.code = code
         self.messageContains = messageContains
         self.count = count
+        self.atLeast = atLeast
     }
 
     static func error(
         _ code: String? = nil,
         containing message: String? = nil,
-        count: Int = 1
+        count: Int = 1,
+        atLeast: Bool = false
     ) -> ExpectedDiagnostic {
-        ExpectedDiagnostic(severity: .error, code: code, messageContains: message, count: count)
+        ExpectedDiagnostic(severity: .error, code: code, messageContains: message, count: count, atLeast: atLeast)
     }
 
     static func warning(
         _ code: String? = nil,
         containing message: String? = nil,
-        count: Int = 1
+        count: Int = 1,
+        atLeast: Bool = false
     ) -> ExpectedDiagnostic {
-        ExpectedDiagnostic(severity: .warning, code: code, messageContains: message, count: count)
+        ExpectedDiagnostic(severity: .warning, code: code, messageContains: message, count: count, atLeast: atLeast)
+    }
+
+    static func anySeverity(
+        _ code: String? = nil,
+        containing message: String? = nil,
+        count: Int = 1,
+        atLeast: Bool = false
+    ) -> ExpectedDiagnostic {
+        ExpectedDiagnostic(severity: nil, code: code, messageContains: message, count: count, atLeast: atLeast)
     }
 
     func matches(_ diagnostic: Diagnostic) -> Bool {
@@ -58,7 +72,7 @@ private func describe(_ expectation: ExpectedDiagnostic) -> String {
     if let message = expectation.messageContains {
         parts.append("message~\"\(message)\"")
     }
-    parts.append("count=\(expectation.count)")
+    parts.append(expectation.atLeast ? "count>=\(expectation.count)" : "count=\(expectation.count)")
     return parts.joined(separator: " ")
 }
 
@@ -75,20 +89,27 @@ func assertExpectedDiagnostics(
 ) {
     for expectation in expected {
         let matches = diagnostics.filter(expectation.matches)
+        let countMatches = expectation.atLeast ? matches.count >= expectation.count : matches.count == expectation.count
         #expect(
-            matches.count == expectation.count,
-            "Expected \(expectation.count) diagnostic(s) matching \(describe(expectation)), got \(matches.count). All diagnostics: \(describeAll(diagnostics))",
+            countMatches,
+            "Expected \(expectation.atLeast ? "at least " : "")\(expectation.count) diagnostic(s) matching \(describe(expectation)), got \(matches.count). All diagnostics: \(describeAll(diagnostics))",
             sourceLocation: sourceLocation
         )
     }
-    let unexpectedErrors = diagnostics.filter { diagnostic in
-        diagnostic.severity == .error && !expected.contains { $0.matches(diagnostic) }
+    // Lower-bound expectations model legacy presence assertions. Keep them
+    // non-exclusive: exact-count expectations remain strict, while atLeast
+    // migrations do not reject additional cascading diagnostics the original
+    // test did not inspect.
+    if !expected.contains(where: \.atLeast) {
+        let unexpectedErrors = diagnostics.filter { diagnostic in
+            diagnostic.severity == .error && !expected.contains { $0.matches(diagnostic) }
+        }
+        #expect(
+            unexpectedErrors.isEmpty,
+            "Unexpected error diagnostic(s) not covered by expectations: \(describeAll(unexpectedErrors)). All diagnostics: \(describeAll(diagnostics))",
+            sourceLocation: sourceLocation
+        )
     }
-    #expect(
-        unexpectedErrors.isEmpty,
-        "Unexpected error diagnostic(s) not covered by expectations: \(describeAll(unexpectedErrors)). All diagnostics: \(describeAll(diagnostics))",
-        sourceLocation: sourceLocation
-    )
 }
 
 func assertExpectedDiagnostics(
@@ -100,6 +121,15 @@ func assertExpectedDiagnostics(
 }
 
 extension CompilationContext {
+    func symbol(_ fqName: String) -> SymbolID? {
+        let components = fqName.split(separator: ".").map { interner.intern(String($0)) }
+        return sema?.symbols.lookup(fqName: components)
+    }
+
+    func inputPath(_ index: Int = 0) -> String {
+        options.inputs[index]
+    }
+
     var errorDiagnostics: [Diagnostic] {
         diagnostics.diagnostics.filter { $0.severity == .error }
     }
@@ -129,8 +159,9 @@ private func compileContext(
     through phase: CompileThrough,
     expecting expected: [ExpectedDiagnostic],
     moduleName: String,
+    emit: EmitMode,
     frontendFlags: [String],
-    includeStdlib: Bool,
+    includeStdlib: Bool?,
     stdlibLibraryPath: String?,
     allowDefaultStdlibLibrary: Bool,
     sourceLocation: Testing.SourceLocation
@@ -143,11 +174,12 @@ private func compileContext(
     let ctx = makeCompilationContext(
         inputs: fakePaths,
         moduleName: moduleName,
-        emit: .kirDump,
+        emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        reuseBundledStdlib: true
     )
     for (path, source) in zip(fakePaths, sources) {
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
@@ -168,8 +200,9 @@ func semaContext(
     from source: String,
     expecting expected: [ExpectedDiagnostic] = [],
     moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -179,6 +212,7 @@ func semaContext(
         through: .sema,
         expecting: expected,
         moduleName: moduleName,
+        emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
@@ -191,8 +225,9 @@ func semaContext(
     from sources: [String],
     expecting expected: [ExpectedDiagnostic] = [],
     moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -202,6 +237,7 @@ func semaContext(
         through: .sema,
         expecting: expected,
         moduleName: moduleName,
+        emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
@@ -214,8 +250,9 @@ func kirContext(
     from source: String,
     expecting expected: [ExpectedDiagnostic] = [],
     moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -225,6 +262,7 @@ func kirContext(
         through: .kir,
         expecting: expected,
         moduleName: moduleName,
+        emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
@@ -237,8 +275,9 @@ func kirContext(
     from sources: [String],
     expecting expected: [ExpectedDiagnostic] = [],
     moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -248,6 +287,7 @@ func kirContext(
         through: .kir,
         expecting: expected,
         moduleName: moduleName,
+        emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
@@ -260,8 +300,9 @@ func loweringContext(
     from source: String,
     expecting expected: [ExpectedDiagnostic] = [],
     moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -271,6 +312,32 @@ func loweringContext(
         through: .lowering,
         expecting: expected,
         moduleName: moduleName,
+        emit: emit,
+        frontendFlags: frontendFlags,
+        includeStdlib: includeStdlib,
+        stdlibLibraryPath: stdlibLibraryPath,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        sourceLocation: sourceLocation
+    )
+}
+
+func loweringContext(
+    from sources: [String],
+    expecting expected: [ExpectedDiagnostic] = [],
+    moduleName: String = "TestModule",
+    emit: EmitMode = .kirDump,
+    frontendFlags: [String] = [],
+    includeStdlib: Bool? = nil,
+    stdlibLibraryPath: String? = nil,
+    allowDefaultStdlibLibrary: Bool = false,
+    sourceLocation: Testing.SourceLocation = #_sourceLocation
+) throws -> CompilationContext {
+    try compileContext(
+        from: sources,
+        through: .lowering,
+        expecting: expected,
+        moduleName: moduleName,
+        emit: emit,
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,

@@ -8,6 +8,7 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner,
         sourceManager: SourceManager,
+        expectActualCandidates: ExpectActualCandidates,
         fullValueClassesEnabled: Bool = false
     ) {
         let symbolToDecl = Dictionary(
@@ -53,6 +54,7 @@ extension DataFlowSemaPhase {
             }
         }
         validateOrphanActualDeclarations(
+            candidates: expectActualCandidates,
             symbols: symbols,
             diagnostics: diagnostics,
             sourceManager: sourceManager
@@ -66,74 +68,13 @@ extension DataFlowSemaPhase {
         bindings: BindingTable,
         symbolToDecl: [SymbolID: DeclID]
     ) -> Visibility? {
-        guard let symbolID = bindings.declSymbols[declID],
-              let symbol = symbols.symbol(symbolID),
-              symbol.kind == .property,
-              let ownerID = symbols.parentSymbol(for: symbolID),
-              let baseID = nearestOverriddenProperty(named: symbol.name, owner: ownerID, symbols: symbols)
-        else {
-            return nil
+        guard let symbolID = bindings.declSymbols[declID] else { return nil }
+        return LeanParser.inheritedPropertyVisibility(of: symbolID, symbols: symbols) { id in
+            guard let declID = symbolToDecl[id],
+                  case let .propertyDecl(property)? = ast.arena.decl(declID)
+            else { return nil }
+            return property
         }
-        return effectivePropertyVisibility(
-            of: baseID,
-            visited: [symbolID],
-            ast: ast, symbols: symbols, symbolToDecl: symbolToDecl
-        )
-    }
-
-    private func effectivePropertyVisibility(
-        of symbolID: SymbolID,
-        visited: Set<SymbolID>,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        symbolToDecl: [SymbolID: DeclID]
-    ) -> Visibility? {
-        guard let symbol = symbols.symbol(symbolID) else {
-            return nil
-        }
-        guard let declID = symbolToDecl[symbolID],
-              let decl = ast.arena.decl(declID),
-              case let .propertyDecl(propertyDecl) = decl
-        else {
-            return symbol.visibility
-        }
-        guard propertyDecl.modifiers.contains(.override),
-              propertyDecl.modifiers.isDisjoint(with: [.private, .internal, .protected, .public])
-        else {
-            return Visibility(modifiers: propertyDecl.modifiers)
-        }
-        guard let ownerID = symbols.parentSymbol(for: symbolID),
-              let baseID = nearestOverriddenProperty(named: propertyDecl.name, owner: ownerID, symbols: symbols),
-              !visited.contains(baseID)
-        else {
-            return nil
-        }
-        return effectivePropertyVisibility(
-            of: baseID,
-            visited: visited.union([baseID]),
-            ast: ast, symbols: symbols, symbolToDecl: symbolToDecl
-        )
-    }
-
-    private func nearestOverriddenProperty(
-        named name: InternedString,
-        owner ownerID: SymbolID,
-        symbols: SymbolTable
-    ) -> SymbolID? {
-        var visited: Set<SymbolID> = [ownerID]
-        var stack = Array(symbols.directSupertypes(for: ownerID).reversed())
-        while let current = stack.popLast() {
-            guard visited.insert(current).inserted else { continue }
-            guard symbols.symbol(current) != nil else { continue }
-            if let match = symbols.declaredChildren(of: current).first(where: { childID in
-                guard let child = symbols.symbol(childID) else { return false }
-                return child.kind == .property && child.name == name && child.visibility != .private
-            }) {
-                return match
-            }
-            stack.append(contentsOf: symbols.directSupertypes(for: current).reversed())
-        }
-        return nil
     }
 
     private func validateSemanticDeclRules(
@@ -342,12 +283,7 @@ extension DataFlowSemaPhase {
         types: TypeSystem,
         interner: StringInterner
     ) -> Bool {
-        if let leanResult = isLegalAnnotationMemberTypeWithLean(
-            type, symbols: symbols, types: types, interner: interner
-        ) {
-            return leanResult
-        }
-        return isLegalAnnotationMemberTypeLegacy(
+        isLegalAnnotationMemberTypeWithLean(
             type, symbols: symbols, types: types, interner: interner
         )
     }
@@ -362,18 +298,22 @@ extension DataFlowSemaPhase {
         symbols: SymbolTable,
         types: TypeSystem,
         interner: StringInterner
-    ) -> Bool? {
+    ) -> Bool {
         var nodes: [AnnotationTypeNode] = []
         var stringBytes: [UInt8] = []
         guard appendAnnotationTypeNode(
             type, projection: 0, parent: 65535,
             symbols: symbols, types: types, interner: interner,
             nodes: &nodes, stringBytes: &stringBytes, depth: 0
-        ), nodes.count < 65536 else { return nil }
+        ), nodes.count < 65536 else {
+            preconditionFailure("Annotation member type is too large for the Lean encoding")
+        }
 
         var bytes: [UInt8] = []
         let stringBase = nodes.count * 9
-        guard stringBase + stringBytes.count < 65536 else { return nil }
+        guard stringBase + stringBytes.count < 65536 else {
+            preconditionFailure("Annotation member type names are too large for the Lean encoding")
+        }
         for node in nodes {
             bytes.append(node.kind)
             bytes.append(node.nullability)
@@ -383,7 +323,7 @@ extension DataFlowSemaPhase {
             appendUInt16LE(node.fqLength, to: &bytes)
         }
         bytes.append(contentsOf: stringBytes)
-        return LeanParser.annotationMemberType(bytes: bytes, nodeCount: nodes.count)
+        return requireLeanResult(LeanParser.annotationMemberType(bytes: bytes, nodeCount: nodes.count))
     }
 
     private func appendUInt16LE(_ value: Int, to bytes: inout [UInt8]) {
@@ -472,88 +412,38 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func isLegalAnnotationMemberTypeLegacy(
-        _ type: TypeID,
-        symbols: SymbolTable,
-        types: TypeSystem,
-        interner: StringInterner
-    ) -> Bool {
-        switch types.kind(of: type) {
-        case .primitive(_, let nullability), .stringStruct(let nullability):
-            return nullability == .nonNull
-        case .kClassType:
-            return true
-        case .classType(let classType):
-            guard classType.nullability == .nonNull,
-                  let symbol = symbols.symbol(classType.classSymbol)
-            else {
-                return false
-            }
-            let segments = symbol.fqName.map { interner.resolve($0) }
-            // `KClass` is an interface in the bundled stdlib, so match it by
-            // fqName regardless of the nominal kind.
-            if symbol.fqName == KnownCompilerNames(interner: interner).kotlinReflectKClassFQName {
-                return true
-            }
-            switch symbol.kind {
-            case .enumClass, .annotationClass:
-                return true
-            case .class:
-                guard segments.count == 2, segments[0] == "kotlin" else {
-                    return false
-                }
-                if segments[1] == "Array",
-                   let firstArg = classType.args.first,
-                   case .invariant(let element) = firstArg
-                {
-                    return isLegalAnnotationMemberTypeLegacy(
-                        element, symbols: symbols, types: types, interner: interner
-                    )
-                }
-                return Self.primitiveArrayTypeNames.contains(segments[1])
-            default:
-                return false
-            }
-        default:
-            return false
-        }
-    }
-
-    private static let primitiveArrayTypeNames: Set<String> = [
-        "IntArray", "LongArray", "ShortArray", "ByteArray",
-        "BooleanArray", "CharArray", "FloatArray", "DoubleArray",
-        "UIntArray", "ULongArray", "UShortArray", "UByteArray",
-    ]
-
     /// JVM rejects `actual` declarations without a matching `expect`, and
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.
     private func validateOrphanActualDeclarations(
+        candidates: ExpectActualCandidates,
         symbols: SymbolTable,
         diagnostics: DiagnosticEngine?,
         sourceManager: SourceManager
     ) {
-        for symbol in symbols.allSymbols() {
-            guard symbol.flags.contains(.actualDeclaration),
-                  let declSite = symbol.declSite,
-                  sourceManager.origin(of: declSite.start.file)?.isBundledStdlib != true
-            else {
-                continue
+        guard let diagnostics, !candidates.actuals.isEmpty else { return }
+        let expectNames = Set(candidates.expects.map(\.fqName))
+        let facts: [LeanParser.OrphanActualFacts] = candidates.actuals.map { symbol in
+            guard let declSite = symbol.declSite else { return [] }
+            if sourceManager.origin(of: declSite.start.file)?.isBundledStdlib == true {
+                return [.hasDeclarationSite, .bundledStdlib]
             }
+            var facts: LeanParser.OrphanActualFacts = [.hasDeclarationSite]
             if let parentID = symbols.parentSymbol(for: symbol.id),
                symbols.symbol(parentID)?.flags.contains(.actualDeclaration) == true
             {
-                continue
+                facts.insert(.actualParent)
             }
-            let hasExpectCounterpart = symbols.lookupAll(fqName: symbol.fqName).contains { candidateID in
-                symbols.symbol(candidateID)?.flags.contains(.expectDeclaration) == true
+            if expectNames.contains(symbol.fqName) {
+                facts.insert(.sameNameExpect)
             }
-            if !hasExpectCounterpart {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0410",
-                    "actual declaration has no corresponding expected declaration.",
-                    range: declSite
-                )
-            }
+            return facts
+        }
+        for index in LeanParser.orphanActualDiagnosticIndices(facts) {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0410",
+                "actual declaration has no corresponding expected declaration.",
+                range: candidates.actuals[index].declSite
+            )
         }
     }
 }

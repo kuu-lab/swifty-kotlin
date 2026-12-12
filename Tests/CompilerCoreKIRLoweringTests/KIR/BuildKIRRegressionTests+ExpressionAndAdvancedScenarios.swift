@@ -187,8 +187,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = makeContextFromSource(source, moduleName: "LoopIR")
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, moduleName: "LoopIR", includeStdlib: true)
 
         let kir = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "loop", in: kir, interner: ctx.interner)

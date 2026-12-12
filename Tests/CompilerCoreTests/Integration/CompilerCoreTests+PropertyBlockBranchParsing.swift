@@ -16,7 +16,7 @@ extension CompilerCoreTests {
         let source = """
         val topLevelIf = if (1 > 2) { "yes" } else { "no" }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -35,7 +35,7 @@ extension CompilerCoreTests {
         let source = """
         val chained = if (1 > 2) { 1 } else if (2 > 3) { 2 } else { 3 }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -59,7 +59,7 @@ extension CompilerCoreTests {
             val member = if (1 > 2) { "yes" } else { "no" }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -80,7 +80,7 @@ extension CompilerCoreTests {
         let source = """
         val guarded = try { 1 } catch (e: Exception) { 2 } finally { }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -103,8 +103,7 @@ extension CompilerCoreTests {
         val o = object : C by when (true) { else -> Impl } { fun own() = "own" }
         fun main() { println(o.f()) }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
@@ -143,8 +142,7 @@ extension CompilerCoreTests {
         class Wrapper { val member = object : C by Impl {} }
         val ordinary = object : C { override fun f() = "direct" }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)

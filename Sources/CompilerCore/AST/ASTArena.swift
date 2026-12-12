@@ -227,7 +227,7 @@ fileprivate struct ASTExpressionRangeIndex: Sendable {
 
     /// Lean-driven scan: same binary-search-then-reverse-scan algorithm,
     /// fed with `(start, end, id)` triples and the query offset.
-    private func leanInnermostExpr(entries: [Entry], offset: Int) -> ExprID?? {
+    private func leanInnermostExpr(entries: [Entry], offset: Int) -> ExprID? {
         var input: [UInt64] = [UInt64(entries.count)]
         input.reserveCapacity(2 + 3 * entries.count)
         for entry in entries {
@@ -236,9 +236,9 @@ fileprivate struct ASTExpressionRangeIndex: Sendable {
             input.append(UInt64(Int64(entry.exprID.rawValue)))
         }
         input.append(UInt64(offset))
-        guard let outcome = LeanParser.innermostExpr(input) else { return nil }
-        guard let raw = outcome else { return .some(nil) }
-        return .some(ExprID(rawValue: Int32(truncatingIfNeeded: raw)))
+        let outcome = requireLeanResult(LeanParser.innermostExpr(input))
+        guard let raw = outcome else { return nil }
+        return ExprID(rawValue: Int32(truncatingIfNeeded: raw))
     }
 
     private let entriesByFile: [FileID: [Entry]]
@@ -255,35 +255,7 @@ fileprivate struct ASTExpressionRangeIndex: Sendable {
             return nil
         }
 
-        if entries.count <= 4096,
-           let leanResult = leanInnermostExpr(entries: entries, offset: offset)
-        {
-            return leanResult
-        }
-
-        var low = 0
-        var high = entries.count
-        while low < high {
-            let middle = (low + high) >> 1
-            if entries[middle].startOffset <= offset {
-                low = middle + 1
-            } else {
-                high = middle
-            }
-        }
-
-        var best: ExprID?
-        var bestWidth = Int.max
-        for entry in entries[..<low].reversed() {
-            guard offset <= entry.endOffset else { continue }
-            let width = entry.endOffset - entry.startOffset
-            guard width <= bestWidth else { continue }
-            if width < bestWidth || best == nil || entry.exprID.rawValue < best!.rawValue {
-                bestWidth = width
-                best = entry.exprID
-            }
-        }
-        return best
+        return leanInnermostExpr(entries: entries, offset: offset)
     }
 }
 
@@ -354,6 +326,7 @@ public final class ASTArena: @unchecked Sendable {
         _loopLabels = snapshot.loopLabels
         _whenSubjectVarNames = snapshot.whenSubjectVarNames
         _whenSubjectTypeRefs = snapshot.whenSubjectTypeRefs
+        _forVariableTypeRefs = snapshot.forVariableTypeRefs
         _lambdaParamTypeRefs = snapshot.lambdaParamTypeRefs
         _callableRefReceiverTypeRefs = snapshot.callableRefReceiverTypeRefs
         _infixCallExpressions = snapshot.infixCallExpressions

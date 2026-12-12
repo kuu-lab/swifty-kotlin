@@ -43,6 +43,7 @@ struct ExplicitImportResolutionTests {
         }
         let ctx = makeCompilationContext(
             inputs: inputs,
+            includeStdlib: true,
             stdlibLibraryPath: artifact,
             allowDefaultStdlibLibrary: false
         )
@@ -190,8 +191,8 @@ struct ExplicitImportResolutionTests {
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let objectC = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("C")]))
-        let hidingC = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("HidingC")]))
+        let objectC = try #require(ctx.symbol("C"))
+        let hidingC = try #require(ctx.symbol("HidingC"))
         let importedCallNames: Set<String> = [
             "inherited", "fromInterface", "fromClass", "genericFromSuper", "overload", "own",
             "hiddenInherited", "ownExtension", "ext", "g1", "g2",
@@ -249,7 +250,7 @@ struct ExplicitImportResolutionTests {
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
-        let objectC = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("C")]))
+        let objectC = try #require(ctx.symbol("C"))
         let fiName = ctx.interner.intern("fi")
         let importedReceivers = sema.bindings.callBindings.compactMap { expression, binding -> SymbolID? in
             guard case let .memberCall(_, name, _, _, _) = ast.arena.expr(expression),
@@ -279,13 +280,10 @@ struct ExplicitImportResolutionTests {
         \(importDirective)
         fun read(): Int = \(name)
         """
-        try withTemporaryFiles(contents: [declarations, usage]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[1], in: ctx).filter { $0.severity == .error }
-            #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
-            #expect(errors.first?.code == "KSWIFTK-SEMA-0022")
-        }
+        let ctx = try semaContext(from: [declarations, usage], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
+        #expect(errors.count == 1, "Unexpected diagnostics: \(errors)")
+        #expect(errors.first?.code == "KSWIFTK-SEMA-0022")
     }
 
     /// KUU-2731: a star-imported non-callable property must not hide a
@@ -376,9 +374,7 @@ struct ExplicitImportResolutionTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let javaAlias = try #require(sema.symbols.lookup(
-            fqName: ["java", "lang", "IllegalArgumentException"].map(ctx.interner.intern)
-        ))
+        let javaAlias = try #require(ctx.symbol("java.lang.IllegalArgumentException"))
         #expect(sema.symbols.symbol(javaAlias)?.kind == .typeAlias)
     }
 
@@ -396,9 +392,7 @@ struct ExplicitImportResolutionTests {
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let javaAlias = try #require(sema.symbols.lookup(
-            fqName: ["java", "util", "NoSuchElementException"].map(ctx.interner.intern)
-        ))
+        let javaAlias = try #require(ctx.symbol("java.util.NoSuchElementException"))
         #expect(sema.symbols.symbol(javaAlias)?.kind == .typeAlias)
     }
 
@@ -508,11 +502,8 @@ struct ExplicitImportResolutionTests {
             fun use(): Token = token()
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test(arguments: [false, true])
@@ -673,9 +664,7 @@ struct ExplicitImportResolutionTests {
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
             let sema = try #require(ctx.sema)
-            let unsafeFlow = try #require(sema.symbols.lookup(fqName: [
-                ctx.interner.intern("lib"), ctx.interner.intern("unsafeFlow"),
-            ]))
+            let unsafeFlow = try #require(ctx.symbol("lib.unsafeFlow"))
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == unsafeFlow })
         }
     }
@@ -687,12 +676,9 @@ struct ExplicitImportResolutionTests {
         fun min(first: Int, second: Int, third: Int): Int = first + second + third
         fun minimum2(first: Int, second: Int): Int = min(first, second)
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0480" }, "Expected the missing-import call to remain inapplicable: \(errors)")
-        }
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0480", atLeast: true)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0480" }, "Expected the missing-import call to remain inapplicable: \(errors)")
     }
 
     /// KUU-4260: an explicit import still outranks a same-package declaration
@@ -737,6 +723,69 @@ struct ExplicitImportResolutionTests {
 
             #expect(aliasedCall.fqName == "imported.unsafeFlow")
             #expect(fallbackCall.fqName == "builders.pick")
+        }
+    }
+
+    /// The explicit-import tier is deliberately disabled for star imports.
+    /// A same-package declaration must therefore remain reachable even when
+    /// a wildcard import contributes an identically shaped candidate.
+    @Test
+    func wildcardImportDoesNotClaimExplicitTierWithoutStdlib() throws {
+        let sources = [
+            """
+            package imported
+            fun pick(value: Int): Int = value
+            """,
+            """
+            package app
+            import imported.*
+            fun pick(value: Int): Int = value
+            fun result(): Int = pick(1)
+            """,
+        ]
+
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let call = try #require(selectedCall(
+                named: "pick", inFunction: "result", ast: ast, sema: sema, interner: ctx.interner
+            ))
+            #expect(call.fqName == "app.pick")
+        }
+    }
+
+    /// Functional-literal fitting still runs in Swift. When the imported
+    /// candidate has a non-function parameter, tier selection must fold that
+    /// fact back into the original candidate set instead of hiding the
+    /// same-package lambda overload.
+    @Test
+    func functionalLiteralMismatchFallsBackToSamePackageCandidateWithoutStdlib() throws {
+        let sources = [
+            """
+            package imported
+            fun pick(value: Int): Int = value
+            """,
+            """
+            package app
+            import imported.pick
+            fun pick(block: () -> Int): Int = block()
+            fun result(): Int = pick { 1 }
+            """,
+        ]
+
+        try withTemporaryFiles(contents: sources) { paths in
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
+            try runSema(ctx)
+            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+            let ast = try #require(ctx.ast)
+            let sema = try #require(ctx.sema)
+            let call = try #require(selectedCall(
+                named: "pick", inFunction: "result", ast: ast, sema: sema, interner: ctx.interner
+            ))
+            #expect(call.fqName == "app.pick")
         }
     }
 
