@@ -39,6 +39,18 @@ extension NativeEmitter {
 
     }
 
+    private static let shiftBuiltins: [String: LeanNativeShiftPlanner.Builtin] = [
+        "kk_op_ishl": .intShl,
+        "kk_op_ishr": .intShr,
+        "kk_op_iushr": .intUshr,
+        "kk_op_lshl": .longShl,
+        "kk_op_lshr": .longShr,
+        "kk_op_lushr": .longUshr,
+        "kk_op_shl": .longShl,
+        "kk_op_shr": .longShr,
+        "kk_op_ushr": .longUshr,
+    ]
+
     // swiftlint:disable cyclomatic_complexity
     func lowerBuiltinCall(
         calleeName: String,
@@ -71,6 +83,44 @@ extension NativeEmitter {
                 return nil
             }
             return bindings.buildAShr(state.builder, lhs: widened, rhs: thirtyTwo, name: "\(name)_\(instructionIndex)")
+        }
+
+        func extendShiftValue(
+            _ value: LLVMCAPIBindings.LLVMValueRef,
+            using mode: LeanNativeShiftPlanner.Extension,
+            name: String
+        ) -> LLVMCAPIBindings.LLVMValueRef? {
+            switch mode {
+            case .unchanged:
+                return value
+            case .signExtend32:
+                return narrowTo32(value, name: name)
+            case .zeroExtend32:
+                guard let mask = bindings.constInt(state.int64Type, value: 0xFFFF_FFFF) else { return nil }
+                return bindings.buildAnd(state.builder, lhs: value, rhs: mask, name: "\(name)_\(instructionIndex)")
+            }
+        }
+
+        func emitShift(_ plan: LeanNativeShiftPlanner.Plan) -> LLVMCAPIBindings.LLVMValueRef? {
+            let name = calleeName.dropFirst("kk_op_".count)
+            guard let mask = bindings.constInt(state.int64Type, value: plan.amountMask),
+                  let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "\(name)_amt_\(instructionIndex)"),
+                  let operand = extendShiftValue(lhs, using: plan.operandExtension, name: "\(name)_in")
+            else {
+                return nil
+            }
+            let suffix = plan.resultExtension == .unchanged ? "" : "_s"
+            let shiftName = "\(name)\(suffix)_\(instructionIndex)"
+            let shifted = switch plan.opcode {
+            case .shl:
+                bindings.buildShl(state.builder, lhs: operand, rhs: amount, name: shiftName)
+            case .ashr:
+                bindings.buildAShr(state.builder, lhs: operand, rhs: amount, name: shiftName)
+            case .lshr:
+                bindings.buildLShr(state.builder, lhs: operand, rhs: amount, name: shiftName)
+            }
+            guard let shifted else { return nil }
+            return extendShiftValue(shifted, using: plan.resultExtension, name: String(name))
         }
 
         /// Required for `==`/`!=` on generic `K` that is instantiated with
@@ -287,71 +337,12 @@ extension NativeEmitter {
             lowered = bindings.buildOr(state.builder, lhs: lhs, rhs: rhs, name: "bitor_\(instructionIndex)")
         case "kk_bitwise_xor":
             lowered = bindings.buildXor(state.builder, lhs: lhs, rhs: rhs, name: "bitxor_\(instructionIndex)")
-        case "kk_op_shl":
-            lowered = bindings.buildShl(state.builder, lhs: lhs, rhs: rhs, name: "shl_\(instructionIndex)")
-        case "kk_op_shr":
-            lowered = bindings.buildAShr(state.builder, lhs: lhs, rhs: rhs, name: "shr_\(instructionIndex)")
-        case "kk_op_ushr":
-            lowered = bindings.buildLShr(state.builder, lhs: lhs, rhs: rhs, name: "ushr_\(instructionIndex)")
         case "kk_int_narrow":
             lowered = narrowTo32(lhs, name: "narrow")
         case "kk_uint_narrow":
             if let mask = bindings.constInt(state.int64Type, value: 0xFFFF_FFFF) {
                 lowered = bindings.buildAnd(state.builder, lhs: lhs, rhs: mask,
                                             name: "uint_narrow_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
-        case "kk_op_ishl":
-            if let mask = bindings.constInt(state.int64Type, value: 31),
-               let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "ishl_amt_\(instructionIndex)"),
-               let shifted = bindings.buildShl(state.builder, lhs: lhs, rhs: amount, name: "ishl_s_\(instructionIndex)")
-            {
-                lowered = narrowTo32(shifted, name: "ishl")
-            } else {
-                lowered = nil
-            }
-        case "kk_op_ishr":
-            if let mask = bindings.constInt(state.int64Type, value: 31),
-               let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "ishr_amt_\(instructionIndex)"),
-               let signExtended = narrowTo32(lhs, name: "ishr_in")
-            {
-                lowered = bindings.buildAShr(state.builder, lhs: signExtended, rhs: amount, name: "ishr_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
-        case "kk_op_iushr":
-            if let mask = bindings.constInt(state.int64Type, value: 31),
-               let lowMask = bindings.constInt(state.int64Type, value: 0xFFFF_FFFF),
-               let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "iushr_amt_\(instructionIndex)"),
-               let zeroExtended = bindings.buildAnd(state.builder, lhs: lhs, rhs: lowMask, name: "iushr_in_\(instructionIndex)"),
-               let shifted = bindings.buildLShr(state.builder, lhs: zeroExtended, rhs: amount, name: "iushr_s_\(instructionIndex)")
-            {
-                lowered = narrowTo32(shifted, name: "iushr")
-            } else {
-                lowered = nil
-            }
-        case "kk_op_lshl":
-            if let mask = bindings.constInt(state.int64Type, value: 63),
-               let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "lshl_amt_\(instructionIndex)")
-            {
-                lowered = bindings.buildShl(state.builder, lhs: lhs, rhs: amount, name: "lshl_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
-        case "kk_op_lshr":
-            if let mask = bindings.constInt(state.int64Type, value: 63),
-               let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "lshr_amt_\(instructionIndex)")
-            {
-                lowered = bindings.buildAShr(state.builder, lhs: lhs, rhs: amount, name: "lshr_\(instructionIndex)")
-            } else {
-                lowered = nil
-            }
-        case "kk_op_lushr":
-            if let mask = bindings.constInt(state.int64Type, value: 63),
-               let amount = bindings.buildAnd(state.builder, lhs: rhs, rhs: mask, name: "lushr_amt_\(instructionIndex)")
-            {
-                lowered = bindings.buildLShr(state.builder, lhs: lhs, rhs: amount, name: "lushr_\(instructionIndex)")
             } else {
                 lowered = nil
             }
@@ -443,7 +434,8 @@ extension NativeEmitter {
                 }
             }
         default:
-            return (false, nil)
+            guard let builtin = Self.shiftBuiltins[calleeName] else { return (false, nil) }
+            lowered = emitShift(LeanNativeShiftPlanner.plan(builtin))
         }
         return (true, lowered)
     }
