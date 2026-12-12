@@ -517,9 +517,9 @@ jobs:
         run: |
           release_bin_dir="$(swift build -c release --show-bin-path)"
           mkdir -p "$release_bin_dir/wasm-stdlib"
-          "$release_bin_dir/kswiftc" --stdlib-only --emit library \
+          "$release_bin_dir/kswiftc" --stdlib-only --emit library -Xfrontend jobs=1 \
             -o "$release_bin_dir/KSwiftKStdlib.kklib"
-          "$release_bin_dir/kswiftc" --target wasm32-wasi --stdlib-only --emit library \
+          "$release_bin_dir/kswiftc" --target wasm32-wasi --stdlib-only --emit library -Xfrontend jobs=1 \
             -o "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib"
           test -f "$release_bin_dir/KSwiftKStdlib.kklib/manifest.json"
           test -f "$release_bin_dir/wasm-stdlib/KSwiftKStdlib.kklib/manifest.json"
@@ -931,7 +931,7 @@ jobs:
       - name: Build and statically validate the JVM stdlib jar
         run: |
           mkdir -p "$RUNNER_TEMP/jvm-stdlib"
-          "$KSWIFTC" --stdlib-only --emit jar -o "$RUNNER_TEMP/jvm-stdlib/kswiftk-stdlib.jar"
+          "$KSWIFTC" --stdlib-only --emit jar -Xfrontend jobs=1 -o "$RUNNER_TEMP/jvm-stdlib/kswiftk-stdlib.jar"
           python3 Scripts/validate_jvm_stdlib.py "$RUNNER_TEMP/jvm-stdlib/kswiftk-stdlib.jar"
           python3 Scripts/tests/test_validate_jvm_stdlib.py
       - name: Run kotlinc diff cases through the JVM backend
