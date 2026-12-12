@@ -494,6 +494,49 @@ struct InlineTypeSubstitutionTests {
     }
 
     @Test
+    func collectsOnlyMatchingShapesAndKeepsFirstBindings() throws {
+        let types = TypeSystem()
+        let symbols = (20...24).map { SymbolID(rawValue: Int32($0)) }
+        let parameters = symbols.map { types.make(.typeParam(TypeParamType(symbol: $0))) }
+        let variables = types.makeTypeVarBySymbol(Array(symbols.dropLast()))
+        let nominal = SymbolID(rawValue: 10)
+        let other = SymbolID(rawValue: 11)
+        func box(_ symbol: SymbolID, _ arguments: TypeArg...) -> TypeID {
+            types.make(.classType(ClassType(classSymbol: symbol, args: arguments)))
+        }
+        func function(_ receiver: TypeID?, _ parameters: [TypeID], _ result: TypeID) -> TypeID {
+            types.make(.functionType(FunctionType(receiver: receiver, params: parameters, returnType: result)))
+        }
+        func kClass(_ type: TypeID) -> TypeID {
+            types.make(.kClassType(KClassType(argument: type, nullability: .nullable)))
+        }
+
+        let expectedNominal = box(nominal, .invariant(parameters[0]), .star,
+                                  .out(box(nominal, .in(parameters[0]))))
+        let actualNominal = box(nominal, .star, .invariant(types.intType),
+                                .invariant(box(nominal, .out(types.stringType))))
+        let expectedFunction = function(parameters[1], [parameters[1], parameters[2]], parameters[2])
+        let actualFunction = function(types.longType, [types.intType, types.booleanType], types.stringType)
+        let substitution = try #require(LeanParser.inlineTypeSubstitutions(
+            [
+                (box(nominal, .invariant(parameters[3])), box(other, .invariant(types.intType))),
+                (expectedNominal, actualNominal),
+                (expectedFunction, types.makeNullable(actualFunction)),
+                (kClass(parameters[3]), kClass(types.charType)),
+                (parameters[0], types.intType),
+                (parameters[4], types.intType),
+            ],
+            types: types, typeVarBySymbol: variables, variableCount: symbols.count - 1
+        ))
+        #expect(substitution == [
+            TypeVarID(rawValue: 0): types.stringType,
+            TypeVarID(rawValue: 1): types.longType,
+            TypeVarID(rawValue: 2): types.booleanType,
+            TypeVarID(rawValue: 3): types.charType,
+        ])
+    }
+
+    @Test
     func buildsReifiedTokenValuesFromImportedSignatureIndices() throws {
         let interner = StringInterner()
         let symbols = SymbolTable()
