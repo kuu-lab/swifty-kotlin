@@ -304,7 +304,7 @@ extension ExprTypeChecker {
             + (expectedFunctionType?.receiver != nil
                 && sema.bindings.coroutineScopeLambdaReceiverTypes[id] == nil ? 1 : 0)
         for (offset, param) in effectiveParams.enumerated() {
-            let syntheticSymbol = SymbolID(rawValue: Int32(clamping: Int64(-1_000_000) - Int64(id.rawValue) * 256 - Int64(offset + loweredReceiverSlot)))
+            let syntheticSymbol = LeanParser.liveLambdaParameterSymbol(owner: id, slot: offset + loweredReceiverSlot)
             let parameterType = parameterTypes[offset]
             sema.symbols.setPropertyType(parameterType, for: syntheticSymbol)
             lambdaLocals[param] = (
