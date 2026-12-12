@@ -77,6 +77,6 @@ theorem unsigned_remainder_wraps_narrow_result :
 theorem unsigned_division_uses_unsigned_callee (element value result : OperandKind)
     (wrapResult : Bool) (unsigned : element.unsigned = true) :
     (plan .divide element value result wrapResult).callee = 16 := by
-  cases element <;> simp_all [OperandKind.unsigned, plan, arithmeticCallee, operatorCode]
+  cases element <;> simp_all [OperandKind.unsigned, plan, arithmeticCallee]
 
 end ParserProofs.IndexedCompoundOperation
