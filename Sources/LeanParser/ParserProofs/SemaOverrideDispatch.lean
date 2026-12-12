@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
 
@@ -552,13 +553,16 @@ abbrev Shape := UInt64
 def tag (shape : Shape) : UInt64 := shape &&& 255
 def nullability (shape : Shape) : UInt64 := (shape >>> 8) &&& 3
 def nullableMatch (lhs rhs : Shape) : Bool :=
-  nullability lhs == nullability rhs || nullability lhs == 2 || nullability rhs == 2
+  nullability lhs == nullability rhs ||
+    nullability lhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64 ||
+    nullability rhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64
 
 def interfaceWildcard (allowed : Bool) (rhs : Shape) : Bool :=
   allowed && tag rhs == 6
 
 def unitMatch (lhs rhs : Shape) : Bool :=
-  (nullability lhs == 2) != (nullability rhs == 2)
+  (nullability lhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64) !=
+    (nullability rhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64)
 
 def projectionTag (arg : UInt64) : UInt64 := arg >>> 32
 

@@ -90,12 +90,12 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
     by_cases inBounds : offset < input.count
     · by_cases valid : input.read offset < lastByteLimit
       · have terminal : ¬ 128 ≤ input.read offset := by omega
-        simp only [decodeFrom, inBounds, if_true, valid, Specification]
+        simp only [decodeFrom, inBounds, ite_true, valid, Specification]
         refine ⟨[], input.read offset, .step inBounds .empty, ?_⟩
         simp [valid, LEB128.decodeUnsigned, terminal, widthLimit]
-      · simp only [decodeFrom, inBounds, if_true, valid, if_false, Specification]
+      · simp only [decodeFrom, inBounds, ite_true, valid, ite_false, Specification]
         exact ⟨[], input.read offset, .step inBounds .empty, by simp, rfl, by omega, by simp⟩
-    · simp only [decodeFrom, inBounds, if_false, Specification]
+    · simp only [decodeFrom, inBounds, ite_false, Specification]
       exact ⟨[], .empty, by simp, by simp, by simp, by omega⟩
   | succ slots ih =>
     by_cases inBounds : offset < input.count
@@ -105,7 +105,7 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
           simp only [widthLimit]
           omega
         have notContinued : ¬ 128 ≤ input.read offset := by omega
-        simp only [decodeFrom, inBounds, if_true, terminal, Specification]
+        simp only [decodeFrom, inBounds, ite_true, terminal, Specification]
         refine ⟨[], input.read offset, .step inBounds .empty, ?_⟩
         simp [terminal, LEB128.decodeUnsigned, notContinued, valueBound]
       · have continued : 128 ≤ input.read offset := by omega
@@ -114,7 +114,7 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
         | success tail next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, last, path, allContinued, lengthBound, lastBound, value, bound, atNext⟩ := tailSpec
-          simp only [decodeFrom, inBounds, if_true, terminal, if_false, result, Specification]
+          simp only [decodeFrom, inBounds, ite_true, terminal, ite_false, result, Specification]
           refine ⟨input.read offset :: continuedBytes, last, .step inBounds path,
             by simpa [continued] using allContinued, by simpa using lengthBound,
             by simpa using lastBound, ?_, ?_, ?_⟩
@@ -126,7 +126,7 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
         | truncated next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, path, allContinued, lengthBound, atNext, atEnd⟩ := tailSpec
-          simp only [decodeFrom, inBounds, if_true, terminal, if_false, result, Specification]
+          simp only [decodeFrom, inBounds, ite_true, terminal, ite_false, result, Specification]
           refine ⟨input.read offset :: continuedBytes, .step inBounds path,
             by simpa [continued] using allContinued, by simpa using lengthBound, ?_, atEnd⟩
           simp only [List.length_cons]
@@ -134,10 +134,10 @@ theorem decodeFrom_spec (input : Input) (lastByteLimit offset slots : Nat)
         | overflow next =>
           rw [result] at tailSpec
           obtain ⟨continuedBytes, last, path, allContinued, length, lastBound, atNext⟩ := tailSpec
-          simp only [decodeFrom, inBounds, if_true, terminal, if_false, result, Specification]
+          simp only [decodeFrom, inBounds, ite_true, terminal, ite_false, result, Specification]
           exact ⟨input.read offset :: continuedBytes, last, .step inBounds path, by simpa [continued] using allContinued,
             by simpa using length, lastBound, by omega⟩
-    · simp only [decodeFrom, inBounds, if_false, Specification]
+    · simp only [decodeFrom, inBounds, ite_false, Specification]
       exact ⟨[], .empty, by simp, by simp, by simp, by omega⟩
 
 theorem decode_spec (input : Input) : Specification input 2 0 9 (decode input) :=
@@ -195,16 +195,16 @@ theorem decodeFrom_encodeUnsigned (path : Reads input offset (LEB128.encodeUnsig
   induction slots generalizing offset n with
   | zero =>
     have small : n < 2 := fits
-    rw [LEB128.encodeUnsigned.eq_1, if_pos (show n < 128 by omega)] at path ⊢
+    rw [LEB128.encodeUnsigned.eq_1, ite_eq_left (show n < 128 by omega)] at path ⊢
     obtain ⟨inBounds, byte, _⟩ := path.split
     simp [decodeFrom, inBounds, byte, small]
   | succ slots ih =>
     by_cases small : n < 128
-    · rw [LEB128.encodeUnsigned.eq_1, if_pos small] at path ⊢
+    · rw [LEB128.encodeUnsigned.eq_1, ite_eq_left small] at path ⊢
       obtain ⟨inBounds, byte, _⟩ := path.split
       simp [decodeFrom, inBounds, byte, small]
     · have encoded : LEB128.encodeUnsigned n = (n % 128 + 128) :: LEB128.encodeUnsigned (n / 128) := by
-        rw [LEB128.encodeUnsigned.eq_1, if_neg small]
+        rw [LEB128.encodeUnsigned.eq_1, ite_eq_right small]
       rw [encoded] at path ⊢
       obtain ⟨inBounds, byte, tail⟩ := path.split
       have tailFits : n / 128 < widthLimit 2 slots := by
@@ -212,9 +212,9 @@ theorem decodeFrom_encodeUnsigned (path : Reads input offset (LEB128.encodeUnsig
         omega
       have continued : 128 ≤ n % 128 + 128 := by omega
       have value := LEB128.decodeUnsigned_encodeUnsigned n
-      rw [encoded, LEB128.decodeUnsigned, if_pos continued, LEB128.decodeUnsigned_encodeUnsigned] at value
-      simp only [decodeFrom, inBounds, if_true, byte, show ¬ n % 128 + 128 < 128 by omega,
-        if_false, ih tail tailFits, value, List.length_cons]
+      rw [encoded, LEB128.decodeUnsigned, ite_eq_left continued, LEB128.decodeUnsigned_encodeUnsigned] at value
+      simp only [decodeFrom, inBounds, ite_true, byte, show ¬ n % 128 + 128 < 128 by omega,
+        ite_false, ih tail tailFits, value, List.length_cons]
       congr 1
       omega
 
@@ -358,17 +358,8 @@ private theorem readVarint_success_bounds (input : Input) (position value next :
     (positionBound : position ≤ input.count)
     (success : readVarint input position = .ok (value, next)) :
     position < next ∧ next ≤ input.count := by
-  unfold readVarint at success
-  cases decoded : ProtoVarint.decodeFrom (protoInput input) 2 position 9 with
-  | success decodedValue decodedNext =>
-    simp only [decoded] at success
-    injection success with resultEquality
-    injection resultEquality with valueEquality nextEquality
-    subst decodedValue
-    subst decodedNext
-    exact decodeFrom_success_bounds (protoInput input) position 9 value next positionBound decoded
-  | truncated consumed => simp [decoded] at success
-  | overflow consumed => simp [decoded] at success
+  have bound : position ≤ (protoInput input).count := positionBound
+  grind [readVarint, protoInput, → decodeFrom_success_bounds]
 
 theorem unsupported_wire_rejected (input : Input) (afterTag field wire : Nat)
     (notVarint : wire ≠ 0) (notFixed64 : wire ≠ 1)
@@ -382,70 +373,7 @@ private theorem parseValue_success_properties (input : Input) (afterTag field wi
     afterTag < parsed.entryEnd ∧
     parsed.entryEnd ≤ input.count ∧
     parsed.payloadStart + parsed.payloadLength ≤ parsed.entryEnd := by
-  unfold parseValue at success
-  split at success
-  · next wireIsVarint =>
-    cases decoded : readVarint input afterTag with
-    | error error => simp [decoded] at success
-    | ok result =>
-      obtain ⟨value, next⟩ := result
-      simp [decoded] at success
-      subst parsed
-      dsimp
-      have bounds := readVarint_success_bounds input afterTag value next afterTagBound decoded
-      constructor
-      · exact bounds.1
-      constructor
-      · exact bounds.2
-      · omega
-  · split at success
-    · next wireIsFixed64 =>
-      split at success
-      · next fits =>
-        simp at success
-        subst parsed
-        dsimp
-        constructor
-        · omega
-        constructor
-        · omega
-        · omega
-      · contradiction
-    · split at success
-      · next wireIsLengthDelimited =>
-        cases decoded : readVarint input afterTag with
-        | error error => simp [decoded] at success
-        | ok result =>
-          obtain ⟨rawLength, afterLength⟩ := result
-          simp [decoded] at success
-          split at success
-          · contradiction
-          · split at success
-            · next fits =>
-              simp at success
-              subst parsed
-              dsimp
-              have bounds := readVarint_success_bounds input afterTag rawLength afterLength afterTagBound decoded
-              constructor
-              · omega
-              constructor
-              · omega
-              · omega
-            · contradiction
-      · split at success
-        · next wireIsFixed32 =>
-          split at success
-          · next fits =>
-            simp at success
-            subst parsed
-            dsimp
-            constructor
-            · omega
-            constructor
-            · omega
-            · omega
-          · contradiction
-        · contradiction
+  grind [parseValue, → readVarint_success_bounds]
 
 theorem scanFrom_success_properties (input : Input) (position endPosition : Nat) (fuel : Nat)
     (entries : List Entry) (positionBound : position ≤ input.count)
@@ -456,70 +384,39 @@ theorem scanFrom_success_properties (input : Input) (position endPosition : Nat)
   induction fuel generalizing position entries endPosition with
   | zero =>
     rw [scanFrom] at success
-    by_cases atEnd : input.count ≤ position
-    · rw [if_pos atEnd] at success
-      simp at success
-      obtain ⟨entriesEmpty, endIsPosition⟩ := success
-      subst entries
-      subst endPosition
-      exact ⟨Nat.le_refl _, positionBound, .nil position, by simp⟩
-    · rw [if_neg atEnd] at success
-      contradiction
+    split at success <;> simp_all
+    exact .nil endPosition
   | succ fuel ih =>
     rw [scanFrom] at success
-    by_cases atEnd : input.count ≤ position
-    · rw [if_pos atEnd] at success
-      simp at success
-      obtain ⟨entriesEmpty, endIsPosition⟩ := success
-      subst entries
-      subst endPosition
-      exact ⟨Nat.le_refl _, positionBound, .nil position, by simp⟩
-    · rw [if_neg atEnd] at success
-      cases tagResult : readVarint input position with
-      | error error =>
-        simp only [tagResult] at success
-        contradiction
+    split at success
+    · simp_all
+      exact .nil endPosition
+    · cases tagResult : readVarint input position with
+      | error _ => simp [tagResult] at success
       | ok tagAndNext =>
         obtain ⟨tag, afterTag⟩ := tagAndNext
-        simp only [tagResult] at success
         have tagBounds := readVarint_success_bounds input position tag afterTag positionBound tagResult
-        by_cases invalidTag : tag / 8 = 0 ∨ 0x1FFFFFFF < tag / 8
-        · rw [if_pos invalidTag] at success
-          contradiction
-        · rw [if_neg invalidTag] at success
-          cases valueResult : parseValue input afterTag (tag / 8) (tag % 8) with
-          | error error =>
-            simp only [valueResult] at success
-            contradiction
+        simp only [tagResult] at success
+        split at success
+        · contradiction
+        · cases valueResult : parseValue input afterTag (tag / 8) (tag % 8) with
+          | error _ => simp [valueResult] at success
           | ok parsed =>
             simp only [valueResult] at success
             cases restResult : scanFrom input parsed.entryEnd fuel with
-            | error error =>
-              simp only [restResult] at success
-              contradiction
+            | error _ => simp [restResult] at success
             | ok restAndEnd =>
               obtain ⟨rest, scanEnd⟩ := restAndEnd
               simp only [restResult] at success
               simp at success
-              obtain ⟨entriesEquality, endEquality⟩ := success
-              subst entries
-              subst endPosition
+              obtain ⟨rfl, rfl⟩ := success
               have valueProperties := parseValue_success_properties input afterTag (tag / 8) (tag % 8) parsed
                 tagBounds.2 valueResult
               have restProperties := ih parsed.entryEnd scanEnd rest valueProperties.2.1 restResult
-              constructor
-              · omega
-              constructor
-              · exact restProperties.2.1
-              constructor
-              · exact .cons ⟨tag / 8, tag % 8, parsed.value, parsed.payloadStart, parsed.payloadLength,
-                  position, parsed.entryEnd⟩ rest position scanEnd rfl restProperties.2.2.1
-              · intro entry membership
-                rcases List.mem_cons.mp membership with rfl | inRest
-                · show position < parsed.entryEnd ∧ parsed.entryEnd ≤ input.count ∧
-                    parsed.payloadStart + parsed.payloadLength ≤ parsed.entryEnd
-                  exact ⟨by omega, valueProperties.2.1, valueProperties.2.2⟩
-                · exact restProperties.2.2.2 entry inRest
+              refine ⟨by omega, restProperties.2.1,
+                .cons ⟨tag / 8, tag % 8, parsed.value, parsed.payloadStart, parsed.payloadLength,
+                  position, parsed.entryEnd⟩ rest position scanEnd rfl restProperties.2.2.1, ?_⟩
+              grind [EntryBounded]
 
 theorem scan_success_properties (input : Input) (entries : List Entry) (endPosition : Nat)
     (success : scan input = .ok (entries, endPosition)) :
