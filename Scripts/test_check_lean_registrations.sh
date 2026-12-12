@@ -108,7 +108,6 @@ rm "$TEST_LEAN_LOG"
 EXPECT_FORWARDED_ARGS=yes LEAN_CHECK_MODULES=CompilerCoreKIRLoweringTests \
     run_checks --skip-build -Xswiftc 'argument with spaces'
 cat > "$test_dir/expected_filtered" <<'EOF'
-generate enum codes
 swift ^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels oracle=none second=none kir=1 feature=unset
 EOF
 diff -u "$test_dir/expected_filtered" "$TEST_LEAN_LOG"

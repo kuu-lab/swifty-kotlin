@@ -34,8 +34,6 @@ for argument in "$@"; do
 done
 if [[ "$build_parser" == true && "$dry_run" != "1" ]]; then
     LEAN="$lean_bin" bash Scripts/build_lean.sh
-elif [[ "$dry_run" != "1" ]]; then
-    LEAN="$lean_bin" bash Scripts/build_lean.sh --generate-enum-codes
 fi
 
 work_dir=$(mktemp -d "${TMPDIR:-/tmp}/kswiftk-lean-tests.XXXXXX")
@@ -88,6 +86,9 @@ ensure_oracle_modules_built() {
     [[ "$dry_run" == "1" ]] && return 0
     local stamp="$work_dir/.oracle-modules-built"
     [[ -f "$stamp" ]] && return 0
+    if [[ "$build_parser" == false ]]; then
+        LEAN="$lean_bin" bash Scripts/build_lean.sh --generate-enum-codes
+    fi
     local lean_prefix lake_bin
     lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
     lake_bin="$lean_prefix/bin/lake"
