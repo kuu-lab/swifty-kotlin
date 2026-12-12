@@ -33,7 +33,7 @@ theorem plan_step_at (handlerDepths : List Nat) (destinationDepth offset : Nat)
       destinationDepth + (handlerDepths.length - destinationDepth - 1 - offset) =
         handlerDepths.length - 1 - offset := by omega
   simp only [plan, List.getElem_map, List.getElem_reverse, List.length_drop, List.length_zipIdx,
-    List.getElem_drop, List.getElem_zipIdx, Nat.zero_add, indexEq, List.getD_eq_getElem?_getD, List.getD_getElem?, dif_pos indexInRange, Option.getD_some]
+    List.getElem_drop, List.getElem_zipIdx, Nat.zero_add, indexEq, List.getD_eq_getElem?_getD, List.getD_getElem?, dite_eq_left indexInRange]
   congr 1
   omega
 
