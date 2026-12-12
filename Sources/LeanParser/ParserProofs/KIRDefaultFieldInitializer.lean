@@ -1,4 +1,4 @@
-import Init.Data.Float32
+import Init.Data.Float.Float32
 
 namespace ParserProofs.KIRDefaultFieldInitializer
 
