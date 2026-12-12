@@ -489,42 +489,18 @@ extension ABILoweringPass {
         rawValueReturningCallees: Set<InternedString> = [],
         boxedReturnCallees: Set<InternedString> = []
     ) -> (classSymbol: SymbolID, boxing: Bool, returnType: TypeID)? {
-        guard !boxedReturnCallees.contains(callee) else { return nil }
         guard let types, let symbols, let result,
               let resultType = module.arena.exprType(result)
         else { return nil }
-        var returnType: TypeID?
-        if let callSymbol {
-            returnType = returnTypeForCall(callSymbol: callSymbol, symbols: symbols)
-        }
-        if returnType == nil {
-            returnType = signatureByName[callee]?.returnType
-        }
-        if returnType == nil, rawValueReturningCallees.contains(callee) {
-            returnType = types.anyType
-        }
-        guard let returnType else { return nil }
-        let rawReturnKind = types.kind(of: returnType)
-        let rawResultKind = types.kind(of: resultType)
-        if let vcSymbol = nullableUnderlyingValueClassSymbol(
-            of: rawResultKind, types: types, symbols: symbols
-        ), valueClassUnboxSourceIsBoxed(rawReturnKind, targetClassSymbol: vcSymbol) {
-            return (vcSymbol, false, returnType)
-        }
-        if let vcSymbol = referenceBackedValueClassSymbol(of: rawResultKind, types: types, symbols: symbols) {
-            switch rawReturnKind {
-            case .typeParam, .any:
-                return (vcSymbol, false, returnType)
-            default:
-                break
-            }
-        }
-        if let vcSymbol = nullableUnderlyingValueClassSymbol(
-            of: rawReturnKind, types: types, symbols: symbols
-        ), valueClassBoxTargetIsBoxed(rawResultKind, symbols: symbols) {
-            return (vcSymbol, true, returnType)
-        }
-        return nil
+        return LeanValueClassABIPlanner.callResult(
+            symbolReturnType: returnTypeForCall(callSymbol: callSymbol, symbols: symbols),
+            nameReturnType: signatureByName[callee]?.returnType,
+            resultType: resultType,
+            rawRuntimeResult: rawValueReturningCallees.contains(callee),
+            boxedRuntimeResult: boxedReturnCallees.contains(callee),
+            types: types,
+            symbols: symbols
+        )
     }
 
     func appendValueClassResultConversion(
