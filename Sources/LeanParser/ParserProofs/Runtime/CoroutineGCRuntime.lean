@@ -120,9 +120,9 @@ private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat)
       let target := (inputAt values cur).toNat
       if target >= blockCount then none
       else go n (cur + 1) (target :: row)
-  match go count cursor [] with
-  | none => none
-  | some (row, cursor') => decodeRows values blockCount cursor' (graph.push row.reverse)
+  do
+    let (row, cursor') ← go count cursor []
+    decodeRows values blockCount cursor' (graph.push row.reverse)
 
 -- @describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
 def run (input : Input) : Result :=

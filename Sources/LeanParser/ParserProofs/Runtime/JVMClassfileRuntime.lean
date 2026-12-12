@@ -97,17 +97,14 @@ def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
 
 def parseEntries : Nat → List UInt8 → Option (List PoolEntry × List UInt8)
   | 0, rest => some ([], rest)
-  | count + 1, rest =>
-    match readU64LE rest with
-    | none => none
-    | some (length, afterLength) =>
-      let entry := afterLength.take length
-      if entry.length != length then
-        none
-      else
-        match parseEntries count (afterLength.drop length) with
-        | none => none
-        | some (entries, final) => some (entry :: entries, final)
+  | count + 1, rest => do
+    let (length, afterLength) ← readU64LE rest
+    let entry := afterLength.take length
+    if entry.length != length then
+      none
+    else do
+      let (entries, final) ← parseEntries count (afterLength.drop length)
+      some (entry :: entries, final)
 
 def encodeEntry : PoolEntry × Bool → List UInt8
   | (entry, indexed) =>

@@ -57,14 +57,10 @@ def parseLibraries : Nat → List Nat → Option (List (Option AOBytes) × List 
       none
     else if present != 0 && present != 1 then
       none
-    else
-      match takeBytes rest byteCount with
-      | none => none
-      | some (bytes, remaining) =>
-        match parseLibraries count remaining with
-        | none => none
-        | some (libraries, tail) =>
-          some ((if present == 1 then some bytes else none) :: libraries, tail)
+    else do
+      let (bytes, remaining) ← takeBytes rest byteCount
+      let (libraries, tail) ← parseLibraries count remaining
+      some ((if present == 1 then some bytes else none) :: libraries, tail)
   | _ + 1, _ => none
 
 def decodeWords (words : List Nat) : Option (List (Option AOBytes) × AOBytes) :=
@@ -73,11 +69,9 @@ def decodeWords (words : List Nat) : Option (List (Option AOBytes) × AOBytes) :
   | count :: rest =>
     match parseLibraries count rest with
     | none => none
-    | some (libraries, appCount :: appRest) =>
-      match takeBytes appRest appCount with
-      | none => none
-      | some (appPackage, tail) =>
-        if tail.isEmpty then some (libraries, appPackage) else none
+    | some (libraries, appCount :: appRest) => do
+      let (appPackage, tail) ← takeBytes appRest appCount
+      if tail.isEmpty then some (libraries, appPackage) else none
     | some (_, []) => none
 
 -- @describe word ParserProofs.Runtime.AndroidResourceOverlay.run
@@ -216,9 +210,9 @@ private def parseBuildToolsCandidates (hasRequest : UInt64) : Nat → List UInt6
         none
       else
         let bytes := byteWords.map fun word => word.toUInt8
-        match parseBuildToolsCandidates hasRequest count (rest.drop byteCount) with
-        | some tail => some (⟨bytes, matchesWord == 1⟩ :: tail)
-        | none => none
+        do
+          let tail ← parseBuildToolsCandidates hasRequest count (rest.drop byteCount)
+          some (⟨bytes, matchesWord == 1⟩ :: tail)
   | _ + 1, _ => none
 
 private def encodeNatList (values : List Nat) : List UInt64 :=
@@ -338,65 +332,43 @@ def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
     let value := (bytes.take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0
     some (value, bytes.drop 8)
 
-def readBytes (bytes : List UInt8) : Option (List UInt8 × List UInt8) :=
-  match readU64LE bytes with
-  | none => none
-  | some (length, rest) =>
-    if rest.length < length then none else some (rest.take length, rest.drop length)
+def readBytes (bytes : List UInt8) : Option (List UInt8 × List UInt8) := do
+  let (length, rest) ← readU64LE bytes
+  if rest.length < length then none else some (rest.take length, rest.drop length)
 
 def readAttributes : Nat → List UInt8 → List XMLAttribute → Option (List XMLAttribute × List UInt8)
   | 0, bytes, acc => some (acc.reverse, bytes)
-  | count + 1, bytes, acc =>
-    match readBytes bytes with
-    | none => none
-    | some (key, afterKey) =>
-      match readBytes afterKey with
-      | none => none
-      | some (value, afterValue) => readAttributes count afterValue ((key, value) :: acc)
+  | count + 1, bytes, acc => do
+    let (key, afterKey) ← readBytes bytes
+    let (value, afterValue) ← readBytes afterKey
+    readAttributes count afterValue ((key, value) :: acc)
 
-def readEvent (bytes : List UInt8) : Option (XMLEvent × List UInt8) :=
-  match readU64LE bytes with
-  | none => none
-  | some (kind, afterKind) =>
-    match readU64LE afterKind with
-    | none => none
-    | some (depth, afterDepth) =>
-      match readBytes afterDepth with
-      | none => none
-      | some (name, afterName) =>
-        if kind == 1 then
-          match readU64LE afterName with
-          | none => none
-          | some (attributeCount, afterAttributeCount) =>
-            match readAttributes attributeCount afterAttributeCount [] with
-            | none => none
-            | some (attributes, afterAttributes) =>
-              match readBytes afterAttributes with
-              | none => none
-              | some (text, afterText) =>
-                match readU64LE afterText with
-                | none => none
-                | some (childCount, rest) =>
-                  some (.start depth name attributes text childCount, rest)
-        else if kind == 0 then
-          some (.end depth name, afterName)
-        else
-          none
+def readEvent (bytes : List UInt8) : Option (XMLEvent × List UInt8) := do
+  let (kind, afterKind) ← readU64LE bytes
+  let (depth, afterDepth) ← readU64LE afterKind
+  let (name, afterName) ← readBytes afterDepth
+  if kind == 1 then do
+    let (attributeCount, afterAttributeCount) ← readU64LE afterName
+    let (attributes, afterAttributes) ← readAttributes attributeCount afterAttributeCount []
+    let (text, afterText) ← readBytes afterAttributes
+    let (childCount, rest) ← readU64LE afterText
+    some (.start depth name attributes text childCount, rest)
+  else if kind == 0 then
+    some (.end depth name, afterName)
+  else
+    none
 
 def readEvents : Nat → List UInt8 → List XMLEvent → Option (List XMLEvent × List UInt8)
   | 0, bytes, acc => some (acc.reverse, bytes)
-  | count + 1, bytes, acc =>
-    match readEvent bytes with
-    | none => none
-    | some (event, rest) => readEvents count rest (event :: acc)
+  | count + 1, bytes, acc => do
+    let (event, rest) ← readEvent bytes
+    readEvents count rest (event :: acc)
 
-def parseEvents (bytes : List UInt8) : Option (List XMLEvent) :=
-  match readU64LE bytes with
-  | none => none
-  | some (count, rest) =>
-    match readEvents count rest [] with
-    | some (events, []) => some events
-    | _ => none
+def parseEvents (bytes : List UInt8) : Option (List XMLEvent) := do
+  let (count, rest) ← readU64LE bytes
+  match readEvents count rest [] with
+  | some (events, []) => some events
+  | _ => none
 
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)

@@ -1290,14 +1290,12 @@ def digitValue (radix : Nat) : Nat → Option Nat :=
     so overflowing spellings are invalid rather than arbitrary-precision. -/
 def parseDigits32 (radix : Nat) (accumulated : Nat) : List Nat → Option Nat
   | [] => some accumulated
-  | scalar :: rest =>
-    match digitValue radix scalar with
-    | none => none
-    | some digit =>
-      if accumulated > (4294967295 - digit) / radix then
-        none
-      else
-        parseDigits32 radix (accumulated * radix + digit) rest
+  | scalar :: rest => do
+    let digit ← digitValue radix scalar
+    if accumulated > (4294967295 - digit) / radix then
+      none
+    else
+      parseDigits32 radix (accumulated * radix + digit) rest
 
 def dropLeadingPlus (digits : List Nat) : List Nat :=
   match digits with
@@ -1326,10 +1324,9 @@ def numericEntityValue (body : List Nat) : Option Nat :=
 def validUnicodeScalar (value : Nat) : Bool :=
   value ≤ 0x10FFFF && !(0xD800 ≤ value && value ≤ 0xDFFF)
 
-def numericEntityScalar (body : List Nat) : Option Nat :=
-  match numericEntityValue body with
-  | some value => if validUnicodeScalar value then some value else none
-  | none => none
+def numericEntityScalar (body : List Nat) : Option Nat := do
+  let value ← numericEntityValue body
+  if validUnicodeScalar value then some value else none
 
 def successPlan (scalar next : Nat) : EntityPlan := ⟨.success, scalar, next⟩
 def missingSemicolonPlan (next : Nat) : EntityPlan := ⟨.missingSemicolon, 0, next⟩

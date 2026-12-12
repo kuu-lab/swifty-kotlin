@@ -67,10 +67,9 @@ def aoAppResourceInput (libraryCount : Nat) (hasAppResources : Bool) : AOAppReso
     .overlay
 
 def aoPackagesWithPositions (libraries : List (Option AOBytes)) : List AOIndexedPackage :=
-  libraries.zipIdx.filterMap fun entry =>
-    match entry.1 with
-    | some key => some ⟨key, entry.2⟩
-    | none => none
+  libraries.zipIdx.filterMap fun entry => do
+    let key ← entry.1
+    some ⟨key, entry.2⟩
 
 /-- Non-strict lexicographic ordering of UTF-8 byte values. -/
 def aoByteLE : AOBytes → AOBytes → Bool

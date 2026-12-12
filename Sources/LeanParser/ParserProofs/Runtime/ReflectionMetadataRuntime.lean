@@ -299,19 +299,16 @@ private def decodeNodes (values : Array UInt64) : Nat → Nat → List ClassNode
       let superCount := (wordAt values (cursor + 3)).toNat
       if validWord != 0 && validWord != 1 || sealedWord != 0 && sealedWord != 1 then
         none
-      else
-        match decodeEdges values superCount (cursor + 4) [] with
-        | none => none
-        | some (supers, afterSupers) =>
-          if afterSupers >= values.size then
-            none
-          else
-            let sealedCount := (wordAt values afterSupers).toNat
-            match decodeEdges values sealedCount (afterSupers + 1) [] with
-            | none => none
-            | some (sealeds, afterSealeds) =>
-              let node := ClassNode.mk symbol (validWord == 1) (sealedWord == 1) supers sealeds
-              decodeNodes values count afterSealeds (node :: reversed)
+      else do
+        let (supers, afterSupers) ← decodeEdges values superCount (cursor + 4) []
+        if afterSupers >= values.size then
+          none
+        else
+          let sealedCount := (wordAt values afterSupers).toNat
+          do
+            let (sealeds, afterSealeds) ← decodeEdges values sealedCount (afterSupers + 1) []
+            let node := ClassNode.mk symbol (validWord == 1) (sealedWord == 1) supers sealeds
+            decodeNodes values count afterSealeds (node :: reversed)
     else
       none
 
@@ -336,21 +333,18 @@ private def decodeInput (values : Array UInt64) : Option TransportInput :=
       if wordAt values 1 == 1 then some RootMode.transitiveOnly
       else if wordAt values 1 == 0 then some RootMode.fullVisit
       else none
-    match mode with
-    | none => none
-    | some mode =>
+    do
+      let mode ← mode
       let root := (wordAt values 2).toNat
       let initialCount := (wordAt values 3).toNat
-      match decodeSymbols values initialCount 4 [] with
-      | none => none
-      | some (initialVisited, afterInitial) =>
+      do
+        let (initialVisited, afterInitial) ← decodeSymbols values initialCount 4 []
         if afterInitial >= values.size then
           none
         else
           let nodeCount := (wordAt values afterInitial).toNat
-          match decodeNodes values nodeCount (afterInitial + 1) [] with
-          | none => none
-          | some (nodes, cursor) =>
+          do
+            let (nodes, cursor) ← decodeNodes values nodeCount (afterInitial + 1) []
             if cursor != values.size || duplicates initialVisited ||
                 duplicates (nodes.map ClassNode.symbol) then
               none
@@ -466,13 +460,10 @@ def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
 
 def readUnits : Nat → List UInt8 → Option (List Nat)
   | 0, _ => some []
-  | count + 1, bytes =>
-    match readU64LE bytes with
-    | none => none
-    | some (unit, rest) =>
-      match readUnits count rest with
-      | none => none
-      | some units => some (unit :: units)
+  | count + 1, bytes => do
+    let (unit, rest) ← readU64LE bytes
+    let units ← readUnits count rest
+    some (unit :: units)
 
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)

@@ -269,9 +269,8 @@ private def decode (vals : Array UInt64) : Option IRCGraph :=
               if targets.any (· >= nodeCount) then none
               else go (cursor' + degree) n (acc.push targets)
       termination_by remaining
-      match go 1 nodeCount #[] with
-      | none => none
-      | some (graph, cursor) =>
+      do
+        let (graph, cursor) ← go 1 nodeCount #[]
         if cursor == inputCount then some graph else none
 
 -- @describe word ParserProofs.Runtime.InlineRecursiveCallees.run

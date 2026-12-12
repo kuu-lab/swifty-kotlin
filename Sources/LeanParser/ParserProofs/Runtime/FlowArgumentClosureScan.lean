@@ -36,9 +36,9 @@ private partial def decodeRows (values : Array UInt64) (nodeCount cursor : Nat)
       let target := (inputAt values cur).toNat
       if target >= nodeCount then none
       else go n (cur + 1) (target :: row)
-  match go count cursor [] with
-  | none => none
-  | some (row, cursor') => decodeRows values nodeCount cursor' (rows.push row.reverse)
+  do
+    let (row, cursor') ← go count cursor []
+    decodeRows values nodeCount cursor' (rows.push row.reverse)
 
 -- @describe word
 def run (input : Input) : Result :=

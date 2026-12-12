@@ -581,18 +581,14 @@ structure PluginOption where
 def parseFlag (bytes : List UInt8) : Option PluginOption :=
   if bytes.take pluginPrefix.length != pluginPrefix then
     none
-  else
-    match findByte bytes pluginPrefix.length colonByte with
-    | none => none
-    | some colon =>
-      match findByte bytes (colon + 1) equalsByte with
-      | none => none
-      | some equals =>
-        some {
-          pluginID := slice bytes pluginPrefix.length (colon - pluginPrefix.length)
-          key := slice bytes (colon + 1) (equals - colon - 1)
-          value := slice bytes (equals + 1) (bytes.length - equals - 1)
-        }
+  else do
+    let colon ← findByte bytes pluginPrefix.length colonByte
+    let equals ← findByte bytes (colon + 1) equalsByte
+    some {
+      pluginID := slice bytes pluginPrefix.length (colon - pluginPrefix.length)
+      key := slice bytes (colon + 1) (equals - colon - 1)
+      value := slice bytes (equals + 1) (bytes.length - equals - 1)
+    }
 
 def collectValid : List (List UInt8) → List PluginOption → List PluginOption
   | [], acc => acc.reverse
@@ -616,12 +612,10 @@ def plan (bytes : List UInt8) : List UInt8 :=
   | some flags => serializeOptions (collectValid flags [])
   | none => []
 
-def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (List UInt8)) :=
-  match parseInput bytes with
-  | none => none
-  | some flags =>
-    some ((collectValid flags []).filterMap fun option =>
-      if option.pluginID == pluginID && option.key == key then some option.value else none)
+def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (List UInt8)) := do
+  let flags ← parseInput bytes
+  some ((collectValid flags []).filterMap fun option =>
+    if option.pluginID == pluginID && option.key == key then some option.value else none)
 
 def repeatedFixture : List UInt8 :=
   ParserProofs.CLIArguments.encodeInput [

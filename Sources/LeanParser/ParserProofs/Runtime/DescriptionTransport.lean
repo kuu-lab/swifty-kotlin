@@ -19,41 +19,33 @@ def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
   | some (1, next) => some (true, next)
   | _ => none
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else
-      none
+def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64 bytes pos
+  if afterLength + count <= bytes.length then do
+    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+    some (text, afterLength + count)
+  else
+    none
 
 def readOptionalString (bytes : List UInt8) (pos : Nat) : Option (Option String × Nat) :=
   match readU64 bytes pos with
   | none => none
   | some (0, next) => some (none, next)
-  | some (1, afterPresent) =>
-      match readString bytes afterPresent with
-      | some (text, next) => some (some text, next)
-      | none => none
+  | some (1, afterPresent) => do
+    let (text, next) ← readString bytes afterPresent
+    some (some text, next)
   | some _ => none
 
 def readStrings (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-      match readString bytes pos with
-      | none => none
-      | some (text, next) =>
-          match readStrings bytes next count with
-          | none => none
-          | some (texts, finish) => some (text :: texts, finish)
+  | count + 1 => do
+    let (text, next) ← readString bytes pos
+    let (texts, finish) ← readStrings bytes next count
+    some (text :: texts, finish)
 
-def readStringList (bytes : List UInt8) (pos : Nat) : Option (List String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterCount) => readStrings bytes afterCount count
+def readStringList (bytes : List UInt8) (pos : Nat) : Option (List String × Nat) := do
+  let (count, afterCount) ← readU64 bytes pos
+  readStrings bytes afterCount count
 
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
