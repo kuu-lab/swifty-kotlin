@@ -40,6 +40,26 @@ struct DeclarationPositionValidator {
             }
         }
 
+        var objectDeclarationOwner: ObjectDeclarationOwner {
+            switch self {
+            case .file:
+                return ObjectDeclarationOwner(kind: .file)
+            case .function:
+                return ObjectDeclarationOwner(kind: .function)
+            case .nominal(let nominal):
+                let kind: ObjectDeclarationOwner.Kind = switch nominal.kind {
+                case .class: .class
+                case .enum: .enum
+                case .interface: .interface
+                case .object: .object
+                case .companionObject: .companionObject
+                case .enumEntry: .enumEntry
+                case .annotationClass: .annotationClass
+                }
+                return ObjectDeclarationOwner(kind: kind, isLocal: nominal.isLocal)
+            }
+        }
+
         var isNominalMemberSite: Bool {
             if case .nominal = self {
                 return true
@@ -1009,34 +1029,12 @@ struct DeclarationPositionValidator {
             }
         }
 
-        let isLocalSite = switch site {
-        case .file:
-            false
-        case .function:
-            true
-        case .nominal(let nominal):
-            nominal.isLocal || nominal.kind == .enumEntry
-        }
-        if isLocalSite, !modifiers.contains(.companion) {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0429",
-                "named object '\(interner.resolve(decl.name))' cannot be local. Try to use an anonymous object instead.",
-                range: decl.range
-            )
-        }
-
-        if modifiers.contains(.companion) {
-            let allowed: Bool = switch site {
-            case .nominal(let nominal):
-                !nominal.isLocal
-                    && (nominal.kind == .class || nominal.kind == .enum || nominal.kind == .interface
-                        || nominal.kind == .annotationClass)
-            case .file, .function:
-                false
-            }
-            if !allowed {
-                emitInside("companion", inside: site.insideName, range: decl.range)
-            }
+        let owner = site.objectDeclarationOwner
+        let isCompanion = modifiers.contains(.companion)
+        if isCompanion {
+            owner.diagnoseCompanion(inside: site.insideName, range: decl.range, diagnostics: diagnostics)
+        } else {
+            owner.diagnoseNamedObject(interner.resolve(decl.name), range: decl.range, diagnostics: diagnostics)
         }
 
         if site == .file, modifiers.contains(.protected) {
@@ -1050,7 +1048,6 @@ struct DeclarationPositionValidator {
             emitExpectDelegationDiagnostics(decl.superTypeEntries, fallbackRange: decl.range)
         }
 
-        let isCompanion = modifiers.contains(.companion)
         let memberSite = NominalSite(
             kind: isCompanion ? .companionObject : .object,
             isLocal: site == .function,
