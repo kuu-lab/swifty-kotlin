@@ -299,30 +299,27 @@ func resolveOverriddenVtableSlot(
     symbols: SymbolTable,
     types: TypeSystem
 ) -> Int? {
-    let candidates = candidates.filter { candidate in
+    let eligibleCandidates = candidates.filter { candidate in
         guard let source = symbols.functionSignature(for: candidate.method),
               let target = symbols.functionSignature(for: method.id),
               let owner = symbols.parentSymbol(for: method.id)
         else { return true }
+        let sourceOwner = symbols.parentSymbol(for: candidate.method)
         guard methodUpperBoundsMatch(source: source, target: target,
-                                     sourceOwner: symbols.parentSymbol(for: candidate.method),
-                                     targetOwner: owner, types: types) else { return false }
-        if source.typeParameterSymbols.count > source.classTypeParameterCount {
-            let alignedSource = alignedMethodParameterTypes(source: source, target: target,
-                                                            sourceOwner: symbols.parentSymbol(for: candidate.method),
-                                                            instanceOwner: owner, types: types)
-            return methodIdentityParameterTypesMatch(candidateParameterTypes: target.parameterTypes,
-                                                     interfaceParameterTypes: alignedSource, types: types)
-        }
-        return true
+                                     sourceOwner: sourceOwner, targetOwner: owner, types: types)
+        else { return false }
+        guard source.typeParameterSymbols.count > source.classTypeParameterCount else { return true }
+        let alignedSource = alignedMethodParameterTypes(source: source, target: target,
+                                                        sourceOwner: sourceOwner, instanceOwner: owner, types: types)
+        return methodIdentityParameterTypesMatch(candidateParameterTypes: target.parameterTypes,
+                                                 interfaceParameterTypes: alignedSource, types: types)
     }
-    if candidates.count == 1 {
-        return candidates[0].slot
-    }
-    let compatibleSlots = Set(candidates.filter {
-        isOverrideVtableParameterMatch(candidateParameterTypes: $0.parameterTypes, overrideParameterTypes: parameterTypes, types: types)
-    }.map(\.slot))
-    return compatibleSlots.count == 1 ? compatibleSlots.first : nil
+    return selectVtableOverrideSlot(
+        candidates: eligibleCandidates.map { ($0.slot, $0.parameterTypes) },
+        overrideParameterTypes: parameterTypes,
+        preferSoleCandidate: true,
+        types: types
+    )
 }
 
 func isOverrideVtableParameterMatch(
@@ -330,16 +327,42 @@ func isOverrideVtableParameterMatch(
     overrideParameterTypes: [TypeID],
     types: TypeSystem
 ) -> Bool {
-    guard candidateParameterTypes.count == overrideParameterTypes.count else { return false }
-    for (candidateType, overrideType) in zip(candidateParameterTypes, overrideParameterTypes) {
-        if case .typeParam = types.kind(of: candidateType) {
-            continue
-        }
-        if candidateType != overrideType {
-            return false
+    selectVtableOverrideSlot(
+        candidates: [(slot: 0, parameterTypes: candidateParameterTypes)],
+        overrideParameterTypes: overrideParameterTypes,
+        preferSoleCandidate: false,
+        types: types
+    ) != nil
+}
+
+private func selectVtableOverrideSlot(
+    candidates: [(slot: Int, parameterTypes: [TypeID])],
+    overrideParameterTypes: [TypeID],
+    preferSoleCandidate: Bool,
+    types: TypeSystem
+) -> Int? {
+    func typeWord(_ type: TypeID) -> UInt64 {
+        UInt64(UInt32(bitPattern: type.rawValue)) + 1
+    }
+
+    var words = [UInt64(overrideParameterTypes.count)]
+    words.append(contentsOf: overrideParameterTypes.map(typeWord))
+    words.append(UInt64(candidates.count))
+    for candidate in candidates {
+        words.append(UInt64(UInt(bitPattern: candidate.slot)))
+        words.append(UInt64(candidate.parameterTypes.count))
+        for type in candidate.parameterTypes {
+            if case .typeParam = types.kind(of: type) {
+                words.append(0)
+            } else {
+                words.append(typeWord(type))
+            }
         }
     }
-    return true
+    let result = requireLeanResult(LeanParser.runScan(
+        VtableOverrideMatchingInput(words: words, preferSoleCandidate: preferSoleCandidate ? 1 : 0)
+    ).flatMap { $0.valid == 1 ? $0 : nil })
+    return result.found == 1 ? Int(bitPattern: UInt(result.slot)) : nil
 }
 
 func vtableInheritedCandidatesByKey(
