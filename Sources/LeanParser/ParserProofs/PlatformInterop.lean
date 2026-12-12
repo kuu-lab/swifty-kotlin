@@ -1,6 +1,6 @@
 import Init.Data.BitVec.Lemmas
 import Init.Omega
-import ParserProofs.BinaryOperators
+import ParserProofs.FrontendOperators
 import ParserProofs.OverrideVisibility
 
 namespace ParserProofs.CollectionFallbackElement

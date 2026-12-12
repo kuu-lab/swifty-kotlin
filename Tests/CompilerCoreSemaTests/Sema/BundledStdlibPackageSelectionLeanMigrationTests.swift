@@ -39,7 +39,7 @@ struct BundledStdlibPackageSelectionLeanMigrationTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runToKIR(ctx)
             #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 

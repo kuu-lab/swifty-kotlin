@@ -1,4 +1,4 @@
-import ParserProofs.JVMSequenceBuilderResolution
+import ParserProofs.JVMCodegenPlans
 
 namespace ParserProofs.Tests.JVMSequenceBuilderResolution
 

@@ -155,7 +155,7 @@ struct DiscardedDependentTypeArgumentTests {
             try { dependent<Any, String>(null); "NO_THROW" }
             catch (e: NullPointerException) { "NPE" }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -164,7 +164,7 @@ struct DiscardedDependentTypeArgumentTests {
         let ctx = try semaContext(from: """
         fun <U : Any, T : U> dependent(value: Any?): T = value as T
         fun main() { dependent<String, Any>(null) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected the invalid dependent bound to be rejected.")
     }
 }
@@ -191,7 +191,7 @@ struct MultipleBoundCovariantMemberResolutionTests {
         interface StringChoice { fun choose(value: String?): String }
         interface IntChoice { fun choose(value: Int?): Int }
         fun <T> ambiguousChoice(x: T): Any? where T : StringChoice, T : IntChoice = x.choose(null)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected only the intentionally ambiguous overload, got: \(errors)")

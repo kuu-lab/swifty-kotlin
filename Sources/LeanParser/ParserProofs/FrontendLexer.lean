@@ -1,0 +1,718 @@
+import Init
+
+set_option warningAsError true
+
+namespace BacktickedIdentifier
+
+structure ScanResult where
+  endOffset : Nat
+  needsDiagnostic : Bool
+
+@[inline] def delimiter : UInt8 := 0x60
+
+/-- Scan after the opening backtick. The end offset is exclusive. -/
+@[specialize] def scan (readByte : Nat → UInt8) (position : Nat) : Nat → ScanResult
+  | 0 => ⟨position, true⟩
+  | remaining + 1 =>
+    if readByte position = delimiter then ⟨position + 1, false⟩
+    else scan readByte (position + 1) remaining
+
+theorem scanStopsAtFirstDelimiterOrDiagnosesAtEOF
+    (readByte : Nat → UInt8) (position remaining : Nat) :
+    let result := scan readByte position remaining
+    if result.needsDiagnostic then
+      result.endOffset = position + remaining ∧
+        ∀ i, position ≤ i → i < result.endOffset → readByte i ≠ delimiter
+    else
+      position < result.endOffset ∧ result.endOffset ≤ position + remaining ∧
+        readByte (result.endOffset - 1) = delimiter ∧
+        ∀ i, position ≤ i → i < result.endOffset - 1 → readByte i ≠ delimiter := by
+  induction remaining generalizing position with
+  | zero =>
+    simp [scan]
+    omega
+  | succ remaining ih =>
+    by_cases closes : readByte position = delimiter
+    · simp [scan, closes]
+      omega
+    · simp only [scan, if_neg closes]
+      specialize ih (position + 1)
+      by_cases diagnose : (scan readByte (position + 1) remaining).needsDiagnostic = true
+      · simp only [diagnose, if_true] at ih ⊢
+        refine ⟨by omega, ?_⟩
+        intro i start before
+        rcases Nat.eq_or_lt_of_le start with rfl | later
+        · exact closes
+        · exact ih.2 i (by omega) before
+      · simp only [diagnose, if_false] at ih ⊢
+        obtain ⟨afterStart, inBounds, delimiterAtEnd, beforeDelimiter⟩ := ih
+        refine ⟨by omega, by omega, delimiterAtEnd, ?_⟩
+        intro i start before
+        rcases Nat.eq_or_lt_of_le start with rfl | later
+        · exact closes
+        · exact beforeDelimiter i (by omega) before
+
+end BacktickedIdentifier
+
+/-
+  BlockCommentScan.lean — Lean model of nested block comment termination
+  scanning (`consumeBlockCommentTrivia` in KotlinLexer.swift).
+
+  The scan starts just after the opening `/*` with depth 1 and walks the byte
+  list: nested `/*` increments the depth, `*/` decrements it, and the scan
+  stops exactly after the first `*/` that brings the depth to zero.  If the
+  input ends first the comment is unterminated and the scan consumes every
+  byte.  Structurally recursive on the input list, so termination is trivial.
+
+  Result: consumed byte count (relative to the scan start) and whether the
+  comment was terminated.
+-/
+
+namespace ParserProofs
+
+structure BCOutcome where
+  terminated : Bool
+  consumed : Nat
+  deriving Repr, DecidableEq
+
+/-- `bcScan depth input acc` — `acc` counts bytes consumed so far. -/
+def bcScan : Nat → List UInt8 → Nat → BCOutcome
+  | _, [], acc => ⟨false, acc⟩
+  | depth, b1 :: b2 :: rest, acc =>
+      if b1 == 0x2F && b2 == 0x2A then
+        bcScan (depth + 1) rest (acc + 2)
+      else if b1 == 0x2A && b2 == 0x2F then
+        if depth == 1 then ⟨true, acc + 2⟩
+        else bcScan (depth - 1) rest (acc + 2)
+      else
+        bcScan depth (b2 :: rest) (acc + 1)
+  | depth, [_], acc =>
+      bcScan depth [] (acc + 1)
+
+/-- Entry point: scan a block comment body starting just after the opening
+    `/*` (depth 1). -/
+def bcScanBody (input : List UInt8) : BCOutcome :=
+  bcScan 1 input 0
+
+end ParserProofs
+
+set_option warningAsError true
+
+namespace ParserProofs.LexerEscapes
+
+def simpleEscape : Nat → Option (Fin 65536)
+  | 0x6E => some 10
+  | 0x74 => some 9
+  | 0x72 => some 13
+  | 0x22 => some 34
+  | 0x27 => some 39
+  | 0x5C => some 92
+  | 0x24 => some 36
+  | 0x62 => some 8
+  | _ => none
+
+end ParserProofs.LexerEscapes
+
+namespace LexerTrivia
+
+inductive Kind where
+  | stop | spaces | tabs | newline | shebang | lineComment | blockComment
+  deriving DecidableEq
+
+structure Scan where
+  kind : Kind
+  endOffset : Nat
+
+@[inline] def classify (start : Nat) (first second : UInt8) : Kind :=
+  if first == 0x20 then .spaces
+  else if first == 0x09 then .tabs
+  else if first == 0x0D || first == 0x0A then .newline
+  else if first == 0x23 && start == 0 && second == 0x21 then .shebang
+  else if first == 0x2F && second == 0x2F then .lineComment
+  else if first == 0x2F && second == 0x2A then .blockComment
+  else .stop
+
+@[specialize] def scanRun (keep : Nat → Bool) (cursor : Nat) : Nat → Nat
+  | 0 => cursor
+  | fuel + 1 =>
+    if keep cursor then scanRun keep (cursor + 1) fuel else cursor
+
+-- An exhausted run ends at its bound. Otherwise it leaves the first rejected byte unconsumed.
+theorem scanRun_spec (keep : Nat → Bool) (start fuel : Nat) :
+    let endOffset := scanRun keep start fuel
+    start ≤ endOffset ∧ endOffset ≤ start + fuel ∧
+      (∀ i, start ≤ i → i < endOffset → keep i = true) ∧
+      (endOffset < start + fuel → keep endOffset = false) := by
+  induction fuel generalizing start with
+  | zero =>
+    simp [scanRun]
+    intro i fromStart beforeEnd
+    omega
+  | succ fuel ih =>
+    cases step : keep start with
+    | false =>
+      simp [scanRun, step]
+      intro i fromStart beforeEnd
+      omega
+    | true =>
+      obtain ⟨lower, upper, consumed, stop⟩ := ih (start + 1)
+      rw [scanRun, if_pos (by simp [step])]
+      refine ⟨by omega, by omega, ?_, fun h => stop (by omega)⟩
+      intro i fromStart beforeEnd
+      rcases Nat.eq_or_lt_of_le fromStart with same | later
+      · simpa [← same] using step
+      · exact consumed i (by omega) beforeEnd
+
+-- The FFI encodes the two fields directly, avoiding a heap allocation per piece.
+@[inline] def scanWith (read : Nat → UInt8) (count start : Nat) (finish : Kind → Nat → α) : α :=
+  if start < count then
+    let first := read start
+    let second := if start + 1 < count then read (start + 1) else 0
+    let kind := classify start first second
+    let endOffset := match kind with
+      | .spaces | .tabs => scanRun (fun i => read i == first) (start + 1) (count - (start + 1))
+      | .newline => if first == 0x0D && second == 0x0A then start + 2 else start + 1
+      | .lineComment | .shebang =>
+        scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2))
+      | .stop | .blockComment => start
+    finish kind endOffset
+  else finish .stop start
+
+def scan (read : Nat → UInt8) (count start : Nat) : Scan :=
+  scanWith read count start Scan.mk
+
+theorem scan_crlf {read : Nat → UInt8} (next : start + 1 < count)
+    (cr : read start = 0x0D) (lf : read (start + 1) = 0x0A) :
+    scan read count start = ⟨.newline, start + 2⟩ := by
+  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, cr, lf]
+
+theorem scan_lf {read : Nat → UInt8} (inBounds : start < count)
+    (lf : read start = 0x0A) : scan read count start = ⟨.newline, start + 1⟩ := by
+  simp [scan, scanWith, classify, inBounds, lf]
+
+theorem scan_lone_cr {read : Nat → UInt8} (inBounds : start < count)
+    (cr : read start = 0x0D) (noLF : start + 1 < count → read (start + 1) ≠ 0x0A) :
+    scan read count start = ⟨.newline, start + 1⟩ := by
+  by_cases next : start + 1 < count
+  · simp [scan, scanWith, classify, inBounds, cr, next, noLF next]
+  · simp [scan, scanWith, classify, inBounds, cr, next]
+
+theorem scan_shebang_iff {read : Nat → UInt8} :
+    (scan read count start).kind = .shebang ↔
+      start = 0 ∧ start + 1 < count ∧ read start = 0x23 ∧ read (start + 1) = 0x21 := by
+  by_cases inBounds : start < count
+  · by_cases next : start + 1 < count
+    · by_cases hash : read start = 0x23
+      · simp [scan, scanWith, inBounds, next, classify, hash]
+      · simp [scan, scanWith, inBounds, next, classify, hash]
+        split <;> (try split) <;> (try split) <;> (try split) <;> (try split) <;> simp
+    · simp [scan, scanWith, inBounds, next, classify]
+      split <;> (try split) <;> (try split) <;> simp
+  · have noNext : ¬start + 1 < count := by omega
+    simp [scan, scanWith, inBounds, noNext]
+
+theorem scan_lineComment {read : Nat → UInt8} (next : start + 1 < count)
+    (slash : read start = 0x2F) (secondSlash : read (start + 1) = 0x2F) :
+    scan read count start =
+      ⟨.lineComment, scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2))⟩ := by
+  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, slash, secondSlash]
+
+theorem scan_blockComment {read : Nat → UInt8} (next : start + 1 < count)
+    (slash : read start = 0x2F) (star : read (start + 1) = 0x2A) :
+    scan read count start = ⟨.blockComment, start⟩ := by
+  simp [scan, scanWith, classify, if_pos (show start < count by omega), next, slash, star]
+
+theorem scan_spaces {read : Nat → UInt8} (inBounds : start < count) (space : read start = 0x20) :
+    scan read count start =
+      ⟨.spaces, scanRun (fun i => read i == 0x20) (start + 1) (count - (start + 1))⟩ := by
+  simp [scan, scanWith, classify, inBounds, space]
+
+theorem scan_tabs {read : Nat → UInt8} (inBounds : start < count) (tab : read start = 0x09) :
+    scan read count start =
+      ⟨.tabs, scanRun (fun i => read i == 0x09) (start + 1) (count - (start + 1))⟩ := by
+  simp [scan, scanWith, classify, inBounds, tab]
+
+theorem scan_nontrivia {read : Nat → UInt8}
+    (plain : read start ≠ 0x20 ∧ read start ≠ 0x09 ∧ read start ≠ 0x0D ∧ read start ≠ 0x0A)
+    (noShebang : start = 0 → read start = 0x23 → start + 1 < count → read (start + 1) ≠ 0x21)
+    (noComment : read start = 0x2F → start + 1 < count →
+      read (start + 1) ≠ 0x2F ∧ read (start + 1) ≠ 0x2A) :
+    scan read count start = ⟨.stop, start⟩ := by
+  obtain ⟨space, tab, cr, lf⟩ := plain
+  by_cases inBounds : start < count
+  · by_cases next : start + 1 < count
+    · have notShebang : ¬(read start = 0x23 ∧ start = 0 ∧ read (start + 1) = 0x21) :=
+        fun ⟨hash, zero, bang⟩ => noShebang zero hash next bang
+      have notLine : ¬(read start = 0x2F ∧ read (start + 1) = 0x2F) :=
+        fun ⟨slash, secondSlash⟩ => (noComment slash next).1 secondSlash
+      have notBlock : ¬(read start = 0x2F ∧ read (start + 1) = 0x2A) :=
+        fun ⟨slash, star⟩ => (noComment slash next).2 star
+      have kindEq : classify start (read start) (read (start + 1)) = .stop := by
+        unfold classify
+        simp only [beq_iff_eq, Bool.and_eq_true, Bool.or_eq_true, and_assoc]
+        simp only [if_neg space, if_neg tab, if_neg (not_or.mpr ⟨cr, lf⟩),
+          if_neg notShebang, if_neg notLine, if_neg notBlock]
+      simp [scan, scanWith, inBounds, next, kindEq]
+    · simp [scan, scanWith, classify, inBounds, next, space, tab, cr, lf]
+  · simp [scan, scanWith, inBounds]
+
+theorem scan_comment_leaves_first_lf {read : Nat → UInt8} (next : start + 1 < count)
+    (comment : (scan read count start).kind = .lineComment ∨
+      (scan read count start).kind = .shebang) :
+    let endOffset := (scan read count start).endOffset
+    start + 2 ≤ endOffset ∧ endOffset ≤ count ∧
+      (∀ i, start + 2 ≤ i → i < endOffset → read i ≠ 0x0A) ∧
+      (endOffset < count → scan read count endOffset = ⟨.newline, endOffset + 1⟩) := by
+  have spec := scanRun_spec (fun i => read i != 0x0A) (start + 2) (count - (start + 2))
+  have inBounds : start < count := by omega
+  have bound : start + 2 + (count - (start + 2)) = count := by omega
+  have endEq : (scan read count start).endOffset =
+      scanRun (fun i => read i != 0x0A) (start + 2) (count - (start + 2)) := by
+    simp only [scan, scanWith, inBounds, next, if_true] at comment ⊢
+    rcases comment with comment | comment <;> simp [comment]
+  dsimp only
+  rw [endEq]
+  obtain ⟨lower, upper, consumed, stop⟩ := spec
+  rw [bound] at upper stop
+  refine ⟨lower, upper, ?_, ?_⟩
+  · intro i fromStart beforeEnd
+    simpa using consumed i fromStart beforeEnd
+  · intro beforeEnd
+    exact scan_lf beforeEnd (by simpa using stop beforeEnd)
+
+end LexerTrivia
+
+
+namespace ParserProofs.SourcePositions
+
+private def collectLineStarts (bytes : ByteArray) : Nat → List Nat → List Nat
+  | 0, starts => starts
+  | n + 1, starts =>
+    collectLineStarts bytes n (if bytes[n]! = 10 then (n + 1) :: starts else starts)
+
+def lineStarts (bytes : ByteArray) : Array Nat :=
+  (0 :: collectLineStarts bytes bytes.size []).toArray
+
+private theorem memCollectLineStarts (bytes : ByteArray) (count : Nat) (starts : List Nat)
+    (offset : Nat) :
+    offset ∈ collectLineStarts bytes count starts ↔
+      offset ∈ starts ∨ ∃ i, i < count ∧ bytes[i]! = 10 ∧ offset = i + 1 := by
+  induction count generalizing starts with
+  | zero => simp [collectLineStarts]
+  | succ n ih =>
+    have splitLast :
+        (∃ i, i < n + 1 ∧ bytes[i]! = 10 ∧ offset = i + 1) ↔
+        (offset = n + 1 ∧ bytes[n]! = 10) ∨ (∃ i, i < n ∧ bytes[i]! = 10 ∧ offset = i + 1) := by
+      constructor
+      · rintro ⟨i, hi, lf, atOffset⟩
+        by_cases h : i = n
+        · subst i
+          exact Or.inl ⟨atOffset, lf⟩
+        · exact Or.inr ⟨i, by omega, lf, atOffset⟩
+      · rintro (⟨same, lf⟩ | ⟨i, hi, lf, atOffset⟩)
+        · exact ⟨n, by omega, lf, same⟩
+        · exact ⟨i, by omega, lf, atOffset⟩
+    rw [collectLineStarts, ih, splitLast]
+    by_cases isLF : bytes[n]! = 10 <;> simp [isLF, or_left_comm, or_assoc]
+
+theorem memLineStarts (bytes : ByteArray) (offset : Nat) :
+    offset ∈ lineStarts bytes ↔
+      offset = 0 ∨ ∃ i, i < bytes.size ∧ bytes[i]! = 10 ∧ offset = i + 1 := by
+  simp [lineStarts, memCollectLineStarts]
+
+private theorem collectLineStartsSorted (bytes : ByteArray) (count : Nat) (starts : List Nat)
+    (sorted : starts.Pairwise (· < ·)) (after : ∀ offset ∈ starts, count < offset) :
+    (collectLineStarts bytes count starts).Pairwise (· < ·) := by
+  induction count generalizing starts with
+  | zero => exact sorted
+  | succ n ih =>
+    rw [collectLineStarts]
+    split
+    · apply ih
+      · exact List.pairwise_cons.mpr ⟨after, sorted⟩
+      · intro offset h
+        rcases List.mem_cons.mp h with rfl | h
+        · omega
+        · have := after offset h
+          omega
+    · exact ih starts sorted (fun offset h => Nat.lt_of_succ_lt (after offset h))
+
+theorem lineStartsSorted (bytes : ByteArray) :
+    (lineStarts bytes).toList.Pairwise (· < ·) := by
+  apply List.pairwise_cons.mpr
+  constructor
+  · intro offset member
+    rcases (memCollectLineStarts bytes bytes.size [] offset).mp member with empty | ⟨_, _, _, rfl⟩
+    · simp at empty
+    · omega
+  · exact collectLineStartsSorted bytes bytes.size [] (by simp) (by simp)
+
+@[specialize] private def upperBound (start : Nat → Nat) (offset lo hi : Nat) : Nat :=
+  if lo < hi then
+    let mid := lo + (hi - lo) / 2
+    if start mid ≤ offset then upperBound start offset (mid + 1) hi
+    else upperBound start offset lo mid
+  else lo
+termination_by hi - lo
+decreasing_by all_goals omega
+
+private theorem upperBoundAtCut (start : Nat → Nat) (offset lo hi cut : Nat)
+    (lower : lo ≤ cut) (upper : cut ≤ hi)
+    (partition : ∀ i, lo ≤ i → i < hi → (start i ≤ offset ↔ i < cut)) :
+    upperBound start offset lo hi = cut := by
+  rw [upperBound]
+  split
+  · dsimp
+    rename_i nonempty
+    let mid := lo + (hi - lo) / 2
+    change (if start mid ≤ offset then upperBound start offset (mid + 1) hi
+      else upperBound start offset lo mid) = cut
+    have midLower : lo ≤ mid := by dsimp [mid]; omega
+    have midUpper : mid < hi := by dsimp [mid]; omega
+    have atMid := partition mid midLower midUpper
+    split
+    · apply upperBoundAtCut start offset (mid + 1) hi cut (by omega) upper
+      intro i hlo hhi
+      exact partition i (by omega) hhi
+    · apply upperBoundAtCut start offset lo mid cut lower (by omega)
+      intro i hlo hhi
+      exact partition i hlo (by omega)
+  · omega
+termination_by hi - lo
+decreasing_by all_goals omega
+
+structure Window where
+  line : Nat
+  start : Nat
+  stop : Nat
+
+def clampOffset (fileSize : Nat) (offset : Int) : Nat :=
+  min offset.toNat fileSize
+
+def prefixAtOffset (start : Nat → Nat) (lineCount fileSize : Nat) (offset : Int) : Window :=
+  let stop := clampOffset fileSize offset
+  let line := upperBound start stop 0 lineCount - 1
+  ⟨line, start line, stop⟩
+
+def windowAtLine (start : Nat → Nat) (lineCount fileSize : Nat) (line character : Int) : Window :=
+  if line < 0 then ⟨0, 0, 0⟩
+  else if lineCount ≤ line.toNat then ⟨line.toNat, fileSize, fileSize⟩
+  else
+    let i := line.toNat
+    let stop := if character ≤ 0 then start i
+      else if i + 1 < lineCount then start (i + 1) else fileSize
+    ⟨i, start i, stop⟩
+
+theorem prefixAtOffset_eq (start : Nat → Nat) (lineCount fileSize offset line : Nat)
+    (ascending : ∀ i j, i ≤ j → j < lineCount → start i ≤ start j)
+    (inBounds : line < lineCount) (afterStart : start line ≤ offset) (withinFile : offset ≤ fileSize)
+    (beforeNext : line + 1 < lineCount → offset < start (line + 1)) :
+    prefixAtOffset start lineCount fileSize offset = ⟨line, start line, offset⟩ := by
+  have cut : upperBound start offset 0 lineCount = line + 1 := by
+    apply upperBoundAtCut start offset 0 lineCount (line + 1) (by omega) (by omega)
+    intro i _ hi
+    constructor
+    · intro atOrBefore
+      by_cases before : i < line + 1
+      · exact before
+      · have := ascending (line + 1) i (by omega) hi
+        have := beforeNext (by omega)
+        omega
+    · intro beforeCut
+      have := ascending i line (by omega) inBounds
+      omega
+  simp [prefixAtOffset, clampOffset, Nat.min_eq_left withinFile, cut]
+
+theorem clampOffset_negative (fileSize : Nat) (offset : Int) (negative : offset < 0) :
+    clampOffset fileSize offset = 0 := by simp [clampOffset, Int.toNat_of_nonpos (by omega : offset ≤ 0)]
+
+theorem clampOffset_pastEnd (fileSize offset : Nat) (pastEnd : fileSize ≤ offset) :
+    clampOffset fileSize offset = fileSize := by simp [clampOffset, Nat.min_eq_right pastEnd]
+
+theorem windowAtLine_negative (start : Nat → Nat) (count fileSize : Nat) (line character : Int)
+    (negative : line < 0) : windowAtLine start count fileSize line character = ⟨0, 0, 0⟩ := by
+  simp [windowAtLine, negative]
+
+theorem windowAtLine_pastEnd (start : Nat → Nat) (count fileSize line : Nat)
+    (character : Int) (pastEnd : count ≤ line) :
+    windowAtLine start count fileSize line character = ⟨line, fileSize, fileSize⟩ := by
+  have nonnegative : ¬(line : Int) < 0 := by omega
+  simp [windowAtLine, pastEnd, nonnegative]
+
+theorem windowAtLine_nonpositiveColumn (start : Nat → Nat) (count fileSize line : Nat)
+    (character : Int) (inBounds : line < count) (nonpositive : character ≤ 0) :
+    windowAtLine start count fileSize line character = ⟨line, start line, start line⟩ := by
+  have nonnegative : ¬(line : Int) < 0 := by omega
+  simp [windowAtLine, nonnegative, Nat.not_le_of_lt inBounds, nonpositive]
+
+def isLineBreak (scalar : Char) : Bool :=
+  scalar == '\r' || scalar == '\n'
+
+def utf16Width (scalar : Char) : Nat :=
+  if scalar.toNat > 0xffff then 2 else 1
+
+def utf16Column (text : List Char) : Nat :=
+  text.foldl (fun column scalar => column + utf16Width scalar) 0
+
+def utf8Column (text : List Char) (remaining : Nat) (bytes : Nat := 0) : Nat :=
+  match text with
+  | [] => bytes
+  | scalar :: tail =>
+    if remaining = 0 || isLineBreak scalar then bytes
+    else utf8Column tail (remaining - utf16Width scalar) (bytes + scalar.utf8Size)
+
+def utf8Length (text : List Char) : Nat :=
+  (text.map Char.utf8Size).sum
+
+def utf8ColumnFrom (text : String) (byteOffset remaining : Nat) : Nat :=
+  if _h : remaining = 0 then byteOffset
+  else
+    match text.get? ⟨byteOffset⟩ with
+    | none => byteOffset
+    | some scalar =>
+      if isLineBreak scalar then byteOffset
+      else utf8ColumnFrom text (byteOffset + scalar.utf8Size) (remaining - utf16Width scalar)
+termination_by remaining
+decreasing_by
+  have positive : 0 < utf16Width scalar := by unfold utf16Width; split <;> omega
+  omega
+
+private theorem scalarAtBoundary (before suffix : List Char) (start : String.Pos) :
+    String.utf8GetAux? (before ++ suffix) start ⟨start.byteIdx + utf8Length before⟩ = suffix.head? := by
+  induction before generalizing start with
+  | nil => cases suffix <;> cases start <;> simp [String.utf8GetAux?, utf8Length]
+  | cons scalar before ih =>
+    have advance : 0 < utf8Length (scalar :: before) := by
+      have := Char.utf8Size_pos scalar
+      simp [utf8Length]
+      omega
+    have different : start ≠ ⟨start.byteIdx + utf8Length (scalar :: before)⟩ := by
+      intro same
+      have eq := congrArg String.Pos.byteIdx same
+      dsimp at eq
+      omega
+    simp only [List.cons_append, String.utf8GetAux?, different, if_false]
+    simpa [utf8Length, Nat.add_assoc] using ih (start + scalar)
+
+private theorem utf8Length_appendScalar (before : List Char) (scalar : Char) :
+    utf8Length (before ++ [scalar]) = utf8Length before + scalar.utf8Size := by
+  induction before with
+  | nil => simp [utf8Length]
+  | cons head tail ih =>
+    simpa [utf8Length, Nat.add_assoc] using congrArg (head.utf8Size + ·) ih
+
+private theorem utf8ColumnFrom_atBoundary (before suffix : List Char) (remaining : Nat) :
+    utf8ColumnFrom ⟨before ++ suffix⟩ (utf8Length before) remaining =
+      utf8Column suffix remaining (utf8Length before) := by
+  induction suffix generalizing before remaining with
+  | nil =>
+    have atEnd : (⟨before⟩ : String).get? ⟨utf8Length before⟩ = none := by
+      simpa [String.get?] using scalarAtBoundary before [] 0
+    rw [utf8ColumnFrom]
+    simp [atEnd, utf8Column]
+  | cons scalar suffix ih =>
+    have current : (⟨before ++ scalar :: suffix⟩ : String).get? ⟨utf8Length before⟩ =
+        some scalar := by
+      simpa [String.get?] using scalarAtBoundary before (scalar :: suffix) 0
+    rw [utf8ColumnFrom, utf8Column]
+    by_cases zero : remaining = 0
+    · simp [zero]
+    · rw [dif_neg zero, current]
+      by_cases lineBreak : isLineBreak scalar = true
+      · simp [lineBreak]
+      · have next := ih (before ++ [scalar]) (remaining - utf16Width scalar)
+        simp [List.append_assoc, utf8Length_appendScalar] at next
+        simpa [zero, lineBreak] using next
+
+theorem utf8ColumnFrom_start (text : String) (remaining : Nat) :
+    utf8ColumnFrom text 0 remaining = utf8Column text.toList remaining := by
+  cases text with
+  | mk chars => simpa [utf8Length, String.toList] using utf8ColumnFrom_atBoundary [] chars remaining
+
+theorem utf16Column_cons (scalar : Char) (tail : List Char) :
+    utf16Column (scalar :: tail) = utf16Width scalar + utf16Column tail := by
+  have fold (text : List Char) (n : Nat) :
+      text.foldl (fun column scalar => column + utf16Width scalar) n = n + utf16Column text := by
+    unfold utf16Column
+    induction text generalizing n with
+    | nil => simp
+    | cons head tail ih =>
+      simp only [List.foldl_cons]
+      rw [ih (n + utf16Width head), ih (0 + utf16Width head)]
+      omega
+  simpa [utf16Column] using fold tail (utf16Width scalar)
+
+theorem utf8Column_zero (text : List Char) (bytes : Nat) : utf8Column text 0 bytes = bytes := by
+  cases text <;> simp [utf8Column]
+
+theorem utf8Column_afterPrefix (before suffix : List Char) (extra bytes : Nat)
+    (withinLine : ∀ scalar ∈ before, isLineBreak scalar = false) :
+    utf8Column (before ++ suffix) (utf16Column before + extra) bytes =
+      utf8Column suffix extra (bytes + utf8Length before) := by
+  induction before generalizing bytes with
+  | nil => simp [utf16Column, utf8Length]
+  | cons scalar before ih =>
+    rw [List.cons_append, utf16Column_cons, utf8Column]
+    have positive : 0 < utf16Width scalar := by unfold utf16Width; split <;> omega
+    have nonzero : utf16Width scalar + utf16Column before + extra ≠ 0 := by omega
+    have remaining : utf16Width scalar + utf16Column before + extra - utf16Width scalar =
+        utf16Column before + extra := by omega
+    simp only [nonzero, decide_false, withinLine scalar (by simp), Bool.or_false,
+      Bool.false_eq_true, if_false, remaining]
+    rw [ih (bytes + scalar.utf8Size) (fun c hc => withinLine c (by simp [hc]))]
+    simp [utf8Length, Nat.add_assoc]
+
+theorem utf8Column_atBoundary (before suffix : List Char) (bytes : Nat)
+    (withinLine : ∀ scalar ∈ before, isLineBreak scalar = false) :
+    utf8Column (before ++ suffix) (utf16Column before) bytes = bytes + utf8Length before := by
+  simpa [utf8Column_zero] using utf8Column_afterPrefix before suffix 0 bytes withinLine
+
+theorem utf8Column_insideSurrogate (scalar : Char) (suffix : List Char) (bytes : Nat)
+    (supplementary : scalar.toNat > 0xffff) (notBreak : isLineBreak scalar = false) :
+    utf8Column (scalar :: suffix) 1 bytes = bytes + scalar.utf8Size := by
+  simp [utf8Column, utf16Width, supplementary, notBreak, utf8Column_zero]
+
+theorem utf8Column_atLineBreak (scalar : Char) (suffix : List Char) (column bytes : Nat)
+    (lineBreak : isLineBreak scalar = true) :
+    utf8Column (scalar :: suffix) column bytes = bytes := by
+  simp [utf8Column, lineBreak]
+
+theorem utf8Column_pastEnd (before suffix : List Char) (column bytes : Nat)
+    (pastEnd : utf16Column before ≤ column)
+    (withinLine : ∀ scalar ∈ before, isLineBreak scalar = false)
+    (endOfLine : suffix = [] ∨ ∃ scalar tail, suffix = scalar :: tail ∧ isLineBreak scalar = true) :
+    utf8Column (before ++ suffix) column bytes = bytes + utf8Length before := by
+  obtain ⟨extra, rfl⟩ := Nat.exists_eq_add_of_le pastEnd
+  rw [utf8Column_afterPrefix before suffix extra bytes withinLine]
+  rcases endOfLine with rfl | ⟨scalar, tail, rfl, h⟩
+  · rfl
+  · exact utf8Column_atLineBreak scalar tail extra _ h
+
+theorem representedPositionRoundTrips
+    (start : Nat → Nat) (lineCount fileSize line : Nat) (before suffix : List Char)
+    (ascending : ∀ i j, i ≤ j → j < lineCount → start i ≤ start j)
+    (inBounds : line < lineCount)
+    (withinFile : start line + utf8Length before ≤ fileSize)
+    (beforeNext : line + 1 < lineCount → start line + utf8Length before < start (line + 1))
+    (withinLine : ∀ scalar ∈ before, isLineBreak scalar = false) :
+    let byteOffset := start line + utf8Length before
+    prefixAtOffset start lineCount fileSize byteOffset = ⟨line, start line, byteOffset⟩ ∧
+    (windowAtLine start lineCount fileSize line (utf16Column before)).start =
+      start line ∧ start line + utf8Column (before ++ suffix) (utf16Column before) = byteOffset := by
+  dsimp
+  have nonnegative : ¬(line : Int) < 0 := by omega
+  rw [prefixAtOffset_eq start lineCount fileSize _ line ascending inBounds (by omega)
+    withinFile beforeNext]
+  simp [windowAtLine, nonnegative, Nat.not_le_of_lt inBounds,
+    utf8Column_atBoundary before suffix 0 withinLine]
+
+end ParserProofs.SourcePositions
+
+/-
+KUU-4773: Lean model of the statement-delimiter depth scan used before
+joining AST statement groups across a newline.
+
+Per-token input words are single-bit tags:
+  1 `(`, 2 `)`, 4 `[`, 8 `]`, 16 `{`, 32 `}`,
+  64 template-expr-start, 128 template-expr-end,
+  256 `<`, 512 `>`, 0 anything else.
+Angle depths are decoded explicitly but deliberately do not participate in
+the final unclosed-delimiter answer.
+-/
+namespace ParserProofs
+
+inductive USDToken where
+  | lParen | rParen | lBracket | rBracket | lBrace | rBrace
+  | templateStart | templateEnd | lessThan | greaterThan | other
+deriving Repr, DecidableEq
+
+def usdLParen : Nat := 1
+def usdRParen : Nat := 2
+def usdLBracket : Nat := 4
+def usdRBracket : Nat := 8
+def usdLBrace : Nat := 16
+def usdRBrace : Nat := 32
+def usdTemplateStart : Nat := 64
+def usdTemplateEnd : Nat := 128
+def usdLessThan : Nat := 256
+def usdGreaterThan : Nat := 512
+
+def usdDecode (word : Nat) : USDToken :=
+  if word == usdLParen then .lParen
+  else if word == usdRParen then .rParen
+  else if word == usdLBracket then .lBracket
+  else if word == usdRBracket then .rBracket
+  else if word == usdLBrace then .lBrace
+  else if word == usdRBrace then .rBrace
+  else if word == usdTemplateStart then .templateStart
+  else if word == usdTemplateEnd then .templateEnd
+  else if word == usdLessThan then .lessThan
+  else if word == usdGreaterThan then .greaterThan
+  else .other
+
+structure USDState where
+  paren : Nat
+  bracket : Nat
+  brace : Nat
+  template : Nat
+deriving Repr, DecidableEq
+
+def USDState.zero : USDState := ⟨0, 0, 0, 0⟩
+
+def usdStep (state : USDState) : USDToken → USDState
+  | .lParen => { state with paren := state.paren + 1 }
+  | .rParen => { state with paren := state.paren - 1 }
+  | .lBracket => { state with bracket := state.bracket + 1 }
+  | .rBracket => { state with bracket := state.bracket - 1 }
+  | .lBrace => { state with brace := state.brace + 1 }
+  | .rBrace => { state with brace := state.brace - 1 }
+  | .templateStart => { state with template := state.template + 1 }
+  | .templateEnd => { state with template := state.template - 1 }
+  | .lessThan | .greaterThan | .other => state
+
+def USDState.hasUnclosed (state : USDState) : Bool :=
+  state.paren > 0 || state.bracket > 0 || state.brace > 0 || state.template > 0
+
+def usdScanTokens (tokens : List USDToken) : Bool :=
+  (tokens.foldl usdStep USDState.zero).hasUnclosed
+
+def usdScanWords (words : List Nat) : Bool :=
+  usdScanTokens (words.map usdDecode)
+
+theorem usd_balanced_delimiters_close :
+    usdScanWords [usdLParen, usdLBracket, usdRBracket, usdRParen] = false := by
+  native_decide
+
+theorem usd_unclosed_paren_is_detected :
+    usdScanWords [usdLParen, 0] = true := by
+  native_decide
+
+theorem usd_unclosed_bracket_is_detected :
+    usdScanWords [usdLBracket, 0] = true := by
+  native_decide
+
+theorem usd_unclosed_brace_is_detected :
+    usdScanWords [usdLBrace, 0] = true := by
+  native_decide
+
+theorem usd_unclosed_template_is_detected :
+    usdScanWords [usdTemplateStart, 0] = true := by
+  native_decide
+
+theorem usd_closed_template_is_not_unclosed :
+    usdScanWords [usdTemplateStart, 0, usdTemplateEnd] = false := by
+  native_decide
+
+theorem usd_extra_closers_saturate_at_zero :
+    usdScanWords [usdRParen, usdRBracket, usdRBrace, usdTemplateEnd] = false := by
+  native_decide
+
+theorem usd_angle_brackets_do_not_affect_result :
+    usdScanWords [usdLessThan, 0, usdGreaterThan, usdGreaterThan] = false := by
+  native_decide
+
+theorem usd_angle_brackets_do_not_hide_real_delimiters :
+    usdScanWords [usdLessThan, usdLParen, usdGreaterThan] = true := by
+  native_decide
+
+end ParserProofs

@@ -1,4 +1,4 @@
-import ParserProofs.BlockCommentScan
+import ParserProofs.FrontendLexer
 
 namespace ParserProofs.Tests.BlockCommentScan
 

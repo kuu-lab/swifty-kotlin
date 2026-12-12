@@ -1,4 +1,4 @@
-import ParserProofs.BacktickedIdentifier
+import ParserProofs.FrontendLexer
 import ParserProofs.Runtime.ParameterPrefixes
 import ParserProofs.Runtime.TokenInput
 

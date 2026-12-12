@@ -1,4 +1,4 @@
-import ParserProofs.FlowBuilderRewritePlan
+import ParserProofs.Flow
 
 namespace ParserProofs.Tests.FlowBuilderRewritePlan
 

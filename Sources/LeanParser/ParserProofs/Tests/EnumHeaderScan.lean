@@ -1,4 +1,4 @@
-import ParserProofs.EnumHeaderScan
+import ParserProofs.Enum
 
 namespace ParserProofs.Tests.EnumHeaderScan
 

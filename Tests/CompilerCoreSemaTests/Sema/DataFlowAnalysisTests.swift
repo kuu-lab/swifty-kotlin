@@ -410,7 +410,7 @@ extension DataFlowAndSemaRegressionTests {
         if let cached = Self._sharedCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }

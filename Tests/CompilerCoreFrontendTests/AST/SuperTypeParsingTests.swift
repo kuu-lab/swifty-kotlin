@@ -7,7 +7,7 @@ import Testing
 struct SuperTypeParsingTests {
 
     private func buildAST(_ source: String) throws -> (ASTModule, CompilationContext) {
-        try buildASTModule(from: source)
+        try buildASTModule(from: source, includeStdlib: true)
     }
 
     /// First user-source class with the given name; bundled stdlib

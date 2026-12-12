@@ -43,6 +43,7 @@ struct ExplicitImportResolutionTests {
         }
         let ctx = makeCompilationContext(
             inputs: inputs,
+            includeStdlib: true,
             stdlibLibraryPath: artifact,
             allowDefaultStdlibLibrary: false
         )
@@ -501,7 +502,7 @@ struct ExplicitImportResolutionTests {
             fun use(): Token = token()
             """,
         ]
-        let ctx = try semaContext(from: sources, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 

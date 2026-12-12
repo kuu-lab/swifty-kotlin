@@ -402,7 +402,7 @@ struct ExtensionMemberAliasLayoutTests {
     private func compileWithBundledProbe() throws -> (sema: SemaModule, interner: StringInterner) {
         var result: (SemaModule, StringInterner)?
         try withTemporaryFile(contents: "fun noop() {}\n") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             _ = ctx.sourceManager.addFile(
                 path: "__bundled_kuu545_probe.kt",
                 contents: Data(Self.probeSource.utf8),

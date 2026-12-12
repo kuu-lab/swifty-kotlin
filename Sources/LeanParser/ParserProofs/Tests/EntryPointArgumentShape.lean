@@ -1,4 +1,4 @@
-import ParserProofs.EntryPointArgumentShape
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.EntryPointArgumentShape
 
