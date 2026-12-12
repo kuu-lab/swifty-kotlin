@@ -262,21 +262,19 @@ extension LeanParser {
     }
 }
 
-/// Nullability encoding shared with `ImplicitReceiverNullability.lean`.
-enum LeanNullabilityTag: UInt8 {
-    case nonNull = 0
-    case nullable = 1
-    case platformType = 2
+struct LeanNullabilityTag: Hashable, Sendable {
+    let rawValue: UInt8
+
+    static let nonNull = Self(rawValue: Nullability.nonNull.transportOrdinal)
+    static let nullable = Self(rawValue: Nullability.nullable.transportOrdinal)
+    static let platformType = Self(rawValue: Nullability.platformType.transportOrdinal)
 
     init(_ nullability: Nullability) {
-        switch nullability {
-        case .nonNull:
-            self = .nonNull
-        case .nullable:
-            self = .nullable
-        case .platformType:
-            self = .platformType
-        }
+        rawValue = nullability.transportOrdinal
+    }
+
+    private init(rawValue: UInt8) {
+        self.rawValue = rawValue
     }
 }
 

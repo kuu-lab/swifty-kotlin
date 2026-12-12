@@ -156,15 +156,7 @@ extension LeanParser {
     }
 
     private static func functionCallableIntegerParameterCode(_ parameter: PrimitiveType) -> UInt64 {
-        switch parameter {
-        case .byte: 1
-        case .short: 2
-        case .long: 3
-        case .ubyte: 4
-        case .ushort: 5
-        case .ulong: 6
-        default: 0
-        }
+        UInt64(parameter.transportOrdinal)
     }
 }
 
@@ -219,15 +211,12 @@ extension LeanParser {
         case receiverFunctionTypeDelimiter
     }
 
-    /// Token code the Lean function-type header scan expects for a `suspend` modifier.
-    private static let suspendModifierTokenCode: UInt32 = 91
-
     private static let readFunctionTypeHeaderToken: ReadToken = { state, index in
         let tokens = state.assumingMemoryBound(to: UnsafeBufferPointer<Token>.self).pointee
         guard tokens.indices.contains(index) else { return TokenCode.eof.rawValue }
         return switch tokens[index].kind {
-        case .keyword(.suspend): suspendModifierTokenCode
-        case let .softKeyword(keyword) where keyword.rawValue == "suspend": suspendModifierTokenCode
+        case .keyword(.suspend): TokenCode.suspendModifier.rawValue
+        case let .softKeyword(keyword) where keyword.rawValue == "suspend": TokenCode.suspendModifier.rawValue
         default: tokenCode(tokens[index].kind).rawValue
         }
     }

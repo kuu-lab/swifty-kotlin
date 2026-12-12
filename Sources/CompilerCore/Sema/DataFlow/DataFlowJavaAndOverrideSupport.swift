@@ -254,12 +254,7 @@ enum OverrideVisibilityComparison: UInt8 {
     }
 
     private static func inputCode(_ visibility: Visibility) -> UInt8 {
-        switch visibility {
-        case .private: 0
-        case .internal: 1
-        case .protected: 2
-        case .public: 3
-        }
+        visibility.transportOrdinal
     }
 }
 

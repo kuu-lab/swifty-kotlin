@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.SemaObjectsVisibilityRuntime
 import ParserProofs.Runtime.TokenInput
 import ParserProofs.Runtime.TypeArgumentScans
@@ -165,6 +166,7 @@ Record-shaped accessor visibility violation check for the generated scalar bindi
 namespace ParserProofs.Runtime.AccessorVisibility
 
 open ParserProofs.DeclarationVisibility
+open ParserProofs.GeneratedEnumCodes
 
 structure Input where
   property : UInt8
@@ -174,12 +176,12 @@ structure Input where
 structure Result where
   violations : UInt8
 
-def decode : UInt8 → Option Visibility
-  | 1 => some .publicScope
-  | 2 => some .privateScope
-  | 3 => some .internalScope
-  | 4 => some .protectedScope
-  | _ => none
+def decode (tag : UInt8) : Option Visibility :=
+  if tag.toNat == swiftVisibilityPublic + 1 then some .publicScope
+  else if tag.toNat == swiftVisibilityPrivate + 1 then some .privateScope
+  else if tag.toNat == swiftVisibilityInternal + 1 then some .internalScope
+  else if tag.toNat == swiftVisibilityProtected + 1 then some .protectedScope
+  else none
 
 -- @describe scalar ParserProofs.Runtime.AccessorVisibility.run
 def run (input : Input) : Result :=
@@ -336,6 +338,7 @@ end TypeArguments.FFI
 namespace ParserProofs.Runtime.InheritedPropertyVisibilityFFI
 
 open DeclarationVisibility InheritedPropertyVisibility
+open ParserProofs.GeneratedEnumCodes
 
 @[extern "kswiftk_lean_inherited_property_read_fact"]
 opaque readFact (context : USize) (node : UInt32) (field : UInt8) : IO UInt64
@@ -349,13 +352,14 @@ private def readMember (context : USize) (node : UInt32) : IO Member := do
   let packed ← readFact context node 0
   let name := (packed >>> 32).toUInt32
   -- A zero tag is missing, one is a non-property, and the remaining tags encode visibility.
-  return match packed.toUInt8 with
-  | 0 => .missing
-  | 2 => .property ⟨name, .publicScope⟩
-  | 3 => .property ⟨name, .privateScope⟩
-  | 4 => .property ⟨name, .internalScope⟩
-  | 5 => .property ⟨name, .protectedScope⟩
-  | _ => .other
+  let tag := (packed.toUInt8).toNat
+  if tag == 0 then return .missing
+  if tag == 1 then return .other
+  if tag == swiftVisibilityPublic + 2 then return .property ⟨name, .publicScope⟩
+  if tag == swiftVisibilityPrivate + 2 then return .property ⟨name, .privateScope⟩
+  if tag == swiftVisibilityInternal + 2 then return .property ⟨name, .internalScope⟩
+  if tag == swiftVisibilityProtected + 2 then return .property ⟨name, .protectedScope⟩
+  return .other
 
 private def readSourceProperty (context : USize) (node : UInt32) : IO (Option SourceProperty) := do
   let packed ← readFact context node 2

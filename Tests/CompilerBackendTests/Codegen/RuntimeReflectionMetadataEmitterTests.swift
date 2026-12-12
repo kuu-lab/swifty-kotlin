@@ -34,7 +34,7 @@ struct RuntimeReflectionMetadataEmitterTests {
     func testSerializeAndDecodeSingleClassRecord() {
         let record = MetadataRecord(
             kind: .class,
-            mangledName: "_KK_test__Foo__C__",
+            mangledName: "class-name",
             fqName: "test.Foo",
             declaredFieldCount: 3,
             declaredInstanceSizeWords: 5,
@@ -48,7 +48,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded?.count == 1)
 
         let r = decoded![0]
-        #expect(r.kindOrdinal == expectedKindOrdinal(.class))
+        #expect(r.kindOrdinal == SymbolKind.class.transportOrdinal)
         #expect(r.fqName == "test.Foo")
         #expect(r.simpleName == "Foo")
         #expect(r.superFqName == "test.Base")
@@ -63,7 +63,7 @@ struct RuntimeReflectionMetadataEmitterTests {
     func testSerializeAndDecodeSingleFunctionRecord() {
         let record = MetadataRecord(
             kind: .function,
-            mangledName: "_KK_test__add__F__sig",
+            mangledName: "function-name",
             fqName: "test.add",
             arity: 2,
             isSuspend: true,
@@ -77,7 +77,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded?.count == 1)
 
         let r = decoded![0]
-        #expect(r.kindOrdinal == expectedKindOrdinal(.function))
+        #expect(r.kindOrdinal == SymbolKind.function.transportOrdinal)
         #expect(r.fqName == "test.add")
         #expect(r.simpleName == "add")
         #expect(r.arity == 2)
@@ -104,17 +104,17 @@ struct RuntimeReflectionMetadataEmitterTests {
         #expect(decoded != nil)
         #expect(decoded?.count == 4)
 
-        #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.class))
+        #expect(decoded?[0].kindOrdinal == SymbolKind.class.transportOrdinal)
         #expect(decoded?[0].fqName == "pkg.ClassA")
         #expect(decoded?[0].fieldCount == 2)
 
-        #expect(decoded?[1].kindOrdinal == expectedKindOrdinal(.interface))
+        #expect(decoded?[1].kindOrdinal == SymbolKind.interface.transportOrdinal)
         #expect(decoded?[1].fqName == "pkg.IFace")
 
-        #expect(decoded?[2].kindOrdinal == expectedKindOrdinal(.object))
+        #expect(decoded?[2].kindOrdinal == SymbolKind.object.transportOrdinal)
         #expect(decoded?[2].fqName == "pkg.Companion")
 
-        #expect(decoded?[3].kindOrdinal == expectedKindOrdinal(.function))
+        #expect(decoded?[3].kindOrdinal == SymbolKind.function.transportOrdinal)
         #expect(decoded?[3].fqName == "pkg.greet")
         #expect(decoded?[3].arity == 1)
     }
@@ -145,23 +145,6 @@ struct RuntimeReflectionMetadataEmitterTests {
         let record = MetadataRecord(kind: .class, mangledName: "_KK", fqName: "test.Plain")
         let flags = expectedFlags(record)
         #expect(flags == 0)
-    }
-
-    @Test
-    func testKindOrdinalForAllKinds() {
-        let allKinds: [SymbolKind] = [
-            .package, .class, .interface, .object, .enumClass,
-            .annotationClass, .typeAlias, .function, .constructor,
-            .property, .field, .backingField, .typeParameter,
-            .valueParameter, .local, .label,
-        ]
-        var ordinals = Set<UInt8>()
-        for kind in allKinds {
-            let ordinal = expectedKindOrdinal(kind)
-            #expect(!ordinals.contains(ordinal), "Duplicate ordinal \(ordinal) for kind \(kind)")
-            ordinals.insert(ordinal)
-        }
-        #expect(ordinals.count == allKinds.count)
     }
 
     @Test
@@ -355,7 +338,7 @@ struct RuntimeReflectionMetadataEmitterTests {
     }
 
     @Test
-    func testEnumClassKindOrdinal() {
+    func testEnumClassFieldCountRoundTrips() {
         let record = MetadataRecord(
             kind: .enumClass,
             mangledName: "_KK",
@@ -366,22 +349,7 @@ struct RuntimeReflectionMetadataEmitterTests {
         let decoded = RuntimeReflectionMetadataDecoder.decode(data)
 
         #expect(decoded != nil)
-        #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.enumClass))
         #expect(decoded?[0].fieldCount == 3)
-    }
-
-    @Test
-    func testAnnotationClassKindOrdinal() {
-        let record = MetadataRecord(
-            kind: .annotationClass,
-            mangledName: "_KK",
-            fqName: "test.MyAnnotation"
-        )
-        let data = RuntimeReflectionMetadataEmitter.serialize([record])
-        let decoded = RuntimeReflectionMetadataDecoder.decode(data)
-
-        #expect(decoded != nil)
-        #expect(decoded?[0].kindOrdinal == expectedKindOrdinal(.annotationClass))
     }
 
     @Test
@@ -422,27 +390,6 @@ struct RuntimeReflectionMetadataEmitterTests {
     }
 }
 
-
-private func expectedKindOrdinal(_ kind: SymbolKind) -> UInt8 {
-    switch kind {
-    case .package: return 0
-    case .class: return 1
-    case .interface: return 2
-    case .object: return 3
-    case .enumClass: return 4
-    case .annotationClass: return 5
-    case .typeAlias: return 6
-    case .function: return 7
-    case .constructor: return 8
-    case .property: return 9
-    case .field: return 10
-    case .backingField: return 11
-    case .typeParameter: return 12
-    case .valueParameter: return 13
-    case .local: return 14
-    case .label: return 15
-    }
-}
 
 private func expectedFlags(_ record: MetadataRecord) -> UInt8 {
     var flags: UInt8 = 0

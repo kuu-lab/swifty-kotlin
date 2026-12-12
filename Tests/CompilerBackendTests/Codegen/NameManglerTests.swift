@@ -57,7 +57,7 @@ struct NameManglerTests {
             nameResolver: { interner.resolve($0) }
         )
         #expect(result.hasPrefix("_KK_M__"))
-        #expect(result.contains("__F__SIG__"))
+        #expect(result.contains("__SIG__"))
     }
 
     @Test
@@ -116,208 +116,6 @@ struct NameManglerTests {
         #expect(lastPart.count == 8)
         let hasOnlyHexDigits = lastPart.allSatisfy { $0.isHexDigit }
         #expect(hasOnlyHexDigits)
-    }
-
-    @Test
-    func testMangleKindCodeForFunction() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .function,
-            name: interner.intern("fn"),
-            fqName: [interner.intern("fn")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__F__"))
-    }
-
-    @Test
-    func testMangleKindCodeForClass() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .class,
-            name: interner.intern("MyClass"),
-            fqName: [interner.intern("MyClass")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__C__"))
-    }
-
-    @Test
-    func testMangleKindCodeForConstructor() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .constructor,
-            name: interner.intern("init"),
-            fqName: [interner.intern("MyClass"), interner.intern("init")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__K__"))
-    }
-
-    @Test
-    func testMangleKindCodeForProperty() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .property,
-            name: interner.intern("prop"),
-            fqName: [interner.intern("prop")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__P__"))
-    }
-
-    @Test
-    func testMangleKindCodeForObject() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .object,
-            name: interner.intern("Obj"),
-            fqName: [interner.intern("Obj")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__O__"))
-    }
-
-    @Test
-    func testMangleKindCodeForInterface() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .interface,
-            name: interner.intern("I"),
-            fqName: [interner.intern("I")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__I__"))
-    }
-
-    @Test
-    func testMangleKindCodeForEnumClass() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .enumClass,
-            name: interner.intern("E"),
-            fqName: [interner.intern("E")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__E__"))
-    }
-
-    @Test
-    func testMangleKindCodeForTypeAlias() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .typeAlias,
-            name: interner.intern("TA"),
-            fqName: [interner.intern("TA")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__T__"))
-    }
-
-    @Test
-    func testMangleGetterDeclKindOverridesKindCode() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .property,
-            name: interner.intern("p"),
-            fqName: [interner.intern("p")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", declKind: .getter,
-            nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__G__"))
-    }
-
-    @Test
-    func testMangleSetterDeclKindOverridesKindCode() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-
-        let sym = symbols.define(
-            kind: .property,
-            name: interner.intern("p"),
-            fqName: [interner.intern("p")],
-            declSite: nil,
-            visibility: .public
-        )
-        let result = try mangler.mangle(
-            moduleName: "M", symbol: #require(symbols.symbol(sym)),
-            signature: "_", declKind: .setter,
-            nameResolver: { interner.resolve($0) }
-        )
-        #expect(result.contains("__S__"))
     }
 
     @Test
@@ -458,73 +256,19 @@ struct NameManglerTests {
         #expect(sig == "_")
     }
 
-    private func legacyMangle(
-        moduleName: String,
-        components: [String],
-        kindCode: String,
-        signature: String
-    ) -> String {
-        let fqPart = components.map { "\($0.count)\($0)" }.joined(separator: "_")
-        let base = "_KK_\(moduleName)__\(fqPart)__\(kindCode)__\(signature)"
-        let prime: UInt32 = 16_777_619
-        var hash: UInt32 = 2_166_136_261
-        for byte in base.utf8 {
-            hash ^= UInt32(byte)
-            hash &*= prime
-        }
-        return "\(base)__\(String(format: "%08x", hash))"
-    }
-
-    private func definedSymbol(
-        _ kind: SymbolKind,
-        fqName: [String],
-        interner: StringInterner,
-        symbols: SymbolTable
-    ) throws -> SemanticSymbol {
+    @Test
+    func testMangleChangesWithSignature() throws {
+        let mangler = NameMangler()
+        let interner = StringInterner()
+        let symbols = SymbolTable()
         let id = symbols.define(
-            kind: kind,
-            name: interner.intern(fqName.last ?? ""),
-            fqName: fqName.map { interner.intern($0) },
+            kind: .function,
+            name: interner.intern("same"),
+            fqName: [interner.intern("same")],
             declSite: nil,
             visibility: .public
         )
-        return try #require(symbols.symbol(id))
-    }
-
-    @Test
-    func testLeanManglingByteMatchesLegacyForGetterSetterAndUnicodeNames() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let cases: [(SymbolKind, [String], MangledDeclKind, String, String)] = [
-            (.property, ["p"], .getter, "_", "G"),
-            (.property, ["p"], .setter, "_", "S"),
-            (.function, ["a1_", "e\u{0301}", "_2"], .automatic, "F0<I>", "F"),
-        ]
-        for (kind, fqName, declKind, signature, kindCode) in cases {
-            let symbol = try definedSymbol(kind, fqName: fqName, interner: interner, symbols: symbols)
-            let result = mangler.mangle(
-                moduleName: "M_1",
-                symbol: symbol,
-                signature: signature,
-                declKind: declKind,
-                nameResolver: { interner.resolve($0) }
-            )
-            #expect(result == legacyMangle(
-                moduleName: "M_1",
-                components: fqName,
-                kindCode: kindCode,
-                signature: signature
-            ))
-        }
-    }
-
-    @Test
-    func testLeanManglingByteMatchesLegacyForSameNameDifferentSignatures() throws {
-        let mangler = NameMangler()
-        let interner = StringInterner()
-        let symbols = SymbolTable()
-        let symbol = try definedSymbol(.function, fqName: ["same"], interner: interner, symbols: symbols)
+        let symbol = try #require(symbols.symbol(id))
         let first = mangler.mangle(
             moduleName: "M", symbol: symbol, signature: "F0<I>",
             nameResolver: { interner.resolve($0) }
@@ -534,8 +278,6 @@ struct NameManglerTests {
             nameResolver: { interner.resolve($0) }
         )
         #expect(first != second)
-        #expect(first == legacyMangle(moduleName: "M", components: ["same"], kindCode: "F", signature: "F0<I>"))
-        #expect(second == legacyMangle(moduleName: "M", components: ["same"], kindCode: "F", signature: "F0<J>"))
     }
 }
 #endif

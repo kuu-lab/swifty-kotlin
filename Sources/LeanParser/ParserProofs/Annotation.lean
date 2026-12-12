@@ -1,11 +1,12 @@
+import ParserProofs.GeneratedEnumCodes
+
 set_option warningAsError true
 
 namespace ParserProofs.AnnotationConstant
 
-inductive SymbolKind where
-  | other | field | constructor | classType | interface | object | enumClass
-  | annotationClass | typeAlias
-  deriving DecidableEq
+open ParserProofs.GeneratedEnumCodes
+
+abbrev SymbolKind := Nat
 
 inductive Node where
   | invalid
@@ -16,11 +17,12 @@ inductive Node where
       (kotlinTopLevel arrayFactoryName : Bool) (argumentCount : Nat)
 
 def isEnumField (symbol owner : SymbolKind) : Bool :=
-  symbol == .field && owner == .enumClass
+  symbol == annotationSymbolKindField && owner == annotationSymbolKindEnumClass
 
-def isClassLiteralReceiver : SymbolKind → Bool
-  | .classType | .interface | .object | .enumClass | .annotationClass | .typeAlias => true
-  | _ => false
+def isClassLiteralReceiver (kind : SymbolKind) : Bool :=
+  kind == annotationSymbolKindClass || kind == annotationSymbolKindInterface
+    || kind == annotationSymbolKindObject || kind == annotationSymbolKindEnumClass
+    || kind == annotationSymbolKindAnnotationClass || kind == annotationSymbolKindTypeAlias
 
 private def allArguments [Monad m] (test : Nat → m Bool) (index : Nat) : Nat → m Bool
   | 0 => pure true
@@ -40,7 +42,8 @@ def visit [Monad m] (readNode : UInt32 → m Node) (readArgument : UInt32 → Na
     | .call symbol owner callee calleeOwner kotlinTopLevel arrayFactoryName argumentCount =>
       if argumentCount == 0 && isEnumField symbol owner then return true
       let isArrayFactory := kotlinTopLevel && arrayFactoryName
-      let isAnnotationConstructor := callee == .constructor && calleeOwner == .annotationClass
+      let isAnnotationConstructor := callee == annotationSymbolKindConstructor
+        && calleeOwner == annotationSymbolKindAnnotationClass
       if isArrayFactory || isAnnotationConstructor then
         allArguments (fun index => do
           let argument ← readArgument id index
@@ -58,6 +61,8 @@ theorem visit_exhausted [Monad m] (readNode : UInt32 → m Node)
 end ParserProofs.AnnotationConstant
 
 namespace ParserProofs.AnnotationMemberType
+
+open ParserProofs.GeneratedEnumCodes
 
 structure TypeNode where
   kind : Nat
@@ -88,7 +93,7 @@ def fqBytes (bytes : List UInt8) (node : TypeNode) : List UInt8 :=
 
 private def utf8 (text : String) : List UInt8 := text.toUTF8.toList
 
-def nonNull (node : TypeNode) : Bool := node.nullability == 0
+def nonNull (node : TypeNode) : Bool := node.nullability == nullabilityNonNull
 
 def directChildren (nodes : List TypeNode) (parent : Nat) : List (Nat × TypeNode) :=
   nodes.zipIdx.filterMap fun (node, index) =>
@@ -102,16 +107,18 @@ def isPrimitiveArrayName (fq : List UInt8) : Bool :=
 def validNode (bytes : List UInt8) (nodes : List TypeNode) (index : Nat) : Nat → Bool
   | 0 => false
   | fuel + 1 =>
-    match nodes.getD index ⟨7, 1, 0, noParent, 0, 0⟩ with
-    | ⟨0, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨1, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨2, _, _, _, _, _⟩ => true
-    | ⟨3, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨4, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨5, nullability, _, _, fqOffset, fqLength⟩ =>
-      if nullability != 0 then false
+    let node := nodes.getD index ⟨annotationMemberTypeNodeKindOther, 1, 0, noParent, 0, 0⟩
+    if node.kind == annotationMemberTypeNodeKindPrimitive || node.kind == annotationMemberTypeNodeKindString then
+      node.nullability == nullabilityNonNull
+    else if node.kind == annotationMemberTypeNodeKindKClass then
+      true
+    else if node.kind == annotationMemberTypeNodeKindEnumClass
+        || node.kind == annotationMemberTypeNodeKindAnnotationClass then
+      node.nullability == nullabilityNonNull
+    else if node.kind == annotationMemberTypeNodeKindClass then
+      if node.nullability != nullabilityNonNull then false
       else
-        let fq := (bytes.drop fqOffset).take fqLength
+        let fq := (bytes.drop node.fqOffset).take node.fqLength
         if isPrimitiveArrayName fq then true
         else if fq == utf8 "kotlin.Array" then
           match directChildren nodes index with
@@ -119,9 +126,11 @@ def validNode (bytes : List UInt8) (nodes : List TypeNode) (index : Nat) : Nat �
             child.projection == 1 && validNode bytes nodes childIndex fuel
           | _ => false
         else false
-    | ⟨6, nullability, _, _, fqOffset, fqLength⟩ =>
-      nullability == 0 && fqBytes bytes ⟨6, nullability, 0, noParent, fqOffset, fqLength⟩ == utf8 "kotlin.reflect.KClass"
-    | _ => false
+    else if node.kind == annotationMemberTypeNodeKindInterface then
+      node.nullability == nullabilityNonNull
+        && fqBytes bytes ⟨annotationMemberTypeNodeKindInterface, node.nullability, 0, noParent,
+          node.fqOffset, node.fqLength⟩ == utf8 "kotlin.reflect.KClass"
+    else false
 
 def isLegal (bytes : List UInt8) (nodeCount : Nat) : Bool :=
   let nodes := (parseNodes bytes nodeCount).reverse

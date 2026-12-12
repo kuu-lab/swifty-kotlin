@@ -1,3 +1,5 @@
+import ParserProofs.GeneratedEnumCodes
+
 set_option warningAsError true
 
 namespace ParserProofs.TypeSignatureEncoding
@@ -14,10 +16,11 @@ def applyNullability (preservePlatform : Bool) (nullability : Nullability) (body
   | .platform => wrap (if preservePlatform then "P" else "Q") body
 
 def nullabilityOfTag : UInt64 → Option Nullability
-  | 0 => some .nonNull
-  | 1 => some .nullable
-  | 2 => some .platform
-  | _ => none
+  | tag =>
+    if tag == ParserProofs.GeneratedEnumCodes.nullabilityNonNull.toUInt64 then some .nonNull
+    else if tag == ParserProofs.GeneratedEnumCodes.nullabilityNullable.toUInt64 then some .nullable
+    else if tag == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64 then some .platform
+    else none
 
 def usesUnderlyingType (nullability : Nullability) (unbox preservePlatform : Bool) : Bool :=
   unbox && match nullability with
@@ -33,7 +36,7 @@ theorem platform_value_class_uses_underlying_only_if_preserved (preservePlatform
     usesUnderlyingType .platform true preservePlatform = preservePlatform := rfl
 
 def primitive (tag : UInt64) : Option String :=
-  #["Z", "C", "I", "J", "UI", "UJ", "UB", "US", "B", "S", "F", "D"][tag.toNat]?
+  ParserProofs.GeneratedEnumCodes.typeSignaturePrimitiveCode tag.toNat
 
 def namedClass (components : List String) : String := ".".intercalate components
 

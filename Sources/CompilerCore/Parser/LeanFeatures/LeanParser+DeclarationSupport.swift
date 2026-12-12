@@ -367,14 +367,8 @@ extension LeanParser {
                 explicitlyExported: explicitlyExported ? 1 : 0
             )
         case let .member(visibility):
-            let visibilityCode: UInt8 = switch visibility {
-            case .private: 0
-            case .internal: 1
-            case .protected: 2
-            case .public: 3
-            }
             input = JsExportDeclarationPlanInput(
-                kind: kind.rawValue, isMember: 1, visibility: visibilityCode,
+                kind: kind.rawValue, isMember: 1, visibility: visibility.transportOrdinal,
                 isTopLevel: 0, fileExported: 0, explicitlyExported: 0
             )
         }

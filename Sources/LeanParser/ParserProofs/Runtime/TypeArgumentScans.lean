@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.ParameterPrefixes
 import ParserProofs.FrontendDeclarations
 
@@ -406,32 +407,7 @@ theorem anonymousFunctionStopsAtOuterTerminator
   rcases terminal with kind | kind | kind | kind <;> simp [anonymousFunctionLookahead, kind]
 
 def decodeKind : UInt8 → Kind
-  | 1 => .openAngle | 2 => .closeAngle | 3 => .at | 4 => .dot | 5 => .colon
-  | 6 => .openParen | 7 => .closeParen | 8 => .openBracket | 9 => .closeBracket
-  | 10 => .openBrace | 11 => .closeBrace | 12 => .templateStart | 13 => .templateEnd
-  | 14 => .context | 15 => .modifier | 16 => .declaration | 17 => .varianceIn | 18 => .eof
-  | 19 => .identifier | 20 => .star | 21 => .varianceOut | 22 => .comma
-  | 23 => .question | 24 => .questionDot | 25 => .doubleColon
-  | 26 => .assign | 27 => .funKeyword | 28 => .objectKeyword | 29 => .semicolon
-  | 30 => .bang | 31 => .bangBang | 32 => .isKeyword | 33 => .literal | 34 => .expressionKeyword
-  | 35 => .plus | 36 => .minus | 37 => .stringStart
-  | 38 => .catchKeyword | 39 => .finallyKeyword | 40 => .elseKeyword | 41 => .asKeyword
-  | 42 => .byKeyword | 43 => .slash | 44 => .percent | 45 => .ampAmp
-  | 46 => .barBar | 47 => .equalEqual | 48 => .bangEqual | 49 => .tripleEqual
-  | 50 => .notTripleEqual | 51 => .lessOrEqual | 52 => .greaterOrEqual | 53 => .plusAssign
-  | 54 => .minusAssign | 55 => .starAssign | 56 => .slashAssign | 57 => .percentAssign
-  | 58 => .dotDot | 59 => .dotDotLt | 60 => .questionQuestion | 61 => .questionColon
-  | 62 => .arrow | 63 => .enumKeyword | 64 => .importKeyword
-  | 65 => .returnKeyword | 66 => .companionKeyword | 67 => .packageKeyword
-  | 68 => .classKeyword | 69 => .interfaceKeyword | 70 => .propertyKeyword
-  | 71 => .typeAliasKeyword | 72 => .constructorKeyword | 73 => .accessorKeyword
-  | 74 => .loopKeyword | 75 => .whenKeyword | 76 => .softWhenKeyword | 77 => .companionNameKeyword
-  | 78 => .whereKeyword | 79 => .constructorDelegationKeyword | 80 => .nonToken
-  | 81 => .ifKeyword | 82 => .forKeyword | 83 => .whileKeyword | 84 => .doKeyword
-  | 85 => .backtickedIdentifier | 86 => .thisKeyword | 87 => .superKeyword
-  | 88 => .booleanLiteral | 89 => .nullLiteral | 90 => .tryKeyword
-  | 91 => .suspendModifier
-  | _ => .other
+  | raw => (Kind.ofCode raw.toNat).getD .other
 
 @[extern "kswiftk_lean_read_token"]
 opaque readToken (context index : USize) : UInt32

@@ -34,7 +34,11 @@ EOF
 cat > "$test_dir/repo/Scripts/build_lean.sh" <<'EOF'
 set -eu
 [[ "$LEAN" == /* && "$LEAN" -ef "$TEST_LEAN_PREFIX/bin/lean" ]]
-echo 'build resource' >> "$TEST_LEAN_LOG"
+if [[ "${1:-}" == --generate-enum-codes ]]; then
+    echo 'generate enum codes' >> "$TEST_LEAN_LOG"
+else
+    echo 'build resource' >> "$TEST_LEAN_LOG"
+fi
 EOF
 cat > "$test_dir/repo/Scripts/swift_test.sh" <<'EOF'
 set -eu
@@ -78,6 +82,7 @@ run_checks() {
 }
 
 cat > "$test_dir/expected" <<'EOF'
+generate enum codes
 lake build
 oracle Example.lean
 swift ^CompilerCoreFrontendTests\.ExampleLeanCheck/|^CompilerCoreFrontendTests\.SharedOracleLeanCheck/|^CompilerCoreTests\.FollowingLeanCheck/ oracle=Example.lean second=Example.lean kir=unset feature=unset
@@ -90,14 +95,14 @@ diff -u "$test_dir/expected" "$TEST_LEAN_LOG"
 
 rm "$TEST_LEAN_LOG"
 run_checks
-{ echo 'build resource'; cat "$test_dir/expected"; } | diff -u - "$TEST_LEAN_LOG"
+{ echo 'build resource'; sed -n '2,$p' "$test_dir/expected"; } | diff -u - "$TEST_LEAN_LOG"
 
 rm "$TEST_LEAN_LOG"
 status=0
 EXPECT_FORWARDED_ARGS=yes FAIL_TEST_FILTER='^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels' \
     run_checks --skip-build -Xswiftc 'argument with spaces' || status=$?
 [[ "$status" == 4 ]]
-sed -n '1,4p' "$test_dir/expected" | diff -u - "$TEST_LEAN_LOG"
+sed -n '1,5p' "$test_dir/expected" | diff -u - "$TEST_LEAN_LOG"
 
 rm "$TEST_LEAN_LOG"
 EXPECT_FORWARDED_ARGS=yes LEAN_CHECK_MODULES=CompilerCoreKIRLoweringTests \

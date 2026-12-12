@@ -63,6 +63,12 @@ source_fingerprint() {
     {
         uname -sm
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
+        "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
+            Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
+            Sources/CompilerCore/Sema/NameMangler.swift \
+            Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
+            Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
+            Sources/CompilerCore/Parser/LeanParser.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
@@ -189,7 +195,22 @@ fi
 
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
+generate_enum_codes() {
+    python3 -B "$binding_tools/Generate.py" --enum-codes \
+        "$PWD/Sources/CompilerCore/Sema/Models/SemanticsModels.swift" \
+        "$PWD/Sources/CompilerCore/AST/ASTModels.swift" \
+        "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
+        "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanParser.swift" \
+        "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
+        "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
+        "$PWD/Sources/CompilerCore/AST/ASTExprModels.swift" \
+        "$build_dir"
+    binding_output GeneratedEnumCodes.lean "$source_dir/ParserProofs/GeneratedEnumCodes.lean"
+}
 generate_bindings() {
+    generate_enum_codes
     local runtime_dir="$source_dir/ParserProofs/Runtime"
     local modules=()
     local describes=()
@@ -241,7 +262,7 @@ generate_bindings() {
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
     python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
-    cat "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
+    cat "$build_dir/GeneratedEnumCodes.swift" "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
 }
 binding_output() {
     # Generated bindings are build artifacts: always install the fresh output.
@@ -250,6 +271,10 @@ binding_output() {
     fi
 }
 binding_mode=${1:-}
+if [[ "$binding_mode" == --generate-enum-codes ]]; then
+    generate_enum_codes
+    exit 0
+fi
 if [[ "$binding_mode" != --generate-bindings ]]; then compiled_sources=$(source_fingerprint); fi
 generate_bindings
 rm -f "$source_dir/ParserProofs/Runtime/TypedDispatch.lean"

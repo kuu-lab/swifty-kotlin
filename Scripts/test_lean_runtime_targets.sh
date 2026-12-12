@@ -38,6 +38,12 @@ fi
 fake_repo="$TMP_DIR/repo"
 mkdir -p \
   "$fake_repo/Scripts/lean_bindings" \
+  "$fake_repo/Sources/CompilerCore/Sema/Models" \
+  "$fake_repo/Sources/CompilerCore/AST" \
+  "$fake_repo/Sources/CompilerCore/Sema/TypeSystem" \
+  "$fake_repo/Sources/CompilerCore/Sema/DataFlow" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures" \
+  "$fake_repo/Sources/CompilerCore/Parser" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
   "$fake_repo/Sources/LeanParser/ParserProofs/Tests" \
   "$fake_repo/Sources/LeanParser/Bridge"
@@ -45,6 +51,15 @@ mkdir -p \
 cp "$REPO_ROOT/Scripts/build_lean.sh" "$fake_repo/Scripts/build_lean.sh"
 cp "$REPO_ROOT/Scripts/lean_bindings/RuntimeModules.py" "$fake_repo/Scripts/lean_bindings/RuntimeModules.py"
 cp "$REPO_ROOT/Scripts/lean_bindings/Describe.lean" "$fake_repo/Scripts/lean_bindings/Describe.lean"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/Models/SemanticsModels.swift" "$fake_repo/Sources/CompilerCore/Sema/Models/SemanticsModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/AST/ASTModels.swift" "$fake_repo/Sources/CompilerCore/AST/ASTModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" "$fake_repo/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/NameMangler.swift" "$fake_repo/Sources/CompilerCore/Sema/NameMangler.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
+  "$fake_repo/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanParser.swift" "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
 cp "$REPO_ROOT/Sources/LeanParser/lakefile.toml" "$fake_repo/Sources/LeanParser/lakefile.toml"
 cp "$REPO_ROOT/Sources/LeanParser/lake-manifest.json" "$fake_repo/Sources/LeanParser/lake-manifest.json"
 cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$fake_repo/Sources/LeanParser/lean-toolchain"

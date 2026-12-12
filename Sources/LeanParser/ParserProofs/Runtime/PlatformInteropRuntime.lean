@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Runtime.CollectionFallbackElementFFI
@@ -400,6 +401,7 @@ namespace ParserProofs.Runtime.JsExportDeclarationPlan
 
 open ParserProofs.JsExportDeclarationPlan
 open ParserProofs.OverrideVisibility (Visibility)
+open ParserProofs.GeneratedEnumCodes
 
 structure Input where
   kind : UInt8
@@ -419,11 +421,11 @@ private def decodeKind : UInt8 → Kind
   | 4 => .constructor
   | _ => .other
 
-private def decodeVisibility : UInt8 → Visibility
-  | 1 => .internalMember
-  | 2 => .protectedMember
-  | 3 => .publicMember
-  | _ => .privateMember
+private def decodeVisibility (tag : UInt8) : Visibility :=
+  if tag.toNat == swiftVisibilityPublic then .publicMember
+  else if tag.toNat == swiftVisibilityInternal then .internalMember
+  else if tag.toNat == swiftVisibilityProtected then .protectedMember
+  else .privateMember
 
 private def encodeCheck : Option Check → UInt8
   | none => 0

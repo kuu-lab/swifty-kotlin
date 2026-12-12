@@ -1,3 +1,5 @@
+import ParserProofs.GeneratedEnumCodes
+
 set_option warningAsError true
 
 /-!
@@ -35,31 +37,33 @@ specification, so the host's tier-by-tier iteration composes into the rule
 
 namespace ParserProofs.InheritedNestedClassifiers
 
+open ParserProofs.GeneratedEnumCodes
+
 /-- Symbol kind codes, mirroring the `SymbolKind` declaration order on the
 Swift transport side. -/
-def kindPackage : Nat := 0
-def kindClass : Nat := 1
-def kindInterface : Nat := 2
-def kindObject : Nat := 3
-def kindEnumClass : Nat := 4
-def kindAnnotationClass : Nat := 5
-def kindTypeAlias : Nat := 6
-def kindFunction : Nat := 7
-def kindConstructor : Nat := 8
-def kindProperty : Nat := 9
-def kindField : Nat := 10
-def kindBackingField : Nat := 11
-def kindTypeParameter : Nat := 12
-def kindValueParameter : Nat := 13
-def kindLocal : Nat := 14
-def kindLabel : Nat := 15
+def kindPackage : Nat := symbolKindPackage
+def kindClass : Nat := symbolKindClass
+def kindInterface : Nat := symbolKindInterface
+def kindObject : Nat := symbolKindObject
+def kindEnumClass : Nat := symbolKindEnumClass
+def kindAnnotationClass : Nat := symbolKindAnnotationClass
+def kindTypeAlias : Nat := symbolKindTypeAlias
+def kindFunction : Nat := symbolKindFunction
+def kindConstructor : Nat := symbolKindConstructor
+def kindProperty : Nat := symbolKindProperty
+def kindField : Nat := symbolKindField
+def kindBackingField : Nat := symbolKindBackingField
+def kindTypeParameter : Nat := symbolKindTypeParameter
+def kindValueParameter : Nat := symbolKindValueParameter
+def kindLocal : Nat := symbolKindLocal
+def kindLabel : Nat := symbolKindLabel
 
 /-- Visibility codes, mirroring the raw values of the Swift `Visibility`
 enum. -/
-def visibilityPublic : Nat := 0
-def visibilityPrivate : Nat := 1
-def visibilityInternal : Nat := 2
-def visibilityProtected : Nat := 3
+def visibilityPublic : Nat := swiftVisibilityPublic
+def visibilityPrivate : Nat := swiftVisibilityPrivate
+def visibilityInternal : Nat := swiftVisibilityInternal
+def visibilityProtected : Nat := swiftVisibilityProtected
 
 /-- One nested classifier candidate as seen at the owner's fqName lookup.
 `parent` is the raw parent symbol value, or `none` when the symbol table has

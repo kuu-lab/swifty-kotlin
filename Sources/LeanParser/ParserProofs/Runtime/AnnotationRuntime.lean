@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Annotation
 import ParserProofs.Runtime.LeanBatch
 import ParserProofs.Runtime.ParameterPrefixes
@@ -16,27 +17,19 @@ opaque readNode (context : USize) (id : UInt32) : IO UInt64
 @[extern "kswiftk_lean_annotation_constant_read_argument"]
 opaque readArgument (context : USize) (id : UInt32) (index : USize) : IO UInt32
 
-private def symbolKind : UInt64 → SymbolKind
-  | 1 => .field
-  | 2 => .constructor
-  | 3 => .classType
-  | 4 => .interface
-  | 5 => .object
-  | 6 => .enumClass
-  | 7 => .annotationClass
-  | 8 => .typeAlias
-  | _ => .other
-
 def decodeNode (word : UInt64) : Node :=
-  let kindAt := fun shift => symbolKind ((word >>> shift) &&& 15)
+  let kindAt := fun shift => ((word >>> shift) &&& 15).toNat
   let flagAt := fun shift => ((word >>> shift) &&& 1) != 0
-  match word &&& 255 with
-  | 1 => .folded
-  | 2 => .nameRef (kindAt 8) (kindAt 12)
-  | 3 => .callableRef (flagAt 24) (kindAt 8)
-  | 4 => .call (kindAt 8) (kindAt 12) (kindAt 16) (kindAt 20)
+  let shape := (word &&& 255).toNat
+  if shape == ParserProofs.GeneratedEnumCodes.annotationNodeShapeFolded then .folded
+  else if shape == ParserProofs.GeneratedEnumCodes.annotationNodeShapeNameRef then
+    .nameRef (kindAt 8) (kindAt 12)
+  else if shape == ParserProofs.GeneratedEnumCodes.annotationNodeShapeCallableRef then
+    .callableRef (flagAt 24) (kindAt 8)
+  else if shape == ParserProofs.GeneratedEnumCodes.annotationNodeShapeCall then
+    .call (kindAt 8) (kindAt 12) (kindAt 16) (kindAt 20)
       (flagAt 24) (flagAt 25) (word >>> 32).toNat
-  | _ => .invalid
+  else .invalid
 
 @[export kswiftk_lean_annotation_constant_compute]
 def compute (context : USize) (root : UInt32) : IO UInt64 := do
@@ -365,30 +358,32 @@ structure Result where
   site : UInt8
 
 def decodeCategory : UInt8 → Option Category
-  | 0 => some .classLike
-  | 1 => some .function
-  | 2 => some .property
-  | 3 => some .typeAlias
-  | 4 => some .enumEntry
-  | _ => none
+  | code =>
+    if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryClassLike then some .classLike
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryFunction then some .function
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryProperty then some .property
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryTypeAlias then some .typeAlias
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationDeclCategoryEnumEntry then some .enumEntry
+    else none
 
 def decodeTarget : UInt8 → Target
-  | 1 => .property
-  | 2 => .field
-  | 3 => .delegate
-  | 4 => .get
-  | 5 => .set
-  | 6 => .receiver
-  | _ => .unsupported
+  | code =>
+    if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetProperty then .property
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetField then .field
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetDelegate then .delegate
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetGetter then .get
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetSetter then .set
+    else if code.toNat == ParserProofs.GeneratedEnumCodes.annotationUseSiteTargetReceiver then .receiver
+    else .unsupported
 
 def encodeSite : Option Site → UInt8
   | none => 0
-  | some .property => 1
-  | some .field => 2
-  | some .delegate => 3
-  | some .getter => 4
-  | some .setter => 5
-  | some .extensionReceiver => 6
+  | some .property => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteProperty
+  | some .field => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteField
+  | some .delegate => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteDelegate
+  | some .getter => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteGetter
+  | some .setter => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteSetter
+  | some .extensionReceiver => UInt8.ofNat ParserProofs.GeneratedEnumCodes.annotationUseSiteExtensionReceiver
 
 -- @describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
 def run (input : Input) : Result :=

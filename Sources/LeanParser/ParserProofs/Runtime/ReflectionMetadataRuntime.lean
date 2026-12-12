@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
 import Std.Data.HashMap
 import Std.Data.HashSet
@@ -397,14 +398,14 @@ end ParserProofs.Runtime.KClassAncestorRegistration
 namespace ParserProofs.Runtime.KClassSupertypes
 
 open ParserProofs.KClassSupertypes
+open ParserProofs.GeneratedEnumCodes
 
 @[export kswiftk_lean_kclass_supertypes_joined]
 def run (kindTag : UInt8) (strings : Array String) (classFlags : ByteArray) : String := Id.run do
-  let kind := match kindTag with
-    | 1 => Kind.enumClass
-    | 2 => Kind.annotationClass
-    | 3 => Kind.interface
-    | _ => Kind.other
+  let kind := if kindTag.toNat == symbolKindEnumClass then Kind.enumClass
+    else if kindTag.toNat == symbolKindAnnotationClass then Kind.annotationClass
+    else if kindTag.toNat == symbolKindInterface then Kind.interface
+    else Kind.other
   let mut entries := #[]
   for i in [:classFlags.size] do
     let start := 2 + i * 3

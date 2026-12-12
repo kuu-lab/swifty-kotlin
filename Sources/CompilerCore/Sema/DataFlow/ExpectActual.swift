@@ -67,20 +67,7 @@ private struct ExpectActualTypeShapeBuffer {
         case let .stringStruct(nullability):
             set(tag: 6, nullability: nullability, at: nodeIndex)
         case let .primitive(primitive, nullability):
-            let primitiveTag: UInt64 = switch primitive {
-            case .boolean: 0
-            case .char: 1
-            case .int: 2
-            case .long: 3
-            case .float: 4
-            case .double: 5
-            case .uint: 6
-            case .ulong: 7
-            case .ubyte: 8
-            case .ushort: 9
-            case .byte: 10
-            case .short: 11
-            }
+            let primitiveTag = UInt64(primitive.transportOrdinal)
             set(tag: 7, nullability: nullability, payload: primitiveTag, at: nodeIndex)
         case let .typeParam(parameter):
             set(
@@ -214,7 +201,7 @@ private struct ExpectActualTypeShapeBuffer {
     ) {
         let base = nodeIndex * Self.nodeWidth
         nodes[base] = tag
-        nodes[base + 1] = nullability.map(Self.nullabilityCode) ?? 0
+        nodes[base + 1] = nullability.map { UInt64($0.transportOrdinal) } ?? 0
         nodes[base + 2] = payload
         nodes[base + 3] = isSuspend ? 1 : 0
         nodes[base + 4] = contextCount
@@ -222,14 +209,6 @@ private struct ExpectActualTypeShapeBuffer {
         nodes[base + 6] = parameterCount
         nodes[base + 7] = edgeStart
         nodes[base + 8] = childCount
-    }
-
-    private static func nullabilityCode(_ nullability: Nullability) -> UInt64 {
-        switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
     }
 
     static func symbolKey(_ symbol: SymbolID) -> UInt64 {

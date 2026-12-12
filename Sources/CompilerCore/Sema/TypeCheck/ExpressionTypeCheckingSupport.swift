@@ -552,9 +552,9 @@ enum LeanAnonymousExposurePlanner {
             symbolIsClass: symbolIsClass,
             symbolIsSynthetic: symbolIsSynthetic,
             symbolIsObjectLiteralSynthetic: symbolIsObjectLiteral,
-            nullability: nullabilityWord(inputNullability)
+            nullability: inputNullability.transportOrdinal
         )))
-        let nullability = requireLeanResult(nullability(from: result.nullability))
+        let nullability = requireLeanResult(Nullability.fromTransportOrdinal(result.nullability))
         switch result.action {
         case 0:
             return .keepPrivate
@@ -576,20 +576,4 @@ enum LeanAnonymousExposurePlanner {
         }
     }
 
-    private static func nullabilityWord(_ nullability: Nullability) -> UInt8 {
-        switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
-    }
-
-    private static func nullability(from word: UInt8) -> Nullability? {
-        switch word {
-        case 0: .nonNull
-        case 1: .nullable
-        case 2: .platformType
-        default: nil
-        }
-    }
 }
