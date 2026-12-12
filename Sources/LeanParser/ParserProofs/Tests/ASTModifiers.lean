@@ -1,4 +1,4 @@
-import ParserProofs.ASTModifiers
+import ParserProofs.FrontendDeclarations
 
 namespace ParserProofs.Tests.ASTModifiers
 

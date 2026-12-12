@@ -120,13 +120,13 @@ struct IOFileFamilyExecutionTests {
         let fixtures = ["Scripts/diff_cases/kotlinx_io_file_api_supplements.kt",
                         "Scripts/diff_cases/kotlinx_io_file_lifecycle_contracts.kt",
                         "Scripts/diff_cases/kotlinx_io_file_legacy_suppressed.kt",
-                        "Scripts/kotlinx_io_upstream/files/PosixAdapterControls.kt"]
+                        "Tests/CompilerBackendTests/Fixtures/IOFileFamily/PosixAdapterControls.kt"]
         var paths: [String] = []
         var expected = ""
         for (index, relative) in fixtures.enumerated() {
             let original = try String(contentsOf: repository.appendingPathComponent(relative), encoding: .utf8)
             var source = original
-            if relative == "Scripts/kotlinx_io_upstream/files/PosixAdapterControls.kt" {
+            if relative == "Tests/CompilerBackendTests/Fixtures/IOFileFamily/PosixAdapterControls.kt" {
                 try #require(source.contains("import platform.posix.F_OK"))
                 try #require(source.contains("import platform.posix.access"))
                 source = source
@@ -152,7 +152,7 @@ struct IOFileFamilyExecutionTests {
             .write(to: driver, atomically: true, encoding: .utf8)
         paths.append(driver.path)
         let adapter = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/kotlinx_io_upstream/support/PosixFileExistenceTestAdapter.kt"), encoding: .utf8)
+            "Tests/CompilerBackendTests/Fixtures/IOFileFamily/PosixFileExistenceTestAdapter.kt"), encoding: .utf8)
         try #require(adapter.contains("package platform.posix\n"))
         let packagedAdapter = adapter.replacingOccurrences(of: "package platform.posix\n", with: "package b06posixadapter\n")
         let adapterPath = root.appendingPathComponent("PosixFileExistenceTestAdapter.kt")
