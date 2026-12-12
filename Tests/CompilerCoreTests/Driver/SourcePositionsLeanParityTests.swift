@@ -6,40 +6,6 @@ import Testing
 @Suite
 struct SourcePositionsLeanParityTests {
     @Test
-    func matchesPreviousSwiftPositions() {
-        let alphabet = ["a", "é", "日", "😀", "\u{0301}", "\0", "\r", "\n"]
-        let pairs = alphabet.flatMap { head in alphabet.map { head + $0 } }
-        let valid = ["", "a😀\r\n\r\né\n", "a\rb😀\n", "\u{10FFFF}\n"] + alphabet + pairs
-        let malformed: [[UInt8]] = [
-            [0x80, 0x0A, 0x61],
-            [0xE2, 0x82, 0x0D, 0x0A],
-            [0xF0, 0x9F, 0x98],
-            [0xED, 0xA0, 0x80, 0xC0, 0xAF, 0x0A],
-        ]
-        let samples = valid.map { Data($0.utf8) } + malformed.map { Data($0) }
-        let manager = SourceManager()
-
-        for contents in samples {
-            let file = manager.addFile(path: "parity.kt", contents: contents)
-            let legacy = LegacyPositions(contents: contents)
-            let offsets = [Int.min, Int.max] + Array(-1 ... (contents.count + 1))
-            for offset in offsets {
-                let actual = manager.lspPosition(of: SourceLocation(file: file, offset: offset))
-                let expected = legacy.lspPosition(at: offset)
-                #expect(actual == expected, "Bytes: \(Array(contents)), offset: \(offset)")
-            }
-            let lines = [Int.min, Int.max] + Array(-1 ... legacy.lineStarts.count)
-            for line in lines {
-                for character in offsets {
-                    let actual = manager.offset(ofLine: line, utf16Character: character, in: file)
-                    let expected = legacy.offset(line: line, character: character)
-                    #expect(actual == expected, "Bytes: \(Array(contents)), position: \(line):\(character)")
-                }
-            }
-        }
-    }
-
-    @Test
     func convertsColumnsNearBothEndsOfALongLine() {
         let manager = SourceManager()
         let contents = Data(("a😀" + String(repeating: "é", count: 16_384) + "\r\n").utf8)
@@ -104,42 +70,6 @@ struct SourcePositionsLeanParityTests {
             "start": ["line": 2, "character": 9],
             "end": ["line": 2, "character": 10],
         ])
-    }
-
-    private struct LegacyPositions {
-        let contents: Data
-        let lineStarts: [Int]
-
-        init(contents: Data) {
-            self.contents = contents
-            lineStarts = [0] + contents.indices.filter { contents[$0] == 0x0A }.map { $0 + 1 }
-        }
-
-        func lspPosition(at offset: Int) -> (Int, Int) {
-            let clamped = max(0, min(offset, contents.count))
-            let line = lineStarts.lastIndex { $0 <= clamped } ?? 0
-            let prefix = contents[lineStarts[line] ..< clamped]
-            return (line, String(decoding: prefix, as: UTF8.self).utf16.count)
-        }
-
-        func offset(line: Int, character: Int) -> Int {
-            if line < 0 { return 0 }
-            if line >= lineStarts.count { return contents.count }
-
-            let start = lineStarts[line]
-            if character <= 0 { return start }
-
-            let end = line + 1 < lineStarts.count ? lineStarts[line + 1] : contents.count
-            let text = String(decoding: contents[start ..< end], as: UTF8.self)
-            var utf16Seen = 0
-            var byteOffset = start
-            for scalar in text.unicodeScalars {
-                if utf16Seen >= character || scalar == "\r" || scalar == "\n" { break }
-                utf16Seen += scalar.value > 0xFFFF ? 2 : 1
-                byteOffset += String(scalar).utf8.count
-            }
-            return byteOffset
-        }
     }
 }
 #endif

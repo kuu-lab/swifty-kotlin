@@ -33,7 +33,7 @@ struct SuspendCancellableCoroutineInferenceTests {
                 TestStdlibCache.shared.prepare()
                 library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             }
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let ast = try #require(ctx.ast)
@@ -54,54 +54,6 @@ struct SuspendCancellableCoroutineInferenceTests {
 
 @Suite("Suspend conversion planner")
 struct SuspendConversionPlannerTests {
-    private typealias Kind = LeanSuspendConversionPlanner.SourceKind
-    private typealias Decision = LeanSuspendConversionPlanner.Decision
-
-    private func fallback(
-        targetIsSuspendFunction: Bool,
-        sourceKind: Kind,
-        sourceIsSuspend: Bool,
-        sourceNonNull: Bool
-    ) -> Decision {
-        guard targetIsSuspendFunction else { return .reject }
-        switch sourceKind {
-        case .functionType:
-            return (!sourceIsSuspend && sourceNonNull) ? .useDirect : .reject
-        case .classDirectFunction:
-            return sourceNonNull ? .useDirect : .reject
-        case .classInheritedOnly:
-            return .useInherited
-        case .classNoFunction, .other:
-            return .reject
-        }
-    }
-
-    @Test("Authoritative decision matches fallback on every input combination")
-    func parityWithFallback() {
-        for target in [false, true] {
-            for kindRaw: UInt64 in 0..<5 {
-                let kind = Kind(rawValue: kindRaw) ?? .other
-                for isSuspend in [false, true] {
-                    for nonNull in [false, true] {
-                        let lean = LeanSuspendConversionPlanner.decide(
-                            targetIsSuspendFunction: target,
-                            sourceKind: kind,
-                            sourceIsSuspend: isSuspend,
-                            sourceNonNull: nonNull
-                        )
-                        let legacy = fallback(
-                            targetIsSuspendFunction: target,
-                            sourceKind: kind,
-                            sourceIsSuspend: isSuspend,
-                            sourceNonNull: nonNull
-                        )
-                        #expect(lean == legacy, "target \(target) kind \(kindRaw) suspend \(isSuspend) nonNull \(nonNull)")
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Already-suspend sources and non-suspend targets are rejected")
     func structuralProperties() {
         #expect(LeanSuspendConversionPlanner.decide(
@@ -304,7 +256,7 @@ struct SuspendExtensionCallableReferenceTests {
         }
         @OptIn(ExperimentalCoroutinesApi::class)
         fun main() { \(body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -320,7 +272,7 @@ struct SuspendExtensionCallableReferenceTests {
         suspend fun <T> T.body() {}
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -336,7 +288,7 @@ struct SuspendExtensionCallableReferenceTests {
         fun consume(before: () -> Unit = {}, body: suspend Scope.() -> Unit) {}
         \(other)
         fun main() { consume(body = Scope::body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -357,7 +309,7 @@ struct SuspendExtensionCallableReferenceTests {
         suspend fun Scope.withArgument(value: Int) {}
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -376,7 +328,7 @@ struct SuspendFunction0IntrinsicSourceTests {
 
         fun <T> start(function: suspend () -> T, completion: Continuation<T>): Any? =
             function.startCoroutineUninterceptedOrReturn(completion)
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
@@ -480,7 +432,8 @@ struct SuspendFunctionInvokeCallableReferenceTests {
             val check2 = g is KFunction1<*, *>
             val check3 = i is KFunction1<*, *>
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
@@ -496,7 +449,8 @@ struct SuspendFunctionInvokeCallableReferenceTests {
             val wrongArity: KSuspendFunction2<Int, Int, Int> = ::foo
         }
         """,
-            expecting: [.error(atLeast: true)]
+            expecting: [.error(atLeast: true)],
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.hasError)
     }

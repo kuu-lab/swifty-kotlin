@@ -18,7 +18,7 @@ struct JavaLinkedListPlatformReturnTests {
         fun ordinaryWhen(): Int = when (1) { identity(1) -> 3; else -> 4 }
         fun platformWhen(q: LinkedList<Boolean>): Int = when { q.peekLast() -> 1; else -> 0 }
         fun console(q: LinkedList<String>) { println(q.peekLast()); print(q.peekLast()) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let symbol = try #require(ctx.symbol("java.util.LinkedList.peekLast"))
@@ -53,7 +53,7 @@ struct JavaLinkedListPlatformReturnTests {
         let source = sources.enumerated().map { index, source in
             source.replacingOccurrences(of: "bad(", with: "bad\(index)(")
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: "import java.util.LinkedList\n" + source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        let ctx = try semaContext(from: "import java.util.LinkedList\n" + source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0469" }.count == sources.count, "\(errors)")
     }
@@ -63,7 +63,7 @@ struct JavaLinkedListPlatformReturnTests {
         let ctx = try semaContext(from: """
         import java.util.LinkedList
         fun inverted(values: LinkedList<Boolean>): Boolean = !values.peekLast()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -97,7 +97,7 @@ struct JavaLinkedListPlatformReturnTests {
         let ctx = try semaContext(from: """
         import java.util.Properties
         fun pick(p: Properties): String = p.getProperty("x") ?: "d"
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -196,7 +196,7 @@ struct JavaUtilQueueApiSurfaceTests {
             println(clq.poll())
             println(clq.remove())
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -235,7 +235,7 @@ struct JavaUtilQueueApiSurfaceTests {
             val fromErasedQueue = PriorityQueue(erasedQueue)
             println(fromErasedQueue.poll())
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -359,7 +359,7 @@ struct JavaUtilIndexedAccessConventionTests {
             ranged.set(9)
             ranged.set(9, false)
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -377,7 +377,7 @@ struct JavaUtilIndexedAccessConventionTests {
             val month: Int = cal[Calendar.MONTH]
             cal[Calendar.YEAR] = 2025
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -397,7 +397,7 @@ struct JavaUtilIndexedAccessConventionTests {
             val cf = CompletableFuture<Int>()
             val other: Int = cf[5L, TimeUnit.SECONDS]
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -423,7 +423,7 @@ struct JavaCollectionSizeTests {
             println(LinkedList(backing).size)
         }
         """
-        let context = makeContextFromSource(source)
+        let context = makeContextFromSource(source, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -435,7 +435,7 @@ struct JavaCollectionSizeTests {
         import java.util.Collections
         fun wrong(values: MutableList<Int>) = Collections.checkedList(values, String::class.java)
         fun widened(values: MutableList<String>) = Collections.checkedList(values, Any::class.java)
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         let lines = Set(errors.compactMap { error in
@@ -497,7 +497,7 @@ struct JavaUtilVectorHashtableMemberTests {
             p.setProperty("a", "b")
             println(p.propertyNames().toList())
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -510,7 +510,7 @@ struct JavaUtilVectorHashtableMemberTests {
             val a = arrayListOf<String>()
             a.elements()
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(context) } catch {}
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")

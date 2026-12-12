@@ -12,22 +12,22 @@ extension CallTypeChecker {
         hasApplicableImplicitMembers: Bool,
         ctx: TypeInferenceContext
     ) -> [SymbolID] {
-        guard !hasApplicableImplicitMembers,
-              let calleeName,
-              let file = ctx.currentASTFile
-        else {
-            return candidates
+        guard let file = ctx.currentASTFile else { return candidates }
+
+        func internedWord(_ value: InternedString) -> UInt64? {
+            guard value.rawValue >= 0 else { return nil }
+            return UInt64(value.rawValue)
         }
 
-        let importedPaths = Set(file.imports.compactMap { importDecl -> [InternedString]? in
-            guard !importDecl.isWildcard,
-                  (importDecl.alias ?? importDecl.path.last) == calleeName
-            else {
-                return nil
+        func internedPath(_ path: [InternedString]) -> [UInt64]? {
+            var words: [UInt64] = []
+            words.reserveCapacity(path.count)
+            for component in path {
+                guard let word = internedWord(component) else { return nil }
+                words.append(word)
             }
-            return importDecl.path
-        })
-        guard !importedPaths.isEmpty else { return candidates }
+            return words
+        }
 
         func isTopLevelNonExtensionFunction(_ candidate: SymbolID) -> Bool {
             guard let symbol = ctx.sema.symbols.symbol(candidate),
@@ -45,40 +45,93 @@ extension CallTypeChecker {
             return signature.receiverType == nil
         }
 
-        let importedCandidates = candidates.filter { candidate in
-            guard isTopLevelNonExtensionFunction(candidate),
-                  let symbol = ctx.sema.symbols.symbol(candidate)
-            else {
-                return false
-            }
-            return importedPaths.contains(symbol.fqName)
+        guard let packagePath = internedPath(file.packageFQName) else { return candidates }
+        let calleeWord: UInt64?
+        if let calleeName {
+            guard let converted = internedWord(calleeName) else { return candidates }
+            calleeWord = converted
+        } else {
+            calleeWord = nil
         }
-        let samePackageCandidates = candidates.filter { candidate in
-            guard isTopLevelNonExtensionFunction(candidate),
-                  let symbol = ctx.sema.symbols.symbol(candidate)
-            else {
-                return false
+
+        var importFacts: [LeanExplicitImportTierImportFact] = []
+        importFacts.reserveCapacity(file.imports.count)
+        for importDecl in file.imports {
+            guard let path = internedPath(importDecl.path) else { return candidates }
+            let aliasWord: UInt64?
+            if let alias = importDecl.alias {
+                guard let converted = internedWord(alias) else { return candidates }
+                aliasWord = converted
+            } else {
+                aliasWord = nil
             }
-            return Array(symbol.fqName.dropLast()) == file.packageFQName
+            importFacts.append(LeanExplicitImportTierImportFact(
+                path: path,
+                aliasName: aliasWord,
+                isWildcard: importDecl.isWildcard
+            ))
         }
-        guard !importedCandidates.isEmpty,
-              !samePackageCandidates.isEmpty,
-              Set(importedCandidates + samePackageCandidates) == Set(candidates)
-        else {
-            return candidates
+
+        var candidateFacts: [LeanExplicitImportTierCandidateFact] = []
+        candidateFacts.reserveCapacity(candidates.count)
+        for candidate in candidates {
+            let isTopLevel = isTopLevelNonExtensionFunction(candidate)
+            let fqName = ctx.sema.symbols.symbol(candidate)?.fqName ?? []
+            guard let fqNameWords = internedPath(fqName) else { return candidates }
+            candidateFacts.append(LeanExplicitImportTierCandidateFact(
+                fqName: fqNameWords,
+                isTopLevelNonExtensionFunction: isTopLevel,
+                functionalLiteralFit: false,
+                probeViable: false
+            ))
         }
 
         let hasFunctionalLiteralArgs = args.contains {
             ctx.ast.arena.expr($0.expr)?.isLambdaOrCallableRef == true
         }
-        let probedImportedCandidates = hasFunctionalLiteralArgs
-            ? importedCandidates.filter { candidate in
-                functionalLiteralArgumentsFitParameters(
-                    candidate, args: args, callRange: range, ctx: ctx
-                )
+        let facts = LeanExplicitImportTierFacts(
+            packagePath: packagePath,
+            calleeName: calleeWord,
+            hasApplicableImplicitMembers: hasApplicableImplicitMembers,
+            hasFunctionalLiteralArgs: hasFunctionalLiteralArgs,
+            imports: importFacts,
+            candidates: candidateFacts
+        )
+
+        func selectedCandidates(
+            _ selection: LeanExplicitImportTierSelection
+        ) -> [SymbolID]? {
+            guard case let .candidates(indices) = selection else { return nil }
+            return indices.map { candidates[$0] }
+        }
+
+        let structuralSelection = requireLeanResult(LeanParser.explicitImportTierSelection(
+            facts: facts,
+            phase: .structural
+        ))
+        guard case let .candidates(importedIndices) = structuralSelection else {
+            return candidates
+        }
+
+        var applicabilityFacts = facts
+        if hasFunctionalLiteralArgs {
+            for index in importedIndices {
+                applicabilityFacts.candidates[index].functionalLiteralFit =
+                    functionalLiteralArgumentsFitParameters(
+                        candidates[index], args: args, callRange: range, ctx: ctx
+                    )
             }
-            : importedCandidates
-        guard !probedImportedCandidates.isEmpty else { return candidates }
+        }
+
+        let applicabilitySelection = requireLeanResult(LeanParser.explicitImportTierSelection(
+            facts: applicabilityFacts,
+            phase: .applicability
+        ))
+        guard case let .candidates(probedIndices) = applicabilitySelection else {
+            return candidates
+        }
+        let probedImportedCandidates = probedIndices.map { candidates[$0] }
+        guard let calleeName else { return candidates }
 
         let callArgs = zip(args, argTypes).map { argument, type in
             let literal = integerLiteralValues(argument.expr, ast: ctx.ast)
@@ -106,8 +159,17 @@ extension CallTypeChecker {
             candidateArgumentTypes: candidateArgumentTypes,
             ctx: ctx.sema
         )
-        guard !probe.viableCandidates.isEmpty else { return candidates }
-        return probedImportedCandidates
+
+        let viableSymbols = Set(probe.viableCandidates.map(\.symbol))
+        var finalFacts = applicabilityFacts
+        for index in probedIndices {
+            finalFacts.candidates[index].probeViable = viableSymbols.contains(candidates[index])
+        }
+        let finalSelection = requireLeanResult(LeanParser.explicitImportTierSelection(
+            facts: finalFacts,
+            phase: .finalSelection
+        ))
+        return selectedCandidates(finalSelection) ?? candidates
     }
 
     private func functionalLiteralArgumentsFitParameters(
