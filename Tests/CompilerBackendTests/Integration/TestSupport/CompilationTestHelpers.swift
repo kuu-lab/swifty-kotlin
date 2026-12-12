@@ -23,7 +23,9 @@ func makeTestOptions(
     outputPath: String,
     emit: EmitMode,
     allowDefaultStdlibLibrary: Bool = true,
-    optLevel: OptimizationLevel = .O0
+    optLevel: OptimizationLevel = .O0,
+    stdlibProfile: StdlibProfile = .full,
+    frontendFlags: [String] = []
 ) -> CompilerOptions {
     CompilerOptions(
         moduleName: moduleName,
@@ -32,7 +34,9 @@ func makeTestOptions(
         emit: emit,
         target: allowDefaultStdlibLibrary ? defaultTargetTriple() : .hostDefault(),
         optLevel: optLevel,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        frontendFlags: frontendFlags,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        stdlibProfile: stdlibProfile
     )
 }
 
@@ -122,13 +126,17 @@ func compileAndRunKotlin(
     allowDefaultStdlibLibrary: Bool = true,
     optLevel: OptimizationLevel = .O0,
     expectedStderr: String? = nil,
-    requireNoCompilerDiagnostics: Bool = false
+    requireNoCompilerDiagnostics: Bool = false,
+    stdlibProfile: StdlibProfile = .full,
+    frontendFlags: [String] = []
 ) throws {
     try compileAndRunKotlinSources(
         [source], expectedOutput: expectedOutput, expectedErrorOutput: expectedErrorOutput, moduleName: moduleName,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
         optLevel: optLevel, expectedStderr: expectedStderr,
-        requireNoCompilerDiagnostics: requireNoCompilerDiagnostics
+        requireNoCompilerDiagnostics: requireNoCompilerDiagnostics,
+        stdlibProfile: stdlibProfile,
+        frontendFlags: frontendFlags
     )
 }
 
@@ -140,7 +148,9 @@ func compileAndRunKotlinSources(
     allowDefaultStdlibLibrary: Bool,
     optLevel: OptimizationLevel = .O0,
     expectedStderr: String? = nil,
-    requireNoCompilerDiagnostics: Bool = false
+    requireNoCompilerDiagnostics: Bool = false,
+    stdlibProfile: StdlibProfile = .full,
+    frontendFlags: [String] = []
 ) throws {
     try withTemporaryFiles(contents: sources) { paths in
         let fm = FileManager.default
@@ -154,7 +164,9 @@ func compileAndRunKotlinSources(
             outputPath: outputBase,
             emit: .executable,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-            optLevel: optLevel
+            optLevel: optLevel,
+            stdlibProfile: stdlibProfile,
+            frontendFlags: frontendFlags
         )
         if allowDefaultStdlibLibrary {
             guard let library = options.stdlibLibraryPath,
