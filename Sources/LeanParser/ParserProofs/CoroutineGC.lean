@@ -446,7 +446,8 @@ def blockOrder (graph : Graph) : List Nat :=
   (List.range graph.size).filter fun block => visited[block]?.getD false
 
 theorem mem_blockOrder {graph : Graph} {block : Nat} : block ∈ blockOrder graph ↔ Reachable graph block := by
-  have inv := visit_invariant graph [0] (initial graph) (initial_invariant graph)
+  have inv : Invariant graph [] (reachableMask graph [0]) :=
+    visit_invariant graph [0] (initial graph) (initial_invariant graph)
   have mark_iff {i : Nat} (valid : i < graph.size) :
       (reachableMask graph [0])[i]?.getD false = true ↔
       Marked (reachableMask graph [0]) i := by
