@@ -364,7 +364,7 @@ struct PropertyAccessorParsingTests {
     func extensionGetterKeepsUnqualifiedGetCall() throws {
         let (ast, ctx) = try buildASTModule(from: """
         val Array<String>.minimalFirstElement: String get() = get(0)
-        """)
+        """, includeStdlib: true)
 
         let initializationErrors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0424"

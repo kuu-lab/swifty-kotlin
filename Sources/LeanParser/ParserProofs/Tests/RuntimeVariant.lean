@@ -1,4 +1,4 @@
-import ParserProofs.RuntimeVariant
+import ParserProofs.StdlibRuntimeSupport
 
 namespace ParserProofs.Tests.RuntimeVariant
 

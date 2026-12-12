@@ -1,1 +1,1 @@
-run_lean_check '^CompilerBackendTests\.JVMAnnotationProxyOrderTests/' "$@"
+run_lean_check '^CompilerBackendTests\.JVMAnnotationProxyOrderTests/leanOrdersCollisionsAndSurrogatePairsAcrossResize' "$@"

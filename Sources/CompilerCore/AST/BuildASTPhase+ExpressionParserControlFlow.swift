@@ -54,7 +54,9 @@ extension BuildASTPhase.ExpressionParser {
                statementStart == 0,
                statementEnd > statementStart
             {
-                let bodyEnd = controlFlowStatementEnd(in: remaining, before: statementEnd)
+                guard let bodyEnd = controlFlowStatementEnd(in: remaining.prefix(statementEnd)) else {
+                    return nil
+                }
                 let bodySlice = remaining[statementStart ..< bodyEnd]
                 let speculationCheckpoint = diagnostics?.checkpoint()
                 func undoFailedSpeculation() {
@@ -86,27 +88,15 @@ extension BuildASTPhase.ExpressionParser {
         return parseExpression(minPrecedence: 0)
     }
 
-    /// A single assignment body must leave its enclosing `else` for the if
-    /// parser. Statement splitting deliberately keeps if/else on one line;
-    /// consuming that whole slice here would silently discard the else body.
-    private func controlFlowStatementEnd(in tokens: [Token], before end: Int) -> Int {
-        var depth = BuildASTPhase.BracketDepth()
-        var nestedIfs = 0
-        for offset in 0 ..< end {
-            let token = tokens[offset]
-            if depth.isAtTopLevel, depth.template == 0 {
-                if token.kind == .keyword(.if) {
-                    nestedIfs += 1
-                } else if token.kind == .keyword(.else) {
-                    if nestedIfs == 0 { return offset }
-                    nestedIfs -= 1
-                }
-            }
-            if token.kind != .symbol(.lessThan), token.kind != .symbol(.greaterThan) {
-                depth.track(token.kind)
-            }
+    private func controlFlowStatementEnd(in tokens: ArraySlice<Token>) -> Int? {
+        let input = ControlFlowStatementEndInput(tokens: tokens.map {
+            UInt64(LeanParser.controlFlowTokenCode($0.kind).rawValue)
+        })
+        guard let result = LeanParser.runScan(input), result.endIndex <= UInt64(tokens.count) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
         }
-        return end
+        return Int(result.endIndex)
     }
 
     func parseWhenExpression() -> ExprID? {
@@ -457,10 +447,9 @@ extension BuildASTPhase.ExpressionParser {
         let suffix = Array(tokens[startIndex ..< tokens.endIndex])
         var input: [UInt64] = [UInt64(suffix.count)]
         input.append(contentsOf: suffix.map { whenBranchBodyEndTokenWord($0) })
-        if let endOffset = LeanParser.whenBranchBodyEnd(input), endOffset <= UInt64(suffix.count) {
-            return startIndex + Int(endOffset)
-        }
-        return legacyFindWhenBranchBodyEnd(startIndex: startIndex)
+        let endOffset = requireLeanResult(LeanParser.whenBranchBodyEnd(input))
+        precondition(endOffset <= UInt64(suffix.count), "Lean when-branch body scan returned an out-of-bounds end")
+        return startIndex + Int(endOffset)
     }
 
     private func whenBranchBodyEndSetBit(_ bit: Int, when value: Bool, into bits: inout UInt64) {
@@ -597,50 +586,6 @@ extension BuildASTPhase.ExpressionParser {
         }
 
         return bits
-    }
-
-    func legacyFindWhenBranchBodyEnd(startIndex: Int) -> Int {
-        var scan = startIndex
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-
-        while scan < tokens.endIndex {
-            let token = tokens[scan]
-            if parenDepth == 0, bracketDepth == 0, braceDepth == 0 {
-                if token.kind == .symbol(.semicolon) || token.kind == .symbol(.rBrace) {
-                    return scan
-                }
-                if scan > startIndex,
-                   hasLeadingNewline(token),
-                   whenBranchBodyTokenCanEndExpression(at: tokens.index(before: scan), bodyStart: startIndex),
-                   startsWhenBranchHeader(at: scan)
-                {
-                    return scan
-                }
-            }
-
-            switch token.kind {
-            case .symbol(.lParen):
-                parenDepth += 1
-            case .symbol(.rParen):
-                parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket):
-                bracketDepth += 1
-            case .symbol(.rBracket):
-                bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace):
-                braceDepth += 1
-            case .symbol(.rBrace):
-                braceDepth = max(0, braceDepth - 1)
-            default:
-                break
-            }
-
-            scan += 1
-        }
-
-        return scan
     }
 
     private func whenBranchBodyTokenCanEndExpression(at index: Int, bodyStart: Int) -> Bool {
@@ -1546,7 +1491,6 @@ extension BuildASTPhase.ExpressionParser {
     /// — which diagnostics fire and how far the closing-paren skip consumes —
     /// come from the Lean scan.
     private func leanParseCatchParameter() -> (paramName: InternedString?, paramType: TypeRefID?)? {
-        let scanCap = 4096
         let startIndex = index
         guard matches(.symbol(.lParen)) else {
             // Encode just the current token so the scan reproduces the

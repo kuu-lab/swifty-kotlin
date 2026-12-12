@@ -15,7 +15,7 @@ struct CallableReferenceAnyToStringTests {
             val bound = a::toString
             val unbound: (Any) -> String = Any::toString
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -405,7 +405,7 @@ struct CallableReferenceSamConversionTests {
     @Test func testCallableRefPassedToFunInterfaceParameter() throws {
         let source = try diffCaseSource("callable_ref_sam_as_argument.kt", file: #filePath)
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -426,7 +426,7 @@ struct CallableReferenceSamConversionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "A callable reference whose signature does not match the SAM method should be rejected"
@@ -450,7 +450,7 @@ struct CallableReferenceUnitCoercionTests {
 
         fun use(sink: StringSink): String = "oak".apply2(sink::add)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A bound Boolean reference should adapt to a Unit block: \(errors)")
     }
@@ -465,7 +465,7 @@ struct CallableReferenceUnitCoercionTests {
         fun consume(block: String.() -> Unit) {}
         fun use(sink: StringSink) { consume(sink::add) }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
     }
 
@@ -480,7 +480,7 @@ struct CallableReferenceUnitCoercionTests {
             consume(callback)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -495,7 +495,7 @@ struct CallableReferenceUnitCoercionTests {
             consume(callback)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
