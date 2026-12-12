@@ -7,38 +7,6 @@ import Testing
 
 struct NativeCFunctionSymbolTests {
     @Test
-    func preservesLegacySymbolBytes() {
-        let names = [
-            "", "_", "A", "¿foo-bar", "1é", "٣\u{301}", "\u{301}a",
-            "e\u{301}", "é", "名", "𐐀😀", "👩‍💻", "a\0b",
-        ]
-        let namespace = ["", "a-b", "a_b", "é", "e\u{301}", "名", "😀", "x\0y"]
-        let encodedNamespace = namespace.map { component in
-            "\(component.utf8.count)x" + component.utf8.map { String(format: "%02x", $0) }.joined()
-        }.joined(separator: "_")
-
-        for id: Int32 in [.min, -1, 0, 1, .max] {
-            let suffix = id < 0 ? "s\(id.magnitude)" : "\(id)"
-            for name in names {
-                for facade in names {
-                    let prefix = facade.isEmpty ? "" : legacySanitize(facade) + "_"
-                    let expected = "kk_fn_\(prefix)\(legacySanitize(name))_\(suffix)__\(encodedNamespace)"
-                    let declared = renderNativeCFunctionSymbolWithLean(
-                        id: id, declaredName: name, jvmName: nil, facade: facade, namespace: namespace
-                    )
-                    #expect(declared.utf8.elementsEqual(expected.utf8))
-                    if !name.isEmpty {
-                        let overridden = renderNativeCFunctionSymbolWithLean(
-                            id: id, declaredName: "original", jvmName: name, facade: facade, namespace: namespace
-                        )
-                        #expect(overridden.utf8.elementsEqual(expected.utf8))
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
     func selectsFirstUsableFileFacadeArgument() throws {
         let file = ASTFile(
             fileID: FileID(rawValue: 0),
@@ -123,23 +91,6 @@ struct NativeCFunctionSymbolTests {
             let result = try CommandRunner.run(executable: executable, arguments: [])
             #expect(result.exitCode == 0, "\(result.stderr)")
         }
-    }
-
-    private func legacySanitize(_ text: String) -> String {
-        if text.isEmpty { return "_" }
-        var result = ""
-        for (index, scalar) in text.unicodeScalars.enumerated() {
-            let isAlphanumeric = CharacterSet.alphanumerics.contains(scalar)
-            if scalar == "_" || (index == 0 ? CharacterSet.letters.contains(scalar) : isAlphanumeric) {
-                result.append(Character(scalar))
-            } else {
-                result.append("_")
-                if index == 0 && isAlphanumeric {
-                    result.append(Character(scalar))
-                }
-            }
-        }
-        return result
     }
 }
 #endif

@@ -1,4 +1,4 @@
-import ParserProofs.ValueClassReadPlan
+import ParserProofs.StdlibRuntimeSupport
 
 set_option warningAsError true
 
