@@ -77,26 +77,40 @@ extension OverloadResolver {
         types: TypeSystem
     ) -> [TypeVarID: TypeID] {
         let variables = types.makeTypeVarBySymbol(specialized.typeParameterSymbols)
+        guard !original.typeParameterSymbols.isEmpty else { return [:] }
         let originalVariables = types.makeTypeVarBySymbol(original.typeParameterSymbols)
-        var result: [TypeVarID: TypeID] = [:]
+        let ownerArguments: [TypeID?]
         if case let .classType(owner) = types.kind(of: alias.expandedType) {
-            for (symbol, argument) in zip(original.typeParameterSymbols, owner.args) {
-                let type: TypeID
+            ownerArguments = owner.args.map { argument in
                 switch argument {
-                case let .invariant(value), let .out(value), let .in(value): type = value
-                case .star: continue
+                case let .invariant(type), let .out(type), let .in(type): type
+                case .star: nil
                 }
-                if let variable = originalVariables[symbol] {
+            }
+        } else {
+            ownerArguments = []
+        }
+        let plan = LeanParser.typeAliasConstructorBindingPlan(
+            ownerArguments: ownerArguments,
+            originalSymbols: original.typeParameterSymbols,
+            specializedSymbols: specialized.typeParameterSymbols,
+            classCount: original.classTypeParameterCount
+        )
+        var result: [TypeVarID: TypeID] = [:]
+        for (destination, source) in plan {
+            let symbol = original.typeParameterSymbols[destination]
+            guard let variable = originalVariables[symbol] else { continue }
+            switch source {
+            case let .owner(index):
+                if let type = ownerArguments[index] {
                     result[variable] = types.substituteTypeParameters(
                         in: type, substitution: substitution, typeVarBySymbol: variables
                     )
                 }
-            }
-        }
-        for symbol in original.typeParameterSymbols.dropFirst(original.classTypeParameterCount) {
-            if let variable = variables[symbol], let originalVariable = originalVariables[symbol],
-               let type = substitution[variable] {
-                result[originalVariable] = type
+            case let .specialized(variableInAlias):
+                if let type = substitution[variableInAlias] {
+                    result[variable] = type
+                }
             }
         }
         return result
