@@ -22,7 +22,7 @@ struct SafeCallLambdaSmartCastTests {
         fun test(name: String?, m: Map<String, Int>) {
             \(body)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -32,7 +32,7 @@ struct SafeCallLambdaSmartCastTests {
             val name: String? = if (flag) "yes" else null
             name?.let { name.length }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -44,7 +44,7 @@ struct SafeCallLambdaSmartCastTests {
                 name?.let { this.name.length }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -55,7 +55,7 @@ struct SafeCallLambdaSmartCastTests {
         fun test(outer: Outer) {
             outer.inner.x?.let { outer.inner.x.length }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -65,7 +65,7 @@ struct SafeCallLambdaSmartCastTests {
         fun test(box: Box?) {
             box?.apply2 { box.v.length }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -77,7 +77,7 @@ struct SafeCallLambdaSmartCastTests {
             name?.let { name.length }
             write()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -88,7 +88,7 @@ struct SafeCallLambdaSmartCastTests {
             name?.let { name.length }
             name = null
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -142,7 +142,7 @@ struct SafeCallLambdaSmartCastTests {
         """
     ])
     func rejectsUnstableOrEscapedNarrowing(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0026", in: ctx)
     }
 
@@ -162,7 +162,7 @@ struct SafeCallLambdaSmartCastTests {
         fun test(x: Any?) {
             \(body)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -172,7 +172,7 @@ struct SafeCallLambdaSmartCastTests {
         fun test(w: Wrap) {
             (w.v as? String)?.let { w.v.length }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -182,7 +182,7 @@ struct SafeCallLambdaSmartCastTests {
             val x: Any? = if (flag) "yes" else 1
             (x as? String)?.let { x.length }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -219,7 +219,7 @@ struct SafeCallLambdaSmartCastTests {
         """, "KSWIFTK-SEMA-0024")
     ])
     func rejectsEscapedOrUnstableSafeCastOperandNarrowing(source: String, code: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
         assertHasDiagnostic(code, in: ctx)
     }
@@ -356,7 +356,7 @@ struct SafeCallCompletionTests {
         ]
         let ctx = try semaContext(from: sources.enumerated().map { index, source in
             "package sample\(index)\n\(source)"
-        }, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        }, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         for index in sources.indices {
             let diagnostics = diagnosticsForPath(ctx.options.inputs[index], in: ctx)
             assertHasDiagnostic("KSWIFTK-SEMA-0469", in: diagnostics)
@@ -378,7 +378,7 @@ struct SafeCallCompletionTests {
         ]
         let ctx = try semaContext(from: acceptedSources.enumerated().map { index, source in
             "package sample\(index)\n\(source)"
-        })
+        }, includeStdlib: true)
         for index in acceptedSources.indices {
             let diagnostics = diagnosticsForPath(ctx.options.inputs[index], in: ctx)
             #expect(!diagnostics.hasError, "got: \(diagnostics)")
@@ -412,6 +412,7 @@ struct SafeLetGenericElvisInferenceTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: useArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             if useArtifact {

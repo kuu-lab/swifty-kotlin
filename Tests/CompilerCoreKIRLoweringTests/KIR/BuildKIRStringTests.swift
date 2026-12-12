@@ -12,7 +12,7 @@ extension BuildKIRRegressionTests {
         fun sequence(value: CharSequence): Sequence<Char> = value.asSequence()
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -52,7 +52,7 @@ extension BuildKIRRegressionTests {
             var value = "ab"
             return ++value
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -82,7 +82,7 @@ extension BuildKIRRegressionTests {
             const val a: String = "$"
             val bNonConst = "1234$a"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
@@ -109,7 +109,7 @@ extension BuildKIRRegressionTests {
         object A {
             val bNonConst = "1234$a"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
@@ -133,7 +133,7 @@ extension BuildKIRRegressionTests {
             println("v " + (1u + 2u))
             println("w " + (1uL + 2uL))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         try BuildKIRPhase().run(ctx)
@@ -154,7 +154,7 @@ extension BuildKIRRegressionTests {
     @Test func testBuildKIRUsesSignedIntTagForStringInterpolation() throws {
         let ctx = try kirContext(from: """
         fun render(value: Int): String = "v=$value"
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let renderFunction = try #require(
             findAllKIRFunctions(in: module).first { ctx.interner.resolve($0.name) == "render" }
@@ -184,7 +184,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -226,7 +226,7 @@ extension BuildKIRRegressionTests {
         }
         fun main() { println("A".reader().read()) }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

@@ -79,8 +79,10 @@ struct FunctionBodySemaScope {
     }
 
     func expr(atRelativeIndex index: Int) -> ExprID? {
-        guard let first = firstExpr else { return nil }
-        let id = ExprID(rawValue: first + Int32(index))
+        guard let first = firstExpr, let offset = Int32(exactly: index), offset >= 0 else { return nil }
+        let (rawValue, overflow) = first.addingReportingOverflow(offset)
+        guard !overflow else { return nil }
+        let id = ExprID(rawValue: rawValue)
         return exprSet.contains(id) ? id : nil
     }
 

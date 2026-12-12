@@ -1,3 +1,4 @@
+import CompilerCore
 import Foundation
 
 public final class Server: @unchecked Sendable {
@@ -59,41 +60,44 @@ public final class Server: @unchecked Sendable {
     /// Handles a single message. Returns a non-nil exit code when the loop
     /// should terminate.
     func handle(_ message: [String: Any]) -> Int? {
-        guard let method = message["method"] as? String else {
-            return nil
-        }
+        let method = message["method"] as? String
         let id = message["id"]
         let params = message["params"]
+        guard let action = LeanLSPServerAction.plan(
+            method: method, hasID: id != nil, shuttingDown: shuttingDown
+        ) else { return nil }
 
-        switch method {
-        case "initialize":
-            handleInitialize(id: id)
-        case "initialized":
+        switch action {
+        case .ignore:
             break
-        case "shutdown":
+        case .initialize:
+            handleInitialize(id: id)
+        case .shutdown(let reply):
             shuttingDown = true
-            respond(id: id, result: NSNull())
-        case "exit":
-            return shuttingDown ? 0 : 1
-        case "textDocument/didOpen":
+            if reply {
+                respond(id: id, result: NSNull())
+            }
+        case .exit(let code):
+            return code
+        case .didOpen:
             handleDidOpen(params)
-        case "textDocument/didChange":
+        case .didChange:
             handleDidChange(params)
-        case "textDocument/didSave":
+        case .didSave:
             handleDidSave(params)
-        case "textDocument/didClose":
+        case .didClose:
             handleDidClose(params)
-        case "textDocument/hover":
+        case .hover:
             handleHover(id: id, params)
-        case "textDocument/definition":
+        case .definition:
             handleDefinition(id: id, params)
-        case "textDocument/documentSymbol":
+        case .documentSymbol:
             handleDocumentSymbol(id: id, params)
-        case "textDocument/codeAction":
+        case .codeAction:
             handleCodeAction(id: id, params)
-        default:
-            if id != nil {
-                respondError(id: id, code: -32601, message: "Method not found: \(method)")
+        case .methodNotFound(let code):
+            if let method {
+                respondError(id: id, code: code, message: "Method not found: \(method)")
             }
         }
         return nil

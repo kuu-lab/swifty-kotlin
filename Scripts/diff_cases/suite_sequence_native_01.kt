@@ -1,0 +1,465 @@
+private fun case_sequence_destination_to() {
+    val filterDestination = mutableListOf(99)
+    println(sequenceOf(-2, -1, 0, 1, 2).filterTo(filterDestination) { it > 0 })
+
+    val filterNotDestination = mutableListOf(99)
+    println(sequenceOf(-2, -1, 0, 1, 2).filterNotTo(filterNotDestination) { it > 0 })
+
+    val mapDestination = mutableListOf(99)
+    println(sequenceOf(1, 2, 3).mapTo(mapDestination) { it * 10 })
+
+    val mapNotNullDestination = mutableListOf(99)
+    println(sequenceOf(1, 2, 3, 4).mapNotNullTo(mapNotNullDestination) { if (it % 2 == 0) it * 10 else null })
+
+    val mapIndexedDestination = mutableListOf(99)
+    println(sequenceOf(10, 20, 30).mapIndexedTo(mapIndexedDestination) { index, value -> index + value })
+
+    val flatMapDestination = mutableListOf(99)
+    println(sequenceOf(1, 2).flatMapTo(flatMapDestination) { listOf(it, it * 10) })
+
+    val filterIndexedDestination = mutableListOf(99)
+    println(sequenceOf(10, 20, 30, 40).filterIndexedTo(filterIndexedDestination) { index, value -> index % 2 == 0 || value == 40 })
+
+    val mapIndexedNotNullDestination = mutableListOf(99)
+    println(sequenceOf(1, 2, 3, 4).mapIndexedNotNullTo(mapIndexedNotNullDestination) { index, value -> if (index % 2 == 0) index + value else null })
+
+    val flatMapIndexedDestination = mutableListOf(99)
+    println(sequenceOf(1, 2).flatMapIndexedTo(flatMapIndexedDestination) { index, value -> listOf(index, value * 10) })
+
+    val filterNotNullDestination = mutableListOf(99)
+    println(sequenceOf<Int?>(1, null, 2, null).filterNotNullTo(filterNotNullDestination))
+
+    val filterIsInstanceDestination = mutableListOf(0)
+    println(sequenceOf<Any?>(1, "two", 3).filterIsInstanceTo<Int, MutableList<Int>>(filterIsInstanceDestination))
+}
+
+// KUU-1221: Explicit builder type arguments must survive a direct terminal chain.
+private fun case_sequence_explicit_type_no_yield_associate_to() {
+    val destination = mutableMapOf<Int, Int>()
+    try {
+        sequence<Int> { throw IllegalArgumentException("before yield") }
+            .associateTo(destination) { it to it }
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+    println(destination)
+
+    val emptyDestination = mutableMapOf<Int, Int>()
+    println(sequence<Int> { }.associateTo(emptyDestination) { it to it })
+    println(iterator<Int> { }.hasNext())
+    try {
+        val result: Int = iterator<Int> {
+            throw IllegalArgumentException("before iterator yield")
+        }.next()
+        println(result)
+    } catch (error: IllegalArgumentException) {
+        println(error.message)
+    }
+}
+
+private fun case_sequence_firstnotnullof() {
+    val values = sequenceOf(1, 2, 3)
+
+    println(values.firstNotNullOf { value ->
+        if (value == 3) "three" else null
+    })
+    try {
+        println(values.firstNotNullOf { value ->
+            if (value == 9) "nine" else null
+        })
+    } catch (e: NoSuchElementException) {
+        println("missing")
+    }
+}
+
+private fun case_sequence_firstnotnullofornull() {
+    val values = sequenceOf(1, 2, 3)
+
+    println(values.firstNotNullOfOrNull { value ->
+        if (value == 3) "three" else null
+    } ?: "missing")
+    println(values.firstNotNullOfOrNull { value ->
+        if (value == 9) "nine" else null
+    } ?: "missing")
+}
+
+private fun case_sequence_flatmap_indexed() {
+    val iterableResult = sequenceOf(1, 2)
+        .flatMapIndexed { index, value -> listOf(index, value * 10) }
+        .toList()
+    println(iterableResult)
+
+    val sequenceResult = sequenceOf(1, 2)
+        .flatMapIndexed { index, value -> sequenceOf(index + value, value * 100) }
+        .toList()
+    println(sequenceResult)
+
+    val taken = sequenceOf(1, 2, 3)
+        .flatMapIndexed { index, value -> sequenceOf(index, value) }
+        .take(3)
+        .toList()
+    println(taken)
+
+    println(emptySequence<Int>().flatMapIndexed { index, value -> listOf(index, value) }.toList())
+}
+
+private fun case_sequence_fold_reduce_indexed() {
+    // foldIndexed: accumulate with index
+    val foldResult = listOf(10, 20, 30)
+        .asSequence()
+        .foldIndexed(0) { index, acc, element -> acc + index * element }
+    println(foldResult)  // 0*10 + 1*20 + 2*30 = 0 + 20 + 60 = 80
+
+    // reduceIndexed: reduce with index
+    val reduceResult = listOf(1, 2, 3, 4)
+        .asSequence()
+        .reduceIndexed { index, acc, element -> acc + index * element }
+    println(reduceResult)  // 1 + 1*2 + 2*3 + 3*4 = 1 + 2 + 6 + 12 = 21
+
+    // foldIndexed with string accumulation
+    val words = listOf("a", "b", "c")
+        .asSequence()
+        .foldIndexed("") { index, acc, element -> acc + "$index:$element " }
+    println(words)  // "0:a 1:b 2:c "
+}
+
+private fun case_sequence_indexed_zip() {
+    val seq = sequenceOf(10, 20, 30, 40)
+
+    seq.forEachIndexed { i, v -> println("$i:$v") }
+    // 0:10
+    // 1:20
+    // 2:30
+    // 3:40
+
+    val pairs = sequenceOf(1, 2, 3, 4).zipWithNext().toList()
+    println(pairs)  // [(1, 2), (2, 3), (3, 4)]
+
+    val diffs = sequenceOf(1, 3, 6, 10).zipWithNext { a, b -> b - a }
+    println(diffs.toList())  // [2, 3, 4]
+}
+
+private fun case_sequence_join_to_ksp621() {
+    val seq = sequenceOf(1, 2, 3, 4, 5)
+
+    // joinTo (buffer) standalone: no prior diff case exercised Sequence.joinTo
+    // directly, only joinToString.
+    val plain = StringBuilder()
+    seq.joinTo(plain, "|", "<", ">")
+    println(plain)
+
+    val defaulted = StringBuilder()
+    sequenceOf("a", "b", "c").joinTo(defaulted)
+    println(defaulted)
+
+    val transformed = StringBuilder()
+    seq.joinTo(transformed, "|", "<", ">", -1, "...") { (it * 10).toString() }
+    println(transformed)
+
+    // limit/truncated: Sequence previously had no such overloads at all.
+    println(seq.joinToString("|", "<", ">", 3, "..."))
+    println(seq.joinToString("|", "<", ">", 3, "...") { (it * 10).toString() })
+
+    val limitedBuffer = StringBuilder()
+    seq.joinTo(limitedBuffer, "|", "<", ">", 3, "...")
+    println(limitedBuffer)
+
+    val limitedTransformedBuffer = StringBuilder()
+    seq.joinTo(limitedTransformedBuffer, "|", "<", ">", 3, "...") { (it * 10).toString() }
+    println(limitedTransformedBuffer)
+
+    // limit greater than the element count must not append the truncated marker.
+    println(seq.joinToString("|", "<", ">", 10, "..."))
+
+    // limit = 0 truncates immediately.
+    println(seq.joinToString("|", "<", ">", 0, "..."))
+
+    // Laziness: joinToString(limit=...) on an infinite sequence must short-circuit
+    // instead of materializing the whole sequence first.
+    val infinite = generateSequence(1) { it + 1 }
+    println(infinite.joinToString(", ", "", "", 5, "..."))
+}
+
+private fun case_sequence_lazy() {
+    // sequenceOf examples: filter/map chain, take, drop
+    println(sequenceOf(1, 2, 3, 4, 5).filter { it > 2 }.map { it * 10 }.toList())
+    println(sequenceOf(1, 2, 3, 4, 5).take(3).toList())
+    println(sequenceOf(1, 2, 3, 4, 5).drop(2).toList())
+    // asSequence from Iterable/List
+    val result = listOf(1, 2, 3, 4, 5)
+        .asSequence()
+        .map { it * 2 }
+        .filter { it > 4 }
+        .toList()
+    println(result)
+    // generateSequence
+    println(generateSequence(1) { if (it < 10) it * 2 else null }.toList())
+
+    // STDLIB-HOF-022: Additional higher-order functions
+    // filterNot
+    println(sequenceOf(1, 2, 3, 4, 5).filterNot { it % 2 == 0 }.toList())
+    // find and asIterable are KSP-442/443 and remain runtime-backed for now.
+
+    // New lazy higher-order functions
+    // mapNotNull
+    println(sequenceOf(1, null, 3, null, 5).mapNotNull { it?.times(2) }.toList())
+    // filterNotNull
+    println(sequenceOf(1, null, 3, null, 5).filterNotNull().toList())
+    // mapIndexed
+    println(sequenceOf(10, 20, 30).mapIndexed { index, value -> index + value }.toList())
+    // withIndex
+    println(sequenceOf(10, 20, 30).withIndex().toList())
+    // flatMap
+    println(sequenceOf(1, 2).flatMap { listOf(it, it * 10) }.toList())
+
+    // Test laziness with take
+    println(sequenceOf(1, 2, 3, 4, 5).mapNotNull { it * 2 }.take(2).toList())
+    println(sequenceOf(1, null, 3, null, 5).filterNotNull().take(1).toList())
+    println(sequenceOf(10, 20, 30).mapIndexed { index, value -> index + value }.take(1).toList())
+    println(sequenceOf(10, 20, 30).withIndex().take(1).toList())
+    println(sequenceOf(1, 2).flatMap { listOf(it, it * 10) }.take(3).toList())
+}
+
+private fun case_sequence_minuselement() {
+    val values = sequenceOf(1, 2, 3, 2)
+
+    println(values.minusElement(2).toList())
+    println(values.minusElement(9).toList())
+    println(emptySequence<Int>().minusElement(1).toList())
+}
+
+private fun case_sequence_plus_minus_collection_inputs() {
+    val values = sequenceOf(1, 2, 2)
+    println(values.plus(sequenceOf(3)).toList())
+    println(values.plus(listOf(3, 4)).toList())
+    println(values.plus(arrayOf(3, 4)).toList())
+    println(values.plus(3).toList())
+    println(values.plusElement(3).toList())
+    println(values.plus(setOf(3, 4)).toList())
+
+    println(sequenceOf(1, 2, 2, 3).minus(2).toList())
+    println(sequenceOf(1, 2, 2, 3).minusElement(2).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(listOf(2)).toList())
+    println(sequenceOf(1, 2, 2, 2, 3, 3).minus(listOf(2, 2, 3)).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(emptyList<Int>()).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(arrayOf(2)).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(sequenceOf(2)).toList())
+    println(sequenceOf(1, 2, 2, 3).minus(setOf(2)).toList())
+
+    val mapping = mapOf("key" to 1)
+    println(sequenceOf(mapping).plus(mapping).toList())
+    println(sequenceOf(mapping, mapping).minus(mapping).toList())
+}
+
+private fun case_sequence_reduce_indexed_or_null() {
+    println(
+        sequenceOf(1, 2, 3, 4)
+            .reduceIndexedOrNull { index, acc, value -> acc + index * value }
+    )
+
+    println(
+        emptySequence<Int>()
+            .reduceIndexedOrNull { index, acc, value -> acc + index * value }
+    )
+
+    println(
+        sequenceOf(42)
+            .reduceIndexedOrNull { index, acc, value -> acc + index * value }
+    )
+}
+
+private fun case_sequence_registration_source_backed() {
+    val missing: Sequence<Int>? = null
+    val present: Sequence<Int>? = sequenceOf(1, 2)
+    println(missing.orEmpty().toList())
+    println(present.orEmpty().toList())
+
+    val iterator = sequenceOf(3, 4).iterator()
+    println(iterator.next())
+}
+
+private fun case_sequence_require_no_nulls() {
+    val cleaned = sequenceOf(1, 2, 3).requireNoNulls().toList()
+    println(cleaned)
+
+    val nullable = sequenceOf(1, null, 3).requireNoNulls()
+    println(nullable.take(1).toList())
+
+    try {
+        println(nullable.toList())
+    } catch (e: IllegalArgumentException) {
+        println("caught")
+    }
+}
+
+private fun case_sequence_running_fold_indexed() {
+    val weighted = sequenceOf(1, 2, 3, 4)
+        .runningFoldIndexed(100) { index, acc, value -> acc + index * value }
+        .toList()
+    println(weighted)
+
+    val scanned = sequenceOf("a", "bb", "ccc")
+        .scanIndexed(0) { index, acc, value -> acc + index + value.length }
+        .toList()
+    println(scanned)
+
+    val empty = emptySequence<Int>()
+        .runningFoldIndexed(7) { index, acc, value -> acc + index + value }
+        .toList()
+    println(empty)
+}
+
+private fun case_sequence_scan() {
+    val totals = sequenceOf(1, 2, 3)
+        .scan(10) { acc, value -> acc + value }
+        .toList()
+    println(totals)
+
+    val lengths = sequenceOf("a", "bb", "ccc")
+        .scan(0) { acc, value -> acc + value.length }
+        .toList()
+    println(lengths)
+
+    val empty = emptySequence<Int>()
+        .scan(7) { acc, value -> acc + value }
+        .toList()
+    println(empty)
+}
+
+private fun case_sequence_scan_indexed() {
+    val weighted = sequenceOf(1, 2, 3, 4)
+        .scanIndexed(100) { index, acc, value -> acc + index * value }
+        .toList()
+    println(weighted)
+
+    val lengths = sequenceOf("a", "bb", "ccc")
+        .scanIndexed(0) { index, acc, value -> acc + index + value.length }
+        .toList()
+    println(lengths)
+
+    val empty = emptySequence<Int>()
+        .scanIndexed(7) { index, acc, value -> acc + index + value }
+        .toList()
+    println(empty)
+}
+
+private fun case_sequence_sumbydouble() {
+    val values = sequenceOf(1, 2, 3)
+    println(values.sumByDouble { value ->
+        if (value == 2) 1.5 else 0.25
+    })
+    println(emptySequence<Int>().sumByDouble { 5.0 })
+}
+
+private fun case_sequence_sumof() {
+    println(sequenceOf(1, 2, 3).sumOf { value -> if (value == 2) 10 else value })
+    println(emptySequence<Int>().sumOf { value -> value * 10 })
+    println(sequenceOf(-3, 5, -2).sumOf { value -> value * value })
+}
+
+private fun case_sequence_tocollection() {
+    val listDestination = mutableListOf(0)
+    val listResult = sequenceOf(1, 2, 3).toCollection(listDestination)
+    listResult.add(4)
+    println(listDestination)
+
+    val setDestination = mutableSetOf(10, 2)
+    val setResult = sequenceOf(1, 2, 2, 3).toCollection(setDestination)
+    setResult.add(4)
+    println(setDestination)
+}
+
+private fun case_sequence_tohashset() {
+    val hashSet = sequenceOf(3, 1, 2, 1, 3).toHashSet()
+    println(hashSet.size)
+    println(hashSet.contains(3))
+    println(hashSet.contains(99))
+    hashSet.add(77)
+    println(hashSet.contains(77))
+}
+
+private fun case_sequence_tosortedset() {
+    val sortedSet = sequenceOf(3, 1, 2, 1, 3).toSortedSet()
+    println(sortedSet)
+    println(sortedSet.contains(1))
+    println(sortedSet.contains(99))
+
+    val empty = emptySequence<Int>().toSortedSet()
+    println(empty)
+}
+
+private fun case_sequence_withindex() {
+    val indexed = sequenceOf(10, 20, 30).withIndex().toList()
+    println(indexed)
+
+    val first = sequenceOf(10, 20, 30).withIndex().take(1).toList()
+    println(first)
+
+    val empty = emptySequence<Int>().withIndex().toList()
+    println(empty)
+}
+
+private fun case_sequence_yieldall_range() {
+    println(sequence { yieldAll(1..3) }.toList())
+    println(sequence { yield(0); yieldAll(1..3) }.toList())
+    println(sequence { yieldAll((1..3) as Iterable<Int>) }.toList())
+    println(sequence { val range: IntRange = 1..3; yieldAll(range) }.toList())
+    println(sequence { this.yieldAll(1..3) }.toList())
+    println(sequence { yieldAll(1 until 4) }.toList())
+    println(sequence { yieldAll(3 downTo 1) }.toList())
+    println(sequence { yieldAll((1..5) step 2) }.toList())
+    println(sequence { yieldAll(1L..3L) }.toList())
+    println(sequence { yieldAll('a'..'c') }.toList())
+    println(sequence { yieldAll(setOf(1, 2, 3)) }.toList())
+}
+
+fun main() {
+    println("=== sequence_destination_to ===")
+    case_sequence_destination_to()
+    println("=== sequence_explicit_type_no_yield_associate_to ===")
+    case_sequence_explicit_type_no_yield_associate_to()
+    println("=== sequence_firstnotnullof ===")
+    case_sequence_firstnotnullof()
+    println("=== sequence_firstnotnullofornull ===")
+    case_sequence_firstnotnullofornull()
+    println("=== sequence_flatmap_indexed ===")
+    case_sequence_flatmap_indexed()
+    println("=== sequence_fold_reduce_indexed ===")
+    case_sequence_fold_reduce_indexed()
+    println("=== sequence_indexed_zip ===")
+    case_sequence_indexed_zip()
+    println("=== sequence_join_to_ksp621 ===")
+    case_sequence_join_to_ksp621()
+    println("=== sequence_lazy ===")
+    case_sequence_lazy()
+    println("=== sequence_minuselement ===")
+    case_sequence_minuselement()
+    println("=== sequence_plus_minus_collection_inputs ===")
+    case_sequence_plus_minus_collection_inputs()
+    println("=== sequence_reduce_indexed_or_null ===")
+    case_sequence_reduce_indexed_or_null()
+    println("=== sequence_registration_source_backed ===")
+    case_sequence_registration_source_backed()
+    println("=== sequence_require_no_nulls ===")
+    case_sequence_require_no_nulls()
+    println("=== sequence_running_fold_indexed ===")
+    case_sequence_running_fold_indexed()
+    println("=== sequence_scan ===")
+    case_sequence_scan()
+    println("=== sequence_scan_indexed ===")
+    case_sequence_scan_indexed()
+    println("=== sequence_sumbydouble ===")
+    case_sequence_sumbydouble()
+    println("=== sequence_sumof ===")
+    case_sequence_sumof()
+    println("=== sequence_tocollection ===")
+    case_sequence_tocollection()
+    println("=== sequence_tohashset ===")
+    case_sequence_tohashset()
+    println("=== sequence_tosortedset ===")
+    case_sequence_tosortedset()
+    println("=== sequence_withindex ===")
+    case_sequence_withindex()
+    println("=== sequence_yieldall_range ===")
+    case_sequence_yieldall_range()
+}
