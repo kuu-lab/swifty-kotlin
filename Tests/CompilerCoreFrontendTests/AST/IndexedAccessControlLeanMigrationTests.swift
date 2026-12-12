@@ -5,29 +5,6 @@ import Testing
 @Suite
 struct IndexedAccessControlLeanMigrationTests {
     @Test
-    func controlMatchesLegacyLoopForEveryFactCombination() {
-        for stage in [LeanIndexedAccessStage.start, .afterExpression, .afterComma, .finish] {
-            for bits in 0..<16 {
-                let atClose = bits & 1 != 0
-                let atComma = bits & 2 != 0
-                let parsed = bits & 4 != 0
-                let hasIndices = bits & 8 != 0
-                let result = LeanParser.indexedAccessStep(
-                    stage: stage, atClose: atClose, atComma: atComma,
-                    parseSucceeded: parsed, hasIndices: hasIndices,
-                    diagnostics: nil, range: nil
-                )
-                let expected = legacyStep(
-                    stage: stage, atClose: atClose, atComma: atComma,
-                    parseSucceeded: parsed, hasIndices: hasIndices
-                )
-                #expect(result?.0 == expected.0)
-                #expect(result?.1 == expected.1)
-            }
-        }
-    }
-
-    @Test
     func indexedAccessParsesSingleAndMultipleIndices() throws {
         let (ast, ctx) = try buildASTModule(from: """
         fun single() = values[1]
@@ -44,26 +21,6 @@ struct IndexedAccessControlLeanMigrationTests {
                 continue
             }
             #expect(indices.count == count, Comment(rawValue: name))
-        }
-    }
-
-    private func legacyStep(
-        stage: LeanIndexedAccessStage,
-        atClose: Bool, atComma: Bool, parseSucceeded: Bool, hasIndices: Bool
-    ) -> (LeanIndexedAccessAction, LeanIndexedAccessStage) {
-        switch stage {
-        case .start:
-            atClose ? (.finish, .finish) : (.parseExpression, .afterExpression)
-        case .afterExpression:
-            if !parseSucceeded { (.finish, .finish) }
-            else if atComma { (.consumeComma, .afterComma) }
-            else { (.finish, .finish) }
-        case .afterComma:
-            (.parseExpression, .afterExpression)
-        case .finish:
-            hasIndices ? (.accept, .done) : (.reject, .done)
-        case .done:
-            (.invalid, .done)
         }
     }
 

@@ -94,7 +94,7 @@ private func sharedCatchTypeResolutionCtx() throws -> (ctx: CompilationContext, 
     }
     var result: (ctx: CompilationContext, paths: [String])?
     try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths)
+        let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
         try runSema(ctx)
         result = (ctx, paths)
     }
@@ -195,7 +195,7 @@ struct CatchClauseTypeResolutionTests {
                 }
             """,
         ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             #expect(
@@ -262,7 +262,7 @@ struct CatchClauseTypeResolutionTests {
                 }
             """,
         ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             diagnosticsByPath = diagnosticsForPath(paths[0], in: ctx)
         }
@@ -281,6 +281,7 @@ struct KotlinExceptionVisibilityTests {
         let ctx = makeContextFromSource(
             source,
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         if useArtifact {
@@ -360,6 +361,7 @@ struct KotlinTestAnnotationTests {
         return makeContextFromSource(
             source,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
     }

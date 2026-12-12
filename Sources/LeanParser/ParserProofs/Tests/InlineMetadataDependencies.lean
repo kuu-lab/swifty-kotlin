@@ -1,4 +1,4 @@
-import ParserProofs.InlineMetadataDependencies
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs.Tests.InlineMetadataDependencies
 

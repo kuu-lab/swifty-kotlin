@@ -93,7 +93,7 @@ struct InfiniteLoopTypeCheckingTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // testWhileTrueReturnLoopSatisfiesReturnType
@@ -179,7 +179,8 @@ struct InfiniteLoopTypeCheckingTests {
         fun nested(): String { do { while (true) { return "nested" } } while (false) }
         """,
             moduleName: "DoWhileTerminatingBody",
-            emit: .kirDump
+            emit: .kirDump,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
     }
@@ -190,7 +191,7 @@ struct InfiniteLoopTypeCheckingTests {
         "fun fromContinue(): String { do { run { continue } } while (false) }",
     ])
     func testDoWhileBreakDoesNotSatisfyReturnType(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], moduleName: "DoWhileBreak", emit: .kirDump)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], moduleName: "DoWhileBreak", emit: .kirDump, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0469" }, "\(errors.map(\.message))")
@@ -255,7 +256,7 @@ struct LineSeparatedLoopLabelBindingTests {
                 break@doLoop
             } while (n < 10)
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
@@ -321,7 +322,7 @@ struct FinallyCompletionTests {
                 } catch (e: Exception) { return 50 }
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -335,7 +336,7 @@ struct FinallyCompletionTests {
                 val ignored: Int = try { 1 } catch (e: Exception) { 2 } finally { return "escape" }
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -363,7 +364,7 @@ struct FinallyCompletionTests {
         ]
         let ctx = makeContextFromSources(sources.enumerated().map { index, source in
             "package sample\(index)\n\(source)"
-        })
+        }, includeStdlib: true)
         try runSema(ctx)
         for index in sources.indices {
             let diagnostics = diagnosticsForPath(ctx.options.inputs[index], in: ctx)
@@ -384,7 +385,7 @@ struct FinallyCompletionTests {
                 return "wrong"
             }
             """
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0096", in: ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
@@ -419,7 +420,7 @@ struct TryPostfixIncrementTypingTests {
                 return try { counter++; counter } finally { counter++ }
             }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -443,7 +444,7 @@ struct TryPostfixIncrementTypingTests {
                 counter++
             }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -461,7 +462,7 @@ struct TryStatementExpectedTypeInferenceTests {
         fun value(empty: Array<Int>): Int =
             try { empty.reduceRight { x, y -> x + y } }
             catch (e: UnsupportedOperationException) { 0 }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

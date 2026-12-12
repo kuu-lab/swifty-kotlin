@@ -1,6 +1,27 @@
 // swiftlint:disable file_length function_body_length cyclomatic_complexity
 
 extension CallTypeChecker.MemberCallCollectionFlowContext {
+    private func destinationHOFProjection(
+        _ arguments: [TypeArg],
+        at index: Int
+    ) -> LeanDestinationHOFBoundPlanner.Projection {
+        guard arguments.indices.contains(index) else { return .missing }
+        return switch arguments[index] {
+        case .invariant: .invariant
+        case .out: .out
+        case .in: .in
+        case .star: .star
+        }
+    }
+
+    private func destinationHOFProjectedType(_ arguments: [TypeArg], at index: Int) -> TypeID? {
+        guard arguments.indices.contains(index) else { return nil }
+        return switch arguments[index] {
+        case let .invariant(type), let .out(type), let .in(type): type
+        case .star: nil
+        }
+    }
+
     func nestedDestinationCallLeavesTypeParametersUnfixed(_ expr: ExprID) -> Bool {
         checker.partiallyInferredNestedCallType(expr, ctx: ctx)
             .map { !$0.unboundTypeVarBySymbol.isEmpty } ?? false
@@ -35,23 +56,38 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 destinationType = partial.type
             }
             var nonNullableDestinationType = sema.types.makeNonNullable(destinationType)
-            let destinationRequiresMutableMap = calleeStr == "associateTo"
-                || calleeStr == "mapKeysTo"
-                || calleeStr == "mapValuesTo"
-                || (isMapReceiver && (calleeStr == "filterTo" || calleeStr == "filterNotTo"))
-            let destinationBoundName = destinationRequiresMutableMap ? "MutableMap" : "MutableCollection"
-            let destinationBoundArity = destinationRequiresMutableMap ? 2 : 1
-            let destinationBoundArguments: [TypeArg] = if case let .classType(destinationClassType) = sema.types.kind(of: nonNullableDestinationType),
-                                                         destinationClassType.args.count >= destinationBoundArity
-            {
-                destinationClassType.args.prefix(destinationBoundArity).map { argument in
-                    switch argument {
-                    case let .invariant(type), let .out(type), let .in(type): .in(type)
-                    case .star: .in(sema.types.nothingType)
-                    }
-                }
+            guard let destinationHOFCallee = LeanDestinationHOFBoundPlanner.Callee(name: calleeStr) else {
+                preconditionFailure("Unknown destination collection HOF kind: \(calleeStr)")
+            }
+            let destinationClassArguments: [TypeArg] = if case let .classType(destinationClassType) = sema.types.kind(of: nonNullableDestinationType) {
+                destinationClassType.args
             } else {
-                Array(repeating: .in(sema.types.nothingType), count: destinationBoundArity)
+                []
+            }
+            let destinationHOFPlan = LeanDestinationHOFBoundPlanner.plan(
+                callee: destinationHOFCallee,
+                isMapReceiver: isMapReceiver,
+                argumentCount: destinationClassArguments.count,
+                projection0: destinationHOFProjection(destinationClassArguments, at: 0),
+                projection1: destinationHOFProjection(destinationClassArguments, at: 1)
+            )
+            let destinationBoundName = switch destinationHOFPlan.bound {
+            case .mutableMap: "MutableMap"
+            case .mutableCollection: "MutableCollection"
+            }
+            let destinationBoundArity = destinationHOFPlan.arity
+            let destinationBoundArguments: [TypeArg] = (0 ..< destinationBoundArity).map { index in
+                switch destinationHOFPlan.argument(at: index) {
+                case .useProjection:
+                    guard let projectedType = destinationHOFProjectedType(destinationClassArguments, at: index) else {
+                        preconditionFailure("Lean destination HOF plan referenced a missing type projection")
+                    }
+                    return .in(projectedType)
+                case .nothing:
+                    return .in(sema.types.nothingType)
+                case .unused:
+                    preconditionFailure("Lean destination HOF plan exceeded the typed bridge arity")
+                }
             }
             if let destinationBoundSymbol = lookupStdlibSymbol(
                 destinationBoundName,
@@ -524,7 +560,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             default:
                 nil
             }
-            let requiredDestinationBound: TypeID? = if destinationRequiresMutableMap {
+            let requiredDestinationBound: TypeID? = if destinationHOFPlan.bound == .mutableMap {
                 requiredMapTypes.flatMap { mapTypes in
                     lookupStdlibSymbol("MutableMap", symbols: sema.symbols, interner: interner).map { mutableMapSymbol in
                         sema.types.make(.classType(ClassType(
