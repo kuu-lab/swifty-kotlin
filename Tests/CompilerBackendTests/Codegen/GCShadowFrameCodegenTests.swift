@@ -33,17 +33,6 @@ struct GCShadowFrameCodegenTests {
         }
     }
 
-    @Test
-    func leanPlanMatchesLegacyContiguousSlotAssignment() throws {
-        let plan = try #require(LeanGCRootFramePlanner.slots(
-            parameterIndices: [1, 2, 4],
-            expressionIDs: [-7, 0, 42]
-        ))
-
-        #expect(plan.parameterSlots == [0, 1, 2])
-        #expect(plan.expressionSlots == [3, 4, 5])
-    }
-
     @Test(arguments: [0, 2])
     func rootFrameSlotsAreContiguousInParameterThenExpressionOrder(optimization: Int) throws {
         let interner = StringInterner()

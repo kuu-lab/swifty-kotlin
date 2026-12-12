@@ -30,7 +30,7 @@ struct ObjectFunctionNameCoexistenceTests {
                 Theme { result = Theme.computed }
                 return result
             }
-            """)
+            """, includeStdlib: true)
     }
 
     @Test
@@ -39,7 +39,7 @@ struct ObjectFunctionNameCoexistenceTests {
             annotation class Marker
             fun Marker(value: Int): Int = value
             @Marker fun use(): Int = Marker(1)
-            """)
+            """, includeStdlib: true)
     }
 }
 #endif

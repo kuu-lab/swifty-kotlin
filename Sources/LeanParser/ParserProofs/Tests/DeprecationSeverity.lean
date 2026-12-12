@@ -1,4 +1,4 @@
-import ParserProofs.DeprecationSeverity
+import ParserProofs.SemaObjectsVisibility
 
 namespace ParserProofs.Tests.DeprecationSeverity
 

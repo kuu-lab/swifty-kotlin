@@ -1,4 +1,4 @@
-import ParserProofs.TailScan
+import ParserProofs.FrontendControlFlow
 
 namespace ParserProofs
 

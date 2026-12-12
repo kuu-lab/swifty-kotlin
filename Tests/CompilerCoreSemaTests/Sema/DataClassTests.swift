@@ -44,7 +44,7 @@ struct DataClassComponentNTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -109,7 +109,7 @@ struct DataClassComponentNTests {
         }
         """
 
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -473,7 +473,7 @@ struct DataClassComponentNTests {
         }
         """
 
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(
             errors.isEmpty,
@@ -492,7 +492,7 @@ struct DataClassUserHashCodeOverrideTests {
         data class Typed(val a: Int) { override fun hashCode(): Int = 1 }
         fun main() { println(OnlyHash(3).hashCode()); println(Typed(3).hashCode()) }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let sema = try #require(ctx.sema)
@@ -509,7 +509,7 @@ struct DataClassUserHashCodeOverrideTests {
     @Test
     func testDataClassWithoutUserHashCodeKeepsSyntheticHashCode() throws {
         let source = "data class Plain(val a: Int)\nfun main() { println(Plain(1).hashCode()) }"
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let fqName = [ctx.interner.intern("Plain"), ctx.interner.intern("hashCode")]

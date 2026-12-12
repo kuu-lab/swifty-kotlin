@@ -39,7 +39,8 @@ import Testing
 
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
-                    surface: "inferred Boolean properties across files"
+                    surface: "inferred Boolean properties across files",
+                    includeStdlib: true
                 ).make(sources: sources)
 
                 try expectPropertyType(
@@ -105,7 +106,8 @@ import Testing
 
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
-                    surface: "known-signature calls and member reads across files"
+                    surface: "known-signature calls and member reads across files",
+                    includeStdlib: true
                 ).make(sources: sources)
 
                 try expectPropertyType(
@@ -158,7 +160,8 @@ import Testing
 
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
-                    surface: "inferred Int and String properties across files"
+                    surface: "inferred Int and String properties across files",
+                    includeStdlib: true
                 ).make(sources: sources)
 
                 for propertyName in ["forwardInt", "dependentInt"] {
@@ -209,7 +212,7 @@ import Testing
             """
 
             for sources in [[use, declarations], [declarations, use]] {
-                let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+                let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
                 #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
             }
         }
@@ -228,7 +231,8 @@ import Testing
 
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
-                    surface: "direct constructor property pre-inference"
+                    surface: "direct constructor property pre-inference",
+                    includeStdlib: true
                 ).make(sources: sources)
                 let tokenSymbol = try #require(sema.symbols.lookup(
                     fqName: ["sample", "Token"].map(interner.intern)
@@ -267,7 +271,8 @@ import Testing
 
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
-                    surface: "generic constructor binds Nothing from a companion member"
+                    surface: "generic constructor binds Nothing from a companion member",
+                    includeStdlib: true
                 ).make(sources: sources)
                 let nodeSymbol = try #require(sema.symbols.lookup(
                     fqName: ["sample", "Node"].map(interner.intern)
@@ -352,7 +357,8 @@ import Testing
 
             for sources in [[use, declarations], [declarations, use]] {
                 let (sema, interner) = try SemaFixture(
-                    surface: "inferred property with a lambda-argument initializer across files"
+                    surface: "inferred property with a lambda-argument initializer across files",
+                    includeStdlib: true
                 ).make(sources: sources)
 
                 let formatSymbol = try #require(sema.symbols.lookup(
@@ -388,7 +394,8 @@ import Testing
             class Token
             """
             let (sema, interner) = try SemaFixture(
-                surface: "function-initialized property order"
+                surface: "function-initialized property order",
+                includeStdlib: true
             ).make(source: source)
             let tokenSymbol = try #require(sema.symbols.lookup(
                 fqName: ["sample", "Token"].map(interner.intern)
@@ -439,7 +446,7 @@ struct CrossFileForwardReferenceSemaTests {
         class B
         """
         for sources in [[user, later], [later, user]] {
-            let ctx = try semaContext(from: sources)
+            let ctx = try semaContext(from: sources, includeStdlib: true)
             assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
         }
     }
@@ -454,7 +461,7 @@ struct CrossFileForwardReferenceSemaTests {
         let later = """
         class Later
         """
-        let ctx = try semaContext(from: [user, later])
+        let ctx = try semaContext(from: [user, later], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
     }
 
@@ -466,12 +473,12 @@ struct CrossFileForwardReferenceSemaTests {
         let later = """
         interface Later
         """
-        let ctx = try semaContext(from: [user, later])
+        let ctx = try semaContext(from: [user, later], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx)
     }
 
     @Test func duplicateTopLevelClassAcrossFilesIsStillReported() throws {
-        let ctx = try semaContext(from: ["class Dup", "class Dup"], expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: ["class Dup", "class Dup"], expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") })
     }
 }

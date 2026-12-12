@@ -44,6 +44,37 @@ struct MemberRuntimeDispatchTests {
         }
     }
 
+    @Test func testRangeRuntimeDispatchPreservesPredicateAndProgressionRouting() {
+        let cases: [(MemberDispatchReceiverKind, String, Int, String?)] = [
+            (.longRange, "first", 0, "__kk_range_first"),
+            (.longRange, "first", 1, "__kk_range_first_predicate"),
+            (.longRange, "last", Int.min, "__kk_range_last"),
+            (.longRange, "lastOrNull", Int.min, runtimeABIName(.rangeLastOrNullPredicate)),
+            (.charRange, "take", 1, "__kk_char_range_take"),
+            (.charProgression, "take", 1, "__kk_range_take"),
+            (.charProgression, "step", 0, runtimeABIName(.charRangeStep)),
+            (.uintRange, "contains", 1, runtimeABIName(.rangeContains)),
+            (.uintRange, "first", 1, nil),
+            (.uintProgression, "first", 0, nil),
+            (.uintProgression, "first", 1, "__kk_uint_range_first_predicate"),
+            (.ulongRange, "first", 0, "__kk_range_first"),
+            (.ulongRange, "first", 1, nil),
+            (.ulongProgression, "first", 0, nil),
+            (.ulongProgression, "first", 1, "__kk_ulong_range_first_predicate"),
+            (.ulongProgression, "average", 0, nil),
+            (.intRange, "lastOrNull", Int.max, nil),
+            (.intRange, "first\0", 0, nil),
+        ]
+
+        for (receiverKind, memberName, arity, expectedLinkName) in cases {
+            let key = MemberDispatchKey(receiverKind: receiverKind, memberName: memberName, arity: arity)
+            #expect(
+                MemberRuntimeDispatch.rangeRuntimeLinkName(for: key) == expectedLinkName,
+                "\(key)"
+            )
+        }
+    }
+
     @Test func testUIntRangeHOFDispatchDefersToBundledSource() {
         let sourceBackedMembers: [(String, Int)] = [
             ("iterator", 0), ("step", 1),
@@ -83,12 +114,6 @@ struct MemberRuntimeDispatchTests {
         #expect(MemberRuntimeDispatch.rangeRuntimeLinkName(for: uintStepPropertyKey) == runtimeABIName(.uintRangeStep))
     }
 
-    // KSP-1523: none of these 13 members may resolve to a kk_uint_range_*
-    // name — those Runtime bridges were deleted, and `rangeRuntimeName`'s
-    // per-member string interpolation (`"__kk_uint_range_\(member)"` since
-    // KSP-709 demoted the remaining bridges) would silently reconstruct a
-    // name for a symbol that no longer exists if any of them fell through
-    // the `.uintRange` sourceBacked allowlist.
     @Test func testUIntRangeKSP1523MembersNeverResolveToDeletedRuntimeNames() {
         let members: [(String, Int)] = [
             ("contains", 1), ("isEmpty", 0), ("first", 0), ("last", 0),
@@ -400,7 +425,7 @@ struct MemberExtensionMutationTests {
             fun B.handleToken(chunk: String) { seconds = chunk.toInt() }
             fun go(b: B) = b.handleToken("5")
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let handler = try findKIRFunction(named: "handleToken", in: module, interner: ctx.interner)
