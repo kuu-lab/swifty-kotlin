@@ -136,7 +136,7 @@ struct AnonymousObjectLocalTypingTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -302,7 +302,7 @@ struct AnonymousObjectLocalTypingTests {
             """
 
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let diagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -337,6 +337,7 @@ struct AnonymousObjectFinalInheritanceTests {
             let ctx = makeCompilationContext(
                 inputs: [path],
                 emit: usesLibraryArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 stdlibLibraryPath: libraryPath,
                 allowDefaultStdlibLibrary: usesLibraryArtifact
             )

@@ -15,7 +15,7 @@ import Testing
         "fun main() { println(1 < 2); println(3 > 2); println(1 < 2 && 3 > 2) }",
     ])
     func acceptsExplicitArgumentsAndComparisonControls(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -29,7 +29,7 @@ import Testing
         "fun main() { consume<Int> label@ 1 }",
     ])
     func rejectsIncompleteCallSuffixes(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)

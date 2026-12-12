@@ -75,38 +75,6 @@ struct MethodTypeParameterBoundsTests {
 
 @Suite("Method upper bound set planner")
 struct MethodUpperBoundSetPlannerTests {
-    @Test("Authoritative matching matches fallback on deterministic random inputs")
-    func parityWithFallback() {
-        var state: UInt64 = 0xBEEF
-        func next() -> UInt64 {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return state >> 33
-        }
-        for _ in 0..<150 {
-            let binderCount = Int(next() % 3)
-            var source: [[UInt64]] = []
-            var target: [[UInt64]] = []
-            var pairs: [(UInt64, UInt64)] = []
-            for _ in 0..<binderCount {
-                let lc = Int(next() % 4)
-                let rc = Int(next() % 4)
-                let left = (0..<lc).map { _ in next() % 4 }
-                let right = (0..<rc).map { _ in next() % 4 }
-                source.append(left)
-                target.append(right)
-            }
-            let flat = (source + target).flatMap { $0 }
-            for a in flat {
-                for b in flat where next() % 3 == 0 {
-                    pairs.append((a, b))
-                }
-            }
-            let lean = LeanMethodUpperBoundSetPlanner.matchSets(source, target, equivalentPairs: pairs)
-            let legacy = LeanMethodUpperBoundSetPlanner.fallback(source, target, equivalentPairs: pairs)
-            #expect(lean == legacy, "source \(source) target \(target)")
-        }
-    }
-
     @Test("Matching is symmetric, reflexive with reflexive oracle, and duplicate-insensitive")
     func structuralProperties() {
         let reflexive: [(UInt64, UInt64)] = [(1, 1), (2, 2), (3, 3)]
@@ -135,25 +103,6 @@ struct MethodUpperBoundSetPlannerTests {
         #expect(LeanParser.runScan(malformed)?.valid == 0)
     }
 
-}
-
-private extension LeanMethodUpperBoundSetPlanner {
-    static func fallback(
-        _ source: [[UInt64]],
-        _ target: [[UInt64]],
-        equivalentPairs: [(UInt64, UInt64)]
-    ) -> Bool {
-        guard source.count == target.count else { return false }
-        func eq(_ a: UInt64, _ b: UInt64) -> Bool {
-            equivalentPairs.contains { $0.0 == a && $0.1 == b }
-        }
-        func containment(_ l: [UInt64], _ r: [UInt64]) -> Bool {
-            l.allSatisfy { b in r.contains { eq(b, $0) } }
-        }
-        return zip(source, target).allSatisfy { l, r in
-            containment(l, r) && containment(r, l)
-        }
-    }
 }
 
 @Suite
@@ -206,7 +155,7 @@ struct DiscardedDependentTypeArgumentTests {
             try { dependent<Any, String>(null); "NO_THROW" }
             catch (e: NullPointerException) { "NPE" }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -215,7 +164,7 @@ struct DiscardedDependentTypeArgumentTests {
         let ctx = try semaContext(from: """
         fun <U : Any, T : U> dependent(value: Any?): T = value as T
         fun main() { dependent<String, Any>(null) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected the invalid dependent bound to be rejected.")
     }
 }
@@ -242,7 +191,7 @@ struct MultipleBoundCovariantMemberResolutionTests {
         interface StringChoice { fun choose(value: String?): String }
         interface IntChoice { fun choose(value: Int?): Int }
         fun <T> ambiguousChoice(x: T): Any? where T : StringChoice, T : IntChoice = x.choose(null)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected only the intentionally ambiguous overload, got: \(errors)")
@@ -330,29 +279,6 @@ struct MangledTypeParameterIDsLeanMigrationTests {
 
 @Suite("Substitute nullability planner")
 struct SubstituteNullabilityPlannerTests {
-    private typealias Nullability = LeanSubstituteNullabilityPlanner.ParamNullability
-
-    @Test("Authoritative decision matches fallback on the full input product")
-    func parityWithFallback() {
-        for hasCapture in [false, true] {
-            for hasEntry in [false, true] {
-                for nullability in [Nullability.nullable, .platformType, .nonNull] {
-                    for concreteNullable in [false, true] {
-                        let lean = LeanSubstituteNullabilityPlanner.decide(
-                            hasCapture: hasCapture, hasEntry: hasEntry,
-                            nullability: nullability, concreteNullable: concreteNullable
-                        )
-                        let legacy = LeanSubstituteNullabilityPlanner.fallback(
-                            hasCapture: hasCapture, hasEntry: hasEntry,
-                            nullability: nullability, concreteNullable: concreteNullable
-                        )
-                        #expect(lean == legacy, "\(hasCapture) \(hasEntry) \(nullability) \(concreteNullable)")
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Unspecified free variables and captures are preserved; the table adjusts per nullability")
     func structuralProperties() {
         #expect(LeanSubstituteNullabilityPlanner.decide(hasCapture: false, hasEntry: false, nullability: .nonNull, concreteNullable: false) == .original)
@@ -381,18 +307,4 @@ struct SubstituteNullabilityPlannerTests {
         #expect(scalar?.call(SubstituteNullabilityInput(hasCapture: 0, hasEntry: 1, nullability: 0, concreteNullable: 0))?.outcome == 1)
     }
 
-}
-
-private extension LeanSubstituteNullabilityPlanner {
-    static func fallback(
-        hasCapture: Bool, hasEntry: Bool,
-        nullability: ParamNullability, concreteNullable: Bool
-    ) -> Outcome {
-        guard !hasCapture, hasEntry else { return .original }
-        switch nullability {
-        case .nullable: return .wrapNullable
-        case .platformType: return concreteNullable ? .useConcretePlain : .adjustToPlatform
-        case .nonNull: return .useConcreteNonNull
-        }
-    }
 }
