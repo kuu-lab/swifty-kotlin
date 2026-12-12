@@ -42,7 +42,7 @@ theorem first_partner (modifier : Modifier) (before after : List Pair) (pair : P
       (partnerInPair modifier pair).orElse (fun _ => firstPartner modifier after) := by
   induction before with
   | nil =>
-    cases h : partnerInPair modifier pair <;> simp [firstPartner, List.findSome?, h, Option.orElse]
+    cases h : partnerInPair modifier pair <;> simp [firstPartner, h, Option.orElse]
   | cons earlier rest ih =>
     simp only [List.all_cons, Bool.and_eq_true] at noEarlierMatch
     have h : partnerInPair modifier earlier = none := by
