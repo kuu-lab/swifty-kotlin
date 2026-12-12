@@ -5,7 +5,7 @@ namespace ParserProofs.Tests.AnnotationRepeatability
 
 open ParserProofs.Runtime
 
-example : (AnnotationDuplicateUses.run ⟨#[]⟩).duplicates = #[] := by decide
+example : (AnnotationDuplicateUses.run ⟨#[]⟩).duplicates = #[] := by decide +kernel
 
 example :
     (AnnotationDuplicateUses.run ⟨#[10, 1, 20, 1, 10, 2, 20, 1, 10, 1, 10, 1, 10, 2]⟩).duplicates
