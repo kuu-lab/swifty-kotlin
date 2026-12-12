@@ -26,9 +26,8 @@ struct VerifyLeanParser: BuildToolPlugin {
         #else
         let libraries = ["liblean_parser.so", "libleanshared.so"]
         #endif
-        let identity = root.appendingPathComponent("Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift")
-        let artifacts = ((libraries + [".lean-parser-fingerprint", ".build-id"])
-            .map { resources.appendingPathComponent($0) } + [identity])
+        let artifacts = (libraries + [".lean-parser-fingerprint", ".build-id"])
+            .map { resources.appendingPathComponent($0) }
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         let generatedInputs = FileManager.default.fileExists(atPath: bindingSwift.path) ? [bindingSwift] : []
         let directoriesAndSources = [resources, runtimeDir, bridges, buildScript, bindingTools] + sources + generatedInputs

@@ -38,11 +38,6 @@ esac
 resource_dir=Sources/CompilerCore/LeanParserResources
 fingerprint_file="$resource_dir/.lean-parser-fingerprint"
 build_id="$resource_dir/.build-id"
-swift_identity=Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
-
-swift_identity_source() {
-    printf 'enum LeanParserBuildIdentity {\n    static let fingerprint = "%s"\n}\n' "$1"
-}
 
 hash_sorted_paths() {
     local batch=() path
@@ -94,9 +89,7 @@ if [[ ${1:-} == --verify ]]; then
         exit 1
     fi
     current_id=$("${hash[@]}" < "$fingerprint_file" | cut -d ' ' -f 1)
-    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" ||
-          ! -s "$swift_identity" || $(<"$swift_identity") != "$(swift_identity_source "$current_id")" ||
-          ! -s "$binding_swift" ]]; then
+    if [[ ! -s "$build_id" || $(<"$build_id") != "$current_id" || ! -s "$binding_swift" ]]; then
         echo 'error: Stale Lean parser build identity. Run bash Scripts/build_lean.sh.' >&2
         exit 1
     fi
@@ -422,9 +415,5 @@ for artifact in "${libraries[@]}"; do
     mv "$build_dir/$artifact" "$resource_dir/$artifact"
 done
 printf '%s\n' "$compiled_id" > "$build_dir/build-id"
-swift_identity_source "$compiled_id" > "$build_dir/LeanParserBuildIdentity.swift"
-if ! cmp -s "$build_dir/LeanParserBuildIdentity.swift" "$swift_identity"; then
-    mv "$build_dir/LeanParserBuildIdentity.swift" "$swift_identity"
-fi
 mv "$build_dir/build-id" "$build_id"
 mv "$build_dir/fingerprint" "$fingerprint_file"
