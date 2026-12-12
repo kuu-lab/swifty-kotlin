@@ -121,7 +121,8 @@ extension CallTypeChecker {
         _ request: MemberCallInferenceRequest,
         locals: LocalBindings
     ) -> TypeID? {
-        guard request.args.isEmpty,
+        guard request.ctx.classLiteralValueRoot == nil,
+              request.args.isEmpty,
               request.explicitTypeArgs.isEmpty,
               !request.safeCall,
               !request.isExplicitCall,
@@ -288,7 +289,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
 
-        guard let receiverPath = qualifiedCalleePath(for: request.receiverID, ast: request.ast),
+        guard request.ctx.classLiteralValueRoot == nil,
+              let receiverPath = qualifiedCalleePath(for: request.receiverID, ast: request.ast),
               !receiverPath.isEmpty,
               locals[receiverPath[0]] == nil
         else { return nil }

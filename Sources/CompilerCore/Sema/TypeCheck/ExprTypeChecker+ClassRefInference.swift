@@ -4,7 +4,7 @@ extension ExprTypeChecker {
         _ id: ExprID,
         receiver: ExprID,
         range: SourceRange,
-        ctx: TypeInferenceContext,
+        ctx: inout TypeInferenceContext,
         locals: LocalBindings
     ) -> TypeID? {
         let sema = ctx.sema
@@ -27,46 +27,50 @@ extension ExprTypeChecker {
         guard collect(receiver), segments.count > 1,
               let first = segments.first
         else { return nil }
-        if let local = locals[first.name], sema.symbols.symbol(local.symbol)?.kind != .function {
-            return nil
-        }
-        if let implicitReceiver = ctx.implicitReceiverType,
-           driver.helpers.lookupMemberProperty(
-               named: first.name, receiverType: sema.types.makeNonNullable(implicitReceiver), sema: sema
-           ) != nil {
-            return nil
-        }
+        let hasLocalReceiver = locals[first.name].map {
+            ctx.cachedSymbol($0.symbol)?.kind != .function
+        } ?? false
+        let hasImplicitProperty = !hasLocalReceiver && ctx.implicitReceiverType.map {
+            driver.helpers.lookupMemberProperty(
+                named: first.name, receiverType: sema.types.makeNonNullable($0), sema: sema
+            ) != nil
+        } == true
+        let shadowed = hasLocalReceiver || hasImplicitProperty
 
-        func isClassifier(_ symbol: SemanticSymbol) -> Bool {
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass: true
-            default: false
-            }
-        }
-        let roots = ctx.scope.lookup(first.name, matching: { candidate in
+        let roots = shadowed ? [] : ctx.scope.lookup(first.name, matching: { candidate in
             guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-            return symbol.kind != .function && symbol.kind != .constructor
-        })
+            return QualifiedClassReferenceCandidate(symbol.kind) != .ignored
+        }).compactMap { ctx.cachedSymbol($0) }
+        let rootDecision = requireLeanResult(LeanParser.qualifiedClassReference(
+            .scope, candidates: roots.map { QualifiedClassReferenceCandidate($0.kind) }, shadowed: shadowed
+        ))
+
         var path: [InternedString] = []
         var resolved: [(ExprID, SymbolID)] = []
         for (index, segment) in segments.enumerated() {
-            let candidates: [SymbolID]
-            if index == 0, !roots.isEmpty {
-                candidates = roots
-            } else {
-                candidates = sema.symbols.lookupAll(fqName: path + [segment.name])
-            }
-            let symbols = candidates.compactMap { ctx.cachedSymbol($0) }
-            if symbols.contains(where: { !isClassifier($0) && $0.kind != .package
-                && $0.kind != .function && $0.kind != .constructor }) {
-                return nil
-            }
-            if let classifier = symbols.first(where: isClassifier) {
+            let useScope = index == 0 && rootDecision != .lookupPackagePath
+            let symbols = useScope ? roots : sema.symbols.lookupAll(fqName: path + [segment.name])
+                .compactMap { ctx.cachedSymbol($0) }
+            let decision = useScope ? rootDecision : requireLeanResult(LeanParser.qualifiedClassReference(
+                resolved.isEmpty ? .packagePath : .classifierPath,
+                candidates: symbols.map { QualifiedClassReferenceCandidate($0.kind) }
+            ))
+            switch decision {
+            case .bindClassifier(let candidate):
+                let classifier = symbols[candidate]
                 path = classifier.fqName
                 resolved.append((segment.expr, classifier.id))
-            } else {
-                guard resolved.isEmpty else { return nil }
+            case .appendPackage:
                 path.append(segment.name)
+            case .useValue:
+                if useScope {
+                    ctx.classLiteralValueRoot = first.expr
+                }
+                return nil
+            case .reject:
+                return nil
+            case .lookupPackagePath:
+                preconditionFailure("Lean requested a package lookup for a qualified path segment")
             }
         }
         guard let target = resolved.last, target.0 == receiver else { return nil }
