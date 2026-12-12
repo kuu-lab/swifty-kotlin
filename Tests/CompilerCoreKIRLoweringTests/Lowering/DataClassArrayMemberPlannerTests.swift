@@ -56,7 +56,7 @@ extension LoweringPassRegressionTests {
         """
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "DataClassArrayMemberPlan", emit: .kirDump
+                inputs: [path], moduleName: "DataClassArrayMemberPlan", emit: .kirDump, includeStdlib: true
             )
             try runToLowering(ctx)
             #expect(!ctx.diagnostics.hasError)
