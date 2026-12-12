@@ -48,7 +48,8 @@ struct StringHOFInferenceLeanTests {
             expecting: [
                 .error("KSWIFTK-SEMA-0469", containing: "Return type mismatch"),
                 .error("KSWIFTK-SEMA-0002", containing: "No viable overload"),
-            ]
+            ],
+            includeStdlib: true
         )
     }
 
