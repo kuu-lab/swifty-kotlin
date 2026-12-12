@@ -108,6 +108,43 @@ struct CodegenBackendCollectionWindowedTransformEdgeCasesTests {
     }
 
     @Test
+    func testCodegenWindowedNamedArgumentsAndCallableValues() throws {
+        let source = """
+        fun main() {
+            val numbers: Iterable<Int> = listOf(1, 2, 3, 4, 5)
+            val offset = 10
+            val transform: (List<Int>) -> Int = { window -> window.sum() + offset }
+
+            println(numbers.windowed(size = 3, partialWindows = true) { window ->
+                window.sum() + offset
+            })
+            println(numbers.windowed(size = 3, step = 2, partialWindows = true) { window ->
+                window.sum() + offset
+            })
+            printTransformedWindows(numbers, transform)
+            println(numbers.windowed(size = 3) { window -> window.sum() })
+        }
+
+        fun printTransformedWindows(numbers: Iterable<Int>, transform: (List<Int>) -> Int) {
+            println(numbers.windowed(3, 1, false, transform))
+        }
+        """
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "CollectionWindowedNamedArgumentsAndCallableValues",
+            expected:
+                """
+                [16, 19, 22, 19, 15]
+                [16, 22, 15]
+                [16, 19, 22]
+                [6, 9, 12]
+                """
+                + "\n"
+        )
+    }
+
+    @Test
     func testCodegenWindowChunkTransformKeepsBooleanCharTypeTag() throws {
         let source = """
         fun main() {

@@ -26,10 +26,6 @@ extension CollectionLiteralLoweringSupport {
         sema: SemaModule?,
         loweredBody: inout KIRLoweringEmitContext
     ) -> [KIRExprID]? {
-        guard windowedArguments.count >= 2 else {
-            return nil
-        }
-
         func zeroLiteral() -> KIRExprID {
             let expr = module.arena.appendExpr(.intLiteral(0), type: nil)
             loweredBody.append(.constValue(result: expr, value: .intLiteral(0)))
@@ -42,7 +38,7 @@ extension CollectionLiteralLoweringSupport {
             return expr
         }
 
-        func isCallableArgument(_ exprID: KIRExprID) -> Bool {
+        let callableFlags = windowedArguments.map { exprID in
             if module.arena.callableValueInfoByExprID[exprID] != nil {
                 return true
             }
@@ -58,28 +54,18 @@ extension CollectionLiteralLoweringSupport {
             return false
         }
 
-        guard let lambdaIndex = windowedArguments.indices.reversed().first(where: {
-            $0 > 0 && isCallableArgument(windowedArguments[$0])
-        }) else {
+        guard case let .accepted(plan) = LeanWindowedTransformBridgePlanner.decision(
+            callableFlags: callableFlags
+        ) else {
             return nil
         }
 
-        let valueArguments = Array(windowedArguments[..<lambdaIndex])
-        guard (1...3).contains(valueArguments.count) else {
-            return nil
-        }
+        let closureRawID = plan.closureArgumentIndex.map { windowedArguments[$0] } ?? zeroLiteral()
+        let sizeID = windowedArguments[0]
+        let stepID = plan.stepArgumentIndex.map { windowedArguments[$0] } ?? oneLiteral()
+        let partialID = plan.partialWindowsArgumentIndex.map { windowedArguments[$0] } ?? zeroLiteral()
 
-        let closureRawID = if lambdaIndex + 1 < windowedArguments.count {
-            windowedArguments[lambdaIndex + 1]
-        } else {
-            zeroLiteral()
-        }
-
-        let sizeID = valueArguments[0]
-        let stepID = valueArguments.count >= 2 ? valueArguments[1] : oneLiteral()
-        let partialID = valueArguments.count >= 3 ? valueArguments[2] : zeroLiteral()
-
-        return [receiver, sizeID, stepID, partialID, windowedArguments[lambdaIndex], closureRawID]
+        return [receiver, sizeID, stepID, partialID, windowedArguments[plan.callableIndex], closureRawID]
     }
 
     func rewriteTransformHigherOrderCollectionCall(
