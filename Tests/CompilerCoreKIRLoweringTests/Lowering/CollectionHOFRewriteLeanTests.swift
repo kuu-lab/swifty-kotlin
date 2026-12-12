@@ -122,6 +122,7 @@ struct CollectionHOFRewriteLeanTests {
                 inputs: [path],
                 moduleName: "CollectionHOFRewriteLean",
                 emit: .kirDump,
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibLibraryPath
             )
             try runToKIR(ctx)
