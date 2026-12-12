@@ -1,4 +1,4 @@
-import ParserProofs.DeclarationInvalidation
+import ParserProofs.IncrementalCache
 
 namespace ParserProofs.Tests.DeclarationInvalidation
 

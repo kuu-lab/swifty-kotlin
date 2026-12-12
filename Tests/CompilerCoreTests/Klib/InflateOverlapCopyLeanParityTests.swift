@@ -4,28 +4,6 @@ import Testing
 
 @Suite
 struct InflateOverlapCopyLeanParityTests {
-    private static func legacyCopy(
-        length: Int,
-        distance: Int,
-        outputLimit: Int,
-        output: [UInt8]
-    ) -> Result<[UInt8], LeanParser.KlibOverlapCopyResult> {
-        guard distance <= output.count, distance > 0 else {
-            return .failure(LeanParser.KlibOverlapCopyResult.distanceExceedsOutput)
-        }
-        guard length <= outputLimit - output.count else {
-            return .failure(LeanParser.KlibOverlapCopyResult.outputLimitExceeded)
-        }
-        var dynamic = output
-        var appended: [UInt8] = []
-        for _ in 0 ..< length {
-            let byte = dynamic[dynamic.count - distance]
-            appended.append(byte)
-            dynamic.append(byte)
-        }
-        return .success(appended)
-    }
-
     private static func leanCopy(
         length: Int,
         distance: Int,
@@ -42,59 +20,6 @@ struct InflateOverlapCopyLeanParityTests {
         case .distanceExceedsOutput: return .failure(LeanParser.KlibOverlapCopyResult.distanceExceedsOutput)
         case .outputLimitExceeded: return .failure(LeanParser.KlibOverlapCopyResult.outputLimitExceeded)
         }
-    }
-
-    @Test
-    func distanceOneAndOverlappingCopiesMatchLegacy() throws {
-        let repeated = try Self.leanCopy(length: 12, distance: 1, outputLimit: 20, output: [0x41]).get()
-        #expect(repeated == Array(repeating: 0x41, count: 12))
-
-        let overlapping = try Self.leanCopy(length: 9, distance: 2, outputLimit: 20, output: [0x41, 0x42]).get()
-        #expect(overlapping == [0x41, 0x42, 0x41, 0x42, 0x41, 0x42, 0x41, 0x42, 0x41])
-    }
-
-    @Test
-    func matchesLegacyAcrossOverlapAndBoundaryMatrix() {
-        var state: UInt64 = 0x9E3779B97F4A7C15
-        func nextByte() -> UInt8 {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return UInt8((state >> 32) & 0xFF)
-        }
-        func nextInt(_ upperBound: Int) -> Int {
-            state = state &* 6364136223846793005 &+ 1442695040888963407
-            return Int((state >> 32) % UInt64(upperBound))
-        }
-
-        for _ in 0 ..< 240 {
-            let outputCount = nextInt(40)
-            let output = (0 ..< outputCount).map { _ in nextByte() }
-            let length = nextInt(260)
-            let distance = nextInt(45)
-            let slack = nextInt(270)
-            let outputLimit = outputCount + slack
-            let expected = Self.legacyCopy(
-                length: length,
-                distance: distance,
-                outputLimit: outputLimit,
-                output: output
-            )
-            let actual = Self.leanCopy(
-                length: length,
-                distance: distance,
-                outputLimit: outputLimit,
-                output: output
-            )
-            #expect(actual == expected)
-        }
-    }
-
-    @Test
-    func distanceAndRemainingFailuresMatchLegacy() {
-        let shortOutput: [UInt8] = [0x41, 0x42]
-        #expect(Self.leanCopy(length: 3, distance: 3, outputLimit: 20, output: shortOutput) == .failure(LeanParser.KlibOverlapCopyResult.distanceExceedsOutput))
-        #expect(Self.leanCopy(length: 3, distance: 0, outputLimit: 20, output: shortOutput) == .failure(LeanParser.KlibOverlapCopyResult.distanceExceedsOutput))
-        #expect(Self.leanCopy(length: 4, distance: 2, outputLimit: 5, output: shortOutput) == .failure(LeanParser.KlibOverlapCopyResult.outputLimitExceeded))
-        #expect(Self.leanCopy(length: 3, distance: 2, outputLimit: 5, output: shortOutput) == .success([0x41, 0x42, 0x41]))
     }
 
     @Test

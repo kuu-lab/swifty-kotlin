@@ -19,17 +19,20 @@ final class SemaFixture: @unchecked Sendable {
     private let source: String
     private let surface: String
     private let expectation: DiagnosticExpectation
+    private let includeStdlib: Bool
     private let lock = NSLock()
     private var cached: (SemaModule, StringInterner)?
 
     init(
         surface: String,
         source: String = "fun noop() {}",
-        diagnostics: DiagnosticExpectation = .noErrors
+        diagnostics: DiagnosticExpectation = .noErrors,
+        includeStdlib: Bool = false
     ) {
         self.surface = surface
         self.source = source
         self.expectation = diagnostics
+        self.includeStdlib = includeStdlib
     }
 
     func shared(
@@ -58,7 +61,11 @@ final class SemaFixture: @unchecked Sendable {
     ) throws -> (SemaModule, StringInterner) {
         var result: (SemaModule, StringInterner)?
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, allowDefaultStdlibLibrary: false)
+            let ctx = makeCompilationContext(
+                inputs: paths,
+                includeStdlib: includeStdlib,
+                allowDefaultStdlibLibrary: false
+            )
             try runSema(ctx)
             check(
                 ctx.diagnostics.diagnostics,

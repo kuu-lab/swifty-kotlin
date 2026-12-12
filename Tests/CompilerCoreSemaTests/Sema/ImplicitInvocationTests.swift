@@ -380,7 +380,7 @@ struct ImplicitAnyMemberCallResolutionTests {
         fun Int.onInt(): String = toString()
         fun Char.onChar(): String = toString()
         fun Boolean.onBool(): String = toString()
-        """])
+        """], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
 
@@ -417,7 +417,7 @@ struct ImplicitAnyMemberCallResolutionTests {
             override fun toString(): String = tag
             fun render(): String = toString()
         }
-        """])
+        """], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
 

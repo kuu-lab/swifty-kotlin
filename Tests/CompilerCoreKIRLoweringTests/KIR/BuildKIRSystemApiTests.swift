@@ -15,7 +15,7 @@ extension BuildKIRRegressionTests {
             return millis + nanos + startedAt
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -42,7 +42,7 @@ extension BuildKIRRegressionTests {
             return System.processStartNanos()
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Default System.processStartNanos() must type-check")
 
@@ -70,7 +70,7 @@ extension BuildKIRRegressionTests {
             return millis + micros + nanos
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -96,7 +96,7 @@ extension BuildKIRRegressionTests {
             return measureTimeMillis(::work)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "measureTimeMillis(::work) must type-check")
 
@@ -158,7 +158,7 @@ extension BuildKIRRegressionTests {
             "decodeIntoByteArray",
         ]
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -228,7 +228,7 @@ extension BuildKIRRegressionTests {
             source.measureTimedValue { "value" }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -260,7 +260,7 @@ extension BuildKIRRegressionTests {
             println(contractProbe { "ok" })
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let allCallees = module.arena.declarations.compactMap { declaration -> KIRFunction? in
@@ -325,7 +325,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -373,7 +373,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -401,7 +401,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -453,7 +453,7 @@ extension BuildKIRRegressionTests {
         fun convert(javaUuid: UUID): Uuid = javaUuid.toKotlinUuid()
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "convert", in: module, interner: ctx.interner)
