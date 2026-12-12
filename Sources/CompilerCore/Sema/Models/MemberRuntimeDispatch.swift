@@ -309,85 +309,7 @@ enum MemberRuntimeDispatch {
     }
 
     static func rangeRuntimeLinkName(for key: MemberDispatchKey) -> String? {
-        let kind = key.receiverKind
-
-        if key.memberName == "random" || key.memberName == "randomOrNull" {
-            return nil
-        }
-
-        switch key.memberName {
-        case "contains":
-            // KSP-1524: ULong membership is source-backed. The signed runtime
-            // bridge cannot compare values whose high bit is set.
-            if kind.isULongRangeLike { return nil }
-            return "__kk_range_contains"
-        case "isEmpty", "count", "mapIndexed", "mapNotNull", "filter", "filterIndexed", "filterNot", "reduce", "reduceIndexed", "fold", "foldIndexed", "find", "findLast", "any", "all", "none", "chunked", "windowed", "reversed":
-            return rangeRuntimeName(kind: kind, member: key.memberName)
-        case "endExclusive":
-            return "__kk_range_endExclusive"
-        case "sum":
-            return kind.isULongRangeLike ? nil : "__kk_range_sum"
-        case "toList":
-            return rangeRuntimeName(
-                kind: kind,
-                member: "toList",
-                longMember: "toList",
-                charMember: "toList",
-                charProgressionUsesChar: true
-            )
-        case "iterator", "forEach", "map", "average":
-            return rangeRuntimeName(kind: kind, member: key.memberName, longMember: key.memberName)
-        case "first":
-            if key.arity > 0 {
-                return rangeRuntimeName(kind: kind, member: "first_predicate")
-            }
-            // KSP-1523/KSP-1529: `MemberDispatchKey` has no notion of
-            // "property read" vs. "explicit call" — only the
-            // isExplicitCall check in CallLowerer+LegacyMemberLikeCalls.swift
-            // can tell them apart, and it intercepts `.first()` before this
-            // dispatch table is ever consulted. Keep routing arity-0 `first`
-            // through the same source-backed-aware lookup as `start` so this
-            // never reconstructs a `__kk_uint_range_first`/`_orThrow` name for
-            // a receiver kind whose HOF surface is source-backed.
-            return rangeRuntimeName(kind: kind, member: "first", longMember: "first")
-        case "start":
-            return rangeRuntimeName(kind: kind, member: "first", longMember: "first")
-        case "firstOrNull":
-            if key.arity == 0 {
-                return rangeRuntimeName(kind: kind, member: "firstOrNull", longMember: "firstOrNull")
-            }
-            return rangeRuntimeName(kind: kind, member: "firstOrNull_predicate")
-        case "last":
-            if key.arity > 0 {
-                return rangeRuntimeName(kind: kind, member: "last_predicate")
-            }
-            return rangeRuntimeName(kind: kind, member: "last", longMember: "last")
-        case "end":
-            return rangeRuntimeName(kind: kind, member: "last", longMember: "last")
-        case "lastOrNull":
-            if key.arity == 0 {
-                return rangeRuntimeName(kind: kind, member: "lastOrNull", longMember: "lastOrNull")
-            }
-            return rangeRuntimeName(kind: kind, member: "lastOrNull_predicate")
-        case "take", "drop", "sorted":
-            return rangeRuntimeName(kind: kind, member: key.memberName, longMember: key.memberName, charMember: key.memberName)
-        case "step":
-            if key.arity == 0 {
-                return rangeRuntimeName(
-                    kind: kind,
-                    member: "step",
-                    longMember: "step",
-                    charMember: "step",
-                    charProgressionUsesChar: true
-                )
-            }
-            if kind.isULongRangeLike { return nil }
-            if kind.isUIntRangeLike { return nil }
-            if kind.isCharRangeLike { return "__kk_char_range_step" }
-            return "__kk_op_step"
-        default:
-            return nil
-        }
+        LeanParser.rangeRuntimeLinkName(for: key)
     }
 
     static func collectionRuntimeLinkName(for key: MemberDispatchKey) -> String? {
@@ -441,28 +363,6 @@ enum MemberRuntimeDispatch {
         }
     }
 
-    private static let unsignedRangeSourceBackedHOFs: Set<String> = [
-        "iterator", "chunked", "windowed", "take", "drop",
-        "map", "mapIndexed", "mapNotNull",
-        "filter", "filterIndexed", "filterNot",
-        "forEach",
-        "reduce", "reduceIndexed", "fold", "foldIndexed",
-        "find", "findLast",
-        "first_predicate", "firstOrNull_predicate",
-        "last_predicate", "lastOrNull_predicate",
-        "any", "all", "none",
-        "contains", "isEmpty", "firstOrNull", "lastOrNull", "count", "sum",
-        "reversed", "sorted", "toList",
-    ]
-
-    private static let unsignedProgressionSourceBackedHOFs: Set<String> = [
-        "first", "firstOrNull", "last", "lastOrNull",
-        "iterator", "chunked", "windowed", "take", "drop",
-        "map", "mapIndexed", "mapNotNull",
-        "filter", "filterIndexed", "filterNot",
-        "contains", "isEmpty", "count", "sum", "reversed", "toList",
-    ]
-
     static func rangeFirstLastPropertyLinkName(kind: MemberDispatchReceiverKind, wantLast: Bool) -> String {
         rangeFirstLastLinkName(kind: kind, wantLast: wantLast, orThrow: false)
     }
@@ -492,91 +392,6 @@ enum MemberRuntimeDispatch {
         // bridge with signed ranges. The raw bits stored in the box are
         // reinterpreted by the caller, so no unsigned-specific comparison is
         // needed for a plain getter (unlike `contains`, which does need one).
-        return "__kk_range_\(member)"
-    }
-
-    private static func rangeRuntimeName(
-        kind: MemberDispatchReceiverKind,
-        member: String,
-        longMember: String? = nil,
-        charMember: String? = nil,
-        charProgressionUsesChar: Bool = false
-    ) -> String? {
-        if kind == .charRange || (kind == .charProgression && charProgressionUsesChar), let charMember {
-            return "__kk_char_range_\(charMember)"
-        }
-        if kind == .ulongRange && Self.unsignedRangeSourceBackedHOFs.contains(member) {
-            return nil
-        }
-        if (kind == .ulongProgression || kind == .uintProgression)
-            && Self.unsignedProgressionSourceBackedHOFs.contains(member)
-        {
-            return nil
-        }
-        if kind.isULongRangeLike, member == "first" || member == "last" {
-            return "__kk_range_\(member)"
-        }
-        if kind.isULongRangeLike {
-            if member == "average" { return nil }
-            return "__kk_ulong_range_\(member)"
-        }
-        if kind == .uintRange {
-            let sourceBacked = Self.unsignedRangeSourceBackedHOFs.union([
-                // KSP-1523: none of these should ever reach the interpolated
-                // fallback below — the isSourceBackedSymbol short-circuit in
-                // CallLowerer+MemberCallDefaultsAndResolution.swift always
-                // fires first. `isEmpty`/`count`/`toList`/`sorted`/`reversed`
-                // are bundled RangeHOF.kt declarations; `first`/`last` are
-                // synthetic property-shell members resolved earlier via
-                // CallLowerer+LegacyMemberLikeCalls.swift; `average` has no
-                // bundled declaration at all — real kotlinc rejects
-                // `UIntRange.average()` (see RangeHOF.kt), so it's simply
-                // unresolved at TypeCheck and never lowered. Listed here
-                // anyway so the interpolated `"__kk_uint_range_\(member)"`
-                // below can never reconstruct a name for a symbol that no
-                // longer exists in Runtime, even in that unreachable case.
-                "first", "last", "firstOrNull", "lastOrNull",
-                "isEmpty", "count", "toList", "average", "sorted", "reversed",
-            ])
-            if sourceBacked.contains(member) {
-                return nil
-            }
-        }
-        if kind.isUIntRangeLike {
-            return "__kk_uint_range_\(member)"
-        }
-
-        if kind == .intRange || kind == .intProgression {
-            let sourceBacked: Set<String> = [
-                "toList", "forEach", "map", "mapIndexed", "mapNotNull",
-                "filter", "filterIndexed", "filterNot",
-                "reduce", "reduceIndexed", "fold", "foldIndexed",
-                "find", "findLast",
-                "first_predicate", "firstOrNull", "firstOrNull_predicate",
-                "last_predicate", "lastOrNull", "lastOrNull_predicate",
-                "any", "all", "none",
-                "chunked", "windowed",
-                "take", "drop", "average", "sorted",
-            ]
-            if sourceBacked.contains(member) {
-                return nil
-            }
-        }
-
-        if kind == .longProgression {
-            let sourceBacked: Set<String> = ["first", "firstOrNull", "last", "lastOrNull"]
-            if sourceBacked.contains(member) {
-                return nil
-            }
-        }
-
-        let migratedRangeMembers: Set<String> = ["first", "last", "count", "isEmpty", "reversed"]
-        if migratedRangeMembers.contains(member) {
-            return "__kk_range_\(member)"
-        }
-        if kind.isLongRangeLike, let longMember {
-            return "__kk_long_range_\(longMember)"
-        }
         return "__kk_range_\(member)"
     }
 

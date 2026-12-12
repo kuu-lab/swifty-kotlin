@@ -10,7 +10,7 @@ struct CallableReferenceContextualInputTests {
     func receiverAndKnownArgumentsSelectOverloads(stmtFirst: Bool) throws {
         let exprOverload = "private fun resolve(expr: Expr) {}"
         let stmtOverload = "private fun resolve(stmt: Stmt) {}"
-        _ = try SemaFixture(surface: "receiver-specialized overloaded references").make(source: """
+        _ = try SemaFixture(surface: "receiver-specialized overloaded references", includeStdlib: true).make(source: """
         class Expr
         class Stmt
         class Branch(val elseBranch: Stmt?)
@@ -44,7 +44,7 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func originalReturnTypeConstraintsRemainPreferred() throws {
-        _ = try SemaFixture(surface: "rigid and structured reference outputs").make(source: """
+        _ = try SemaFixture(surface: "rigid and structured reference outputs", includeStdlib: true).make(source: """
         class Box<T>(val value: T) {
             fun select(x: Int): Int = x
             fun select(x: Any): T = value
@@ -57,7 +57,7 @@ struct CallableReferenceContextualInputTests {
     }
 
     @Test func nullableReceiverWithoutSafeCallKeepsNullableInput() throws {
-        _ = try SemaFixture(surface: "nullable direct let input").make(source: """
+        _ = try SemaFixture(surface: "nullable direct let input", includeStdlib: true).make(source: """
         class Expr
         class Stmt
         fun resolve(expr: Expr?): String = "expr"
@@ -81,7 +81,7 @@ struct CallableReferenceContextualInputTests {
         fun wrongArity(expr: Expr, stmt: Stmt) {}
         fun <T> unknown(block: (T) -> Unit) {}
         \(use)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Invalid reference must be rejected: \(use)")
     }
 
@@ -91,7 +91,7 @@ struct CallableReferenceContextualInputTests {
         fun iterableProduct(values: Iterable<Long>): Long = values.reduce(Long::times)
         fun listSum(values: List<Long>): Long = values.reduce(Long::plus)
         fun explicitIterableProduct(values: Iterable<Long>): Long = values.reduce<Long, Long>(Long::times)
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -107,7 +107,7 @@ struct CallableReferenceContextualInputTests {
     @Test func reduceRejectsPrimitiveOperatorReferenceForWrongElementType() throws {
         let ctx = try semaContext(from: """
         fun invalid(values: List<Int>): Int = values.reduce(Long::times)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.hasError, "A Long operator must not satisfy an Int reducer.")
     }
@@ -126,7 +126,7 @@ struct CallableReferenceContextualInputTests {
             val prop: String get() = tag
             val y by B::prop
         }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected one contextual property-reference diagnostic: \(errors)")
@@ -152,7 +152,7 @@ struct CallableReferenceContextualInputTests {
             callContext(A::p, a)
             callContext(A::extp, a)
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -177,7 +177,7 @@ struct CallableReferenceContextualInputTests {
             val a = A()
             \(use)
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         #expect(
             ctx.diagnostics.hasError,
@@ -192,7 +192,7 @@ struct CallableReferenceContextualInputTests {
         fun main() {
             takeAny(A::instance)
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         #expect(
             ctx.diagnostics.hasError,
@@ -223,7 +223,7 @@ struct CallableReferenceContextualInputTests {
                 takePlain(::topCtx)
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Only the `(A) -> Boolean` use must be rejected: \(errors)")
@@ -253,7 +253,7 @@ struct CallableReferenceContextualInputTests {
             println(directCtx("hey", ::ctxLen))
             println(applyCtx("hi", ::greet))
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -268,7 +268,7 @@ struct CallableReferenceContextualInputTests {
         fun main() {
             val f: context(S, S) () -> Unit = context(s1: S, s2: S) fun() { s1.foo(2); s2.foo(3) }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -284,7 +284,7 @@ struct CallableReferenceContextualInputTests {
         fun main() {
             val g: (Array<String>) -> Int = make(::countG)
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The adapted reference must type-check: \(errors)")
@@ -331,7 +331,7 @@ struct CallableReferenceCallByContextTests {
             val cast = bound as KFunction<*>
             val erased: Any? = cast.callBy(emptyMap())
         }
-        """, emit: mode)
+        """, emit: mode, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -344,7 +344,7 @@ struct CallableReferenceCallByContextTests {
             val bound = Sample()::value
             bound.callBy(emptyMap<String, Any?>())
         }
-        """, expecting: [.error(atLeast: true)], emit: mode)
+        """, expecting: [.error(atLeast: true)], emit: mode, includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
     }
@@ -354,7 +354,7 @@ struct CallableReferenceCallByContextTests {
 struct CallableReferenceCallByExtensionTests {
     private func check(_ sources: [String], mode: EmitMode, expectsError: Bool = false) throws {
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: mode)
+            let ctx = makeCompilationContext(inputs: paths, emit: mode, includeStdlib: true)
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError == expectsError, "\(ctx.diagnostics.diagnostics)")
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-ICE") })

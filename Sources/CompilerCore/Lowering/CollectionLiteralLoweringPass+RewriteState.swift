@@ -298,44 +298,16 @@ extension CollectionLiteralLoweringSupport {
         /// is unaffected: it is not a provenance claim, so it is never
         /// contradictory.
         mutating func resolveSequenceProvenanceConflicts(at expr: KIRExprID) {
-            guard contains(.sequence, expr), contains(.sequenceSourceObject, expr) else { return }
-            remove(.sequence, expr)
-            remove(.sequenceSourceObject, expr)
+            let facts = self[expr]
+            let resolved = requireLeanResult(LeanParser.resolveSequenceProvenanceFacts(facts.rawValue))
+            guard resolved != facts.rawValue else { return }
+            self[expr] = ClassificationFacts(rawValue: resolved)
         }
 
         func sequenceRuntimeRepresentation(
             of expr: KIRExprID
         ) -> SequenceRuntimeRepresentation {
-            let facts = self[expr]
-            let runtimeFacts = facts.facts(on: .runtimeRepresentation)
-            let hasRuntimeBox = runtimeFacts.contains(.sequence)
-            let hasSourceObject = runtimeFacts.contains(.sequenceSourceObject)
-            let hasOtherRuntimeFact = runtimeFacts.classifications.contains {
-                $0 != .sequence && $0 != .sequenceSourceObject
-            }
-
-            if hasRuntimeBox && hasSourceObject {
-                return .unknown
-            }
-            if hasOtherRuntimeFact && (hasRuntimeBox || hasSourceObject) {
-                return .unknown
-            }
-            if hasRuntimeBox {
-                return .runtimeBox
-            }
-            if hasSourceObject {
-                return .sourceObject
-            }
-
-            let staticFacts = facts.facts(on: .staticType)
-            let hasStaticSequence = staticFacts.contains(.sequenceType)
-            if hasStaticSequence {
-                return .unknown
-            }
-            if !staticFacts.isEmpty || !runtimeFacts.isEmpty {
-                return .notSequence
-            }
-            return .unknown
+            requireLeanResult(LeanParser.sequenceRepresentationDecision(of: self[expr].rawValue))
         }
     }
 

@@ -133,7 +133,8 @@ extension MemberLowerer {
                 delegateStorageSymbol: delegateStorageSymbol,
                 propertySymbol: propertySymbol,
                 ownerSymbol: ownerSymbol,
-                receiverExprID: dispatchReceiverBinding?.exprID ?? driver.ctx.activeImplicitReceiverExprID(),
+                dispatchReceiverExprID: dispatchReceiverBinding?.exprID,
+                implicitReceiverExprID: driver.ctx.activeImplicitReceiverExprID(),
                 sema: sema,
                 arena: arena,
                 interner: interner,
@@ -194,7 +195,8 @@ extension MemberLowerer {
                 delegateStorageSymbol: delegateStorageSymbol,
                 propertySymbol: propertySymbol,
                 ownerSymbol: ownerSymbol,
-                receiverExprID: dispatchReceiverBinding?.exprID ?? driver.ctx.activeImplicitReceiverExprID(),
+                dispatchReceiverExprID: dispatchReceiverBinding?.exprID,
+                implicitReceiverExprID: driver.ctx.activeImplicitReceiverExprID(),
                 sema: sema,
                 arena: arena,
                 interner: interner,
@@ -348,17 +350,41 @@ extension MemberLowerer {
         delegateStorageSymbol: SymbolID,
         propertySymbol: SymbolID,
         ownerSymbol: SymbolID?,
-        receiverExprID: KIRExprID?,
+        dispatchReceiverExprID: KIRExprID?,
+        implicitReceiverExprID: KIRExprID?,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
         body: inout KIRLoweringEmitContext
     ) -> KIRExprID {
         let delegateType = sema.types.anyType
-        if let ownerSymbol,
-           sema.symbols.symbol(ownerSymbol)?.kind == .enumClass,
-           let receiverExprID = driver.ctx.activeImplicitReceiverExprID(),
-           let storageName = sema.symbols.symbol(delegateStorageSymbol)?.name
+        let ownerKind = DelegateHandleOwnerKind(
+            symbolKind: ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
+        )
+        let storageName = sema.symbols.symbol(delegateStorageSymbol)?.name
+        let fieldOffset = ownerSymbol.flatMap {
+            sema.symbols.nominalLayout(for: $0)?.fieldOffsets[delegateStorageSymbol]
+        }
+        let isObjectLiteralProperty = sema.bindings.isObjectLiteralPropertySymbol(propertySymbol)
+        let plan = LeanParser.delegateHandleStoragePlan(
+            ownerKind: ownerKind,
+            isObjectLiteralProperty: isObjectLiteralProperty,
+            hasFieldOffset: fieldOffset != nil,
+            hasDispatchReceiver: dispatchReceiverExprID != nil,
+            hasImplicitReceiver: implicitReceiverExprID != nil,
+            hasEnumStorageName: storageName != nil
+        ) ?? DelegateHandleStoragePlan.fallback(
+            ownerKind: ownerKind,
+            isObjectLiteralProperty: isObjectLiteralProperty,
+            hasFieldOffset: fieldOffset != nil,
+            hasDispatchReceiver: dispatchReceiverExprID != nil,
+            hasImplicitReceiver: implicitReceiverExprID != nil,
+            hasEnumStorageName: storageName != nil
+        )
+        if plan == .enumPropertyHelper,
+           let ownerSymbol,
+           let receiverExprID = implicitReceiverExprID,
+           let storageName
         {
             let helperName = EnumPropertyHelperNames.placeholder(
                 prefix: EnumPropertyHelperNames.getterPrefix,
@@ -370,18 +396,17 @@ extension MemberLowerer {
             body.append(.call(callee: helperName, arguments: [receiverExprID], result: result, canThrow: false))
             return result
         }
-        let ownerStoresInInstanceField = switch sema.symbols.symbol(ownerSymbol ?? SymbolID(rawValue: 0))?.kind {
-        case .class, .interface:
-            true
-        case .object:
-            sema.bindings.isObjectLiteralPropertySymbol(propertySymbol)
-        default:
-            false
+        let receiverValue: KIRExprID?
+        switch plan {
+        case .dispatchReceiverField:
+            receiverValue = dispatchReceiverExprID
+        case .implicitReceiverField:
+            receiverValue = implicitReceiverExprID
+        case .global, .enumPropertyHelper:
+            receiverValue = nil
         }
-        if let ownerSymbol,
-           ownerStoresInInstanceField,
-           let fieldOffset = sema.symbols.nominalLayout(for: ownerSymbol)?.fieldOffsets[delegateStorageSymbol],
-           let receiverValue = receiverExprID ?? driver.ctx.activeImplicitReceiverExprID()
+        if let fieldOffset, let receiverValue,
+           plan == .dispatchReceiverField || plan == .implicitReceiverField
         {
             let offsetExpr = arena.appendExpr(.intLiteral(Int64(fieldOffset)), type: sema.types.intType)
             body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(fieldOffset))))

@@ -20,7 +20,7 @@ struct ElvisLhsCallExpectedTypeInferenceTests {
             val direct: Int? = identity(value)
         }
         """
-        let ctx = try semaContext(from: source, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -213,7 +213,7 @@ struct ElvisRhsLambdaContextualTypeTests {
                 println(f(g)("hello"))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -233,7 +233,7 @@ struct ElvisRhsLambdaContextualTypeTests {
                 }
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -247,7 +247,7 @@ struct ElvisRhsLambdaContextualTypeTests {
             fun binary(g: ((String, Int) -> Int)?) = g ?: { a, b -> a.length + b }
             fun nullary(g: (() -> String)?) = g ?: { "x" }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -266,7 +266,7 @@ struct ElvisRhsLambdaContextualTypeTests {
                 return inferred("a")
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -283,7 +283,7 @@ struct ElvisRhsLambdaContextualTypeTests {
                 return z
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -299,7 +299,7 @@ struct ElvisRhsLambdaContextualTypeTests {
             val topLevel: Any = g() ?: { it.length }
             fun viaReturn(g: ((String) -> Int)?): Any = g ?: { it.length }
             """
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertDiagnosticCount("KSWIFTK-SEMA-0022", expected: 2, in: ctx)
     }
 
@@ -311,7 +311,7 @@ struct ElvisRhsLambdaContextualTypeTests {
             package elvisIt6
             fun f(g: Int?) = g ?: { it.length }
             """
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
@@ -323,7 +323,7 @@ struct ElvisRhsLambdaContextualTypeTests {
             package elvisIt7
             val v = null ?: { it.length }
             """
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
     }
 
@@ -347,7 +347,7 @@ struct ElvisRhsLambdaContextualTypeTests {
                 }
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -361,7 +361,7 @@ struct ElvisRhsLambdaContextualTypeTests {
             package elvisIt9
             fun widen(g: ((String) -> Int)?) = g ?: { it.length.toLong() }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
