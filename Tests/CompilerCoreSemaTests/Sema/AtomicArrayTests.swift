@@ -15,7 +15,7 @@ struct AtomicIntArraySourceMigrationTests {
 
         fun fromSize(size: Int): AtomicIntArray = AtomicIntArray(size)
         fun fromArray(values: IntArray): AtomicIntArray = AtomicIntArray(values)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -113,7 +113,7 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
         fun fromArray(values: LongArray): AtomicLongArray = AtomicLongArray(values)
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -208,7 +208,7 @@ struct AtomicLongArraySourceMigrationTests {
 
         fun fromSize(size: Int): AtomicLongArray = AtomicLongArray(size)
         fun fromArray(values: LongArray): AtomicLongArray = AtomicLongArray(values)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -306,7 +306,7 @@ struct AtomicNativePtrAtomicsConstructorSourceTests {
         import kotlinx.cinterop.NativePtr
 
         fun construct(value: NativePtr): AtomicNativePtr = AtomicNativePtr(value)
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let sema = try #require(ctx.sema)
@@ -365,7 +365,7 @@ struct AtomicScalarApiSurfaceTests {
             \(calls.joined(separator: "\n    "))
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == calls.count, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -422,7 +422,7 @@ struct AtomicScalarApiSurfaceTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.count == bad.count, "\(errors)")
@@ -472,7 +472,7 @@ struct AtomicScalarApiSurfaceTests {
             println(ra.toString())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -499,7 +499,7 @@ struct AtomicScalarApiSurfaceTests {
             println(legacy.get())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -512,7 +512,7 @@ struct AtomicScalarApiSurfaceTests {
             println(ref.get())
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
     }
@@ -547,7 +547,7 @@ struct AtomicScalarApiSurfaceTests {
             canonical.getAndAdd(3)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

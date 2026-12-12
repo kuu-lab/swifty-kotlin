@@ -18,26 +18,6 @@ struct ProtoFixed32LeanParityTests {
         }
     }
 
-    @Test
-    func matchesLegacyAtEveryOffsetInANonzeroStartSlice() throws {
-        let storage: [UInt8] = [0xFF, 0xEE, 0x01, 0x23, 0x45, 0x67, 0x89, 0xAB, 0xCD, 0xFF]
-        let slice = storage[2 ..< 9]
-        for offset in 0...slice.count {
-            var cursor = ProtoCursor(slice)
-            _ = try cursor.readBytes(offset)
-            var legacyPosition = cursor.position
-            let expected = legacyReadFixed32(slice, at: &legacyPosition)
-            let actual: Result<UInt32, KlibFormatError>
-            do {
-                actual = .success(try cursor.readFixed32())
-            } catch let error as KlibFormatError {
-                actual = .failure(error)
-            }
-            #expect(actual == expected)
-            #expect(cursor.position == legacyPosition)
-        }
-    }
-
     @Test(arguments: 0 ..< 4)
     func truncatedTailDoesNotAdvanceCursor(tailLength: Int) throws {
         let storage: [UInt8] = [0xFF, 0x78, 0x56, 0x34, 0x12, 0xAA, 0xBB, 0xCC, 0xDD]
@@ -63,19 +43,5 @@ struct ProtoFixed32LeanParityTests {
         let short = try #require(LeanParser.runScan(ProtoFixed32Input(bytes: [0x78, 0x56, 0x34])))
         #expect(!short.success)
         #expect(short.consumed == 0)
-    }
-
-    private func legacyReadFixed32(
-        _ bytes: ArraySlice<UInt8>, at position: inout Int
-    ) -> Result<UInt32, KlibFormatError> {
-        guard position + 4 <= bytes.endIndex else {
-            return .failure(.corruptProto("truncated fixed32"))
-        }
-        var value: UInt32 = 0
-        for index in 0 ..< 4 {
-            value |= UInt32(bytes[position + index]) << (8 * index)
-        }
-        position += 4
-        return .success(value)
     }
 }

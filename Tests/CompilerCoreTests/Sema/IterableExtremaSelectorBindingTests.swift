@@ -79,7 +79,7 @@ struct IterableExtremaSelectorBindingTests {
             println(xs.maxOfOrNull { "x" })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable maxOfOrNull calls to resolve, got \(ctx.diagnostics.diagnostics)"
@@ -110,7 +110,7 @@ struct IterableExtremaSelectorBindingTests {
             println(xs.minOf { it.toFloat() })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable extrema calls to resolve, got \(ctx.diagnostics.diagnostics)"
@@ -151,7 +151,7 @@ struct IterableExtremaSelectorBindingTests {
             println("$i $d $f")
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "selector-typed results must satisfy Int?/Double?/Float?/String? bindings; got \(ctx.diagnostics.diagnostics)"
@@ -199,7 +199,7 @@ struct IterableExtremaSelectorBindingTests {
             println(xs.maxOfOrNull(doubleSelector))
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "function-typed selector arguments must resolve, got \(ctx.diagnostics.diagnostics)"
