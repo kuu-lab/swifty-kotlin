@@ -358,17 +358,8 @@ private theorem readVarint_success_bounds (input : Input) (position value next :
     (positionBound : position ≤ input.count)
     (success : readVarint input position = .ok (value, next)) :
     position < next ∧ next ≤ input.count := by
-  unfold readVarint at success
-  cases decoded : ProtoVarint.decodeFrom (protoInput input) 2 position 9 with
-  | success decodedValue decodedNext =>
-    simp only [decoded] at success
-    injection success with resultEquality
-    injection resultEquality with valueEquality nextEquality
-    subst decodedValue
-    subst decodedNext
-    exact decodeFrom_success_bounds (protoInput input) position 9 value next positionBound decoded
-  | truncated consumed => simp [decoded] at success
-  | overflow consumed => simp [decoded] at success
+  have bound : position ≤ (protoInput input).count := positionBound
+  grind [readVarint, protoInput, → decodeFrom_success_bounds]
 
 theorem unsupported_wire_rejected (input : Input) (afterTag field wire : Nat)
     (notVarint : wire ≠ 0) (notFixed64 : wire ≠ 1)
@@ -382,70 +373,7 @@ private theorem parseValue_success_properties (input : Input) (afterTag field wi
     afterTag < parsed.entryEnd ∧
     parsed.entryEnd ≤ input.count ∧
     parsed.payloadStart + parsed.payloadLength ≤ parsed.entryEnd := by
-  unfold parseValue at success
-  split at success
-  · next wireIsVarint =>
-    cases decoded : readVarint input afterTag with
-    | error error => simp [decoded] at success
-    | ok result =>
-      obtain ⟨value, next⟩ := result
-      simp [decoded] at success
-      subst parsed
-      dsimp
-      have bounds := readVarint_success_bounds input afterTag value next afterTagBound decoded
-      constructor
-      · exact bounds.1
-      constructor
-      · exact bounds.2
-      · omega
-  · split at success
-    · next wireIsFixed64 =>
-      split at success
-      · next fits =>
-        simp at success
-        subst parsed
-        dsimp
-        constructor
-        · omega
-        constructor
-        · omega
-        · omega
-      · contradiction
-    · split at success
-      · next wireIsLengthDelimited =>
-        cases decoded : readVarint input afterTag with
-        | error error => simp [decoded] at success
-        | ok result =>
-          obtain ⟨rawLength, afterLength⟩ := result
-          simp [decoded] at success
-          split at success
-          · contradiction
-          · split at success
-            · next fits =>
-              simp at success
-              subst parsed
-              dsimp
-              have bounds := readVarint_success_bounds input afterTag rawLength afterLength afterTagBound decoded
-              constructor
-              · omega
-              constructor
-              · omega
-              · omega
-            · contradiction
-      · split at success
-        · next wireIsFixed32 =>
-          split at success
-          · next fits =>
-            simp at success
-            subst parsed
-            dsimp
-            constructor
-            · omega
-            constructor
-            · omega
-            · omega
-          · contradiction
-        · contradiction
+  grind [parseValue, → readVarint_success_bounds]
 
 theorem scanFrom_success_properties (input : Input) (position endPosition : Nat) (fuel : Nat)
     (entries : List Entry) (positionBound : position ≤ input.count)
@@ -456,70 +384,39 @@ theorem scanFrom_success_properties (input : Input) (position endPosition : Nat)
   induction fuel generalizing position entries endPosition with
   | zero =>
     rw [scanFrom] at success
-    by_cases atEnd : input.count ≤ position
-    · rw [ite_eq_left atEnd] at success
-      simp at success
-      obtain ⟨entriesEmpty, endIsPosition⟩ := success
-      subst entries
-      subst endPosition
-      exact ⟨Nat.le_refl _, positionBound, .nil position, by simp⟩
-    · rw [ite_eq_right atEnd] at success
-      contradiction
+    split at success <;> simp_all
+    exact .nil endPosition
   | succ fuel ih =>
     rw [scanFrom] at success
-    by_cases atEnd : input.count ≤ position
-    · rw [ite_eq_left atEnd] at success
-      simp at success
-      obtain ⟨entriesEmpty, endIsPosition⟩ := success
-      subst entries
-      subst endPosition
-      exact ⟨Nat.le_refl _, positionBound, .nil position, by simp⟩
-    · rw [ite_eq_right atEnd] at success
-      cases tagResult : readVarint input position with
-      | error error =>
-        simp only [tagResult] at success
-        contradiction
+    split at success
+    · simp_all
+      exact .nil endPosition
+    · cases tagResult : readVarint input position with
+      | error _ => simp [tagResult] at success
       | ok tagAndNext =>
         obtain ⟨tag, afterTag⟩ := tagAndNext
-        simp only [tagResult] at success
         have tagBounds := readVarint_success_bounds input position tag afterTag positionBound tagResult
-        by_cases invalidTag : tag / 8 = 0 ∨ 0x1FFFFFFF < tag / 8
-        · rw [ite_eq_left invalidTag] at success
-          contradiction
-        · rw [ite_eq_right invalidTag] at success
-          cases valueResult : parseValue input afterTag (tag / 8) (tag % 8) with
-          | error error =>
-            simp only [valueResult] at success
-            contradiction
+        simp only [tagResult] at success
+        split at success
+        · contradiction
+        · cases valueResult : parseValue input afterTag (tag / 8) (tag % 8) with
+          | error _ => simp [valueResult] at success
           | ok parsed =>
             simp only [valueResult] at success
             cases restResult : scanFrom input parsed.entryEnd fuel with
-            | error error =>
-              simp only [restResult] at success
-              contradiction
+            | error _ => simp [restResult] at success
             | ok restAndEnd =>
               obtain ⟨rest, scanEnd⟩ := restAndEnd
               simp only [restResult] at success
               simp at success
-              obtain ⟨entriesEquality, endEquality⟩ := success
-              subst entries
-              subst endPosition
+              obtain ⟨rfl, rfl⟩ := success
               have valueProperties := parseValue_success_properties input afterTag (tag / 8) (tag % 8) parsed
                 tagBounds.2 valueResult
               have restProperties := ih parsed.entryEnd scanEnd rest valueProperties.2.1 restResult
-              constructor
-              · omega
-              constructor
-              · exact restProperties.2.1
-              constructor
-              · exact .cons ⟨tag / 8, tag % 8, parsed.value, parsed.payloadStart, parsed.payloadLength,
-                  position, parsed.entryEnd⟩ rest position scanEnd rfl restProperties.2.2.1
-              · intro entry membership
-                rcases List.mem_cons.mp membership with rfl | inRest
-                · show position < parsed.entryEnd ∧ parsed.entryEnd ≤ input.count ∧
-                    parsed.payloadStart + parsed.payloadLength ≤ parsed.entryEnd
-                  exact ⟨by omega, valueProperties.2.1, valueProperties.2.2⟩
-                · exact restProperties.2.2.2 entry inRest
+              refine ⟨by omega, restProperties.2.1,
+                .cons ⟨tag / 8, tag % 8, parsed.value, parsed.payloadStart, parsed.payloadLength,
+                  position, parsed.entryEnd⟩ rest position scanEnd rfl restProperties.2.2.1, ?_⟩
+              grind [EntryBounded]
 
 theorem scan_success_properties (input : Input) (entries : List Entry) (endPosition : Nat)
     (success : scan input = .ok (entries, endPosition)) :
