@@ -238,7 +238,7 @@ extension BuildASTPhase.ExpressionParser {
         case .symbol(.at): 18
         case .symbol(.dot): 19
         case let tokenKind where tokenKind.isLabelName: 20
-        default: classifyObjectAccessorToken(kind) % 256
+        default: classifyObjectPropertyToken(kind) % 256
         }
         var word = cls + (BuildASTPhase.isStatementContinuationAtLineEnd(kind) ? 256 : 0)
         if case let .keyword(keyword) = kind, KotlinParser.isDeclarationModifierKeyword(keyword) {
@@ -350,46 +350,31 @@ extension BuildASTPhase.ExpressionParser {
         return nil
     }
 
+    private typealias ObjectLiteralPropertyPrefix = (
+        name: InternedString, isMutable: Bool, typeAnnotation: TypeRefID?, initializer: ExprID?
+    )
+
+    private enum ObjectLiteralPropertySuffix {
+        case none
+        case delegate(Int)
+        case accessors(Int)
+    }
+
     private func parseObjectLiteralPropertyDecl(from tokens: ArraySlice<Token>) -> PropertyDecl? {
         let sanitized = strippingMemberSeparatorSemicolons(tokens)
-        guard let declarationIndex = sanitized.firstIndex(where: {
-            $0.kind == .keyword(.val) || $0.kind == .keyword(.var)
-        }) else {
+        guard let first = sanitized.first, let last = sanitized.last else {
+            return nil
+        }
+        let input = ObjectLiteralPropertyRoutingInput(tokens: sanitized.map { classifyObjectPropertyToken($0.kind) })
+        guard let plan = LeanParser.runScan(input) else {
+            LeanParser.reportUnavailable(diagnostics, at: first.range)
+            return nil
+        }
+        guard plan.declarationPosition != 0 else {
             return nil
         }
 
-        let hasLeadingAnnotation = sanitized[..<declarationIndex].contains {
-            $0.kind == .symbol(.at)
-        }
-        let hasTypeParameters = sanitized.index(after: declarationIndex) < sanitized.endIndex
-            && sanitized[sanitized.index(after: declarationIndex)].kind == .symbol(.lessThan)
-        // `val O.e` inside an object literal is a member extension property:
-        // a top-level `.` in the header (before `:`, `=`, or an accessor/`by`
-        // suffix) separates the receiver type from the property name. The
-        // hand-rolled local-decl prefix parser cannot read receiver-qualified
-        // names, so route these through the regular declaration builder, which
-        // preserves `PropertyDecl.receiverType`.
-        var hasReceiverQualifier = false
-        var headerDepth = BuildASTPhase.BracketDepth()
-        scanHeader: for token in sanitized.dropFirst(declarationIndex + 1) {
-            defer { headerDepth.track(token.kind) }
-            guard headerDepth.isAtTopLevel else { continue }
-            switch token.kind {
-            case .symbol(.dot), .symbol(.questionDot):
-                hasReceiverQualifier = true
-                break scanHeader
-            case .symbol(.colon), .symbol(.assign),
-                 .softKeyword(.by), .softKeyword(.get), .softKeyword(.set):
-                break scanHeader
-            default:
-                continue
-            }
-        }
-        if hasLeadingAnnotation || hasTypeParameters || hasReceiverQualifier {
-            // The hand-built property path below uses a local-declaration parser
-            // that does not consume declaration annotations. Reparse annotated
-            // members through the normal declaration builder so their
-            // PropertyDecl (and annotation metadata) stays in the object body.
+        if plan.useDeclarationBuilder {
             let parser = KotlinParser(tokens: objectLiteralMemberParseTokens(from: sanitized),
                                       interner: interner, diagnostics: diagnostics ?? DiagnosticEngine())
             let parsed = parser.parseFile()
@@ -397,45 +382,38 @@ extension BuildASTPhase.ExpressionParser {
             return BuildASTPhase(diagnostics: diagnostics).makePropertyDecl(from: node, in: parsed.arena,
                                                                            interner: interner, astArena: astArena)
         }
-        guard let first = sanitized.first, let last = sanitized.last else {
-            return nil
-        }
-
         let propertyRange = SourceRange(start: first.range.start, end: last.range.end)
-        guard let prefix = parseObjectLiteralPropertyPrefix(from: sanitized) else {
+        guard let (prefix, suffix) = parseObjectLiteralPropertyPrefix(from: sanitized, plan: plan) else {
             return nil
         }
 
-        let suffixTokens = Array(sanitized.dropFirst(prefix.endIndex))
         var getter: PropertyAccessorDecl?
         var setter: PropertyAccessorDecl?
         var delegateExpression: ExprID?
         var delegateBody: FunctionBody?
         var delegateBodyParams: [InternedString] = []
 
-        if !suffixTokens.isEmpty {
-            switch suffixTokens[0].kind {
-            case .softKeyword(.by):
-                let delegateTokens = strippingMemberSeparatorSemicolons(suffixTokens.dropFirst())
-                guard let parsedDelegateExpr = parseObjectLiteralExpression(from: delegateTokens) else {
-                    return nil
-                }
-                delegateExpression = parsedDelegateExpr
-                if let parsedDelegateBody = objectLiteralDelegateBody(from: parsedDelegateExpr) {
-                    delegateBodyParams = parsedDelegateBody.params
-                    delegateBody = parsedDelegateBody.body
-                }
-
-            case .softKeyword(.get), .softKeyword(.set):
-                guard let accessors = parseObjectLiteralAccessors(from: suffixTokens) else {
-                    return nil
-                }
-                getter = accessors.getter
-                setter = accessors.setter
-
-            default:
+        switch suffix {
+        case let .delegate(index):
+            let delegateTokens = strippingMemberSeparatorSemicolons(sanitized.dropFirst(index + 1))
+            guard let parsedDelegateExpr = parseObjectLiteralExpression(from: delegateTokens) else {
                 return nil
             }
+            delegateExpression = parsedDelegateExpr
+            if let parsedDelegateBody = objectLiteralDelegateBody(from: parsedDelegateExpr) {
+                delegateBodyParams = parsedDelegateBody.params
+                delegateBody = parsedDelegateBody.body
+            }
+
+        case let .accessors(index):
+            guard let accessors = parseObjectLiteralAccessors(from: Array(sanitized[index...])) else {
+                return nil
+            }
+            getter = accessors.getter
+            setter = accessors.setter
+
+        case .none:
+            break
         }
 
         // Keep storage, dispatch, and visibility modifiers when rebuilding an
@@ -444,8 +422,7 @@ extension BuildASTPhase.ExpressionParser {
         // `private`/`internal`/`protected` made the member read as public to
         // the enclosing scope (KUU-3880).
         var modifiers: Modifiers = []
-        let declKeywordIndex = sanitized.firstIndex { $0.kind == .keyword(.val) || $0.kind == .keyword(.var) }
-            ?? sanitized.endIndex
+        let declKeywordIndex = Int(plan.declarationPosition) - 1
         for token in sanitized[..<declKeywordIndex] {
             switch token.kind {
             case .keyword(.public): modifiers.insert(.public)
@@ -477,51 +454,46 @@ extension BuildASTPhase.ExpressionParser {
     }
 
     private func parseObjectLiteralPropertyPrefix(
-        from tokens: [Token]
-    ) -> (name: InternedString, isMutable: Bool, typeAnnotation: TypeRefID?, initializer: ExprID?, endIndex: Int)? {
-        var searchIndex = 0
-        while let accessorIndex = topLevelAccessorStartIndex(in: tokens, from: searchIndex) {
-            // A `get`/`set` call inside the initializer (`val x = f() > get() { 1 }`)
-            // also matches the accessor heuristic; the truncated prefix is a
-            // speculative parse whose diagnostics must not leak when the real
-            // full-member parse below wins instead.
-            let speculationCheckpoint = diagnostics?.checkpoint()
-            if let prefix = parseObjectLiteralLocalDeclPrefix(from: tokens[..<accessorIndex], endIndex: accessorIndex) {
-                return prefix
-            }
-            if let speculationCheckpoint {
-                diagnostics?.rollback(to: speculationCheckpoint)
-            }
-            // `val name get() = ...` has neither a type nor an initializer, so the
-            // local-decl parser rejects the prefix. Without this fallback the whole
-            // member was re-parsed as one declaration whose `=` (after `get()`)
-            // turned the getter body into the property initializer.
-            if let bareHeader = parseObjectLiteralBareHeader(from: Array(tokens[..<accessorIndex])) {
-                return (bareHeader.name, bareHeader.isMutable, bareHeader.typeAnnotation, nil, accessorIndex)
-            }
-            searchIndex = accessorIndex + 1
-        }
-
-        if let delegateIndex = topLevelDelegateIndex(in: tokens) {
-            let speculationCheckpoint = diagnostics?.checkpoint()
-            if let prefix = parseObjectLiteralLocalDeclPrefix(from: tokens[..<delegateIndex], endIndex: delegateIndex) {
-                return prefix
-            }
-            if let speculationCheckpoint {
-                diagnostics?.rollback(to: speculationCheckpoint)
-            }
-            if let bareHeader = parseObjectLiteralBareHeader(from: Array(tokens[..<delegateIndex])) {
-                return (bareHeader.name, bareHeader.isMutable, bareHeader.typeAnnotation, nil, delegateIndex)
+        from tokens: [Token],
+        plan: ObjectLiteralPropertyRoutingResult
+    ) -> (ObjectLiteralPropertyPrefix, ObjectLiteralPropertySuffix)? {
+        for candidate in plan.suffixCandidates {
+            let index = Int(candidate >> 1) - 1
+            if let prefix = parseObjectLiteralPropertyPrefixBeforeSuffix(from: tokens[..<index]) {
+                let suffix: ObjectLiteralPropertySuffix = candidate & 1 == 0 ? .accessors(index) : .delegate(index)
+                return (prefix, suffix)
             }
         }
 
-        return parseObjectLiteralLocalDeclPrefix(from: tokens[...], endIndex: tokens.count)
+        guard let prefix = parseObjectLiteralLocalDeclPrefix(from: tokens[...]) else {
+            return nil
+        }
+        return (prefix, .none)
+    }
+
+    private func parseObjectLiteralPropertyPrefixBeforeSuffix(
+        from tokens: ArraySlice<Token>
+    ) -> ObjectLiteralPropertyPrefix? {
+        // A get/set call in an initializer can look like an accessor header.
+        // Discard diagnostics from the truncated parse if its prefix fails.
+        let checkpoint = diagnostics?.checkpoint()
+        if let prefix = parseObjectLiteralLocalDeclPrefix(from: tokens) {
+            return prefix
+        }
+        if let checkpoint {
+            diagnostics?.rollback(to: checkpoint)
+        }
+        // The local parser rejects a bare header such as `val name` in
+        // `val name get() = value` and `val name by delegate`.
+        guard let header = parseObjectLiteralBareHeader(from: Array(tokens)) else {
+            return nil
+        }
+        return (header.name, header.isMutable, header.typeAnnotation, nil)
     }
 
     private func parseObjectLiteralLocalDeclPrefix(
-        from tokens: ArraySlice<Token>,
-        endIndex: Int
-    ) -> (name: InternedString, isMutable: Bool, typeAnnotation: TypeRefID?, initializer: ExprID?, endIndex: Int)? {
+        from tokens: ArraySlice<Token>
+    ) -> ObjectLiteralPropertyPrefix? {
         guard !tokens.isEmpty,
               let localDeclExprID = parseLocalDeclFromSlice(
                   tokens, suppressesLocalModifierDiagnostics: true, requiresCompleteInitializer: true
@@ -531,7 +503,7 @@ extension BuildASTPhase.ExpressionParser {
         else {
             return nil
         }
-        return (name, isMutable, typeAnnotation, initializer, endIndex)
+        return (name, isMutable, typeAnnotation, initializer)
     }
 
     private func parseObjectLiteralBareHeader(
@@ -796,23 +768,7 @@ extension BuildASTPhase.ExpressionParser {
         }
     }
 
-    private func topLevelDelegateIndex(in tokens: [Token]) -> Int? {
-        var depth = BuildASTPhase.BracketDepth()
-        for (index, token) in tokens.enumerated() {
-            if token.kind == .symbol(.assign), depth.isBracketBraceParenTopLevel {
-                return nil
-            }
-            if case .softKeyword(.by) = token.kind,
-               depth.isBracketBraceParenTopLevel
-            {
-                return index
-            }
-            depth.track(token.kind)
-        }
-        return nil
-    }
-
-    private func classifyObjectAccessorToken(_ kind: TokenKind) -> UInt64 {
+    private func classifyObjectPropertyToken(_ kind: TokenKind) -> UInt64 {
         let cls: UInt64 = switch kind {
         case .softKeyword(.get): 1
         case .softKeyword(.set): 2
@@ -826,6 +782,13 @@ extension BuildASTPhase.ExpressionParser {
         case .symbol(.bang): 12
         case .templateExprStart: 13
         case .templateExprEnd: 14
+        case .symbol(.at): 15
+        case .keyword(.val), .keyword(.var): 16
+        case .symbol(.lessThan): 17
+        case .symbol(.greaterThan): 18
+        case .symbol(.dot), .symbol(.questionDot): 19
+        case .symbol(.colon): 20
+        case .softKeyword(.by): 21
         default: 0
         }
         return cls + (BuildASTPhase.isStatementContinuationAtLineEnd(kind) ? 256 : 0)
@@ -844,7 +807,7 @@ extension BuildASTPhase.ExpressionParser {
         ]
         input.reserveCapacity(3 + tokens.count)
         for token in tokens {
-            input.append(classifyObjectAccessorToken(token.kind))
+            input.append(classifyObjectPropertyToken(token.kind))
         }
         guard let result = LeanParser.objectAccessorScan(input) else {
             LeanParser.reportUnavailable(diagnostics, at: tokens[startIndex].range)
