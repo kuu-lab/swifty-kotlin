@@ -32,50 +32,71 @@ extension ControlFlowTypeChecker {
         }
 
         func retryFailedBranchesAgainstSiblings(
-            _ retries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings, index: Int)],
+            _ retries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings)],
             branchTypes: inout [TypeID],
             allBranchLocals: inout [LocalBindings]
         ) {
-            guard expectedType == nil, !retries.isEmpty else { return }
-            let siblingTypes = branchTypes.filter {
-                $0 != sema.types.errorType && $0 != sema.types.nothingType
+            guard !retries.isEmpty, LeanParser.allowsWhenSiblingRetry(hasExpectedType: expectedType != nil) else {
+                return
             }
-            guard !siblingTypes.isEmpty else { return }
-            let siblingExpected = sema.types.lub(siblingTypes)
-            guard siblingExpected != sema.types.errorType else { return }
-            for retry in retries where retriableBranchBody(retry.body) {
-                let original = branchTypes[retry.index]
-                let wasError = original == sema.types.errorType
-                let retryExpected = {
-                    let others = branchTypes.indices.compactMap { index -> TypeID? in
-                        guard index != retry.index else { return nil }
-                        let type = branchTypes[index]
-                        guard type != sema.types.errorType, type != sema.types.nothingType else {
-                            return nil
-                        }
-                        return type
-                    }
-                    return others.isEmpty ? siblingExpected : sema.types.lub(others)
-                }()
-                guard retryExpected != sema.types.errorType else { continue }
-                var removedDiagnostics: [Diagnostic] = []
-                if let bodyRange = ast.arena.exprRange(retry.body) {
-                    removedDiagnostics = ctx.sema.diagnostics.removeErrorDiagnostics(containedIn: bodyRange)
+            let types = sema.types
+            let diagnostics = sema.diagnostics
+            let plan = LeanParser.planWhenSiblingRetry(
+                types: branchTypes, errorType: types.errorType, nothingType: types.nothingType
+            ) { index in
+                retriableBranchBody(retries[index].body)
+            }
+            guard !plan.retries.isEmpty, !plan.siblings.isEmpty else { return }
+            var siblings = plan.siblings
+            let initialExpected = types.lub(siblings.map { branchTypes[$0] })
+            guard initialExpected != types.errorType else { return }
+            var cachedAllSiblingJoin: TypeID? = initialExpected
+
+            func keepsOrWidensFirstPass(_ original: TypeID, _ retried: TypeID) -> Bool {
+                // Contextual inference can coerce a call into an unrelated nominal
+                // (for example emptyList() into Set<Int>) while leaving its error behind.
+                guard case let .classType(retriedClass) = types.kind(of: retried),
+                      case let .classType(originalClass) = types.kind(of: original)
+                else { return true }
+                return retriedClass.classSymbol == originalClass.classSymbol || types.isSubtype(original, retried)
+            }
+
+            for index in plan.retries {
+                let retry = retries[index]
+                let original = branchTypes[index]
+                let wasError = original == types.errorType
+                let retryExpected: TypeID
+                switch LeanParser.whenSiblingExpectation(siblingCount: siblings.count, includesCurrent: siblings.contains(index)) {
+                case .initial:
+                    retryExpected = initialExpected
+                case .allCurrent:
+                    retryExpected = cachedAllSiblingJoin ?? types.lub(siblings.map { branchTypes[$0] })
+                    cachedAllSiblingJoin = retryExpected
+                case .excludingCurrent:
+                    retryExpected = types.lub(siblings.compactMap { $0 == index ? nil : branchTypes[$0] })
                 }
-                let conforms = !wasError && sema.types.isSubtype(original, retryExpected)
-                guard wasError || !conforms || !removedDiagnostics.isEmpty else {
-                    continue
-                }
+                guard retryExpected != types.errorType else { continue }
+                let removedDiagnostics = ast.arena.exprRange(retry.body).map {
+                    diagnostics.removeErrorDiagnostics(containedIn: $0)
+                } ?? []
+                let conforms = !wasError && (original == retryExpected || types.isSubtype(original, retryExpected))
+                let attempts = LeanParser.whenSiblingAttempts(
+                    wasError: wasError, conforms: conforms, hasErrors: !removedDiagnostics.isEmpty
+                )
+                guard attempts != .skip else { continue }
                 var expectedCandidates = [retryExpected]
-                if !wasError, !conforms {
-                    let bridged = sema.types.lub([original, retryExpected])
-                    if bridged != sema.types.errorType, bridged != retryExpected {
-                        expectedCandidates.append(bridged)
+                if attempts == .primaryThenJoined {
+                    let joined = types.lub([original, retryExpected])
+                    if joined != types.errorType, joined != retryExpected {
+                        expectedCandidates.append(joined)
                     }
                 }
-                var adopted = false
+
+                // Re-inference may register nominal information even when the attempt is rejected.
+                cachedAllSiblingJoin = nil
+                var adoptedType: TypeID?
                 for expectedCandidate in expectedCandidates {
-                    let retryCheckpoint = ctx.sema.diagnostics.checkpoint()
+                    let checkpoint = diagnostics.checkpoint()
                     var retryLocals = retry.locals
                     var retried = driver.inferExpr(
                         retry.body,
@@ -89,38 +110,33 @@ extension ControlFlowTypeChecker {
                     ) {
                         retried = companionType
                     }
-                    // An expected type outside the call's own nominal can
-                    // coerce the retried result into an unrelated nominal
-                    // (`emptyList()` against `Set<Int>` yields `Set<out
-                    // Int>` with a residual SEMA-INFER): it conforms on
-                    // paper but keeps the call broken. Legitimate adoptions
-                    // either keep the first-pass nominal (`ArrayList<Any>`
-                    // → `ArrayList<W>`) or only widen to a supertype of the
-                    // first-pass type (`List<out Nothing>` → `Collection
-                    // <Int>`), so both must be rejected.
-                    let keepsOrWidensFirstPass: Bool = {
-                        if sema.types.isSubtype(original, retried) { return true }
-                        guard case let .classType(retriedClass) = sema.types.kind(of: retried),
-                              case let .classType(originalClass) = sema.types.kind(of: original)
-                        else { return true }
-                        return retriedClass.classSymbol == originalClass.classSymbol
-                    }()
-                    let adopt = retried != sema.types.errorType
-                        && (wasError
-                            || (retried != original && keepsOrWidensFirstPass
-                                && sema.types.isSubtype(retried, expectedCandidate)))
+                    let adopt = retried != types.errorType
+                        && (wasError || (retried != original && keepsOrWidensFirstPass(original, retried)
+                            && (retried == expectedCandidate || types.isSubtype(retried, expectedCandidate))))
                     guard adopt else {
-                        ctx.sema.diagnostics.rollback(to: retryCheckpoint)
+                        diagnostics.rollback(to: checkpoint)
                         continue
                     }
-                    branchTypes[retry.index] = retried
-                    allBranchLocals[retry.index] = retryLocals
-                    adopted = true
+                    branchTypes[index] = retried
+                    allBranchLocals[index] = retryLocals
+                    adoptedType = retried
                     break
                 }
-                if !adopted {
+                let finish = LeanParser.finishWhenSiblingRetry(
+                    adopted: adoptedType != nil,
+                    hasErrors: !removedDiagnostics.isEmpty,
+                    isNothing: adoptedType == types.nothingType
+                )
+                if adoptedType != nil {
+                    if finish.addSibling {
+                        siblings.insert(index)
+                    } else {
+                        siblings.remove(index)
+                    }
+                }
+                if finish.restoreErrors {
                     for diagnostic in removedDiagnostics {
-                        ctx.sema.diagnostics.emit(diagnostic)
+                        diagnostics.emit(diagnostic)
                     }
                 }
             }
@@ -280,7 +296,7 @@ extension ControlFlowTypeChecker {
                 }
             }
             var branchTypes: [TypeID] = []
-            var pendingBranchRetries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings, index: Int)] = []
+            var pendingBranchRetries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings)] = []
             var covered: Set<InternedString> = []
             var coveredTypeSymbols: Set<SymbolID> = []
             var coveredTypeCheckTypes: Set<TypeID> = []
@@ -627,7 +643,7 @@ extension ControlFlowTypeChecker {
                 }
                 branchTypes.append(branchBodyType)
                 allBranchLocals.append(branchLocals)
-                pendingBranchRetries.append((branch.body, branchBodyCtx, branchBodyLocals, branchTypes.count - 1))
+                pendingBranchRetries.append((branch.body, branchBodyCtx, branchBodyLocals))
             }
 
             if let elseExpr {
@@ -661,7 +677,7 @@ extension ControlFlowTypeChecker {
                 }
                 branchTypes.append(elseBodyType)
                 allBranchLocals.append(elseLocals)
-                pendingBranchRetries.append((elseExpr, elseBodyCtx, elseBodyLocals, branchTypes.count - 1))
+                pendingBranchRetries.append((elseExpr, elseBodyCtx, elseBodyLocals))
             }
 
             retryFailedBranchesAgainstSiblings(
@@ -732,7 +748,7 @@ extension ControlFlowTypeChecker {
             )
         } else {
             var branchTypes: [TypeID] = []
-            var pendingBranchRetries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings, index: Int)] = []
+            var pendingBranchRetries: [(body: ExprID, ctx: TypeInferenceContext, locals: LocalBindings)] = []
             var allBranchLocals: [LocalBindings] = []
             var hasTrueCase = false
             var hasFalseCase = false
@@ -801,7 +817,7 @@ extension ControlFlowTypeChecker {
                 }
                 branchTypes.append(branchBodyType)
                 allBranchLocals.append(branchLocals)
-                pendingBranchRetries.append((branch.body, branchBodyCtx, branchBodyLocals, branchTypes.count - 1))
+                pendingBranchRetries.append((branch.body, branchBodyCtx, branchBodyLocals))
             }
 
             if let elseExpr {
@@ -818,7 +834,7 @@ extension ControlFlowTypeChecker {
                 }
                 branchTypes.append(elseBodyType)
                 allBranchLocals.append(elseLocals)
-                pendingBranchRetries.append((elseExpr, elseBodyCtx, elseBodyLocals, branchTypes.count - 1))
+                pendingBranchRetries.append((elseExpr, elseBodyCtx, elseBodyLocals))
             }
 
             retryFailedBranchesAgainstSiblings(
