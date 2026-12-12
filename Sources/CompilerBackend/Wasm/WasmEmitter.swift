@@ -352,7 +352,7 @@ final class WasmModuleContext {
                 candidate = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
                     .map { ($0, argumentCount) }
             case .memberThunk:
-                candidate = memberThunkInfo(for: symbol)
+                candidate = memberThunkInfo(for: symbol).map { ($0.helper, $0.arity) }
             }
             if let candidate {
                 return .emittedHelper(emittedHelperIndex(for: candidate.helper, argumentCount: candidate.arity))
