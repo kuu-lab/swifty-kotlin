@@ -31,7 +31,9 @@ extension CallTypeChecker {
             var argumentType = parameter
             switch ctx.ast.arena.expr(argument.expr) {
             case let .lambdaLiteral(params, _, _, _):
-                guard params.isEmpty ? function.params.count <= 1 : params.count == function.params.count else { continue }
+                guard LeanParser.samFactoryAcceptsLambdaArity(
+                    lambdaParams: params.count, functionParams: function.params.count
+                ) else { continue }
                 if let annotations = driver.exprChecker.resolveLambdaParamAnnotations(
                     argument.expr, ctx: ctx, paramCount: function.params.count
                 ) {
@@ -97,17 +99,11 @@ extension CallTypeChecker {
     func samFactoryAllowsReturnTypeRefinement(
         _ candidates: [SymbolID], shapes: [SymbolID: SamFactoryShape], sema: SemaModule
     ) -> Bool {
-        guard let first = candidates.first.flatMap({ shapes[$0]?.functionType }),
-              candidates.allSatisfy({ candidate in
-                  guard let function = shapes[candidate]?.functionType else { return false }
-                  return function.params == first.params && function.receiver == first.receiver
-                      && function.contextReceivers == first.contextReceivers && function.isSuspend == first.isSuspend
-              })
-        else { return false }
-        return candidates.contains { candidate in
-            sema.symbols.annotations(for: candidate).contains {
-                KnownCompilerAnnotation.overloadResolutionByLambdaReturnType.matches($0.annotationFQName)
-            }
-        }
+        LeanParser.samFactoryAllowsReturnTypeRefinement(candidates.map { candidate in
+            (
+                shape: shapes[candidate]?.functionType,
+                annotated: hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: candidate, sema: sema)
+            )
+        })
     }
 }
