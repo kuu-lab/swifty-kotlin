@@ -33,6 +33,21 @@ enum JVMMetadata {
         }
         mutating func string(_ field: Int, _ value: String) { data(field, Data(value.utf8)) }
     }
+    static func annotationClassID(
+        _ descriptor: String, use: JVMMetadataAnnotationClassIDUse
+    ) throws -> (name: String, dimensions: Int) {
+        switch LeanJVMMetadataAnnotationClassID.resolve(descriptor, use: use) {
+        case let .resolved(name, dimensions):
+            return (name, dimensions)
+        case .unsupportedDescriptor:
+            throw JVMEmissionError.limit("Unsupported JVM metadata class literal descriptor: " + descriptor)
+        case .invalidAnnotationDescriptor:
+            throw JVMEmissionError.limit("Invalid JVM annotation class descriptor.")
+        case .invalidEnumDescriptor:
+            throw JVMEmissionError.limit("Invalid JVM metadata enum descriptor.")
+        }
+    }
+
     static func annotation(_ program: JVMProgram, type declaration: JVMClass? = nil, pool: JVMConstantPool) throws -> Data {
         func metadataName(_ name: String) -> String { name.replacingOccurrences(of: "$", with: ".") }
         var strings: [String] = []
@@ -182,34 +197,8 @@ enum JVMMetadata {
             if property.isMovedFromInterfaceCompanion { proto.int(101, 1) }
             proto.data(100, jvm.bytes); return proto.bytes
         }
-        func annotationClassID(_ descriptor: String) throws -> (name: String, dimensions: Int) {
-            var type = descriptor
-            var dimensions = 0
-            while type.first == "[" {
-                type.removeFirst()
-                dimensions += 1
-            }
-            let name: String
-            switch type {
-            case "B": name = "kotlin/Byte"
-            case "S": name = "kotlin/Short"
-            case "C": name = "kotlin/Char"
-            case "I": name = "kotlin/Int"
-            case "J": name = "kotlin/Long"
-            case "F": name = "kotlin/Float"
-            case "D": name = "kotlin/Double"
-            case "Z": name = "kotlin/Boolean"
-            case "V": name = "kotlin/Unit"
-            case let object where object.hasPrefix("L") && object.hasSuffix(";"):
-                let internalName = String(object.dropFirst().dropLast())
-                name = internalName == "java/lang/String" ? "kotlin/String" : internalName
-            default: throw JVMEmissionError.limit("Unsupported JVM metadata class literal descriptor: " + descriptor)
-            }
-            return (metadataName(name), dimensions)
-        }
         func metadataAnnotation(_ annotation: JVMAnnotation) throws -> Data {
-            let (name, dimensions) = try annotationClassID(annotation.descriptor)
-            guard dimensions == 0 else { throw JVMEmissionError.limit("Invalid JVM annotation class descriptor.") }
+            let (name, _) = try annotationClassID(annotation.descriptor, use: .annotation)
             var proto = Proto(); proto.int(1, index(name))
             for (argumentName, value) in annotation.values {
                 var argument = Proto()
@@ -245,11 +234,10 @@ enum JVMMetadata {
                 }
                 proto.int(1, type); proto.sint(2, Int64(number))
             case let .enumEntry(descriptor, entryName):
-                let (name, dimensions) = try annotationClassID(descriptor)
-                guard dimensions == 0 else { throw JVMEmissionError.limit("Invalid JVM metadata enum descriptor.") }
+                let (name, _) = try annotationClassID(descriptor, use: .enumEntry)
                 proto.int(1, 10); proto.int(6, index(name)); proto.int(7, index(entryName))
             case let .classType(descriptor):
-                let (name, dimensions) = try annotationClassID(descriptor)
+                let (name, dimensions) = try annotationClassID(descriptor, use: .classLiteral)
                 proto.int(1, 9); proto.int(6, index(name))
                 if dimensions > 0 { proto.int(11, dimensions) }
             case let .annotation(annotation):
