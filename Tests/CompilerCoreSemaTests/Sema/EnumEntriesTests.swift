@@ -7,7 +7,7 @@ import Testing
 
 @Suite
 struct EnumEntriesSourceMigrationTests {
-    private static let fixture = SemaFixture(surface: "source-backed enum entries")
+    private static let fixture = SemaFixture(surface: "source-backed enum entries", includeStdlib: true)
 
     @Test func remainingBundledEnumsExposeSourceBackedEntries() throws {
         let (sema, interner) = try Self.fixture.shared()
@@ -69,7 +69,7 @@ struct EnumEntryImportResolutionTests {
         let artifact = try #require(CompilerOptions.defaultStdlibLibraryPath)
         try withTemporaryFiles(contents: sources) { paths in
             let ctx = makeCompilationContext(
-                inputs: paths, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false
+                inputs: paths, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false
             )
             #expect(!ctx.options.includeStdlib)
             try runSema(ctx)
@@ -86,7 +86,7 @@ struct EnumEntryImportResolutionTests {
             fun main(){println(PLUS);println(when(PLUS){PLUS->3;MINUS->-3})}
             """,
             "package unrelated\nfun marker() = 0",
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -114,7 +114,7 @@ struct EnumEntryImportResolutionTests {
         "import tokens.Kind\nfun choose() = when(Kind.PLUS){Kind.PLUS->3;Kind.MINUS->-3}",
     ])
     func explicitAliasedAndQualifiedEntriesRemainValid(consumer: String) throws {
-        let ctx = makeContextFromSources([enumSource, consumer])
+        let ctx = makeContextFromSources([enumSource, consumer], includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -127,7 +127,7 @@ struct EnumEntryImportResolutionTests {
         "import tokens.Kind.PLUS as positive\nfun choose() = PLUS",
     ])
     func entriesRequireAnEntryImport(consumer: String) throws {
-        let ctx = makeContextFromSources([enumSource, consumer])
+        let ctx = makeContextFromSources([enumSource, consumer], includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0022" && $0.message.contains("Unresolved reference")
@@ -142,7 +142,7 @@ struct EnumEntryImportResolutionTests {
             import tokens.Kind.*
             fun choose(value: tokens.Kind): Int = when(value){PLUS->3}
             """,
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
@@ -159,7 +159,7 @@ struct EnumEntryImportResolutionTests {
             import other.Kind.*
             fun choose(): tokens.Kind = PLUS
             """,
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-0003" && $0.message == "Ambiguous reference 'PLUS'."
@@ -178,7 +178,7 @@ struct EnumEntryImportResolutionTests {
             fun choose(): other.Kind = PLUS
             fun local(): Int { val PLUS = 7; return PLUS }
             """,
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -188,7 +188,7 @@ struct EnumEntryImportResolutionTests {
         let ctx = makeContextFromSources([
             "package tokens\nprivate enum class Secret { HIDDEN }",
             "import tokens.Secret.*\nfun choose() = HIDDEN",
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
@@ -402,7 +402,7 @@ struct EnumEntryInvokeTests {
             + Invocable.TWO.echo(42)
             + GenericInvocable.ONE("OK").length
             + Callable()(42)
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
@@ -430,7 +430,7 @@ struct EnumEntryInvokeTests {
         let ctx = makeContextFromSource("""
         enum class NotInvocable { ONE }
         fun invalid() = NotInvocable.ONE(42)
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
@@ -444,7 +444,7 @@ struct EnumEntryInvokeTests {
             private operator fun invoke(value: Int): Int = value
         }
         fun invalid() = Hidden.ONE(42)
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.message.contains("private") })
@@ -472,7 +472,7 @@ struct EnumEntryNestedClassDelegationTests {
             }
         }
         fun box() = Test.FOO.bar()
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 

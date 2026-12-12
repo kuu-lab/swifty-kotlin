@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.ExpectActualTypeAliasTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ExpectActualTypeAliasTests/' "$@"
