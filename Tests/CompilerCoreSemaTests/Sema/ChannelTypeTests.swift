@@ -23,7 +23,7 @@ struct ChannelSendElementTypeTests {
         suspend fun safe(ch: Channel<Int>?, value: Int) { ch?.send(value) }
         suspend fun <T> generic(ch: Channel<T>, value: T) { ch.send(value) }
         """
-        let ctx = try semaContext(from: source, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -40,6 +40,7 @@ struct ChannelSendElementTypeTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
+                includeStdlib: true,
                 stdlibLibraryPath: artifact,
                 allowDefaultStdlibLibrary: false
             )
@@ -69,6 +70,7 @@ struct ChannelSendElementTypeTests {
             """) { callPath in
                 let ctx = makeCompilationContext(
                     inputs: [extensionPath, callPath],
+                    includeStdlib: true,
                     stdlibLibraryPath: artifact,
                     allowDefaultStdlibLibrary: false
                 )
@@ -103,6 +105,7 @@ struct ChannelUpperBoundMemberTests {
             let ctx = makeCompilationContext(
                 inputs: [path],
                 emit: .executable,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
@@ -179,6 +182,7 @@ struct ChannelIteratorElementTypeTests {
             val nextStar: Any? = stars.iterator().next()
         }
         """,
+            includeStdlib: true,
             stdlibLibraryPath: library
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -201,7 +205,7 @@ struct ChannelIteratorElementTypeTests {
                 val result: String = ints.iterator().next()
             }
             """) { nextPath in
-                let ctx = makeCompilationContext(inputs: [loopPath, nextPath], stdlibLibraryPath: library)
+                let ctx = makeCompilationContext(inputs: [loopPath, nextPath], includeStdlib: true, stdlibLibraryPath: library)
                 try runSema(ctx)
                 for path in [loopPath, nextPath] {
                     let file = try #require(ctx.sourceManager.fileID(forPath: path))
@@ -242,7 +246,7 @@ struct ChannelReceiveElementTypeTests {
         suspend fun alias(ch: ReceiveChannel<String>): String = ch.receive()
         suspend fun <T> generic(ch: Channel<T>): T = ch.receive()
         """
-        let ctx = try semaContext(from: source, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -258,7 +262,7 @@ struct ChannelReceiveElementTypeTests {
         suspend fun property(ch: kotlinx.coroutines.channels.Channel<Int>) = ch.receive
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
             try runSema(ctx)
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             let errorLines = Set(errors.compactMap { diagnostic in
@@ -289,7 +293,7 @@ struct ChannelSendChannelSubtypeTests {
         let source = "import kotlinx.coroutines.channels.*\n" + pairs.enumerated().map { index, pair in
             "fun convert\(index)(channel: \(pair.0)): \(pair.1) = channel"
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source, expecting: valid ? [] : [.error("KSWIFTK-SEMA-0469", count: pairs.count)])
+        let ctx = try semaContext(from: source, expecting: valid ? [] : [.error("KSWIFTK-SEMA-0469", count: pairs.count)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         if valid {
             #expect(errors.isEmpty, "\(errors)")

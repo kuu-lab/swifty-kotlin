@@ -208,7 +208,7 @@ struct InnerClassTypeParameterScopeTests {
                 override val size: Int get() = 0
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let outer = try #require(ctx.symbol("Outer"))
@@ -377,7 +377,7 @@ struct InnerClassTypeParameterScopeTests {
             for (e in s) { out += e }
             return out
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let g = try #require(ctx.symbol("G"))
