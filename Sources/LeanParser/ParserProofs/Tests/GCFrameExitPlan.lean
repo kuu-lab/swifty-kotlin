@@ -1,4 +1,4 @@
-import ParserProofs.GCFrameExitPlan
+import ParserProofs.CoroutineGC
 
 namespace ParserProofs.GCFrameExitPlan
 

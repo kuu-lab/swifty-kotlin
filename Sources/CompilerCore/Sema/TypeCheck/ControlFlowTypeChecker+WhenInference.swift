@@ -302,10 +302,52 @@ extension ControlFlowTypeChecker {
                 return true
             }
 
-            func recordCoverage(for conditionID: ExprID, conditionType: TypeID) {
+            func recordCoverage(for conditionID: ExprID, conditionType: TypeID, isGuarded: Bool) {
                 guard let conditionExpr = ast.arena.expr(conditionID) else {
                     return
                 }
+
+                var inputKind = WhenCoverageInputKind.other
+                var valueIsTrue = false
+                var checksSubject = false
+                var isNegated = false
+                var targetType: TypeID?
+
+                switch conditionExpr {
+                case let .boolLiteral(value, _):
+                    inputKind = .booleanLiteral
+                    valueIsTrue = value
+
+                case .nullLiteral:
+                    inputKind = .nullLiteral
+
+                case .nameRef:
+                    inputKind = .nameReference
+
+                case let .memberCall(_, _, _, args, _):
+                    if args.isEmpty {
+                        inputKind = .zeroArgumentMemberCall
+                    }
+
+                case let .isCheck(checkedExprID, _, negated, _):
+                    inputKind = .isCheck
+                    checksSubject = checkedExprID == subjectID
+                    isNegated = negated
+                    targetType = sema.bindings.isCheckTargetType(for: conditionID)
+
+                default:
+                    break
+                }
+
+                let actions = requireLeanResult(LeanParser.whenCoverageInputActions(
+                    kind: inputKind,
+                    valueIsTrue: valueIsTrue,
+                    conditionTypeIsBoolean: conditionType == boolType,
+                    checksSubject: checksSubject,
+                    hasTargetType: targetType != nil,
+                    isNegated: isNegated,
+                    isGuarded: isGuarded
+                ))
 
                 func recordResolvedConditionSymbol(_ conditionSymbolID: SymbolID, fallbackName: InternedString?) {
                     guard let conditionSymbol = sema.symbols.symbol(conditionSymbolID) else {
@@ -346,56 +388,50 @@ extension ControlFlowTypeChecker {
                     }
                 }
 
-                switch conditionExpr {
-                case .boolLiteral(true, _):
-                    if conditionType == boolType {
-                        hasTrueCase = true
-                    }
-                    covered.insert(interner.intern("true"))
-
-                case .boolLiteral(false, _):
-                    if conditionType == boolType {
-                        hasFalseCase = true
-                    }
-                    covered.insert(interner.intern("false"))
-
-                case .nullLiteral:
+                if actions.contains(.trueCase) {
+                    hasTrueCase = true
+                }
+                if actions.contains(.falseCase) {
+                    hasFalseCase = true
+                }
+                if actions.contains(.nullCase) {
                     hasNullCase = true
+                }
 
-                case let .nameRef(name, _):
-                    guard let conditionSymbolID = sema.bindings.identifierSymbols[conditionID] else {
-                        covered.insert(name)
-                        return
-                    }
-                    recordResolvedConditionSymbol(conditionSymbolID, fallbackName: name)
+                if actions.contains(.symbolName) {
+                    switch conditionExpr {
+                    case let .boolLiteral(value, _):
+                        covered.insert(interner.intern(value ? "true" : "false"))
 
-                case let .memberCall(_, calleeName, _, args, _):
-                    guard args.isEmpty else {
+                    case let .nameRef(name, _):
+                        guard let conditionSymbolID = sema.bindings.identifierSymbols[conditionID] else {
+                            covered.insert(name)
+                            break
+                        }
+                        recordResolvedConditionSymbol(conditionSymbolID, fallbackName: name)
+
+                    case let .memberCall(_, calleeName, _, args, _):
+                        guard args.isEmpty else { break }
+                        guard let conditionSymbolID = sema.bindings.identifierSymbols[conditionID] else {
+                            covered.insert(calleeName)
+                            break
+                        }
+                        recordResolvedConditionSymbol(conditionSymbolID, fallbackName: calleeName)
+
+                    default:
                         break
                     }
-                    guard let conditionSymbolID = sema.bindings.identifierSymbols[conditionID] else {
-                        covered.insert(calleeName)
-                        return
-                    }
-                    recordResolvedConditionSymbol(conditionSymbolID, fallbackName: calleeName)
+                }
 
-                case let .isCheck(checkedExprID, _, negated, _):
-                    guard checkedExprID == subjectID,
-                          let targetType = sema.bindings.isCheckTargetType(for: conditionID)
-                    else {
-                        return
+                if actions.contains(.positiveTypeCheck), let targetType {
+                    coveredTypeCheckTypes.insert(targetType)
+                    if let targetNominal = driver.helpers.nominalSymbol(of: targetType, types: sema.types) {
+                        coveredTypeSymbols.insert(targetNominal)
                     }
-                    if negated {
-                        negatedTypeCheckTypes.insert(targetType)
-                    } else {
-                        coveredTypeCheckTypes.insert(targetType)
-                        if let targetNominal = driver.helpers.nominalSymbol(of: targetType, types: sema.types) {
-                            coveredTypeSymbols.insert(targetNominal)
-                        }
-                    }
+                }
 
-                default:
-                    break
+                if actions.contains(.negatedTypeCheck), let targetType {
+                    negatedTypeCheckTypes.insert(targetType)
                 }
             }
 
@@ -453,9 +489,7 @@ extension ControlFlowTypeChecker {
                         hasNullCase = true
                         isNullBranch = true
                     }
-                    if branch.guard_ == nil {
-                        recordCoverage(for: cond, conditionType: condType)
-                    }
+                    recordCoverage(for: cond, conditionType: condType, isGuarded: branch.guard_ != nil)
 
                     if let key = whenConditionKey(for: cond, subject: subjectID, ast: ast, sema: sema) {
                         if !branchConditionKeys.insert(key).inserted {

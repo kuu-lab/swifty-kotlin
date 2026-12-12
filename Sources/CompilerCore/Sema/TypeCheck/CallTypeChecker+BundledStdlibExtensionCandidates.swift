@@ -212,33 +212,31 @@ extension CallTypeChecker {
         receiverType: TypeID,
         sema: SemaModule
     ) -> [InternedString]? {
-        let packages = candidates.compactMap { candidate -> [InternedString]? in
+        let candidateFacts: [(hasSymbol: Bool, package: [InternedString])] = candidates.map { candidate in
             guard let symbol = sema.symbols.symbol(candidate), symbol.fqName.count > 1 else {
-                return nil
+                return (false, [])
             }
-            return Array(symbol.fqName.dropLast())
+            return (true, Array(symbol.fqName.dropLast()))
         }
-        guard !packages.isEmpty else {
-            return nil
+        let candidatePackages = candidateFacts.compactMap { fact in
+            fact.hasSymbol ? fact.package : nil
         }
-        if packages.contains(where: { $0 == sourceFile.packageFQName }) {
-            return sourceFile.packageFQName
-        }
+        let hasSourcePackage = candidatePackages.contains(sourceFile.packageFQName)
+        let receiverOwner = candidatePackages.isEmpty || hasSourcePackage
+            ? nil
+            : driver.helpers.nominalSymbol(
+                of: sema.types.makeNonNullable(receiverType),
+                types: sema.types
+            )
 
-        let receiverOwner = driver.helpers.nominalSymbol(
-            of: sema.types.makeNonNullable(receiverType),
-            types: sema.types
-        )
-        for importDecl in sourceFile.imports {
+        let importFacts: [(path: [InternedString], receiverMatches: Bool)] = sourceFile.imports.map { importDecl in
             let path = importDecl.path
-            if packages.contains(path) {
-                return path
-            }
-            guard path.count > 1,
-                  let package = packages.first(where: { $0 == Array(path.dropLast()) }),
+            guard !candidatePackages.contains(path),
+                  path.count > 1,
+                  candidatePackages.contains(Array(path.dropLast())),
                   let receiverOwner
             else {
-                continue
+                return (path, false)
             }
             let matchesReceiver = sema.symbols.lookupAll(fqName: path).contains { importedID in
                 guard let imported = sema.symbols.symbol(importedID) else {
@@ -267,11 +265,45 @@ extension CallTypeChecker {
                 }
                 return importedOwner == receiverOwner
             }
-            if matchesReceiver {
-                return package
-            }
+            return (path, matchesReceiver)
         }
-        return nil
+
+        func encodePath(_ path: [InternedString]) -> [UInt64] {
+            [UInt64(path.count)] + path.map { UInt64(UInt32(bitPattern: $0.rawValue)) }
+        }
+
+        var words: [UInt64] = [1]
+        words.append(contentsOf: encodePath(sourceFile.packageFQName))
+        words.append(UInt64(candidateFacts.count))
+        for fact in candidateFacts {
+            words.append(fact.hasSymbol ? 1 : 0)
+            words.append(contentsOf: encodePath(fact.package))
+        }
+        words.append(UInt64(importFacts.count))
+        for fact in importFacts {
+            words.append(contentsOf: encodePath(fact.path))
+            words.append(fact.receiverMatches ? 1 : 0)
+        }
+        guard let result = LeanParser.runScan(BundledStdlibPackageSelectionInput(words: words)),
+              result.valid == 1
+        else {
+            return nil
+        }
+        switch result.kind {
+        case 1:
+            return sourceFile.packageFQName
+        case 2, 3:
+            guard result.importIndexPlusOne > 0,
+                  let index = Int(exactly: result.importIndexPlusOne - 1),
+                  importFacts.indices.contains(index)
+            else {
+                return nil
+            }
+            let path = importFacts[index].path
+            return result.kind == 2 ? path : Array(path.dropLast())
+        default:
+            return nil
+        }
     }
 
 }

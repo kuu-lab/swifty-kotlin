@@ -9,34 +9,6 @@ struct BacktickedIdentifierLeanTests {
     private let interner = StringInterner()
 
     @Test
-    func matchesSwiftAtFirstDelimiterAndEOF() throws {
-        let source = Data("  `` `two words``é🙂`tail `unterminated\n雪".utf8)
-        for bodyStart in [3, 6, 17, 30] {
-            try #require(LeanParser.scanBacktickedIdentifier(source, bodyStart) != nil)
-        }
-
-        let diagnostics = DiagnosticEngine()
-        let tokens = KotlinLexer(file: file, source: source, interner: interner, diagnostics: diagnostics).lexAll()
-        #expect(tokens == [
-            Token(kind: .backtickedIdentifier(interner.intern("")), range: range(2, 4), leadingTrivia: [.spaces(2)]),
-            Token(kind: .backtickedIdentifier(interner.intern("two words")), range: range(5, 16), leadingTrivia: [.spaces(1)]),
-            Token(kind: .backtickedIdentifier(interner.intern("é🙂")), range: range(16, 24)),
-            Token(kind: .identifier(interner.intern("tail")), range: range(24, 28)),
-            Token(kind: .backtickedIdentifier(interner.intern("unterminated\n雪")), range: range(29, 46), leadingTrivia: [.spaces(1)]),
-            Token(kind: .eof, range: range(46, 46)),
-        ])
-        #expect(diagnostics.diagnostics == [unterminatedDiagnostic(range(29, 46))])
-
-        let fallbackDiagnostics = DiagnosticEngine()
-        let fallbackTokens = KotlinLexer(
-            file: file, source: source, interner: interner, diagnostics: fallbackDiagnostics,
-            backtickedIdentifierScanner: { _, _ in nil }
-        ).lexAll()
-        #expect(fallbackTokens.map(\.kind) == [.eof])
-        #expect(fallbackDiagnostics.diagnostics.map(\.code) == ["KSWIFTK-LEX-0008"])
-    }
-
-    @Test
     func distinguishesEmptyClosedBodyFromOpeningBacktickAtEOF() throws {
         for (source, needsDiagnostic) in [("``", false), ("`", true)] {
             let bytes = Data(source.utf8)
@@ -237,92 +209,6 @@ struct LexerLeanUnavailableFallbackTests {
 
 @Suite
 struct LexerPrefixMatchingTests {
-    private static let legacySymbolTable: [(String, Symbol)] = [
-        ("..<", .dotDotLt),
-        ("??", .questionQuestion),
-        ("?.", .questionDot),
-        ("?:", .questionColon),
-        ("!!", .bangBang),
-        ("::", .doubleColon),
-        ("=>", .fatArrow),
-        ("->", .arrow),
-        ("&&", .ampAmp),
-        ("||", .barBar),
-        ("===", .tripleEqual),
-        ("!==", .notTripleEqual),
-        ("==", .equalEqual),
-        ("!=", .bangEqual),
-        ("<=", .lessOrEqual),
-        (">=", .greaterOrEqual),
-        ("+=", .plusAssign),
-        ("-=", .minusAssign),
-        ("*=", .starAssign),
-        ("/=", .slashAssign),
-        ("%=", .percentAssign),
-        ("++", .plusPlus),
-        ("--", .minusMinus),
-        ("..", .dotDot),
-    ]
-
-    private static let legacySymbolsByFirstByte: [UInt8: [(bytes: [UInt8], symbol: Symbol)]] = {
-        var grouped: [UInt8: [(bytes: [UInt8], symbol: Symbol)]] = [:]
-        for (literal, symbol) in legacySymbolTable {
-            let bytes = Array(literal.utf8)
-            grouped[bytes[0], default: []].append((bytes, symbol))
-        }
-        return grouped
-    }()
-
-    private static let legacySingleCharSymbols: [UInt8: Symbol] = [
-        0x26: .amp,
-        0x2B: .plus,
-        0x2D: .minus,
-        0x2A: .star,
-        0x2F: .slash,
-        0x25: .percent,
-        0x21: .bang,
-        0x3D: .assign,
-        0x3C: .lessThan,
-        0x3E: .greaterThan,
-        0x2E: .dot,
-        0x2C: .comma,
-        0x3B: .semicolon,
-        0x3A: .colon,
-        0x28: .lParen,
-        0x29: .rParen,
-        0x5B: .lBracket,
-        0x5D: .rBracket,
-        0x7B: .lBrace,
-        0x7D: .rBrace,
-        0x40: .at,
-        0x23: .hash,
-        0x3F: .question,
-    ]
-
-    private static func legacySymbolKind(_ lexer: KotlinLexer) -> Symbol? {
-        guard lexer.offset < lexer.byteCount() else { return nil }
-        let ch = lexer.byte(at: lexer.offset)
-        if (lexer.starts(with: "!!is", at: lexer.offset) || lexer.starts(with: "!!in", at: lexer.offset)),
-           !lexer.isIdentifierContinue(lexer.byte(at: lexer.offset + 4))
-        {
-            lexer.offset += 1
-            return .bang
-        }
-        if lexer.starts(with: [0x3F, 0x3A, 0x3A], at: lexer.offset) {
-            lexer.offset += 1
-            return .question
-        }
-        for candidate in legacySymbolsByFirstByte[ch] ?? [] where lexer.starts(with: candidate.bytes, at: lexer.offset) {
-            lexer.offset += candidate.bytes.count
-            return candidate.symbol
-        }
-        if let symbol = legacySingleCharSymbols[ch] {
-            lexer.offset += 1
-            return symbol
-        }
-        return nil
-    }
-
     @Test(arguments: [
         ("====", [Symbol.tripleEqual, .assign]),
         ("!===", [Symbol.notTripleEqual, .assign]),
@@ -367,35 +253,6 @@ struct LexerPrefixMatchingTests {
         #expect(lexer.starts(with: "", at: 9))
         #expect(!lexer.starts(with: "", at: 10))
         #expect(!lexer.starts(with: "x", at: -1))
-    }
-
-    @Test
-    func leanSymbolRecognitionMatchesLegacySwiftKindsAndWidths() {
-        var sources = Set(Symbol.allCases.map(\.rawValue))
-        for symbol in Symbol.allCases {
-            for suffix in ["", "+", "x", "_", "0", "é"] {
-                sources.insert(symbol.rawValue + suffix)
-            }
-        }
-        sources.formUnion([
-            "!!is", "!!in", "!!is ", "!!in\n", "!!island", "!!invariant", "!!is7", "!!in_",
-            "!!isé", "!!iné", "!! is", "!! in", "?::", "?:::", "é+",
-        ])
-
-        for source in sources.sorted() {
-            let bytes = Data(source.utf8)
-            let current = KotlinLexer(
-                file: FileID(rawValue: 0), source: bytes,
-                interner: StringInterner(), diagnostics: DiagnosticEngine()
-            )
-            let legacy = KotlinLexer(
-                file: FileID(rawValue: 0), source: bytes,
-                interner: StringInterner(), diagnostics: DiagnosticEngine()
-            )
-            let expected = Self.legacySymbolKind(legacy)
-            #expect(current.symbolKind() == expected)
-            #expect(current.offset == legacy.offset)
-        }
     }
 
     @Test

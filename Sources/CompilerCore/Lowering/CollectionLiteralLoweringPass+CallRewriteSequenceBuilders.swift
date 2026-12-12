@@ -1,24 +1,4 @@
 extension CollectionLiteralConstructionLoweringPass {
-    private func isSequenceScopeBuilderMethod(
-        _ symbol: SymbolID?,
-        named name: InternedString,
-        ctx: KIRContext
-    ) -> Bool {
-        guard let symbol,
-              let sema = ctx.sema,
-              let info = sema.symbols.symbol(symbol),
-              info.fqName.count == 4,
-              info.fqName[0] == ctx.interner.intern("kotlin"),
-              info.fqName[1] == ctx.interner.intern("sequences"),
-              info.fqName[2] == ctx.interner.intern("SequenceScope"),
-              info.fqName[3] == name,
-              sema.symbols.functionSignature(for: symbol)?.isSuspend == true
-        else {
-            return false
-        }
-        return true
-    }
-
     func rewriteSequenceBuilderCall(
         symbol: SymbolID?,
         callee: InternedString,
@@ -31,35 +11,89 @@ extension CollectionLiteralConstructionLoweringPass {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
+        let callKind: LeanSequenceBuilderCallRewritePlanner.CallKind
         if callee == lookup.kkSequenceBuilderBuildName {
+            callKind = .sequenceBuild
+        } else if callee == lookup.kkIteratorBuilderBuildName {
+            callKind = .iteratorBuild
+        } else if callee == lookup.yieldName {
+            callKind = .sequenceYield
+        } else if callee == lookup.yieldAllName {
+            callKind = .sequenceYieldAll
+        } else {
+            callKind = .other
+        }
+        guard callKind != .other else { return false }
+
+        let symbolInfo = symbol.flatMap { ctx.sema?.symbols.symbol($0) }
+        let signature = symbol.flatMap { ctx.sema?.symbols.functionSignature(for: $0) }
+        let expectedFQName: [InternedString]
+        switch callKind {
+        case .sequenceYield:
+            expectedFQName = [
+                ctx.interner.intern("kotlin"),
+                ctx.interner.intern("sequences"),
+                ctx.interner.intern("SequenceScope"),
+                lookup.yieldName,
+            ]
+        case .sequenceYieldAll:
+            expectedFQName = [
+                ctx.interner.intern("kotlin"),
+                ctx.interner.intern("sequences"),
+                ctx.interner.intern("SequenceScope"),
+                lookup.yieldAllName,
+            ]
+        case .other, .sequenceBuild, .iteratorBuild:
+            expectedFQName = []
+        }
+
+        let valueBoxCallee: InternedString?
+        if callKind == .sequenceYield,
+           arguments.count == 2,
+           let valueArg = arguments.last,
+           let types = ctx.sema?.types,
+           let argType = module.arena.exprType(valueArg)
+        {
+            valueBoxCallee = primitiveBoxCalleeName(
+                for: argType,
+                types: types,
+                symbols: ctx.sema?.symbols,
+                interner: ctx.interner
+            )
+        } else {
+            valueBoxCallee = nil
+        }
+
+        let plan = LeanSequenceBuilderCallRewritePlanner.plan(.init(
+            callKind: callKind,
+            argumentCount: arguments.count,
+            actualFQName: symbolInfo?.fqName ?? [],
+            expectedFQName: expectedFQName,
+            isSuspend: signature?.isSuspend == true,
+            canBoxYieldValue: valueBoxCallee != nil
+        ))
+
+        switch plan.action {
+        case .markSequenceBuild:
             if let result { state.sequenceExprIDs.insert(result.rawValue) }
             return false
-        }
-
-        if callee == lookup.kkIteratorBuilderBuildName {
+        case .markIteratorBuild:
             if let result { state.iteratorBuilderExprIDs.insert(result.rawValue) }
             return false
-        }
-
-        if callee == lookup.yieldName,
-           arguments.count == 2,
-           isSequenceScopeBuilderMethod(symbol, named: lookup.yieldName, ctx: ctx)
-        {
+        case .sequenceYield:
+            guard arguments.count == 2, let valueArg = arguments.last else { return false }
             let builderArg = arguments[0]
-            let valueArg = arguments[1]
             let storedValue: KIRExprID
-            if let types = ctx.sema?.types,
-               let argType = module.arena.exprType(valueArg),
-               let boxCallee = primitiveBoxCalleeName(
-                   for: argType,
-                   types: types,
-                   symbols: ctx.sema?.symbols,
-                   interner: ctx.interner
-               )
-            {
+            if plan.boxYieldValue {
+                guard let valueBoxCallee,
+                      let types = ctx.sema?.types,
+                      let argType = module.arena.exprType(valueArg)
+                else {
+                    preconditionFailure("Lean sequence builder plan requested boxing without a box callee")
+                }
                 let boxedResult = module.arena.appendTemporary(type: types.anyType)
                 emitBoxCallWithValueClassTag(
-                    boxCallee: boxCallee,
+                    boxCallee: valueBoxCallee,
                     value: valueArg,
                     rawSourceKind: types.kind(of: argType),
                     result: boxedResult,
@@ -83,23 +117,18 @@ extension CollectionLiteralConstructionLoweringPass {
                 canThrow: false
             ))
             return true
-        }
-
-        // Keep initial iterator-probe exceptions in the producer's catch scope.
-        if callee == lookup.yieldAllName,
-           arguments.count == 2,
-           isSequenceScopeBuilderMethod(symbol, named: lookup.yieldAllName, ctx: ctx)
-        {
+        case .sequenceYieldAll:
+            guard arguments.count == 2 else { return false }
             loweredBody.append(.call(
                 callee: lookup.kkSequenceBuilderYieldAllName,
                 arguments: arguments,
                 result: result,
-                canThrow: true,
-                thrownResult: thrownResult
+                canThrow: plan.canThrow,
+                thrownResult: plan.canThrow ? thrownResult : nil
             ))
             return true
+        case .none:
+            return false
         }
-
-        return false
     }
 }

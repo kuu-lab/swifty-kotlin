@@ -37,7 +37,7 @@ struct InferredMemberPropertyForwardReferenceTests {
 
         interface Iface { val signum: Int; fun inv(): Iface }
         interface Ctor3 { fun create(v: Int): Iface }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -60,7 +60,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             operator fun get(index: Int): Int = data[index]
             operator fun set(index: Int, value: Int) { data[index] = value }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -81,7 +81,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             val isNegative get() = signum < 0
             val isPositive get() = signum > 0
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -117,7 +117,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             private val cleanedAndPointers = atomicBox(0)
             override val isRemoved get() = cleanedAndPointers.value == numberOfSlots
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -146,7 +146,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
         """
         for sources in [[consumer, lib], [lib, consumer]] {
-            let ctx = try semaContext(from: sources)
+            let ctx = try semaContext(from: sources, includeStdlib: true)
             #expect(
                 !ctx.diagnostics.hasError,
                 "Expected TrieNode.EMPTY to publish its pinned type, got: \(ctx.diagnostics.diagnostics)"
@@ -171,7 +171,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         open class Base {
             protected val sendException get() = IllegalStateException("closed")
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -183,7 +183,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         let ctx = try semaContext(from: """
         class A { val x get() = size }
         class B { val size: Int = 7 }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -222,7 +222,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             protected val closeCause get() = box as Throwable?
             override fun close(cause: Throwable?): Boolean = cause != null
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -240,7 +240,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             protected val cause get() = box as? Throwable
             fun close(c: Throwable?): Boolean = true
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -258,7 +258,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             protected val cause get() = box as Int
             fun close(c: Throwable?): Boolean = true
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -286,7 +286,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
 
         class SendClosed : Exception("closed")
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -307,7 +307,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
 
         class SendClosed : Exception("closed")
-        """)
+        """, includeStdlib: true)
         #expect(!okCtx.diagnostics.hasError, "\(okCtx.diagnostics.diagnostics)")
 
         let badCtx = makeContextFromSource("""
@@ -322,7 +322,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
 
         class SendClosed : Exception("closed")
-        """)
+        """, includeStdlib: true)
         try runSema(badCtx)
         #expect(badCtx.diagnostics.hasError)
     }
@@ -345,7 +345,7 @@ struct InferredMemberPropertyForwardReferenceTests {
             private var cause: Any? = null
             protected val closeCause get() = cause as Throwable?
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -381,7 +381,7 @@ struct InferredMemberPropertyForwardReferenceTests {
         }
         """
         let sources = consumerFirst ? [consumer, lib] : [lib, consumer]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier reader to see the inferred curationFilter type, got: \(ctx.diagnostics.diagnostics)"

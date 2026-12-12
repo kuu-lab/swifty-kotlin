@@ -1,4 +1,4 @@
-import ParserProofs.StdlibTemplate
+import ParserProofs.StdlibRuntimeSupport
 
 namespace ParserProofs.Tests
 

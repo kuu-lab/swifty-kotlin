@@ -12,7 +12,7 @@ extension CompilerCoreTests {
             val f0: () -> Int = { 42 }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -40,7 +40,7 @@ extension CompilerCoreTests {
             val f0: () -> Int = { 42 }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected no sema errors, got: \(ctx.diagnostics.diagnostics.map { $0.message })"
@@ -74,7 +74,7 @@ extension CompilerCoreTests {
             fun use() = h(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -100,7 +100,7 @@ extension CompilerCoreTests {
             fun use() = helper(1)
             """,
         ]
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -119,7 +119,7 @@ extension CompilerCoreTests {
             return add(1)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -156,7 +156,7 @@ extension CompilerCoreTests {
             return ref(1)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -203,7 +203,7 @@ extension CompilerCoreTests {
         fun testSuspendTop() { ::suspendMember.ffS() }
         fun testSuspendMember(c: C) { c::suspendM.ffS() }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
 
         let ast = try #require(ctx.ast)
@@ -239,7 +239,7 @@ extension CompilerCoreTests {
             return ref()
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -277,7 +277,7 @@ extension CompilerCoreTests {
             return ref(1)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
@@ -311,7 +311,7 @@ extension CompilerCoreTests {
         class E { fun g(x: Int) = x + 3 }
         fun use(): Int = (D::f)(D()) + (E::g)(E(), 1)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
@@ -323,7 +323,7 @@ extension CompilerCoreTests {
         fun target(x: Int): Int = x + 1
         fun use(): Int = (::target)(1)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
@@ -365,7 +365,7 @@ extension CompilerCoreTests {
         let source = """
         fun apply(f: (Int) -> Int, x: Int): Int = f(x)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
@@ -400,7 +400,7 @@ extension CompilerCoreTests {
         class Holder(val f: Int.() -> String)
         fun invoke(holder: Holder): String = holder.f(3)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Expected holder.f(3) to type-check, got: \(ctx.diagnostics.diagnostics)")
 
@@ -427,7 +427,7 @@ extension CompilerCoreTests {
             return answer
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -465,7 +465,7 @@ extension CompilerCoreTests {
             return ctor(3)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
 
@@ -509,7 +509,7 @@ extension CompilerCoreTests {
             return ctor(7)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
 
@@ -547,7 +547,7 @@ extension CompilerCoreTests {
             return make(Sample(), "OK")
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
 
@@ -590,7 +590,7 @@ extension CompilerCoreTests {
         fun flush(): Int = 7
         fun Writer.flushLater(): () -> Int = ::flush
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
 
@@ -618,7 +618,7 @@ extension CompilerCoreTests {
         interface Writer { suspend fun flush(): Int }
         fun Writer.flushLater(): suspend () -> Int = ::flush
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         let ast = try #require(ctx.ast)
@@ -642,7 +642,7 @@ extension CompilerCoreTests {
         val flush: Int = 7
         fun Writer.flushLater(): () -> Int = ::flush
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         let ast = try #require(ctx.ast)
@@ -665,7 +665,7 @@ extension CompilerCoreTests {
         fun top(): Int = 3
         fun Writer.topLater(): () -> Int = ::top
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         let ast = try #require(ctx.ast)
@@ -693,7 +693,7 @@ extension CompilerCoreTests {
         let source = """
         fun use(): (String) -> Int = String::length
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
 
@@ -728,7 +728,7 @@ extension CompilerCoreTests {
         fun usePlus(): (Int, Int) -> Int = Int::plus
         fun useTimes(): (Int, Int) -> Int = Int::times
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
 
@@ -766,7 +766,7 @@ extension CompilerCoreTests {
             println(plus(2, 3))
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
         let ast = try #require(ctx.ast)
@@ -793,7 +793,7 @@ extension CompilerCoreTests {
                 "val ref\(receiver)\(member)\(annotation) = \(receiver)::\(member)"
             }
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -823,7 +823,7 @@ extension CompilerCoreTests {
             return accept(Int::plus) + accept(Int::times) + plus(2, 3) + times(2, 3)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(ctx.ast)
@@ -1150,7 +1150,7 @@ extension CompilerCoreTests {
         fun use(t: Transformer<Int, Int>): (Int) -> Int = t::apply
         fun infer(t: Transformer<Int, String>) = t::apply
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
 
@@ -1187,7 +1187,7 @@ extension CompilerCoreTests {
         fun one(): (Int) -> String = Int::toString
         fun two(): (Int, Int) -> String = Int::toString
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
 
