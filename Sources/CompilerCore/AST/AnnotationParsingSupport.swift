@@ -71,35 +71,51 @@ enum AnnotationParsingSupport {
         in tokens: [Token], at start: Int, end: Int, interner: StringInterner
     ) -> (arguments: [String], nextIndex: Int) {
         var index = start + 1
-        var depth = BuildASTPhase.BracketDepth()
-        depth.paren = 1
+        var argumentStart = UInt64(index)
+        var parenDepth: UInt64 = 1
+        var bracketDepth: UInt64 = 0
+        var braceDepth: UInt64 = 0
         var arguments: [String] = []
-        var currentArg = ""
-        var currentArgTokens: [Token] = []
-        while index < end, depth.paren > 0 {
-            let argToken = tokens[index]
-            if argToken.kind == .symbol(.comma), depth.paren == 1, depth.bracket == 0, depth.brace == 0 {
-                let trimmed = currentArg.trimmingCharacters(in: .whitespaces)
-                if !trimmed.isEmpty {
-                    arguments.append(foldStringLiteralConcatenation(currentArgTokens, interner: interner) ?? trimmed)
-                }
-                currentArg = ""
-                currentArgTokens = []
-            } else {
-                depth.track(argToken.kind)
-                if argToken.kind == .symbol(.rParen), depth.paren == 0 {
-                    let trimmed = currentArg.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty {
-                        arguments.append(foldStringLiteralConcatenation(currentArgTokens, interner: interner) ?? trimmed)
-                    }
-                } else {
-                    currentArgTokens.append(argToken)
-                    currentArg += tokenText(argToken, interner: interner) ?? tokenRawText(argToken, interner: interner)
+        // Marshal bounded chunks because callers can pass the rest of the file.
+        while index < end, parenDepth > 0 {
+            let chunk = tokens[index ..< min(index + 32, end)].map { classifyArgumentDelimiter($0.kind) }
+            let scan = requireLeanResult(LeanParser.runScan(AnnotationArgumentRangesInput(
+                tokens: chunk,
+                offset: UInt64(index),
+                argumentStart: argumentStart,
+                parenDepth: parenDepth,
+                bracketDepth: bracketDepth,
+                braceDepth: braceDepth
+            ), capacityBoost: chunk.count))
+            for pair in stride(from: 0, to: scan.ranges.count, by: 2) {
+                let argument = tokens[Int(scan.ranges[pair]) ..< Int(scan.ranges[pair + 1])]
+                let text = foldStringLiteralConcatenation(argument, interner: interner)
+                    ?? argument.map { tokenRawText($0, interner: interner) }.joined()
+                        .trimmingCharacters(in: .whitespaces)
+                if !text.isEmpty {
+                    arguments.append(text)
                 }
             }
-            index += 1
+            index = Int(scan.nextIndex)
+            argumentStart = scan.argumentStart
+            parenDepth = scan.parenDepth
+            bracketDepth = scan.bracketDepth
+            braceDepth = scan.braceDepth
         }
         return (arguments, index)
+    }
+
+    private static func classifyArgumentDelimiter(_ kind: TokenKind) -> UInt8 {
+        switch kind {
+        case .symbol(.lParen): 1
+        case .symbol(.rParen): 2
+        case .symbol(.lBracket): 3
+        case .symbol(.rBracket): 4
+        case .symbol(.lBrace): 5
+        case .symbol(.rBrace): 6
+        case .symbol(.comma): 7
+        default: 0
+        }
     }
 
     private static func classifyTypeArgumentsToken(_ kind: TokenKind) -> UInt64 {
@@ -205,48 +221,54 @@ enum AnnotationParsingSupport {
         return true
     }
 
-    /// Keep folding token-based so empty operands and '+' inside string
-    /// segments cannot be confused with concatenation syntax.
-    private static func foldStringLiteralConcatenation(_ tokens: [Token], interner: StringInterner) -> String? {
-        var index = 0
-        var argumentPrefix = ""
-        if tokens.count >= 2, tokens[1].kind == .symbol(.assign),
-           let name = tokenText(tokens[0], interner: interner) {
-            argumentPrefix = name + "="
-            index = 2
-        }
-        var pieces: [String] = []
-        while index < tokens.count {
-            let opening = tokens[index].kind
-            let isRaw: Bool
-            switch opening {
-            case .stringQuote, .multiDollarStringQuote:
-                isRaw = false
-            case .rawStringQuote, .multiDollarRawStringQuote:
-                isRaw = true
+    private static func foldStringLiteralConcatenation(_ tokens: ArraySlice<Token>, interner: StringInterner) -> String? {
+        var words: [UInt64] = []
+        words.reserveCapacity(tokens.count * 2)
+        for token in tokens {
+            let (tag, dollarCount): (UInt64, Int)
+            switch token.kind {
+            case .identifier, .backtickedIdentifier, .keyword, .softKeyword:
+                (tag, dollarCount) = (1, 0)
+            case .symbol(.assign):
+                (tag, dollarCount) = (2, 0)
+            case .symbol(.plus):
+                (tag, dollarCount) = (3, 0)
+            case .stringSegment:
+                (tag, dollarCount) = (4, 0)
+            case .stringQuote:
+                (tag, dollarCount) = (5, 0)
+            case .rawStringQuote:
+                (tag, dollarCount) = (6, 0)
+            case let .multiDollarStringQuote(count):
+                (tag, dollarCount) = (7, count)
+            case let .multiDollarRawStringQuote(count):
+                (tag, dollarCount) = (8, count)
             default:
-                return nil
+                (tag, dollarCount) = (0, 0)
             }
-            index += 1
-            var segments: [String] = []
-            while index < tokens.count, tokens[index].kind != opening {
-                guard case let .stringSegment(segment) = tokens[index].kind else { return nil }
-                let text = interner.resolve(segment)
-                segments.append(isRaw ? KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(text)) : decodeKotlinStringEscapes(text))
-                index += 1
-            }
-            guard index < tokens.count else { return nil }
-            index += 1
-            pieces.append(segments.joined())
-            if index == tokens.count { break }
-            guard tokens[index].kind == .symbol(.plus) else { return nil }
-            index += 1
-            guard index < tokens.count else { return nil }
+            words.append(tag)
+            words.append(UInt64(bitPattern: Int64(dollarCount)))
         }
-        guard pieces.count > 1 else { return nil }
-        // A canonical regular literal keeps escapes and isolated UTF-16
-        // surrogates lossless for metadata consumers and library roundtrips.
-        let escaped = KotlinStringSurrogateEncoding.utf16CodeUnits(pieces.joined()).map { unit in
+        let plan = requireLeanResult(LeanParser.runScan(AnnotationStringFoldInput(tokens: words)))
+        guard !plan.operands.isEmpty else { return nil }
+        let argumentPrefix = plan.named ? tokenRawText(tokens[tokens.startIndex], interner: interner) + "=" : ""
+        var value = ""
+        for operand in stride(from: 0, to: plan.operands.count, by: 3) {
+            let start = tokens.startIndex + Int(plan.operands[operand])
+            let end = tokens.startIndex + Int(plan.operands[operand + 1])
+            let isRaw = plan.operands[operand + 2] != 0
+            for token in tokens[start ..< end] {
+                guard case let .stringSegment(segment) = token.kind else {
+                    preconditionFailure("Expected a string segment in the Lean annotation fold plan")
+                }
+                let text = interner.resolve(segment)
+                value += isRaw
+                    ? KotlinStringSurrogateEncoding.encode(normalizeKotlinRawStringLineEndings(text))
+                    : decodeKotlinStringEscapes(text)
+            }
+        }
+        // Metadata needs a lossless regular literal, including isolated UTF-16 surrogates.
+        let escaped = KotlinStringSurrogateEncoding.utf16CodeUnits(value).map { unit in
             let hex = String(unit, radix: 16)
             return "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
         }.joined()
