@@ -10,7 +10,7 @@ import Testing
 /// KSP-426 (#5769) moved these APIs to `ListSortingHOF.kt` /
 /// `ListExtremaHOF.kt` and emptied
 /// `CollectionLiteralLoweringPass+CallRewriteHOFExtrema.swift`, but the
-/// matching `kk_list_*` ABI entries in `RuntimeABISpec+CollectionHOF.swift`
+/// matching `kk_list_*` ABI entries in `RuntimeABISpec+CollectionsAndText.swift`
 /// were left behind as spec-only registrations: of the 21 names below only
 /// `kk_list_sortedBy` still has a `@_cdecl` in `Sources/Runtime`. KSP-1511
 /// later retired the `shuffled`/`shuffled(Random)` runtime bridge the same
@@ -29,7 +29,7 @@ import Testing
 @Suite
 struct ListSortExtremaLoweringRoutingTests {
     /// The legacy `kk_list_*` ABI surface for the List sorting/extrema APIs,
-    /// as registered in `RuntimeABISpec+CollectionHOF.swift`.  Matched exactly
+    /// as registered in `RuntimeABISpec+CollectionsAndText.swift`.  Matched exactly
     /// so `kk_list_sorted` does not also match `kk_list_sortedWith`.
     static let legacyListSortExtremaRuntimeOperations: Set<String> = [
         "list_sorted", "list_sorted_primitive",
