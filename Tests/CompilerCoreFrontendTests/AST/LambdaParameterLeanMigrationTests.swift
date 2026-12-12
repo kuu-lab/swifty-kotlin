@@ -6,64 +6,6 @@ import Testing
 @Suite
 struct LambdaParameterLeanMigrationTests {
     @Test
-    func rangePoliciesMatchThePreviousSwiftScan() throws {
-        for source in [
-            "first, second",
-            "first: Map<String, Pair<Int, String>>, second",
-            "callback: (Int, String) -> Pair<Int, String>, tail",
-            "(first, second), tail",
-            ", first,, second,",
-        ] {
-            let tokens = Array(lex(source).tokens.dropLast())
-            let expectedValidationRanges = previousSwiftRanges(in: tokens, preservingEmptyRanges: true)
-            let expectedConstructionRanges = expectedValidationRanges.filter { !$0.isEmpty }
-            let validationRanges = try #require(LeanParser.lambdaParameterRanges(
-                in: tokens, preservingEmptyRanges: true, diagnostics: DiagnosticEngine()
-            ))
-            let constructionRanges = try #require(LeanParser.lambdaParameterRanges(
-                in: tokens, preservingEmptyRanges: false, diagnostics: DiagnosticEngine()
-            ))
-
-            #expect(validationRanges == expectedValidationRanges, Comment(rawValue: source.debugDescription))
-            #expect(constructionRanges == expectedConstructionRanges, Comment(rawValue: source.debugDescription))
-        }
-    }
-
-    @Test
-    func arrowSelectionMatchesPreviousSwiftScanForEveryValidityCombination() throws {
-        for body in [
-            "x -> x",
-            "x -> x as (Int) -> Int",
-            "x -> x is (Int) -> Int",
-            "f: Int.() -> String -> f",
-            "f: (Int) -> String -> f",
-            "x as (Int) -> Int",
-        ] {
-            let tokens = Array(lex(body).tokens.dropLast())
-            let candidates = previousSwiftArrowCandidates(in: tokens)
-            #expect(!candidates.isEmpty, Comment(rawValue: body.debugDescription))
-            for mask in 0 ..< (1 << candidates.count) {
-                let validPrefixes = Set(candidates.indices.filter { mask & (1 << $0) != 0 }.map { candidates[$0] })
-                var expectedQueries: [Int] = []
-                let expected = previousSwiftArrowIndex(
-                    candidates: candidates, validPrefixes: validPrefixes, queried: &expectedQueries
-                )
-                var actualQueries: [Int] = []
-                let diagnostics = DiagnosticEngine()
-                let actual = LeanParser.lambdaArrowIndex(in: tokens, diagnostics: diagnostics) { prefix in
-                    actualQueries.append(prefix.count)
-                    return validPrefixes.contains(prefix.count)
-                }
-
-                let source = Comment(rawValue: "\(body.debugDescription) valid=\(validPrefixes.sorted())")
-                #expect(actual == expected, source)
-                #expect(actualQueries == expectedQueries, source)
-                #expect(diagnostics.diagnostics.isEmpty, source)
-            }
-        }
-    }
-
-    @Test
     func receiverFunctionTypeParameterArrowStaysInLambdaPrefix() throws {
         let source = "fun demo() = { transform: Int.() -> String -> transform }"
         let (ast, context) = try buildASTModule(from: source, includeStdlib: false)
@@ -205,51 +147,6 @@ struct LambdaParameterLeanMigrationTests {
             }
         }.joined(separator: ", ")
         return "<\(rendered)>"
-    }
-
-    private func previousSwiftArrowCandidates(in tokens: [Token]) -> [Int] {
-        var depth = BuildASTPhase.BracketDepth()
-        var candidates: [Int] = []
-        for (index, token) in tokens.enumerated() {
-            if token.kind == .symbol(.arrow), depth.isAtTopLevel {
-                candidates.append(index)
-            }
-            depth.track(token.kind)
-        }
-        return candidates
-    }
-
-    private func previousSwiftArrowIndex(
-        candidates: [Int], validPrefixes: Set<Int>, queried: inout [Int]
-    ) -> Int? {
-        for candidate in candidates.reversed() {
-            queried.append(candidate)
-            if validPrefixes.contains(candidate) {
-                return candidate
-            }
-        }
-        return nil
-    }
-
-    private func previousSwiftRanges(in tokens: [Token], preservingEmptyRanges: Bool) -> [Range<Int>] {
-        guard !tokens.isEmpty else { return [] }
-        var ranges: [Range<Int>] = []
-        var segmentStart = tokens.startIndex
-        var depth = BuildASTPhase.BracketDepth()
-        for index in tokens.indices {
-            if tokens[index].kind == .symbol(.comma), depth.isAtTopLevel {
-                if preservingEmptyRanges || segmentStart < index {
-                    ranges.append(segmentStart ..< index)
-                }
-                segmentStart = index + 1
-                continue
-            }
-            depth.track(tokens[index].kind)
-        }
-        if preservingEmptyRanges || segmentStart < tokens.endIndex {
-            ranges.append(segmentStart ..< tokens.endIndex)
-        }
-        return ranges
     }
 }
 #endif

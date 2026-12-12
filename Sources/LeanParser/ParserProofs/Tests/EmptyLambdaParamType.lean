@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.EmptyLambdaParamType
+import ParserProofs.Runtime.TypeSAMSubtypeRuntime
 
 set_option warningAsError true
 
