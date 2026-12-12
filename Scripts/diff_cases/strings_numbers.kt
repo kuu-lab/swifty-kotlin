@@ -32,9 +32,1599 @@ fun caseBoxedNumericSentinels(): String {
     ).joinToString("|")
 }
 
+// padStart/padEnd reject negative lengths with IllegalArgumentException.
+private fun case_string_api_contract_negative_pad() {
+    try {
+        println("abc".padStart(-1))
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    try {
+        println("abc".padEnd(-2, '*'))
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+    println("abc".padStart(0))
+    println("abc".padStart(5, '*'))
+    println("abc".padEnd(5, '*'))
+}
+
+private fun case_string_builder() {
+    // insert(index, value)
+    println(StringBuilder("hello").insert(5, " world").toString())
+
+    // delete(start, end)
+    println(StringBuilder("hello world").delete(5, 11).toString())
+
+    // reverse()
+    println(StringBuilder("abc").reverse().toString())
+
+    // setCharAt(index, char)
+    val sb = StringBuilder("hello")
+    sb.setCharAt(0, 'H')
+    println(sb.toString())
+
+    // get(index) — Kotlin uses get(index) or [index]; charAt does not exist in Kotlin
+    val sb2 = StringBuilder("Kotlin")
+    println(sb2.get(0))
+
+    // replace(start, end, str)
+    println(StringBuilder("hello world").replace(6, 11, "Kotlin").toString())
+
+    // capacity() returns a value >= length
+    val sb3 = StringBuilder("hi")
+    println(sb3.capacity() >= sb3.length)
+
+    // Reserving capacity must leave the contents unchanged.
+    sb3.ensureCapacity(100)
+    println(sb3.toString())
+
+    // Trimming storage must leave the contents unchanged.
+    sb3.trimToSize()
+    println(sb3.toString())
+}
+
+private fun case_string_builder_capacity() {
+    // KUU-1065: explicit capacity and ensureCapacity must reserve real storage.
+    println(StringBuilder(100).capacity())
+    val reserved = StringBuilder()
+    reserved.ensureCapacity(200)
+    println(reserved.capacity())
+    println(reserved.length)
+
+    println(StringBuilder().capacity())
+    println(StringBuilder(0).capacity())
+    println(StringBuilder(1).capacity())
+    println(StringBuilder("abc").capacity())
+    println(StringBuilder("a😀b").capacity())
+    val sequence: CharSequence = StringBuilder("a😀b")
+    println(StringBuilder(sequence).capacity())
+
+    try {
+        StringBuilder(-1)
+        println("negative-missed")
+    } catch (_: NegativeArraySizeException) {
+        println("negative-caught")
+    }
+
+    reserved.append("abc")
+    reserved.ensureCapacity(-1)
+    reserved.ensureCapacity(0)
+    reserved.ensureCapacity(100)
+    reserved.ensureCapacity(200)
+    println(reserved.capacity())
+    println(reserved.toString())
+    reserved.clear()
+    println(reserved.capacity())
+    println(reserved.length)
+
+    val grown = StringBuilder()
+    grown.ensureCapacity(17)
+    println(grown.capacity())
+    grown.append("abcdefghijklmnopqrst")
+    println(grown.capacity())
+    grown.delete(0, 19)
+    println(grown.capacity())
+    grown.trimToSize()
+    println(grown.capacity())
+    println(grown.toString())
+    grown.append('x')
+    println(grown.capacity())
+    grown.clear()
+    grown.trimToSize()
+    println(grown.capacity())
+    grown.append('a')
+    println(grown.capacity())
+
+    val appended = StringBuilder()
+    appended.append("abcdefghijklmnopqrst")
+    println(appended.capacity())
+
+    val chars = StringBuilder(1)
+    chars.append(charArrayOf('a', 'b', 'c'))
+    println(chars.capacity())
+    chars.insert(1, charArrayOf('x', 'y', 'z'))
+    println(chars.capacity())
+    println(chars.toString())
+
+    val ranged = StringBuilder(0)
+    ranged.appendRange("abcdef", 1, 5)
+    println(ranged.capacity())
+    ranged.insert(2, "12345")
+    println(ranged.capacity())
+    println(ranged.toString())
+
+    val resized = StringBuilder(2).append("ab")
+    resized.setLength(20)
+    println(resized.capacity())
+    println(resized.length)
+    resized.setLength(1)
+    println(resized.capacity())
+    println(resized.toString())
+    resized.trimToSize()
+    println(resized.capacity())
+
+    val replaced = StringBuilder(4).append("abcd")
+    replaced.replace(1, 3, "0123456789")
+    println(replaced.capacity())
+    println(replaced.toString())
+    replaced.deleteCharAt(0)
+    replaced.reverse()
+    println(replaced.capacity())
+    println(replaced.toString())
+
+    println(buildString(100) {
+        println(capacity())
+        ensureCapacity(200)
+        println(capacity())
+        append("ok")
+    })
+}
+
+private fun case_string_builder_index_out_of_bounds() {
+    try {
+        StringBuilder("hello").insert(99, "x")
+        println("insert: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insert: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, 'x')
+        println("insertChar: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insertChar: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, true)
+        println("insertBoolean: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insertBoolean: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, 3.14f)
+        println("insertFloat: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insertFloat: caught")
+    }
+
+    try {
+        StringBuilder("hello").insert(99, 2.718)
+        println("insertDouble: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("insertDouble: caught")
+    }
+
+    try {
+        StringBuilder("hello").delete(99, 100)
+        println("delete: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("delete: caught")
+    }
+
+    try {
+        StringBuilder("hello").deleteCharAt(99)
+        println("deleteCharAt: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("deleteCharAt: caught")
+    }
+
+    try {
+        StringBuilder("hello").get(99)
+        println("get: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("get: caught")
+    }
+
+    try {
+        StringBuilder("hello").setCharAt(99, 'x')
+        println("setCharAt: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("setCharAt: caught")
+    }
+
+    try {
+        StringBuilder("hello").replace(99, 100, "x")
+        println("replace: no exception")
+    } catch (e: IndexOutOfBoundsException) {
+        println("replace: caught")
+    }
+}
+
+private fun case_string_builder_insert_typed() {
+    // insert(Int, Char)
+    val sb1 = StringBuilder("hello")
+    sb1.insert(0, '!')
+    println(sb1.toString())
+
+    // insert(Int, Boolean)
+    val sb2 = StringBuilder("is ")
+    sb2.insert(3, true)
+    println(sb2.toString())
+
+    // insert(Int, Int)
+    val sb3 = StringBuilder("value: ")
+    sb3.insert(7, 42)
+    println(sb3.toString())
+
+    // insert(Int, Long)
+    val sb4 = StringBuilder("long: ")
+    sb4.insert(6, 1234567890123L)
+    println(sb4.toString())
+
+    // insert(Int, Float)
+    val sb5 = StringBuilder("pi: ")
+    sb5.insert(4, 3.14f)
+    println(sb5.toString())
+
+    // insert(Int, Double)
+    val sb6 = StringBuilder("e: ")
+    sb6.insert(3, 2.718)
+    println(sb6.toString())
+
+    // insert(Int, String?)
+    val sb7 = StringBuilder("ac")
+    sb7.insert(1, "b")
+    println(sb7.toString())
+
+    // chained inserts
+    val sb8 = StringBuilder("bd")
+    sb8.insert(0, "a").insert(2, "c")
+    println(sb8.toString())
+}
+
+private fun case_string_chunked_windowed() {
+    // === String.chunked(size) ===
+    // Basic chunked
+    println("abcdef".chunked(2))
+    println("abcdefg".chunked(3))
+    println("abcde".chunked(1))
+    println("abcde".chunked(5))
+    println("abcde".chunked(10))
+
+    // Empty string
+    println("".chunked(3))
+
+    // Single character chunks
+    println("abc".chunked(1))
+
+    // Chunk size equals string length
+    println("hello".chunked(5))
+
+    // Chunk size greater than string length
+    println("hi".chunked(100))
+
+    // Various sizes
+    println("abcdefghij".chunked(3))
+    println("abcdefghij".chunked(4))
+
+    // Verify list type behavior
+    val chunks = "abcdef".chunked(2)
+    println(chunks.size)
+    println(chunks[0])
+    println(chunks[1])
+    println(chunks[2])
+
+    // Partial last chunk
+    val partial = "abcde".chunked(2)
+    println(partial)
+    println(partial.size)
+    println(partial.last())
+
+    // CharSequence.chunkedSequence(size)
+    val chars: CharSequence = "abcdef"
+    println(chars.chunkedSequence(2).toList())
+    println(chars.chunkedSequence(4).toList())
+    println("".chunkedSequence(3).toList())
+    println(chars.chunkedSequence(2) { "" + it + "!" }.toList())
+    println("abcdef".chunkedSequence(3) { "" + it }.toList())
+    println(chars.windowedSequence(3, 2, false).toList())
+    println(chars.windowedSequence(3, 2, true).toList())
+    println("ab".windowedSequence(5, 1, true).toList())
+    println(chars.windowedSequence(3, 2, true) { it.length }.toList())
+    println("ab".windowedSequence(5, 1, true) { it.length }.toList())
+
+
+    // Large chunk size
+    println("x".chunked(1))
+    println("xy".chunked(5))
+
+    // chunked with transform
+    println("abcdef".chunked(2) { it.toString().uppercase() })
+    println("abcdefg".chunked(3) { it.length })
+
+    // === windowed: basic ===
+    println("abcde".windowed(3, 1))
+    println("abcde".windowed(3, 2))
+    println("abcde".windowed(2, 1))
+    println("abcde".windowed(5, 1))
+
+    // windowed: step larger than size
+    println("abcdef".windowed(2, 3))
+
+    // windowed: partialWindows = false (default)
+    println("abcde".windowed(3, 2, false))
+
+    // windowed: partialWindows = true
+    println("abcde".windowed(3, 2, true))
+    println("abcdef".windowed(4, 3, true))
+    println("abcdefg".windowed(3, 2, true))
+
+    // windowed: size equals string length
+    println("abc".windowed(3, 1))
+    println("abc".windowed(3, 1, true))
+
+    // windowed: size > string length, partialWindows false
+    println("ab".windowed(5, 1))
+
+    // windowed: size > string length, partialWindows true
+    println("ab".windowed(5, 1, true))
+
+    // windowed: step = 1 (sliding window)
+    println("hello".windowed(2))
+    println("hello".windowed(3))
+
+    // windowed with transform
+    println("abcde".windowed(3, 2, true) { it.length })
+
+    // windowed: empty string
+    println("".windowed(3, 1))
+    println("".windowed(3, 1, true))
+
+    // windowed: single char
+    println("x".windowed(1, 1))
+    println("x".windowed(1, 1, true))
+
+    // windowed: large step
+    println("abcdefghij".windowed(2, 5))
+    println("abcdefghij".windowed(2, 5, true))
+
+    // windowed: step equals size (non-overlapping)
+    println("abcdef".windowed(2, 2))
+    println("abcdefg".windowed(2, 2))
+    println("abcdefg".windowed(2, 2, true))
+}
+
+private fun case_string_compareto() {
+    println("abc".compareTo("abc"))
+    println("abc".compareTo("def"))
+    println("def".compareTo("abc"))
+    println("abc".compareTo("ABC", true))
+    println("abc".compareTo("ABC", false))
+}
+
+private fun case_string_contains() {
+    val s = "Hello World Hello"
+    println(s.contains("World"))
+    println(s.contains("world"))
+    println(s.contains("world", true))
+    println(s.contains("world", false))
+    println(s.contains(""))
+    println(s.contains("", true))
+    println(s.contains("xyz"))
+    println("Hello" in s)
+    println("xyz" in s)
+    val cs: CharSequence = s
+    println(cs.contains("World"))
+    println(cs.contains("world", true))
+}
+
+private fun case_string_conversions() {
+    println("true".toBooleanStrictOrNull())   // true
+    println("false".toBooleanStrictOrNull())  // false
+    println("yes".toBooleanStrictOrNull())    // null
+    println("True".toBooleanStrictOrNull())   // null (strict = case-sensitive)
+
+    println("127".toByte())    // 127
+    println("-128".toByte())   // -128
+    println("200".toByteOrNull())  // null (out of range)
+
+    println("32767".toShort())  // 32767
+    println("32767".toShortOrNull())  // 32767
+    println("99999".toShortOrNull())  // null (out of Short range)
+    println("abc".toShortOrNull())  // null
+}
+
+private fun case_string_decode_to_string_jvm() {
+    println(byteArrayOf(65, 66).decodeToString())
+    println(byteArrayOf(0xE3.toByte(), 0x81.toByte(), 0x82.toByte()).decodeToString())
+    println(byteArrayOf().decodeToString())
+
+    val malformed = byteArrayOf(0xC3.toByte(), 0x28)
+    println(malformed.decodeToString())
+}
+
+private fun case_string_equality_content() {
+    val nullableNull: String? = null
+    val nullableA: String? = "abc"
+    val nullableUpper: String? = "ABC"
+
+    println("abc".equals("abc"))
+    println("abc".equals("ABC"))
+    println("abc".equals("ABC", true))
+    println("abc".equals("ABC", false))
+    println("abc".equals(null))
+    println(nullableNull.contentEquals(null))
+    println(nullableNull.contentEquals(nullableA))
+    println(nullableA.contentEquals(nullableUpper))
+    println(nullableA.contentEquals(nullableUpper, true))
+    println(nullableA.contentEquals(nullableUpper, false))
+}
+
+private fun case_string_find() {
+    val text = "a1b2"
+    println(text.find { it >= '0' && it <= '9' })
+    println(text.findLast { it >= '0' && it <= '9' })
+    println(text.find { it == 'z' })
+    println("".find { true })
+
+    val chars = "Kotlin"
+    println(chars.find { it == 't' })
+    println(chars.findLast { it == 'o' })
+}
+
+private fun case_string_fold() {
+    val s = "Hello"
+
+    println(s.fold(0) { acc, c -> acc + c.code })
+    println(s.fold("") { acc, c -> acc + c.uppercaseChar() })
+    println("".fold(42) { acc, c -> acc + c.code })
+
+    println(s.foldIndexed(0) { index, acc, c -> acc + index * c.code })
+    println(s.foldIndexed("") { index, acc, c -> "$acc$index:$c " })
+    println("".foldIndexed(-1) { index, acc, c -> acc + index })
+
+    println(s.foldRight(0) { c, acc -> acc + c.code })
+    println(s.foldRight("") { c, acc -> acc + c.uppercaseChar() })
+    println("".foldRight(42) { c, acc -> acc + c.code })
+
+    println(s.foldRightIndexed(0) { index, c, acc -> acc + index * c.code })
+    println(s.foldRightIndexed("") { index, c, acc -> "$acc$index:$c " })
+    println("".foldRightIndexed(-1) { index, c, acc -> acc + index })
+}
+
+private fun case_string_format_boolean() {
+    println("%b %B".format(true, false))
+    println("%b %b".format("", 0))
+}
+
+// String.format is a companion member in the Kotlin stdlib. The real stdlib
+// ships it @InlineOnly (no bytecode), so the compiler must still bind the
+// companion overload and lower it to java/lang/String.format. Previously the
+// call fell back to the String.format extension and coerced the companion
+// object to String, crashing with a ClassCastException at runtime.
+private fun case_string_format_companion() {
+    println(String.format("%08x", 255))
+    println(String.format("%s-%d", "ab", 7))
+    println(String.format("%.2f", 3.14159))
+    println(String.format("%s", null))
+}
+
+private fun case_string_format_decimal_rounding() {
+    println("%.2f".format(1.005))
+    println("%.1f".format(0.25))
+    println("%.1f".format(0.35))
+    println("%.0f".format(0.5))
+    println("%.0f".format(2.5))
+    println("%.2f".format(2.675))
+    println("%.3f".format(1.0005))
+    println("%.20f".format(0.1))
+    println("%.2e".format(1.005))
+    println("%.17g".format(0.1))
+}
+
+private fun case_string_format_integer_width() {
+    println("%x".format(-1))
+    println("%x".format(-1L))
+    println("%X".format(-1))
+    println("%o".format(-8))
+    println("%o".format(-8L))
+    println("%X".format(255))
+    println("%o".format(8))
+}
+
+private fun case_string_format_java_compat() {
+    println("%g".format(0.0001234))
+    println("%f".format(Double.NaN))
+    println("%.2f".format(Double.POSITIVE_INFINITY))
+    println("%(d".format(-5))
+    println("%a".format(1.0))
+}
+
+private fun case_string_format_null() {
+    val x: Any? = null
+    println("%s:%s".format(x, "ok"))
+}
+
+private fun case_string_format_positional() {
+    println("%2\$s:%1\$d".format(7, "age"))
+}
+
+private fun case_string_format_spread() {
+    val values = arrayOf("left", "right")
+    println("%s %s".format(*values))
+
+    val mixed = arrayOf("age", "7")
+    println("%s:%s".format(*mixed))
+}
+
+private fun case_string_format_string_precision() {
+    fun codes(value: String) = value.map { it.code }.joinToString(",")
+
+    // U+10000 is two UTF-16 units; precision 3 cuts after the high surrogate.
+    val supplementary = "ab\uD800\uDC00cd"
+    println(codes("%.3s".format(supplementary)))
+    println(codes("%.2s".format(supplementary)))
+    println(codes("%.4s".format(supplementary)))
+
+    // NFD "é" is e + combining acute (two UTF-16 units).
+    val combining = "e\u0301abc"
+    println(codes("%.3s".format(combining)))
+    println(codes("%.1s".format(combining)))
+
+    println("%.3s".format("hello"))
+    println("%.0s".format("hello").length)
+    println("%.10s".format("hi"))
+    println("%.2S".format("abcd"))
+}
+
+private fun case_string_get() {
+    val s = "hello"
+    println(s.get(0))
+    println(s.get(1))
+    println(s.get(4))
+    println(s[0])
+    println(s[1])
+    println(s[4])
+}
+
+private fun case_string_hof_scalars() {
+    val text = "abca"
+    val charSequence: CharSequence = text
+
+    println(text.count { it == 'a' })
+    println(charSequence.count { it > 'b' })
+    println("".any { true })
+    println(text.any { it == 'c' })
+    println(charSequence.all { it >= 'a' && it <= 'z' })
+    println(text.none { it == 'z' })
+    println(text.indexOfFirst { it == 'c' })
+    println(charSequence.indexOfLast { it == 'a' })
+}
+
+private fun case_string_indent() {
+    val text = "Hello\nWorld"
+    val block = "\n    Hello\n      World\n"
+    val margin = "\n    |Hello\n    |World\n"
+    println(block.trimIndent())
+    println(margin.trimMargin())
+    println(margin.trimMargin("|"))
+    println(text.prependIndent())
+    println(text.prependIndent("  "))
+    println(text.prependIndent(">>"))
+    // Blank-line semantics (kotlin.stdlib): shorter blank → indent only;
+    // blank already >= indent length is preserved unchanged.
+    println("a\n\nb".prependIndent("  "))
+    println("a\n  \nb".prependIndent(" "))
+    println("  Hello\n  World".replaceIndent("    "))
+    println("  Hello\n  World".replaceIndent())
+    println(margin.replaceIndentByMargin("> ", "|"))
+    println(margin.replaceIndentByMargin())
+}
+
+private fun case_string_index_out_of_bounds_exception() {
+    try {
+        "abc"[5]
+    } catch (e: StringIndexOutOfBoundsException) {
+        println("SIOOBE")
+    } catch (e: IndexOutOfBoundsException) {
+        println("IOOBE")
+    }
+
+    try {
+        "abc"[-1]
+    } catch (e: ArrayIndexOutOfBoundsException) {
+        println("wrong array sibling")
+    } catch (e: java.lang.StringIndexOutOfBoundsException) {
+        println("qualified SIOOBE")
+    }
+
+    try {
+        "abc"[3]
+    } catch (e: IndexOutOfBoundsException) {
+        println("parent")
+    }
+
+    try {
+        throw ArrayIndexOutOfBoundsException("array")
+    } catch (e: StringIndexOutOfBoundsException) {
+        println("wrong string sibling")
+    } catch (e: IndexOutOfBoundsException) {
+        println("array parent")
+    }
+
+    println(StringIndexOutOfBoundsException().message)
+    println(StringIndexOutOfBoundsException("explicit").message)
+    println(StringIndexOutOfBoundsException(null).message)
+    println(StringIndexOutOfBoundsException(-5).message)
+    println(StringIndexOutOfBoundsException(Int.MIN_VALUE).message)
+    println(StringIndexOutOfBoundsException(Int.MAX_VALUE).message)
+
+    try {
+        throw StringIndexOutOfBoundsException(5)
+    } catch (e: StringIndexOutOfBoundsException) {
+        println(e.message)
+        println(e is IndexOutOfBoundsException)
+    }
+
+    val value: Throwable = StringIndexOutOfBoundsException("typed")
+    println(value is StringIndexOutOfBoundsException)
+    println(value is IndexOutOfBoundsException)
+    println(value is ArrayIndexOutOfBoundsException)
+    println((value as java.lang.StringIndexOutOfBoundsException).message)
+    try {
+        throw StringIndexOutOfBoundsException("thrown")
+    } catch (e: IllegalArgumentException) {
+        println("wrong unrelated sibling")
+    } catch (e: StringIndexOutOfBoundsException) {
+        println(e.message)
+    }
+}
+
+private fun case_string_indexof_advanced() {
+    val s = "hello world hello"
+    println(s.indexOf("hello"))
+    println(s.lastIndexOf("hello"))
+    println(s.indexOf("hello", 1))
+    println(s.indexOf("xyz"))
+    println(s.indexOfFirst { it == 'o' })
+    println(s.indexOfLast { it == 'o' })
+    println(s.indexOfFirst { it == 'z' })
+}
+
+private fun case_string_indexof_char() {
+    val text: CharSequence = "Kotlin"
+    println(text.indexOf('o', 0, false))
+    println(text.indexOf('k', 0, true))
+    println("hello".indexOf('l', 0, false))
+    println("hello".indexOf('l', 3, false))
+    println("hello".indexOf('l', 4, false))
+    println("hello".indexOf('x', 0, false))
+    println("hello".indexOf('H', 0, true))
+    println("".indexOf('a', 0, false))
+    println("abc".indexOf('a', -1, false))
+    println("abc".indexOf('a', 5, false))
+    println("abc".indexOf('a'))
+}
+
+private fun case_string_indexoffirst_indexoflast() {
+    val s = "banana"
+    println(s.indexOfFirst { it == 'a' })
+    println(s.indexOfLast { it == 'a' })
+    println(s.indexOfFirst { it == 'z' })
+    println(s.indexOfLast { it == 'z' })
+    println("".indexOfFirst { it == 'a' })
+    println("".indexOfLast { it == 'a' })
+    val cs: CharSequence = s
+    println(cs.indexOfFirst { it == 'n' })
+    println(cs.indexOfLast { it == 'n' })
+    println(s.indexOfFirst { it.isUpperCase() })
+}
+
+// SLOP-007: `CharSequence.isBlank` in the bundled stdlib used an ASCII-only
+// private whitespace helper (space/tab/LF/CR), so vertical tab (U+000B), the
+// 0x1C-0x1F separators, and NBSP (U+00A0, SPACE_SEPARATOR category) were not
+// treated as blank, unlike kotlinc. This case pins the Unicode-aware behavior
+// after delegating to Char.isWhitespace() (CharPredicates.kt).
+
+private fun case_string_is_blank_unicode() {
+    println("\u000B".isBlank())
+    println("\u00A0 ".isBlank())
+    println("\u001C".isBlank())
+    println(" \t\r\n".isBlank())
+    println("".isBlank())
+    println("x ".isBlank())
+    println("\u000B".isNotBlank())
+    val blankOnly: String? = "\u00A0\u000B "
+    println(blankOnly.isNullOrBlank())
+    val absent: String? = null
+    println(absent.isNullOrBlank())
+}
+
+private fun case_string_is_char_sequence_runtime_built() {
+    val concatenated = "he" + "llo"
+    println(concatenated is CharSequence)
+    println(StringBuilder("x").toString() is CharSequence)
+    println(buildString { append("y") } is CharSequence)
+    println(concatenated is Comparable<*>)
+    val erased: Any = concatenated
+    println(erased is CharSequence)
+    println(erased is List<*>)
+    println("literal" is CharSequence)
+}
+
+private fun case_string_is_empty_blank() {
+    println(if ("".isEmpty()) "true" else "false")
+    println(if ("x".isEmpty()) "true" else "false")
+    println(if ("  ".isBlank()) "true" else "false")
+    println(if ("x".isBlank()) "true" else "false")
+    println(if ("".isNotEmpty()) "true" else "false")
+    println(if ("x".isNotBlank()) "true" else "false")
+}
+
+private fun case_string_lastindexof_char() {
+    val text: CharSequence = "Kotlin"
+    println(text.lastIndexOf('o', 5, false))
+    println(text.lastIndexOf('k', 5, true))
+    println("hello".lastIndexOf('l', 4, false))
+    println("hello".lastIndexOf('l', 2, false))
+    println("hello".lastIndexOf('l', 1, false))
+    println("hello".lastIndexOf('x', 4, false))
+    println("hello".lastIndexOf('H', 4, true))
+    println("".lastIndexOf('a', 0, false))
+    println("abc".lastIndexOf('a', -1, false))
+}
+
+private fun case_string_lastindexof_defaults() {
+    println("abc".lastIndexOf(""))
+    println("".lastIndexOf(""))
+    println("abc".lastIndexOf("bc"))
+    println("abc".lastIndexOf('c'))
+    println("".lastIndexOf('c'))
+    println("abcabc".lastIndexOf("bc"))
+    println("hello".lastIndexOf('l'))
+}
+
+private fun case_string_literal_line_breaks() {
+    println("  indented\n  text")
+    println("line\r\ntext")
+    println("""  indented
+  text""")
+    println("value ${
+        1 + 2
+    }")
+    println($$"  indented\n  text")
+    println($$"""  indented
+  text""")
+    println($$"value $${
+        1 + 2
+    }")
+}
+
+private fun case_string_lookup_ignorecase() {
+    val s = "Hello World Hello"
+
+    println(s.contains("world", true))
+    println(s.contains("world", false))
+    println(s.indexOf("world", 0, true))
+    println(s.indexOf("world", 0, false))
+    println(s.indexOf("Hello", 1, false))
+    println(s.indexOf("HELLO", 1, true))
+    println(s.lastIndexOf("hello", s.length, true))
+    println(s.lastIndexOf("Hello", 11, false))
+    println(s.lastIndexOf("HELLO", 11, true))
+    println("Hello".indexOf("", 99))
+    println("Hello".indexOf("", 99, false))
+    println("Hello".indexOf("", 99, true))
+    println("Hello".lastIndexOf("", 99, false))
+    println("Hello".lastIndexOf("", 99, true))
+}
+
+// KUU-2331: String.map returns a numeric List that can be summed.
+private fun case_string_map_then_sum() {
+    println("1234".map { it - '0' }.sum())
+}
+
+private fun case_string_numeric_parse() {
+    println("42".toByte())
+    println("-42".toByte())
+    println("127".toByteOrNull())
+    println("128".toByteOrNull())
+    println("abc".toByteOrNull())
+
+    println("1000".toShort())
+    println("-1000".toShort())
+    println("32767".toShortOrNull())
+    println("32768".toShortOrNull())
+
+    println("9999999999".toLong())
+    println("-9999999999".toLong())
+    println("abc".toLongOrNull())
+
+    println("0.5".toFloat())
+    println("-2.0".toFloat())
+    println("NaN".toFloat())
+    println("Infinity".toFloat())
+    println("abc".toFloatOrNull())
+
+    println("true".toBoolean())
+    println("TRUE".toBoolean())
+    println("yes".toBoolean())
+    println("true".toBooleanStrict())
+    println("false".toBooleanStrict())
+    println("True".toBooleanStrictOrNull())
+    println("false".toBooleanStrictOrNull())
+}
+
+private fun case_string_oneach() {
+    val result = "abc".onEach { print("$it ") }
+    println()
+    println(result)
+}
+
+private fun case_string_oneachindexed() {
+    val result = "abc".onEachIndexed { index, c -> print("$index:$c ") }
+    println()
+    println(result)
+}
+
+// KUU-625: String == / != must compare UTF-16 code units, not Swift's
+// Unicode-canonical-equivalent String equality.
+private fun case_string_operator_utf16_equality() {
+    val composed = "\u00E9"      // U+00E9
+    val decomposed = "e\u0301"   // U+0065 U+0301
+    val decomposedLiteral = "é" // U+0065 U+0301 written directly
+
+    println(composed == decomposed)
+    println(composed != decomposed)
+    println(composed.equals(decomposed))
+    println(composed == decomposedLiteral)
+}
+
+private fun case_string_orempty() {
+    val nullStr: String? = null
+    val emptyStr: String? = ""
+    val nonEmptyStr: String? = "hello"
+
+    // orEmpty on null returns ""
+    println(nullStr.orEmpty())
+    println(nullStr.orEmpty().length)
+
+    // orEmpty on empty string returns ""
+    println(emptyStr.orEmpty())
+    println(emptyStr.orEmpty().length)
+
+    // orEmpty on non-empty string returns the string itself
+    println(nonEmptyStr.orEmpty())
+    println(nonEmptyStr.orEmpty().length)
+
+    // orEmpty chained with other string operations
+    println(nullStr.orEmpty().isEmpty())
+    println(nonEmptyStr.orEmpty().isEmpty())
+
+    // orEmpty on literal null
+    val result: String = (null as String?).orEmpty()
+    println(result)
+    println(result.length)
+
+    // orEmpty on non-null String? assigned from non-null value
+    val definitelyNotNull: String? = "world"
+    println(definitelyNotNull.orEmpty())
+}
+
+private fun case_string_remove_prefix_suffix_surrounding() {
+    // removePrefix basic cases
+    println("hello".removePrefix("he"))
+    println("hello".removePrefix("world"))
+    println("hello".removePrefix("hello"))
+    println("hello".removePrefix(""))
+    println("".removePrefix("he"))
+    println("".removePrefix(""))
+
+    // removePrefix edge cases
+    println("aaa".removePrefix("a"))
+    println("abcabc".removePrefix("abc"))
+    println("hello".removePrefix("hello world"))
+
+    // removeSuffix basic cases
+    println("hello".removeSuffix("lo"))
+    println("hello".removeSuffix("world"))
+    println("hello".removeSuffix("hello"))
+    println("hello".removeSuffix(""))
+    println("".removeSuffix("lo"))
+    println("".removeSuffix(""))
+
+    // removeSuffix edge cases
+    println("aaa".removeSuffix("a"))
+    println("abcabc".removeSuffix("abc"))
+    println("hello".removeSuffix("say hello"))
+
+    // removeSurrounding with prefix and suffix
+    println("[hello]".removeSurrounding("[", "]"))
+    println("[hello]".removeSurrounding("(", ")"))
+    println("<<hello>>".removeSurrounding("<<", ">>"))
+    println("hello".removeSurrounding("", ""))
+    println("".removeSurrounding("[", "]"))
+    println("[]".removeSurrounding("[", "]"))
+
+    // removeSurrounding with single delimiter
+    println("**foo**".removeSurrounding("*"))
+    println("\"hello\"".removeSurrounding("\""))
+    println("hello".removeSurrounding("*"))
+    println("*hello".removeSurrounding("*"))
+    println("hello*".removeSurrounding("*"))
+    println("".removeSurrounding("*"))
+    println("**".removeSurrounding("*"))
+
+    // chaining
+    println("<<hello>>".removePrefix("<<").removeSuffix(">>"))
+    println("prefix_hello_suffix".removePrefix("prefix_").removeSuffix("_suffix"))
+
+    // removePrefix/removeSuffix with special characters
+    println("hello\nworld".removePrefix("hello\n"))
+    println("hello\tworld".removeSuffix("\tworld"))
+}
+
+private fun case_string_remove_suffix() {
+    // Basic removeSuffix
+    println("hello world".removeSuffix("world"))
+    println("hello world".removeSuffix("hello"))
+    println("hello".removeSuffix(""))
+    println("".removeSuffix("abc"))
+    println("".removeSuffix(""))
+
+    // Suffix equals the whole string
+    println("abc".removeSuffix("abc"))
+    println("a".removeSuffix("a"))
+
+    // Suffix longer than the string
+    println("hi".removeSuffix("hello"))
+
+    // Case sensitivity
+    println("HelloWorld".removeSuffix("world"))
+    println("HelloWorld".removeSuffix("World"))
+
+    // Special characters
+    println("foo.bar.kt".removeSuffix(".kt"))
+    println("path/to/file".removeSuffix("/file"))
+    println("data\n".removeSuffix("\n"))
+    println("tab\there".removeSuffix("\there"))
+
+    // Unicode
+    println("こんにちは世界".removeSuffix("世界"))
+    println("café".removeSuffix("é"))
+
+    // Repeated suffix pattern
+    println("aaa".removeSuffix("a"))
+    println("abcabc".removeSuffix("abc"))
+
+    // Chain calls
+    println("file.tar.gz".removeSuffix(".gz").removeSuffix(".tar"))
+
+    // Result type check – still a String
+    val result: String = "test.txt".removeSuffix(".txt")
+    println(result)
+    println(result.length)
+}
+
+private fun case_string_remove_surrounding() {
+    // 1-arg overload: removeSurrounding(delimiter)
+    // Removes delimiter from both start and end if present
+    println("**hello**".removeSurrounding("**"))
+    println("*hello*".removeSurrounding("*"))
+    println("\"quoted\"".removeSurrounding("\""))
+
+    // 1-arg: delimiter not present on both sides -> unchanged
+    println("**hello".removeSurrounding("**"))
+    println("hello**".removeSurrounding("**"))
+    println("hello".removeSurrounding("**"))
+
+    // 1-arg: empty delimiter -> unchanged
+    println("hello".removeSurrounding(""))
+
+    // 1-arg: empty string with empty delimiter
+    println("".removeSurrounding(""))
+
+    // 1-arg: string equals delimiter twice (prefix+suffix)
+    println("****".removeSurrounding("**"))
+
+    // 1-arg: string equals single delimiter (too short)
+    println("**".removeSurrounding("**"))
+
+    // 1-arg: delimiter longer than string
+    println("hi".removeSurrounding("hello"))
+
+    // 2-arg overload: removeSurrounding(prefix, suffix)
+    println("[hello]".removeSurrounding("[", "]"))
+    println("<tag>".removeSurrounding("<", ">"))
+    println("(wrapped)".removeSurrounding("(", ")"))
+
+    // 2-arg: prefix present but suffix missing -> unchanged
+    println("[hello".removeSurrounding("[", "]"))
+
+    // 2-arg: suffix present but prefix missing -> unchanged
+    println("hello]".removeSurrounding("[", "]"))
+
+    // 2-arg: neither present -> unchanged
+    println("hello".removeSurrounding("[", "]"))
+
+    // 2-arg: empty prefix and suffix
+    println("hello".removeSurrounding("", ""))
+
+    // 2-arg: multi-char prefix and suffix
+    println("<<hello>>".removeSurrounding("<<", ">>"))
+    println("ABChelloXYZ".removeSurrounding("ABC", "XYZ"))
+
+    // 2-arg: prefix/suffix overlap region (string just = prefix + suffix)
+    println("[]".removeSurrounding("[", "]"))
+    println("<<>>".removeSurrounding("<<", ">>"))
+
+    // 2-arg: prefix longer than string
+    println("hi".removeSurrounding("hello", "]"))
+
+    // 2-arg: suffix longer than string
+    println("hi".removeSurrounding("[", "hello"))
+
+    // Chain calls
+    println("[[hello]]".removeSurrounding("[", "]").removeSurrounding("[", "]"))
+
+    // With string templates
+    val delim = "*"
+    println("*test*".removeSurrounding(delim))
+
+    // Unicode content
+    println("*\u3053\u3093\u306B\u3061\u306F*".removeSurrounding("*"))
+
+    // Return type is String
+    val result: String = "xhellox".removeSurrounding("x")
+    println(result)
+}
+
+private fun case_string_replace_first_char() {
+    println("hello".replaceFirstChar { 'H' })
+    println("Hello".replaceFirstChar { 'h' })
+    println("".replaceFirstChar { 'X' })
+}
+
+private fun case_string_replaceafter() {
+    println("a:b:c".replaceAfter(":", "X", "MISS"))
+    println("abc".replaceAfter(":", "X", "MISS"))
+    println("abc".replaceAfter(":", "X"))
+    println("abc".replaceAfter("", "X", "MISS"))
+    println("abc".replaceAfter("abc", "X", "MISS"))
+    println("abc".replaceAfter("c", "X", "MISS"))
+    println("a:b:c".replaceAfter(':', "X", "MISS"))
+    println("abc".replaceAfter(':', "X", "MISS"))
+    println("abc".replaceAfter(':', "X"))
+    println("abc".replaceAfter(delimiter = ':', replacement = "X"))
+    println("abc".replaceAfter('a', "X", "MISS"))
+    val replaceAfter: (String, String, String) -> String = String::replaceAfter
+    println(replaceAfter("abc", ":", "X"))
+}
+
+private fun case_string_replaceafterlast() {
+    println("a:b:c".replaceAfterLast(":", "X", "MISS"))
+    println("abc".replaceAfterLast(":", "X", "MISS"))
+    println("abc".replaceAfterLast(":", "X"))
+    println("abc".replaceAfterLast("", "X", "MISS"))
+    println("".replaceAfterLast("", "X", "MISS"))
+    println("abc".replaceAfterLast("abc", "X", "MISS"))
+    println("abc".replaceAfterLast("c", "X", "MISS"))
+    println("a:b:c".replaceAfterLast(':', "X", "MISS"))
+    println("abc".replaceAfterLast(':', "X", "MISS"))
+    println("abc".replaceAfterLast(':', "X"))
+    println("abc".replaceAfterLast('a', "X", "MISS"))
+}
+
+private fun case_string_replacebefore() {
+    println("a:b:c".replaceBefore(":", "X", "MISS"))
+    println("abc".replaceBefore(":", "X", "MISS"))
+    println("abc".replaceBefore(":", "X"))
+    println("abc".replaceBefore("", "X", "MISS"))
+    println("".replaceBefore("", "X", "MISS"))
+    println("abc".replaceBefore("abc", "X", "MISS"))
+    println("abc".replaceBefore("a", "X", "MISS"))
+    println("a:b:c".replaceBefore(':', "X", "MISS"))
+    println("abc".replaceBefore(':', "X", "MISS"))
+    println("abc".replaceBefore(':', "X"))
+    println("abc".replaceBefore('c', "X", "MISS"))
+}
+
+private fun case_string_replacebeforelast() {
+    println("a:b:c".replaceBeforeLast(":", "X", "MISS"))
+    println("abc".replaceBeforeLast(":", "X", "MISS"))
+    println("abc".replaceBeforeLast(":", "X"))
+    println("abc".replaceBeforeLast("", "X", "MISS"))
+    println("".replaceBeforeLast("", "X", "MISS"))
+    println("abc".replaceBeforeLast("abc", "X", "MISS"))
+    println("abc".replaceBeforeLast("a", "X", "MISS"))
+    println("a:b:c".replaceBeforeLast(':', "X", "MISS"))
+    println("abc".replaceBeforeLast(':', "X", "MISS"))
+    println("abc".replaceBeforeLast(':', "X"))
+    println("abc".replaceBeforeLast('c', "X", "MISS"))
+    println("abc".replaceBeforeLast('a', "X", "MISS"))
+}
+
+private fun case_string_replaceindent() {
+    println("a\n b".replaceIndent("&gt;"))
+    println("---")
+    println("\n    alpha\n      beta\n   gamma\n".replaceIndent(">>"))
+    println("  alpha\n\n    beta\n".replaceIndent("x"))
+    println("  first\n    \n  last".replaceIndent("|").replace(" ", "_"))
+    println(" \n   \n".replaceIndent("!").replace(" ", "_"))
+    println("<" + "".replaceIndent(">") + ">")
+    println("  default\n  value".replaceIndent())
+    println("plain\n  indented\n".replaceIndent(">"))
+    println("  first\r\n    second\r third\n".replaceIndent("|").replace("\n", "/"))
+}
+
+private fun case_string_search_non_ascii() {
+    val s = "こんにちは世界こんにちは"
+    println(s.contains("世界"))
+    println(s.contains("せかい"))
+    println(s.indexOf("世界"))
+    println(s.indexOf("こんにちは"))
+    println(s.indexOf("こんにちは", 1))
+    println(s.lastIndexOf("こんにちは"))
+    println(s.lastIndexOf('ち'))
+    println(s.indexOfAny(charArrayOf('世', '界')))
+    println(s.lastIndexOfAny(charArrayOf('世', '界')))
+    println(s.indexOfAny(listOf("世界", "こんにちは")))
+    println(s.findAnyOf(listOf("世界", "こんにちは")))
+    println(s.findLastAnyOf(listOf("世界", "こんにちは")))
+    println(s.indexOfFirst { it == '世' })
+    println(s.indexOfLast { it == 'こ' })
+
+    val accented = "café résumé café"
+    println(accented.contains("résumé"))
+    println(accented.indexOf("café", 1))
+    println(accented.lastIndexOf("café"))
+    println(accented.indexOf('é'))
+    println(accented.lastIndexOf('é'))
+}
+
+private fun case_string_slice() {
+    val s = "hello world"
+    println(s.slice(0..4))          // hello
+    println(s.slice(6..10))         // world
+    println(s.slice(0 until 5))     // hello
+    println(s.slice(listOf(0, 1, 4)))   // heo
+
+    val r = 0..4
+    println(s.slice(r))             // hello
+
+    println("abcde".slice(1..3))    // bcd
+    println("abcde".slice(listOf(4, 2, 0))) // eca
+    println("".slice(0 until 0))     // (empty via empty range)
+}
+
+private fun case_string_split_limit_ignorecase() {
+    println("a,b,c,d".split(",", limit = 2))
+    println("aXbXc".split("x", ignoreCase = true))
+    println("aXbXcXd".split("x", ignoreCase = true, limit = 2))
+    println("one::two::three".split("::", limit = 2))
+}
+
+private fun case_string_starts_ends_with() {
+    println("hello".startsWith("he"))
+    println("hello".startsWith("lo"))
+    println("hello".startsWith(""))
+    println("".startsWith(""))
+    println("".startsWith("x"))
+    println("hello".startsWith("hello"))
+    println("hello".startsWith("hello world"))
+
+    println("Hello".startsWith("hell", true))
+    println("Hello".startsWith("hell", false))
+    println("Hello".startsWith("HELLO", true))
+
+    println("hello".startsWith("ll", 2))
+    println("hello".startsWith("lo", 3))
+    println("hello".startsWith("LO", 3, true))
+    println("hello".startsWith("x", 10))
+
+    println("hello".startsWith('h'))
+    println("hello".startsWith('H'))
+    println("hello".startsWith('H', true))
+    println("".startsWith('h'))
+
+    println("hello".endsWith("lo"))
+    println("hello".endsWith("he"))
+    println("hello".endsWith(""))
+    println("hello".endsWith("hello"))
+    println("hello".endsWith("say hello"))
+
+    println("Hello".endsWith("LLO", true))
+    println("Hello".endsWith("LLO", false))
+
+    println("hello".endsWith('o'))
+    println("hello".endsWith('O'))
+    println("hello".endsWith('O', true))
+    println("".endsWith('o'))
+
+    println("hello world".startsWith("hello") && "hello world".endsWith("world"))
+    println("こんにちは".startsWith("こん"))
+    println("こんにちは".endsWith("にちは"))
+    println("こんにちは".startsWith("にちは"))
+}
+
+private fun case_string_substring_before_after() {
+    println("hello.world.kt".substringBefore("."))
+    println("hello.world.kt".substringAfter("."))
+    println("hello.world.kt".substringBeforeLast("."))
+    println("hello.world.kt".substringAfterLast("."))
+
+    // String delimiter, not found: default missingDelimiterValue = this.
+    println("nodelimiter".substringBefore("."))
+    println("nodelimiter".substringAfter("."))
+    println("nodelimiter".substringBeforeLast("."))
+    println("nodelimiter".substringAfterLast("."))
+
+    // String delimiter, not found: explicit missingDelimiterValue.
+    println("nodelimiter".substringBefore(".", "MISS"))
+    println("nodelimiter".substringAfter(".", "MISS"))
+    println("nodelimiter".substringBeforeLast(".", "MISS"))
+    println("nodelimiter".substringAfterLast(".", "MISS"))
+
+    // Char delimiter, found and not found.
+    println("hello.world.kt".substringBefore('.'))
+    println("hello.world.kt".substringAfter('.'))
+    println("hello.world.kt".substringBeforeLast('.'))
+    println("hello.world.kt".substringAfterLast('.'))
+    println("nodelimiter".substringBefore('.', "MISS"))
+    println("nodelimiter".substringAfter('.', "MISS"))
+    println("nodelimiter".substringBeforeLast('.', "MISS"))
+    println("nodelimiter".substringAfterLast('.', "MISS"))
+
+    // Multiple occurrences: before/after pick the first, beforeLast/afterLast the last.
+    println("a.b.c.d".substringBefore("."))
+    println("a.b.c.d".substringAfter("."))
+    println("a.b.c.d".substringBeforeLast("."))
+    println("a.b.c.d".substringAfterLast("."))
+
+    // Multi-character String delimiter.
+    println("key::value::extra".substringBefore("::"))
+    println("key::value::extra".substringAfter("::"))
+    println("key::value::extra".substringBeforeLast("::"))
+    println("key::value::extra".substringAfterLast("::"))
+
+    // Empty String delimiter.
+    println("abc".substringBefore(""))
+    println("abc".substringAfter(""))
+    println("abc".substringBeforeLast(""))
+    println("abc".substringAfterLast(""))
+    println("".substringBefore(""))
+    println("".substringAfter(""))
+    println("".substringBeforeLast(""))
+    println("".substringAfterLast(""))
+}
+
+private fun case_string_take_drop() {
+    // take basic cases
+    println("hello".take(2))
+    println("hello".take(0))
+    println("hello".take(5))
+    println("hello".take(100))
+    println("".take(3))
+
+    // takeLast basic cases
+    println("hello".takeLast(2))
+    println("hello".takeLast(0))
+    println("hello".takeLast(5))
+    println("hello".takeLast(100))
+    println("".takeLast(3))
+
+    // drop basic cases
+    println("hello".drop(2) + "|")
+    println("hello".drop(0) + "|")
+    println("hello".drop(5) + "|")
+    println("hello".drop(100) + "|")
+    println("".drop(3) + "|")
+
+    // dropLast basic cases
+    println("hello".dropLast(2) + "|")
+    println("hello".dropLast(0) + "|")
+    println("hello".dropLast(5) + "|")
+    println("hello".dropLast(100) + "|")
+    println("".dropLast(3) + "|")
+
+    // negative count throws IllegalArgumentException
+    try {
+        "hello".take(-1)
+    } catch (e: IllegalArgumentException) {
+        println("take negative iae")
+    }
+    try {
+        "hello".takeLast(-1)
+    } catch (e: IllegalArgumentException) {
+        println("takeLast negative iae")
+    }
+    try {
+        "hello".drop(-1)
+    } catch (e: IllegalArgumentException) {
+        println("drop negative iae")
+    }
+    try {
+        "hello".dropLast(-1)
+    } catch (e: IllegalArgumentException) {
+        println("dropLast negative iae")
+    }
+
+    // BMP Unicode (each character is a single UTF-16 code unit)
+    val u = "こんにちは"
+    println(u.take(2))
+    println(u.takeLast(2))
+    println(u.drop(2) + "|")
+    println(u.dropLast(2) + "|")
+
+    // takeWhile: all / none / partial
+    println("aaabbb".takeWhile { it == 'a' } + "|")
+    println("aaabbb".takeWhile { it == 'z' } + "|")
+    println("aaaaaa".takeWhile { it == 'a' } + "|")
+    println("".takeWhile { it == 'a' } + "|")
+
+    // dropWhile: all / none / partial
+    println("aaabbb".dropWhile { it == 'a' } + "|")
+    println("aaabbb".dropWhile { it == 'z' } + "|")
+    println("aaaaaa".dropWhile { it == 'a' } + "|")
+    println("".dropWhile { it == 'a' } + "|")
+
+    // takeLastWhile: all / none / partial
+    println("aaabbb".takeLastWhile { it == 'b' } + "|")
+    println("aaabbb".takeLastWhile { it == 'z' } + "|")
+    println("bbbbbb".takeLastWhile { it == 'b' } + "|")
+    println("".takeLastWhile { it == 'b' } + "|")
+
+    // dropLastWhile: all / none / partial, String-typed result
+    println("aaabbb".dropLastWhile { it == 'b' } + "|")
+    println("aaabbb".dropLastWhile { it == 'z' } + "|")
+    println("bbbbbb".dropLastWhile { it == 'b' } + "|")
+    println("".dropLastWhile { it == 'b' } + "|")
+    val droppedLast: String = "123abc".dropLastWhile { it.isDigit() }
+    println(droppedLast + "|")
+
+    // chaining
+    println("hello world".drop(6).take(3))
+    println("  trimmed  ".takeWhile { it == ' ' }.length)
+}
+
+private fun case_string_template_complex() {
+    val x = 42
+    println("x = $x")
+    println("x + 1 = ${x + 1}")
+    println("length of hello = ${"hello".length}")
+    val list = listOf(1, 2, 3)
+    println("list = $list, size = ${list.size}")
+    println("condition: ${if (x > 0) "positive" else "non-positive"}")
+    println("\$literal dollar")
+}
+
+private fun case_string_toInt_radix() {
+    println("ff".toInt(16))
+    println("1010".toInt(2))
+    println("77".toInt(8))
+    println("42".toInt(10))
+    println(255.toString(16))
+}
+
+private fun case_string_toboolean() {
+    println("true".toBoolean())
+    println("false".toBoolean())
+    println("True".toBoolean())
+    println("yes".toBoolean())
+    println("".toBoolean())
+    println("true".toBooleanStrict())
+    println("false".toBooleanStrict())
+    try {
+        "yes".toBooleanStrict()
+    } catch (e: IllegalArgumentException) {
+        println(e.message)
+    }
+}
+
+private fun case_string_trimstart_trimend() {
+    println("  hello  ".trimStart())
+    println("  hello  ".trimEnd())
+    println("hello".trimStart())
+    println("hello".trimEnd())
+    println("  ".trimStart())
+    println("  ".trimEnd())
+}
+
+// KUU-589: Kotlin strings compare and index UTF-16 code units without
+// applying Unicode canonical-equivalence normalization.
+private fun case_string_utf16_normalization() {
+    val composed = 0x00E9.toChar().toString()
+    val decomposed = "e" + 0x0301.toChar()
+
+    println("equal=${composed == decomposed}")
+    println("length=${decomposed.length}")
+    println("first=${decomposed.first().code}")
+    println("units=${decomposed.toList().map { it.code }}")
+    println("hash=${composed.hashCode()}/${decomposed.hashCode()}")
+    println("map=${mapOf(composed to 1)[decomposed]}")
+    println("index=${decomposed.indexOf(0x0301.toChar())}")
+    println("replace=${decomposed.replace("e", "a")}")
+    println("angstrom=${0x00C5.toChar().toString() == 0x212B.toChar().toString()}")
+    println("distinct=${listOf(composed, decomposed).distinct().size}")
+
+    val emoji = "😀"
+    val reversedEmoji: String = emoji.reversed()
+    println("emojiHash=${emoji.hashCode()}")
+    println("compare=${emoji.compareTo(0xE000.toChar().toString())}")
+    println("reversedUnits=${reversedEmoji.toList().map { it.code }}")
+}
+
+private fun case_string_zip() {
+    // Basic zip: same length
+    println("abc".zip("XYZ"))
+
+    // Different lengths (shorter truncates)
+    println("ab".zip("XYZ").size)
+    println("XYZ".zip("ab").size)
+
+    // Empty source
+    println("".zip("XYZ").size)
+
+    // Pair access
+    val pairs = "abc".zip("XYZ")
+    for (p in pairs) {
+        println("${p.first}+${p.second}")
+    }
+
+    // Transform variant
+    val joined = "abc".zip("XYZ") { a, b -> "$a$b" }
+    println(joined)
+
+    // CharSequence receiver
+    val cs: CharSequence = "hello"
+    println(cs.zip("HI").size)
+    println(cs.zip("HI") { a, b -> "$a$b" })
+}
+
 fun main() {
     println("[utf8_string_round_trip] ${caseUtf8StringRoundTrip()}")
     println("[integer_overflow_format] ${caseIntegerOverflowAndFormatting()}")
     println("[unsigned_narrowing_regression] ${caseUnsignedNarrowingRegression()}")
     println("[boxed_numeric_sentinels] ${caseBoxedNumericSentinels()}")
+
+    println("[string_api_contract_negative_pad]")
+    case_string_api_contract_negative_pad()
+    println("[string_builder]")
+    case_string_builder()
+    println("[string_builder_capacity]")
+    case_string_builder_capacity()
+    println("[string_builder_index_out_of_bounds]")
+    case_string_builder_index_out_of_bounds()
+    println("[string_builder_insert_typed]")
+    case_string_builder_insert_typed()
+    println("[string_chunked_windowed]")
+    case_string_chunked_windowed()
+    println("[string_compareto]")
+    case_string_compareto()
+    println("[string_contains]")
+    case_string_contains()
+    println("[string_conversions]")
+    case_string_conversions()
+    println("[string_decode_to_string_jvm]")
+    case_string_decode_to_string_jvm()
+    println("[string_equality_content]")
+    case_string_equality_content()
+    println("[string_find]")
+    case_string_find()
+    println("[string_fold]")
+    case_string_fold()
+    println("[string_format_boolean]")
+    case_string_format_boolean()
+    println("[string_format_companion]")
+    case_string_format_companion()
+    println("[string_format_decimal_rounding]")
+    case_string_format_decimal_rounding()
+    println("[string_format_integer_width]")
+    case_string_format_integer_width()
+    println("[string_format_java_compat]")
+    case_string_format_java_compat()
+    println("[string_format_null]")
+    case_string_format_null()
+    println("[string_format_positional]")
+    case_string_format_positional()
+    println("[string_format_spread]")
+    case_string_format_spread()
+    println("[string_format_string_precision]")
+    case_string_format_string_precision()
+    println("[string_get]")
+    case_string_get()
+    println("[string_hof_scalars]")
+    case_string_hof_scalars()
+    println("[string_indent]")
+    case_string_indent()
+    println("[string_index_out_of_bounds_exception]")
+    case_string_index_out_of_bounds_exception()
+    println("[string_indexof_advanced]")
+    case_string_indexof_advanced()
+    println("[string_indexof_char]")
+    case_string_indexof_char()
+    println("[string_indexoffirst_indexoflast]")
+    case_string_indexoffirst_indexoflast()
+    println("[string_is_blank_unicode]")
+    case_string_is_blank_unicode()
+    println("[string_is_char_sequence_runtime_built]")
+    case_string_is_char_sequence_runtime_built()
+    println("[string_is_empty_blank]")
+    case_string_is_empty_blank()
+
+    println("[string_lastindexof_char]")
+    case_string_lastindexof_char()
+    println("[string_lastindexof_defaults]")
+    case_string_lastindexof_defaults()
+    println("[string_literal_line_breaks]")
+    case_string_literal_line_breaks()
+    println("[string_lookup_ignorecase]")
+    case_string_lookup_ignorecase()
+    println("[string_map_then_sum]")
+    case_string_map_then_sum()
+    println("[string_numeric_parse]")
+    case_string_numeric_parse()
+    println("[string_oneach]")
+    case_string_oneach()
+    println("[string_oneachindexed]")
+    case_string_oneachindexed()
+    println("[string_operator_utf16_equality]")
+    case_string_operator_utf16_equality()
+    println("[string_orempty]")
+    case_string_orempty()
+    println("[string_remove_prefix_suffix_surrounding]")
+    case_string_remove_prefix_suffix_surrounding()
+    println("[string_remove_suffix]")
+    case_string_remove_suffix()
+    println("[string_remove_surrounding]")
+    case_string_remove_surrounding()
+    println("[string_replace_first_char]")
+    case_string_replace_first_char()
+    println("[string_replaceafter]")
+    case_string_replaceafter()
+    println("[string_replaceafterlast]")
+    case_string_replaceafterlast()
+    println("[string_replacebefore]")
+    case_string_replacebefore()
+    println("[string_replacebeforelast]")
+    case_string_replacebeforelast()
+    println("[string_replaceindent]")
+    case_string_replaceindent()
+    println("[string_search_non_ascii]")
+    case_string_search_non_ascii()
+    println("[string_slice]")
+    case_string_slice()
+    println("[string_split_limit_ignorecase]")
+    case_string_split_limit_ignorecase()
+    println("[string_starts_ends_with]")
+    case_string_starts_ends_with()
+    println("[string_substring_before_after]")
+    case_string_substring_before_after()
+    println("[string_take_drop]")
+    case_string_take_drop()
+    println("[string_template_complex]")
+    case_string_template_complex()
+    println("[string_toInt_radix]")
+    case_string_toInt_radix()
+    println("[string_toboolean]")
+    case_string_toboolean()
+    println("[string_trimstart_trimend]")
+    case_string_trimstart_trimend()
+    println("[string_utf16_normalization]")
+    case_string_utf16_normalization()
+    println("[string_zip]")
+    case_string_zip()
 }
