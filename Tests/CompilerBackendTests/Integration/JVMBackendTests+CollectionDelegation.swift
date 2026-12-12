@@ -56,8 +56,15 @@ extension JVMBackendTests {
                 val keyed: Map<String, Int> = Keys(mapOf("one" to 1)); println(keyed.keys.contains("chosen"))
             }
             """
+
             let expected = "0\n2\none\ntrue\n2\n1\n20\ntrue\n10\n11\n2\n5\ntrue\ntrue\ntrue\ntrue\n2\n2\ntrue\n2\nfalse\ntrue\n106\n102\n8\ntrue\n109\ntrue\n"
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let abi = try javap(["-p", "-s", "-classpath", output.path, "ReadOnlyList", "ListWrapper", "Keys"])
+            #expect(abi.exitCode == 0)
+            #expect(abi.stdout.contains("java.lang.Object[] toArray();"))
+            #expect(abi.stdout.contains("<T> T[] toArray(T[]);"))
+            #expect(abi.stdout.contains("descriptor: ([Ljava/lang/Object;)[Ljava/lang/Object;"))
+            #expect(!abi.stdout.contains(" getOrDefault("))
             try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = root.appendingPathComponent("reference.jar")
@@ -82,6 +89,7 @@ extension JVMBackendTests {
                     try { emptyList.removeFirst(); } catch (UnsupportedOperationException expected) { System.out.println("removeFirst-blocked"); }
                     Map<String, Integer> keys = new Keys(Collections.singletonMap("one", 1));
                     System.out.println(keys.keySet().contains("chosen"));
+                    System.out.println(keys.getOrDefault("one", -1)); System.out.println(keys.getOrDefault("missing", -1));
                     try { keys.putIfAbsent("one", 2); } catch (UnsupportedOperationException expected) { System.out.println("putIfAbsent-blocked"); }
                     List<Integer> mutable = new ListWrapper<Integer>(new ArrayList<Integer>(Arrays.asList(8, 9)));
                     mutable.add(10); System.out.println(mutable.remove(0)); System.out.println(mutable.size());
@@ -102,7 +110,7 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["-cp", output.path + ":" + library.path, "CollectionConsumer.java"], root: root)
             let consumer = try java(["-cp", root.path + ":" + output.path + ":" + library.path, "CollectionConsumer"])
             #expect(consumer.exitCode == 0)
-            #expect(consumer.stdout == "2\n[3, 5]\ntrue\nfalse\n-1\n3\nfalse\nOperation is not supported for read-only collection\nsort-blocked\nfalse\nremoveFirst-blocked\ntrue\nputIfAbsent-blocked\n8\n2\n1\ntrue\n[8, 9]\n[8, 9]\n[]\n[]\n106\n102\n1\n")
+            #expect(consumer.stdout == "2\n[3, 5]\ntrue\nfalse\n-1\n3\nfalse\nOperation is not supported for read-only collection\nsort-blocked\nfalse\nremoveFirst-blocked\ntrue\n1\n-1\nputIfAbsent-blocked\n8\n2\n1\ntrue\n[8, 9]\n[8, 9]\n[]\n[]\n106\n102\n1\n")
             #expect(consumer.stderr.isEmpty)
             try """
             fun main() {
