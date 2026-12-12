@@ -1014,31 +1014,8 @@ extension CoroutineLoweringPass {
         return rewritten
     }
 
-    private func lambdaExprID(from name: InternedString, interner: StringInterner) -> Int32? {
-        let rawName = interner.resolve(name)
-        let prefix = "kk_lambda_"
-        guard rawName.hasPrefix(prefix) else {
-            return nil
-        }
-        return Int32(rawName.dropFirst(prefix.count))
-    }
-
-    /// Number of leading capture parameters in the suspend function's param
-    /// list — the launcherArgs index of the receiver slot for unmarked
-    /// suspend values lowered captures-first (`[cap0..capN, receiver]`).
-    ///
-    /// When the receiver is an explicit param it sits right after the captures,
-    /// so this index is its position. CoroutineScope-receiver lambdas
-    /// (`launch {}`, `async {}`, `runTest {}` blocks) drop the receiver from
-    /// their params entirely — `this` binds via `contState.scope` — so the slot
-    /// lands one past the last param, where the thunk never reads it; either
-    /// way the captures stay intact. Returning the last param index instead
-    /// (`params.count - 1`) made the runtime-written scope overwrite the final
-    /// capture for those lambdas (KUU-1400).
-    ///
-    /// Returns nil when the function cannot be resolved; non-lambda suspend
-    /// functions have no synthetic capture params and report 0 (their receiver,
-    /// if any, is the first param).
+    // Implicit scope receivers can sit past the end of the parameter list.
+    // Using the final parameter slot would overwrite the last capture.
     func leadingCaptureParamCount(
         for suspendSymbol: SymbolID,
         using rewrite: SuspendRewriteContext
@@ -1046,22 +1023,10 @@ extension CoroutineLoweringPass {
         guard let function = rewrite.module.arena.function(for: suspendSymbol) else {
             return nil
         }
-        guard let exprID = lambdaExprID(from: function.name, interner: rewrite.ctx.interner) else {
-            return 0
-        }
-        // Capture params come from the -2_000_000 band
-        // (`LambdaLowerer.syntheticLambdaCaptureParamSymbol`); the value-param
-        // band boundary for this lambda sits at -1_500_000 - exprID * 256.
-        let boundary = Int64(-1_500_000) - Int64(exprID) * 256
-        var count = 0
-        for param in function.params {
-            if Int64(param.symbol.rawValue) < boundary {
-                count += 1
-            } else {
-                break
-            }
-        }
-        return count
+        return LeanParser.leadingCoroutineCaptureCount(
+            name: rewrite.ctx.interner.resolve(function.name),
+            parameters: function.params
+        )
     }
 
     /// KSP-1573: rewrite `__kk_produce_launch(channel, block)` — the runtime

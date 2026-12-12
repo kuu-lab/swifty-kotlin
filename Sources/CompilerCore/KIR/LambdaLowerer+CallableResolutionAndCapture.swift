@@ -1,5 +1,9 @@
 
 extension LambdaLowerer {
+    static let valueParameterSymbolBase: Int64 = -1_000_000
+    static let captureParameterSymbolBase: Int64 = -2_000_000
+    static let lambdaParameterSymbolStride: Int64 = 256
+
     func bindCoroutineScopeLambdaReceiver(
         _ exprID: ExprID,
         sema: SemaModule,
@@ -36,8 +40,8 @@ extension LambdaLowerer {
 
     func syntheticLambdaParamSymbol(lambdaExprID: ExprID, paramIndex: Int) -> SymbolID {
         boundedNegativeSyntheticSymbol(
-            Int64(-1_000_000)
-                - Int64(lambdaExprID.rawValue) * 256
+            Self.valueParameterSymbolBase
+                - Int64(lambdaExprID.rawValue) * Self.lambdaParameterSymbolStride
                 - Int64(paramIndex)
         )
     }
@@ -48,8 +52,8 @@ extension LambdaLowerer {
 
     func syntheticLambdaCaptureParamSymbol(lambdaExprID: ExprID, captureIndex: Int) -> SymbolID {
         boundedNegativeSyntheticSymbol(
-            Int64(-2_000_000)
-                - Int64(lambdaExprID.rawValue) * 256
+            Self.captureParameterSymbolBase
+                - Int64(lambdaExprID.rawValue) * Self.lambdaParameterSymbolStride
                 - Int64(captureIndex)
         )
     }
