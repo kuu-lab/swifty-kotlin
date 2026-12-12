@@ -121,9 +121,9 @@ struct DeclarationPositionValidator {
 
     private func validateFunction(_ decl: FunDecl, site: OwnerSite) {
         let modifiers = decl.modifiers
-        let pairPlan = incompatiblePairEmissions(
+        let pairPlan = LeanDeclarationModifierConflicts.plan(
             modifiers,
-            pairs: Self.memberConflictPairs,
+            kind: .member,
             invalidModifiers: Self.memberSiteInvalidModifiers(site)
         )
         let conflictCovered = validateVisibilityModifierConflicts(modifiers, range: decl.range)
@@ -252,9 +252,9 @@ struct DeclarationPositionValidator {
         }
         let visibilityCovered = validateVisibilityModifierConflicts(decl.modifiers, range: decl.range)
         let modifiers = decl.modifiers
-        let pairPlan = incompatiblePairEmissions(
+        let pairPlan = LeanDeclarationModifierConflicts.plan(
             modifiers,
-            pairs: Self.memberConflictPairs,
+            kind: .member,
             invalidModifiers: Self.memberSiteInvalidModifiers(site)
         )
         let conflictCovered = visibilityCovered.union(pairPlan.covered)
@@ -610,9 +610,9 @@ struct DeclarationPositionValidator {
         if isValue {
             classInvalid.formUnion([.open, .abstract, .sealed])
         }
-        let pairPlan = incompatiblePairEmissions(
+        let pairPlan = LeanDeclarationModifierConflicts.plan(
             modifiers,
-            pairs: Self.classConflictPairs,
+            kind: .classDecl,
             invalidModifiers: classInvalid
         )
         let conflictCovered = visibilityCovered.union(pairPlan.covered)
@@ -1214,37 +1214,6 @@ struct DeclarationPositionValidator {
         }
     }
 
-    private func incompatiblePairEmissions(
-        _ modifiers: Modifiers,
-        pairs: [(Modifiers, String, Modifiers, String)],
-        invalidModifiers: Modifiers
-    ) -> (emissions: [(String, String)], covered: Modifiers) {
-        var partner: [Modifiers: String] = [:]
-        var hasEarlierPartner: Modifiers = []
-        for (first, firstName, second, secondName) in pairs
-        where modifiers.contains(first) && modifiers.contains(second) {
-            if partner[first] == nil { partner[first] = secondName }
-            if partner[second] == nil { partner[second] = firstName }
-            hasEarlierPartner.insert(second)
-        }
-        var emissions: [(String, String)] = []
-        var covered: Modifiers = []
-        var emitted: Modifiers = []
-        for (first, firstName, second, secondName) in pairs
-        where modifiers.contains(first) && modifiers.contains(second) {
-            for (modifier, name) in [(first, firstName), (second, secondName)]
-            where !emitted.contains(modifier) {
-                if invalidModifiers.contains(modifier), !hasEarlierPartner.contains(modifier) {
-                    continue
-                }
-                emissions.append((name, partner[modifier]!))
-                emitted.insert(modifier)
-                covered.insert(modifier)
-            }
-        }
-        return (emissions, covered)
-    }
-
     private func emitPairConflicts(_ emissions: [(String, String)], range: SourceRange) {
         for (name, partner) in emissions {
             diagnostics?.error(
@@ -1536,29 +1505,6 @@ struct DeclarationPositionValidator {
             }
         }
     }
-
-    private static let memberConflictPairs: [(Modifiers, String, Modifiers, String)] = [
-        (.abstract, "abstract", .final, "final"),
-        (.final, "final", .open, "open"),
-        (.private, "private", .open, "open"),
-        (.private, "private", .abstract, "abstract"),
-        (.private, "private", .override, "override"),
-        (.expect, "expect", .actual, "actual"),
-    ]
-
-    private static let classConflictPairs: [(Modifiers, String, Modifiers, String)] = [
-        (.abstract, "abstract", .final, "final"),
-        (.sealed, "sealed", .final, "final"),
-        (.final, "final", .open, "open"),
-        (.data, "data", .inner, "inner"),
-        (.data, "data", .open, "open"),
-        (.data, "data", .abstract, "abstract"),
-        (.data, "data", .sealed, "sealed"),
-        (.data, "data", .value, "value"),
-        (.inline, "inline", .data, "data"),
-        (.sealed, "sealed", .open, "open"),
-        (.sealed, "sealed", .inner, "inner"),
-    ]
 
     private static func memberSiteInvalidModifiers(_ site: OwnerSite) -> Modifiers {
         switch site {
