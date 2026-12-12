@@ -33,26 +33,54 @@ extension JVMFunctionBuilder {
     }
 
     func localFunctionCaptureValues(_ captures: [JVMAnonymousCapture]) throws -> [JVMValue] {
-        try captures.map { capture in
-            if let name = capture.name, let template = capture.local {
-                let local: Local?
-                if let symbol = template.symbol {
-                    local = scopes.reversed().lazy.compactMap { scope in scope.values.first { $0.symbol == symbol } }.first
-                } else { local = try? lookup(name) }
-                guard let local else { throw fail("Missing JVM local function capture.") }
-                return try convert(local.cell ?? local.value, to: capture.field.type)
-            }
-            for symbol in capture.receiverSymbols {
-                if let receiver = contextualReceivers[symbol] { return try convert(receiver, to: capture.field.type) }
-            }
-            if capture.extensionReceiver, let extensionValue { return try convert(extensionValue, to: capture.field.type) }
-            if let symbol = capture.reifiedClass ?? capture.reifiedNullable ?? capture.reifiedMutableKind {
-                let type = program.sema.types.make(.typeParam(TypeParamType(symbol: symbol)))
-                let token = try materializeReifiedToken(type)
-                return capture.reifiedClass != nil ? token.klass : (capture.reifiedNullable != nil ? token.nullable : token.mutableKind)
-            }
-            throw fail("Missing JVM local function receiver capture.")
+        try captures.map(localFunctionCaptureValue)
+    }
+
+    private func localFunctionCaptureValue(_ capture: JVMAnonymousCapture) throws -> JVMValue {
+        let plan = LeanJVMLocalFunctionCapturePlan(JVMLocalFunctionCaptureInput(
+            hasLocal: capture.name != nil && capture.local != nil,
+            hasLocalSymbol: capture.local?.symbol != nil,
+            receiverCount: UInt64(capture.receiverSymbols.count),
+            hasExtensionReceiver: capture.extensionReceiver,
+            hasReifiedClass: capture.reifiedClass != nil,
+            hasReifiedNullable: capture.reifiedNullable != nil,
+            hasReifiedMutableKind: capture.reifiedMutableKind != nil
+        ))
+        let local: Local?
+        switch plan.localLookup {
+        case .none:
+            local = nil
+        case .name:
+            local = try? lookup(capture.name!)
+        case .symbol:
+            let symbol = capture.local!.symbol!
+            local = scopes.reversed().lazy.compactMap { scope in
+                scope.values.first { $0.symbol == symbol }
+            }.first
         }
+        if plan.localLookup != .none, local == nil {
+            throw fail("Missing JVM local function capture.")
+        }
+
+        func token(_ symbol: SymbolID) throws -> ReifiedRuntimeToken {
+            let type = program.sema.types.make(.typeParam(TypeParamType(symbol: symbol)))
+            return try materializeReifiedToken(type)
+        }
+
+        for source in plan.sources {
+            let input: JVMValue?
+            switch source {
+            case .cell: input = local?.cell
+            case .localValue: input = local?.value
+            case let .contextualReceiver(index): input = contextualReceivers[capture.receiverSymbols[index]]
+            case .extensionReceiver: input = extensionValue
+            case .reifiedClass: return try token(capture.reifiedClass!).klass
+            case .reifiedNullable: return try token(capture.reifiedNullable!).nullable
+            case .reifiedMutableKind: return try token(capture.reifiedMutableKind!).mutableKind
+            }
+            if let input { return try convert(input, to: capture.field.type) }
+        }
+        throw fail("Missing JVM local function receiver capture.")
     }
 
     func bindLocalFunctionCaptures(_ captures: [JVMAnonymousCapture], values: [JVMValue]) throws {
