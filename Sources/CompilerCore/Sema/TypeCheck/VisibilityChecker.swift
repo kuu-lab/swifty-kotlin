@@ -130,45 +130,15 @@ struct VisibilityChecker {
             guard let enclosingClass else {
                 return false
             }
-            var protectedScopeOwner = ownerClass
-            var ownerIsCompanion = false
-            if let companionOwner = symbols.parentSymbol(for: ownerClass),
-               symbols.companionObjectSymbol(for: companionOwner) == ownerClass {
-                protectedScopeOwner = companionOwner
-                ownerIsCompanion = true
-            }
-            // Kotlin/JVM rejects subclass access to a companion's
-            // non-@JvmStatic protected members as "not yet supported": only
-            // the containing class's lexical scope — the class itself and
-            // declarations nested inside it — reaches them, so a subclass
-            // that is not also nested inside the containing class cannot
-            // call them (KUU-3141). An @JvmStatic member is a static of the
-            // containing class and keeps regular subclass semantics.
-            let companionScopeIsLexicalOnly = ownerIsCompanion
-                && !symbols.annotations(for: symbol.id).contains(where: {
-                    KnownCompilerAnnotation.jvmStatic.matches($0.annotationFQName)
-                })
-            var visited: Set<SymbolID> = []
-            var useSiteClass: SymbolID? = enclosingClass
-            while let candidate = useSiteClass, visited.insert(candidate).inserted {
-                if candidate == protectedScopeOwner
-                    || (!companionScopeIsLexicalOnly && isSubclass(candidate, of: protectedScopeOwner)) {
-                    let declarationFile = symbols.sourceFileID(for: symbol.id) ?? symbol.declSite?.start.file
-                    let isClasspathStub = declarationFile.map {
-                        sourceManager?.path(of: $0).hasPrefix("<kswiftk-jvm-import>/") == true
-                    } == true
-                    if isClasspathStub && receiverIsExplicit {
-                        guard let receiverClass,
-                              receiverClass == enclosingClass || isSubclass(receiverClass, of: enclosingClass)
-                        else {
-                            return false
-                        }
-                    }
-                    return true
-                }
-                useSiteClass = symbols.parentSymbol(for: candidate)
-            }
-            return false
+            return LeanProtectedAccessDecision.isAccessible(
+                symbol: symbol,
+                declaringOwner: ownerClass,
+                symbols: symbols,
+                sourceManager: sourceManager,
+                enclosingClass: enclosingClass,
+                receiverClass: receiverClass,
+                receiverIsExplicit: receiverIsExplicit
+            )
         }
     }
 
@@ -202,21 +172,6 @@ struct VisibilityChecker {
 
     private func isLocalOrParameter(_ kind: SymbolKind) -> Bool {
         kind == .local || kind == .valueParameter || kind == .label || kind == .typeParameter
-    }
-
-    private func isSubclass(_ candidate: SymbolID, of ancestor: SymbolID) -> Bool {
-        var visited: Set<Int32> = []
-        var queue = symbols.directSupertypes(for: candidate)
-        var index = 0
-        while index < queue.count {
-            let current = queue[index]
-            index += 1
-            if current == ancestor { return true }
-            if visited.contains(current.rawValue) { continue }
-            visited.insert(current.rawValue)
-            queue.append(contentsOf: symbols.directSupertypes(for: current))
-        }
-        return false
     }
 
     /// `b` is the member's declaring owner; `a` is the use site's innermost
