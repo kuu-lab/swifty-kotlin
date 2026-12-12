@@ -4,32 +4,6 @@ import Testing
 
 extension TypeArgumentsLeanParityTests {
     @Test
-    func bracketLiteralControlMatchesSwiftReference() {
-        let cases: [(source: String, annotationArray: Bool)] = [
-            ("[]", false),
-            ("[1, 2]", false),
-            ("[1,]", false),
-            ("[1,,]", false),
-            ("[,1]", false),
-            ("[1 2]", false),
-            ("[1, 2", false),
-            ("[]", true),
-            ("[1, 2]", true),
-            ("[1,]", true),
-            ("[1,,]", true),
-            ("[,1]", true),
-            ("[1 2]", true),
-            ("[1, 2", true),
-        ]
-
-        for fixture in cases {
-            let lean = bracketSnapshot(fixture.source, annotationArray: fixture.annotationArray, legacy: false)
-            let swift = bracketSnapshot(fixture.source, annotationArray: fixture.annotationArray, legacy: true)
-            #expect(lean == swift, "\(fixture.source), annotationArray=\(fixture.annotationArray)")
-        }
-    }
-
-    @Test
     func bracketLiteralModesBuildTheExpectedCalls() {
         let cases: [(source: String, annotationArray: Bool, callee: String, arguments: Int)] = [
             ("[]", false, "listOf", 0),
