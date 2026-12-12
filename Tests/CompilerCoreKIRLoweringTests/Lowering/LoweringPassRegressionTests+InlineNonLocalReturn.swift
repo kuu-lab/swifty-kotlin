@@ -20,7 +20,7 @@ extension LoweringPassRegressionTests {
         fun lambdaLocal() {
             invokeBlock { return@invokeBlock }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try requireTestValue(ctx.kir, "expected KIR module")
         let lambdas = functionValueTargets(in: module)
@@ -61,7 +61,7 @@ extension LoweringPassRegressionTests {
         fun unitReturn() {
             try { invokeBlock { return@unitReturn } } finally { cleanup(1) }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -76,7 +76,7 @@ extension LoweringPassRegressionTests {
         inline fun around(block: () -> Unit) { block() }
         inline fun value(): Int { around { around { \(returnStatement) } }; return -1 }
         fun main() { println(value()); println("after") }
-        """)
+        """, includeStdlib: true)
         let module = try #require(context.kir)
         let valueSymbol = try #require(module.arena.declarations.compactMap { declaration -> KIRFunction? in
             if case let .function(function) = declaration { return function }
@@ -124,7 +124,7 @@ extension LoweringPassRegressionTests {
                 return 42
             }
             """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         guard let module = ctx.kir else {
             Issue.record("expected KIR module")

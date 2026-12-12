@@ -17,7 +17,7 @@ struct ByteStringBuilderContractTests {
         let selectedLibrary = allowDefaultStdlibLibrary
             ? try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be published") : nil
         let inputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [inputPath], stdlibLibraryPath: selectedLibrary,
+        let ctx = makeCompilationContext(inputs: [inputPath], includeStdlib: true, stdlibLibraryPath: selectedLibrary,
                                          allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: inputPath, contents: Data(source.utf8))
         #expect(ctx.options.stdlibLibraryPath == selectedLibrary)
@@ -195,7 +195,7 @@ struct ByteShortOverloadResolutionTests {
             println(maxOf(1u, 2u, 3u, 4u))
             println(minOf(1u, 2u, 3u, 4u))
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -236,7 +236,7 @@ struct ByteShortOverloadResolutionTests {
                 narrower(43)
             }
             """
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Integer literals should resolve as vararg elements: \(ctx.diagnostics.diagnostics.map { $0.message })")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -268,7 +268,7 @@ struct ByteShortOverloadResolutionTests {
             fun onlyByte(vararg bytes: Byte): Int = bytes.size
             fun main() { onlyByte(128) }
             """
-        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -299,7 +299,7 @@ struct ByteShortOverloadResolutionTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Expected Byte/Short overloads and array operations to resolve without errors: \(ctx.diagnostics.diagnostics.map { $0.message })")
 
@@ -326,7 +326,7 @@ struct ByteArrayConstructorResolutionTests {
     func initializerResolvesToBundledSource() throws {
         let ctx = try semaContext(from: """
         fun make(size: Int): ByteArray = ByteArray(size) { (it + 1).toByte() }
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -350,7 +350,7 @@ struct ByteArrayConstructorResolutionTests {
     func sizeOnlyRemainsCompilerProvidedSpecialCall() throws {
         let ctx = try semaContext(from: """
         fun make(size: Int): ByteArray = ByteArray(size)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,

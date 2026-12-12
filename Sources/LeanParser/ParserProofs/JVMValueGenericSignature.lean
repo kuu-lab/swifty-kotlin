@@ -1,4 +1,4 @@
-import ParserProofs.SignatureClassRefs
+import ParserProofs.ReflectionMetadata
 import Std.Data.HashMap
 
 namespace ParserProofs.JVMValueGenericSignature
