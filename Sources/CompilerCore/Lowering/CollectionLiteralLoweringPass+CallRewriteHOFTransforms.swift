@@ -94,71 +94,68 @@ extension CollectionLiteralLoweringSupport {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-    if callee == lookup.associateByName,
-       arguments.count == 4 || arguments.count == 5,
-       state.listExprIDs.contains(arguments[0].rawValue)
+    let listGroupingCallee: ListGroupingRewriteCallee? = if callee == lookup.groupByName {
+        .groupBy
+    } else if callee == lookup.associateByName {
+        .associateBy
+    } else {
+        nil
+    }
+    if let listGroupingCallee,
+       let plan = ListGroupingRewritePlan.make(
+           callee: listGroupingCallee,
+           argumentCount: arguments.count,
+           receiverIsList: arguments.first.map { state.listExprIDs.contains($0.rawValue) } ?? false,
+           hasDestination: result != nil
+       )
     {
-        let receiverID = arguments[0]
-        let keyLambdaID = arguments[1]
-        let keyClosureRawID = arguments[2]
-        let valueLambdaID = arguments[3]
-        let valueClosureRawID: KIRExprID
-        if arguments.count == 5 {
-            valueClosureRawID = arguments[4]
-        } else {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            valueClosureRawID = zeroExpr
+        var orderedArguments: [KIRExprID] = []
+        orderedArguments.reserveCapacity(plan.arguments.count)
+        for argument in plan.arguments {
+            switch argument {
+            case let .source(index):
+                orderedArguments.append(arguments[index])
+            case .zero:
+                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                orderedArguments.append(zeroExpr)
+            }
         }
-        appendCallWithTrackedResult(
-            callee: lookup.kkListAssociateByTransformName,
-            arguments: [receiverID, keyLambdaID, keyClosureRawID, valueLambdaID, valueClosureRawID],
-            result: result,
+
+        let runtimeCallee: InternedString = switch plan.target {
+        case .groupBy: lookup.kkListGroupByName
+        case .groupByTransform: lookup.kkListGroupByTransformName
+        case .associateBy: lookup.kkListAssociateByName
+        case .associateByTransform: lookup.kkListAssociateByTransformName
+        }
+        let callResult = module.arena.appendTemporary(type: nil)
+        loweredBody.append(.call(
+            callee: runtimeCallee,
+            arguments: orderedArguments,
+            result: callResult,
             canThrow: canThrow,
-            thrownResult: thrownResult,
-            trackedAs: .map,
-            module: module,
-            state: &state,
-            loweredBody: &loweredBody
-        )
+            thrownResult: thrownResult
+        ))
+        for step in plan.postCallSteps {
+            switch step {
+            case .trackDestinationAsMap:
+                guard let result else {
+                    preconditionFailure("Lean requested List grouping destination tracking without a destination")
+                }
+                plan.resultKind.insert(result, into: &state)
+            case .trackCallResultAsMap:
+                plan.resultKind.insert(callResult, into: &state)
+            case .copyToDestination:
+                guard let result else {
+                    preconditionFailure("Lean requested a List grouping copy without a destination")
+                }
+                loweredBody.append(.copy(from: callResult, to: result))
+            }
+        }
         return true
     }
 
-    // Arguments: [receiver, keyLambda, keyClosureRaw, valueLambda] (4 args)
-    // or [receiver, keyLambda, keyClosureRaw, valueLambda, valueClosureRaw] (5 args)
-    if callee == lookup.groupByName,
-       arguments.count == 4 || arguments.count == 5,
-       state.listExprIDs.contains(arguments[0].rawValue)
-    {
-        let receiverID = arguments[0]
-        let keyLambdaID = arguments[1]
-        let keyClosureRawID = arguments[2]
-        let valueLambdaID = arguments[3]
-        let valueClosureRawID: KIRExprID
-        if arguments.count == 5 {
-            valueClosureRawID = arguments[4]
-        } else {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            valueClosureRawID = zeroExpr
-        }
-        appendCallWithTrackedResult(
-            callee: lookup.kkListGroupByTransformName,
-            arguments: [receiverID, keyLambdaID, keyClosureRawID, valueLambdaID, valueClosureRawID],
-            result: result,
-            canThrow: canThrow,
-            thrownResult: thrownResult,
-            trackedAs: .map,
-            module: module,
-            state: &state,
-            loweredBody: &loweredBody
-        )
-        return true
-    }
-
-    if callee == lookup.groupByName
-        || callee == lookup.associateByName || callee == lookup.associateWithName || callee == lookup.associateName
-    {
+    if callee == lookup.associateWithName || callee == lookup.associateName {
         if arguments.count == 2 || arguments.count == 3 {
             let receiverID = arguments[0]
             let lambdaID = arguments[1]
@@ -172,8 +169,6 @@ extension CollectionLiteralLoweringSupport {
                     closureRawID = zeroExpr
                 }
                 let kkName: InternedString = switch callee {
-                case lookup.groupByName: lookup.kkListGroupByName
-                case lookup.associateByName: lookup.kkListAssociateByName
                 case lookup.associateWithName: lookup.kkListAssociateWithName
                 case lookup.associateName: lookup.kkListAssociateName
                 default: callee
@@ -188,13 +183,7 @@ extension CollectionLiteralLoweringSupport {
                     thrownResult: thrownResult
                 ))
 
-                if callee == lookup.groupByName, let result {
-                    state.mapExprIDs.insert(result.rawValue)
-                    state.mapExprIDs.insert(hofResult.rawValue)
-                }
-                if callee == lookup.associateByName || callee == lookup.associateWithName || callee == lookup.associateName,
-                   let result
-                {
+                if let result {
                     state.mapExprIDs.insert(result.rawValue)
                     state.mapExprIDs.insert(hofResult.rawValue)
                 }
