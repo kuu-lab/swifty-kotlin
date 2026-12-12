@@ -4,11 +4,11 @@ namespace ParserProofs.Tests.ErasedBridgeChecks
 
 open ParserProofs.ErasedBridgeChecks
 
-example : acceptsNull [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .other, false, 0, none⟩] 1 = false := by native_decide
-example : barrierCheckType [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .other, false, 0, none⟩] 1 = some 2 := by native_decide
-example : acceptsNull [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .typeParam, true, 11, some 3⟩, ⟨3, .other, false, 0, none⟩] 1 = true := by native_decide
-example : barrierCheckType [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .typeParam, true, 11, some 3⟩, ⟨3, .other, false, 0, none⟩] 1 = some 3 := by native_decide
-example : acceptsNull [⟨1, .typeParam, false, 10, some 1⟩] 1 = true ∧ barrierCheckType [⟨1, .typeParam, false, 10, some 1⟩] 1 = none := by native_decide
+example : acceptsNull [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .other, false, 0, none⟩] 1 = false := by decide
+example : barrierCheckType [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .other, false, 0, none⟩] 1 = some 2 := by decide
+example : acceptsNull [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .typeParam, true, 11, some 3⟩, ⟨3, .other, false, 0, none⟩] 1 = true := by decide
+example : barrierCheckType [⟨1, .typeParam, false, 10, some 2⟩, ⟨2, .typeParam, true, 11, some 3⟩, ⟨3, .other, false, 0, none⟩] 1 = some 3 := by decide
+example : acceptsNull [⟨1, .typeParam, false, 10, some 1⟩] 1 = true ∧ barrierCheckType [⟨1, .typeParam, false, 10, some 1⟩] 1 = none := by decide
 
 private def castNodes : List TypeNode :=
   [⟨1, .typeParam, false, 10, some 2⟩,
