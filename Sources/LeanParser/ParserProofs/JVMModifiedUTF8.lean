@@ -74,42 +74,38 @@ private theorem decodeEncodedUnit (unit : UInt16) (rest : List UInt8)
   unfold encodeUnit
   dsimp only
   split
-  · rename_i ascii
-    simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
+  · simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
     rw [decodeFrom.eq_def]
-    simp [lead, Nat.mod_eq_of_lt (show unit.toNat < 256 by omega), ascii]
-  · rename_i nonAscii
-    split
-    · rename_i two
-      have leadValue : (192 + unit.toNat / 64) % 256 = 192 + unit.toNat / 64 := by omega
-      have next : (128 + unit.toNat % 64) % 256 = 128 + unit.toNat % 64 := by omega
-      have twoByteLead : 192 ≤ 192 + unit.toNat / 64 ∧ 192 + unit.toNat / 64 < 224 := by omega
-      have notASCII : ¬ (0 < 192 + unit.toNat / 64 ∧ 192 + unit.toNat / 64 < 128) := by omega
-      have cont : 128 ≤ 128 + unit.toNat % 64 ∧ 128 + unit.toNat % 64 < 192 := by omega
-      simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
+    have hlead : lead (UInt8.ofNat unit.toNat) = .ascii := by grind [lead]
+    simp only [hlead]
+    congr 2
+    apply UInt16.toNat_inj.mp
+    grind
+  · split
+    · simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
       rw [decodeFrom.eq_def]
-      simp [lead, UInt8.toNat_ofNat, leadValue, next, twoByteLead, notASCII, continuation, cont]
-      congr 2
-      apply UInt16.toNat_inj.mp
-      simp [UInt16.toNat_add, UInt16.toNat_mul]
-      omega
-    · rename_i three
-      have leadValue : (224 + unit.toNat / 4096) % 256 = 224 + unit.toNat / 4096 := by omega
-      have middle : (128 + unit.toNat / 64 % 64) % 256 = 128 + unit.toNat / 64 % 64 := by omega
-      have last : (128 + unit.toNat % 64) % 256 = 128 + unit.toNat % 64 := by omega
-      have threeByteLead : 224 ≤ 224 + unit.toNat / 4096 ∧ 224 + unit.toNat / 4096 < 240 := by omega
-      have notTwo : ¬ (192 ≤ 224 + unit.toNat / 4096 ∧ 224 + unit.toNat / 4096 < 224) := by omega
-      have notASCII : ¬ (0 < 224 + unit.toNat / 4096 ∧ 224 + unit.toNat / 4096 < 128) := by omega
-      have cont₁ : 128 ≤ 128 + unit.toNat / 64 % 64 ∧ 128 + unit.toNat / 64 % 64 < 192 := by omega
-      have cont₂ : 128 ≤ 128 + unit.toNat % 64 ∧ 128 + unit.toNat % 64 < 192 := by omega
-      simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
+      dsimp only
+      have hlead : lead (UInt8.ofNat (192 + unit.toNat / 64)) = .two := by grind [lead]
+      have hcont : continuation (UInt8.ofNat (128 + unit.toNat % 64)) := by grind [continuation]
+      rw [hlead]
+      simp only [hcont, ↓reduceIte]
+      have harg : UInt16.ofNat (((UInt8.ofNat (192 + unit.toNat / 64)).toNat - 192) * 64 +
+          ((UInt8.ofNat (128 + unit.toNat % 64)).toNat - 128)) = unit :=
+        UInt16.toNat_inj.mp (by grind)
+      grind
+    · simp only [List.cons_append, List.nil_append, List.length_cons, List.length_nil]
       rw [decodeFrom.eq_def]
-      simp [lead, UInt8.toNat_ofNat, leadValue, middle, last, threeByteLead, notTwo, notASCII,
-        continuation, cont₁, cont₂]
-      congr 2
-      apply UInt16.toNat_inj.mp
-      simp [UInt16.toNat_add, UInt16.toNat_mul]
-      omega
+      dsimp only
+      have hlead : lead (UInt8.ofNat (224 + unit.toNat / 4096)) = .three := by grind [lead]
+      have hcont₁ : continuation (UInt8.ofNat (128 + unit.toNat / 64 % 64)) := by grind [continuation]
+      have hcont₂ : continuation (UInt8.ofNat (128 + unit.toNat % 64)) := by grind [continuation]
+      rw [hlead]
+      simp only [hcont₁, hcont₂, and_self, ↓reduceIte]
+      have harg : UInt16.ofNat (((UInt8.ofNat (224 + unit.toNat / 4096)).toNat - 224) * 4096 +
+          ((UInt8.ofNat (128 + unit.toNat / 64 % 64)).toNat - 128) * 64 +
+          ((UInt8.ofNat (128 + unit.toNat % 64)).toNat - 128)) = unit :=
+        UInt16.toNat_inj.mp (by grind)
+      grind
 
 private theorem decodeEncodedFrom (input units : List UInt16) (offset : Nat) :
     decodeFrom (encode input) offset units = .ok (units.reverse ++ input) := by
@@ -128,32 +124,15 @@ theorem supplementaryWidth (high low : UInt16)
     (h : 0xD800 ≤ high.toNat ∧ high.toNat < 0xDC00)
     (l : 0xDC00 ≤ low.toNat ∧ low.toNat < 0xE000) :
     (encode [high, low]).length = 6 := by
-  have highWide : ¬ high.toNat < 2048 := by omega
-  have lowWide : ¬ low.toNat < 2048 := by omega
-  have highASCII : ¬ (0 < high.toNat ∧ high.toNat < 128) := by omega
-  have lowASCII : ¬ (0 < low.toNat ∧ low.toNat < 128) := by omega
-  simp [encode, encodeUnit, highWide, lowWide, highASCII, lowASCII]
+  grind [encode, encodeUnit]
 
 theorem byteCountBounds (units : List UInt16) :
     units.length ≤ (encode units).length ∧ (encode units).length ≤ 3 * units.length := by
-  induction units with
-  | nil => simp [encode]
-  | cons first rest ih =>
-    simp only [encode, List.flatMap_cons, List.length_append, List.length_cons] at *
-    have width : 1 ≤ (encodeUnit first).length ∧ (encodeUnit first).length ≤ 3 := by
-      by_cases ascii : 0 < first.toNat ∧ first.toNat < 128 <;>
-        by_cases two : first.toNat < 2048 <;> simp [encodeUnit, ascii, two]
-    omega
+  induction units <;> grind [encode, encodeUnit]
 
 theorem classfilePayload (units : List UInt16) (bytes : List UInt8) :
     encodeClassfile units = some bytes ↔ bytes = encode units ∧ bytes.length ≤ maxByteCount := by
-  by_cases fits : (encode units).length ≤ maxByteCount
-  · simp [encodeClassfile, fits, eq_comm (a := encode units)]
-    exact fun h => h ▸ fits
-  · simp [encodeClassfile, fits]
-    intro h
-    rw [h]
-    omega
+  grind [encodeClassfile]
 
 theorem classfileLengthField (units : List UInt16) (bytes : List UInt8)
     (h : encodeClassfile units = some bytes) :
@@ -163,7 +142,7 @@ theorem classfileLengthField (units : List UInt16) (bytes : List UInt8)
 
 theorem classfileLengthRejected (units : List UInt16) :
     encodeClassfile units = none ↔ maxByteCount < (encode units).length := by
-  by_cases fits : (encode units).length ≤ maxByteCount <;> simp [encodeClassfile, fits] <;> omega
+  grind [encodeClassfile]
 
 theorem tooManyUnits (units : List UInt16) (h : maxByteCount < units.length) :
     encodeClassfile units = none := by
