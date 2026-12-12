@@ -170,7 +170,8 @@ struct GenericBoundOverloadConflictTests {
             fun <T : CharSequence> echo(value: T): T
             fun <T : Number> echo(value: T): T
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -189,7 +190,7 @@ struct GenericBoundOverloadConflictTests {
         "fun <T : CharSequence> f(value: List<T>) = 1; fun <U : Number> f(value: List<U>) = 2",
     ])
     func distinctNestedUpperBoundsPermitOverloads(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -201,7 +202,8 @@ struct GenericBoundOverloadConflictTests {
         fun <E, T : Iterable<E>> Assert<T>.atLeast(t: Int) {}
         fun <E, T : Iterable<E>> Assert<T>.atLeast(t: Int) {}
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)]
+            expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)],
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" },
                 "Expected a conflicting declaration: \(ctx.diagnostics.diagnostics)")
@@ -216,7 +218,7 @@ struct GenericBoundOverloadConflictTests {
         "fun <T> f(value: T) = 1; fun <U : Any?> f(value: U) = 2",
     ])
     func matchingOrErasedBoundsStillConflict(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" },
                 "Expected a conflicting declaration: \(ctx.diagnostics.diagnostics)")
     }
@@ -296,7 +298,7 @@ struct GenericNullableStringUpperBoundOperatorTests {
             fun <T : String> concat4(value: T): String = value + "!!"
             fun <T : Int?> invalid(value: T): String = value + "!!"
             fun <T : Number?> unrefinedMember(value: T): Int = value.toInt()
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "Expected only the unrelated operator and unrefined member to fail: \(errors)")
@@ -322,7 +324,7 @@ struct GenericNullableStringUpperBoundOperatorTests {
         let ctx = try semaContext(from: """
         operator fun String?.plus(other: String): String = "CUSTOM"
         fun <T : String?> combine(value: T): String = value + "!!"
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -343,7 +345,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         let ctx = try semaContext(from: """
         fun <T : Double> f(v: T) = v * v
         fun use(value: Double): Double = f(value)
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -357,7 +359,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Double?> f(v: T): Double = if (v != null) v * v else 0.0",
     ])
     func nonNullEvidenceAllowsNullablePrimitiveUpperBounds(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -367,7 +369,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Any?> f(v: T) = v!! * v!!",
     ])
     func nonNullEvidenceDoesNotInventNumericBounds(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -376,7 +378,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Double?, U : T?> f(v: U): Double = if (v != null) v * v else 0.0",
     ])
     func nonNullEvidenceTraversesNullableTypeParameterBounds(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -385,7 +387,7 @@ struct GenericPrimitiveUpperBoundOperatorTests {
         "fun <T : Number?, U : T?> f(v: U) = v!! * v!!",
     ])
     func nullableTypeParameterBoundsStillRequireNumericEvidence(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 

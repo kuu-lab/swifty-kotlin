@@ -27,7 +27,7 @@ struct ExpectActualCompatibilityTests {
             }
             actual fun <T> atomic(initial: T): AtomicRef<T> = error("stub")
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics for a mutable expect property: \(errors)")
@@ -153,7 +153,7 @@ struct ExpectActualCompatibilityTests {
             @OptIn(ExperimentalMultiplatform::class)
             @OptionalExpectation
             expect annotation class JsName(val name: String)
-            """)
+            """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -177,7 +177,7 @@ struct ExpectActualCompatibilityTests {
             @OptionalExpectation
             expect annotation class OptionalTag(val name: String)
             expect fun requiredPlatformValue(): Int
-            """, expecting: [.error("KSWIFTK-MPP-UNRESOLVED")])
+            """, expecting: [.error("KSWIFTK-MPP-UNRESOLVED")], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.map(\.code) == ["KSWIFTK-MPP-UNRESOLVED"], "Unexpected diagnostics: \(errors)")
@@ -190,7 +190,7 @@ struct ExpectActualCompatibilityTests {
                 fun newEncoder(): Int
                 final override fun equals(other: Any?): Boolean
             }
-            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty)
@@ -225,7 +225,7 @@ struct ExpectActualCompatibilityTests {
             """
             actual object O
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -350,7 +350,7 @@ struct ExpectActualCompatibilityTests {
         let ctx = try semaContext(from: """
             package common
             expect fun platformName(): String
-            """, frontendFlags: ["common-module"])
+            """, frontendFlags: ["common-module"], includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Common modules may retain expect declarations: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -383,7 +383,7 @@ struct ExpectActualCompatibilityTests {
                 actual final override fun equals(other: Any?): Boolean = false
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -417,7 +417,7 @@ struct ExpectActualCompatibilityTests {
             actual class F3 actual constructor(actual override val cap: Int) : IP
             actual abstract class F4 { actual val p: Int get() = 0 }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected expect/actual member properties to pair, got: \(errors)")
@@ -457,7 +457,7 @@ struct ExpectActualCompatibilityTests {
                 actual object Formats { actual val ISO: Int = 1 }
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -486,7 +486,7 @@ struct ExpectActualCompatibilityTests {
             }
             class Sub : DP<Int>(8) { override fun produce(): Int = 1 }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected override through expect/actual pair to judge the actual member, got: \(errors)")
@@ -500,7 +500,7 @@ struct ExpectActualCompatibilityTests {
             """
             actual abstract class AC { actual abstract fun name(): String }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -526,7 +526,7 @@ struct ExpectActualCompatibilityTests {
             """
             actual abstract class AC { actual fun name(): String }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -556,7 +556,7 @@ struct ExpectActualCompatibilityTests {
             }
             fun useNativeOrder(): ByteOrder = ByteOrder.nativeOrder()
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -606,7 +606,7 @@ struct ExpectActualCompatibilityTests {
             }
             fun lookup(name: String): Charset = Charset.forName(name)
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Actual-only companion members must resolve through the expect class: \(errors)")
@@ -625,7 +625,7 @@ struct ExpectActualCompatibilityTests {
                 fun newEncoder(): Int
                 final override fun equals(other: Any?): Boolean
             }
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 2, "Expected a missing-body error for each member: \(errors)")
@@ -638,7 +638,7 @@ struct ExpectActualCompatibilityTests {
             expect fun Short.reverseByteOrder(): Short
             fun fromShort(value: Short): Short = value.reverseByteOrder()
             fun UShort.rb(): UShort = toShort().reverseByteOrder().toUShort()
-            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         // Missing actual is diagnosed independently of overload resolution.
         // Both member-style calls must still bind the expect declaration.
@@ -666,7 +666,7 @@ struct ExpectActualCompatibilityTests {
             fun fromShort(value: Short): Short = value.reverseByteOrder()
             fun UShort.rb(): UShort = toShort().reverseByteOrder().toUShort()
             """,
-        ])
+        ], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Linked actual must resolve both calls without ambiguous overloads: \(errors)")
 
@@ -693,7 +693,7 @@ struct ExpectActualCompatibilityTests {
             typealias AliasS = S
             fun useAlias() { val s = AliasS() }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Paired class constructors should not be ambiguous: \(errors)")
@@ -739,7 +739,7 @@ struct ExpectActualCompatibilityTests {
             actual fun mk(): RL = RL()
             fun u(): RL = RL()
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Paired class construction should satisfy the actual function return type: \(errors)")
@@ -768,7 +768,7 @@ struct ExpectActualCompatibilityTests {
             private val shared = RL()
             actual fun mk(): RL = shared
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A value of the paired actual class should satisfy the linked return type: \(errors)")
@@ -790,7 +790,7 @@ struct ExpectActualCompatibilityTests {
                 return synchronized(m) { 42 }
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "An actual class value should satisfy the paired generic function parameter: \(errors)")
@@ -813,7 +813,7 @@ struct ExpectActualCompatibilityTests {
             class IntPool : Pool<Int>(1) {
                 override fun produce(): Int = 42
             }
-            """)
+            """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -975,7 +975,7 @@ struct ExpectActualCompatibilityTests {
         ]
 
         for testCase in cases {
-            let ctx = try semaContext(from: testCase.sources)
+            let ctx = try semaContext(from: testCase.sources, includeStdlib: true)
             try testCase.assertion(ctx)
         }
     }
@@ -1062,7 +1062,7 @@ struct ExpectActualCompatibilityTests {
                 override val id: Int = 1
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -1085,7 +1085,7 @@ struct ExpectActualCompatibilityTests {
                 actual companion object { actual val ZERO = 0 }
             }
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let unresolved = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-MPP-UNRESOLVED"

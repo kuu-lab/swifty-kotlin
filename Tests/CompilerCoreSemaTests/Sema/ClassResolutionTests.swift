@@ -204,7 +204,7 @@ struct ClassNameCompanionResultTests {
             val r = try { ULong } finally { Unit }.MAX_VALUE
             return if (r == ULong.MAX_VALUE) "OK" else "FAIL"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -215,7 +215,7 @@ struct ClassNameCompanionResultTests {
             val c = try { ULong } finally { Unit }
             return if (c.MAX_VALUE == ULong.MAX_VALUE) "OK" else "FAIL"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -231,7 +231,7 @@ struct ClassNameCompanionResultTests {
                 }.MAX_VALUE
             return if (r == ULong.MAX_VALUE) "OK" else "FAIL"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -257,7 +257,7 @@ struct ClassNameCompanionResultTests {
             )
             return if (results.all { it == ULong.MAX_VALUE }) "OK" else "FAIL"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -268,7 +268,7 @@ struct ClassNameCompanionResultTests {
             val c = try { ULong } finally { Unit }
             return c.NOT_A_MEMBER
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
     }
 }
@@ -289,7 +289,7 @@ struct ClassDeprecationTests {
             println(Hidden(2).y)
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         let deprecated = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-DEPRECATED"
@@ -306,7 +306,7 @@ struct ClassDeprecationTests {
             kotlin.native.concurrent.AtomicReference("hi")
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         let deprecated = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-DEPRECATED"
@@ -332,7 +332,7 @@ struct ClassDeprecationTests {
         class OldChild : Old()
         class HiddenChild : Hidden()
         """
-        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         let deprecated = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-DEPRECATED"

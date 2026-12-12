@@ -31,13 +31,36 @@ theorem array_width (f : Field) (start : Nat) :
   unfold Field.next
   omega
 
+inductive Primitive where
+  | byte | short | char | int | long | float | double | boolean | void
+
+def primitive (b : UInt8) : Option Primitive :=
+  match b with
+  | 66 => some .byte
+  | 83 => some .short
+  | 67 => some .char
+  | 73 => some .int
+  | 74 => some .long
+  | 70 => some .float
+  | 68 => some .double
+  | 90 => some .boolean
+  | 86 => some .void
+  | _ => none
+
 def scalarAllowed (b : UInt8) (dimensions : Nat) (allowVoid : Bool) : Bool :=
-  [66, 83, 67, 73, 74, 70, 68, 90].contains b ||
-    (allowVoid && dimensions == 0 && b == 86)
+  match primitive b with
+  | none => false
+  | some .void => allowVoid && dimensions == 0
+  | some _ => true
+
+def arrayComponentStart (bytes : ByteArray) (start stop : Nat) : Nat := Id.run do
+  for i in [start:stop] do
+    if bytes[i]? != some 91 then return i
+  return stop
 
 theorem void_only_as_result (dimensions : Nat) (allowVoid : Bool) :
     scalarAllowed 86 dimensions allowVoid = true ↔ allowVoid = true ∧ dimensions = 0 := by
-  simp [scalarAllowed]
+  simp [scalarAllowed, primitive]
 
 /-- A reference at the end of the array prefixes includes its terminating semicolon. -/
 def referenceField (start marker semi : Nat) : Field := ⟨marker - start, semi + 1 - marker⟩
@@ -49,19 +72,15 @@ theorem reference_consumes_terminator {start marker semi : Nat}
   omega
 
 private def field (bytes : ByteArray) (start : Nat) (allowVoid : Bool) : Option Field := Id.run do
-  let mut dimensions := 0
-  for i in [start:bytes.size] do
-    let b := bytes[i]!
-    if b == 91 then
-      dimensions := dimensions + 1
-      if dimensions > 255 then return none
-    else if b == 76 then
-      let some stop := referenceEnd bytes (i + 1) | return none
-      return some (referenceField start i (stop - 1))
-    else
-      if scalarAllowed b dimensions allowVoid then
-        return some ⟨dimensions, 1⟩
-      return none
+  let component := arrayComponentStart bytes start (min bytes.size (start + 256))
+  let dimensions := component - start
+  if dimensions > 255 then return none
+  let some marker := bytes[component]? | return none
+  if marker == 76 then
+    let some stop := referenceEnd bytes (component + 1) | return none
+    return some (referenceField start component (stop - 1))
+  if scalarAllowed marker dimensions allowVoid then
+    return some ⟨dimensions, 1⟩
   return none
 
 /-- Each accepted boundary advances into the input and stays within its extent. -/

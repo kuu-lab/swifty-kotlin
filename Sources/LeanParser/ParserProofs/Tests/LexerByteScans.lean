@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.LexerByteScans
+import ParserProofs.Runtime.FrontendLexerRuntime
 
 set_option warningAsError true
 

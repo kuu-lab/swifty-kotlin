@@ -424,8 +424,10 @@ extension JVMFunctionBuilder {
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/full/KClasses", name == "createInstance" ? name : "get" + name.prefix(1).uppercased() + name.dropFirst(), [sourceType], result, arguments: [requireValue(receiverID)], resolved: program.expressionType(id)))
         }
         guard isCallable || ownerName == "java/lang/Class" else { return nil }
-        let receiver = try requireValue(receiverID)
+        // Keep the receiver unevaluated until a branch below owns the member
+        // shape; function values can belong to later intrinsic families.
         if name == "call", isCallable {
+            let receiver = try requireValue(receiverID)
             let array = try reflectionCallArgumentArray(args)
             let logical = try program.expressionType(id)
             let resultType: JVMValueType = logical == .unit ? .reference("kotlin/Unit", nullable: false) : logical
@@ -434,6 +436,7 @@ extension JVMFunctionBuilder {
         if name == "callBy", isCallable {
             guard args.count == 1, !args[0].isSpread else { throw fail("JVM reflection callBy requires one argument map.", id) }
             let mapType: JVMValueType = .reference("java/util/Map", nullable: false)
+            let receiver = try requireValue(receiverID)
             let arguments = try convert(requireValue(args[0].expr), to: mapType)
             let logical = try program.expressionType(id)
             let resultType: JVMValueType = logical == .unit ? .reference("kotlin/Unit", nullable: false) : logical
@@ -443,28 +446,34 @@ extension JVMFunctionBuilder {
         if let propertyOwner, name == "getDelegate", args.isEmpty, arena.isExplicitCall(id),
            ["kotlin/reflect/KProperty0", "kotlin/reflect/KMutableProperty0"].contains(propertyOwner) {
             let type = JVMValueType.reference("kotlin/reflect/KProperty0", nullable: false)
+            let receiver = try requireValue(receiverID)
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KProperty0", name, [], object, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
         }
         if let propertyOwner, name == "invoke", args.isEmpty, arena.isExplicitCall(id),
            ["kotlin/reflect/KProperty0", "kotlin/reflect/KMutableProperty0", "kotlin/reflect/KProperty0$Getter"].contains(propertyOwner) {
             let type = JVMValueType.reference("kotlin/jvm/functions/Function0", nullable: false)
+            let receiver = try requireValue(receiverID)
             return JVMIntrinsicResult(value: try jdkCall("kotlin/jvm/functions/Function0", name, [], object, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
         }
         if propertyOwner == "kotlin/reflect/KMutableProperty0$Setter", name == "invoke", args.count == 1, arena.isExplicitCall(id) {
             let type = JVMValueType.reference("kotlin/jvm/functions/Function1", nullable: false)
             let result = JVMValueType.reference("kotlin/Unit", nullable: false)
+            let receiver = try requireValue(receiverID)
             return JVMIntrinsicResult(value: try jdkCall("kotlin/jvm/functions/Function1", name, [object], object, receiver: convert(receiver, to: type), arguments: [requireValue(args[0].expr)], interface: true, resolved: result))
         }
         if let propertyOwner, ["get", "set"].contains(name), arena.isExplicitCall(id) {
+            let receiver = try requireValue(receiverID)
             let types = Array(repeating: object, count: args.count)
             let values = try args.map { try requireValue($0.expr) }
             return JVMIntrinsicResult(value: try jdkCall(propertyOwner, name, types, name == "set" ? .unit : object, receiver: receiver, arguments: values, interface: true, resolved: name == "set" ? .unit : program.expressionType(id)))
         }
         if name == "isInstance", args.count == 1, isClass || ownerName == "java/lang/Class" {
+            let receiver = try requireValue(receiverID)
             return JVMIntrinsicResult(value: try jdkCall(ownerName, name, [object], .boolean, receiver: receiver, arguments: [requireValue(args[0].expr)], interface: isClass))
         }
         if !arena.isExplicitCall(id), args.isEmpty {
             if ownerName == "java/lang/Class", name == "enumConstants" {
+                let receiver = try requireValue(receiverID)
                 let result: JVMValueType = .reference("[Ljava/lang/Object;", nullable: true)
                 return JVMIntrinsicResult(value: try jdkCall(ownerName, "getEnumConstants", [], result,
                     receiver: receiver, resolved: program.expressionType(id)))
@@ -472,21 +481,25 @@ extension JVMFunctionBuilder {
             if let propertyOwner, name == "getter", ["kotlin/reflect/KProperty0", "kotlin/reflect/KMutableProperty0"].contains(propertyOwner) {
                 let type = JVMValueType.reference("kotlin/reflect/KProperty0", nullable: false)
                 let getter = JVMValueType.reference("kotlin/reflect/KProperty0$Getter", nullable: false)
+                let receiver = try requireValue(receiverID)
                 return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KProperty0", "getGetter", [], getter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
             }
             if let propertyOwner, name == "getter", ["kotlin/reflect/KProperty", "kotlin/reflect/KMutableProperty", "kotlin/reflect/KProperty1", "kotlin/reflect/KMutableProperty1"].contains(propertyOwner) {
                 let type = JVMValueType.reference("kotlin/reflect/KProperty", nullable: false)
                 let getter = JVMValueType.reference("kotlin/reflect/KProperty$Getter", nullable: false)
+                let receiver = try requireValue(receiverID)
                 return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KProperty", "getGetter", [], getter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
             }
             if propertyOwner == "kotlin/reflect/KMutableProperty0", name == "setter" {
                 let type = JVMValueType.reference("kotlin/reflect/KMutableProperty0", nullable: false)
                 let setter = JVMValueType.reference("kotlin/reflect/KMutableProperty0$Setter", nullable: false)
+                let receiver = try requireValue(receiverID)
                 return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KMutableProperty0", "getSetter", [], setter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
             }
             if let propertyOwner, name == "setter", ["kotlin/reflect/KMutableProperty", "kotlin/reflect/KMutableProperty1"].contains(propertyOwner) {
                 let type = JVMValueType.reference("kotlin/reflect/KMutableProperty", nullable: false)
                 let setter = JVMValueType.reference("kotlin/reflect/KMutableProperty$Setter", nullable: false)
+                let receiver = try requireValue(receiverID)
                 return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KMutableProperty", "getSetter", [], setter, receiver: convert(receiver, to: type), interface: true, resolved: program.expressionType(id)))
             }
             let callableProperties = ["name", "parameters", "returnType", "isInline", "isOperator", "isSuspend", "isLateinit", "isConst"]
@@ -499,6 +512,7 @@ extension JVMFunctionBuilder {
             else if ["kotlin/reflect/KParameter", "kotlin/reflect/KType"].contains(ownerName) { declaring = ownerName }
             else if callableProperties.contains(name) { declaring = ["isInline", "isOperator", "isSuspend"].contains(name) ? "kotlin/reflect/KFunction" : (["isLateinit", "isConst"].contains(name) ? "kotlin/reflect/KProperty" : "kotlin/reflect/KCallable") }
             if let declaring {
+                let receiver = try requireValue(receiverID)
                 if name == "objectInstance" { result = object }
                 if name == "classifier" { result = .reference("kotlin/reflect/KClassifier", nullable: true) }
                 let methodName = name.hasPrefix("is") ? name : "get" + name.prefix(1).uppercased() + name.dropFirst()

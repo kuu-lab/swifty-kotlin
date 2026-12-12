@@ -14,57 +14,63 @@ extension TypeCheckDriver {
                     continue
                 }
 
-                if fqName == ["kotlin", "js", "ExperimentalJsFileName"] {
-                    if !annotation.arguments.isEmpty {
-                        diagnostics.error(
-                            "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY",
-                            "Annotation 'ExperimentalJsFileName' does not accept arguments.",
-                            range: file.range
-                        )
-                    }
-                    continue
+                let kind: LeanParser.JsFileNameAnnotationKind
+                switch fqName {
+                case ["kotlin", "js", "JsFileName"]: kind = .fileName
+                case ["kotlin", "js", "ExperimentalJsFileName"]: kind = .experimentalMarker
+                default: continue
                 }
-                guard fqName == ["kotlin", "js", "JsFileName"] else { continue }
 
-                guard annotation.arguments.count == 1 else {
-                    diagnostics.error(
+                let argumentCount = annotation.arguments.count
+                var decision = LeanParser.jsFileNameArgumentDecision(
+                    kind: kind, argumentCount: argumentCount, evidence: .uninspected
+                )
+                var constantType: String?
+                if decision == .inspectArgument {
+                    let rawArgument = SemaAnnotationArgument.value(annotation.arguments[0], parameterName: "name")
+                    let evidence: LeanParser.JsFileNameArgumentEvidence
+                    if extractKotlinStringLiteralContent(rawArgument) != nil {
+                        evidence = .string
+                    } else if let valueType = constArgumentType(rawArgument, in: file) {
+                        constantType = valueType
+                        evidence = valueType == "String" ? .string : .nonStringConstant
+                    } else {
+                        evidence = isNonStringLiteral(rawArgument) ? .nonStringLiteral : .unresolved
+                    }
+                    decision = LeanParser.jsFileNameArgumentDecision(
+                        kind: kind, argumentCount: argumentCount, evidence: evidence
+                    )
+                }
+
+                let diagnostic: (code: String, message: String)
+                switch decision {
+                case .accepted:
+                    continue
+                case .inspectArgument:
+                    preconditionFailure("Lean requested inspection for an already inspected annotation argument.")
+                case .markerArity:
+                    diagnostic = (
                         "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY",
-                        "Annotation 'JsFileName' requires exactly one String argument.",
-                        range: file.range
+                        "Annotation 'ExperimentalJsFileName' does not accept arguments."
                     )
-                    continue
-                }
-
-                let rawArgument = SemaAnnotationArgument.value(annotation.arguments[0], parameterName: "name")
-                if extractKotlinStringLiteralContent(rawArgument) != nil {
-                    continue
-                }
-
-                if let valueType = constArgumentType(rawArgument, in: file) {
-                    if valueType == "String" {
-                        continue
-                    }
-                    diagnostics.error(
+                case .fileNameArity:
+                    diagnostic = (
+                        "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-ARITY",
+                        "Annotation 'JsFileName' requires exactly one String argument."
+                    )
+                case .typeMismatch:
+                    let actualType = constantType.map { ", got \($0)" } ?? ""
+                    diagnostic = (
                         "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE",
-                        "Argument type mismatch for 'JsFileName.name': expected String, got \(valueType).",
-                        range: file.range
+                        "Argument type mismatch for 'JsFileName.name': expected String\(actualType)."
                     )
-                    continue
-                }
-
-                if isNonStringLiteral(rawArgument) {
-                    diagnostics.error(
-                        "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-TYPE",
-                        "Argument type mismatch for 'JsFileName.name': expected String.",
-                        range: file.range
-                    )
-                } else {
-                    diagnostics.error(
+                case .notConstant:
+                    diagnostic = (
                         "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST",
-                        "Annotation argument for 'JsFileName.name' must be a compile-time constant.",
-                        range: file.range
+                        "Annotation argument for 'JsFileName.name' must be a compile-time constant."
                     )
                 }
+                diagnostics.error(diagnostic.code, diagnostic.message, range: file.range)
             }
         }
     }
