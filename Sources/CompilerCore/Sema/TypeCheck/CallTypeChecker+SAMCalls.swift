@@ -50,7 +50,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings,
         expectedType: TypeID?,
         explicitTypeArgs: [TypeID],
-        samFactoryCandidates: inout [SymbolID]?
+        samFactoryCandidates: inout [SymbolID]?,
+        inferredNonSamArgTypes: inout [Int: TypeID]
     ) -> TypeID? {
         let samArgIndices = args.enumerated().compactMap { index, argument in
             isSamConvertibleArgument(argument.expr, ast: ctx.ast) ? index : nil
@@ -145,20 +146,30 @@ extension CallTypeChecker {
             guard !hasSamConstructor,
                   let signature = ctx.sema.symbols.functionSignature(for: candidate),
                   isCallableArityCompatible(signature: signature, argCount: args.count),
-                  samArgIndex < signature.parameterTypes.count
+                  LeanParser.positionalParameterIndex(samArgIndex, signature: signature) == samArgIndex
             else {
                 return false
             }
             return driver.helpers.samFunctionType(for: signature.parameterTypes[samArgIndex], sema: ctx.sema) != nil
         }
-        var inferredNonSamArgTypes: [Int: TypeID] = [:]
+        let soleSignature = samCompatibleCandidates.count == 1
+            ? ctx.sema.symbols.functionSignature(for: samCompatibleCandidates[0])
+            : nil
+        if !samCompatibleCandidates.isEmpty {
+            for (index, argument) in args.enumerated() where index != samArgIndex {
+                let parameterType = soleSignature.flatMap {
+                    $0.parameterTypes.indices.contains(index) ? $0.parameterTypes[index] : nil
+                }
+                inferredNonSamArgTypes[index] = driver.inferExpr(
+                    argument.expr, ctx: ctx, locals: &locals, expectedType: parameterType
+                )
+            }
+        }
         let narrowedSamCandidates = narrowSamCandidates(
             samCompatibleCandidates,
-            args: args,
-            samArgIndex: samArgIndex,
-            ctx: ctx,
-            locals: &locals,
-            inferredNonSamArgTypes: &inferredNonSamArgTypes
+            argumentIndices: args.indices,
+            inferredNonSamArgTypes: inferredNonSamArgTypes,
+            sema: ctx.sema
         )
 
         if narrowedSamCandidates.count == 1,
@@ -182,14 +193,20 @@ extension CallTypeChecker {
             argTypes.reserveCapacity(args.count)
             for (index, argument) in args.enumerated() {
                 let parameterExpectedType = index < signature.parameterTypes.count ? signature.parameterTypes[index] : nil
-                let inferredType = driver.inferExpr(
-                    argument.expr,
-                    ctx: ctx,
-                    locals: &locals,
-                    expectedType: index == samArgIndex
-                        ? contextualSamExpectedType ?? parameterExpectedType
-                        : parameterExpectedType
-                )
+                let inferredType: TypeID
+                if let cachedType = inferredNonSamArgTypes[index] {
+                    inferredType = cachedType
+                    if soleSignature == nil, let parameterExpectedType {
+                        driver.recordExpectedTypeBindings(
+                            argument.expr, inferredType: cachedType, expectedType: parameterExpectedType
+                        )
+                    }
+                } else {
+                    inferredType = driver.inferExpr(
+                        argument.expr, ctx: ctx, locals: &locals,
+                        expectedType: contextualSamExpectedType ?? parameterExpectedType
+                    )
+                }
                 let resolutionType = ctx.sema.bindings.isSamConversion(argument.expr)
                     ? ctx.sema.bindings.samUnderlyingFunctionType(for: argument.expr) ?? inferredType
                     : inferredType
@@ -356,84 +373,44 @@ extension CallTypeChecker {
         )))
     }
 
-    func narrowSamCandidates(
+    private func narrowSamCandidates(
         _ candidates: [SymbolID],
-        args: [CallArgument],
-        samArgIndex: Int,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings,
-        inferredNonSamArgTypes: inout [Int: TypeID]
+        argumentIndices: Range<Int>,
+        inferredNonSamArgTypes: [Int: TypeID],
+        sema: SemaModule
     ) -> [SymbolID] {
-        guard !candidates.isEmpty else {
-            return candidates
+        guard candidates.count > 1, !inferredNonSamArgTypes.isEmpty else { return candidates }
+        let inferredTypes = argumentIndices.compactMap { index in
+            inferredNonSamArgTypes[index].map { (index: index, type: $0) }
         }
-        for (index, argument) in args.enumerated() where index != samArgIndex {
-            if inferredNonSamArgTypes[index] == nil {
-                inferredNonSamArgTypes[index] = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+        var argumentMatches = [UInt8](repeating: 0, count: candidates.count * inferredTypes.count)
+        for (candidateIndex, candidate) in candidates.enumerated() {
+            guard let signature = sema.symbols.functionSignature(for: candidate) else { continue }
+            let rowStart = candidateIndex * inferredTypes.count
+            for (argumentOffset, argument) in inferredTypes.enumerated() {
+                guard let parameterType = parameterTypeForArgument(at: argument.index, in: signature),
+                      sema.types.isSubtype(argument.type, parameterType)
+                else { break }
+                argumentMatches[rowStart + argumentOffset] = 1
             }
         }
-        guard candidates.count > 1 else {
-            return candidates
-        }
-
-        let narrowed = candidates.filter { candidate in
-            guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
-                  isCallableArityCompatible(signature: signature, argCount: args.count)
-            else {
-                return false
-            }
-            for (index, inferredType) in inferredNonSamArgTypes {
-                guard let parameterType = parameterTypeForArgument(
-                    at: index,
-                    in: signature
-                ) else {
-                    return false
-                }
-                if !ctx.sema.types.isSubtype(inferredType, parameterType) {
-                    return false
-                }
-            }
-            return true
-        }
-
-        return narrowed.isEmpty ? candidates : narrowed
+        return LeanParser.narrowedSamCandidateIndices(
+            argumentMatches: argumentMatches,
+            candidateCount: candidates.count,
+            checkedArgumentCount: inferredTypes.count
+        ).map { candidates[$0] }
     }
 
     func isCallableArityCompatible(signature: FunctionSignature, argCount: Int) -> Bool {
-        let hasVararg = signature.valueParameterIsVararg.contains(true)
-        let requiredCount = zip(signature.parameterTypes.indices, signature.valueParameterHasDefaultValues).reduce(0) { partial, entry in
-            let (index, hasDefault) = entry
-            if hasVararg, signature.valueParameterIsVararg[index] {
-                return partial
-            }
-            return partial + (hasDefault ? 0 : 1)
-        }
-        if argCount < requiredCount {
-            return false
-        }
-        if hasVararg {
-            return true
-        }
-        return argCount <= signature.parameterTypes.count
+        guard argCount >= 0 else { return false }
+        return LeanParser.acceptsCallArity(argCount, signature: signature)
     }
 
     func parameterTypeForArgument(
         at index: Int,
         in signature: FunctionSignature
     ) -> TypeID? {
-        guard index >= 0 else {
-            return nil
-        }
-        if index < signature.parameterTypes.count {
-            return signature.parameterTypes[index]
-        }
-        guard let varargIndex = signature.valueParameterIsVararg.firstIndex(of: true),
-              varargIndex < signature.parameterTypes.count,
-              index >= varargIndex
-        else {
-            return nil
-        }
-        return signature.parameterTypes[varargIndex]
+        LeanParser.positionalParameterIndex(index, signature: signature).map { signature.parameterTypes[$0] }
     }
 
     func samConstructorTarget(

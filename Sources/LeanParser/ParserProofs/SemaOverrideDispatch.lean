@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import Init.Data.List.Lemmas
 
 set_option warningAsError true
 
@@ -50,6 +51,58 @@ structure AMParams where
   hasDefault : Array Bool
   callableType : Array Bool
   deriving Repr
+
+def AMParams.isRequired (params : AMParams) (index : Nat) : Bool :=
+  !(params.vararg[index]?.getD false) && !(params.hasDefault[index]?.getD false)
+
+def AMParams.acceptsArity (params : AMParams) (parameterCount argumentCount : Nat) : Bool :=
+  let declaredDefaults := min parameterCount params.hasDefault.size
+  let required := (List.range declaredDefaults).countP params.isRequired
+  decide (required ≤ argumentCount) &&
+    (params.vararg.toList.any id || decide (argumentCount ≤ parameterCount))
+
+def positionalParameterIndex (parameterCount argumentIndex : Nat) (firstVararg : Option Nat) :
+    Option Nat :=
+  if argumentIndex < parameterCount then some argumentIndex
+  else firstVararg.filter (· < parameterCount)
+
+def narrowPositionalCandidates {α : Type} (candidates : List α)
+    (argumentMatches : α → List Bool) : List α :=
+  match candidates with
+  | _ :: _ :: _ =>
+    let narrowed := candidates.filter fun candidate => (argumentMatches candidate).all id
+    if narrowed.isEmpty then candidates else narrowed
+  | _ => candidates
+
+theorem directPositionalIndex (parameterCount argumentIndex : Nat) (firstVararg : Option Nat)
+    (inBounds : argumentIndex < parameterCount) :
+    positionalParameterIndex parameterCount argumentIndex firstVararg = some argumentIndex := by
+  simp [positionalParameterIndex, inBounds]
+
+theorem overflowPositionalIndex (parameterCount argumentIndex firstVararg : Nat)
+    (overflow : parameterCount ≤ argumentIndex) (inBounds : firstVararg < parameterCount) :
+    positionalParameterIndex parameterCount argumentIndex (some firstVararg) = some firstVararg := by
+  simp [positionalParameterIndex, Nat.not_lt.mpr overflow, inBounds]
+
+theorem narrowPositionalCandidates_sublist {α : Type} (candidates : List α)
+    (argumentMatches : α → List Bool) :
+    (narrowPositionalCandidates candidates argumentMatches).Sublist candidates := by
+  unfold narrowPositionalCandidates
+  split
+  · dsimp only
+    split
+    · exact List.Sublist.refl _
+    · exact List.filter_sublist
+  · exact List.Sublist.refl _
+
+theorem narrowPositionalCandidates_fallback {α : Type} (first second : α) (rest : List α)
+    (argumentMatches : α → List Bool)
+    (empty : (first :: second :: rest).filter
+      (fun candidate => (argumentMatches candidate).all id) = []) :
+    narrowPositionalCandidates (first :: second :: rest) argumentMatches =
+      first :: second :: rest := by
+  simp [narrowPositionalCandidates, empty]
+
 
 structure AMState where
   cursor : Nat

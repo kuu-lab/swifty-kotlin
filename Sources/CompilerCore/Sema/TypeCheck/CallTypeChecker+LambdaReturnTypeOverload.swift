@@ -253,6 +253,7 @@ extension CallTypeChecker {
         callRange: SourceRange,
         candidates: [SymbolID],
         preInferredNonLambdaArgTypes: [Int: TypeID] = [:],
+        reusePreInferredNumericArguments: Bool = false,
         expectedTypeOverrides: [Int: TypeID] = [:],
         expectedTypeHintIndices: Set<Int> = [],
         contextualCallResultType: TypeID? = nil,
@@ -307,6 +308,18 @@ extension CallTypeChecker {
         var discardedExpectedTypeHintIndices: Set<Int> = []
         var argumentCtx = ctx
 
+        func inferNumericArgument(_ argument: CallArgument, at index: Int, expectedType: TypeID?) -> TypeID {
+            if reusePreInferredNumericArguments,
+               let cachedType = preInferredNonLambdaArgTypes[index],
+               expectedType == nil || expectedType == cachedType
+            {
+                return cachedType
+            }
+            return driver.inferExpr(
+                argument.expr, ctx: argumentCtx, locals: &locals, expectedType: expectedType
+            )
+        }
+
         for (index, argument) in args.enumerated() {
             guard let argumentExpr = ast.arena.expr(argument.expr) else {
                 continue
@@ -327,8 +340,8 @@ extension CallTypeChecker {
                     candidates: candidates,
                     sema: sema
                 )
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                    argument.expr, ctx: argumentCtx, locals: &locals, expectedType: literalExpectedType
+                inferredNonLambdaArgTypes[index] = inferNumericArgument(
+                    argument, at: index, expectedType: literalExpectedType
                 )
             case .uintLiteral:
                 let literalExpectedType = uniformUnsignedLiteralParameterType(
@@ -337,8 +350,8 @@ extension CallTypeChecker {
                     candidates: candidates,
                     sema: sema
                 )
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                    argument.expr, ctx: argumentCtx, locals: &locals, expectedType: literalExpectedType
+                inferredNonLambdaArgTypes[index] = inferNumericArgument(
+                    argument, at: index, expectedType: literalExpectedType
                 )
             case .unaryExpr(let op, let operandID, _):
                 guard (op == .unaryPlus || op == .unaryMinus),
@@ -355,8 +368,8 @@ extension CallTypeChecker {
                     candidates: candidates,
                     sema: sema
                 )
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                    argument.expr, ctx: argumentCtx, locals: &locals, expectedType: literalExpectedType
+                inferredNonLambdaArgTypes[index] = inferNumericArgument(
+                    argument, at: index, expectedType: literalExpectedType
                 )
             default:
                 if let expectedType = expectedTypeOverrides[index],
