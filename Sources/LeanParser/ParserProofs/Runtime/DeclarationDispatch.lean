@@ -1,12 +1,9 @@
-import ParserProofs.Runtime.CallArgumentLambda
-import ParserProofs.Runtime.BarePropertyAccessors
-import ParserProofs.Runtime.CallArgumentList
-import ParserProofs.Runtime.ControlFlowConditions
+import ParserProofs.Runtime.SemaPropertiesDelegatesRuntime
 import ParserProofs.Runtime.EmptyLambdaParamType
 import ParserProofs.Runtime.FileHeaders
-import ParserProofs.Runtime.CallArgumentPrefix
-import ParserProofs.Runtime.PendingInfixOperators
-import ParserProofs.Runtime.WhereClauseScans
+import ParserProofs.Runtime.FrontendOperatorsRuntime
+import ParserProofs.Runtime.FrontendDeclarationsRuntime
+import ParserProofs.Runtime.FrontendExpressionsClosuresRuntime
 import ParserProofs.Runtime.FunctionTypeHeaders
 
 set_option warningAsError true
@@ -496,6 +493,9 @@ def lookaheadFrom (context count start : USize) (operation : UInt8) (argument : 
     | 54 => some (encodeFunctionTypeParenHeader input position)
     | 55 => some (skipFunctionTypeNullableSuffix input position (input.count - position + 1))
     | 56 => some (encodeReceiverFunctionTypeDelimiter input position)
+    | 57 =>
+      (nextWhereClauseName input position (input.count - position + 1)).map fun name =>
+        name.index * 2 + name.hasColon.toNat
     | 49 =>
       let plan := blockRecoveryAt input position
       some ((plan.skippedEnd - position) * 2 + if plan.forceAdvance then 1 else 0)
