@@ -1,4 +1,4 @@
-import ParserProofs.CoroutineReachability
+import ParserProofs.CoroutineGC
 
 /-!
 Implicit-`it` usage in a serialized Kotlin expression graph.
