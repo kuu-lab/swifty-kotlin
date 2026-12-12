@@ -1777,6 +1777,10 @@ public final class SymbolTable {
         return supertypeTypeArgsMap[child]?[parent] ?? []
     }
 
+    func hasDirectSubtypes(of symbol: SymbolID) -> Bool {
+        directSubtypesIndex[symbol]?.isEmpty == false
+    }
+
     public func directSubtypes(of symbol: SymbolID) -> [SymbolID] {
         (directSubtypesIndex[symbol] ?? []).sorted(by: { $0.rawValue < $1.rawValue })
     }
