@@ -1,4 +1,4 @@
-import ParserProofs.InlineExprAliasResolution
+import ParserProofs.InlineLowering
 
 namespace ParserProofs.ConsolePrintPrimitive
 
