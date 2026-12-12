@@ -97,6 +97,8 @@ struct KlibBodyExecutionTests {
         class NonDefaultDerived : Base() {
             override fun setup() { value = 1 }
             var value = 42
+            var negativeFloat = -0.0f
+            var negativeDouble = -0.0
         }
         """
 
@@ -118,7 +120,10 @@ struct KlibBodyExecutionTests {
                 if (d.xDouble != 7.0) { println("fail Double"); return }
                 if (d.xRef != placeHolder) { println("fail Ref"); return }
                 if (d.xNull != null) { println("fail nullable reference default"); return }
-                if (NonDefaultDerived().value != 42) { println("fail non-default initializer"); return }
+                val nonDefault = NonDefaultDerived()
+                if (nonDefault.value != 42) { println("fail non-default initializer"); return }
+                if (nonDefault.negativeFloat.toRawBits() != (-0.0f).toRawBits()) { println("fail negative Float zero"); return }
+                if (nonDefault.negativeDouble.toRawBits() != (-0.0).toRawBits()) { println("fail negative Double zero"); return }
                 println("OK")
             }
             """) { sourcePath in
