@@ -602,65 +602,7 @@ public final class IncrementalCompilationCache {
     }
 
     private static func buildConfigurationHash(for options: CompilerOptions) -> String {
-        let stdlibManifestHash: String
-        if let artifactPath = options.stdlibLibraryPath {
-            // Hash the manifest advertised by the selected artifact, rather
-            // than only the compiler's bundled hash. This prevents a cache hit
-            // when a caller replaces the artifact at the same path.
-            let manifestPath = URL(fileURLWithPath: artifactPath)
-                .appendingPathComponent("manifest.json")
-            if let data = try? Data(contentsOf: manifestPath),
-               let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let hash = object["stdlibManifestHash"] as? String,
-               !hash.isEmpty
-            {
-                stdlibManifestHash = hash
-            } else {
-                stdlibManifestHash = "missing"
-            }
-        } else if options.includeStdlib || options.stdlibOnly {
-            stdlibManifestHash = BundledStdlib.manifestHash(profile: options.stdlibProfile)
-        } else {
-            stdlibManifestHash = ""
-        }
-        let config = IncrementalBuildConfiguration(
-            schemaVersion: IncrementalFrontendState.supportedVersion,
-            environmentFingerprint: environmentFingerprint(for: options),
-            moduleName: options.moduleName,
-            inputPaths: options.inputs,
-            emit: options.emit.rawValue,
-            searchPaths: options.effectiveLibrarySearchPaths,
-            libraryPaths: options.libraryPaths,
-            linkLibraries: options.linkLibraries,
-            target: IncrementalTargetTriple(
-                arch: options.target.arch,
-                vendor: options.target.vendor,
-                os: options.target.os,
-                osVersion: options.target.osVersion
-            ),
-            optLevel: options.optLevel.rawValue,
-            debugInfo: options.debugInfo,
-            frontendFlags: options.frontendFlags.filter(Self.isOutputAffectingFrontendFlag),
-            irFlags: options.irFlags,
-            runtimeFlags: options.runtimeFlags,
-            stdlibOnly: options.stdlibOnly,
-            stdlibLibraryPath: options.stdlibLibraryPath,
-            stdlibManifestHash: stdlibManifestHash,
-            // The profile changes import validation and diagnostics even when
-            // the same artifact is reused, so it must key the cached output.
-            stdlibProfile: options.stdlibProfile.rawValue,
-            entryPointFQName: options.entryPointFQName
-        )
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        let data = (try? encoder.encode(config)) ?? Data()
-        return StableFNV1a64.hex(String(decoding: data, as: UTF8.self))
-    }
-
-    private static func isOutputAffectingFrontendFlag(_ flag: String) -> Bool {
-        flag != "incremental" && flag != "no-incremental"
-            && flag != "incremental-stats"
-            && flag != "time-phases" && !flag.hasPrefix("jobs=")
+        IncrementalBuildConfiguration.hash(for: options, environmentFingerprint: environmentFingerprint(for: options))
     }
 
     private static func environmentFingerprint(for options: CompilerOptions) -> [String] {
@@ -797,35 +739,6 @@ struct CachedOutputArtifact: Codable, Equatable {
 enum CachedOutputArtifactKind: String, Codable {
     case file
     case directory
-}
-
-private struct IncrementalBuildConfiguration: Encodable {
-    let schemaVersion: Int
-    let environmentFingerprint: [String]
-    let moduleName: String
-    let inputPaths: [String]
-    let emit: String
-    let searchPaths: [String]
-    let libraryPaths: [String]
-    let linkLibraries: [String]
-    let target: IncrementalTargetTriple
-    let optLevel: Int
-    let debugInfo: Bool
-    let frontendFlags: [String]
-    let irFlags: [String]
-    let runtimeFlags: [String]
-    let stdlibOnly: Bool
-    let stdlibLibraryPath: String?
-    let stdlibManifestHash: String
-    let stdlibProfile: String
-    let entryPointFQName: String?
-}
-
-private struct IncrementalTargetTriple: Encodable {
-    let arch: String
-    let vendor: String
-    let os: String
-    let osVersion: String?
 }
 
 enum IncrementalRunOutcome: String, Codable {
