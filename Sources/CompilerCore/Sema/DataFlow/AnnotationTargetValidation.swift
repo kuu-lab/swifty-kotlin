@@ -9,7 +9,7 @@ private struct AnnotationTargetResolutionContext {
     var hasInferredBodies = false
     var enclosingFQName: [InternedString] = []
     var lexicalEnclosingFQNames: [[InternedString]] = []
-    var localTypeParameters: [InternedString: SymbolID] = [:]
+    var typeParameterOwner: SymbolID?
 
     func within(_ owner: [InternedString]) -> Self {
         var nested = self
@@ -278,27 +278,7 @@ extension DataFlowSemaPhase {
     private func concatenatedExpressionAnnotationArguments(_ annotation: AnnotationNode) -> Set<Int> {
         guard let tokens = annotation.constructionTokens,
               let opening = AnnotationParsingSupport.constructionArgumentListStart(in: tokens, name: annotation.name) else { return [] }
-        var concatenated: Set<Int> = []
-        var argument = 0
-        var paren = 1
-        var bracket = 0
-        var brace = 0
-        for token in tokens.dropFirst(opening + 1) {
-            switch token.kind {
-            case .symbol(.comma) where paren == 1 && bracket == 0 && brace == 0:
-                argument += 1
-            case .symbol(.plus): concatenated.insert(argument)
-            case .symbol(.lParen): paren += 1
-            case .symbol(.rParen): paren -= 1
-            case .symbol(.lBracket): bracket += 1
-            case .symbol(.rBracket): bracket -= 1
-            case .symbol(.lBrace): brace += 1
-            case .symbol(.rBrace): brace -= 1
-            default: break
-            }
-            if paren == 0 { break }
-        }
-        return concatenated
+        return LeanParser.expressionAnnotationConcatenatedArguments(tokens.dropFirst(opening + 1))
     }
 
     private func validateBodyEmbeddedTypeAnnotations(
@@ -469,9 +449,7 @@ extension DataFlowSemaPhase {
         }
         var memberResolutionContext = resolutionContext.within(ownerSymbol?.fqName ?? [])
         if let symbolID {
-            memberResolutionContext.localTypeParameters = localTypeParameters(
-                for: symbolID, symbols: symbols, types: resolutionContext.types
-            )
+            memberResolutionContext.typeParameterOwner = symbolID
         }
 
         let isJvmRecord = decl.annotations.contains { annotation in
@@ -810,7 +788,7 @@ extension DataFlowSemaPhase {
                   !property.isSynthesizedPrimaryConstructorProperty else { continue }
             if property.delegateExpression != nil || propertyAllowsFieldTarget(
                 property, symbol: bindings.declSymbols[propertyID], symbols: symbols,
-                validator: resolutionContext.propertyValidator, bindings: bindings
+                validator: resolutionContext.propertyValidator, bindings: bindings, diagnostics: diagnostics
             ) {
                 reject("@JvmRecord cannot declare additional instance fields.", at: property.range)
             }
@@ -1076,7 +1054,8 @@ extension DataFlowSemaPhase {
             propertySymbol: propertySymbol,
             symbols: symbols,
             propertyValidator: resolutionContext.propertyValidator,
-            bindings: resolutionContext.bindings
+            bindings: resolutionContext.bindings,
+            diagnostics: diagnostics
         ) else {
             diagnostics.error(
                 "KSWIFTK-SEMA-ANNOTATION-TARGET",
@@ -1114,58 +1093,6 @@ extension DataFlowSemaPhase {
                 range: ownerRange
             )
         }
-    }
-
-    private func localTypeParameters(
-        for symbolID: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> [InternedString: SymbolID] {
-        var chain: [SymbolID] = []
-        var current: SymbolID? = symbolID
-        while let id = current {
-            chain.append(id)
-            current = symbols.parentSymbol(for: id)
-        }
-        var result: [InternedString: SymbolID] = [:]
-        func add(_ parameter: SymbolID) {
-            guard let name = symbols.symbol(parameter)?.name else { return }
-            result[name] = parameter
-        }
-        func isNominalBoundary(_ id: SymbolID) -> Bool {
-            guard let symbol = symbols.symbol(id) else { return false }
-            if symbol.flags.contains(.localDeclSynthetic) { return false }
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                return true
-            default:
-                return false
-            }
-        }
-        func addTypeParameters(of id: SymbolID) {
-            for parameter in types.nominalTypeParameterSymbols(for: id) { add(parameter) }
-            if symbols.symbol(id)?.kind == .typeAlias {
-                for parameter in symbols.typeAliasTypeParameters(for: id) { add(parameter) }
-            }
-            if let signature = symbols.functionSignature(for: id) {
-                for parameter in signature.typeParameterSymbols { add(parameter) }
-            }
-        }
-        guard let first = chain.first else { return result }
-        addTypeParameters(of: first)
-        var child = first
-        var index = 1
-        while index < chain.count {
-            let parent = chain[index]
-            let childCapturesParent = isNominalBoundary(child)
-                ? symbols.symbol(child)?.flags.contains(.innerClass) == true
-                : true
-            if !childCapturesParent { break }
-            addTypeParameters(of: parent)
-            child = parent
-            index += 1
-        }
-        return result
     }
 
     private func validateTypeAnnotationTypeArguments(
@@ -1254,6 +1181,12 @@ extension DataFlowSemaPhase {
             )
         }
 
+        let localTypeParameters = resolutionContext.typeParameterOwner.map { owner in
+            requireLeanResult(LeanParser.typeAnnotationParameters(
+                for: owner, symbols: symbols, types: resolutionContext.types
+            ))
+        } ?? [:]
+
         // A variance-only argument is an empty type argument after removing
         // its projection prefix; retaining the prefix range gives its diagnostic
         // the same source location as the original Swift implementation.
@@ -1321,7 +1254,7 @@ extension DataFlowSemaPhase {
                     types: resolutionContext.types,
                     interner: interner,
                     sourceManager: resolutionContext.sourceManager,
-                    localTypeParameters: resolutionContext.localTypeParameters,
+                    localTypeParameters: localTypeParameters,
                     relativeOwnerFQName: resolutionContext.enclosingFQName,
                     currentPackageFQName: file.packageFQName,
                     imports: file.imports,
@@ -1529,7 +1462,8 @@ extension DataFlowSemaPhase {
         propertySymbol: SymbolID?,
         symbols: SymbolTable,
         propertyValidator: DeclarationPositionValidator,
-        bindings: BindingTable
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine
     ) -> Bool {
         switch site {
         case let .classLike(kind):
@@ -1560,26 +1494,25 @@ extension DataFlowSemaPhase {
             if allowedTargets.contains("PROPERTY") {
                 return true
             }
-            guard !explicitUseSiteTarget,
-                  let propertyDecl = decl.flatMap(propertyDecl(from:)),
-                  propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
-                                            validator: propertyValidator, bindings: bindings)
+            guard !explicitUseSiteTarget, allowedTargets.contains("FIELD"),
+                  let propertyDecl = decl.flatMap(propertyDecl(from:))
             else {
                 return false
             }
-            return allowedTargets.contains("FIELD")
+            return propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
+                                             validator: propertyValidator, bindings: bindings, diagnostics: diagnostics)
         case .getter:
             return allowedTargets.contains("PROPERTY_GETTER")
         case .setter:
             return allowedTargets.contains("PROPERTY_SETTER")
         case .field:
-            guard let propertyDecl = decl.flatMap(propertyDecl(from:)),
-                  propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
-                                            validator: propertyValidator, bindings: bindings)
+            guard allowedTargets.contains("FIELD"),
+                  let propertyDecl = decl.flatMap(propertyDecl(from:))
             else {
                 return false
             }
-            return allowedTargets.contains("FIELD")
+            return propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
+                                             validator: propertyValidator, bindings: bindings, diagnostics: diagnostics)
         case .paramField:
             guard !isAnnotationClassDecl(decl) else { return false }
             return allowedTargets.contains("FIELD")
@@ -1682,26 +1615,37 @@ extension DataFlowSemaPhase {
         symbol: SymbolID?,
         symbols: SymbolTable,
         validator: DeclarationPositionValidator,
-        bindings: BindingTable
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine
     ) -> Bool {
-        guard propertyDecl.receiverType == nil,
-              propertyDecl.delegateExpression == nil,
-              !propertyDecl.modifiers.contains(.abstract)
-        else { return false }
-        if let symbol {
-            if symbols.symbol(symbol)?.flags.contains(.abstractType) == true { return false }
-            if let owner = symbols.parentSymbol(for: symbol), symbols.symbol(owner)?.kind == .interface { return false }
+        let property = symbol.flatMap { symbols.symbol($0) }
+        let owner = symbol.flatMap { symbols.parentSymbol(for: $0) }
+        let ownerKind = owner.flatMap { symbols.symbol($0)?.kind }
+        let input = PropertyFieldTargetInput(
+            isExtension: propertyDecl.receiverType != nil ? 1 : 0,
+            isDelegated: propertyDecl.delegateExpression != nil ? 1 : 0,
+            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract) ? 1 : 0,
+            hasAbstractSymbol: property?.flags.contains(.abstractType) == true ? 1 : 0,
+            isInterfaceMember: ownerKind == .interface ? 1 : 0,
+            hasExplicitBackingField: propertyDecl.explicitBackingField != nil ? 1 : 0,
+            isMutable: propertyDecl.isVar ? 1 : 0,
+            getterHasBody: validator.accessorHasBody(propertyDecl.getter) ? 1 : 0,
+            setterHasBody: validator.accessorHasBody(propertyDecl.setter) ? 1 : 0
+        )
+        switch LeanParser.propertyFieldTargetPlan(input, diagnostics: diagnostics, at: propertyDecl.range) {
+        case .reject, nil:
+            return false
+        case .allow:
+            return true
+        case .inspectAccessors:
+            guard let symbol else { return false }
+            let backingField = symbols.backingFieldSymbol(for: symbol) ?? symbol
+            let usesBackingField: (ExprID) -> Bool = { expression in
+                bindings.identifierSymbol(for: expression) == backingField
+            }
+            return validator.accessorUsesBackingField(propertyDecl.getter, isBackingFieldReference: usesBackingField)
+                || validator.accessorUsesBackingField(propertyDecl.setter, isBackingFieldReference: usesBackingField)
         }
-        if propertyDecl.explicitBackingField != nil { return true }
-        let backingField = symbol.map { symbols.backingFieldSymbol(for: $0) ?? $0 }
-        let usesBackingField: (ExprID) -> Bool = { expression in
-            guard let backingField else { return false }
-            return bindings.identifierSymbol(for: expression) == backingField
-        }
-        return !validator.accessorHasBody(propertyDecl.getter)
-            || (propertyDecl.isVar && !validator.accessorHasBody(propertyDecl.setter))
-            || validator.accessorUsesBackingField(propertyDecl.getter, isBackingFieldReference: usesBackingField)
-            || validator.accessorUsesBackingField(propertyDecl.setter, isBackingFieldReference: usesBackingField)
     }
 
     private enum AnnotationUsageSite {

@@ -15,7 +15,7 @@ struct CollectionBuilderExpectedTypeTests {
 
     @Test(arguments: ["buildMap", "buildMap<Point,Int>"])
     func bfsRetainsExpectedMapTypeAndNestedScopes(builder: String) throws {
-        let ctx = try semaContext(from: bfsSource(builder: builder))
+        let ctx = try semaContext(from: bfsSource(builder: builder), includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -83,7 +83,7 @@ struct CollectionBuilderExpectedTypeTests {
         "fun values(): Set<String> = buildSet<String> { mutableListOf<Int>().apply { add(1) } }",
     ])
     func fixedTypesSurviveEmptyOrUnrelatedMutationScan(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -95,7 +95,7 @@ struct CollectionBuilderExpectedTypeTests {
     func bfsStillRejectsIncompatibleKeysValuesAndComponents(statement: String) throws {
         let source = bfsSource(builder: "buildMap<Point,Int>")
             .replacingOccurrences(of: "this[location]=distance", with: statement)
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -103,7 +103,7 @@ struct CollectionBuilderExpectedTypeTests {
     func contextualTypeCannotReplaceExplicitInvariantKey(flags: [String]) throws {
         let ctx = makeContextFromSource("""
         fun invalid(): Map<Any,Int> = buildMap<String,Int> { put("key", 1) }
-        """, frontendFlags: flags)
+        """, frontendFlags: flags, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-TYPE-0001"])
         #expect(ctx.errorDiagnostics.first?.message.contains("Any <: String") == true)
@@ -114,7 +114,7 @@ struct CollectionBuilderExpectedTypeTests {
         let ctx = try semaContext(from: """
         fun <T> produce(block: MutableList<T>.() -> Unit): T = TODO()
         fun result(): Unit = produce {}
-        """, frontendFlags: flags)
+        """, frontendFlags: flags, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -125,7 +125,7 @@ struct CollectionBuilderExpectedTypeTests {
         fun <T : Number> bounded(action: MutableList<T>.() -> Unit): List<T> = TODO()
         fun bounded(n: Int) {}
         fun result(): List<\(element)> = bounded { while (false) { add(\(value)) } }
-        """, expecting: element == "String" ? [.error(atLeast: true)] : [])
+        """, expecting: element == "String" ? [.error(atLeast: true)] : [], includeStdlib: true)
         if element != "String" {
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         } else {
@@ -139,7 +139,7 @@ struct CollectionBuilderExpectedTypeTests {
         fun <N : Number, T : N> bounded(action: MutableList<T>.() -> Unit): List<T> = TODO()
         fun bounded(n: Int) {}
         fun result(): List<Any> = bounded { while (false) { add(1) } }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -151,7 +151,7 @@ struct CollectionBuilderExpectedTypeTests {
         "val xs: MutableList<Number> = mutableListOf(1, 2L)",
     ])
     func mutableListFactoriesAdoptConformingInvariantTargetElementType(declaration: String) throws {
-        let ctx = try semaContext(from: "fun probe() { \(declaration) }")
+        let ctx = try semaContext(from: "fun probe() { \(declaration) }", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(declaration): \(ctx.diagnostics.diagnostics)")
     }
 
@@ -160,7 +160,7 @@ struct CollectionBuilderExpectedTypeTests {
         "val xs: ArrayList<String> = arrayListOf(1, \"s\")",
     ])
     func mutableListFactoriesStillRejectNonConformingTargetElementType(declaration: String) throws {
-        let ctx = try semaContext(from: "fun probe() { \(declaration) }", expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: "fun probe() { \(declaration) }", expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(declaration) must stay a type error")
     }
 
@@ -181,7 +181,7 @@ struct CollectionBuilderExpectedTypeTests {
                 listOf(1).map { add(v) }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -200,7 +200,7 @@ struct CollectionBuilderExpectedTypeTests {
             }
             val element: String = l[0]
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(receiverCall): \(ctx.diagnostics.diagnostics)")
     }
 
@@ -219,7 +219,7 @@ struct CollectionBuilderExpectedTypeTests {
             }
             val key: String = m.keys.first()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -232,7 +232,7 @@ struct CollectionBuildersKSP950Tests {
         fun <T> gather(action: MutableMap<String, T>.() -> Unit): Map<String, T> = buildMap<String, T>(\(arguments))
         fun <K, V> gatherBoth(action: MutableMap<K, V>.() -> Unit): Map<K, V> = buildMap<K, V>(\(arguments))
         fun concrete(action: MutableMap<String, Int>.() -> Unit): Map<String, Int> = buildMap<String, Int>(\(arguments))
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             .map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty, "\(errors)")
@@ -242,13 +242,13 @@ struct CollectionBuildersKSP950Tests {
     func buildMapDoesNotWidenInvariantKey() throws {
         let ctx = try semaContext(from: """
         fun invalid(action: MutableMap<String, Int>.() -> Unit): Map<Any, Int> = buildMap<String, Int>(action)
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
     @Test
     func buildFamilyHasSourceBackedPublicAndInternalOverloads() throws {
-        let ctx = try semaContext(from: "fun useBuilders() = buildList { add(1) }")
+        let ctx = try semaContext(from: "fun useBuilders() = buildList { add(1) }", includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let packageFQName = ["kotlin", "collections"].map(ctx.interner.intern)
@@ -321,7 +321,7 @@ struct CollectionConstructorArityTests {
         fun main() {
             \(declaration)
         }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error
@@ -353,7 +353,7 @@ struct CollectionConstructorArityTests {
             val expectedM: HashMap<Int, String> = HashMap()
             println("${a1.size}${a2.size}${a3.size}${s1.size}${s2.size}${s3.size}${s4.size}${s5.size}${s6.size}${s7.size}${m1.size}${m2.size}${m3.size}${m4.size}${m5.size}${m6.size}${m7.size}${m8.size}${expectedA.size}${expectedM.size}")
         }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
                 "Expected no errors: \(ctx.diagnostics.diagnostics)")
     }
@@ -365,7 +365,7 @@ struct CollectionConstructorArityTests {
         }
 
         fun make(): ArrayList = ArrayList()
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty,
                 "Expected no errors: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -399,7 +399,7 @@ struct CollectionInputTypeInferenceTests {
         }
 
         try withTemporaryFiles(contents: contents) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             for (index, path) in paths.enumerated() {
@@ -436,7 +436,7 @@ struct CollectionInputTypeInferenceTests {
 
             1.0 in 1.0..10.0
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -451,7 +451,7 @@ struct CollectionInputTypeInferenceTests {
             fun <T> probe(values: Set<T>): Int = 9
         }
         fun main() { println(CustomProbe().probe(setOf(2))) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -462,7 +462,7 @@ struct CollectionInputTypeInferenceTests {
             val values: List<String> = setOf(1)
             println(values)
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected setOf to retain its declared Set result type")
     }
 }
@@ -480,7 +480,7 @@ struct CollectionLiteralParsingTests {
                 return x
             }
             """
-        ])
+        ], includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0022", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")

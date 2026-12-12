@@ -33,7 +33,7 @@ struct SignedPrimitiveRangeToTests {
         fun operatorIntToLong(start: Int, end: Long): LongRange = start..end
         fun operatorLongToShort(start: Long, end: Short): LongRange = start..end
         fun operatorLongToInt(start: Long, end: Int): LongRange = start..end
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -41,7 +41,7 @@ struct SignedPrimitiveRangeToTests {
     func signedPrimitiveRangeToRejectsUnrelatedArgumentTypes() throws {
         let ctx = try semaContext(from: """
         fun invalid(start: Byte) = start.rangeTo("not a number")
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected Byte.rangeTo(String) to be rejected")
     }
 
@@ -59,7 +59,7 @@ struct SignedPrimitiveRangeToTests {
     func rangeOperatorRejectsMismatchedOperandPair(expr: String) throws {
         let ctx = try semaContext(from: """
         fun invalid() = \(expr)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected `\(expr)` to be rejected")
     }
 
@@ -86,7 +86,7 @@ struct SignedPrimitiveRangeToTests {
         val a: Int = 1
         val b: Int = 10
         val r9: LongRange = a..b
-        """, expecting: [.error(count: 13)])
+        """, expecting: [.error(count: 13)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 13, "\(errors)")
         #expect(errors.allSatisfy {
@@ -105,7 +105,7 @@ struct SignedPrimitiveRangeToTests {
         val ok4: LongRange = 1L..10L
         val ok5: ClosedRange<Int> = 1..10
         val ok6: LongProgression = (1L..10L) step 2L
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -125,7 +125,7 @@ struct SignedPrimitiveRangeToTests {
             val j = 1..<10
             val k = 'a'..<'z'
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -146,7 +146,7 @@ struct SignedPrimitiveRangeToTests {
             val p = \(receiver) step 2
             println(p)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -161,7 +161,7 @@ struct SignedPrimitiveRangeToTests {
             val cc = c step 2
             val dd = d step 2
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
@@ -201,7 +201,7 @@ struct ClosedRangeCrossTypeContainsTests {
 
     @Test
     func allThirtyUpstreamOverloadsAreSourceBacked() throws {
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected bundled source diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -266,7 +266,7 @@ struct ClosedRangeCrossTypeContainsTests {
         fun longInt(range: ClosedRange<Long>, value: Int) = range.contains(value)
         fun floatDouble(range: ClosedRange<Float>, value: Double) = range.contains(value)
         fun doubleFloat(range: ClosedRange<Double>, value: Float) = range.contains(value)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected Sema diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -408,7 +408,7 @@ struct IntRangeDotStepTests {
             range.step(3)
             (1..10).step(3).step(2)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -434,7 +434,7 @@ struct IntRangeDotStepTests {
             val stepped: LongProgression = (1L..10L).step(3)
             val steppedByLong: LongProgression = (1L..10L).step(3L)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
