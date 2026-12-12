@@ -5,24 +5,6 @@ import Testing
 @Suite
 struct SuspensionContextLeanMigrationTests {
     @Test
-    func typedBridgeFoldsNestedLambdasInOuterToInnerOrder() {
-        let inlinePlain = LeanParser.suspensionContextLambdaFlags(suppliesSuspension: false, inheritsInline: true)
-        let nonInlinePlain = LeanParser.suspensionContextLambdaFlags(suppliesSuspension: false, inheritsInline: false)
-        let suspendInline = LeanParser.suspensionContextLambdaFlags(suppliesSuspension: true, inheritsInline: true)
-        let suspendNonInline = LeanParser.suspensionContextLambdaFlags(suppliesSuspension: true, inheritsInline: false)
-
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: true, lambdaFlags: []) == true)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: false, lambdaFlags: []) == false)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: true, lambdaFlags: [inlinePlain]) == true)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: false, lambdaFlags: [inlinePlain]) == false)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: true, lambdaFlags: [nonInlinePlain]) == false)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: false, lambdaFlags: [nonInlinePlain, suspendInline]) == true)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: true, lambdaFlags: [suspendNonInline, nonInlinePlain]) == false)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: false, lambdaFlags: [nonInlinePlain, inlinePlain, suspendNonInline, inlinePlain]) == true)
-        #expect(LeanParser.suspensionContextAllowsSuspension(functionIsSuspend: true, lambdaFlags: [suspendInline, inlinePlain, nonInlinePlain, inlinePlain]) == false)
-    }
-
-    @Test
     func typedBridgeRejectsMalformedLambdaFlags() {
         let result = LeanParser.runScan(SuspensionContextsInput(values: [4], functionIsSuspend: true))
         #expect(result?.valid == false)

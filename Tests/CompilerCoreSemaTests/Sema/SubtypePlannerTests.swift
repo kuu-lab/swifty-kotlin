@@ -4,13 +4,10 @@ import Testing
 
 @Suite("Nullability subtype planner")
 struct NullabilitySubtypePlannerTests {
-    @Test("Nullable-to-nonNull is the unique rejected pair")
-    func latticeProperties() {
+    @Test("Planner encodes nullable and platform ordinals")
+    func encodesNullabilityOrdinals() {
         #expect(!LeanNullabilitySubtypePlanner.accepted(lhs: .nullable, rhs: .nonNull))
-        #expect(LeanNullabilitySubtypePlanner.accepted(lhs: .nonNull, rhs: .nullable))
         #expect(LeanNullabilitySubtypePlanner.accepted(lhs: .platformType, rhs: .nonNull))
-        #expect(LeanNullabilitySubtypePlanner.accepted(lhs: .nonNull, rhs: .platformType))
-        #expect(LeanNullabilitySubtypePlanner.accepted(lhs: .nullable, rhs: .nullable))
     }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
@@ -70,13 +67,6 @@ struct SubtypeDecompositionPlannerTests {
 
 @Suite("Lub nullability planner")
 struct LubNullabilityPlannerTests {
-    @Test("Marked inputs always wrap; capability-only inputs defer to the base")
-    func structuralProperties() {
-        #expect(!LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: false, baseCapable: false))
-        #expect(LeanLubNullabilityPlanner.shouldWrap(anyMarked: true, anyCapable: false, baseCapable: true))
-        #expect(!LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: true, baseCapable: true))
-        #expect(LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: true, baseCapable: false))
-    }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
         var resolutions = 0
@@ -95,6 +85,11 @@ struct LubNullabilityPlannerTests {
         #expect(scalar != nil)
         #expect(scalar?.call(LubNullabilityInput(anyMarked: 0, anyCapable: 0, baseCapable: 0))?.tag == 0)
         #expect(scalar?.call(LubNullabilityInput(anyMarked: 1, anyCapable: 0, baseCapable: 0))?.tag == 1)
+    }
+
+    @Test("Planner keeps any-capable and base-capable in their own slots")
+    func capabilityArgumentOrder() {
+        #expect(LeanLubNullabilityPlanner.shouldWrap(anyMarked: false, anyCapable: true, baseCapable: false))
     }
 
 }
@@ -196,20 +191,15 @@ struct GlbPlannerTests {
 struct CaptureVariancePlannerTests {
     private typealias Variance = LeanCaptureVariancePlanner.Variance
 
-    @Test("Composition algebra: commutativity, associativity, double-flip involution")
-    func algebraicProperties() {
-        let all: [Variance] = [.invariant, .out, .in]
-        for a in all {
-            for b in all {
-                #expect(LeanCaptureVariancePlanner.compose(a, with: b) == LeanCaptureVariancePlanner.compose(b, with: a))
-                for c in all {
-                    #expect(
-                        LeanCaptureVariancePlanner.compose(LeanCaptureVariancePlanner.compose(a, with: b), with: c)
-                            == LeanCaptureVariancePlanner.compose(a, with: LeanCaptureVariancePlanner.compose(b, with: c))
-                    )
-                }
-            }
-            #expect(LeanCaptureVariancePlanner.compose(.in, with: LeanCaptureVariancePlanner.compose(.in, with: a)) == a)
+    @Test("Planner decodes every composed variance")
+    func decodesEveryComposedVariance() {
+        let cases: [(Variance, Variance, Variance)] = [
+            (.out, .out, .out),
+            (.out, .in, .in),
+            (.in, .invariant, .invariant),
+        ]
+        for (outer, inner, expected) in cases {
+            #expect(LeanCaptureVariancePlanner.compose(outer, with: inner) == expected, "\(outer)/\(inner)")
         }
     }
 

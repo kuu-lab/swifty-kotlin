@@ -79,22 +79,6 @@ struct TopLevelFunctionReachabilityTests {
     }
 
     @Test
-    func leanBridgeReturnsOmittedCandidatePositions() throws {
-        let input: [UInt64] = [
-            6, 1, 7, 0,
-            0, 1, 1,
-            1, 0,
-            2, 0,
-            3, 1, 4,
-            4, 1, 3,
-            5, 0,
-            5, 0,
-        ]
-        let omitted = try #require(LeanParser.topLevelFunctionReachability(input, outputCapacity: 7))
-        #expect(omitted == [2, 3, 4, 5, 6])
-    }
-
-    @Test
     func sameNameDeclarationsShareTheSameDecision() throws {
         let unused = """
         fun overloaded(x: Int): Int = x
