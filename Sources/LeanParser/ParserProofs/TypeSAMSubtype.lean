@@ -399,10 +399,9 @@ def acceptsNull (nodes : List TypeNode) (start : Nat) : Bool :=
 def terminalBound (nodes : List TypeNode) (start : Nat) : Option TypeNode :=
   (resolveBound nodes [] start false false (nodes.length + 1)).1
 
-def checkBound (nodes : List TypeNode) (start : Nat) (stopAtNullable : Bool) : Option Nat :=
-  match (resolveBound nodes [] start false stopAtNullable (nodes.length + 1)).1 with
-  | some node => if node.isNullable then none else some node.typeRaw
-  | none => none
+def checkBound (nodes : List TypeNode) (start : Nat) (stopAtNullable : Bool) : Option Nat := do
+  let node ← (resolveBound nodes [] start false stopAtNullable (nodes.length + 1)).1
+  if node.isNullable then none else some node.typeRaw
 
 def barrierCheckType (nodes : List TypeNode) (start : Nat) : Option Nat :=
   checkBound nodes start false

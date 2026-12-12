@@ -4039,10 +4039,9 @@ def hangulComposition (first second : Nat) : Option Nat :=
 def compositionTarget (first second : Char) : Option Char :=
   match hangulComposition first.toNat second.toNat with
   | some value => some (Char.ofNat value)
-  | none =>
-    match canonicalCompositions.find? (fun entry => entry.first == first.toNat && entry.second == second.toNat) with
-    | some entry => some (Char.ofNat entry.composite)
-    | none => none
+  | none => do
+    let entry ← canonicalCompositions.find? (fun entry => entry.first == first.toNat && entry.second == second.toNat)
+    some (Char.ofNat entry.composite)
 
 structure ComposeState where
   beforeRev : List Char

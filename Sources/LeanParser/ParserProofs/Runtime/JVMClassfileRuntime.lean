@@ -1,5 +1,6 @@
 import ParserProofs.JVMClassfile
 import ParserProofs.JVMReified
+import Batteries.Data.List.Basic
 
 set_option warningAsError true
 
@@ -96,17 +97,14 @@ def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
 
 def parseEntries : Nat → List UInt8 → Option (List PoolEntry × List UInt8)
   | 0, rest => some ([], rest)
-  | count + 1, rest =>
-    match readU64LE rest with
-    | none => none
-    | some (length, afterLength) =>
-      let entry := afterLength.take length
-      if entry.length != length then
-        none
-      else
-        match parseEntries count (afterLength.drop length) with
-        | none => none
-        | some (entries, final) => some (entry :: entries, final)
+  | count + 1, rest => do
+    let (length, afterLength) ← readU64LE rest
+    let entry := afterLength.take length
+    if entry.length != length then
+      none
+    else do
+      let (entries, final) ← parseEntries count (afterLength.drop length)
+      some (entry :: entries, final)
 
 def encodeEntry : PoolEntry × Bool → List UInt8
   | (entry, indexed) =>
@@ -122,17 +120,8 @@ def encodePlan : Option (List PoolEntry × List Bool) → List UInt8
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
-def packBytesLoop (remaining : List UInt8) (acc : Array UInt64) : Nat → Array UInt64
-  | 0 => acc
-  | fuel + 1 =>
-    if remaining.isEmpty then
-      acc
-    else
-      let chunk := remaining.take 8
-      packBytesLoop (remaining.drop 8) (acc.push (packChunk chunk)) fuel
-
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := packBytesLoop bytes #[] (bytes.length / 8 + 1)
+  let packed := ((bytes.toChunks 8).map packChunk).toArray
   #[UInt64.ofNat bytes.length] ++ packed
 
 -- @describe word ParserProofs.Runtime.JVMConstantPoolSeeding.run
