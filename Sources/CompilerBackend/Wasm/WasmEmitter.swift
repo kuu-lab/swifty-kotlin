@@ -1074,37 +1074,21 @@ final class WasmModuleContext {
         guard let types, let symbols,
               let receiver = symbols.functionSignature(for: symbol)?.receiverType
         else { return nil }
-        let kind: String
+        let receiverKind: WasmUnsignedRangeReceiver
         switch types.kind(of: receiver) {
-        case .primitive(.uint, _), .primitive(.ubyte, _), .primitive(.ushort, _):
-            kind = "uint"
-        case .primitive(.ulong, _):
-            kind = "ulong"
+        case .primitive(.uint, _): receiverKind = .uint
+        case .primitive(.ubyte, _): receiverKind = .ubyte
+        case .primitive(.ushort, _): receiverKind = .ushort
+        case .primitive(.ulong, _): receiverKind = .ulong
         case let .classType(receiverClass):
-            switch symbols.symbol(receiverClass.classSymbol)?.fqName.map(interner.resolve) {
-            case ["kotlin", "ranges", "UIntRange"], ["kotlin", "ranges", "UIntProgression"],
-                 ["kotlin", "ranges", "UIntProgression", "Companion"]:
-                kind = "uint"
-            case ["kotlin", "ranges", "ULongRange"], ["kotlin", "ranges", "ULongProgression"],
-                 ["kotlin", "ranges", "ULongProgression", "Companion"]:
-                kind = "ulong"
-            default:
-                return nil
-            }
+            guard let owner = symbols.symbol(receiverClass.classSymbol) else { return nil }
+            receiverKind = .nominal(owner.fqName.map(interner.resolve))
         default:
             return nil
         }
-        switch (member, argumentCount) {
-        case ("iterator", 1): return "__kk_\(kind)_range_iterator"
-        case ("step", 1): return "__kk_\(kind)_range_step"
-        case ("step", 2): return "__kk_\(kind)_step"
-        case ("rangeTo", 2): return "__kk_\(kind)_rangeTo"
-        case ("until", 2), ("rangeUntil", 2):
-            return kind == "uint" ? "__kk_uint_rangeUntil" : "__kk_op_ulong_rangeUntil"
-        case ("downTo", 2): return "__kk_\(kind)_downTo"
-        case ("fromClosedRange", 4): return "__kk_\(kind)_progression_fromClosedRange"
-        default: return nil
-        }
+        return selectWasmUnsignedRangeIntrinsicWithLean(
+            receiver: receiverKind, member: member, argumentCount: argumentCount
+        )
     }
 
     func primitiveCompanionGetterConstant(for getter: SymbolID?) -> KIRExprKind? {
