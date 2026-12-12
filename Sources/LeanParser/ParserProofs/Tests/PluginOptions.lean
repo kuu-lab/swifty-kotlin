@@ -1,4 +1,4 @@
-import ParserProofs.PluginOptions
+import ParserProofs.CompilerPluginsCore
 
 namespace ParserProofs.Tests.PluginOptions
 
