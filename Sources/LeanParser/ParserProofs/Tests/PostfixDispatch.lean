@@ -1,4 +1,4 @@
-import ParserProofs.PostfixDispatch
+import ParserProofs.FrontendOperators
 
 namespace ParserProofs
 

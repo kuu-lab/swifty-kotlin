@@ -81,7 +81,7 @@ struct CollectionFactorySourceMigrationTests {
     /// type was `Any`, over the Kotlin declaration.
     @Test
     func factoryNamesHaveNoSyntheticOverload() throws {
-        let ctx = try kirContext(from: Self.factorySource, moduleName: "CollectionFactoryDeclarations", emit: .kirDump)
+        let ctx = try kirContext(from: Self.factorySource, moduleName: "CollectionFactoryDeclarations", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -102,7 +102,7 @@ struct CollectionFactorySourceMigrationTests {
     /// declaration the call site binds to really is Kotlin source.
     @Test
     func factoryCallsResolveIntoTheirBundledSourceFile() throws {
-        let ctx = try kirContext(from: Self.factorySource, moduleName: "CollectionFactoryOwners", emit: .kirDump)
+        let ctx = try kirContext(from: Self.factorySource, moduleName: "CollectionFactoryOwners", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -171,7 +171,7 @@ struct CollectionFactorySourceMigrationTests {
             val filledMutable = mutableListOf(1, 2)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableListTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableListTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -199,7 +199,7 @@ struct CollectionFactorySourceMigrationTests {
             val c = listOf<Int>()
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlyListTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlyListTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -232,7 +232,7 @@ struct CollectionFactorySourceMigrationTests {
             val filledLinked = linkedSetOf(1, 2)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableSetTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableSetTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -263,7 +263,7 @@ struct CollectionFactorySourceMigrationTests {
             val d = setOfNotNull(1, null)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlySetTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlySetTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -292,7 +292,7 @@ struct CollectionFactorySourceMigrationTests {
             val filled = hashSetOf(1, 2)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryHashSetTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryHashSetTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -326,7 +326,7 @@ struct CollectionFactorySourceMigrationTests {
             val hashEmpty = HashSet<Int>()
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "CollectionFactoryLinkedHashSetConstructorTag", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CollectionFactoryLinkedHashSetConstructorTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -371,7 +371,7 @@ struct CollectionFactorySourceMigrationTests {
             println(CopySet().size)
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "HashSetSuperclassCalls", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "HashSetSuperclassCalls", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -412,7 +412,7 @@ struct CollectionFactorySourceMigrationTests {
             val filledLinked = linkedMapOf("a" to 1)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableMapTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryMutableMapTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -445,7 +445,7 @@ struct CollectionFactorySourceMigrationTests {
             val c = mapOf<String, Int>()
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlyMapTag", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactoryReadOnlyMapTag", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -478,7 +478,7 @@ struct CollectionFactorySourceMigrationTests {
             val b = mutableListOf(1, 2)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "CollectionFactorySymbols", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionFactorySymbols", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

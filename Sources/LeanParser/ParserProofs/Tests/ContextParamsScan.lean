@@ -1,4 +1,4 @@
-import ParserProofs.ContextParamsScan
+import ParserProofs.FrontendDeclarations
 
 namespace ParserProofs.Tests
 
