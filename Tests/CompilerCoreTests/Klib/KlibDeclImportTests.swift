@@ -41,7 +41,8 @@ struct KlibDeclImportTests {
             inputs: [sourcePath],
             moduleName: "KlibDeclApp",
             emit: .kirDump,
-            searchPaths: [searchDir.path]
+            searchPaths: [searchDir.path],
+            includeStdlib: true
         )
         let diagnostics = DiagnosticEngine()
         let interner = StringInterner()

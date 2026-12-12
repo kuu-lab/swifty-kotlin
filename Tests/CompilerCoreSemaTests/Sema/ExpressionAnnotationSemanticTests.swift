@@ -1,12 +1,122 @@
 @testable import CompilerCore
-import TestStdlibCache
+import Foundation
 import Testing
 @testable import CompilerTestSupport
 
+private enum ExpressionAnnotationStdlibFixture {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var cachedPath: String?
+
+    private static let source = """
+    package kotlin
+
+    import kotlin.reflect.KClass
+
+    @kotlin.annotation.Target(
+        AnnotationTarget.CLASS,
+        AnnotationTarget.ANNOTATION_CLASS,
+        AnnotationTarget.TYPE_PARAMETER,
+        AnnotationTarget.PROPERTY,
+        AnnotationTarget.FIELD,
+        AnnotationTarget.LOCAL_VARIABLE,
+        AnnotationTarget.VALUE_PARAMETER,
+        AnnotationTarget.CONSTRUCTOR,
+        AnnotationTarget.FUNCTION,
+        AnnotationTarget.PROPERTY_GETTER,
+        AnnotationTarget.PROPERTY_SETTER,
+        AnnotationTarget.TYPE,
+        AnnotationTarget.EXPRESSION,
+        AnnotationTarget.FILE,
+        AnnotationTarget.TYPEALIAS
+    )
+    @kotlin.annotation.Retention(AnnotationRetention.SOURCE)
+    public annotation class Suppress(vararg val names: String)
+
+    @kotlin.annotation.Target(
+        AnnotationTarget.CLASS,
+        AnnotationTarget.PROPERTY,
+        AnnotationTarget.LOCAL_VARIABLE,
+        AnnotationTarget.VALUE_PARAMETER,
+        AnnotationTarget.CONSTRUCTOR,
+        AnnotationTarget.FUNCTION,
+        AnnotationTarget.PROPERTY_GETTER,
+        AnnotationTarget.PROPERTY_SETTER,
+        AnnotationTarget.EXPRESSION,
+        AnnotationTarget.FILE,
+        AnnotationTarget.TYPEALIAS
+    )
+    @kotlin.annotation.Retention(AnnotationRetention.SOURCE)
+    public annotation class OptIn(vararg val markerClass: KClass)
+
+    public interface Lazy<out T> {
+        public val value: T
+        public operator fun getValue(thisRef: Any?, property: Any?): T
+    }
+
+    public class LazyImpl<out T>(override val value: T) : Lazy<T> {
+        override operator fun getValue(thisRef: Any?, property: Any?): T = value
+    }
+
+    public fun <T> lazy(initializer: () -> T): Lazy<T> = LazyImpl(initializer())
+
+    public operator fun Int.inc(): Int = this + 1
+    """
+
+    static func libraryPath() throws -> String {
+        lock.lock()
+        defer { lock.unlock() }
+        if let cachedPath, FileManager.default.fileExists(atPath: cachedPath) {
+            return cachedPath
+        }
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ExpressionAnnotationStdlib-\(UUID().uuidString).kklib")
+        try FileManager.default.createDirectory(
+            at: root.appendingPathComponent("inline-kir", isDirectory: true),
+            withIntermediateDirectories: true
+        )
+        var metadataData = Data()
+        try withTemporaryFile(contents: source) { path in
+            let context = makeCompilationContext(inputs: [path], moduleName: "KSwiftKStdlib", includeStdlib: false)
+            try runSema(context)
+            try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+            let sema = try #require(context.sema)
+            let encoder = MetadataEncoder()
+            let records = encoder.buildRecords(
+                symbols: sema.symbols,
+                types: sema.types,
+                moduleName: "KSwiftKStdlib",
+                interner: context.interner,
+                functionLinkNames: [:],
+                includeSynthetic: false
+            )
+            metadataData = encoder.serializeCompactIndexed(records)
+        }
+        try metadataData.write(to: root.appendingPathComponent("metadata.bin"))
+        try Data().write(to: root.appendingPathComponent("stdlib.o"))
+
+        let target = TargetTriple.hostDefault()
+        let manifest: [String: Any] = [
+            "formatVersion": 2,
+            "moduleName": "KSwiftKStdlib",
+            "libraryKind": "stdlib",
+            "stdlibManifestHash": BundledStdlib.manifestHash(),
+            "kotlinLanguageVersion": "2.4.20",
+            "target": "\(target.arch)-\(target.vendor)-\(target.os)",
+            "compilerVersion": CompilerBuildInfo.version,
+            "metadata": "metadata.bin",
+            "inlineKIRDir": "inline-kir",
+            "objects": ["stdlib.o"],
+        ]
+        let manifestData = try JSONSerialization.data(withJSONObject: manifest, options: [.sortedKeys])
+        try manifestData.write(to: root.appendingPathComponent("manifest.json"))
+        cachedPath = root.path
+        return root.path
+    }
+}
+
 func makeExpressionAnnotationContext(inputs: [String]) throws -> CompilationContext {
-    TestStdlibCache.shared.prepare()
-    let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib must be prepared")
-    return makeCompilationContext(inputs: inputs, stdlibLibraryPath: library)
+    let library = try ExpressionAnnotationStdlibFixture.libraryPath()
+    return makeCompilationContext(inputs: inputs, includeStdlib: true, stdlibLibraryPath: library)
 }
 
 @Suite

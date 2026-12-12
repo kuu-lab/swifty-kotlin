@@ -28,7 +28,7 @@ struct UIntArrayExtensionTests {
         fun sumUInt(a: UIntArray): UInt = a.sumOf { it }
         fun sumULong(a: UIntArray): ULong = a.sumOf { it.toULong() }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -71,7 +71,7 @@ struct UIntArrayExtensionTests {
 
     @Test
     func unsignedArrayAverageRemainsUnsupported() throws {
-        let ctx = try semaContext(from: "fun invalid(a: UIntArray) = a.average()", expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: "fun invalid(a: UIntArray) = a.average()", expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
@@ -94,7 +94,7 @@ struct UIntConversionMemberCallTests {
             val b: Double = u.toDouble()
             val c: Long = u.toLong()
         }
-        """)
+        """, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected UInt.toInt()/toDouble()/toLong() to type-check, got: \(ctx.diagnostics.diagnostics)"
@@ -105,7 +105,7 @@ struct UIntConversionMemberCallTests {
     func uintToCharIsUnresolved() throws {
         let ctx = try semaContext(from: """
         fun probe(u: UInt) = u.toChar()
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "Expected UInt.toChar() to be rejected: Kotlin has no such member"
@@ -131,7 +131,7 @@ struct LongLiteralOverloadResolutionTests {
                 val y = b[0L].toInt()
             }
             """
-        let ctx = try semaContext(from: source, frontendFlags: useCache ? ["sema-cache"] : [])
+        let ctx = try semaContext(from: source, frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -279,7 +279,7 @@ struct LongLiteralOverloadResolutionTests {
                 random.nextLong(100L)
             }
             """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
     }
 }
@@ -292,7 +292,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe(): Int = true \(op) true
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "true \(op) true should be rejected")
         }
@@ -304,7 +304,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe() = \(expr)
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(expr) should be rejected")
         }
@@ -317,7 +317,7 @@ struct BooleanOperatorOperandTests {
             class Foo
             fun probe() = \(expr)
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(expr) should be rejected")
         }
@@ -325,7 +325,7 @@ struct BooleanOperatorOperandTests {
 
     @Test(arguments: [("true..1", "KSWIFTK-SEMA-BOUND"), ("true downTo false", "KSWIFTK-SEMA-0002")])
     func booleanRangeOperatorsAreRejected(expression: String, diagnostic: String) throws {
-        _ = try semaContext(from: "fun probe() = \(expression)", expecting: [.error(diagnostic)])
+        _ = try semaContext(from: "fun probe() = \(expression)", expecting: [.error(diagnostic)], includeStdlib: true)
     }
 
     @Test
@@ -333,7 +333,7 @@ struct BooleanOperatorOperandTests {
         let source = """
         fun probe() = true..true
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -344,7 +344,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe() = \(op)true
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(op)true should be rejected")
         }
@@ -356,7 +356,7 @@ struct BooleanOperatorOperandTests {
             let source = """
             fun probe() = \(op)'a'
             """
-            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
             assertHasDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
             #expect(ctx.diagnostics.hasError, "\(op)'a' should be rejected")
         }
@@ -372,7 +372,7 @@ struct BooleanOperatorOperandTests {
             return !a || b && c
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -394,7 +394,7 @@ struct BooleanOperatorOperandTests {
             return x + neg + pos
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -408,7 +408,7 @@ struct BooleanOperatorOperandTests {
             val d = 1.5 + 2.0f
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -439,7 +439,7 @@ struct NarrowPrimitiveCompareToTests {
             val comparator: (Byte, Double) -> Int = { a, b -> a.compareTo(b) }
             val lambdaResult: Int = comparator(-128, -127.5)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -454,7 +454,7 @@ struct NarrowPrimitiveCompareToTests {
             b.compareTo(1u)
             s.compareTo(null)
         }
-        """, expecting: [.error(count: 6)])
+        """, expecting: [.error(count: 6)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 6, "\(errors)")
     }
@@ -468,7 +468,7 @@ struct NarrowPrimitiveCompareToTests {
             b.compareTo("1")
             s.compareTo(true)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -494,7 +494,7 @@ struct NarrowPrimitiveCompareToTests {
             val m: UInt = uintArrayOf(1u, 2u).max()
             val n: UInt = uintArrayOf(1u, 2u).min()
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

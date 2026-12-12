@@ -25,7 +25,7 @@ struct FunctionParameterBoundariesLeanParityTests {
     ]
 
     @Test(.enabled(if: oraclePath != nil))
-    func matchesLeanOracleAndLegacySwift() throws {
+    func matchesLeanOracle() throws {
         let path = try #require(Self.oraclePath)
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
         let cases = try JSONDecoder().decode([OracleCase].self, from: data)
@@ -42,12 +42,10 @@ struct FunctionParameterBoundariesLeanParityTests {
                 typeStart: oracleCase.typeStart,
                 hasComma: oracleCase.hasComma
             )
-            let legacy = Self.legacyBoundary(in: lexed.tokens, range: 0 ..< end)
             let lean = try #require(
                 LeanParser.nextFunctionParameterBoundary(in: lexed.tokens, from: 0, to: end), source
             )
 
-            #expect(legacy == expected, source)
             #expect(lean.separator == expected.separator, source)
             #expect(lean.typeStart == expected.typeStart, source)
             #expect(lean.hasComma == expected.hasComma, source)
@@ -75,13 +73,11 @@ struct FunctionParameterBoundariesLeanParityTests {
             if closing != nil { break }
         }
         let parameterRange = (opening + 1) ..< (try #require(closing))
-        let legacy = Self.legacyBoundaries(in: tokens, range: parameterRange)
         let lean = try #require(Self.leanBoundaries(in: tokens, range: parameterRange))
 
-        #expect(lean == legacy)
-        #expect(lean.count == 3)
+        #expect(lean.map(\.separator) == [9, 19, 23])
+        #expect(lean.map(\.typeStart) == [3, 12, 22])
         #expect(lean.map(\.hasComma) == [true, true, true])
-        #expect(lean.allSatisfy { $0.typeStart < $0.separator })
     }
 
     @Test(arguments: [
@@ -145,68 +141,6 @@ struct FunctionParameterBoundariesLeanParityTests {
 
         #expect(result.map(\.consumed) == nil)
         #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
-
-    private static func legacyBoundaries(in tokens: [Token], range: Range<Int>) -> [Boundary] {
-        var result: [Boundary] = []
-        var segmentStart = range.lowerBound
-        while segmentStart < range.upperBound {
-            let boundary = legacyBoundary(in: tokens, range: segmentStart ..< range.upperBound)
-            result.append(boundary)
-            segmentStart = boundary.hasComma ? boundary.separator + 1 : range.upperBound
-        }
-        return result
-    }
-
-    private static func legacyBoundary(in tokens: [Token], range: Range<Int>) -> Boundary {
-        var labelColonIndex: Int?
-        var depth = BuildASTPhase.BracketDepth()
-
-        for index in range {
-            let token = tokens[index]
-            if token.kind == .symbol(.comma), depth.isAtTopLevel {
-                return Boundary(
-                    separator: index,
-                    typeStart: legacyTypeStart(
-                        in: tokens,
-                        segmentStart: range.lowerBound,
-                        segmentEnd: index,
-                        labelColonIndex: labelColonIndex
-                    ),
-                    hasComma: true
-                )
-            }
-            if token.kind == .symbol(.colon), depth.isAtTopLevel, labelColonIndex == nil {
-                labelColonIndex = index
-            }
-            depth.track(token.kind)
-        }
-
-        return Boundary(
-            separator: range.upperBound,
-            typeStart: legacyTypeStart(
-                in: tokens,
-                segmentStart: range.lowerBound,
-                segmentEnd: range.upperBound,
-                labelColonIndex: labelColonIndex
-            ),
-            hasComma: false
-        )
-    }
-
-    private static func legacyTypeStart(
-        in tokens: [Token],
-        segmentStart: Int,
-        segmentEnd: Int,
-        labelColonIndex: Int?
-    ) -> Int {
-        guard let colonIndex = labelColonIndex,
-              colonIndex > segmentStart,
-              colonIndex < segmentEnd
-        else {
-            return segmentStart
-        }
-        return tokens[colonIndex - 1].kind.isLabelName ? colonIndex + 1 : segmentStart
     }
 
     private static func leanBoundaries(in tokens: [Token], range: Range<Int>) -> [Boundary]? {

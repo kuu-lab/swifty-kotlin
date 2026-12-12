@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.ProjectionComposition
+import ParserProofs.Runtime.TypeVarianceBoundsRuntime
 
 namespace ParserProofs.Runtime.ProjectionSubstitution
 

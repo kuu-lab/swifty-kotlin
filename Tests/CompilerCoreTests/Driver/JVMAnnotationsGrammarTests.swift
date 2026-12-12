@@ -17,7 +17,7 @@ import Testing
         "fun value() { val x = object { @A val y = 1 }; println(x.y) }",
     ])
     func preservesExpressionTypeAndLocalDeclarationAnnotations(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -36,7 +36,7 @@ import Testing
         @TA<List<List<Int>>> class Nested
         annotation class Flag(val value: Boolean)
         @TA<@Flag(2 > 1) Int> class ComparisonInTypeArgument
-        """, emit: .jvmJar)
+        """, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -50,7 +50,7 @@ import Testing
         "fun value(flag: Boolean): Int = if (flag) @A else 1",
     ])
     func rejectsIncompleteAnnotatedOperands(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)
