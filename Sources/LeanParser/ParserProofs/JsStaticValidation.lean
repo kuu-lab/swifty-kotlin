@@ -1,4 +1,4 @@
-import ParserProofs.AnnotationUseSiteTarget
+import ParserProofs.Annotation
 
 namespace ParserProofs.JsStaticValidation
 

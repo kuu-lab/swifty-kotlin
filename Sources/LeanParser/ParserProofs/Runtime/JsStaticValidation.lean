@@ -1,5 +1,5 @@
 import ParserProofs.JsStaticValidation
-import ParserProofs.Runtime.AnnotationUseSiteTarget
+import ParserProofs.Runtime.AnnotationRuntime
 
 namespace ParserProofs.Runtime.JsStaticValidation
 
