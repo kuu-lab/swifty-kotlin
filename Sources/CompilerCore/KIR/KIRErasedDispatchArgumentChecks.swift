@@ -101,27 +101,15 @@ func kirSpecialBuiltinBarrierDefault(
           method.fqName.count == 4,
           interner.resolve(method.fqName[0]) == "kotlin",
           interner.resolve(method.fqName[1]) == "collections",
-          sema.symbols.functionSignature(for: interfaceMethod)?.parameterTypes.count == 1
+          let signature = sema.symbols.functionSignature(for: interfaceMethod)
     else {
         return nil
     }
-    let owner = interner.resolve(method.fqName[2])
-    let name = interner.resolve(method.fqName[3])
-    switch (owner, name) {
-    case ("Collection", "contains"), ("Collection", "containsAll"),
-         ("Set", "contains"),
-         ("MutableCollection", "remove"), ("MutableCollection", "removeAll"), ("MutableCollection", "retainAll"),
-         ("MutableSet", "remove"), ("MutableSet", "removeAll"), ("MutableSet", "retainAll"),
-         ("MutableList", "remove"), ("MutableList", "removeAll"), ("MutableList", "retainAll"),
-         ("Map", "containsKey"), ("Map", "containsValue"):
-        return .booleanFalse
-    case ("List", "indexOf"), ("List", "lastIndexOf"):
-        return .indexNegativeOne
-    case ("Map", "get"), ("MutableMap", "remove"):
-        return .nullValue
-    default:
-        return nil
-    }
+    return LeanParser.specialBuiltinBarrierDefault(
+        owner: interner.resolve(method.fqName[2]),
+        name: interner.resolve(method.fqName[3]),
+        arity: signature.parameterTypes.count
+    )
 }
 
 func kirErasedDispatchBarrierCheckType(
