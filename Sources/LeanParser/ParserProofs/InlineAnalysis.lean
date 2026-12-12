@@ -332,19 +332,19 @@ example : (mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5])).contains 4 =
   native_decide
 
 example : (scan 7 #[.returnUnit, .returnValue, .returnIfEqual]).inlineReturnCount = 3 := by
-  native_decide
+  decide
 
 example : (scan 7 #[.returnValue]).hasValueReturn = true := by
-  native_decide
+  decide
 
 example : (scan 7 #[.returnIfEqual]).hasReturnIfEqual = true := by
-  native_decide
+  decide
 
 example : (scan 7 #[.nonLocalReturn 1 7]).bodyOwnsNonLocalReturn = true := by
-  native_decide
+  decide
 
 example : (scan 7 #[.nonLocalReturn 1 8, .nonLocalReturn 2 7]).bodyOwnsNonLocalReturn = false := by
-  native_decide
+  decide
 
 end ParserProofs.InlineCalleeInstructionFacts
 
@@ -663,7 +663,7 @@ theorem mem_ircRecursiveCallees {graph : IRCGraph} {node : Nat}
 
 theorem ircRecursiveCallees_empty :
     ircRecursiveCallees #[] = [] := by
-  native_decide
+  decide
 
 end ParserProofs.InlineRecursiveCallees
 

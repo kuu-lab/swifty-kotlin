@@ -29,7 +29,7 @@ example : validNode arrayEnumStrings [arrayNode, ⟨3, 1, 1, 0, arrayFq.length, 
 example : validNode arrayEnumStrings [arrayNode, ⟨3, 0, 2, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by native_decide
 example : validNode (utf8 "sample.Array") [⟨5, 0, 0, noParent, 0, (utf8 "sample.Array").length⟩] 0 2 = false := by native_decide
 example : validNode (utf8 "kotlin.IntArray") [⟨5, 0, 0, noParent, 0, (utf8 "kotlin.IntArray").length⟩] 0 2 = true := by native_decide
-example : validNode [] [⟨0, 1, 0, noParent, 0, 0⟩] 0 2 = false := by native_decide
-example : validNode [] [⟨0, 0, 0, noParent, 0, 0⟩] 0 2 = true := by native_decide
+example : validNode [] [⟨0, 1, 0, noParent, 0, 0⟩] 0 2 = false := by decide
+example : validNode [] [⟨0, 0, 0, noParent, 0, 0⟩] 0 2 = true := by decide
 
 end ParserProofs.Tests.AnnotationMemberType

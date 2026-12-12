@@ -338,13 +338,13 @@ theorem rmSerialization_layout_instance :
       record.fqNameIndex < strings.length &&
       record.simpleNameIndex < strings.length &&
       (record.superNameIndex == rmSentinel || record.superNameIndex < strings.length)) := by
-  native_decide
+  decide
 
 theorem rmSaturation_and_sentinel_instances :
     rmSaturate false 100000 65535 = 65535 ∧
     rmSaturate true 3 65535 = 0 ∧
     rmSentinel = 4294967295 := by
-  native_decide
+  decide
 
 end ParserProofs.ReflectionMetadataSerialization
 
@@ -1063,22 +1063,22 @@ def decodeUnits : List Nat → List UInt8
 theorem empty_input_decodes_empty : decodeUnits [] = [] := rfl
 
 theorem zero_marker_uses_truncated_units :
-    decodeUnits [0, 65, 0x20AC, 0xD83D] = [65, 172, 61] := by native_decide
+    decodeUnits [0, 65, 0x20AC, 0xD83D] = [65, 172, 61] := by decide
 
 theorem empty_legacy_payload_decodes_empty :
-    decodeUnits [0xFFFF] = [] := by native_decide
+    decodeUnits [0xFFFF] = [] := by decide
 
 theorem all_one_bit_payload_packs_in_order :
-    decodeUnits [0xFFFF, 2, 2, 2, 2, 2, 2, 2, 2] = [129, 64, 32, 16, 8, 4, 2] := by native_decide
+    decodeUnits [0xFFFF, 2, 2, 2, 2, 2, 2, 2, 2] = [129, 64, 32, 16, 8, 4, 2] := by decide
 
 theorem increasing_bit_patterns_cross_unit_boundary :
-    decodeUnits [0xFFFF, 2, 3, 4, 5] = [1, 193, 128] := by native_decide
+    decodeUnits [0xFFFF, 2, 3, 4, 5] = [1, 193, 128] := by decide
 
 theorem non_ascii_code_unit_contributes_low_seven_bits :
-    decodeUnits [0xFFFF, 0x20AD, 2] = [172] := by native_decide
+    decodeUnits [0xFFFF, 0x20AD, 2] = [172] := by decide
 
 theorem missing_marker_starts_with_first_unit :
-    decodeUnits [2, 2, 2, 2, 2, 2, 2, 2] = [129, 64, 32, 16, 8, 4, 2] := by native_decide
+    decodeUnits [2, 2, 2, 2, 2, 2, 2, 2] = [129, 64, 32, 16, 8, 4, 2] := by decide
 
 end ParserProofs.KotlinMetadataD1Decode
 

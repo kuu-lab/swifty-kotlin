@@ -137,30 +137,30 @@ def parseInput (bytes : List UInt8) : Option AccessorInput :=
 
 theorem overlapping_prefixes_use_first_success_instance :
     stripPrefixes "abCDef" ["ab", "abC"] = "cDef" ∧
-    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by native_decide
+    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by decide
 
 theorem underscore_prefix_and_remainder_are_cleaned_instance :
     stripPrefixes "m__Enabled" ["m_"] = "enabled" ∧
-    stripPrefixes "m__Enabled" ["m"] = "enabled" := by native_decide
+    stripPrefixes "m__Enabled" ["m"] = "enabled" := by decide
 
 theorem boolean_existing_is_upper_is_not_doubled_instance :
     makeGetterName "isReady" true false false = "isReady" ∧
     makeGetterName "island" true false false = "isIsland" ∧
-    makeGetterName "isReady" true false true = "getIsReady" := by native_decide
+    makeGetterName "isReady" true false true = "getIsReady" := by decide
 
 theorem fluent_preserves_base_name_instance :
     makeGetterName "m_enabled" false true false = "m_enabled" ∧
-    makeSetterName "m_enabled" true = "m_enabled" := by native_decide
+    makeSetterName "m_enabled" true = "m_enabled" := by decide
 
 theorem non_ascii_case_boundary_instance :
     makeGetterName "éclair" false false false = "getÉclair" ∧
     makeSetterName "éclair" false = "setÉclair" ∧
-    stripPrefixes "xÉtat" ["x"] = "état" := by native_decide
+    stripPrefixes "xÉtat" ["x"] = "état" := by decide
 
 theorem unicode_expansion_and_script_case_boundary_instance :
     upperFirst "œuvre" = "Œuvre" ∧
     upperFirst "ßpath" = "SSpath" ∧
-    upperFirst "σίσυφος" = "Σίσυφος" := by native_decide
+    upperFirst "σίσυφος" = "Σίσυφος" := by decide
 
 end ParserProofs.LombokAccessorNames
 
@@ -278,14 +278,14 @@ theorem prefix_replacement_then_append_instance :
       "lombok.accessors.prefix += m_",
       "lombok.accessors.prefix =",
       "lombok.accessors.prefix += x"
-    ]]).accessorsPrefix = ["x"] := by native_decide
+    ]]).accessorsPrefix = ["x"] := by decide
 
 theorem ordered_files_and_invalid_values_preserve_existing_instance :
     let config := evaluate [
       ["lombok.accessors.prefix += m_", "lombok.accessors.fluent = true"],
       ["unknown.key = ignored", "lombok.accessors.fluent = invalid", "lombok.accessors.prefix += f"]
     ]
-    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by native_decide
+    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by decide
 
 theorem comments_empty_lines_and_scalar_values_instance :
     let config := evaluate [[
@@ -297,7 +297,7 @@ theorem comments_empty_lines_and_scalar_values_instance :
     ]]
     config.getterNoIsPrefix = true ∧
     config.builderClassName = "Builder2" ∧
-    config.logFieldIsStatic = false := by native_decide
+    config.logFieldIsStatic = false := by decide
 
 end ParserProofs.LombokConfig
 
@@ -427,21 +427,21 @@ def fixture : PlanInput := {
 }
 
 theorem exclusion_annotation_and_order_instance :
-    selectIndexes fixture = [1, 2] := by native_decide
+    selectIndexes fixture = [1, 2] := by decide
 
 theorem of_names_have_priority_over_exclusions_instance :
     selectIndexes { fixture with
       ofNames := [asciiBytes "first", asciiBytes "second"]
       excludedNames := [asciiBytes "first", asciiBytes "second"]
       onlyExplicitlyIncluded := true
-    } = [0, 1] := by native_decide
+    } = [0, 1] := by decide
 
 theorem only_explicitly_included_requires_include_annotation_instance :
-    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by native_decide
+    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by decide
 
 theorem invalid_properties_are_not_selected_instance :
     selectIndexes { fixture with
       properties := fixture.properties ++ [{ name := asciiBytes "missing", includeAnnotated := true, excludeAnnotated := false, valid := false }]
-    } = [1, 2] := by native_decide
+    } = [1, 2] := by decide
 
 end ParserProofs.LombokPropertySelection

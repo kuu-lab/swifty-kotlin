@@ -45,18 +45,18 @@ def wbDownToTok : Nat := wbTok [29, 35, 36, 44]
 
 theorem wb_stop_position_instance :
     wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] = 1 := by
-  native_decide
+  decide
 
 theorem wb_operator_continuation_instance :
     wbScanBodyEnd [wbIdentifierTok, wbPlusTok, wbElseNLTok, wbArrowTok] = 4 := by
-  native_decide
+  decide
 
 theorem wb_progress_instance :
     1 ≤ wbScanBodyEnd [wbIdentifierTok, wbSemiTok] := by
-  native_decide
+  decide
 
 theorem wb_bounded_instance :
     wbScanBodyEnd [wbIdentifierTok, wbElseNLTok, wbArrowTok] ≤ 3 := by
-  native_decide
+  decide
 
 end ParserProofs

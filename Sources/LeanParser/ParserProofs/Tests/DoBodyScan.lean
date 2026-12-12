@@ -60,13 +60,13 @@ def rc : Nat := 6
 #eval decide (dbsScanBody [x, 3, semi, 4, semi, x] = 5)
 
 -- theorem instances of the bounded property
-theorem dbs_bounded_instance : dbsScanBody [x, wh, x] ≤ 3 := by native_decide
+theorem dbs_bounded_instance : dbsScanBody [x, wh, x] ≤ 3 := by decide
 
 -- zero-body progress: when the first token is plain, at least one token
 -- is consumed before any stop — the fallback loop body never stalls
-theorem dbs_progress_plain_first : dbsScanBody [x, stopW] ≥ 1 := by native_decide
+theorem dbs_progress_plain_first : dbsScanBody [x, stopW] ≥ 1 := by decide
 
 -- stop position precision: scan stops exactly at the top-level while
-theorem dbs_stops_at_while : dbsScanBody [x, x, wh, x] = 2 := by native_decide
+theorem dbs_stops_at_while : dbsScanBody [x, x, wh, x] = 2 := by decide
 
 end ParserProofs

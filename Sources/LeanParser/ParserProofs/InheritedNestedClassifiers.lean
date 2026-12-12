@@ -209,7 +209,7 @@ theorem direct_superclass_match_instance :
       owner 100 [cls 200] [],
       owner 200 [] [cand 300 kindClass 200 0 0 visibilityPublic 1]
     ]) 100 10 = [300] := by
-  native_decide
+  decide
 
 -- The nearest tier wins: the superclass's own match shadows the deeper
 -- grandparent match for the same nested name.
@@ -219,7 +219,7 @@ theorem nearest_tier_shadows_deeper_match_instance :
       owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPublic 1],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [300] := by
-  native_decide
+  decide
 
 -- When the nearer tier has no nested classifiers at all, the search reaches
 -- the grandparent tier.
@@ -229,7 +229,7 @@ theorem empty_tiers_are_crossed_instance :
       owner 200 [cls 400] [],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [500] := by
-  native_decide
+  decide
 
 -- A protected nested classifier is accessible from the subclass even when
 -- the external accessibility verdict is negative.
@@ -238,7 +238,7 @@ theorem protected_candidate_is_always_accessible_instance :
       owner 100 [cls 200] [],
       owner 200 [] [cand 300 kindClass 200 0 0 visibilityProtected 0]
     ]) 100 10 = [300] := by
-  native_decide
+  decide
 
 -- A private candidate the use site cannot access does not match, and the
 -- search continues into the owner's own supertypes.
@@ -248,7 +248,7 @@ theorem inaccessible_only_tier_continues_search_instance :
       owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPrivate 0],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [500] := by
-  native_decide
+  decide
 
 -- An expect declaration with an actual counterpart is excluded; the expect
 -- declaration without one stays visible.
@@ -260,7 +260,7 @@ theorem expect_actual_filtering_instance :
         cand 301 kindClass 200 1 0 visibilityPublic 1
       ]
     ]) 100 10 = [301] := by
-  native_decide
+  decide
 
 -- Interfaces never enter the owner walk: the nested object inside an
 -- interface supertype is invisible here, and the interface's own superclass
@@ -271,7 +271,7 @@ theorem interface_supertypes_are_excluded_instance :
       owner 200 [cls 400] [cand 300 kindObject 200 0 0 visibilityPublic 1],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [] := by
-  native_decide
+  decide
 
 -- Within one tier, owners contribute matches in pending order, and each
 -- owner's candidates keep their lookup order.
@@ -281,7 +281,7 @@ theorem same_tier_ordering_is_pending_then_lookup_order_instance :
       owner 200 [] [cand 300 kindClass 200 0 0 visibilityPublic 1, cand 301 kindClass 200 0 0 visibilityPublic 1],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [300, 301, 500] := by
-  native_decide
+  decide
 
 -- A diamond re-encounter of the same owner is deduplicated: the second
 -- occurrence is skipped, so its match appears exactly once even though the
@@ -293,7 +293,7 @@ theorem repeated_owner_is_visited_once_instance :
       owner 300 [cls 400] [],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [500] := by
-  native_decide
+  decide
 
 -- A cycle back into the enclosing class does not loop and does not treat
 -- the enclosing class as an owner.
@@ -302,7 +302,7 @@ theorem cyclic_hierarchy_terminates_without_self_match_instance :
       owner 100 [cls 200] [cand 150 kindClass 100 0 0 visibilityPublic 1],
       owner 200 [cls 100] []
     ]) 100 10 = [] := by
-  native_decide
+  decide
 
 -- Non-classifier kinds (type aliases, functions) and candidates parented by
 -- a different owner are not matches.
@@ -314,7 +314,7 @@ theorem wrong_kind_and_foreign_parent_are_not_matches_instance :
         cand 301 kindClass 999 0 0 visibilityPublic 1
       ]
     ]) 100 10 = [] := by
-  native_decide
+  decide
 
 -- The iterated step function the host drives agrees with the batch
 -- specification: seeding the first tier from the enclosing expansion and
@@ -336,7 +336,7 @@ theorem iterated_step_agrees_with_batch_instance :
       tier2.found = [] ∧
         tier3.found = batchSelect lookup 100 10 ∧
           tier3.found = [500] := by
-  native_decide
+  decide
 
 end instances
 

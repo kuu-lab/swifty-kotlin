@@ -131,7 +131,7 @@ theorem non_null_primitive_and_string_are_legal_instance :
     validNode [] [⟨0, 0, 0, noParent, 0, 0⟩] 0 1 = true ∧
     validNode [] [⟨1, 0, 0, noParent, 0, 0⟩] 0 1 = true ∧
     validNode [] [⟨0, 1, 0, noParent, 0, 0⟩] 0 1 = false ∧
-    validNode [] [⟨1, 1, 0, noParent, 0, 0⟩] 0 1 = false := by native_decide
+    validNode [] [⟨1, 1, 0, noParent, 0, 0⟩] 0 1 = false := by decide
 
 theorem kotlin_array_invariant_recurses_instance :
     let arrayName := utf8 "kotlin.Array"
@@ -353,7 +353,7 @@ private def ascii (s : String) : List UInt8 :=
 theorem canonical_regular :
     extractCanonical (ascii "\"abc\"") = some { start := 1, stop := 4, isRaw := false } ∧
     extractCanonical (ascii "\"\"") = some { start := 1, stop := 1, isRaw := false } ∧
-    extractCanonical (ascii "'x'") = some { start := 1, stop := 2, isRaw := false } := by native_decide
+    extractCanonical (ascii "'x'") = some { start := 1, stop := 2, isRaw := false } := by decide
 
 -- Canonical: multi-dollar raw strings strip one triple-quote pair.
 theorem canonical_raw_multidollar :
@@ -362,31 +362,31 @@ theorem canonical_raw_multidollar :
     extractCanonical (ascii "$$\"\"\"\"\"\"") =
       some { start := 5, stop := 5, isRaw := true } ∧
     extractCanonical (ascii "\"\"\" \"quoted\" \"\"\"") =
-      some { start := 3, stop := 13, isRaw := true } := by native_decide
+      some { start := 3, stop := 13, isRaw := true } := by decide
 
 -- Canonical: raw content keeps leading quotes (identical quote counts do not
 -- erase content).
 theorem canonical_raw_keeps_inner_quotes :
     extractCanonical (ascii "\"\"\"\"quoted\"\"\"\"") =
-      some { start := 3, stop := 11, isRaw := true } := by native_decide
+      some { start := 3, stop := 11, isRaw := true } := by decide
 
 -- Legacy: double-wrapped regular and raw forms round-trip.
 theorem legacy_wrapped_forms :
     extractLegacy (ascii "\"\"abc\"\"") = some { start := 2, stop := 5, isRaw := false } ∧
     extractLegacy (ascii "$$\"\"abc\"$$\"") = some { start := 4, stop := 7, isRaw := false } ∧
-    extractLegacy (ascii "\"\"\"\"A\\nB\"\"\"\"\"") = some { start := 4, stop := 9, isRaw := true } := by native_decide
+    extractLegacy (ascii "\"\"\"\"A\\nB\"\"\"\"\"") = some { start := 4, stop := 9, isRaw := true } := by decide
 
 -- Legacy: empty raw and empty regular multi-dollar forms.
 theorem legacy_empty_forms :
     extractLegacy (ascii "$$\"\"\"$$\"\"\"") = some { start := 5, stop := 5, isRaw := true } ∧
-    extractLegacy (ascii "$$\"$$\"") = some { start := 3, stop := 3, isRaw := false } := by native_decide
+    extractLegacy (ascii "$$\"$$\"") = some { start := 3, stop := 3, isRaw := false } := by decide
 
 -- Provenance diverges on identical input text.
 theorem provenance_diverges_on_same_input :
     extract (ascii "\"\"\"\"quoted\"\"\"\"") false =
       some { start := 3, stop := 11, isRaw := true } ∧
     extract (ascii "\"\"\"\"quoted\"\"\"\"") true =
-      some { start := 4, stop := 10, isRaw := true } := by native_decide
+      some { start := 4, stop := 10, isRaw := true } := by decide
 
 end ParserProofs.AnnotationStringLiteral
 
@@ -515,7 +515,7 @@ def plan (input : Input) : Plan :=
     arguments := input.arguments.map decideArgument }
 
 theorem alias_arity_uses_resolved_alias_parameters_instance :
-    expectedCount 1 2 7 = 2 ∧ expectedCount 0 2 7 = 7 := by native_decide
+    expectedCount 1 2 7 = 2 ∧ expectedCount 0 2 7 = 7 := by decide
 
 def aliasOneArgument : Input := { constructorKind := 1, aliasParameterCount := 1, nominalParameterCount := 2, lessThanStart := 10, lessThanEnd := 11, arguments := [{ variance := 0, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 11, rangeEnd := 14 }] }
 
@@ -523,7 +523,7 @@ def nominalOneArgument : Input := { constructorKind := 0, aliasParameterCount :=
 
 theorem arity_mismatch_is_selected_from_the_resolved_constructor_instance :
     (plan aliasOneArgument).hasArityMismatch = false ∧ (plan nominalOneArgument).hasArityMismatch = true := by
-  native_decide
+  decide
 
 def projectedAndStarArguments : Input := { constructorKind := 0, aliasParameterCount := 0, nominalParameterCount := 4, lessThanStart := 20, lessThanEnd := 21, arguments := [
   { variance := 1, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 21, rangeEnd := 24 },
@@ -532,13 +532,13 @@ def projectedAndStarArguments : Input := { constructorKind := 0, aliasParameterC
 
 theorem variance_and_star_arguments_preserve_their_individual_actions_instance :
     (plan projectedAndStarArguments).arguments.map ArgumentDecision.action = [actionResolve, actionResolve, actionSkip] := by
-  native_decide
+  decide
 
 def malformedVarianceArgument : ArgumentInput := { variance := 3, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 50, rangeEnd := 53 }
 
 theorem malformed_variance_prefix_is_rejected_instance :
     (decideArgument malformedVarianceArgument).action = actionInvalid := by
-  native_decide
+  decide
 
 def malformedArguments : Input := { constructorKind := 0, aliasParameterCount := 0, nominalParameterCount := 3, lessThanStart := 30, lessThanEnd := 31, arguments := [
   { variance := 0, bodyState := 0, singleStar := false, hasRange := false, rangeStart := 0, rangeEnd := 0 },
@@ -550,7 +550,7 @@ theorem empty_failed_and_partial_arguments_report_in_source_order_instance :
       { action := actionInvalid, hasRange := false, rangeStart := 0, rangeEnd := 0 },
       { action := actionInvalid, hasRange := true, rangeStart := 32, rangeEnd := 38 },
       { action := actionInvalid, hasRange := true, rangeStart := 40, rangeEnd := 47 }] := by
-  native_decide
+  decide
 
 end ParserProofs.AnnotationTypeArgumentPlan
 

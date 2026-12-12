@@ -271,19 +271,19 @@ theorem scanOperations_split (pred : Candidate → Bool) :
 theorem char_array_receiver_maps_regardless_of_nullability_instance :
     receiverNameOf "[C" true = some "CharArray" ∧
       receiverNameOf "[C" false = some "CharArray" := by
-  native_decide
+  decide
 
 theorem reference_receivers_spell_nullability_instance :
     receiverNameOf "java/lang/CharSequence" false = some "CharSequence" ∧
       receiverNameOf "java/lang/CharSequence" true = some "CharSequence?" ∧
       receiverNameOf "java/lang/String" false = some "String" ∧
       receiverNameOf "java/lang/String" true = some "String?" := by
-  native_decide
+  decide
 
 theorem other_receivers_reject_instance :
     receiverNameOf "java/lang/Integer" false = none ∧
       receiverNameOf "kotlin/text/Regex" false = none := by
-  native_decide
+  decide
 
 -- Operation matching instances
 
@@ -300,32 +300,32 @@ private def takeRow : Candidate :=
     matches the variadic `char` parameter exactly. -/
 theorem variadic_array_tolerance_instance :
     exactMatch "trim" "String" ["[C"] trimCharsRow = true := by
-  native_decide
+  decide
 
 /-- Without the array tolerance the bare element descriptor also matches,
     mirroring the production `actual == parameter.descriptor` disjunct. -/
 theorem variadic_bare_element_matches_instance :
     exactMatch "trim" "String" ["C"] trimCharsRow = true := by
-  native_decide
+  decide
 
 /-- Trailing-default tolerance: supplying only `startIndex` matches the
     two-parameter `substring` row because `endIndex` carries a fallback. -/
 theorem trailing_default_tolerance_instance :
     defaultedMatch "substring" "String" ["I"] substringRow = true := by
-  native_decide
+  decide
 
 /-- Supplying both parameters is an exact match instead, and the defaulted
     scan rejects it because the arity is not strictly smaller. -/
 theorem full_arity_is_exact_not_defaulted_instance :
     exactMatch "substring" "String" ["I", "I"] substringRow = true ∧
       defaultedMatch "substring" "String" ["I", "I"] substringRow = false := by
-  native_decide
+  decide
 
 /-- A row whose tail parameter lacks a fallback rejects trailing-default
     matching even when the prefix matches exactly. -/
 theorem missing_fallback_rejects_defaulted_instance :
     defaultedMatch "take" "String" [] takeRow = false := by
-  native_decide
+  decide
 
 -- Priority instances over a two-row table sharing one function name
 
@@ -340,13 +340,13 @@ private def priorityTable : List Candidate := [takeDefaultedRow, takeRow]
 theorem exact_beats_earlier_defaulted_instance :
     scanOperations (defaultedMatch "take" "String" ["I"]) priorityTable 0 = some 0 ∧
       selectOperation priorityTable "take" "String" ["I"] = some 1 := by
-  native_decide
+  decide
 
 /-- Without any exact match in the table, the first trailing-default row
     answers in declaration order. -/
 theorem defaulted_answers_without_exact_instance :
     selectOperation [takeDefaultedRow] "take" "String" ["I"] = some 0 := by
-  native_decide
+  decide
 
 -- Priority theorems
 
@@ -414,7 +414,7 @@ private def facadeFacts : LibraryFacts :=
 
 theorem char_iterator_adaptation_wins_instance :
     selectLibrary ⟨adaptationCharIteratorNext, false, false, true, true, "anywhere", "$init$", true⟩ = .charIteratorNext := by
-  native_decide
+  decide
 
 theorem facade_gates_hold_instance :
     selectLibrary facadeFacts = .facade := by
@@ -422,7 +422,7 @@ theorem facade_gates_hold_instance :
 
 theorem other_adaptation_rejects_instance :
     selectLibrary ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩ = .none := by
-  native_decide
+  decide
 
 /-- Declaration priority: a library entry that fails its gates yields no
     target even when the operation scan would have matched — the scan is
@@ -431,7 +431,7 @@ theorem library_entry_never_scans_operations_instance :
     selectTarget (some ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩)
       ⟨some "<kswiftk-jvm>/text/Strings.kt", some "java/lang/String", false, "take", ["I"]⟩
       priorityTable = .none := by
-  native_decide
+  decide
 
 theorem full_operation_selection_instance :
     selectTarget none

@@ -109,13 +109,13 @@ theorem unreachable_unsupported_instruction_is_ignored_instance :
       ⟨false, [⟨0,0,0⟩]⟩,
       ⟨false, [⟨5,0,0⟩]⟩
     ] 0 = success := by
-  native_decide
+  decide
 
 theorem direct_failure_reports_first_instruction_instance :
     analyze [
       ⟨false, [⟨0,0,0⟩, ⟨5,0,0⟩, ⟨4,0,99⟩]⟩
     ] 0 = failure 0 1 5 0 := by
-  native_decide
+  decide
 
 theorem mutual_recursion_terminates_instance :
     analyze [
@@ -783,7 +783,7 @@ def mergeProgram : List Instr :=
 theorem branch_merge_else :
     run mergeProgram ⟨0, [(0, .bool false), (4, .int 1), (5, .int 2)]⟩ 4
       = .returned (.int 2) [(0, .bool false), (4, .int 1), (5, .int 2), (1, .int 2)] := by
-  native_decide
+  decide
 
 -- ---------------------------------------------------------------------------
 -- Proof example: finite loop. Count down from n to zero and return the
@@ -797,18 +797,18 @@ theorem branch_merge_else :
 theorem add_exact_edges :
     run [.add 2 0 1, .ret 2] ⟨0, [(0, .int 9223372036854775807), (1, .int 1)]⟩ 3
       = .returned (.int 9223372036854775808) [(0, .int 9223372036854775807), (1, .int 1), (2, .int 9223372036854775808)] := by
-  native_decide
+  decide
 
 /-- Stuck is distinct from fuel exhaustion: type-incorrect arithmetic is
     stuck regardless of remaining fuel. -/
 theorem type_error_is_stuck_not_out_of_fuel :
     run [.add 2 0 1, .ret 2] ⟨0, [(0, .bool true), (1, .int 1)]⟩ 3 = .stuck := by
-  native_decide
+  decide
 
 /-- A jump past the end of the program is stuck. -/
 theorem wild_jump_is_stuck :
     run [.branch 0 9 9] ⟨0, [(0, .bool true)]⟩ 2 = .stuck := by
-  native_decide
+  decide
 
 /-- Zero fuel is exhaustion even when a return is one step away. -/
 theorem zero_fuel_is_exhaustion :
@@ -818,7 +818,7 @@ theorem zero_fuel_is_exhaustion :
 theorem one_step_return_exact :
     run [.ret 0] ⟨0, [(0, .int 1)]⟩ 1
       = .returned (.int 1) [(0, .int 1)] := by
-  native_decide
+  decide
 
 /-- Finite loop: while zero < slot0, decrement. The back-edge branches on
     a boolean slot with both targets equal — an unconditional jump. -/
@@ -834,7 +834,7 @@ def loopProgram : List Instr :=
 theorem finite_loop_terminates :
     run loopProgram ⟨0, [(0, .int 2), (2, .int 0), (4, .int (-1))]⟩ 12
       = .returned (.int 0) [(0, .int 0), (2, .int 0), (4, .int (-1)), (3, .bool false)] := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -1095,15 +1095,15 @@ theorem conversion_without_result_rejected :
 
 theorem virtual_conversion_rejected :
     classifyCall kkOpCastPrefix true false false true true = .reject := by
-  native_decide
+  decide
 
 theorem symbolic_conversion_rejected :
     classifyCall kkOpCastPrefix false true false true true = .reject := by
-  native_decide
+  decide
 
 theorem suspend_conversion_rejected :
     classifyCall kkOpCastPrefix false false true true true = .reject := by
-  native_decide
+  decide
 
 theorem suspended_token_is_tracked_even_without_result :
     classifyCall suspendedTokenName false false false false false = .suspendedToken := by
@@ -1111,7 +1111,7 @@ theorem suspended_token_is_tracked_even_without_result :
 
 theorem suspended_token_requires_direct_safe_call :
     classifyCall suspendedTokenName false true false false false = .reject := by
-  native_decide
+  decide
 
 theorem accepts_supported_prefix_extensions :
     isTailResultConversionCallee (kkOpCastPrefix ++ "_static".toUTF8.toList) = true ∧

@@ -1086,15 +1086,15 @@ def acquisitionMethodToUInt64 : AcquisitionMethod → UInt64
 
 theorem decode_encode_expression_kind (kind : ExpressionKind) :
     expressionKindFromUInt64 (expressionKindToUInt64 kind) = kind := by
-  cases kind <;> native_decide
+  cases kind <;> decide
 
 theorem decode_encode_binary_operator (operator : ProbeBinaryOperator) :
     binaryOperatorFromUInt64 (binaryOperatorToUInt64 operator) = operator := by
-  cases operator <;> native_decide
+  cases operator <;> decide
 
 theorem decode_encode_unary_operator (operator : ProbeUnaryOperator) :
     unaryOperatorFromUInt64 (unaryOperatorToUInt64 operator) = operator := by
-  cases operator <;> native_decide
+  cases operator <;> decide
 
 theorem direct_literal_infers_expression (shape : ArgumentShape)
     (literal : isDirectLiteralKind shape.expressionKind = true) :
@@ -1168,7 +1168,7 @@ theorem boolean_binary_operator_set_instance :
       isBooleanBinaryOperator .logicalOr = true ∧
       isBooleanBinaryOperator .add = false ∧
       isBooleanBinaryOperator .elvis = false := by
-  native_decide
+  decide
 
 end ParserProofs.ImplicitMemberProbe
 
@@ -1348,15 +1348,15 @@ theorem no_call_viability_irrelevant (query : CandidateFact → Bool) (viable : 
 
 theorem nonviable_candidate_is_rejected_with_call :
     eligible true (passingCheapQuery false) = false := by
-  native_decide
+  decide
 
 theorem viable_candidate_is_accepted_with_call :
     eligible true (passingCheapQuery true) = true := by
-  native_decide
+  decide
 
 theorem cheap_candidate_is_accepted_without_call :
     eligible false (passingCheapQuery false) = true := by
-  native_decide
+  decide
 
 theorem scan_skips_ineligible_candidate (hasCall : Bool) (query : Nat → CandidateFact → Bool)
     (index remaining : Nat) (rejected : eligible hasCall (query index) = false) :
@@ -1502,21 +1502,21 @@ theorem scalar_fallback_requires_range_evidence (primitiveType : PrimitiveType) 
     markerKind false none false false false false false false primitiveType = none ∧
     markerKind false none false true false false false false primitiveType =
       markerKind false none true false false false false false primitiveType := by
-  cases primitiveType <;> native_decide
+  cases primitiveType <;> decide
 
 theorem floating_point_scalar_fallback_is_rejected (primitiveType : PrimitiveType) :
     markerKind false none true false true false false false primitiveType = none := by
-  cases primitiveType <;> native_decide
+  cases primitiveType <;> decide
 
 theorem unsigned_markers_precede_signed_primitive_types :
     markerKind false none true false false false true false .int = some .ulongRange ∧
     markerKind false none true false false false false true .long = some .uintRange := by
-  native_decide
+  decide
 
 theorem signed_primitive_fallback_order :
     markerKind false none true false false false false false .long = some .longRange ∧
     markerKind false none true false false false false false .int = some .intRange := by
-  native_decide
+  decide
 
 theorem downTo_maps_ranges_to_progressions :
     memberCallReceiverKind (some .intRange) true = some .intProgression ∧
@@ -1524,13 +1524,13 @@ theorem downTo_maps_ranges_to_progressions :
     memberCallReceiverKind (some .charRange) true = some .charProgression ∧
     memberCallReceiverKind (some .uintRange) true = some .uintProgression ∧
     memberCallReceiverKind (some .ulongRange) true = some .ulongProgression := by
-  native_decide
+  decide
 
 theorem downTo_leaves_progressions_and_absent_kinds_unchanged :
     memberCallReceiverKind (some .intProgression) true = some .intProgression ∧
     memberCallReceiverKind none true = none ∧
     memberCallReceiverKind (some .intRange) false = some .intRange := by
-  native_decide
+  decide
 
 theorem lookup_type_accepts_range_boxes_and_rejects_collection_kinds :
     lookupTypeKind (some .intRange) = some .intRange ∧
@@ -1538,7 +1538,7 @@ theorem lookup_type_accepts_range_boxes_and_rejects_collection_kinds :
     lookupTypeKind (some .iterable) = none ∧
     lookupTypeKind (some .list) = none ∧
     lookupTypeKind none = none := by
-  native_decide
+  decide
 
 end ParserProofs.RangeSourceMemberResolution
 

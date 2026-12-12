@@ -137,20 +137,20 @@ theorem scan_stops_at_first_duplicate_instance :
     plan [true, true]
       [⟨false, 0, false⟩, ⟨true, 0, false⟩, ⟨false, 0, false⟩]
         = [.valid 0, .invalid 0 .duplicate] := by
-  native_decide
+  decide
 
 theorem invalid_final_argument_has_input_length_but_is_not_complete_instance :
     plan [true, true] [⟨false, 0, false⟩, ⟨true, 0, false⟩]
         = [.valid 0, .invalid 0 .duplicate]
       ∧ complete [true, true] [⟨false, 0, false⟩, ⟨true, 0, false⟩] = false := by
-  native_decide
+  decide
 
 theorem validation_precedence_instance :
     plan [] [⟨false, 0, true⟩] = [.invalid 0 .spread]
       ∧ plan [false] [⟨false, 0, false⟩] = [.invalid 0 .missingSymbol]
       ∧ plan [true] [⟨false, 0, false⟩, ⟨true, 0, false⟩]
         = [.valid 0, .invalid 0 .duplicate] := by
-  native_decide
+  decide
 
 end ParserProofs.JVMAnnotationArgumentMapping
 
@@ -507,7 +507,7 @@ theorem first_appearance_order :
 theorem group_members_in_original_order :
     groupIndices [5, 2, 5, 9, 2, 5] 5 = [0, 2, 5] ∧
     groupIndices [5, 2, 5, 9, 2, 5] 9 = [3] ∧
-    groupIndices [5, 2] 7 = [] := by native_decide
+    groupIndices [5, 2] 7 = [] := by decide
 
 -- Single uses pass through in place.
 theorem single_use_passes_through :

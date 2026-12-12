@@ -541,8 +541,8 @@ def repeatedFieldExampleCheck : Bool :=
       second.field = 1 ∧ second.wire = 0 ∧ second.value = 2 ∧ second.entryStart = 2 ∧ second.entryEnd = 4
   | _ => false
 
-theorem unsupported_wire_example : unsupportedWireExampleCheck = true := by native_decide
+theorem unsupported_wire_example : unsupportedWireExampleCheck = true := by decide
 
-theorem repeated_fields_keep_input_order_example : repeatedFieldExampleCheck = true := by native_decide
+theorem repeated_fields_keep_input_order_example : repeatedFieldExampleCheck = true := by decide
 
 end ParserProofs.ProtoFields

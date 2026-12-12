@@ -31,10 +31,10 @@ namespace ParserProofs
 -- Stop-position precision for representative nested candidates.
 theorem ftcr_close_position_nested :
     (ftcrScanWords [ftcrLParen, ftcrLParen, 0, ftcrRParen, ftcrArrow, ftcrRParen, ftcrDoubleColon]).2 = 5 := by
-  native_decide
+  decide
 
 theorem ftcr_end_at_input_without_close :
     (ftcrScanWords [ftcrLParen, ftcrArrow, 0]).2 = 3 := by
-  native_decide
+  decide
 
 end ParserProofs

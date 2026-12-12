@@ -675,7 +675,7 @@ theorem encode_decode_input_roundtrip (input : NullAssertInput) :
   cases input with
   | mk c m p v =>
     cases c <;> cases m <;> cases p <;> cases v <;>
-      native_decide
+      decide
 
 end ParserProofs
 
@@ -809,32 +809,32 @@ def plan (runtimeBridge legacyABI : Bool) (arguments : Array ArgumentFacts) : Ar
 theorem nullable_reified_parameter_forwards_nullable_token :
     planArgument ⟨.typeParameter, true, true⟩ true =
       ⟨.forwardNullableParameter, .typeParameter⟩ := by
-  native_decide
+  decide
 
 theorem reified_definitely_non_null_parameter_forwards_parameter :
     planArgument ⟨.anyIntersection, true, false⟩ true =
       ⟨.forwardParameter, .typeParameter⟩ := by
-  native_decide
+  decide
 
 theorem unreified_definitely_non_null_parameter_erases_to_any :
     planArgument ⟨.anyIntersection, false, false⟩ true =
       ⟨.encodeAny, .any⟩ := by
-  native_decide
+  decide
 
 theorem concrete_argument_keeps_its_component :
     planArgument ⟨.concrete, false, false⟩ true =
       ⟨.encodeArgument, .argument⟩ := by
-  native_decide
+  decide
 
 theorem legacy_abi_omits_component :
     plan false true #[⟨.typeParameter, true, false⟩] =
       #[⟨.forwardParameter, .omit⟩] := by
-  native_decide
+  decide
 
 theorem runtime_bridge_omits_component :
     plan true false #[⟨.typeParameter, true, false⟩] =
       #[⟨.forwardParameter, .omit⟩] := by
-  native_decide
+  decide
 
 end ParserProofs.ReifiedCallTokenPlan
 
@@ -1147,15 +1147,15 @@ def decide (input : PatchInput) : PatchAction :=
 theorem same_checkcast_opcode_distinguishes_cast_and_safe_cast (nullableType marker : Bool) :
     decide ⟨1, 0xC0, 0, true, nullableType, marker, true, false⟩ ≠
       decide ⟨2, 0xC0, 0, true, nullableType, marker, true, false⟩ := by
-  cases nullableType <;> cases marker <;> native_decide
+  cases nullableType <;> cases marker <;> decide
 
 theorem unsupported_operation_rejected :
     decide ⟨5, 0xC0, 0, true, false, false, true, false⟩ = .rejectUnsupportedForm := by
-  native_decide
+  decide
 
 theorem typeOf_preserves_array_and_null_stack_rejections :
     decide ⟨6, 0x01, 1, true, false, false, true, false⟩ = .rejectTypeOfArray ∧
     decide ⟨6, 0x01, 0, true, false, false, true, true⟩ = .rejectTypeOfNullStackMap := by
-  native_decide
+  decide
 
 end ParserProofs.ReifiedPatchPlan

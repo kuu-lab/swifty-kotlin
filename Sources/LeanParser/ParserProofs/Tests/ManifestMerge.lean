@@ -8,7 +8,7 @@ def leaf (keyId : Nat) (attrs : List (Nat × Nat) := []) : MMNode := ⟨keyId, k
 
 -- new key appends at the end, preserving existing order.
 example : ((mmMergeChild 100 (leaf 3) ⟨1, 1, [], [leaf 2]⟩ [] []).children.map MMNode.keyId) == [2, 3] := by
-  native_decide
+  decide
 
 -- removed path leaves the parent unchanged.
 example : (mmMergeChild 100 (leaf 3) ⟨1, 1, [], [leaf 2]⟩ [] [[3]]) == ⟨1, 1, [], [leaf 2]⟩ := by
@@ -32,7 +32,7 @@ example : (mmMergeChild 100 ⟨2, 2, [], [leaf 5]⟩ ⟨1, 1, [], [⟨2, 2, [], 
 
 -- multiple children merge in order.
 example : ((mmMergeChildren 100 [leaf 3, leaf 4] ⟨1, 1, [], []⟩ [] []).children.map MMNode.keyId) == [3, 4] := by
-  native_decide
+  decide
 
 -- mergeChildren order: later children see earlier merges.
 example : (mmMergeChildren 100 [leaf 3 [(9, 90)], leaf 3 [(9, 91), (8, 80)]] ⟨1, 1, [], []⟩ [] []) ==

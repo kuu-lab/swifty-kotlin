@@ -68,19 +68,19 @@ theorem primitive_and_string_routes_instance :
     choose typeString 0 (2^writeString) = writeString ∧
     choose typeLong 0 (2^writeLong) = writeLong ∧
     choose typeFloat 0 (2^writeFloat) = writeFloat ∧
-    choose typeDouble 0 (2^writeDouble) = writeDouble := by native_decide
+    choose typeDouble 0 (2^writeDouble) = writeDouble := by decide
 
 theorem parcelable_priority_and_missing_candidates_instance :
     choose typeOther 0 (2^writeParcelable + 2^writeValue) = writeParcelable ∧
     choose typeOther 0 (2^writeValue) = writeValue ∧
     choose typeOther 0 0 = 0 ∧
-    choose typeInt 0 0 = 0 := by native_decide
+    choose typeInt 0 0 = 0 := by decide
 
 theorem read_routes_instance :
     choose typeBoolean 1 (2^readInt) = readInt ∧
     choose typeString 1 (2^readString) = readString ∧
     choose typeOther 1 (2^readParcelable) = readParcelable ∧
-    choose typeOther 1 0 = 0 := by native_decide
+    choose typeOther 1 0 = 0 := by decide
 
 end ParserProofs.ParcelMethodSelection
 
@@ -163,6 +163,6 @@ theorem diagnostic_priority_instance :
     decide false false 0 [] = actionUnsupportedKind ∧
     decide false true 0 [] = actionUnsupportedKind ∧
     decide true true 0 [] = actionInnerClass ∧
-    decide true false 1 [] = 0 := by native_decide
+    decide true false 1 [] = 0 := by decide
 
 end ParserProofs.ParcelizeEligibility
