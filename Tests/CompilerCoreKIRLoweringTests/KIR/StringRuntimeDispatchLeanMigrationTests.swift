@@ -10,7 +10,7 @@ struct StringRuntimeDispatchLeanMigrationTests {
         fun dispatchStringToDouble(text: String): Double = text.toDouble()
         fun dispatchStringToDoubleOrNull(text: String): Double? = text.toDoubleOrNull()
         fun dispatchStringMatchesRegex(text: String, pattern: Regex): Boolean = text.matches(pattern)
-        """)
+        """, includeStdlib: true)
         let module = try #require(context.kir)
 
         let cases: [(function: String, linkName: String, argumentCount: Int, canThrow: Bool)] = [
