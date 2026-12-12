@@ -1,4 +1,4 @@
-import ParserProofs.ConstantIntegerArithmetic
+import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Tests.ConstantIntegerArithmetic
 

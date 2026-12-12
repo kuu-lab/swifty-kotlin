@@ -8,7 +8,6 @@ import Glibc
 
 struct ManagedIncrementalCache {
     static let defaultByteLimit: UInt64 = 4 * 1024 * 1024 * 1024
-    private static let namespaceMaxAge: TimeInterval = 30 * 24 * 3600
 
     let basePath: String
     let byteLimit: UInt64
@@ -44,36 +43,69 @@ struct ManagedIncrementalCache {
         return body(rootFD)
     }
 
-    func prune(in rootFD: Int32) {
+    func prune(
+        in rootFD: Int32,
+        remove: (Int32, String) -> Bool = CacheSecurity.removeEntryIfPresent
+    ) {
         var rootInfo = stat()
         guard fstat(rootFD, &rootInfo) == 0,
               let names = Self.directoryEntryNames(in: rootFD)
         else {
             return
         }
-        let cutoff = Date().addingTimeInterval(-Self.namespaceMaxAge)
-        var retained: [Namespace] = []
-        var totalBytes: UInt64 = 0
+        let now = Date()
+        let namespaces = names.compactMap { Self.inspectNamespace(in: rootFD, name: $0, device: rootInfo.st_dev) }
+        guard !namespaces.isEmpty else { return }
 
-        for name in names {
-            guard let namespace = Self.inspectNamespace(in: rootFD, name: name, device: rootInfo.st_dev) else { continue }
-            if (namespace.lastUse < cutoff || namespace.allocatedBytes > byteLimit),
-               CacheSecurity.removeEntryIfPresent(in: rootFD, name: name)
-            {
-                continue
+        var rows: [UInt8] = []
+        rows.reserveCapacity(80 * namespaces.count)
+        for namespace in namespaces {
+            rows.append(contentsOf: namespace.name.utf8)
+            withUnsafeBytes(of: namespace.lastUse.timeIntervalSinceReferenceDate.bitPattern.littleEndian) {
+                rows.append(contentsOf: $0)
             }
-            retained.append(namespace)
-            totalBytes += namespace.allocatedBytes
+            withUnsafeBytes(of: namespace.allocatedBytes.littleEndian) {
+                rows.append(contentsOf: $0)
+            }
         }
+        let plan = requireLeanResult(LeanParser.runScan(ManagedCachePruneInput(
+            rows: rows, now: now.timeIntervalSinceReferenceDate.bitPattern, byteLimit: byteLimit
+        )))
+        let mandatory = plan.indices.prefix(Int(plan.mandatoryCount))
+        let lru = plan.indices.dropFirst(mandatory.count)
+        var reclaim = ReclaimTarget(low: plan.reclaimLow, high: plan.reclaimHigh)
+        var removed: Set<UInt64> = []
 
-        guard totalBytes > byteLimit else { return }
-        retained.sort {
-            ($0.lastUse, $0.name) < ($1.lastUse, $1.name)
+        for index in mandatory {
+            let namespace = namespaces[Int(index)]
+            if remove(rootFD, namespace.name) {
+                removed.insert(index)
+                reclaim.recordRemoval(bytes: namespace.allocatedBytes)
+            }
         }
-        for namespace in retained {
-            if totalBytes <= byteLimit { break }
-            if CacheSecurity.removeEntryIfPresent(in: rootFD, name: namespace.name) {
-                totalBytes -= namespace.allocatedBytes
+        for index in lru {
+            if reclaim.isMet { break }
+            guard !removed.contains(index) else { continue }
+            let namespace = namespaces[Int(index)]
+            if remove(rootFD, namespace.name) {
+                reclaim.recordRemoval(bytes: namespace.allocatedBytes)
+            }
+        }
+    }
+
+    private struct ReclaimTarget {
+        var low: UInt64
+        var high: UInt64
+
+        var isMet: Bool { high == 0 && low == 0 }
+
+        mutating func recordRemoval(bytes: UInt64) {
+            if high == 0 {
+                low -= min(low, bytes)
+            } else {
+                let (remaining, borrow) = low.subtractingReportingOverflow(bytes)
+                low = remaining
+                if borrow { high -= 1 }
             }
         }
     }

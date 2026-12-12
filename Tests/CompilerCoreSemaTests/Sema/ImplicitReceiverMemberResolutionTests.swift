@@ -31,7 +31,7 @@ import Testing
             return "a"
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -333,7 +333,7 @@ import Testing
     private func makeContext(_ source: String) -> (ctx: CompilationContext, path: String) {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path])
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return (ctx, path)
     }
