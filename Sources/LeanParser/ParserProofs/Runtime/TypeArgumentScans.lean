@@ -429,7 +429,9 @@ def decodeKind : UInt8 → Kind
   | 78 => .whereKeyword | 79 => .constructorDelegationKeyword | 80 => .nonToken
   | 81 => .ifKeyword | 82 => .forKeyword | 83 => .whileKeyword | 84 => .doKeyword
   | 85 => .backtickedIdentifier | 86 => .thisKeyword | 87 => .superKeyword
-  | 88 => .booleanLiteral | 89 => .nullLiteral | 90 => .tryKeyword
+  | 88 => .booleanLiteral | 89 => .nullLiteral
+  | 90 => .tryKeyword
+  | 91 => .reifiedKeyword
   | _ => .other
 
 @[extern "kswiftk_lean_read_token"]
@@ -458,7 +460,7 @@ def decodeToken (raw : UInt32) : LexToken :=
     if raw &&& 2097152 != 0 then some (raw &&& 4194304 != 0) else none,
     raw &&& 8388608 != 0, raw &&& 16777216 != 0, raw &&& 33554432 != 0,
     raw &&& 67108864 != 0, raw &&& 134217728 != 0, raw &&& 268435456 != 0,
-    raw &&& 536870912 != 0, raw &&& 1073741824 != 0⟩
+    raw &&& 536870912 != 0, raw &&& 1073741824 != 0, raw &&& 2147483648 != 0⟩
 
 def callbackInput (context count : USize) : Input :=
   ⟨count.toNat, fun index => decodeToken (readToken context index.toUSize)⟩

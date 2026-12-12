@@ -27,7 +27,7 @@ inductive Kind where
   | constructorDelegationKeyword | nonToken
   | ifKeyword | forKeyword | whileKeyword | doKeyword
   | backtickedIdentifier | thisKeyword | superKeyword | booleanLiteral | nullLiteral
-  | tryKeyword
+  | tryKeyword | reifiedKeyword
   deriving DecidableEq
 
 structure LexToken where
@@ -53,6 +53,7 @@ structure LexToken where
   inlineModifier : Bool := false
   keyword : Bool := false
   fieldKeyword : Bool := false
+  typeLikeName : Bool := false
 
 structure Input where
   count : Nat

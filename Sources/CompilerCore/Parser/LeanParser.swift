@@ -1848,6 +1848,13 @@ enum LeanParser {
     static func tokenArrayLookahead(
         _ tokens: [Token], from start: Int, operation: LookaheadOperation, diagnostics: DiagnosticEngine?
     ) -> Int? {
+        tokenArrayLookahead(tokens, from: start, operationCode: operation.rawValue, diagnostics: diagnostics)
+    }
+
+    /// Feature files pass their own operation codes here instead of adding `LookaheadOperation` cases.
+    static func tokenArrayLookahead(
+        _ tokens: [Token], from start: Int, operationCode: UInt8, diagnostics: DiagnosticEngine?
+    ) -> Int? {
         let failureRange = tokens.indices.contains(start) ? tokens[start].rangeIfAvailable : tokens.last?.rangeIfAvailable
         guard start >= 0, start <= tokens.count, let bindings else {
             reportUnavailable(diagnostics, at: failureRange)
@@ -1857,7 +1864,7 @@ enum LeanParser {
             withUnsafePointer(to: buffer) { pointer in
                 let state = UnsafeMutableRawPointer(mutating: pointer)
                 let encoded = bindings.lookahead(
-                    state, readWhereClauseToken, tokens.count, start, operation.rawValue, 0
+                    state, readWhereClauseToken, tokens.count, start, operationCode, 0
                 )
                 guard encoded != UInt.max else {
                     reportUnavailable(diagnostics, at: failureRange)
