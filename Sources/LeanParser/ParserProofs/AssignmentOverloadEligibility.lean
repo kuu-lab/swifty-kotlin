@@ -19,7 +19,8 @@ theorem markedProperty (markedProperties : Array UInt64) (targetProperty : UInt6
     checkProperty markedProperties targetProperty hasMarkedTypes = .eligible := by
   simp [checkProperty, marked]
 
-theorem noMarks (targetProperty : UInt64) : checkProperty #[] targetProperty false = .reject := rfl
+theorem noMarks (targetProperty : UInt64) : checkProperty #[] targetProperty false = .reject := by
+  simp [checkProperty]
 
 theorem requiresGraph (markedProperties : Array UInt64) (targetProperty : UInt64)
     (unmarked : targetProperty ∉ markedProperties) :
