@@ -1299,6 +1299,12 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         runWordBatch([ProjectionCompositionInput(unused: 0)])?.first?.table
     }
 
+    static func selectNullableAnyExtensionFallback(
+        _ input: NullableAnyExtensionFallbackInput
+    ) -> NullableAnyExtensionFallbackResult? {
+        bindings?.scalars.nullableAnyExtensionFallback.call(input)
+    }
+
     private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
         AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
     }()
