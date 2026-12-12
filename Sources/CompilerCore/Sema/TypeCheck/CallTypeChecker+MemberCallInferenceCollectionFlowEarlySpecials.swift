@@ -60,53 +60,65 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
     }
 
     func inferIterableElementFamilySpecial(locals: inout LocalBindings) -> TypeID? {
-        if !isSequenceReceiver,
-           (calleeStr == "elementAt" || calleeStr == "elementAtOrElse" || calleeStr == "elementAtOrNull"),
-           (isCollectionReceiver || isIterableReceiver)
-        {
-            let collectionElementType = resolvedCollectionElementType(
-                receiverID: receiverID,
-                receiverType: receiverType,
-                sema: sema,
-                interner: interner,
-                ctx: ctx)
-            let expectedArgumentCount = calleeStr == "elementAtOrElse" ? 2 : 1
-            guard args.count == expectedArgumentCount else {
-                didReturnNil = true
-                return nil
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
-            if calleeStr == "elementAtOrElse" {
-                let defaultValueType = sema.types.make(.functionType(FunctionType(
-                    params: [sema.types.intType],
-                    returnType: collectionElementType
-                )))
-                _ = driver.inferExpr(
-                    args[1].expr,
-                    ctx: ctx,
-                    locals: &locals,
-                    expectedType: defaultValueType
-                )
-            }
-            let didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
+        let plan = requireLeanResult(LeanParser.iterableElementPlan(
+            calleeName: calleeStr,
+            isSequenceReceiver: isSequenceReceiver,
+            isCollectionReceiver: isCollectionReceiver,
+            isIterableReceiver: isIterableReceiver,
+            argumentCount: args.count,
+            safeCall: safeCall
+        ))
+        guard plan.applies else {
+            return nil
+        }
+        let collectionElementType = resolvedCollectionElementType(
+            receiverID: receiverID,
+            receiverType: receiverType,
+            sema: sema,
+            interner: interner,
+            ctx: ctx)
+        guard plan.arityAccepted, args.count == plan.expectedArgumentCount else {
+            didReturnNil = true
+            return nil
+        }
+        _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
+        if plan.defaultLambdaShape == .intToElement {
+            let defaultValueType = sema.types.make(.functionType(FunctionType(
+                params: [sema.types.intType],
+                returnType: collectionElementType
+            )))
+            _ = driver.inferExpr(
+                args[1].expr,
+                ctx: ctx,
+                locals: &locals,
+                expectedType: defaultValueType
+            )
+        }
+        let didBindSource: Bool
+        switch plan.sourceBindPolicy {
+        case .listThenIterable:
+            didBindSource = bindBundledListSourceFunction(typeArguments: [collectionElementType])
                 || bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            guard didBindSource else {
-                didReturnNil = true
-                return nil
-            }
+        case .none:
+            didBindSource = false
+        }
+        guard didBindSource else {
+            didReturnNil = true
+            return nil
+        }
+        if plan.unmarkHOFArgumentsAfterBind {
             for argument in args
             where ast.arena.expr(argument.expr)?.isLambdaOrCallableRef == true {
                 sema.bindings.unmarkCollectionHOFLambdaExpr(argument.expr)
             }
-            sema.bindings.markCollectionExpr(id)
-            let resultType = calleeStr == "elementAtOrNull"
-                ? sema.types.makeNullable(collectionElementType)
-                : collectionElementType
-            let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-            sema.bindings.bindExprType(id, type: finalType)
-            return finalType
         }
-        return nil
+        sema.bindings.markCollectionExpr(id)
+        let resultType = plan.nullableElementResult
+            ? sema.types.makeNullable(collectionElementType)
+            : collectionElementType
+        let finalType = plan.wrapResultForSafeCall ? sema.types.makeNullable(resultType) : resultType
+        sema.bindings.bindExprType(id, type: finalType)
+        return finalType
     }
 
     func inferMutableListMemberSpecial(locals: inout LocalBindings) -> TypeID? {

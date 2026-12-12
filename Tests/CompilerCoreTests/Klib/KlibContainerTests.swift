@@ -160,7 +160,8 @@ struct KlibContainerTests {
                 inputs: [path],
                 moduleName: "KlibApp",
                 emit: .kirDump,
-                searchPaths: [searchDir.path]
+                searchPaths: [searchDir.path],
+                includeStdlib: true
             )
             let diagnostics = DiagnosticEngine()
             let interner = StringInterner()
@@ -196,7 +197,8 @@ struct KlibContainerTests {
                 inputs: [path],
                 moduleName: "BogusKlibApp",
                 emit: .kirDump,
-                searchPaths: [bogus.path]
+                searchPaths: [bogus.path],
+                includeStdlib: true
             )
             let diagnostics = DiagnosticEngine()
             let work = DataFlowSemaPhase().loadImportedLibrarySymbols(

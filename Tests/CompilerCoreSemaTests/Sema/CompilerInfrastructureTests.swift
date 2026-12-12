@@ -10,6 +10,29 @@ import Testing
 /// migrated suites rather than here.
 @Suite
 struct CompileExpectationTests {
+    @Test func stdlibIsOptInForSharedContexts() {
+        let source = "fun answer(): Int = 42"
+        let defaultOptions = makeContextFromSource(source).options
+        #expect(!defaultOptions.includeStdlib)
+        #expect(defaultOptions.stdlibLibraryPath == nil)
+
+        let cachedOptions = makeContextFromSource(source, allowDefaultStdlibLibrary: true).options
+        #expect(cachedOptions.includeStdlib || cachedOptions.stdlibLibraryPath != nil)
+
+        let disabledOptions = makeContextFromSource(
+            source,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: true
+        ).options
+        #expect(!disabledOptions.includeStdlib)
+        #expect(disabledOptions.stdlibLibraryPath == nil)
+
+        let artifact = "/virtual/stdlib.kklib"
+        let artifactOptions = makeCompilationContext(inputs: [], stdlibLibraryPath: artifact).options
+        #expect(artifactOptions.stdlibLibraryPath == artifact)
+        #expect(!artifactOptions.includeStdlib)
+    }
+
     @Test func semaContextReturnsCompiledContextForCleanSource() throws {
         let ctx = try semaContext(
             from: "fun answer(): Int = 42",
@@ -230,7 +253,7 @@ struct FictionAuditDumpTests {
             return
         }
 
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
         let allSymbols = sema.symbols.allSymbols()
         let syntheticSymbols = allSymbols.filter {
@@ -251,14 +274,14 @@ struct FictionAuditDumpTests {
 
 @Suite
 struct SourceReferenceVarargArtifactABITests {
-    @Test(arguments: [false, true], ["legacyReference", "arrayReference", "legacyPrimitive", "runtimeReference", "legacyReified", "arrayReified"])
+    @Test(arguments: [false, true], ["legacyReference", "arrayReference", "legacyPrimitive", "runtimeReference", "legacyReified", "arrayReified", "arrayRuntimeReified"])
     func storageCompatibilityAndReifiedArity(indexed: Bool, family: String) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("kklib")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let current = family.hasPrefix("array")
         let reified = family.hasSuffix("Reified")
-        let runtimeBridge = family == "runtimeReference"
+        let runtimeBridge = family == "runtimeReference" || family == "arrayRuntimeReified"
         let primitive = family == "legacyPrimitive"
         let link = runtimeBridge ? "__kk_abi_test_reference" : "kk_fn_abi_probe"
         var manifest: [String: Any] = ["formatVersion": 1, "moduleName": "VarargABI", "metadata": "metadata.bin"]
@@ -298,7 +321,7 @@ struct SourceReferenceVarargArtifactABITests {
                 #expect(signature.parameterTypes == [expectedParamType])
             }
             #expect(sema.symbols.symbol(symbol)?.flags.contains(.legacyReifiedClassTokenABI) == !current)
-            if runtimeBridge {
+            if runtimeBridge && !reified {
                 let module = try #require(ctx.kir)
                 let caller = try findKIRFunction(named: "caller", in: module, interner: ctx.interner)
                 #expect(extractCallees(from: caller.body, interner: ctx.interner).contains("__kk_array_toList"),
@@ -306,20 +329,19 @@ struct SourceReferenceVarargArtifactABITests {
             }
             if reified {
                 let module = try #require(ctx.kir)
-                let explicitCount = current ? 3 : 2
-                let omittedCount = current ? 4 : 3
-                for (name, target, count) in [("explicit", link, explicitCount), ("omitted", "kk_fn_abi_probe_default", omittedCount)] {
+                for (name, target) in [("explicit", link), ("omitted", "kk_fn_abi_probe_default")] {
                     let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
                     let calls = function.body.compactMap { instruction -> [KIRExprID]? in
                         guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction else { return nil }
                         return ctx.interner.resolve(callee) == target || ctx.interner.resolve(callee) == (name == "omitted" ? "probe$default" : "probe") ? arguments : nil
                     }
                     try #require(calls.count == 1)
-                    #expect(calls[0].count == count, "legacy class-only versus new class/component, mask stays last")
+                    let expectedCount = 2 + (current && !runtimeBridge ? 1 : 0) + (name == "omitted" ? 1 : 0)
+                    #expect(calls[0].count == expectedCount, "legacy class-only versus new class/component, mask stays last")
                     if name == "omitted" { #expect(module.arena.expr(try #require(calls[0].last)) == .intLiteral(1)) }
                 }
                 let stub = SyntheticSymbolScheme.defaultStubSymbol(for: symbol)
-                let expectedStubParamCount = current ? 4 : 3
+                let expectedStubParamCount = 3 + (current && !runtimeBridge ? 1 : 0)
                 #expect(sema.symbols.functionSignature(for: stub)?.parameterTypes.count == expectedStubParamCount)
             }
         }
