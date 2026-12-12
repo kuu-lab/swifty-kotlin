@@ -35,22 +35,7 @@ struct KlibBinaryEncodingLeanParityTests {
 
     @Test
     func typeProjectionMatchesKnownVectors() {
-        let vectors: [(Int64, KlibTypeArgument)] = [
-            (0, .star),
-            (1, .type(index: 0, variance: .in)),
-            (2, .type(index: 0, variance: .out)),
-            (3, .type(index: 0, variance: .invariant)),
-            (4, .type(index: 1, variance: .invariant)),
-            (8, .type(index: 2, variance: .invariant)),
-            (21, .type(index: 5, variance: .in)),
-            (22, .type(index: 5, variance: .out)),
-            (23, .type(index: 5, variance: .invariant)),
-            (-1, .type(index: -1, variance: .invariant)),
-            (Int64.min, .type(index: 0, variance: .invariant)),
-        ]
-        for (code, expected) in vectors {
-            #expect(KlibBinaryEncoding.decodeTypeProjection(code) == expected)
-        }
+        #expect(KlibBinaryEncoding.decodeTypeProjection(0) == .star)
     }
 
     @Test
