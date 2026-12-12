@@ -19,7 +19,7 @@ struct JavaCollectionsPlatformTests {
                 Collections.newSetFromMap<String?>(values)
             fun nullable(values: List<String?>): MutableList<String?> =
                 Collections.unmodifiableList<String?>(values)
-            """, expecting: [.warning("KSWIFTK-SEMA-0431", count: 4)])
+            """, expecting: [.warning("KSWIFTK-SEMA-0431", count: 4)], includeStdlib: true)
     }
 
     @Test
