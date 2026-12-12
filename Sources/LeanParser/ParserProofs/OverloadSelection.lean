@@ -168,59 +168,24 @@ def select (facts : Facts) (candidates : List Candidate) : Decision :=
 
 theorem activeCandidates_eq_nil_iff (candidates : List Candidate) :
     activeCandidates candidates = [] ↔ candidates = [] := by
-  simp only [activeCandidates]
-  split
-  · rfl
-  · rename_i nonempty
-    constructor
-    · intro empty
-      simp [empty] at nonempty
-    · rintro rfl
-      simp at nonempty
+  grind [activeCandidates]
 
 theorem activeCandidates_mem_iff (candidates : List Candidate) (candidate : Candidate) :
     candidate ∈ activeCandidates candidates ↔
       candidate ∈ candidates ∧ (candidate.lowPriority = false ∨
         ∀ other ∈ candidates, other.lowPriority = true) := by
   simp only [activeCandidates]
-  split <;> rename_i h
-  · simp [List.isEmpty_iff, List.filter_eq_nil_iff] at h
-    exact ⟨fun mem => ⟨mem, Or.inr h⟩, And.left⟩
-  · simp [List.isEmpty_iff, List.filter_eq_nil_iff] at h
-    obtain ⟨regular, mem, regularPriority⟩ := h
-    have notAllLow : ¬∀ other ∈ candidates, other.lowPriority = true := by
-      intro allLow
-      simpa [regularPriority] using allLow regular mem
-    simp [notAllLow]
+  split <;> grind [List.isEmpty_iff, List.filter_eq_nil_iff]
 
 theorem select_noCandidates_iff (facts : Facts) (candidates : List Candidate) :
     select facts candidates = .noCandidates ↔ candidates = [] := by
-  rw [← activeCandidates_eq_nil_iff candidates]
-  unfold select
-  split
-  · simp_all
-  · simp_all
-  · dsimp only
-    split
-    · simp_all
-    · unfold resolveTie
-      split
-      · simp_all
-      · split <;> simp_all
+  grind [select, resolveTie, activeCandidates_eq_nil_iff]
 
 theorem mem_maxima_iff (facts : Facts) (candidates : List Candidate) (candidate : Candidate) :
     candidate ∈ maxima facts candidates ↔
       candidate ∈ candidates ∧ ∀ other ∈ candidates,
         candidate.symbol ≠ other.symbol → facts.atLeastAsSpecific candidate other = true := by
-  simp only [maxima, List.mem_filter, List.all_eq_true, Bool.or_eq_true, beq_iff_eq]
-  constructor
-  · rintro ⟨mem, all⟩
-    exact ⟨mem, fun other inList different => (all other inList).resolve_left different⟩
-  · rintro ⟨mem, all⟩
-    refine ⟨mem, fun other inList => ?_⟩
-    by_cases same : candidate.symbol = other.symbol
-    · exact Or.inl same
-    · exact Or.inr (all other inList same)
+  grind [maxima]
 
 theorem unique_maximum_wins (facts : Facts) (candidates : List Candidate)
     (first second winner : Candidate) (rest : List Candidate)
@@ -247,23 +212,14 @@ theorem naturalWinner_eq_some_iff (facts : Facts) (tied : List Candidate)
       natural ≠ [] ∧ natural.length ≠ tied.length ∧ maxima facts natural = [winner] := by
   unfold naturalWinner
   dsimp only
-  split
-  · rename_i h
-    simp only [Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq] at h
-    rcases h with empty | sameLength <;> simp [*]
-  · rename_i h
-    simp only [Bool.or_eq_true, List.isEmpty_iff, beq_iff_eq, not_or] at h
-    cases maxima facts (tied.filter facts.naturallySatisfied) with
-    | nil => simp [onlyCandidate, h]
-    | cons first rest => cases rest <;> simp [onlyCandidate, h]
+  cases maxima facts (tied.filter facts.naturallySatisfied) with
+  | nil => grind [onlyCandidate, List.isEmpty_iff]
+  | cons first rest => cases rest <;> grind [onlyCandidate, List.isEmpty_iff]
 
 theorem resolveTie_ambiguous_iff (facts : Facts) (tied : List Candidate) :
     resolveTie facts tied = .ambiguous ↔
       naturalWinner facts tied = none ∧ collapseMembers facts tied = none := by
-  unfold resolveTie
-  split
-  · simp_all
-  · split <;> simp_all
+  grind [resolveTie]
 
 theorem select_ambiguous_iff (facts : Facts) (candidates : List Candidate)
     (first second : Candidate) (rest : List Candidate)
@@ -273,10 +229,11 @@ theorem select_ambiguous_iff (facts : Facts) (candidates : List Candidate)
     select facts candidates = .ambiguous ↔
       onlyCandidate winners = none ∧
       naturalWinner facts tied = none ∧ collapseMembers facts tied = none := by
-  simp only [select, active]
-  split
-  · simp_all
-  · simp_all [resolveTie_ambiguous_iff]
+  grind [select, resolveTie_ambiguous_iff]
+
+private theorem preferredMember_cons (first candidate : Candidate) (rest : List Candidate) :
+    preferredMember first (candidate :: rest) =
+      preferredMember (if memberRank candidate < memberRank first then candidate else first) rest := rfl
 
 theorem preferredMember_spec (first : Candidate) (rest : List Candidate) :
     preferredMember first rest ∈ first :: rest ∧
@@ -284,29 +241,12 @@ theorem preferredMember_spec (first : Candidate) (rest : List Candidate) :
   induction rest generalizing first with
   | nil => simp [preferredMember]
   | cons candidate rest ih =>
-    simp only [preferredMember, List.foldl_cons]
-    change let best := if memberRank candidate < memberRank first then candidate else first
-           preferredMember best rest ∈ first :: candidate :: rest ∧
-             ∀ other ∈ first :: candidate :: rest, memberRank (preferredMember best rest) ≤ memberRank other
-    dsimp only
+    rw [preferredMember_cons]
     split
-    · rename_i better
-      obtain ⟨mem, minimal⟩ := ih candidate
-      refine ⟨List.mem_cons_of_mem _ mem, ?_⟩
-      intro other present
-      rcases List.mem_cons.mp present with rfl | remaining
-      · exact Nat.le_trans (minimal candidate (by simp)) (Nat.le_of_lt better)
-      · exact minimal other remaining
-    · rename_i noBetter
-      obtain ⟨mem, minimal⟩ := ih first
-      refine ⟨?_, ?_⟩
-      · simpa only [List.mem_cons] using Or.imp_right (fun h => Or.inr h) (List.mem_cons.mp mem)
-      · intro other present
-        rcases List.mem_cons.mp present with rfl | remaining
-        · exact minimal other (by simp)
-        rcases List.mem_cons.mp remaining with rfl | tail
-        · exact Nat.le_trans (minimal first (by simp)) (Nat.le_of_not_gt noBetter)
-        · exact minimal other (List.mem_cons_of_mem _ tail)
+    · have := (ih candidate).2 candidate List.mem_cons_self
+      grind
+    · have := (ih first).2 first List.mem_cons_self
+      grind
 
 theorem nonSynthetic_precedes_synthetic (regular synthetic : Candidate)
     (regularFlag : regular.synthetic = false) (syntheticFlag : synthetic.synthetic = true) :
