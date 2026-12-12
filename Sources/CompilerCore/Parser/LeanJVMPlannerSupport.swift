@@ -52,6 +52,27 @@ package enum LeanJVMClassfileScalar {
 }
 
 package enum LeanJVMConstantPool {
+    package enum EntryKind: UInt8 {
+        case int = 1
+        case float = 2
+        case long = 3
+        case double = 4
+        case boolean = 5
+        case string = 6
+    }
+
+    package static func encode(_ kind: EntryKind, bits: UInt64) -> Data? {
+        let input = JVMConstantEntryInput(kind: kind.rawValue, bits: bits)
+        guard let result = try? LeanParser.wordTransport?.call(input),
+              (1 ... MemoryLayout<UInt64>.size).contains(Int(result.payloadSize))
+        else { return nil }
+        var bytes = Data([result.tag])
+        withUnsafeBytes(of: result.payload.littleEndian) { payload in
+            bytes.append(contentsOf: payload.prefix(Int(result.payloadSize)))
+        }
+        return bytes
+    }
+
     package enum Placement {
         case reuse(UInt16)
         case insert(UInt16, reservesSlot: Bool)
