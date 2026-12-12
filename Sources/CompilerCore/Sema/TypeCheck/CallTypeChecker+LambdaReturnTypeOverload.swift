@@ -1679,7 +1679,7 @@ extension CallTypeChecker {
         }
     }
 
-    private func hasOverloadResolutionByLambdaReturnTypeAnnotation(
+    func hasOverloadResolutionByLambdaReturnTypeAnnotation(
         symbol: SymbolID,
         sema: SemaModule
     ) -> Bool {
