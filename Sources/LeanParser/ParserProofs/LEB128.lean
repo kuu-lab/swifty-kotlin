@@ -103,7 +103,7 @@ theorem encodeUnsigned_uint64_length_le_ten (n : Nat)
     (upper : n < 2^64) :
     (encodeUnsigned n).length ≤ 10 := by
   apply encodeUnsigned_length_bounded 9
-  have magnitude : unsignedMagnitude 9 = 128^10 := by native_decide
+  have magnitude : unsignedMagnitude 9 = 128^10 := by decide
   rw [magnitude]
   omega
 
@@ -235,10 +235,10 @@ theorem encodeSigned_int64_length_le_ten (n : Int)
     (lower : -(2^63) ≤ n) (upper : n < 2^63) :
     (encodeSigned n).length ≤ 10 := by
   apply encodeSigned_length_bounded 9
-  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by native_decide
+  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by decide
     rw [magnitude]
     omega
-  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by native_decide
+  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by decide
     rw [magnitude]
     omega
 

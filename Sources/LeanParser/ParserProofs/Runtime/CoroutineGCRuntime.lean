@@ -124,17 +124,19 @@ private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat)
   | none => none
   | some (row, cursor') => decodeRows values blockCount cursor' (graph.push row.reverse)
 
+def decodeGraph (values : Array UInt64) : Option CoroutineReachability.Graph := do
+  guard (values.size > 0)
+  let blockCount := (inputAt values 0).toNat
+  guard (blockCount < values.size)
+  let (graph, cursor) ← decodeRows values blockCount 1 #[]
+  guard (cursor == values.size)
+  return graph
+
 -- @describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
 def run (input : Input) : Result :=
-  let values := input.values
-  if values.size == 0 then ⟨0, #[]⟩ else
-  let blockCount := (inputAt values 0).toNat
-  if blockCount >= values.size then ⟨0, #[]⟩ else
-  match decodeRows values blockCount 1 #[] with
+  match decodeGraph input.values with
   | none => ⟨0, #[]⟩
-  | some (graph, cursor) =>
-    if cursor != values.size then ⟨0, #[]⟩ else
-    ⟨1, ((CoroutineReachability.blockOrder graph).map UInt64.ofNat).toArray⟩
+  | some graph => ⟨1, ((CoroutineReachability.blockOrder graph).map UInt64.ofNat).toArray⟩
 
 end ParserProofs.Runtime.CoroutineReachabilityScan
 

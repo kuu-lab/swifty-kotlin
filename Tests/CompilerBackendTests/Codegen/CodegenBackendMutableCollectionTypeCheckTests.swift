@@ -12,7 +12,7 @@ struct CodegenBackendMutableCollectionTypeCheckTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kuu3389_list_of_mutable_list_cast.kt"
+            "Tests/SharedFixtures/Kotlin/kuu3389_list_of_mutable_list_cast.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -26,7 +26,7 @@ struct CodegenBackendMutableCollectionTypeCheckTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kuu3668_list_indexed_get_type_pollution.kt"
+            "Tests/SharedFixtures/Kotlin/kuu3668_list_indexed_get_type_pollution.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

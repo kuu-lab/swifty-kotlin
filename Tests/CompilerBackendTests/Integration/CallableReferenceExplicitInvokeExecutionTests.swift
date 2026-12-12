@@ -11,7 +11,7 @@ struct CallableReferenceExplicitInvokeExecutionTests {
 
     private func fixture(_ suffix: String) throws -> String {
         try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/callable_reference_explicit_invoke.\(suffix)"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/callable_reference_explicit_invoke.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
