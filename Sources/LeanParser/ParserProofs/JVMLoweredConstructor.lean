@@ -36,8 +36,7 @@ theorem accepted_preserves_parameter_positions {descriptor flags : ByteArray} {c
   split at h
   · contradiction
   · dsimp at h
-    split at h <;> split at h <;> simp_all [ByteArray.size]
-    all_goals cases h <;> simp
+    split at h <;> split at h <;> cases h <;> simp only [Array.size_map, ByteArray.size]
 
 example : visibility 4 = some true := by decide
 example : visibility 6 = some false := by decide
