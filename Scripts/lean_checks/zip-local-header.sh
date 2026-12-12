@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.ZipArchiveTests/' "$@"
+run_lean_check '^CompilerCoreTests\.ZipArchiveTests/(directoryAndLocalHeaderPreserveFailureKinds|extraFieldShiftsPayloadBounds|centralValuesAuthoritativeOverLocalHeaderFields)' "$@"

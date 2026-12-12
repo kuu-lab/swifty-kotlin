@@ -1,4 +1,4 @@
-import ParserProofs.KlibIrFlags
+import ParserProofs.KlibIr
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.KlibIrFlags

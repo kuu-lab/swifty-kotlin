@@ -1,5 +1,5 @@
-import ParserProofs.Runtime.CompactIndexScalarEncode
-import ParserProofs.Runtime.CompactIndexScalarDecode
+import ParserProofs.Runtime.ReflectionMetadataRuntime
+import ParserProofs.Runtime.ReflectionMetadataRuntime
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.CompactIndexScalarCodec

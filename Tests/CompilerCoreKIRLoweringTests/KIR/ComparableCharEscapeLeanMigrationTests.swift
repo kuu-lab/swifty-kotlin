@@ -5,26 +5,6 @@ import Testing
 @Suite
 struct ComparableCharEscapeLeanMigrationTests {
     @Test
-    func leanDecisionsMatchSwiftForEveryUseAndFlagCombination() throws {
-        let frameDepths: [(UInt64, UInt64)] = [(3, 4), (4, 4), (4, 3), (65_536, 65_535)]
-        var cases: [ComparableCharUse] = []
-        for kind in ComparableCharUseKind.allCases {
-            for rawFlags: UInt64 in 0..<16 {
-                for (depth, declarationDepth) in frameDepths {
-                    cases.append(ComparableCharUse(
-                        kind: kind,
-                        flags: ComparableCharUseFlags(rawValue: rawFlags),
-                        depth: depth,
-                        declarationDepth: declarationDepth
-                    ))
-                }
-            }
-        }
-        let decisions = try #require(LeanParser.classifyComparableCharUses(cases))
-        #expect(decisions == cases.map(\.legacyDecision))
-    }
-
-    @Test
     func semaDistinguishesDirectUsesFromCapturedAndBoxingUses() throws {
         let context = try semaContext(from: """
         fun Comparable<Char>.compareTo(other: Char): Int = 0

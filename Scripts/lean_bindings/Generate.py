@@ -289,34 +289,18 @@ def swift_operation(name, inputs, outputs, key):
 
 DISPATCH_SHARDS = 8
 
-# Keep generated operation imports aligned with the Lean file that contains each namespace.
-RUNTIME_MODULE_IMPORTS = {
-    "ParserProofs.Runtime.AllOpenSelection": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
-    "ParserProofs.Runtime.NoArgOverlap": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
-    "ParserProofs.Runtime.PowerAssertCaptures": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
-    "ParserProofs.Runtime.PluginOptions": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
-    "ParserProofs.Runtime.SerializerMask": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
-    "ParserProofs.Runtime.SerializerProperties": "ParserProofs.Runtime.CompilerPluginsCoreRuntime",
-    "ParserProofs.Runtime.HiltViewModelCallPlan": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.HiltViewModelClasspath": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.HiltViewModelMethodIdentity": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.MetroEntrySelection": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.MetroQualifierKey": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.GlanceActivityActionCall": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.GlanceActivityActionTarget": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-    "ParserProofs.Runtime.ComposeMaskPlan": "ParserProofs.Runtime.AndroidDIPluginsRuntime",
-}
-
 
 def generate(operations, out):
-    generate_scalars([op for op in operations if op["abi"] == "scalar"], out)
+    operations = sorted(operations, key=lambda operation: operation["signature"]["function"])
+    generate_scalars([op for op in operations if op["signature"]["abi"] == "scalar"], out)
     shard_imports = [[] for _ in range(DISPATCH_SHARDS)]
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
     swift = []
     seen = set()
-    for op in operations:
+    for operation in operations:
+        op = operation["signature"]
         signature = json.dumps([1, op], sort_keys=True, separators=(",", ":")).encode()
         key = int.from_bytes(hashlib.sha256(signature).digest()[:8], "big")
         if key in seen:
@@ -327,8 +311,7 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
-            namespace = function.rsplit(".", 1)[0]
-            mod = RUNTIME_MODULE_IMPORTS.get(namespace, namespace)
+            mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
             shard_defs[shard].extend(lean_operation(function, inputs, outputs, key))

@@ -1,4 +1,4 @@
-import ParserProofs.FlowOwnershipPlan
+import ParserProofs.Flow
 
 namespace ParserProofs.Tests.FlowOwnershipPlan
 

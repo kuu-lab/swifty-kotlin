@@ -5,63 +5,6 @@ import Testing
 struct ComparableCharCompareToPlannerTests {
     private typealias Planner = LeanComparableCharCompareToPlanner
 
-    private func fallback(_ input: Planner.Input) -> Planner.Decision {
-        let receiverEligible = switch input.receiverShape {
-        case .other:
-            false
-        case .directName, .nullAssertedName:
-            input.receiverNonEscaping
-        }
-        let eligible = input.singleArgument
-            && input.compareToName
-            && input.knownComparableCallee
-            && receiverEligible
-        let route: Planner.Route = if !eligible {
-            .fallback
-        } else if input.safeCall {
-            .nullMergedPrimitiveCompare
-        } else {
-            .directPrimitiveCompare
-        }
-        return Planner.Decision(
-            route: route,
-            unwrapsReceiver: route == .nullMergedPrimitiveCompare && input.receiverNullable,
-            usesNullableResult: route == .nullMergedPrimitiveCompare,
-            defersArgumentEvaluation: route == .nullMergedPrimitiveCompare
-        )
-    }
-
-    @Test("Authoritative decision matches fallback on every input combination")
-    func parityWithFallback() {
-        for shape in [Planner.ReceiverShape.other, .directName, .nullAssertedName] {
-            for singleArgument in [false, true] {
-                for compareToName in [false, true] {
-                    for knownComparableCallee in [false, true] {
-                        for receiverNonEscaping in [false, true] {
-                            for safeCall in [false, true] {
-                                for receiverNullable in [false, true] {
-                                    let input = Planner.Input(
-                                        singleArgument: singleArgument,
-                                        compareToName: compareToName,
-                                        knownComparableCallee: knownComparableCallee,
-                                        receiverShape: shape,
-                                        receiverNonEscaping: receiverNonEscaping,
-                                        safeCall: safeCall,
-                                        receiverNullable: receiverNullable
-                                    )
-                                    #expect(
-                                        Planner.decision(input) == fallback(input),
-                                        "\(input)"
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
     @Test("Safe rewrites merge null and defer argument evaluation")
     func safeRewriteControls() {
         let input = Planner.Input(

@@ -1,4 +1,4 @@
-import ParserProofs.JVMRangeStepPlan
+import ParserProofs.JVMCodegenPlans
 
 namespace ParserProofs.Tests.JVMRangeStepPlan
 

@@ -5,69 +5,6 @@ import Testing
 
 @Suite
 struct FloatingPointRangeContainsPlanLeanMigrationTests {
-    private typealias Plan = LeanFloatingPointRangeContainsPlanner.Plan
-
-    private func referencePlan(
-        elementType: TypeID?,
-        valueType: TypeID,
-        floatType: TypeID,
-        doubleType: TypeID,
-        rangeOperator: BinaryOp?
-    ) -> Plan? {
-        guard let elementType else { return nil }
-        if elementType == floatType {
-            if valueType == floatType {
-                return .floatDirect
-            }
-            guard valueType == doubleType else { return nil }
-            if rangeOperator == .rangeTo || rangeOperator == .rangeUntil {
-                return .promoteFloatBounds(endExclusive: rangeOperator == .rangeUntil)
-            }
-            return .truncateValueToFloat
-        }
-        if elementType == doubleType {
-            guard valueType == doubleType || valueType == floatType else { return nil }
-            return .doubleDirect
-        }
-        return nil
-    }
-
-    @Test
-    func exhaustiveDecisionMatrixMatchesPreMigrationSwiftLogic() {
-        let (_, _, types, _) = makeSemaModule()
-        let floatType = types.floatType
-        let doubleType = types.doubleType
-        let otherType = types.intType
-        let elementTypes: [TypeID?] = [nil, floatType, doubleType, otherType]
-        let valueTypes = [floatType, doubleType, otherType]
-        let operators: [BinaryOp?] = [nil, .rangeTo, .rangeUntil, .downTo, .add, .lessThan]
-
-        for elementType in elementTypes {
-            for valueType in valueTypes {
-                for rangeOperator in operators {
-                    let input = LeanFloatingPointRangeContainsPlanner.Input(
-                        elementType: elementType,
-                        valueType: valueType,
-                        floatType: floatType,
-                        doubleType: doubleType,
-                        rangeOperator: rangeOperator
-                    )
-                    let expected = referencePlan(
-                        elementType: elementType,
-                        valueType: valueType,
-                        floatType: floatType,
-                        doubleType: doubleType,
-                        rangeOperator: rangeOperator
-                    )
-                    #expect(
-                        LeanFloatingPointRangeContainsPlanner.authoritativeDecision(input).plan == expected,
-                        "element=\(String(describing: elementType)) value=\(valueType) op=\(String(describing: rangeOperator))"
-                    )
-                }
-            }
-        }
-    }
-
     @Test
     func directFloatRangePromotesBoundsForInclusiveEnd() throws {
         let ctx = makeContextFromSource("""

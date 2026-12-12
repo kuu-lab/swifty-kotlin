@@ -113,7 +113,7 @@ struct ListTransformFilterPreservationTests {
     /// prefix would make the synthetic check pass by looking at nothing.
     @Test
     func bundledStdlibLeavesNoSyntheticListTransformOverload() throws {
-        let ctx = try kirContext(from: "fun main() { val xs = listOf(1, 2).map { it * 2 } }", moduleName: "ListTransformSyntheticSurface", emit: .kirDump)
+        let ctx = try kirContext(from: "fun main() { val xs = listOf(1, 2).map { it * 2 } }", moduleName: "ListTransformSyntheticSurface", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -204,7 +204,7 @@ struct ListTransformFilterPreservationTests {
     func listTransformFilterCallsSurviveCollectionLiteralLowering(
         shape: (label: String, callee: String, statement: String)
     ) throws {
-        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "ListTransformPreserve\(shape.label)", emit: .kirDump)
+        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "ListTransformPreserve\(shape.label)", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(shape.label) diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -269,7 +269,7 @@ struct ListTransformFilterPreservationTests {
     func sharedTransformNamesStayPreservedForMapReceivers(
         shape: (callee: String, statement: String)
     ) throws {
-        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "MapReceiverPreserve\(shape.callee)", emit: .kirDump)
+        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "MapReceiverPreserve\(shape.callee)", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(shape.callee) diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -303,7 +303,7 @@ struct ListTransformFilterPreservationTests {
     func sharedTransformNamesStayPreservedForRangeReceivers(
         shape: (callee: String, statement: String)
     ) throws {
-        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "RangeReceiverPreserve\(shape.callee)", emit: .kirDump)
+        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "RangeReceiverPreserve\(shape.callee)", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(shape.callee) diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)

@@ -1,4 +1,4 @@
-import ParserProofs.IntroducedAtVersion
+import ParserProofs.PlatformInterop
 
 namespace ParserProofs.Tests.IntroducedAtVersion
 

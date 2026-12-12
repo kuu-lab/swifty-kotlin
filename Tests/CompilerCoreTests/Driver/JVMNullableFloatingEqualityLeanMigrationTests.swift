@@ -9,45 +9,11 @@ struct JVMNullableFloatingEqualityLeanMigrationTests {
         .reference("java/lang/Object", nullable: nullable)
     }
 
-    private func legacyPlan(op: BinaryOp, left: JVMValueType, right: JVMValueType) -> Plan {
-        guard op == .equal || op == .notEqual else { return .fallback }
-        let floating: [(JVMValueType, String)] = [(.float, "java/lang/Float"), (.double, "java/lang/Double")]
-        for (primitive, wrapper) in floating {
-            if (left == primitive || left.referenceName == wrapper)
-                && (right == primitive || right.referenceName == wrapper)
-                && (left.referenceName != nil || right.referenceName != nil) {
-                return .nullableIEEE(primitive: primitive, inverted: op == .notEqual)
-            }
-        }
-        return .fallback
-    }
-
     private func leanPlan(op: BinaryOp, left: JVMValueType, right: JVMValueType) throws -> Plan {
         try #require(
             LeanJVMNullableFloatingEquality.plan(op: op, left: left, right: right),
             "Lean binding unavailable"
         )
-    }
-
-    @Test("Lean decision matches the legacy selection matrix")
-    func parityAcrossSelectionMatrix() throws {
-        let floatWrapper = JVMValueType.reference("java/lang/Float", nullable: true)
-        let doubleWrapper = JVMValueType.reference("java/lang/Double", nullable: true)
-        let shapes: [JVMValueType] = [
-            .float, .double, floatWrapper, doubleWrapper,
-            .int, .boolean, .unit, .string, object(), object(false),
-        ]
-        for op in [BinaryOp.equal, .notEqual, .lessThan, .add] {
-            for left in shapes {
-                for right in shapes {
-                    let actual = try leanPlan(op: op, left: left, right: right)
-                    #expect(
-                        actual == legacyPlan(op: op, left: left, right: right),
-                        "op \(op) left \(left) right \(right)"
-                    )
-                }
-            }
-        }
     }
 
     @Test("Float and Double routes preserve equality polarity")

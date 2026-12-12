@@ -21,7 +21,7 @@ struct AsyncStartModeLoweringTests {
             println(deferred.await())
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         try LoweringPhase().run(ctx)
 
@@ -76,7 +76,7 @@ struct AsyncStartModeLoweringTests {
             println(deferred.await())
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         try LoweringPhase().run(ctx)
 
         #expect(
@@ -165,7 +165,7 @@ struct CoroutineScopeAsyncLoweringTests {
             scope.cancel()
         }
         """
-        let ctx = try kirContext(from: source, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -190,7 +190,7 @@ struct CoroutineScopeAsyncLoweringTests {
             val block: suspend CoroutineScope.() -> Unit = { println(captured) }
             this.launch(context, block = block).join()
         }
-        """, allowDefaultStdlibLibrary: useArtifact)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         let module = try #require(ctx.kir)
@@ -227,7 +227,7 @@ struct CoroutineStartModeLoweringTests {
             job.join()
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         try LoweringPhase().run(ctx)
 
@@ -276,7 +276,7 @@ struct NestedWithContextLoweringTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try loweringContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)

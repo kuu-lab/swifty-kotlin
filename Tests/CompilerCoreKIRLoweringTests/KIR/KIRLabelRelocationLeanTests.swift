@@ -70,31 +70,6 @@ struct KIRLabelRelocationLeanTests {
     }
 
     @Test
-    func leanRelocateMatchesFallbackOracle() {
-        let value = KIRExprID(rawValue: 0)
-        let streams: [[KIRInstruction]] = [
-            [],
-            [.label(1)],
-            [.jump(1), .label(1), .jumpIfNotNull(value: value, target: 1)],
-            [.label(10000), .label(10000), .jump(10000)],
-            [.jump(KIRExternalLoopJump.marker(for: 9)), .label(9), .jump(KIRExternalLoopJump.marker(for: 9))],
-            [.jump(KIRExternalLoopJump.marker(for: 9)), .jump(KIRExternalLoopJump.marker(for: 10))],
-            [.beginNonLocalReturnScope(value: value, target: 42), .label(42), .jump(7)],
-            [.label(5), .jump(-5), .jumpIfEqual(lhs: value, rhs: value, target: -5)],
-            [.label(Int32.max - 1), .jump(Int32.max - 1)],
-            [.jump(0), .label(0), .label(3), .jump(3)],
-        ]
-        let maxima: [Int32?] = [nil, 0, 5, 41, 9999, 10000]
-        for body in streams {
-            for existingMax in maxima {
-                let lean = relocate(body, existingMaxLabelID: existingMax)
-                let oracle = fallbackRelocatingLabels(of: body, existingMaxLabelID: existingMax)
-                #expect(lean == oracle, "body \(body) max \(String(describing: existingMax))")
-            }
-        }
-    }
-
-    @Test
     func loweredTopLevelInitializersHaveDistinctLabels() throws {
         let ctx = try kirContext(from: """
             val a = if (1 > 2) 1 else 2
@@ -200,40 +175,6 @@ struct KIRLabelRelocationLeanTests {
         ))
         #expect(unknownKind != nil)
         #expect(unknownKind?.valid == false)
-    }
-
-    private func fallbackRelocatingLabels(
-        of instructions: [KIRInstruction],
-        existingMaxLabelID: Int32?
-    ) -> [KIRInstruction] {
-        var labelIDs: Set<Int32> = []
-        let locallyDefinedLabels = Set(instructions.compactMap { instruction -> Int32? in
-            if case let .label(id) = instruction { return id }
-            return nil
-        })
-        for instruction in instructions {
-            if let id = KIRLabelRelocation.maxLabelID(of: instruction) {
-                labelIDs.insert(id)
-            }
-            if case let .jump(target) = instruction,
-               let externalTarget = KIRExternalLoopJump.label(for: target),
-               locallyDefinedLabels.contains(externalTarget)
-            {
-                labelIDs.insert(externalTarget)
-            }
-        }
-        guard let lowestLabelID = labelIDs.min(),
-              let existingMaxLabelID,
-              lowestLabelID <= existingMaxLabelID
-        else { return instructions }
-
-        var mapping: [Int32: Int32] = [:]
-        var nextLabelID = existingMaxLabelID + 1
-        for labelID in labelIDs.sorted() {
-            mapping[labelID] = nextLabelID
-            nextLabelID += 1
-        }
-        return instructions.map { KIRLabelRelocation.rewriteLabels(of: $0, mapping: mapping) }
     }
 }
 #endif

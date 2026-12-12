@@ -1,4 +1,4 @@
-import ParserProofs.SequenceBuilderCallRewritePlan
+import ParserProofs.Sequence
 
 open ParserProofs
 
