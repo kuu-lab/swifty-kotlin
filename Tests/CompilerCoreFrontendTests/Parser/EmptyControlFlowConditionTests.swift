@@ -17,7 +17,7 @@ struct EmptyControlFlowConditionTests {
             do { println(1) } while ()
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -35,7 +35,7 @@ struct EmptyControlFlowConditionTests {
             do { println(1) } while (false)
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }

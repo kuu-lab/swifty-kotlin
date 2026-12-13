@@ -28,7 +28,7 @@ extension BuildKIRRegressionTests {
             erased[0] = 42
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         for (name, argumentCount) in [("pointWrite", 3), ("multiWrite", 4), ("longWrite", 3)] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
@@ -59,7 +59,7 @@ extension BuildKIRRegressionTests {
         fun make(size: Int): CharArray = CharArray(size) { Char(it + 65) }
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
@@ -94,7 +94,7 @@ extension BuildKIRRegressionTests {
             fun sized(): Array<String?> = Array(2)
             """
         ]
-        let ctx = try loweringContext(from: sources)
+        let ctx = try loweringContext(from: sources, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         let initializedBody = try findKIRFunctionBody(
@@ -138,7 +138,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -158,7 +158,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -173,7 +173,7 @@ extension BuildKIRRegressionTests {
 extension BuildKIRRegressionTests {
 
     private func mainCallees(_ source: String) throws -> [String] {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -242,7 +242,7 @@ extension BuildKIRRegressionTests {
             val commands: MutableMap<String, String> = HashMap()
             commands["c1"] += "932"
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -259,7 +259,7 @@ extension BuildKIRRegressionTests {
             val box = Box()
             box[0] += "932"
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -304,7 +304,7 @@ extension BuildKIRRegressionTests {
             (Long.MAX_VALUE - 1L..Long.MAX_VALUE).iterator()
 
         fun typedRangeIterator(range: LongRange): LongIterator = range.iterator()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -365,7 +365,7 @@ extension BuildKIRRegressionTests {
     func testImplicitRangeReceiverMemberCallProbesBeforeInterfaceDispatch() throws {
         let ctx = try loweringContext(from: """
         fun ClosedRange<Float>.crossContains(v: Double): Boolean = contains(v.toFloat())
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try #require(
@@ -449,7 +449,7 @@ struct FloatArrayConstructorLoweringTests {
             if (index == 0) 1.5f else 2.5f
         }
         fun allocate(): FloatArray = FloatArray(3)
-        """)
+        """, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let initializedBody = try findKIRFunctionBody(named: "initialize", in: module, interner: ctx.interner)
