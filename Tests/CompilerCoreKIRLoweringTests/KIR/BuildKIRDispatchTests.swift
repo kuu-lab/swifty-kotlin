@@ -16,7 +16,7 @@ extension BuildKIRRegressionTests {
             val leaf = Leaf()
             return leaf.value() + leaf.count
         }
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let leaf = try #require(context.symbol("Leaf"))
@@ -66,7 +66,7 @@ extension BuildKIRRegressionTests {
         fun compareProbe(x: A): Boolean = x < A(2)
         fun equalsProbe(x: E): Boolean = x == E()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         for (probe, callee) in [("plusProbe", "plus"), ("compareProbe", "compareTo"), ("equalsProbe", "equals")] {
@@ -84,7 +84,7 @@ extension BuildKIRRegressionTests {
         fun inProbe(c: Bag): Boolean = 4 in c
         fun notInProbe(c: Bag): Boolean = 3 !in c
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         for probe in ["inProbe", "notInProbe"] {
@@ -105,7 +105,7 @@ extension BuildKIRRegressionTests {
         fun indexProbe(l: BaseStringList): String = l[0]
         fun directProbe(l: ArrayList<String>): String = l.get(0)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         for probe in ["probe", "indexProbe", "directProbe"] {
@@ -126,7 +126,7 @@ extension BuildKIRRegressionTests {
         fun declProbe(p: P): Int { val (x, y) = p; return x + y }
         fun loopProbe(ps: List<P>): Int { var s = 0; for ((x, y) in ps) s += x + y; return s }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
 
         for probe in ["declProbe", "loopProbe"] {
@@ -230,7 +230,7 @@ extension BuildKIRRegressionTests {
             val less = range::lessThanOrEquals
             return unbound(range, value) && bound(value) && !empty() && less(value, value)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let thunks = findAllKIRFunctions(in: module).filter { function in
@@ -267,7 +267,7 @@ extension BuildKIRRegressionTests {
             val contains = Array<T>::contains
             return contains(array, value)
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let array = try #require(ctx.symbol("kotlin.Array"))
@@ -299,7 +299,7 @@ extension BuildKIRRegressionTests {
             buffer.append("interface")
             return xs.maxBy(selector)
         }
-        """)
+        """, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let maxByCalls = findAllKIRFunctions(in: module).flatMap { function in
@@ -351,7 +351,7 @@ extension BuildKIRRegressionTests {
         class Person(override val label: String) : Named
         fun labels(people: List<Person>): List<String> = people.map(Named::label)
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let getterDispatches = virtualCalls(named: "get", in: module, interner: ctx.interner)
@@ -374,7 +374,7 @@ extension BuildKIRRegressionTests {
             return ref.get(p)
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let getterDispatches = virtualCalls(named: "get", in: module, interner: ctx.interner)
@@ -394,7 +394,7 @@ extension BuildKIRRegressionTests {
         class Doubler : Transformer<Int, Int> { override fun apply(a: Int) = a * 2 }
         fun viaInterface(t: Transformer<Int, Int>): List<Int> = listOf(1, 2).map(t::apply)
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let applyDispatches = virtualCalls(named: "apply", in: module, interner: ctx.interner)
@@ -414,7 +414,7 @@ extension BuildKIRRegressionTests {
         class Derived : Base() { override val tag: String get() = "derived" }
         fun tags(items: List<Base>): List<String> = items.map(Base::tag)
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let getterDispatches = virtualCalls(named: "get", in: module, interner: ctx.interner)

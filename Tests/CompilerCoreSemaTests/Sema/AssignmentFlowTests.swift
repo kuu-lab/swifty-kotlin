@@ -505,6 +505,7 @@ struct MutableStateFlowPropertyTests {
         }
         """,
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
