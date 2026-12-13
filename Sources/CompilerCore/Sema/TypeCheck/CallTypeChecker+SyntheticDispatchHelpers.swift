@@ -43,61 +43,74 @@ extension CallTypeChecker {
         args: [CallArgument],
         ctx: TypeInferenceContext
     ) {
-        guard isSourceBackedProducerFlowBuilder(chosen, ctx: ctx) else { return }
-        for argument in args where isLambdaLiteralArg(argument.expr, ast: ctx.ast) {
+        guard !args.isEmpty, let symbol = ctx.sema.symbols.symbol(chosen) else { return }
+        let interner = ctx.interner
+        func word(_ string: InternedString) -> UInt64 {
+            UInt64(UInt32(bitPattern: string.rawValue)) + 1
+        }
+        let file = ctx.sema.symbols.sourceFileID(for: chosen) ?? symbol.declSite?.start.file
+        let fileBundledStdlib = file.flatMap {
+            ctx.visibilityChecker.sourceManager?.origin(of: $0)?.isBundledStdlib
+        } == true
+        let kindIsFunction = symbol.kind == .function
+        let sourceBacked = ctx.sema.symbols.isSourceBackedSymbol(chosen)
+        let importedStdlib = ctx.sema.symbols.isImportedStdlibSymbol(chosen)
+        let channelFlowName = interner.intern("channelFlow")
+        let callbackFlowName = interner.intern("callbackFlow")
+        let runTestName = interner.intern("runTest")
+        let originPassed = file != nil ? fileBundledStdlib : importedStdlib
+        let linkChecked = symbol.name == channelFlowName || symbol.name == callbackFlowName
+            || symbol.name == runTestName
+        // The link query can trigger the lazy imported-metadata loader, so it
+        // stays behind the same gates the decision table applies before the
+        // link is consulted.
+        let externalLink: UInt64
+        if linkChecked && kindIsFunction && sourceBacked && originPassed {
+            switch ctx.sema.symbols.externalLinkName(for: chosen) {
+            case nil: externalLink = 0
+            case "kk_channel_flow_create": externalLink = 1
+            case "kk_callback_flow_create": externalLink = 2
+            case "kk_test_run_blocking": externalLink = 3
+            default: externalLink = 4
+            }
+        } else {
+            externalLink = 0
+        }
+        let fqName = symbol.fqName
+        func component(_ index: Int) -> UInt64 {
+            index < fqName.count ? word(fqName[index]) : 0
+        }
+        let rows = args.map { argument in
+            CoroutineLauncherLambdaInput(
+                symbolName: word(symbol.name),
+                kindIsFunction: kindIsFunction,
+                sourceBacked: sourceBacked,
+                hasFile: file != nil,
+                fileBundledStdlib: fileBundledStdlib,
+                importedStdlib: importedStdlib,
+                externalLink: externalLink,
+                fqLength: UInt64(fqName.count),
+                fq0: component(0),
+                fq1: component(1),
+                fq2: component(2),
+                fq3: component(3),
+                kotlinX: word(interner.intern("kotlinx")),
+                coroutines: word(interner.intern("coroutines")),
+                flowPackage: word(interner.intern("flow")),
+                channelsPackage: word(interner.intern("channels")),
+                testPackage: word(interner.intern("test")),
+                channelFlowName: word(channelFlowName),
+                callbackFlowName: word(callbackFlowName),
+                produceName: word(interner.intern("produce")),
+                actorName: word(interner.intern("actor")),
+                runTestName: word(runTestName),
+                argIsLambdaLiteral: isLambdaLiteralArg(argument.expr, ast: ctx.ast)
+            )
+        }
+        let results = requireLeanResult(LeanParser.coroutineLauncherLambdaMarks(rows))
+        for (argument, result) in zip(args, results) where result.mark {
             ctx.sema.bindings.markCoroutineLauncherLambdaExpr(argument.expr)
         }
-    }
-
-    func isSourceBackedProducerFlowBuilder(
-        _ symbolID: SymbolID,
-        ctx: TypeInferenceContext
-    ) -> Bool {
-        guard let symbol = ctx.sema.symbols.symbol(symbolID),
-              symbol.kind == .function,
-              ctx.sema.symbols.isSourceBackedSymbol(symbolID)
-        else {
-            return false
-        }
-        if let file = ctx.sema.symbols.sourceFileID(for: symbolID) ?? symbol.declSite?.start.file {
-            guard ctx.visibilityChecker.sourceManager?.origin(of: file)?.isBundledStdlib == true else { return false }
-        } else {
-            guard ctx.sema.symbols.isImportedStdlibSymbol(symbolID) else { return false }
-        }
-        let interner = ctx.interner
-        let channelFlow = interner.intern("channelFlow")
-        let callbackFlow = interner.intern("callbackFlow")
-        if symbol.name == channelFlow || symbol.name == callbackFlow {
-            let flowPackage = [
-                interner.intern("kotlinx"),
-                interner.intern("coroutines"),
-                interner.intern("flow"),
-            ]
-            let expectedLink = symbol.name == channelFlow ? "kk_channel_flow_create" : "kk_callback_flow_create"
-            return symbol.fqName == flowPackage + [symbol.name]
-                && ctx.sema.symbols.externalLinkName(for: symbolID) == expectedLink
-        }
-        let produce = interner.intern("produce")
-        let actor = interner.intern("actor")
-        if symbol.name == produce || symbol.name == actor {
-            let channelsPackage = [
-                interner.intern("kotlinx"),
-                interner.intern("coroutines"),
-                interner.intern("channels"),
-            ]
-            return symbol.fqName == channelsPackage + [symbol.name]
-        }
-        let runTest = interner.intern("runTest")
-        if symbol.name == runTest {
-            let testPackage = [
-                interner.intern("kotlinx"),
-                interner.intern("coroutines"),
-                interner.intern("test"),
-            ]
-            return symbol.fqName == testPackage + [symbol.name]
-                && ctx.sema.symbols.externalLinkName(for: symbolID) == "kk_test_run_blocking"
-        }
-        return false
     }
 
     func isShadowedByNonSyntheticSymbol(

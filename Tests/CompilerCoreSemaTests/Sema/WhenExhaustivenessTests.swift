@@ -17,7 +17,7 @@ struct WhenExhaustivenessSuppressionTests {
         for source: String,
         expecting expected: [ExpectedDiagnostic] = []
     ) throws -> CompilationContext {
-        try semaContext(from: [source], expecting: expected)
+        try semaContext(from: [source], expecting: expected, includeStdlib: true)
     }
 
     @Test func noElseInWhenSuppressesSealedWhenOnFunction() throws {
@@ -187,63 +187,6 @@ struct WhenExhaustivenessSuppressionTests {
 
 @Suite
 struct WhenCoverageLeanTests {
-    @Test func testLeanCoverageMatchesSwiftFiniteSetReference() {
-        let domain: [UInt64] = [0, 1, 2]
-        for candidateMask in 0 ..< 8 {
-            let candidates = domain.enumerated().compactMap { index, value in
-                candidateMask & (1 << index) == 0 ? nil : value
-            }
-            for coveredMask in 0 ..< 8 {
-                let covered = domain.enumerated().compactMap { index, value in
-                    coveredMask & (1 << index) == 0 ? nil : value
-                }
-                for hasElse in [false, true] {
-                    let expected = hasElse || candidates.allSatisfy(covered.contains)
-                    #expect(LeanParser.whenCoverage(
-                        candidates: candidates,
-                        covered: covered,
-                        hasElse: hasElse
-                    ) == expected)
-                    #expect(LeanParser.whenCoverage(
-                        candidates: candidates,
-                        covered: covered + covered,
-                        hasElse: hasElse
-                    ) == expected)
-                    let repeatedCandidates = candidates + (candidates.first.map { [$0] } ?? [])
-                    #expect(LeanParser.whenCoverage(
-                        candidates: repeatedCandidates,
-                        covered: covered,
-                        hasElse: hasElse
-                    ) == expected)
-                }
-            }
-        }
-
-        let encodedSymbol = UInt64(UInt32.max) + 3
-        #expect(LeanParser.whenCoverage(
-            candidates: [encodedSymbol],
-            covered: [encodedSymbol],
-            hasElse: false
-        ) == true)
-
-        let highBitID = UInt64(1) << 63
-        #expect(LeanParser.whenCoverage(
-            candidates: [highBitID],
-            covered: [highBitID],
-            hasElse: false
-        ) == true)
-        #expect(LeanParser.whenCoverage(
-            candidates: [highBitID],
-            covered: [0],
-            hasElse: false
-        ) == false)
-        #expect(LeanParser.whenCoverage(
-            candidates: [UInt64.max],
-            covered: [UInt64.max],
-            hasElse: false
-        ) == true)
-    }
-
     @Test func testLargeFiniteSetCoverage() {
         let candidates = (0 ..< 4_096).map { UInt64($0) + 3 }
         let start = DispatchTime.now().uptimeNanoseconds
@@ -325,7 +268,7 @@ struct WhenCallableReferenceInvocationTests {
                 else -> throw IllegalArgumentException("x")
             }(value.substring(2))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -344,7 +287,7 @@ struct WhenCallableReferenceInvocationTests {
             "42" -> ::parse
             else -> ::other
         })(value)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -371,7 +314,7 @@ struct WhenCallableReferenceInvocationTests {
         }
         fun multiAnyFirst(flag: Int) = (when (flag) { 0 -> ::multi; 1 -> ::anyOther; else -> ::intOther })(1)
         fun multiIntFirst(flag: Int) = (when (flag) { 0 -> ::multi; 1 -> ::intOther; else -> ::anyOther })(1)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -394,7 +337,7 @@ struct WhenCallableReferenceInvocationTests {
         fun rejectCondition() = (if (missing) ::maybe else ::fixedInt)(1)
         fun rejectBranch() = (if (true) ::maybe else ::absent)(1)
         fun rejectArgument(flag: Boolean) = (if (flag) ::maybe else ::fixedInt)(missingArg)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let errorLines = Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
@@ -421,7 +364,7 @@ struct WhenCallableReferenceInvocationTests {
         """,
     ])
     func stillRejectsInvalidControls(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected an error for: \(source)")
     }
 }

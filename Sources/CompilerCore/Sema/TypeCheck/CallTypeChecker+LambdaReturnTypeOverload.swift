@@ -1632,7 +1632,7 @@ extension CallTypeChecker {
         return LeanParser.lambdaReturnTypeRefinement(hasFunctionArgument: true, mappedReturns: mappedReturns)
     }
 
-    private func hasOverloadResolutionByLambdaReturnTypeAnnotation(
+    func hasOverloadResolutionByLambdaReturnTypeAnnotation(
         symbol: SymbolID,
         sema: SemaModule
     ) -> Bool {

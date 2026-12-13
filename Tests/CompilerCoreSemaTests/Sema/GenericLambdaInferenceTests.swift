@@ -422,7 +422,7 @@ struct GenericReceiverLambdaTypeInferenceTests {
 
     @Test
     func testSharedReceiverLambdaProgramsTypeCheck() throws {
-        let ctx = try semaContext(from: Self.sources)
+        let ctx = try semaContext(from: Self.sources, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -451,7 +451,8 @@ struct GenericReceiverLambdaTypeInferenceTests {
             fun <E> Assert<Sequence<E>>.noneSeq(f: (Assert<E>) -> Unit) =
                 coll { println(size) }
             """
-        ]
+        ],
+            includeStdlib: true
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -479,7 +480,8 @@ struct GenericReceiverLambdaTypeInferenceTests {
             }
             """
             ],
-            expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)]
+            expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)],
+            includeStdlib: true
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(

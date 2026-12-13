@@ -196,7 +196,7 @@ struct CodegenBackendClassPropertyVirtualDispatchTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let caseURL = root.appendingPathComponent(
-            "Scripts/diff_cases/class_property_virtual_dispatch.kt",
+            "Tests/SharedFixtures/Kotlin/class_property_virtual_dispatch.kt",
             isDirectory: false
         )
         let source = try String(contentsOf: caseURL, encoding: .utf8)
