@@ -84,37 +84,48 @@ extension InlineLoweringPass {
         callerBodyIndex: InlineCallerBodyIndex,
         ctx: KIRContext? = nil
     ) -> KIRFunction? {
-        // A callable spliced from its producer must be written exactly once:
-        // a slot assigned again — e.g. a tailrec parameter slot rebound each
-        // loop iteration — can hold a different lambda by the time the invoke
-        // runs, so the dispatch has to stay dynamic (KUU-3222). Mirrors the
-        // register-def notion of `InlineDefinedExprIndex`
-        // (call/copy/thrownResult).
         stats.resolveLambdaCalls += 1
-        guard callerBodyIndex.producerCount(of: argExpr) <= 1 else { return nil }
-        if let symbol = lambdaSymbolRef(for: argExpr, arena: arena, callerBodyIndex: callerBodyIndex),
-           let fn = allFunctionsBySymbol[symbol]
-        {
-            return fn
+        let producerCount = callerBodyIndex.producerCount(of: argExpr)
+        let mayResolveStatically = producerCount <= 1
+        let directSymbol = mayResolveStatically
+            ? lambdaSymbolRef(for: argExpr, arena: arena, callerBodyIndex: callerBodyIndex)
+            : nil
+        let producers: [LeanInlineLambdaResolutionPlanner.ProducerCallSite]
+        if mayResolveStatically, let ctx {
+            producers = callerBodyIndex.callSites(producing: argExpr).map { callSite in
+                let argumentSymbol = callSite.arguments.first.flatMap {
+                    lambdaSymbolRef(for: $0, arena: arena, callerBodyIndex: callerBodyIndex)
+                }
+                return LeanInlineLambdaResolutionPlanner.ProducerCallSite(
+                    calleeName: ctx.interner.resolve(callSite.callee),
+                    argumentSymbol: argumentSymbol,
+                    captureArgument: callSite.arguments.dropFirst().first
+                )
+            }
+        } else {
+            producers = []
         }
-        if let ctx {
-            for callSite in callerBodyIndex.callSites(producing: argExpr) {
-                let calleeName = ctx.interner.resolve(callSite.callee)
-                guard calleeName.hasPrefix("kk_function_create")
-                      || calleeName == "kk_suspend_function_create",
-                      let first = callSite.arguments.first,
-                      let symbol = lambdaSymbolRef(for: first, arena: arena, callerBodyIndex: callerBodyIndex),
-                      let fn = allFunctionsBySymbol[symbol]
-                else {
-                    continue
-                }
-                if callSite.arguments.count > 1 {
-                    lambdaCaptureArgsByExpr[argExpr] = [callSite.arguments[1]]
-                }
-                return fn
+        var functionSymbols: Set<SymbolID> = []
+        if let directSymbol, allFunctionsBySymbol[directSymbol] != nil {
+            functionSymbols.insert(directSymbol)
+        }
+        for producer in producers {
+            if let symbol = producer.argumentSymbol, allFunctionsBySymbol[symbol] != nil {
+                functionSymbols.insert(symbol)
             }
         }
-        return nil
+        guard let decision = LeanInlineLambdaResolutionPlanner.resolve(
+            producerCount: producerCount,
+            directSymbol: directSymbol,
+            functionSymbols: functionSymbols,
+            producers: producers
+        ), let function = allFunctionsBySymbol[decision.symbol] else {
+            return nil
+        }
+        if let capture = decision.captureArgument {
+            lambdaCaptureArgsByExpr[argExpr] = [capture]
+        }
+        return function
     }
 
     func expandLambdaBody(
