@@ -1,5 +1,6 @@
 /- Typed word-ABI bridge for one unsafe nullable implicit-receiver call step. -/
 import ParserProofs.TypeAliasNullReified
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.Runtime.UnsafeNullableImplicitReceiverCall
 
@@ -20,9 +21,10 @@ structure Result where
   action : UInt8
 
 def decodeNullability : UInt8 → ParserProofs.Nullability
-  | 0 => .nonNull
-  | 1 => .nullable
-  | _ => .platformType
+  | tag =>
+    if tag.toNat == ParserProofs.GeneratedEnumCodes.nullabilityNonNull then .nonNull
+    else if tag.toNat == ParserProofs.GeneratedEnumCodes.nullabilityNullable then .nullable
+    else .platformType
 
 def decodeStage : UInt8 → UnsafeStage
   | 1 => .afterSignature

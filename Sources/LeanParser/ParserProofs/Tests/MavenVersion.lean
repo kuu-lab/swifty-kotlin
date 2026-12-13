@@ -1,5 +1,4 @@
 import ParserProofs.Maven
-import Std.Classes.Ord
 
 namespace ParserProofs.MavenVersion
 
@@ -29,7 +28,7 @@ private theorem comparePart_swap (left right : Part) :
 private theorem comparePart_eq (left right : Part) :
     comparePart left right = .eq ↔ left = right := by
   cases left <;> cases right <;>
-    simp [comparePart, Ordering.then_eq_eq, Std.compare_eq_iff_eq]
+    simp [comparePart, Ordering.then_eq_eq]
   exact congrArg qualifierRank
 
 private theorem compareVersion_cons (left right : Part) (leftRest rightRest : List Part) :

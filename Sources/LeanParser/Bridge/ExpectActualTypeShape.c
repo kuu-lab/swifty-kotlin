@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint8_t kswiftk_lean_match_expect_actual_type_shape(lean_object *words);
-
 uint8_t kswiftk_lean_parser_match_expect_actual_type_shape(const uint64_t *input, size_t count) {
     if (!kswiftk_lean_bridge_prepare_thread() || (count != 0 && input == NULL)) {
         return UINT8_MAX;
