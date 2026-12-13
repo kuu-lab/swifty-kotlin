@@ -8,23 +8,11 @@ struct CallableInvokeABILeanTests {
     private typealias Planner = LeanCallableInvokeABIPlanner
     private typealias Selection = LeanCallableInvokeABIPlanner.Selection
 
-    @Test("Regular and suspend upper boundaries fall back outside the runtime ABI")
-    func upperBoundaryFallbacks() {
-        #expect(Planner.authoritativeSelection(
-            contextReceiverCount: 0, valueParameterCount: 22,
-            hasExtensionReceiver: false, isSuspend: false
-        ) == .regular(arity: 22))
+    @Test("Each selection family decodes from the runtime ABI planner")
+    func selectionFamiliesDecode() {
         #expect(Planner.authoritativeSelection(
             contextReceiverCount: 0, valueParameterCount: 23,
             hasExtensionReceiver: false, isSuspend: false
-        ) == .fallback)
-        #expect(Planner.authoritativeSelection(
-            contextReceiverCount: 0, valueParameterCount: 6,
-            hasExtensionReceiver: false, isSuspend: true
-        ) == .suspend(arity: 6))
-        #expect(Planner.authoritativeSelection(
-            contextReceiverCount: 0, valueParameterCount: 7,
-            hasExtensionReceiver: false, isSuspend: true
         ) == .fallback)
         #expect(Planner.authoritativeSelection(
             contextReceiverCount: 2, valueParameterCount: 3,

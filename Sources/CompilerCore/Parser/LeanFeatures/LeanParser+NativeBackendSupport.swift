@@ -108,8 +108,8 @@ extension LeanParser {
     static func nativeNameMangling(
         moduleName: String,
         fqComponents: [String],
-        symbolKind: NativeNameManglingKindTag,
-        declKind: NativeNameManglingDeclKindTag,
+        symbolKind: SymbolKind,
+        declKind: MangledDeclKind,
         signature: String
     ) -> String? {
         func appendString(_ string: String, to input: inout [UInt64]) {
@@ -130,14 +130,14 @@ extension LeanParser {
             input.append(UInt64(bytes.count))
             input.append(contentsOf: bytes.map(UInt64.init))
         }
-        input.append(UInt64(symbolKind.rawValue))
-        input.append(UInt64(declKind.rawValue))
+        input.append(UInt64(symbolKind.transportOrdinal))
+        input.append(UInt64(declKind.transportOrdinal))
         appendString(signature, to: &input)
 
         let componentSeparators = max(0, fqComponents.count - 1)
         let outputByteCount = 4 + moduleName.utf8.count + 2
             + encodedComponentByteCount + componentSeparators
-            + 2 + symbolKind.codeByteCount + 2 + signature.utf8.count
+            + 2 + symbolKind.nativeNameManglingCodeByteCount + 2 + signature.utf8.count
             + 2 + 8
         let outputCapacity = outputByteCount + 1
         guard let result = runScan(
@@ -150,40 +150,11 @@ extension LeanParser {
     }
 }
 
-package enum NativeNameManglingKindTag: UInt64 {
-    case package = 0
-    case `class` = 1
-    case interface = 2
-    case object = 3
-    case enumClass = 4
-    case annotationClass = 5
-    case typeAlias = 6
-    case function = 7
-    case constructor = 8
-    case property = 9
-    case field = 10
-    case backingField = 11
-    case typeParameter = 12
-    case valueParameter = 13
-    case local = 14
-    case label = 15
-
-    package var codeByteCount: Int {
-        self == .backingField ? 2 : 1
-    }
-}
-
-package enum NativeNameManglingDeclKindTag: UInt64 {
-    case automatic = 0
-    case getter = 1
-    case setter = 2
-}
-
 package func mangleNativeNameWithLean(
     moduleName: String,
     fqComponents: [String],
-    symbolKind: NativeNameManglingKindTag,
-    declKind: NativeNameManglingDeclKindTag,
+    symbolKind: SymbolKind,
+    declKind: MangledDeclKind,
     signature: String
 ) -> String? {
     LeanParser.nativeNameMangling(

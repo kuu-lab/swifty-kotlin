@@ -151,7 +151,7 @@ theorem diagnostics_follow_candidate_order (members : List Member)
     (noVararg : members.any (fun member => member.isCandidate && member.hasVararg) = false) :
     diagnosticTargets members =
       (members.zipIdx.filter fun (member, _) => member.isCandidate).map Prod.snd := by
-  simp only [diagnosticTargets, noVararg, Bool.false_eq_true, if_false]
+  simp only [diagnosticTargets, noVararg, Bool.false_eq_true, ite_false]
   generalize members.zipIdx = indexed
   induction indexed with
   | nil => rfl
@@ -356,7 +356,7 @@ def selectIndices (count : Nat) (edges : List (Nat × Nat)) (bad : List Nat) : L
   nodes.filter fun index =>
     let root := findRoot parents index (parents.size + 1)
     !nodes.any fun other =>
-      bad.any (· == other) && findRoot parents other (parents.size + 1) == root
+      bad.contains other && findRoot parents other (parents.size + 1) == root
 
 theorem chain_without_escape_is_accepted_instance :
     selectIndices 4 [(0, 1), (1, 2)] [] = [0, 1, 2, 3] := by
@@ -441,6 +441,13 @@ end ParserProofs.ComparableCharEscape
 
 namespace ParserProofs
 
+inductive FlatStringField where
+  | data | length | byteCount | hash
+  deriving BEq
+
+def flatStringFields : List FlatStringField :=
+  [.data, .length, .byteCount, .hash]
+
 inductive FlatSlot where
   | single (argument : Nat)
   | field (argument field : Nat)
@@ -449,7 +456,7 @@ inductive FlatSlot where
 def expandFrom : List Bool → Nat → List FlatSlot
   | [], _ => []
   | true :: rest, i =>
-    [.field i 0, .field i 1, .field i 2, .field i 3] ++ expandFrom rest (i + 1)
+    (List.range flatStringFields.length).map (.field i) ++ expandFrom rest (i + 1)
   | false :: rest, i => .single i :: expandFrom rest (i + 1)
 
 /-- The physical argument plan: for each logical argument in order, either
@@ -476,7 +483,7 @@ theorem expandFrom_valid_blocks : ∀ (isString : List Bool) (start : Nat),
     cases head
     · simp only [expandFrom, validBlocks]
       exact ih (start + 1)
-    · simp only [expandFrom, validBlocks]
+    · simp [expandFrom, flatStringFields]
       exact ⟨rfl, rfl, rfl, ih (start + 1)⟩
 
 theorem expandArguments_valid_blocks (isString : List Bool) :
@@ -571,7 +578,37 @@ inductive Result where
   | signedOverflow
   deriving DecidableEq, Repr
 
-private def uint64Max : Nat := 2^64 - 1
+inductive UnsignedKind where
+  | ubyte | ushort | uint | ulong
+
+def UnsignedKind.exclusiveLimit : UnsignedKind → Nat
+  | .ubyte => 2^8
+  | .ushort => 2^16
+  | .uint => 2^32
+  | .ulong => 2^64
+
+inductive CoercionLiteral where
+  | int | uint | ulong
+  deriving DecidableEq
+
+def UnsignedKind.coercionLiteral : UnsignedKind → CoercionLiteral
+  | .ubyte | .ushort => .int
+  | .uint => .uint
+  | .ulong => .ulong
+
+def coerceSigned (target : UnsignedKind) (value : Int) : Option CoercionLiteral :=
+  if 0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit then
+    some target.coercionLiteral
+  else none
+
+theorem coerceSigned_eq_some_iff (target : UnsignedKind) (value : Int) (literal : CoercionLiteral) :
+    coerceSigned target value = some literal ↔
+      0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit ∧ target.coercionLiteral = literal := by
+  by_cases fits : 0 ≤ value ∧ value < Int.ofNat target.exclusiveLimit
+  · simp [coerceSigned, fits]
+  · simp [coerceSigned, ← and_assoc]
+
+private def uint64Max : Nat := UnsignedKind.ulong.exclusiveLimit - 1
 
 private def splitRadix : List UInt8 → Nat × List UInt8
   | 48 :: marker :: rest =>
@@ -610,7 +647,7 @@ def classifySigned (forceLong : Bool) (value : Int) : Result :=
   else .int value
 
 def classifyUnsigned (forceLong : Bool) (magnitude : Nat) : Result :=
-  if forceLong || decide (2^32 ≤ magnitude) then .ulong magnitude else .uint magnitude
+  if forceLong || decide (UnsignedKind.uint.exclusiveLimit ≤ magnitude) then .ulong magnitude else .uint magnitude
 
 private def normalize (bytes : List UInt8) : List UInt8 := bytes.filter (· != 95)
 
@@ -682,27 +719,26 @@ theorem magnitude_overflow (radix digit : Nat) (rest : List Nat) (h : 0 < radix)
 theorem signed_int_iff (forceLong : Bool) (value : Int) :
     classifySigned forceLong value = .int value ↔
       forceLong = false ∧ -(2^31) ≤ value ∧ value < 2^31 := by
-  cases forceLong <;> simp [classifySigned] <;> split <;> simp_all <;> omega
+  grind [classifySigned]
 
 theorem signed_long_iff (forceLong : Bool) (value : Int) :
     classifySigned forceLong value = .long value ↔
       -(2^63) ≤ value ∧ value < 2^63 ∧
         (forceLong = true ∨ value < -(2^31) ∨ 2^31 ≤ value) := by
-  cases forceLong <;> simp [classifySigned] <;> split <;> simp_all <;> omega
+  grind [classifySigned]
 
 theorem signed_overflow_iff (forceLong negative : Bool) (magnitude : Nat) :
     classifySigned forceLong (signedValue negative magnitude) = .signedOverflow ↔
       (if negative then 2^63 < magnitude else 2^63 ≤ magnitude) := by
-  cases forceLong <;> cases negative <;> simp [classifySigned, signedValue] <;>
-    (try split) <;> (try simp_all) <;> omega
+  grind [classifySigned, signedValue]
 
 theorem unsigned_int_iff (forceLong : Bool) (value : Nat) :
     classifyUnsigned forceLong value = .uint value ↔ forceLong = false ∧ value < 2^32 := by
-  cases forceLong <;> simp [classifyUnsigned] <;> split <;> simp_all <;> omega
+  grind [classifyUnsigned, UnsignedKind.exclusiveLimit]
 
 theorem unsigned_long_iff (forceLong : Bool) (value : Nat) :
     classifyUnsigned forceLong value = .ulong value ↔ forceLong = true ∨ 2^32 ≤ value := by
-  cases forceLong <;> simp [classifyUnsigned] <;> split <;> simp_all
+  grind [classifyUnsigned, UnsignedKind.exclusiveLimit]
 
 end ParserProofs.IntegerLiteral
 
@@ -736,7 +772,7 @@ theorem candidateIndex (kinds : List BranchKind) (pairedCount index : Nat) :
   simp only [candidates]
   split <;> rename_i condition
   · simp [List.mem_zipIdx_iff_getElem?, condition.1, condition.2]
-  · simp [condition]
+  · simp
     exact fun hasLong allCompatible _ => condition ⟨hasLong, allCompatible⟩
 
 end ParserProofs.LongBranchLiteralCandidates

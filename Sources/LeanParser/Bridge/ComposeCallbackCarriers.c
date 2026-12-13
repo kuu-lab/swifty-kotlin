@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint8_t kswiftk_lean_compose_callback_carriers_compute(
-    lean_obj_arg descriptors, lean_obj_arg callbacks, size_t leading);
-
 int32_t kswiftk_lean_parser_matches_compose_callback_carriers(
     const char *bytes, const size_t *offsets, size_t descriptor_count,
     const size_t *callback_indices, size_t callback_count, size_t leading

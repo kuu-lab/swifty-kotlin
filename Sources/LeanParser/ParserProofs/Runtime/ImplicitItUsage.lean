@@ -46,18 +46,16 @@ private partial def decodeRows (words : Array UInt64) (nodeCount cursor : Nat)
           let child := wordAt words cursor
           if child >= nodeCount then none
           else readChildren remaining (cursor + 1) (child :: children)
-      match readChildren childCount childStart [] with
-      | none => none
-      | some (children, cursor') =>
+      do
+        let (children, cursor') ← readChildren childCount childStart []
         decodeRows words nodeCount cursor' (nodes.push ⟨kind, flags, children.reverse⟩)
 
 private def decode (words : Array UInt64) : Option ParserProofs.ImplicitItUsage.Graph := do
   if words.size == 0 then none
   let nodeCount := wordAt words 0
   if nodeCount == 0 || nodeCount >= words.size then none
-  match decodeRows words nodeCount 1 #[] with
-  | none => none
-  | some (nodes, cursor) =>
+  do
+    let (nodes, cursor) ← decodeRows words nodeCount 1 #[]
     if cursor == words.size then some nodes else none
 
 -- @describe word

@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin constructor property visibility, protected/internal access, variance, and mutable property resolution; observed values stay in Scripts/diff_cases/primary_constructor_property_visibility.kt.
+// KUU-1597 Sema owner: pin constructor property visibility, protected/internal access, variance, and mutable property resolution.
 private class Sink<in T>(private val stored: T) {
     fun accept(value: T): Boolean = stored == value
 }
