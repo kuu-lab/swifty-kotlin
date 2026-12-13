@@ -4,8 +4,8 @@
 // arguments, upper bounds, extension receivers, and ArrayList / MutableList /
 // List compatibility (ArrayList satisfies MutableList and List, not the
 // reverse — it is a concrete class, not an alias). Element mutation, indexed
-// access and printing are executed by Scripts/diff_cases/arraylist_alias.kt
-// and ksp627_collection_aliases.kt.
+
+
 
 fun processList(list: ArrayList<String>) {}
 

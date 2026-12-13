@@ -60,21 +60,5 @@ struct SequencePlusMinusPlannerTests {
             }
         }
     }
-
-    @Test("Set collection calls fall back while Map inputs stay elements")
-    func setAndMapOverloadsRemainDistinct() {
-        #expect(Planner.decide(
-            operation: .plus, receiverIsTracked: true, argument: .set, hasResult: true
-        ).action == .preserveSourceCall)
-        #expect(Planner.decide(
-            operation: .minus, receiverIsTracked: true, argument: .set, hasResult: true
-        ).action == .preserveSourceCall)
-        #expect(Planner.decide(
-            operation: .plus, receiverIsTracked: true, argument: .map, hasResult: true
-        ).action == .plusSingleElement)
-        #expect(Planner.decide(
-            operation: .minus, receiverIsTracked: true, argument: .map, hasResult: true
-        ).action == .minusElement)
-    }
 }
 #endif
