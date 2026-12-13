@@ -68,9 +68,9 @@ extension CallLowerer {
         }
     }
 
-
     func materializeBinarySearchDefaultArguments(
         _ defaultMask: Int64,
+        comparatorOverload: Bool,
         receiverExpr: ExprID,
         loweredReceiverID: KIRExprID,
         sema: SemaModule,
@@ -78,26 +78,23 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction],
         arguments: inout [KIRExprID],
-        sourceArgLabels: [InternedString?]
+        lastArgumentLabel: InternedString?
     ) {
+        let plan = LeanParser.binarySearchArgumentPlan(
+            defaultMask: defaultMask,
+            argumentCount: arguments.count,
+            comparatorOverload: comparatorOverload,
+            lastLabelIsToIndex: lastArgumentLabel == interner.intern("toIndex")
+        )
         let intType = sema.types.intType
-        var cachedZeroExpr: KIRExprID?
-        var cachedSizeExpr: KIRExprID?
 
         func makeZeroExpr() -> KIRExprID {
-            if let cachedZeroExpr {
-                return cachedZeroExpr
-            }
             let zeroExpr = arena.appendExpr(.intLiteral(0), type: intType)
             instructions.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            cachedZeroExpr = zeroExpr
             return zeroExpr
         }
 
         func makeSizeExpr() -> KIRExprID {
-            if let cachedSizeExpr {
-                return cachedSizeExpr
-            }
             let receiverType = sema.bindings.exprTypes[receiverExpr] ?? sema.types.anyType
             let sizeCallee = unresolvedCollectionMemberCallee(
                 memberName: interner.intern("size"),
@@ -112,34 +109,25 @@ extension CallLowerer {
                 result: sizeExpr,
                 into: &instructions
             )
-            cachedSizeExpr = sizeExpr
             return sizeExpr
         }
 
-        if defaultMask == 0 {
-            if arguments.count <= 3 {
-                arguments.append(makeZeroExpr())
-                arguments.append(makeSizeExpr())
-            } else if arguments.count == 4 {
-                let explicitLabel = sourceArgLabels.last ?? nil
-                if let explicitLabel, interner.resolve(explicitLabel) == "toIndex" {
-                    arguments.insert(makeZeroExpr(), at: 3)
-                } else {
-                    arguments.append(makeSizeExpr())
-                }
-            }
-            return
-        }
-
-        if (defaultMask & (Int64(1) << 2)) != 0,
-           arguments.count > 3
-        {
+        switch plan {
+        case .keepSource:
+            break
+        case .appendBounds:
+            arguments.append(makeZeroExpr())
+            arguments.append(makeSizeExpr())
+        case .insertZero:
+            arguments.insert(makeZeroExpr(), at: 3)
+        case .appendSize:
+            arguments.append(makeSizeExpr())
+        case .replaceFromIndex:
             arguments[3] = makeZeroExpr()
-        }
-
-        if (defaultMask & (Int64(1) << 3)) != 0,
-           arguments.count > 4
-        {
+        case .replaceToIndex:
+            arguments[4] = makeSizeExpr()
+        case .replaceBounds:
+            arguments[3] = makeZeroExpr()
             arguments[4] = makeSizeExpr()
         }
     }

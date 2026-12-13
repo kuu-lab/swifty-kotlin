@@ -12,7 +12,7 @@ struct StdlibArtifactNestedObjectMembersTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let fixture = "stdlib_kotlin_native_runtime_GC_MainThreadFinalizerProcessor_MainThreadFinalizerProcessor_n"
-        let fixtureDirectory = repoRoot.appendingPathComponent("Scripts/diff_cases")
+        let fixtureDirectory = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin")
         let source = try String(
             contentsOf: fixtureDirectory.appendingPathComponent("\(fixture).kt"),
             encoding: .utf8

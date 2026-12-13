@@ -5,7 +5,7 @@ import kotlin.coroutines.resumeWithException
 import kotlin.coroutines.EmptyCoroutineContext
 import kotlin.coroutines.intrinsics.createCoroutineUnintercepted
 
-// KUU-1597 Sema owner: pin Continuation construction, context, resume extensions, and suspend-function continuation typing; callback/exception behavior stays in Scripts/diff_cases/stdlib_kotlin_coroutines_Continuation_Continuation_n.kt.
+// KUU-1597 Sema owner: pin Continuation construction, context, resume extensions, and suspend-function continuation typing.
 private class Probe : Continuation<Int> {
     override val context: CoroutineContext = EmptyCoroutineContext
     override fun resumeWith(result: Result<Int>) {}

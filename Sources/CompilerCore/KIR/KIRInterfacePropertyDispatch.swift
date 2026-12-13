@@ -44,8 +44,7 @@ func kirStoredPropertyInheritedInterfaceAccessors(
     let ownerGetter = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
     let ownerSetter = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
     let supportsSetter = property.flags.contains(.mutable)
-    var needsGetter = false
-    var needsSetter = false
+    var accessors = (getter: false, setter: false)
 
     var pending = sema.symbols.directSubtypes(of: ownerSymbol)
     var visited: Set<SymbolID> = []
@@ -66,21 +65,25 @@ func kirStoredPropertyInheritedInterfaceAccessors(
                 else {
                     continue
                 }
-                if kirFindOverridePropertyGetter(for: candidate, in: nominal, sema: sema) == ownerGetter {
-                    needsGetter = true
-                }
-                if supportsSetter, candidateInfo.flags.contains(.mutable),
-                   kirFindOverridePropertySetter(for: candidate, in: nominal, sema: sema) == ownerSetter
-                {
-                    needsSetter = true
-                }
-                if needsGetter, !supportsSetter || needsSetter {
-                    return (needsGetter, needsSetter)
+                let getterMatches = kirFindOverridePropertyGetter(for: candidate, in: nominal, sema: sema) == ownerGetter
+                let candidateIsMutable = candidateInfo.flags.contains(.mutable)
+                let setterMatches = supportsSetter && candidateIsMutable
+                    && kirFindOverridePropertySetter(for: candidate, in: nominal, sema: sema) == ownerSetter
+                let step = LeanParser.inheritedInterfaceAccessorStep(
+                    accessors: accessors,
+                    supportsSetter: supportsSetter,
+                    candidateIsMutable: candidateIsMutable,
+                    getterMatches: getterMatches,
+                    setterMatches: setterMatches
+                )
+                accessors = step.accessors
+                if step.isComplete {
+                    return accessors
                 }
             }
         }
     }
-    return (needsGetter, needsSetter)
+    return accessors
 }
 
 /// paired with the itable method slot each getter occupies. Ordered by property

@@ -2,11 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern size_t kswiftk_lean_cas_compute_header_prefix_size(size_t count);
-extern size_t kswiftk_lean_cas_compute_payload_offset(lean_obj_arg header);
-extern uint8_t kswiftk_lean_cas_compute_digest_match(lean_obj_arg header, lean_obj_arg digest);
-extern lean_object *kswiftk_lean_cas_compute_header(lean_obj_arg digest);
-
 static lean_object *cas_bytes(const uint8_t *bytes, size_t count) {
     lean_object *input = lean_alloc_sarray(1, count, count);
     if (count != 0) memcpy(lean_sarray_cptr(input), bytes, count);

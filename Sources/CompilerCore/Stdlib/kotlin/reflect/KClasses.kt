@@ -10,7 +10,7 @@ package kotlin.reflect
 import kotlin.internal.KsSymbolName
 
 // `__kk_kclass_cast` is a throwing runtime entry (`isThrowing: true` in
-// RuntimeABISpec+Operator.swift); ABILoweringPass appends the `outThrown`
+// RuntimeABISpec+NumericOperations.swift); ABILoweringPass appends the `outThrown`
 // argument automatically, so the Kotlin declaration lists only the two value
 // parameters.
 @KsSymbolName("__kk_kclass_cast")
@@ -64,7 +64,7 @@ public val KClass<*>.isObject: Boolean
 // NOTE: `properties` is also NOT covered here, unlike its `memberProperties`/
 // `declaredMemberProperties` siblings. It is not a real kotlin-stdlib name
 // (only the `member`/`declaredMember`-prefixed variants exist upstream), and
-// Scripts/diff_cases/kclass_interface_handles.kt relies on being able to
+// Tests/SharedFixtures/Kotlin/kclass_interface_handles.kt relies on being able to
 // freely shadow it with a real user-declared extension for kotlinc
 // portability. It remains a compiler special case so user shadowing keeps
 // working exactly as before.

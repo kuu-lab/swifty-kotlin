@@ -1,0 +1,2 @@
+run_lean_check '^CompilerCoreSemaTests\.RangeSourceMemberResolutionLeanMigrationTests/(generatedBindingRoundTrip)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.RangeSourceMemberResolutionLeanMigrationTests/(nominalClassPriority|userDefinedRangeClassSuppression|syntacticGateAndFloatingPointExclusion|unsignedPriority|downToProgressionPromotion|lookupTypeRejectsNonRangeKinds)' "$@"

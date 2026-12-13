@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.TypeArgumentConsumption
 
 set_option warningAsError true
@@ -8,27 +9,6 @@ theorem positiveFuelAfterSteps {base steps : Nat}
     (enough : steps < base + 1) :
     base + 1 = steps + (base - steps + 1) := by
   omega
-
-inductive Kind where
-  | other | openAngle | closeAngle | at | dot | colon
-  | openParen | closeParen | openBracket | closeBracket | openBrace | closeBrace
-  | templateStart | templateEnd | context | modifier | declaration | varianceIn | eof
-  | identifier | star | varianceOut | comma | question | questionDot | doubleColon
-  | assign | funKeyword | objectKeyword | semicolon
-  | bang | bangBang | isKeyword | literal | expressionKeyword | plus | minus | stringStart
-  | catchKeyword | finallyKeyword | elseKeyword | asKeyword | byKeyword
-  | slash | percent | ampAmp | barBar | equalEqual | bangEqual
-  | tripleEqual | notTripleEqual | lessOrEqual | greaterOrEqual
-  | plusAssign | minusAssign | starAssign | slashAssign | percentAssign
-  | dotDot | dotDotLt | questionQuestion | questionColon | arrow
-  | enumKeyword | importKeyword | returnKeyword | companionKeyword | packageKeyword
-  | classKeyword | interfaceKeyword | propertyKeyword | typeAliasKeyword | constructorKeyword | accessorKeyword
-  | loopKeyword | whenKeyword | softWhenKeyword | companionNameKeyword | whereKeyword
-  | constructorDelegationKeyword | nonToken
-  | ifKeyword | forKeyword | whileKeyword | doKeyword
-  | backtickedIdentifier | thisKeyword | superKeyword | booleanLiteral | nullLiteral
-  | tryKeyword | suspendModifier
-  deriving DecidableEq
 
 structure LexToken where
   kind : Kind := .eof
@@ -317,7 +297,7 @@ theorem skipAnglesThroughPath
   induction path with
   | empty => simp
   | @next index angles depth nextAngles nextDepth steps lastAngles lastDepth step rest ih =>
-    simpa [Nat.add_right_comm steps 1 work, Nat.add_right_comm index 1 steps, skipAngles, step] using ih
+    simpa [Nat.add_right_comm steps 1 work, Nat.add_assoc, Nat.add_comm 1 steps, skipAngles, step] using ih
 
 theorem skipAnglesDoesNotPassEOF
     (input : Input) (eofIndex : Nat) (eof : (input.get eofIndex).kind = .eof)
