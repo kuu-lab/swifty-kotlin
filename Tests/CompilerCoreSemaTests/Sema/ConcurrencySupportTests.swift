@@ -55,7 +55,7 @@ struct CoroutineJvmApisTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "JVM coroutine APIs must type-check: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -127,7 +127,7 @@ struct CoroutineDispatcherSourceMigrationTests {
             val adapted: CoroutineDispatcher = executor.asCoroutineDispatcher()
             val adaptedService: CoroutineDispatcher = service.asCoroutineDispatcher()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)
@@ -200,7 +200,7 @@ struct CoroutineExceptionHandlerSourceTests {
             combined[CoroutineExceptionHandler]
             combined[CoroutineExceptionHandler.Key]
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -239,7 +239,7 @@ struct RunBlockingContextSourceTests {
     }
 
     @Test func canonicalSourceHasDefaultContextAndGenericSuspendReceiverBlock() throws {
-        let ctx = try semaContext(from: "import kotlinx.coroutines.*\nfun f(): Int = runBlocking { 1 }", allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: "import kotlinx.coroutines.*\nfun f(): Int = runBlocking { 1 }", includeStdlib: true, allowDefaultStdlibLibrary: false)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owners = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "runBlocking"].map(ctx.interner.intern))
@@ -266,7 +266,7 @@ struct RunBlockingContextSourceTests {
     func genericResultsStoredCapturesAndReorderedNamesUseCanonicalOwner(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
         // Original fixture is byte-identical to the actual Kotlin 2.3.10 JVM control.
-        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: try fixture("CompilerControls.kt"), includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owners = sema.symbols.lookupAll(fqName: ["kotlinx", "coroutines", "runBlocking"].map(ctx.interner.intern))
@@ -284,7 +284,7 @@ struct RunBlockingContextSourceTests {
         // `.kirDump` elides bundled stdlib bodies, which is where the
         // canonical `runBlocking` calls `__kk_run_blocking_context`. Drive a
         // real emit mode so both lanes materialize the bridge.
-        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: try fixture("CompilerControls.kt"), emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -358,7 +358,7 @@ struct RunBlockingContextSourceTests {
                       "val body: suspend CoroutineScope.() -> Int = { 1 }; val bad: String = runBlocking(block = body)",
                       "val body: suspend CoroutineScope.(Int) -> Int = { value -> value }; runBlocking(block = body)"])
     func invalidContextStoredResultAndBlockArityAreRejected(body: String) throws {
-        let ctx = try semaContext(from: "import kotlinx.coroutines.*\nfun f() { " + body + " }", expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: "import kotlinx.coroutines.*\nfun f() { " + body + " }", expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -374,7 +374,7 @@ struct RunBlockingContextSourceTests {
             val result: String = runBlocking(block = block)
             println(result)
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         try LoweringPhase().run(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
@@ -408,6 +408,7 @@ struct WorkerExecuteReceiverTests {
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -434,6 +435,7 @@ struct WorkerExecuteReceiverTests {
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -463,6 +465,7 @@ struct WorkerExecuteReceiverTests {
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0430", atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -485,6 +488,7 @@ struct WorkerExecuteReceiverTests {
         """) { path in
             let ctx = makeCompilationContext(
                 inputs: [path], emit: .executable,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
             )
             // KUU-3849: a primitive-parameter job lambda is boxed for the
@@ -517,6 +521,7 @@ struct WorkerExecuteReceiverTests {
         }
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -537,6 +542,7 @@ struct WorkerExecuteReceiverTests {
         }
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

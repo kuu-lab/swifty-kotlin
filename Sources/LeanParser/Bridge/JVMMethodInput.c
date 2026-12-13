@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_jvm_method_input_round_trip(lean_object *input);
-
 size_t kswiftk_lean_parser_jvm_method_input(const uint64_t *input, size_t count,
                                              uint64_t *output, size_t capacity) {
     if (!kswiftk_lean_bridge_prepare_thread()) {

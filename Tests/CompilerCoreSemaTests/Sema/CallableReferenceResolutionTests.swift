@@ -426,7 +426,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
             val print = ::println
             val member = A::x
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -453,7 +453,7 @@ struct CallableReferenceMemberPropertyFunctionOverloadTests {
             val propertyFunction: (A) -> Int = A::x
             val function: (A) -> String = A::x
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
