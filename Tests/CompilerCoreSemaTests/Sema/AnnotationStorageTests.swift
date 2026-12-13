@@ -438,7 +438,7 @@ struct AssignmentSuppressAnnotationTests {
             slots[0] = arrayOfNulls<String>(size) as Array<String>
             return local.size
         }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").isEmpty, "\(ctx.warningDiagnostics)")
     }
 
@@ -450,7 +450,7 @@ struct AssignmentSuppressAnnotationTests {
             local = arrayOfNulls<String>(size) as Array<String>
             return local.size
         }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNCHECKED-CAST").count == 1, "\(ctx.warningDiagnostics)")
     }
 }

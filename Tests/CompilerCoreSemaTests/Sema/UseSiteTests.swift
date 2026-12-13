@@ -44,7 +44,7 @@ struct UseSiteVarianceFlowTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-VAR-OUT", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-VAR-OUT", atLeast: true)], includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -87,7 +87,7 @@ struct UseSiteVarianceFlowTests {
         fun multiple(a: Multi<*, *>): Any? = a.fooBoth("K", "V")
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
@@ -111,7 +111,7 @@ struct UseSiteVarianceFlowTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let hasError = ctx.diagnostics.hasError
             #expect(!hasError, "\(ctx.diagnostics.diagnostics.map { $0.message })")
@@ -129,7 +129,7 @@ struct UseSiteVarianceFlowTests {
         val bad: Sink<in Any> = IS<Int>()
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
         // The projection check runs outside the initializer subtype
         // path, so it keeps the generic constraint code.
         assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
@@ -150,7 +150,7 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
 
@@ -184,7 +184,7 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, emit: .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" })")
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
@@ -259,7 +259,7 @@ struct UseSiteVarianceFlowTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)
@@ -296,7 +296,7 @@ struct UseSiteVarianceFlowTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-VAR-OUT", in: ctx)
     }
@@ -502,7 +502,7 @@ struct UsePinnedNonLocalReturnTests {
                 \(statement)
                 return 0.toByte()
             }
-            """, expecting: shouldFail ? [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)] : [], emit: .executable, allowDefaultStdlibLibrary: fromArtifact)
+            """, expecting: shouldFail ? [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)] : [], emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: fromArtifact)
             if shouldFail {
                 assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
             } else {

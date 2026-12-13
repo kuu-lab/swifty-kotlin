@@ -17,7 +17,8 @@ struct DiagnosticSecondaryRangeTests {
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "SecondaryRange",
-                emit: .kirDump
+                emit: .kirDump,
+                includeStdlib: true
             )
             try? runFrontend(ctx)
             try? runSema(ctx)
