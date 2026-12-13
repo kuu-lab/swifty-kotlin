@@ -32,7 +32,7 @@ extension LibraryMetadataCacheBehaviorTests {
         // Share the interner so FQName identities can be compared across both loads.
         var symbolFQNames1: [[InternedString]] = []
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NoCacheApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "NoCacheApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -52,7 +52,7 @@ extension LibraryMetadataCacheBehaviorTests {
         // Load with explicit nil cache
         var symbolFQNames2: [[InternedString]] = []
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "NilCacheApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "NilCacheApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -106,7 +106,7 @@ extension LibraryMetadataCacheBehaviorTests {
         #expect(cache.signatureCacheCount == 0)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "PopApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "PopApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -178,7 +178,7 @@ extension LibraryMetadataCacheBehaviorTests {
         let cache = LibraryMetadataCache()
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "MixedApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "MixedApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -234,7 +234,7 @@ extension LibraryMetadataCacheBehaviorTests {
 
         // First load
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "BadApp1", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "BadApp1", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -258,7 +258,7 @@ extension LibraryMetadataCacheBehaviorTests {
 
         // Second load should reuse cached invalid manifest (no re-read)
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "BadApp2", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "BadApp2", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()

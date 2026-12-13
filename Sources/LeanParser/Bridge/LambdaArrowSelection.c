@@ -6,8 +6,6 @@ typedef struct {
     lambda_arrow_prefix_valid_fn prefix_valid;
 } lambda_arrow_selection_feature;
 
-extern uint64_t kswiftk_lean_lambda_arrow_selection(size_t context, size_t count);
-
 uint8_t kswiftk_lean_lambda_arrow_prefix_valid(size_t context, size_t end_index) {
     parser_callbacks *callbacks = (parser_callbacks *)context;
     lambda_arrow_selection_feature *feature = (lambda_arrow_selection_feature *)callbacks->feature;

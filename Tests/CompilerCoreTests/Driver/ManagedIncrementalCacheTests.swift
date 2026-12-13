@@ -81,6 +81,37 @@ struct ManagedIncrementalCacheTests {
         #expect(try files.destinationOfSymbolicLink(atPath: link) == unmanaged)
     }
 
+    @Test(arguments: [false, true])
+    func failedRemovalRemainsInBudget(expired: Bool) throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let newest = try fixture.save("c", size: 128 * 1024)
+        let next = try fixture.save("b", size: 128 * 1024)
+        let blocked = try fixture.save("a", size: 128 * 1024)
+        let recent = Date().addingTimeInterval(-3600)
+        let oldest = expired ? recent.addingTimeInterval(-31 * 24 * 3600) : recent
+        try fixture.setModificationDate(oldest, of: blocked.cachePath + "/manifest.json")
+        try fixture.setModificationDate(recent, of: next.cachePath + "/manifest.json")
+
+        let cache = ManagedIncrementalCache(basePath: fixture.basePath, byteLimit: 320 * 1024)
+        let blockedName = URL(fileURLWithPath: blocked.cachePath).lastPathComponent
+        let nextName = URL(fileURLWithPath: next.cachePath).lastPathComponent
+        var attempts: [String] = []
+
+        try #require(cache.withLock { rootFD in
+            cache.prune(in: rootFD) { fd, name in
+                attempts.append(name)
+                guard name != blockedName else { return false }
+                return CacheSecurity.removeEntryIfPresent(in: fd, name: name)
+            }
+        })
+
+        #expect(attempts == (expired ? [blockedName, blockedName, nextName] : [blockedName, nextName]))
+        #expect(fixture.exists(blocked.cachePath))
+        #expect(!fixture.exists(next.cachePath))
+        #expect(fixture.exists(newest.cachePath))
+    }
+
     private struct Fixture: Sendable {
         let directory: URL
         var basePath: String { directory.appendingPathComponent("cache").path }

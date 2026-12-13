@@ -110,7 +110,7 @@ struct CompilerPluginParcelizeSerializationBodiesTests {
         }
         """
 
-        let ctx = try kirContext(from: [userSource], emit: .kirDump)
+        let ctx = try kirContext(from: [userSource], emit: .kirDump, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map(\.message))")
 
