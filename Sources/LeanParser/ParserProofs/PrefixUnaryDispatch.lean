@@ -58,18 +58,18 @@ def puOwnedTokenCount (action : Nat) : Nat :=
 
 theorem pu_bangbang_priority :
     puDispatch 2 0 = puActionDoubleNot := by
-  native_decide
+  decide
 
 theorem pu_bang_before_is_is_not_prefix (next : Nat) (h : puIs next) :
     puDispatch 4 next = puActionPostfixOrPrimary := by
-  have hAt : puAt 4 = false := by native_decide
-  have hBangBang : puBangBang 4 = false := by native_decide
-  have hBang : puBang 4 = true := by native_decide
+  have hAt : puAt 4 = false := by decide
+  have hBangBang : puBangBang 4 = false := by decide
+  have hBang : puBang 4 = true := by decide
   simp [puDispatch, hAt, hBangBang, hBang, h]
 
 theorem pu_minus_intmin_priority :
     puDispatch 8 (2 ^ 9) = puActionNegativeIntMin := by
-  native_decide
+  decide
 
 theorem pu_owned_count_nonnegative (action : Nat) :
     0 ≤ puOwnedTokenCount action := by

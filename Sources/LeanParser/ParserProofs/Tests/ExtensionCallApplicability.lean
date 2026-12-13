@@ -31,49 +31,49 @@ private def baseFacts : ArgumentFacts := {
 }
 
 -- Constructors compare explicit type arguments with the class type parameter count.
-example : explicitTypeArgsMatch true true 3 2 2 = true := by native_decide
-example : explicitTypeArgsMatch true true 3 1 2 = false := by native_decide
+example : explicitTypeArgsMatch true true 3 2 2 = true := by decide
+example : explicitTypeArgsMatch true true 3 1 2 = false := by decide
 
 -- Functions compare against function-owned type parameters after the class prefix.
-example : explicitTypeArgsMatch true false 3 2 1 = true := by native_decide
-example : explicitTypeArgsMatch true false 3 2 2 = false := by native_decide
-example : explicitTypeArgsMatch false false 3 2 0 = true := by native_decide
+example : explicitTypeArgsMatch true false 3 2 1 = true := by decide
+example : explicitTypeArgsMatch true false 3 2 2 = false := by decide
+example : explicitTypeArgsMatch false false 3 2 0 = true := by decide
 
 -- Structural failure rejects before any syntactic or type-level acceptance.
-example : argumentActionAtStage .initial { baseFacts with mappingFound := false } = .reject := by native_decide
-example : argumentActionAtStage .initial { baseFacts with rawTypeFound := false } = .reject := by native_decide
+example : argumentActionAtStage .initial { baseFacts with mappingFound := false } = .reject := by decide
+example : argumentActionAtStage .initial { baseFacts with rawTypeFound := false } = .reject := by decide
 
 -- Callable references are accepted without probing subtype/conversion/SAM facts.
-example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.callableRef } = .accept := by native_decide
+example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.callableRef } = .accept := by decide
 
 -- Permissive normal-argument facts bypass all compatibility probes.
-example : argumentActionAtStage .initial { baseFacts with hasActualType := false } = .accept := by native_decide
-example : argumentActionAtStage .initial { baseFacts with isSpread := true } = .accept := by native_decide
-example : argumentActionAtStage .initial { baseFacts with actualIsAny := true } = .accept := by native_decide
+example : argumentActionAtStage .initial { baseFacts with hasActualType := false } = .accept := by decide
+example : argumentActionAtStage .initial { baseFacts with isSpread := true } = .accept := by decide
+example : argumentActionAtStage .initial { baseFacts with actualIsAny := true } = .accept := by decide
 
 -- The oracle chain preserves production's short-circuit order.
-example : argumentActionAtStage .initial baseFacts = .needSubtype := by native_decide
-example : argumentActionAtStage .subtype { baseFacts with subtypeMatch := true } = .accept := by native_decide
-example : argumentActionAtStage .subtype baseFacts = .needConversion := by native_decide
-example : argumentActionAtStage .conversion { baseFacts with conversionAvailable := true } = .accept := by native_decide
-example : argumentActionAtStage .conversion baseFacts = .needIntegerLiteral := by native_decide
-example : argumentActionAtStage .integerLiteral { baseFacts with integerLiteralFits := true } = .accept := by native_decide
-example : argumentActionAtStage .integerLiteral baseFacts = .needParameterSAM := by native_decide
-example : argumentActionAtStage .parameterSAM { baseFacts with actualIsFunctionType := true, parameterSAMFunctionFound := true } = .accept := by native_decide
-example : argumentActionAtStage .parameterSAM { baseFacts with actualIsFunctionType := true, parameterSAMFunctionFound := false } = .reject := by native_decide
+example : argumentActionAtStage .initial baseFacts = .needSubtype := by decide
+example : argumentActionAtStage .subtype { baseFacts with subtypeMatch := true } = .accept := by decide
+example : argumentActionAtStage .subtype baseFacts = .needConversion := by decide
+example : argumentActionAtStage .conversion { baseFacts with conversionAvailable := true } = .accept := by decide
+example : argumentActionAtStage .conversion baseFacts = .needIntegerLiteral := by decide
+example : argumentActionAtStage .integerLiteral { baseFacts with integerLiteralFits := true } = .accept := by decide
+example : argumentActionAtStage .integerLiteral baseFacts = .needParameterSAM := by decide
+example : argumentActionAtStage .parameterSAM { baseFacts with actualIsFunctionType := true, parameterSAMFunctionFound := true } = .accept := by decide
+example : argumentActionAtStage .parameterSAM { baseFacts with actualIsFunctionType := true, parameterSAMFunctionFound := false } = .reject := by decide
 
 -- Direct function types decide lambda arity without a SAM probe.
-example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := true, expectedIsFunctionType := true, expectedFunctionParamCount := 1 } = .accept := by native_decide
-example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := true, expectedIsFunctionType := true, expectedFunctionParamCount := 2 } = .reject := by native_decide
+example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := true, expectedIsFunctionType := true, expectedFunctionParamCount := 1 } = .accept := by decide
+example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := true, expectedIsFunctionType := true, expectedFunctionParamCount := 2 } = .reject := by decide
 
 -- Non-function lambda expectations request the SAM oracle, then apply the same arity rule.
-example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.lambda } = .needExpectedSAM := by native_decide
-example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := false, lambdaParameterCount := 2, expectedSAMFunctionFound := true, expectedSAMFunctionParamCount := 2 } = .accept := by native_decide
-example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := false, lambdaParameterCount := 2, expectedSAMFunctionFound := true, expectedSAMFunctionParamCount := 1 } = .reject := by native_decide
+example : argumentActionAtStage .initial { baseFacts with shape := ArgumentShape.lambda } = .needExpectedSAM := by decide
+example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := false, lambdaParameterCount := 2, expectedSAMFunctionFound := true, expectedSAMFunctionParamCount := 2 } = .accept := by decide
+example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, lambdaParametersEmpty := false, lambdaParameterCount := 2, expectedSAMFunctionFound := true, expectedSAMFunctionParamCount := 1 } = .reject := by decide
 
 -- Unknown/open expectations remain applicable when neither function nor SAM shape exists.
-example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, expectedIsAny := true } = .accept := by native_decide
-example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, expectedContainsAnyTypeParam := true } = .accept := by native_decide
-example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda } = .reject := by native_decide
+example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, expectedIsAny := true } = .accept := by decide
+example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda, expectedContainsAnyTypeParam := true } = .accept := by decide
+example : argumentActionAtStage .expectedSAM { baseFacts with shape := ArgumentShape.lambda } = .reject := by decide
 
 end ParserProofs.Tests.ExtensionCallApplicability

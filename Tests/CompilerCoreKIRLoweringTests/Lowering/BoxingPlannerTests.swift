@@ -122,26 +122,13 @@ struct BoxingDecisionPlannerTests {
         #expect(try transport.call([BoxingDecisionInput]()).isEmpty)
     }
 
-    @Test("Sentinel exceptions: double/float skip non-null unboxing; int/long do not")
-    func sentinelExceptions() {
-        #expect(!decide(4, 5, targetNonNullPrimitive: true, targetPrimitive: 5).unbox)
-        #expect(!decide(4, 4, targetNonNullPrimitive: true, targetPrimitive: 4).unbox)
-        #expect(decide(4, 2, targetNonNullPrimitive: true, targetPrimitive: 2).unbox)
-        #expect(decide(4, 3, targetNonNullPrimitive: true, targetPrimitive: 3).unbox)
-    }
-
-    @Test("Any unboxes to primitives and the String aggregate but not references")
-    func anyExceptions() {
-        #expect(decide(0, 15, targetNonNullPrimitive: true, targetPrimitive: 2).unbox)
+    @Test("Unbox and box-for-copy bits decode from the Lean verdict")
+    func verdictBitsDecode() {
+        let unbox = decide(0, 15, targetNonNullPrimitive: true, targetPrimitive: 2)
+        #expect(unbox.unbox && !unbox.boxForCopy)
+        let boxForCopy = decide(4, 2, targetPrimitive: 2, targetNullablePrimitive: true)
+        #expect(!boxForCopy.unbox && boxForCopy.boxForCopy)
         #expect(decide(0, 15, stringStruct: true).unbox)
-        #expect(!decide(0, 15).unbox)
-    }
-
-    @Test("Boxing for copy fires only for non-null primitive into same nullable primitive")
-    func boxingForCopyCases() {
-        #expect(decide(4, 2, targetPrimitive: 2, targetNullablePrimitive: true).boxForCopy)
-        #expect(!decide(3, 2, targetPrimitive: 2, targetNullablePrimitive: true).boxForCopy)
-        #expect(!decide(4, 2, targetPrimitive: 3, targetNullablePrimitive: true).boxForCopy)
     }
 }
 

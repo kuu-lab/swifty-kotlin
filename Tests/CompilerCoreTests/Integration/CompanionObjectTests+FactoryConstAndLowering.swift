@@ -293,7 +293,7 @@ extension CompanionObjectTests {
     /// non-const member access — it must not call the owner's lazy
     /// initializer (kotlinc never runs clinit for it).
     ///
-    /// See `Scripts/diff_cases/object_const_val_no_lazy_init.kt`.
+    /// See `Tests/SharedFixtures/Kotlin/object_const_val_no_lazy_init.kt`.
     @Test func testConstValReadDoesNotTriggerLazyInit() throws {
         func mainLazyInitCalls(_ source: String) throws -> [String] {
             let ctx = try kirContext(from: source, includeStdlib: true)
