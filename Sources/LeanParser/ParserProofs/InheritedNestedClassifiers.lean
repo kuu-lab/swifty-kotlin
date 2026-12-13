@@ -213,7 +213,7 @@ theorem direct_superclass_match_instance :
       owner 100 [cls 200] [],
       owner 200 [] [cand 300 kindClass 200 0 0 visibilityPublic 1]
     ]) 100 10 = [300] := by
-  native_decide
+  decide
 
 -- The nearest tier wins: the superclass's own match shadows the deeper
 -- grandparent match for the same nested name.
@@ -223,7 +223,7 @@ theorem nearest_tier_shadows_deeper_match_instance :
       owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPublic 1],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [300] := by
-  native_decide
+  decide
 
 -- When the nearer tier has no nested classifiers at all, the search reaches
 -- the grandparent tier.
@@ -233,7 +233,7 @@ theorem empty_tiers_are_crossed_instance :
       owner 200 [cls 400] [],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [500] := by
-  native_decide
+  decide
 
 -- A protected nested classifier is accessible from the subclass even when
 -- the external accessibility verdict is negative.
@@ -242,7 +242,7 @@ theorem protected_candidate_is_always_accessible_instance :
       owner 100 [cls 200] [],
       owner 200 [] [cand 300 kindClass 200 0 0 visibilityProtected 0]
     ]) 100 10 = [300] := by
-  native_decide
+  decide
 
 -- A private candidate the use site cannot access does not match, and the
 -- search continues into the owner's own supertypes.
@@ -252,7 +252,7 @@ theorem inaccessible_only_tier_continues_search_instance :
       owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPrivate 0],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [500] := by
-  native_decide
+  decide
 
 -- An expect declaration with an actual counterpart is excluded; the expect
 -- declaration without one stays visible.
@@ -264,7 +264,7 @@ theorem expect_actual_filtering_instance :
         cand 301 kindClass 200 1 0 visibilityPublic 1
       ]
     ]) 100 10 = [301] := by
-  native_decide
+  decide
 
 -- Interfaces never enter the owner walk: the nested object inside an
 -- interface supertype is invisible here, and the interface's own superclass
@@ -275,7 +275,7 @@ theorem interface_supertypes_are_excluded_instance :
       owner 200 [cls 400] [cand 300 kindObject 200 0 0 visibilityPublic 1],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [] := by
-  native_decide
+  decide
 
 -- Within one tier, owners contribute matches in pending order, and each
 -- owner's candidates keep their lookup order.
@@ -285,7 +285,7 @@ theorem same_tier_ordering_is_pending_then_lookup_order_instance :
       owner 200 [] [cand 300 kindClass 200 0 0 visibilityPublic 1, cand 301 kindClass 200 0 0 visibilityPublic 1],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [300, 301, 500] := by
-  native_decide
+  decide
 
 -- A diamond re-encounter of the same owner is deduplicated: the second
 -- occurrence is skipped, so its match appears exactly once even though the
@@ -297,7 +297,7 @@ theorem repeated_owner_is_visited_once_instance :
       owner 300 [cls 400] [],
       owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
     ]) 100 10 = [500] := by
-  native_decide
+  decide
 
 -- A cycle back into the enclosing class does not loop and does not treat
 -- the enclosing class as an owner.
@@ -306,7 +306,7 @@ theorem cyclic_hierarchy_terminates_without_self_match_instance :
       owner 100 [cls 200] [cand 150 kindClass 100 0 0 visibilityPublic 1],
       owner 200 [cls 100] []
     ]) 100 10 = [] := by
-  native_decide
+  decide
 
 -- Non-classifier kinds (type aliases, functions) and candidates parented by
 -- a different owner are not matches.
@@ -318,7 +318,7 @@ theorem wrong_kind_and_foreign_parent_are_not_matches_instance :
         cand 301 kindClass 999 0 0 visibilityPublic 1
       ]
     ]) 100 10 = [] := by
-  native_decide
+  decide
 
 -- The iterated step function the host drives agrees with the batch
 -- specification: seeding the first tier from the enclosing expansion and
@@ -340,7 +340,7 @@ theorem iterated_step_agrees_with_batch_instance :
       tier2.found = [] ∧
         tier3.found = batchSelect lookup 100 10 ∧
           tier3.found = [500] := by
-  native_decide
+  decide
 
 end instances
 
@@ -349,17 +349,12 @@ section lemmas
 theorem mem_classSupertypesOf {owner : OwnerFacts} {target : Nat}
     (membership : target ∈ classSupertypesOf owner) :
     ∃ superKind, (target, superKind) ∈ owner.supers ∧ superKind = kindClass := by
-  simp only [classSupertypesOf, List.mem_map, List.mem_filter] at membership
-  rcases membership with ⟨⟨superSymbol, superKind⟩, ⟨inSupers, kindIsClass⟩, fstEq⟩
-  change superSymbol = target at fstEq
-  subst fstEq
-  exact ⟨superKind, inSupers, beq_iff_eq.mp kindIsClass⟩
+  grind [classSupertypesOf]
 
 theorem eligibleCandidate_typeKind {owner : Nat} {candidate : ClassifierCandidate}
     (eligible : eligibleCandidate owner candidate = true) :
     isTypeKind candidate.kind = true := by
-  simp only [eligibleCandidate, Bool.and_eq_true] at eligible
-  exact eligible.1.1
+  grind [eligibleCandidate]
 
 theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
     (visibility : candidate.visibility = visibilityProtected) :
@@ -369,26 +364,14 @@ theorem accessibleCandidate_of_protected {candidate : ClassifierCandidate}
 theorem scanTier_preserves_visited_membership (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (symbol : Nat) (inside : symbol ∈ visited) :
     symbol ∈ (scanTier owners visited nextOwners found).visited := by
-  induction owners generalizing visited nextOwners found with
-  | nil => simpa [scanTier] using inside
-  | cons owner rest ih =>
-    simp only [scanTier]
-    split
-    · next => exact ih _ _ _ inside
-    · next => exact ih _ _ _ (List.mem_cons_of_mem owner.symbol inside)
+  induction owners generalizing visited nextOwners found <;> grind [scanTier]
 
 theorem scanTier_marks_fresh_owner_visited (owners : List OwnerFacts) (visited nextOwners found : List Nat)
     (owner : OwnerFacts) (rest : List OwnerFacts)
     (shape : owners = owner :: rest) :
     owner.symbol ∈ (scanTier owners visited nextOwners found).visited := by
   subst shape
-  simp only [scanTier]
-  split
-  · next seen =>
-    exact scanTier_preserves_visited_membership rest visited nextOwners found owner.symbol seen
-  · next =>
-    exact scanTier_preserves_visited_membership rest (owner.symbol :: visited) _ _
-      owner.symbol List.mem_cons_self
+  grind [scanTier, scanTier_preserves_visited_membership]
 
 /-- Every symbol scanTier appends to `found` is an accessible, eligible
 candidate of one of the tier's owners: the walk never invent matches, so a
@@ -401,32 +384,7 @@ theorem scanTier_found_is_accessible_eligible
         candidate.symbol = symbol ∧
           eligibleCandidate owner.symbol candidate = true ∧
             accessibleCandidate candidate = true := by
-  induction owners generalizing visited nextOwners found with
-  | nil =>
-    simp only [scanTier] at membership
-    exact Or.inl membership
-  | cons owner rest ih =>
-    simp only [scanTier] at membership
-    split at membership
-    · next =>
-      rcases ih _ _ _ membership with inl | inr
-      · exact Or.inl inl
-      · rcases inr with ⟨owner', owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-        exact Or.inr ⟨owner', List.mem_cons_of_mem owner owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-    · next =>
-      rcases ih _ _ _ membership with inl | inr
-      · simp only [List.mem_append, List.mem_map] at inl
-        rcases inl with inl | ⟨cand', cand'_mem, sym⟩
-        · exact Or.inl inl
-        · refine Or.inr ⟨owner, List.mem_cons_self, cand', ?_, sym, ?_, ?_⟩
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.1.1
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.1.2
-          · simp only [List.mem_filter] at cand'_mem
-            exact cand'_mem.2
-      · rcases inr with ⟨owner', owner'_mem, candidate, cand_mem, sym, elig, acc⟩
-        exact Or.inr ⟨owner', List.mem_cons_of_mem owner owner'_mem, candidate, cand_mem, sym, elig, acc⟩
+  induction owners generalizing visited nextOwners found <;> grind [scanTier]
 
 end lemmas
 

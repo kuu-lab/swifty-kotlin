@@ -268,7 +268,7 @@ struct ProducerFlowBuilderInferenceTests {
     @Test(arguments: [false, true])
     func receiverMembersInferTypesAndPreserveSelectedLauncherABI(fromSource: Bool) throws {
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_flow_builder_inference.kt"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.kt"), encoding: .utf8)
         let context = try frontend([source, """
         package shadow
         class LocalSink<T> { fun put(value: T) {} }

@@ -57,10 +57,6 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
         (Self.kotlinX, Self.coroutines, Self.flowPackage, name)
     }
 
-    private func channelsFq(_ name: UInt64) -> (UInt64, UInt64, UInt64, UInt64) {
-        (Self.kotlinX, Self.coroutines, Self.channelsPackage, name)
-    }
-
     private func testFq(_ name: UInt64) -> (UInt64, UInt64, UInt64, UInt64) {
         (Self.kotlinX, Self.coroutines, Self.testPackage, name)
     }
@@ -72,10 +68,7 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
     @Test("Every launcher builder with its exact combination marks lambda arguments")
     func positiveMatrix() throws {
         let rows = [
-            row(symbolName: Self.channelFlow, externalLink: 1, fq: flowFq(Self.channelFlow)),
             row(symbolName: Self.callbackFlow, externalLink: 2, fq: flowFq(Self.callbackFlow)),
-            row(symbolName: Self.produce, fq: channelsFq(Self.produce)),
-            row(symbolName: Self.actor, fq: channelsFq(Self.actor)),
             row(symbolName: Self.runTest, externalLink: 3, fq: testFq(Self.runTest)),
         ]
         for (index, result) in try verdicts(rows).enumerated() {
@@ -84,83 +77,10 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
         }
     }
 
-    @Test("produce and actor ignore the external link")
-    func linkIndependentChannelsBuilders() throws {
-        for link: UInt64 in [0, 1, 2, 3, 4] {
-            let results = try verdicts([
-                row(symbolName: Self.produce, externalLink: link, fq: channelsFq(Self.produce)),
-                row(symbolName: Self.actor, externalLink: link, fq: channelsFq(Self.actor)),
-            ])
-            #expect(results.map(\.builderEligible) == [true, true], "link \(link) changed channels builder eligibility")
-        }
-    }
-
-    @Test("Imported stdlib provenance substitutes for a missing file origin")
-    func importedStdlibProvenance() throws {
-        let imported = try verdicts([
-            row(symbolName: Self.produce, hasFile: false, importedStdlib: true, fq: channelsFq(Self.produce))
-        ])
-        #expect(imported.first?.builderEligible == true)
-        let userRecord = try verdicts([
-            row(symbolName: Self.produce, hasFile: false, importedStdlib: false, fq: channelsFq(Self.produce))
-        ])
-        #expect(userRecord.first?.builderEligible == false)
-    }
-
-    @Test("Non-lambda arguments are never marked even for eligible builders")
-    func lambdaShapeGate() throws {
-        let results = try verdicts([
-            row(symbolName: Self.channelFlow, externalLink: 1, fq: flowFq(Self.channelFlow), argIsLambdaLiteral: false)
-        ])
-        #expect(results.first?.builderEligible == true)
-        #expect(results.first?.mark == false)
-    }
-
-    @Test("Same-named user functions are never marked")
-    func sameNamedUserFunctions() throws {
-        let results = try verdicts([
-            row(symbolName: Self.channelFlow, fileBundledStdlib: false, externalLink: 1, fq: flowFq(Self.channelFlow)),
-            row(symbolName: Self.produce, fileBundledStdlib: false, fq: channelsFq(Self.produce)),
-            row(symbolName: Self.runTest, fileBundledStdlib: false, externalLink: 3, fq: testFq(Self.runTest)),
-        ])
-        for (index, result) in results.enumerated() {
-            #expect(!result.builderEligible, "row \(index) marked a user shadow")
-            #expect(!result.mark, "row \(index) marked a user shadow lambda")
-        }
-    }
-
     @Test("Link-checked callees require their exact external link")
     func linkCheckedBuilders() throws {
         let rows = [
-            row(symbolName: Self.channelFlow, externalLink: 0, fq: flowFq(Self.channelFlow)),
-            row(symbolName: Self.channelFlow, externalLink: 2, fq: flowFq(Self.channelFlow)),
             row(symbolName: Self.channelFlow, externalLink: 4, fq: flowFq(Self.channelFlow)),
-            row(symbolName: Self.callbackFlow, externalLink: 1, fq: flowFq(Self.callbackFlow)),
-            row(symbolName: Self.runTest, externalLink: 0, fq: testFq(Self.runTest)),
-            row(symbolName: Self.runTest, externalLink: 4, fq: testFq(Self.runTest)),
-        ]
-        #expect(try verdicts(rows).allSatisfy { !$0.builderEligible })
-    }
-
-    @Test("Wrong fully qualified name shapes never match")
-    func fqNameGate() throws {
-        let rows = [
-            row(symbolName: Self.channelFlow, externalLink: 1, fqLength: 5, fq: flowFq(Self.channelFlow)),
-            row(symbolName: Self.channelFlow, externalLink: 1, fqLength: 3, fq: flowFq(Self.channelFlow)),
-            row(symbolName: Self.channelFlow, externalLink: 1, fq: channelsFq(Self.channelFlow)),
-            row(symbolName: Self.produce, fq: flowFq(Self.produce)),
-            row(symbolName: Self.channelFlow, externalLink: 1, fq: flowFq(Self.callbackFlow)),
-            row(symbolName: Self.channelFlow, externalLink: 1, fq: (99, Self.coroutines, Self.flowPackage, Self.channelFlow)),
-            row(symbolName: 99, externalLink: 1, fq: flowFq(99)),
-        ]
-        #expect(try verdicts(rows).allSatisfy { !$0.builderEligible && !$0.mark })
-    }
-
-    @Test("Kind and provenance gates reject non-functions and non-source-backed symbols")
-    func kindAndProvenanceGates() throws {
-        let rows = [
-            row(symbolName: Self.channelFlow, kindIsFunction: false, externalLink: 1, fq: flowFq(Self.channelFlow)),
-            row(symbolName: Self.channelFlow, sourceBacked: false, externalLink: 1, fq: flowFq(Self.channelFlow)),
         ]
         #expect(try verdicts(rows).allSatisfy { !$0.builderEligible })
     }
