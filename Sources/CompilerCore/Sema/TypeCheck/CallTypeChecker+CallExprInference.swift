@@ -447,6 +447,7 @@ extension CallTypeChecker {
         )
 
         var samFactoryCandidates: [SymbolID]?
+        var preInferredSamSiblingTypes: [Int: TypeID] = [:]
         let samConstructorName = calleeName ?? calleePath?.last
         if let samConstructorName,
            let samCallType = inferSamConvertedCallExpr(
@@ -459,7 +460,8 @@ extension CallTypeChecker {
                locals: &locals,
                expectedType: expectedType,
                explicitTypeArgs: explicitTypeArgs,
-               samFactoryCandidates: &samFactoryCandidates
+               samFactoryCandidates: &samFactoryCandidates,
+               inferredNonSamArgTypes: &preInferredSamSiblingTypes
            )
         {
             sema.bindings.bindExprType(id, type: samCallType)
@@ -687,12 +689,12 @@ extension CallTypeChecker {
         var lambdaContextOverrides: [Int: TypeInferenceContext] = [:]
         let argumentDiagnosticsCheckpoint = sema.diagnostics.checkpoint()
         let originalArgumentLocals = locals
-        var preInferredSamConstructorSiblingTypes: [Int: TypeID] = [:]
         if let samConstructorIndex = args.indices.first(where: {
             driver.callChecker.samConstructorLambdaArgument(args[$0].expr, ctx: ctx) != nil
         }) {
             for index in args.indices where index != samConstructorIndex {
-                guard !args[index].isSpread,
+                guard preInferredSamSiblingTypes[index] == nil,
+                      !args[index].isSpread,
                       !driver.callChecker.isInferableNestedCallExpr(args[index].expr, ast: ast)
                 else {
                     continue
@@ -711,7 +713,7 @@ extension CallTypeChecker {
                     candidates: argumentContextCandidates,
                     sema: sema
                 )
-                preInferredSamConstructorSiblingTypes[index] = driver.inferExpr(
+                preInferredSamSiblingTypes[index] = driver.inferExpr(
                     args[index].expr,
                     ctx: ctx,
                     locals: &locals,
@@ -731,7 +733,7 @@ extension CallTypeChecker {
             calleeName: calleeName,
             candidates: argumentContextCandidates,
             locals: locals,
-            preInferredArgumentTypes: preInferredSamConstructorSiblingTypes,
+            preInferredArgumentTypes: preInferredSamSiblingTypes,
             withContextExpectedLambdaType: withContextExpectedLambdaType,
             receiverType: argumentContextReceiverType,
             expectedTypeOverrides: &expectedTypeOverrides,
@@ -778,7 +780,8 @@ extension CallTypeChecker {
             args: args,
             callRange: range,
             candidates: argumentContextCandidates,
-            preInferredNonLambdaArgTypes: preInferredSamConstructorSiblingTypes,
+            preInferredNonLambdaArgTypes: preInferredSamSiblingTypes,
+            reusePreInferredNumericArguments: true,
             expectedTypeOverrides: expectedTypeOverrides,
             expectedTypeHintIndices: expectedTypeHintIndices,
             contextualCallResultType: ctx.isCallResultDiscarded && ctx.isUnitCoercionContext
