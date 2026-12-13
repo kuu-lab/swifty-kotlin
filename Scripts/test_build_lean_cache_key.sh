@@ -35,20 +35,52 @@ make_fake_lean "$prefix_c" "/* header v2 */"
 key_a="$(LEAN="$prefix_a/bin/lean" bash "$REPO_ROOT/Scripts/build_lean.sh" --print-compile-config-key)"
 key_b="$(LEAN="$prefix_b/bin/lean" bash "$REPO_ROOT/Scripts/build_lean.sh" --print-compile-config-key)"
 key_c="$(LEAN="$prefix_c/bin/lean" bash "$REPO_ROOT/Scripts/build_lean.sh" --print-compile-config-key)"
+ir_a="$(LEAN="$prefix_a/bin/lean" bash "$REPO_ROOT/Scripts/build_lean.sh" --print-compile-config-key ir)"
+ir_b="$(LEAN="$prefix_b/bin/lean" bash "$REPO_ROOT/Scripts/build_lean.sh" --print-compile-config-key ir)"
+ir_c="$(LEAN="$prefix_c/bin/lean" bash "$REPO_ROOT/Scripts/build_lean.sh" --print-compile-config-key ir)"
 
-if [[ -z "$key_a" ]]; then
-  echo "FAIL: compile config key must not be empty" >&2
+if [[ -z "$key_a" || -z "$ir_a" ]]; then
+  echo "FAIL: compile config keys must not be empty" >&2
   exit 1
 fi
 
-if [[ "$key_a" != "$key_b" ]]; then
-  echo "FAIL: compile config key must be independent of lean_prefix path ($key_a != $key_b)" >&2
+if [[ "$key_a" != "$key_b" || "$ir_a" != "$ir_b" ]]; then
+  echo "FAIL: compile config keys must be independent of lean_prefix path" >&2
   exit 1
 fi
 
-if [[ "$key_a" == "$key_c" ]]; then
-  echo "FAIL: compile config key must change when Lean headers change ($key_a == $key_c)" >&2
+if [[ "$key_a" == "$key_c" || "$ir_a" == "$ir_c" ]]; then
+  echo "FAIL: compile config keys must change when Lean headers change" >&2
   exit 1
 fi
 
-echo "PASS: compile config key is path-independent and header-sensitive"
+if [[ "$key_a" == "$ir_a" ]]; then
+  echo "FAIL: bridge and ir compile config keys must be distinct" >&2
+  exit 1
+fi
+
+# Verify that source-header changes (BridgeSupport.h) invalidate only bridge
+# objects and leave Lean IR objects reusable.
+copy_repo="$TMP_DIR/repo"
+mkdir -p "$copy_repo/Scripts" "$copy_repo/Sources/LeanParser"
+cp "$REPO_ROOT/Scripts/build_lean.sh" "$copy_repo/Scripts/build_lean.sh"
+cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$copy_repo/Sources/LeanParser/lean-toolchain"
+cp "$REPO_ROOT/Sources/LeanParser/BridgeSupport.h" "$copy_repo/Sources/LeanParser/BridgeSupport.h"
+
+bridge_before="$(LEAN="$prefix_a/bin/lean" bash "$copy_repo/Scripts/build_lean.sh" --print-compile-config-key bridge)"
+ir_before="$(LEAN="$prefix_a/bin/lean" bash "$copy_repo/Scripts/build_lean.sh" --print-compile-config-key ir)"
+printf '\n/* header edit */\n' >> "$copy_repo/Sources/LeanParser/BridgeSupport.h"
+bridge_after="$(LEAN="$prefix_a/bin/lean" bash "$copy_repo/Scripts/build_lean.sh" --print-compile-config-key bridge)"
+ir_after="$(LEAN="$prefix_a/bin/lean" bash "$copy_repo/Scripts/build_lean.sh" --print-compile-config-key ir)"
+
+if [[ "$bridge_before" == "$bridge_after" ]]; then
+  echo "FAIL: bridge compile config key must change when BridgeSupport.h changes" >&2
+  exit 1
+fi
+
+if [[ "$ir_before" != "$ir_after" ]]; then
+  echo "FAIL: ir compile config key must remain stable when BridgeSupport.h changes" >&2
+  exit 1
+fi
+
+echo "PASS: compile config keys are path-independent, header-sensitive, and IR/bridge-isolated"

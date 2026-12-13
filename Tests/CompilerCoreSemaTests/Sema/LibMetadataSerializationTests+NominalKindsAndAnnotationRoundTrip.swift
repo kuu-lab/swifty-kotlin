@@ -399,7 +399,8 @@ extension LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "SealedClassImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -452,7 +453,8 @@ extension LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "AnnotatedImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -507,7 +509,8 @@ extension LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "WasExperimentalImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
