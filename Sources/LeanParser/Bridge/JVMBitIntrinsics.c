@@ -1,9 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint8_t kswiftk_lean_jvm_select_bit_intrinsic(
-    lean_object *callee, size_t callee_parts, uint8_t origin, uint8_t receiver,
-    lean_object *companion, size_t companion_parts, size_t argument_count, uint8_t spread);
-
 uint8_t kswiftk_lean_parser_jvm_bit_intrinsic(
     const char *callee, size_t callee_length, size_t callee_parts, uint8_t origin, uint8_t receiver,
     const char *companion, size_t companion_length, size_t companion_parts, size_t argument_count, uint8_t spread) {

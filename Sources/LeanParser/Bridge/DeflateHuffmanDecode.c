@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint64_t kswiftk_lean_deflate_huffman_decode_compute(lean_object *counts, uint64_t word,
-                                                          uint8_t available, uint8_t max_length);
-
 uint64_t kswiftk_lean_parser_deflate_huffman_decode(const intptr_t *counts, uint64_t word,
                                                    uint8_t available, uint8_t max_length) {
     if (!kswiftk_lean_bridge_prepare_thread()) {
