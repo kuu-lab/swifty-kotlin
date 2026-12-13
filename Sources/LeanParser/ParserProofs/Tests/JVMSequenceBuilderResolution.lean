@@ -36,16 +36,16 @@ private def userFunction (synthetic : Bool) : Candidate :=
     fqName2 := 3 }
 
 example : scan env [userFunction false, factory 10 3] = (scan env [userFunction false]) := by
-  native_decide
+  decide
 
-example : resolve env [factory 10 3, factory 10 4] = some 10 := by native_decide
+example : resolve env [factory 10 3, factory 10 4] = some 10 := by decide
 
-example : resolve env [factory 10 3, factory 11 3] = none := by native_decide
+example : resolve env [factory 10 3, factory 11 3] = none := by decide
 
-example : resolve env [userFunction true, factory 10 3] = some 10 := by native_decide
+example : resolve env [userFunction true, factory 10 3] = some 10 := by decide
 
-example : resolve { env with localShadowed := true } [factory 10 3] = none := by native_decide
+example : resolve { env with localShadowed := true } [factory 10 3] = none := by decide
 
-example : resolve { env with requiresResolvedLibraryCalls := false } [factory 10 3] = none := by native_decide
+example : resolve { env with requiresResolvedLibraryCalls := false } [factory 10 3] = none := by decide
 
 end ParserProofs.Tests.JVMSequenceBuilderResolution

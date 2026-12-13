@@ -24,7 +24,7 @@ example : (relocate sparseShared (some 10000)).head? = some ‚ü®.labelDef, 10001‚
 example : relocate sparseShared (some 9999) = sparseShared := by native_decide
 
 -- Without an existing maximum there is nothing to collide with.
-example : relocate sparseShared none = sparseShared := by native_decide
+example : relocate sparseShared none = sparseShared := by decide
 
 -- External/internal targets: a marker whose decoded target is defined in the
 -- same stream relocates with it and stays a marker; a marker to a target the
@@ -40,7 +40,7 @@ example : relocate mixedMarkers (some 5) = [
 -- The marker round-trip holds for the positive labels the lowering pipeline
 -- hands out, which is what keeps an enclosing-loop jump decodable after any
 -- number of relocations.
-example : labelFor (markerFor 10000) = some 10000 := by native_decide
+example : labelFor (markerFor 10000) = some 10000 := by decide
 
 -- Rows without any label-carrying instruction have an empty id set, so they
 -- never relocate even when the existing stream is saturated.

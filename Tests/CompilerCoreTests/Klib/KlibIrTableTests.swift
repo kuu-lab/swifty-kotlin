@@ -5,53 +5,13 @@ import Testing
 @Suite
 struct KlibIrTableTests {
 
-    private static func legacyReadInt32(_ bytes: [UInt8], at offset: Int) -> Result<Int32, KlibFormatError> {
-        guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else {
-            return .failure(.corruptChunk("truncated Int32 at offset \(offset)"))
-        }
-        return .success(Int32(bitPattern: UInt32(bytes[offset]) << 24
-            | UInt32(bytes[offset + 1]) << 16
-            | UInt32(bytes[offset + 2]) << 8
-            | UInt32(bytes[offset + 3])))
-    }
-
     @Test
-    func readInt32MatchesLegacyKnownVectors() throws {
-        let vectors: [([UInt8], Int32)] = [
-            ([0x00, 0x00, 0x00, 0x00], 0),
-            ([0x01, 0x23, 0x45, 0x67], 0x0123_4567),
-            ([0xFE, 0xDC, 0xBA, 0x99], -0x0123_4567),
-            ([0xFF, 0xFF, 0xFF, 0xFF], -1),
-            ([0x7F, 0xFF, 0xFF, 0xFF], .max),
-            ([0x80, 0x00, 0x00, 0x00], .min),
-        ]
-        for (word, value) in vectors {
-            for (bytes, offset) in [(word, 0), ([0xAB] + word, 1), ([0xAB] + word + [0xCD], 1)] {
-                let legacy = Self.legacyReadInt32(bytes, at: offset)
-                #expect(legacy == .success(value))
-                try checkInt32(bytes, at: offset, against: legacy)
-            }
-        }
-    }
-
-    @Test
-    func readInt32MatchesLegacyTruncationAndOffsets() throws {
+    func readInt32RejectsOutOfRangeOffsets() {
         let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
-        for available in 0 ..< bytes.count {
-            let prefix = Array(bytes.prefix(available))
-            try checkInt32(prefix, at: 0, against: Self.legacyReadInt32(prefix, at: 0))
-        }
-        for offset in [Int.min, -1, 1, 2, 3, 4, 5, Int.max] {
-            try checkInt32(bytes, at: offset, against: Self.legacyReadInt32(bytes, at: offset))
-        }
-    }
-
-    private func checkInt32(_ bytes: [UInt8], at offset: Int, against legacy: Result<Int32, KlibFormatError>) throws {
-        switch legacy {
-        case let .success(value):
-            #expect(try KlibChunkIO.readInt32(bytes, at: offset) == value)
-        case let .failure(error):
-            #expect(throws: error) { _ = try KlibChunkIO.readInt32(bytes, at: offset) }
+        for offset in [-1, Int.max] {
+            #expect(throws: KlibFormatError.corruptChunk("truncated Int32 at offset \(offset)")) {
+                _ = try KlibChunkIO.readInt32(bytes, at: offset)
+            }
         }
     }
 

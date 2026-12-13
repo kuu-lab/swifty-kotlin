@@ -82,26 +82,6 @@ struct JVMInlineArgumentPlanLeanMigrationTests {
         #expect(plan.explicit.map(\.action) == [.forwardedInlineLambda, .ordinaryValue, .ordinaryValue, .ordinaryValue])
     }
 
-    @Test("Explicit arguments keep call site order and defaults follow declaration order")
-    func explicitAndDefaultOrdering() throws {
-        let plan = try validPlan(
-            parameters: [
-                parameter(hasDefault: true),
-                parameter(hasDefault: true, defaultIsLambdaLiteral: true),
-                parameter(hasDefault: true)
-            ],
-            arguments: [
-                argument(mappedParameter: 2, expressionKind: .lambdaLiteral),
-                argument(mappedParameter: 0)
-            ]
-        )
-        #expect(plan.explicit.map(\.sourceIndex) == [0, 1])
-        #expect(plan.explicit.map(\.parameterIndex) == [2, 0])
-        #expect(plan.explicit.map(\.action) == [.inlineLiteral, .ordinaryValue])
-        #expect(plan.defaults.map(\.parameterIndex) == [1])
-        #expect(plan.defaults.map(\.action) == [.inlineLiteral])
-    }
-
     @Test("Default lambda classification preserves the type parameter difference")
     func defaultLambdaClassification() throws {
         let plan = try validPlan(

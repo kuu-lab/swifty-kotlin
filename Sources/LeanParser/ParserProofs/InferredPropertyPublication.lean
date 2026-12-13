@@ -46,7 +46,7 @@ theorem getter_iff (s : Shape) :
       s.hasContextReceivers = false ∧ s.hasTypeParameters = false ∧ s.hasSetter = false ∧
       s.getterHasReturnType = false ∧ s.getterBody = .expression := by
   simp only [select]
-  (repeat' split) <;> simp_all [Bool.or_eq_false_iff, and_assoc]
+  (repeat' split) <;> simp_all [and_assoc]
   intros
   simp_all
 
@@ -56,7 +56,7 @@ theorem initializer_iff (s : Shape) :
       s.hasDelegate = false ∧ s.hasInitializer = true ∧
       (s.getterBody ≠ .absentOrUnit ∨ s.setterHasBody = true) := by
   simp only [select]
-  (repeat' split) <;> simp_all [Bool.or_eq_false_iff, and_assoc]
+  (repeat' split) <;> simp_all [and_assoc]
   intros
   simp_all
 

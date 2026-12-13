@@ -23,36 +23,20 @@ def readOwnerKind (kind : Nat) : Option OwnerKind :=
   | 6 => some .other
   | _ => none
 
-def parseInput (bytes : List UInt8) : Option PropertyReferenceFacts :=
-  match readString bytes 0 with
-  | none => none
-  | some (memberName, afterMemberName) =>
-      match readBool bytes afterMemberName with
-      | none => none
-      | some (isMutable, afterMutable) =>
-          match readString bytes afterMutable with
-          | none => none
-          | some (returnTypeName, afterReturnType) =>
-              match readBool bytes afterReturnType with
-              | none => none
-              | some (hasPropertySymbol, afterHasProperty) =>
-                  match readU64 bytes afterHasProperty with
-                  | none => none
-                  | some (rawOwnerKind, afterOwnerKind) =>
-                      match readOwnerKind rawOwnerKind with
-                      | none => none
-                      | some ownerKind =>
-                          match readString bytes afterOwnerKind with
-                          | none => none
-                          | some (ownerQualifiedName, afterOwnerName) =>
-                              match readOptionalString bytes afterOwnerName with
-                              | none => none
-                              | some (extensionReceiver, finish) =>
-                                  if finish == bytes.length then
-                                    some ⟨memberName, isMutable, returnTypeName, hasPropertySymbol,
-                                      ownerKind, ownerQualifiedName, extensionReceiver⟩
-                                  else
-                                    none
+def parseInput (bytes : List UInt8) : Option PropertyReferenceFacts := do
+  let (memberName, afterMemberName) ← readString bytes 0
+  let (isMutable, afterMutable) ← readBool bytes afterMemberName
+  let (returnTypeName, afterReturnType) ← readString bytes afterMutable
+  let (hasPropertySymbol, afterHasProperty) ← readBool bytes afterReturnType
+  let (rawOwnerKind, afterOwnerKind) ← readU64 bytes afterHasProperty
+  let ownerKind ← readOwnerKind rawOwnerKind
+  let (ownerQualifiedName, afterOwnerName) ← readString bytes afterOwnerKind
+  let (extensionReceiver, finish) ← readOptionalString bytes afterOwnerName
+  if finish == bytes.length then
+    some ⟨memberName, isMutable, returnTypeName, hasPropertySymbol,
+      ownerKind, ownerQualifiedName, extensionReceiver⟩
+  else
+    none
 
 -- @describe word
 def run (input : ScanInput) : ScanResult :=
