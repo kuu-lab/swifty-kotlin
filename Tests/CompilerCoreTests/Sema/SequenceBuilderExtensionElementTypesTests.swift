@@ -33,7 +33,8 @@ struct SequenceBuilderExtensionElementTypesTests {
                 fun ordinaryCall() {}
                 fun starProjectionBuilder() = sequence { starProjectionCall() }
                 fun ordinaryCallBuilder() = sequence { ordinaryCall() }
-                """
+                """,
+            includeStdlib: true
         )
 
         try expectElementType("implicitBuilder", equals: "String", in: ctx)

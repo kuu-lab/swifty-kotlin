@@ -32,7 +32,8 @@ final class TestRunnerGenerator {
         let isAbstract: Bool
         let isCompanion: Bool
         let companion: DeclID?
-        let isGenericOrInner: Bool
+        let isGeneric: Bool
+        let isInner: Bool
     }
 
     struct Case {
@@ -164,7 +165,7 @@ final class TestRunnerGenerator {
                                        methods: klass.memberFunctions, isObject: false,
                                        isAbstract: klass.modifiers.contains(.abstract) || klass.modifiers.contains(.sealed),
                                        isCompanion: false, companion: klass.companionObject,
-                                       isGenericOrInner: !klass.typeParams.isEmpty || klass.isInner)
+                                       isGeneric: !klass.typeParams.isEmpty, isInner: klass.isInner)
                 collect(klass.memberFunctions + klass.nestedClasses + klass.nestedObjects + (klass.companionObject.map { [$0] } ?? []), file: file)
                 for id in klass.memberFunctions {
                     guard let function = ast.arena.decl(id), case let .funDecl(method) = function,
@@ -179,7 +180,7 @@ final class TestRunnerGenerator {
             case let .objectDecl(object):
                 suites[symbol] = Suite(id: id, symbol: symbol, file: file, range: object.range,
                                        methods: object.memberFunctions, isObject: true, isAbstract: false,
-                                       isCompanion: object.modifiers.contains(.companion), companion: nil, isGenericOrInner: false)
+                                       isCompanion: object.modifiers.contains(.companion), companion: nil, isGeneric: false, isInner: false)
                 collect(object.memberFunctions + object.nestedClasses + object.nestedObjects, file: file)
             case let .interfaceDecl(interface):
                 collect(interface.nestedClasses + interface.nestedObjects + (interface.companionObject.map { [$0] } ?? []), file: file)
@@ -201,9 +202,15 @@ final class TestRunnerGenerator {
 
     private func validateMethod(_ function: FunDecl, symbol: SymbolID) {
         guard let sema = context.sema else { return }
-        if !function.valueParams.isEmpty || function.receiverType != nil || !function.contextReceivers.isEmpty
-            || !function.typeParams.isEmpty || function.isSuspend
-            || sema.symbols.functionSignature(for: symbol)?.returnType != sema.types.unitType {
+        let input = TestRunnerMethodValidationInput(
+            hasParameters: !function.valueParams.isEmpty,
+            hasExtensionReceiver: function.receiverType != nil,
+            hasContextReceivers: !function.contextReceivers.isEmpty,
+            isGeneric: !function.typeParams.isEmpty,
+            isSuspend: function.isSuspend,
+            returnsUnit: sema.symbols.functionSignature(for: symbol)?.returnType == sema.types.unitType
+        )
+        if requireLeanResult(LeanParser.runWordBatch([input])?.first).reject {
             error("A test or lifecycle hook must be a non-suspend, non-generic Unit function without parameters or extension/context receivers.", function.range)
         }
     }
@@ -291,29 +298,49 @@ final class TestRunnerGenerator {
         return result
     }
 
+    private enum SuiteDiagnostic: UInt64 {
+        case inaccessibleOrUnsupported = 1
+        case noCallableConstructor = 2
+    }
+
     private func validateSuite(_ suite: Suite) {
         guard let sema = context.sema, let symbol = sema.symbols.symbol(suite.symbol) else { return }
         let visibility = VisibilityChecker(symbols: sema.symbols, sourceManager: context.sourceManager, interner: context.interner)
         var owner: SymbolID? = suite.symbol
-        var accessible = true
+        var facts: [UInt8] = []
         while let current = owner, let info = sema.symbols.symbol(current), info.kind != .package {
-            accessible = accessible && visibility.isAccessible(info, fromFile: suite.file, enclosingClass: nil)
+            facts.append(visibility.isAccessible(info, fromFile: suite.file, enclosingClass: nil) ? 1 : 0)
             owner = sema.symbols.parentSymbol(for: current)
         }
-        if !accessible || suite.isGenericOrInner {
-            error("A test suite must be accessible from its file and must not be generic or inner.", suite.range)
+        let ownerCount = facts.count
+        // After the owner flags, each constructor ends with bit 2 set, preceded by its parameter flags.
+        // Bits 0 and 1 encode default/vararg for parameters and accessibility/signature for constructors.
+        for child in sema.symbols.declaredChildren(of: symbol.id) {
+            guard let constructor = sema.symbols.symbol(child), constructor.kind == .constructor else { continue }
+            let signature = sema.symbols.functionSignature(for: constructor.id)
+            if let signature {
+                for index in signature.parameterTypes.indices {
+                    let hasDefault = index < signature.valueParameterHasDefaultValues.count
+                        && signature.valueParameterHasDefaultValues[index]
+                    let isVararg = index < signature.valueParameterIsVararg.count && signature.valueParameterIsVararg[index]
+                    facts.append((hasDefault ? 1 : 0) | (isVararg ? 2 : 0))
+                }
+            }
+            let accessible = visibility.isAccessible(constructor, fromFile: suite.file, enclosingClass: nil)
+            facts.append(4 | (accessible ? 1 : 0) | (signature != nil ? 2 : 0))
         }
-        guard !suite.isObject else { return }
-        let constructors = sema.symbols.declaredChildren(of: symbol.id).compactMap { sema.symbols.symbol($0) }.filter { $0.kind == .constructor }
-        let usable = constructors.contains { constructor in
-            guard visibility.isAccessible(constructor, fromFile: suite.file, enclosingClass: nil),
-                  let signature = sema.symbols.functionSignature(for: constructor.id) else { return false }
-            return signature.parameterTypes.indices.allSatisfy { index in
-                (index < signature.valueParameterHasDefaultValues.count && signature.valueParameterHasDefaultValues[index])
-                    || (index < signature.valueParameterIsVararg.count && signature.valueParameterIsVararg[index])
+        let input = TestRunnerSuiteValidationInput(
+            facts: facts, ownerCount: UInt64(ownerCount), isObject: suite.isObject,
+            isGeneric: suite.isGeneric, isInner: suite.isInner
+        )
+        for code in requireLeanResult(LeanParser.runScan(input)).diagnostics {
+            switch requireLeanResult(SuiteDiagnostic(rawValue: code)) {
+            case .inaccessibleOrUnsupported:
+                error("A test suite must be accessible from its file and must not be generic or inner.", suite.range)
+            case .noCallableConstructor:
+                error("A test class requires an accessible constructor callable without arguments.", suite.range)
             }
         }
-        if !usable { error("A test class requires an accessible constructor callable without arguments.", suite.range) }
     }
 
     private func addCase(_ test: Method, suite: Suite?, before: [Method], after: [Method], name: String, ignored: Bool, file: FileID) {

@@ -11,14 +11,225 @@ struct StdlibArtifactCacheTests {
             executablePath: "/opt/kswiftk/bin/kswiftc"
         )
 
-        #expect(candidates.contains("/opt/kswiftk/bin/KSwiftKStdlib.kklib"))
-        #expect(candidates.contains("/opt/kswiftk/bin/stdlib/KSwiftKStdlib.kklib"))
-        #expect(candidates.contains("/opt/kswiftk/bin/KSwiftK_CompilerCore.resources/KSwiftKStdlib.kklib"))
-        #expect(candidates.contains(
-            "/opt/kswiftk/bin/KSwiftK_CompilerCore.bundle/Contents/Resources/KSwiftKStdlib.kklib"
-        ))
-        #expect(candidates.contains("/opt/kswiftk/lib/kswiftk/stdlib/KSwiftKStdlib.kklib"))
-        #expect(Set(candidates).count == candidates.count)
+        #expect(candidates == [
+            "/opt/kswiftk/bin/KSwiftKStdlib.kklib",
+            "/opt/kswiftk/bin/stdlib/KSwiftKStdlib.kklib",
+            "/opt/kswiftk/bin/KSwiftK_CompilerCore.resources/KSwiftKStdlib.kklib",
+            "/opt/kswiftk/bin/KSwiftK_CompilerCore.bundle/Contents/Resources/KSwiftKStdlib.kklib",
+            "/opt/kswiftk/bin/CompilerCore_CompilerCore.resources/KSwiftKStdlib.kklib",
+            "/opt/kswiftk/lib/kswiftk/stdlib/KSwiftKStdlib.kklib",
+        ])
+        #expect(StdlibProfile.full.artifactFileName == "KSwiftKStdlib.kklib")
+        #expect(StdlibProfile.minimal.artifactFileName == "KSwiftKStdlibMinimal.kklib")
+        #expect(StdlibArtifactCache.packagedArtifactCandidates(
+            executablePath: "/opt/kswiftk/bin/kswiftc",
+            profile: .minimal
+        ) == candidates.map {
+            $0.replacingOccurrences(of: "KSwiftKStdlib.kklib", with: "KSwiftKStdlibMinimal.kklib")
+        })
+    }
+
+    @Test
+    func packagedCandidatesFollowResolvedToolchainExecutable() throws {
+        let fileManager = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        defer { try? fileManager.removeItem(at: root) }
+
+        let toolchainBinary = root.appendingPathComponent("active-toolchain/bin/kswiftc")
+        let aliasBinary = root.appendingPathComponent("current/bin/kswiftc")
+        try fileManager.createDirectory(
+            at: toolchainBinary.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try fileManager.createDirectory(
+            at: aliasBinary.deletingLastPathComponent(),
+            withIntermediateDirectories: true
+        )
+        try Data().write(to: toolchainBinary)
+        try fileManager.createSymbolicLink(
+            atPath: aliasBinary.path,
+            withDestinationPath: toolchainBinary.path
+        )
+
+        let candidates = StdlibArtifactCache.packagedArtifactCandidates(executablePath: aliasBinary.path)
+        let minimalCandidates = StdlibArtifactCache.packagedArtifactCandidates(
+            executablePath: aliasBinary.path,
+            profile: .minimal
+        )
+        #expect(candidates.last == root.appendingPathComponent("active-toolchain/lib/kswiftk/stdlib/KSwiftKStdlib.kklib").path)
+        #expect(minimalCandidates.last == root.appendingPathComponent("active-toolchain/lib/kswiftk/stdlib/KSwiftKStdlibMinimal.kklib").path)
+    }
+
+    @Test
+    func invalidExplicitArtifactIsRejectedBeforePackagedOrCacheFallback() throws {
+        let explicitPath = "/tmp/invalid-stdlib-explicit.kklib"
+        var packagedCandidatesRequested = false
+        var cacheDirectoryRequested = false
+        var cacheBuildRequested = false
+        var caughtExpectedError = false
+
+        do {
+            _ = try StdlibArtifactCache.resolveOrBuildWithPlan(
+                explicitArtifactPath: explicitPath,
+                fileManager: .default,
+                packagedCandidatePaths: {
+                    packagedCandidatesRequested = true
+                    return []
+                },
+                validateArtifact: { path in
+                    #expect(path == explicitPath)
+                    return .invalid("explicit artifact rejected")
+                },
+                cacheDirectory: {
+                    cacheDirectoryRequested = true
+                    return nil
+                },
+                buildFromCache: { _ in
+                    cacheBuildRequested = true
+                    return "unexpected cache artifact"
+                }
+            )
+        } catch let error as StdlibArtifactCache.Error {
+            if case let .explicitArtifactInvalid(path, reason) = error {
+                caughtExpectedError = true
+                #expect(path == explicitPath)
+                #expect(reason == "explicit artifact rejected")
+            }
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(caughtExpectedError)
+        #expect(!packagedCandidatesRequested)
+        #expect(!cacheDirectoryRequested)
+        #expect(!cacheBuildRequested)
+    }
+
+    @Test
+    func validExplicitArtifactWinsBeforePackagedOrCacheFallback() throws {
+        let explicitPath = "/tmp/valid-stdlib-explicit.kklib"
+        var packagedCandidatesRequested = false
+        var cacheDirectoryRequested = false
+
+        let resolved = try StdlibArtifactCache.resolveOrBuildWithPlan(
+            explicitArtifactPath: explicitPath,
+            fileManager: .default,
+            packagedCandidatePaths: {
+                packagedCandidatesRequested = true
+                return []
+            },
+            validateArtifact: { path in
+                #expect(path == explicitPath)
+                return .valid
+            },
+            cacheDirectory: {
+                cacheDirectoryRequested = true
+                return nil
+            },
+            buildFromCache: { _ in "unexpected cache artifact" }
+        )
+
+        #expect(resolved == URL(fileURLWithPath: explicitPath).standardizedFileURL.path)
+        #expect(!packagedCandidatesRequested)
+        #expect(!cacheDirectoryRequested)
+    }
+
+    @Test
+    func invalidPackagedArtifactFallsThroughInOrderAndStopsAtFirstValid() throws {
+        let fileManager = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let first = root.appendingPathComponent("invalid.kklib")
+        let second = root.appendingPathComponent("valid.kklib")
+        let third = root.appendingPathComponent("not-checked.kklib")
+        try Data().write(to: first)
+        try Data().write(to: second)
+        try Data().write(to: third)
+        var validations: [String] = []
+        var cacheDirectoryRequested = false
+
+        let resolved = try StdlibArtifactCache.resolveOrBuildWithPlan(
+            explicitArtifactPath: nil,
+            fileManager: fileManager,
+            packagedCandidatePaths: { [first.path, second.path, third.path] },
+            validateArtifact: { path in
+                validations.append(path)
+                return path == second.path ? .valid : .invalid("packaged artifact rejected")
+            },
+            cacheDirectory: {
+                cacheDirectoryRequested = true
+                return nil
+            },
+            buildFromCache: { _ in "unexpected cache artifact" }
+        )
+
+        #expect(resolved == second.standardizedFileURL.path)
+        #expect(validations == [first.path, second.path])
+        #expect(!cacheDirectoryRequested)
+    }
+
+    @Test
+    func allRejectedPackagedArtifactsFallThroughToCache() throws {
+        let fileManager = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let packaged = root.appendingPathComponent("invalid.kklib")
+        let cacheDirectory = root.appendingPathComponent("cache", isDirectory: true)
+        try Data().write(to: packaged)
+        var cacheDirectoryRequests = 0
+        var cacheBuilds = 0
+
+        let resolved = try StdlibArtifactCache.resolveOrBuildWithPlan(
+            explicitArtifactPath: nil,
+            fileManager: fileManager,
+            packagedCandidatePaths: { [packaged.path, root.appendingPathComponent("missing.kklib").path] },
+            validateArtifact: { _ in .invalid("packaged artifact rejected") },
+            cacheDirectory: {
+                cacheDirectoryRequests += 1
+                return cacheDirectory
+            },
+            buildFromCache: { directory in
+                cacheBuilds += 1
+                #expect(directory == cacheDirectory)
+                return directory.appendingPathComponent("cached.kklib").path
+            }
+        )
+
+        #expect(resolved == cacheDirectory.appendingPathComponent("cached.kklib").path)
+        #expect(cacheDirectoryRequests == 1)
+        #expect(cacheBuilds == 1)
+    }
+
+    @Test
+    func unavailableCacheIsReportedAfterPackagedCandidatesAreRejected() throws {
+        let fileManager = FileManager.default
+        let root = makeTemporaryCacheDirectory()
+        try fileManager.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+        let packaged = root.appendingPathComponent("invalid.kklib")
+        try Data().write(to: packaged)
+        var caughtExpectedError = false
+
+        do {
+            _ = try StdlibArtifactCache.resolveOrBuildWithPlan(
+                explicitArtifactPath: nil,
+                fileManager: fileManager,
+                packagedCandidatePaths: { [packaged.path] },
+                validateArtifact: { _ in .invalid("packaged artifact rejected") },
+                cacheDirectory: { nil },
+                buildFromCache: { _ in "unexpected cache artifact" }
+            )
+        } catch let error as StdlibArtifactCache.Error {
+            if case .cacheDirectoryUnavailable = error {
+                caughtExpectedError = true
+            }
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+
+        #expect(caughtExpectedError)
     }
 
     @Test
