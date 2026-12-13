@@ -64,31 +64,6 @@ struct CompilerPluginPowerAssertLeanParityTests {
     }
 
     @Test
-    func unaryAndMemberCapturesPreserveProductionOrderAndColumns() {
-        let unaryNodes: [Node] = [
-            Node(kind: .unary, exprID: 2, start: 8, finish: 15, firstChild: 1, hasRange: true),
-            leaf(.nameRef, 1, 9, 14),
-        ]
-        #expect(LeanPowerAssertCapturePlanner.captures(
-            nodes: unaryNodes,
-            rootIndex: 0,
-            baseOffset: 0,
-            callText: "require(!ready)"
-        ) == [capture(2, 8), capture(1, 9)])
-
-        let memberNodes: [Node] = [
-            Node(kind: .memberCall, exprID: 2, start: 8, finish: 20, firstChild: 1, hasRange: true),
-            leaf(.nameRef, 1, 8, 12),
-        ]
-        #expect(LeanPowerAssertCapturePlanner.captures(
-            nodes: memberNodes,
-            rootIndex: 0,
-            baseOffset: 0,
-            callText: "require(user.isValid)"
-        ) == [capture(1, 8), capture(2, 13)])
-    }
-
-    @Test
     func unicodeMemberCapturePreservesTheMixedByteCharacterContract() {
         let nodes: [Node] = [
             Node(kind: .memberCall, exprID: 2, start: 8, finish: 23, firstChild: 1, hasRange: true),

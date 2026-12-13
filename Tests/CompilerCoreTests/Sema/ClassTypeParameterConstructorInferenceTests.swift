@@ -153,13 +153,13 @@ struct ClassTypeParameterConstructorInferenceTests {
     /// Keep focused inference tests cheap; end-to-end diff cases own source
     /// injection as well.
     private func makeTestContext(_ source: String, fromSource: Bool = false) throws -> CompilationContext {
-        if fromSource { return makeContextFromSource(source) }
+        if fromSource { return makeContextFromSource(source, includeStdlib: true) }
         TestStdlibCache.shared.prepare()
         let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
         try #require(FileManager.default.fileExists(atPath: manifest.path), "Shared stdlib artifact must have a manifest")
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return ctx
     }
