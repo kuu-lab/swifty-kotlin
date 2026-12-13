@@ -283,11 +283,7 @@ enum JVMCollectionAggregateNullability: UInt8 {
     case platform = 3
 
     init(_ nullability: Nullability) {
-        switch nullability {
-        case .nonNull: self = .nonNull
-        case .nullable: self = .nullable
-        case .platformType: self = .platform
-        }
+        self = Self(rawValue: nullability.transportOrdinal + 1) ?? .unknown
     }
 }
 

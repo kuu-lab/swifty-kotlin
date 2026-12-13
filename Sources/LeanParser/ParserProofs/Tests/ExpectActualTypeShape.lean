@@ -1,8 +1,10 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.SemaExpectActual
 
 namespace ParserProofs.Tests.ExpectActualTypeShape
 
 open ParserProofs.ExpectActualTypeShape
+open ParserProofs.GeneratedEnumCodes
 
 private def u (value : Nat) : UInt64 := UInt64.ofNat value
 
@@ -19,8 +21,8 @@ private def encode
     u (mappings.size / 2), u (nominalPairs.size / 2), u expectRoot, u actualRoot]
     ++ expectNodes ++ expectEdges ++ actualNodes ++ actualEdges ++ mappings ++ nominalPairs
 
-private def intNode : Array UInt64 := node primitiveTag 1 2 0 0 0 0 0 0
-private def intNodeNonNull : Array UInt64 := node primitiveTag 0 2 0 0 0 0 0 0
+private def intNode : Array UInt64 := node primitiveTag 1 primitiveTypeInt 0 0 0 0 0 0
+private def intNodeNonNull : Array UInt64 := node primitiveTag 0 primitiveTypeInt 0 0 0 0 0 0
 private def typeParameter (symbol : Nat) : Array UInt64 := node typeParameterTag 0 symbol 0 0 0 0 0 0
 
 theorem nullablePrimitiveAndProjectionShapesMatchExactly :

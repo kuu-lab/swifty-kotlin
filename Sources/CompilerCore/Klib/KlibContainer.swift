@@ -98,15 +98,25 @@ package struct KlibContainer {
         hasManifest: (String) -> Bool
     ) throws -> String {
         var seen = Set<String>()
-        var firstComponent: String?
+        var candidates: [(name: String, flags: UInt8)] = []
         for name in names {
             guard let slash = name.firstIndex(of: "/") else { continue }
             let top = String(name[..<slash])
-            guard seen.insert(top).inserted, hasManifest(top) else { continue }
-            if top == "default" { return top }
-            firstComponent = min(firstComponent ?? top, top)
+            guard seen.insert(top).inserted else { continue }
+            let manifestFlag: UInt8 = hasManifest(top) ? 1 : 0
+            let defaultFlag: UInt8 = top == "default" ? 2 : 0
+            candidates.append((top, manifestFlag | defaultFlag))
         }
-        if let firstComponent { return firstComponent }
+        candidates.sort { $0.name < $1.name }
+
+        let result = requireLeanResult(LeanParser.runScan(
+            KlibComponentSelectionInput(flags: candidates.map(\.flags))
+        ))
+        let index = result.indexPlusOne
+        if index != 0 {
+            precondition(index <= UInt64(candidates.count))
+            return candidates[Int(index) - 1].name
+        }
         throw KlibFormatError.invalidKlibLayout("no component with a manifest entry")
     }
 
