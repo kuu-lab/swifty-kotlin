@@ -1,7 +1,7 @@
 /-
 Record-shaped unchecked Array view literal adaptation for the generated scalar binding.
 -/
-import ParserProofs.IndexedLiteralExpectedType
+import ParserProofs.TypeInference
 
 namespace ParserProofs.Runtime.UncheckedArrayViewLiteral
 

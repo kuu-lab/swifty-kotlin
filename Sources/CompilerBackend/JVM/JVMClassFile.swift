@@ -58,21 +58,21 @@ enum JVMClassFile {
             for exception in method.declaredExceptions { data.u2(try pool.classInfo(exception)) }
             attributes.append((try pool.utf8("Exceptions"), data.data))
         }
-        guard !method.javaParameters.isEmpty else { return attributes }
-        guard let count = UInt8(exactly: method.javaParameters.count) else {
-            throw JVMEmissionError.limit("JVM MethodParameters count exceeds the classfile limit.")
+        if let parameters = try methodParameters(method.javaParameters, pool: pool) {
+            attributes.append((try pool.utf8("MethodParameters"), parameters))
         }
-        let forbiddenNameCharacters = CharacterSet(charactersIn: ".;[/")
-        var data = JVMBytes()
-        data.u1(count)
-        for parameter in method.javaParameters {
-            // Zero denotes an unnamed entry when the source name is invalid in a classfile.
-            let validName = !parameter.name.isEmpty && parameter.name.rangeOfCharacter(from: forbiddenNameCharacters) == nil
-            data.u2(validName ? try pool.utf8(parameter.name) : 0)
-            data.u2(parameter.access)
-        }
-        attributes.append((try pool.utf8("MethodParameters"), data.data))
         return attributes
+    }
+
+    static func methodParameters(_ parameters: [JVMMethodParameter], pool: JVMConstantPool) throws -> Data? {
+        guard !parameters.isEmpty else { return nil }
+        do {
+            return Data(try LeanJVMMethodParameters.encode(parameters) { try pool.utf8($0) })
+        } catch LeanJVMMethodParameters.Failure.countOverflow {
+            throw JVMEmissionError.limit("JVM MethodParameters count exceeds the classfile limit.")
+        } catch LeanJVMMethodParameters.Failure.unavailable {
+            throw JVMEmissionError.limit("Lean JVM MethodParameters encoder is unavailable.")
+        }
     }
     struct ClassIndex {
         typealias Entry = (name: String, outer: String?, inner: String?, access: UInt16)

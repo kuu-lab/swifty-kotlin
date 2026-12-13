@@ -1,6 +1,30 @@
-import Foundation
-
 enum ExtensionFunctionTypeSupport {
+    private enum ClassifierKind: UInt8 {
+        case other
+        case functionType
+        case negativeArity
+        case functionN
+    }
+
+    private enum ContextArgumentKind: UInt8 {
+        case absent
+        case missing
+        case invalid
+        case count
+    }
+
+    private enum Outcome: UInt8 {
+        case unchanged
+        case normalize
+        case missingContextCount
+        case invalidContextCount
+        case requiresFunctionN
+        case contextCountExceedsArity
+        case wrongArgumentCount
+        case missingReceiver
+        case extensionOnFunctionZero
+    }
+
     static func normalizeAnnotatedType(
         baseType: TypeID,
         annotations: [AnnotationNode],
@@ -15,118 +39,87 @@ enum ExtensionFunctionTypeSupport {
         guard hasExtensionFunctionType || contextAnnotation != nil else {
             return baseType
         }
-        let contextCount: Int
-        if let contextAnnotation {
-            guard let parsedCount = parseContextFunctionTypeParamsCount(
-                contextAnnotation,
-                diagnostics: diagnostics,
-                range: range
-            ) else {
-                return types.errorType
-            }
-            contextCount = parsedCount
-        } else {
-            contextCount = 0
-        }
-
+        let (contextKind, contextCount) = contextArgument(contextAnnotation)
+        let classifierKind: ClassifierKind
+        let arity: Int
+        let classType: ClassType?
         switch types.kind(of: baseType) {
         case .functionType:
+            classifierKind = .functionType
+            arity = 0
+            classType = nil
+        case let .classType(resolvedClass):
+            classType = resolvedClass
+            if let symbol = symbols.symbol(resolvedClass.classSymbol),
+               let parsedArity = functionArity(of: symbol, interner: interner)
+            {
+                classifierKind = parsedArity < 0 ? .negativeArity : .functionN
+                arity = parsedArity
+            } else {
+                classifierKind = .other
+                arity = 0
+            }
+        default:
+            classifierKind = .other
+            arity = 0
+            classType = nil
+        }
+
+        let typeArgs = classType?.args.compactMap(typeID(from:)) ?? []
+        let input = AnnotatedFunctionTypeInput(
+            hasExtension: hasExtensionFunctionType,
+            contextKind: contextKind.rawValue,
+            contextCount: contextCount,
+            classifierKind: classifierKind.rawValue,
+            arity: UInt64(exactly: arity) ?? 0,
+            argumentCount: UInt64(typeArgs.count)
+        )
+        guard let plan = LeanParser.runWordBatch([input])?.first,
+              let outcome = Outcome(rawValue: plan.outcome)
+        else {
+            preconditionFailure("Lean annotated function type normalization did not return a valid decision")
+        }
+
+        let message: String
+        switch outcome {
+        case .unchanged:
             return baseType
-
-        case let .classType(classType):
-            guard let symbol = symbols.symbol(classType.classSymbol) else {
-                diagnostics?.error(
-                    diagnosticCode(hasContextFunctionTypeParams: contextAnnotation != nil),
-                    functionTypeAnnotationMessage(
-                        hasExtensionFunctionType: hasExtensionFunctionType,
-                        hasContextFunctionTypeParams: contextAnnotation != nil,
-                        detail: "requires a FunctionN type."
-                    ),
-                    range: range
-                )
-                return types.errorType
+        case .normalize:
+            guard let classType else {
+                preconditionFailure("Lean annotated function type normalization requires a class type")
             }
-            guard let arity = functionArity(of: symbol, interner: interner) else {
-                diagnostics?.error(
-                    diagnosticCode(hasContextFunctionTypeParams: contextAnnotation != nil),
-                    functionTypeAnnotationMessage(
-                        hasExtensionFunctionType: hasExtensionFunctionType,
-                        hasContextFunctionTypeParams: contextAnnotation != nil,
-                        detail: "requires a FunctionN type."
-                    ),
-                    range: range
-                )
-                return types.errorType
-            }
-            guard contextCount <= arity else {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-CONTEXT-FN-TYPE",
-                    "ContextFunctionTypeParams count \(contextCount) exceeds Function\(arity) arity.",
-                    range: range
-                )
-                return types.errorType
-            }
-
-            let typeArgs = classType.args.compactMap(typeID(from:))
-            guard typeArgs.count == arity + 1 else {
-                diagnostics?.error(
-                    diagnosticCode(hasContextFunctionTypeParams: contextAnnotation != nil),
-                    functionTypeAnnotationMessage(
-                        hasExtensionFunctionType: hasExtensionFunctionType,
-                        hasContextFunctionTypeParams: contextAnnotation != nil,
-                        detail: "requires Function\(arity) to have exactly \(arity + 1) type arguments."
-                    ),
-                    range: range
-                )
-                return types.errorType
-            }
-            if hasExtensionFunctionType {
-                if contextAnnotation != nil, contextCount >= arity {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-EXTFN-TYPE",
-                        "ExtensionFunctionType requires a receiver type after ContextFunctionTypeParams context receivers.",
-                        range: range
-                    )
-                    return types.errorType
-                }
-                if contextAnnotation == nil, arity == 0 {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-EXTFN-TYPE",
-                        "ExtensionFunctionType requires a receiver type and cannot be applied to Function0.",
-                        range: range
-                    )
-                    return types.errorType
-                }
-            }
-
-            let contextReceivers = Array(typeArgs.prefix(contextCount))
-            let functionalParameters = Array(typeArgs.dropFirst(contextCount).dropLast())
-            let receiver = hasExtensionFunctionType ? functionalParameters.first : nil
-            let params = hasExtensionFunctionType
-                ? Array(functionalParameters.dropFirst())
-                : functionalParameters
-            let returnType = typeArgs[typeArgs.count - 1]
+            let returnIndex = Int(plan.returnIndex)
             return types.make(.functionType(FunctionType(
-                contextReceivers: contextReceivers,
-                receiver: receiver,
-                params: params,
-                returnType: returnType,
+                contextReceivers: Array(typeArgs[..<Int(plan.contextEnd)]),
+                receiver: plan.receiverIndex == .max ? nil : typeArgs[Int(plan.receiverIndex)],
+                params: Array(typeArgs[Int(plan.parameterStart)..<returnIndex]),
+                returnType: typeArgs[returnIndex],
                 isSuspend: false,
                 nullability: classType.nullability
             )))
-
-        default:
-            diagnostics?.error(
-                diagnosticCode(hasContextFunctionTypeParams: contextAnnotation != nil),
-                functionTypeAnnotationMessage(
-                    hasExtensionFunctionType: hasExtensionFunctionType,
-                    hasContextFunctionTypeParams: contextAnnotation != nil,
-                    detail: "requires a FunctionN type."
-                ),
-                range: range
+        case .missingContextCount:
+            message = "ContextFunctionTypeParams requires a non-negative count argument."
+        case .invalidContextCount:
+            message = "ContextFunctionTypeParams count must be a non-negative Int literal."
+        case .requiresFunctionN, .wrongArgumentCount:
+            let detail = outcome == .requiresFunctionN
+                ? "requires a FunctionN type."
+                : "requires Function\(arity) to have exactly \(UInt64(arity) + 1) type arguments."
+            message = functionTypeAnnotationMessage(
+                hasExtensionFunctionType: hasExtensionFunctionType,
+                hasContextFunctionTypeParams: contextAnnotation != nil,
+                detail: detail
             )
-            return types.errorType
+        case .contextCountExceedsArity:
+            message = "ContextFunctionTypeParams count \(contextCount) exceeds Function\(arity) arity."
+        case .missingReceiver:
+            message = "ExtensionFunctionType requires a receiver type after ContextFunctionTypeParams context receivers."
+        case .extensionOnFunctionZero:
+            message = "ExtensionFunctionType requires a receiver type and cannot be applied to Function0."
         }
+        let code = plan.isContextDiagnostic ? "KSWIFTK-SEMA-CONTEXT-FN-TYPE" : "KSWIFTK-SEMA-EXTFN-TYPE"
+        diagnostics?.error(code, message, range: range)
+        return types.errorType
     }
 
     static func isExtensionFunctionTypeAnnotation(_ annotation: AnnotationNode) -> Bool {
@@ -138,33 +131,13 @@ enum ExtensionFunctionTypeSupport {
         KnownCompilerAnnotation.contextFunctionTypeParams.matches(annotation.name)
     }
 
-    private static func parseContextFunctionTypeParamsCount(
-        _ annotation: AnnotationNode,
-        diagnostics: DiagnosticEngine?,
-        range: SourceRange?
-    ) -> Int? {
-        guard let argument = annotation.arguments.first else {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-CONTEXT-FN-TYPE",
-                "ContextFunctionTypeParams requires a non-negative count argument.",
-                range: range
-            )
-            return nil
+    private static func contextArgument(_ annotation: AnnotationNode?) -> (ContextArgumentKind, UInt64) {
+        guard let annotation else { return (.absent, 0) }
+        guard let argument = annotation.arguments.first else { return (.missing, 0) }
+        guard let count = Int(SemaAnnotationArgument.value(argument)), let word = UInt64(exactly: count) else {
+            return (.invalid, 0)
         }
-        let value = SemaAnnotationArgument.value(argument)
-        guard let count = Int(value), count >= 0 else {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-CONTEXT-FN-TYPE",
-                "ContextFunctionTypeParams count must be a non-negative Int literal.",
-                range: range
-            )
-            return nil
-        }
-        return count
-    }
-
-    private static func diagnosticCode(hasContextFunctionTypeParams: Bool) -> String {
-        hasContextFunctionTypeParams ? "KSWIFTK-SEMA-CONTEXT-FN-TYPE" : "KSWIFTK-SEMA-EXTFN-TYPE"
+        return (.count, word)
     }
 
     private static func functionTypeAnnotationMessage(
