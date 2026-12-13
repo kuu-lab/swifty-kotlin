@@ -11,6 +11,38 @@ extension KIRLoweringDriver {
     ) -> KIRExprID {
         let propertyName = sema.symbols.symbol(propertySymbol)?.name ?? interner.intern("")
         let propertyType = sema.symbols.propertyType(for: propertySymbol) ?? sema.types.anyType
+        let ownerKind = sema.symbols.parentSymbol(for: propertySymbol)
+            .flatMap { sema.symbols.symbol($0)?.kind }
+        let extensionReceiverType = sema.symbols.extensionPropertyReceiverType(for: propertySymbol)
+        let isMutable = sema.symbols.symbol(propertySymbol)?.flags.contains(.mutable) == true
+        let hasDelegateValue = delegateValue != nil
+        func plan(wrapperAvailable: Bool) -> LeanPropertyStubCreatePlanner.Decision {
+            LeanPropertyStubCreatePlanner.decide(
+                isLocal: isLocal,
+                ownerKind: ownerKind,
+                hasExtensionReceiver: extensionReceiverType != nil,
+                isMutable: isMutable,
+                wrapperAvailable: wrapperAvailable,
+                hasDelegateValue: hasDelegateValue
+            )
+        }
+        var decision = plan(wrapperAvailable: true)
+        if decision.stubKind == .realWrapper {
+            if let wrapperValue = lambdaLowerer.lowerDelegatedPropertyStubWrapper(
+                propertySymbol: propertySymbol,
+                propertyName: propertyName,
+                decision: decision,
+                ast: ast,
+                sema: sema,
+                arena: arena,
+                interner: interner,
+                instructions: &body.instructions
+            ) {
+                return wrapperValue
+            }
+            decision = plan(wrapperAvailable: false)
+        }
+
         let propertyNameExprID = arena.appendExpr(
             .stringLiteral(propertyName),
             type: sema.types.stringType
@@ -27,15 +59,10 @@ extension KIRLoweringDriver {
         let qualifiedName = sema.symbols.symbol(propertySymbol)?.fqName
             .map(interner.resolve)
             .joined(separator: ".") ?? interner.resolve(propertyName)
-        let receiverTypeSig = sema.symbols.extensionPropertyReceiverType(for: propertySymbol)
+        let receiverTypeSig = extensionReceiverType
             .map { sema.types.displayName(of: $0, symbols: sema.symbols, interner: interner) } ?? ""
-        let ownerKind = sema.symbols.parentSymbol(for: propertySymbol)
-            .flatMap { sema.symbols.symbol($0)?.kind }
-        let hasReceiver = sema.symbols.extensionPropertyReceiverType(for: propertySymbol) != nil
-            || ownerKind.map { [.class, .interface, .object, .enumClass, .annotationClass].contains($0) } == true
-        let isMutable = sema.symbols.symbol(propertySymbol)?.flags.contains(.mutable) == true
         let identity = interner.intern(
-            "delegate-property:\(qualifiedName):id=\(propertySymbol.rawValue):receiver=\(receiverTypeSig):return=\(interner.resolve(returnTypeSig)):arity=\(hasReceiver ? 1 : 0):mutable=\(isMutable)"
+            "delegate-property:\(qualifiedName):id=\(propertySymbol.rawValue):receiver=\(receiverTypeSig):return=\(interner.resolve(returnTypeSig)):arity=\(decision.shape.arity):mutable=\(decision.shape.isMutable)"
         )
         let identityExprID = arena.appendExpr(
             .stringLiteral(identity),
@@ -44,8 +71,9 @@ extension KIRLoweringDriver {
         body.append(.constValue(result: identityExprID, value: .stringLiteral(identity)))
         let stubCalleeName: String
         var stubArguments = [propertyNameExprID, returnTypeExprID, identityExprID]
-        if isLocal {
-            let isMutableFlag: Int64 = isMutable ? 1 : 0
+        switch decision.stubKind {
+        case .localStub:
+            let isMutableFlag: Int64 = decision.shape.isMutable ? 1 : 0
             let isMutableExprID = arena.appendExpr(
                 .intLiteral(isMutableFlag),
                 type: sema.types.intType
@@ -53,22 +81,13 @@ extension KIRLoweringDriver {
             body.append(.constValue(result: isMutableExprID, value: .intLiteral(isMutableFlag)))
             stubArguments.append(isMutableExprID)
             stubCalleeName = "__kk_kproperty_stub_create_local"
-        } else {
-            if let wrapperValue = lambdaLowerer.lowerDelegatedPropertyStubWrapper(
-                propertySymbol: propertySymbol,
-                propertyName: propertyName,
-                ast: ast,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &body.instructions
-            ) {
-                return wrapperValue
-            }
-            let arityExprID = arena.appendExpr(.intLiteral(hasReceiver ? 1 : 0), type: sema.types.intType)
-            body.append(.constValue(result: arityExprID, value: .intLiteral(hasReceiver ? 1 : 0)))
-            let isMutableExprID = arena.appendExpr(.intLiteral(isMutable ? 1 : 0), type: sema.types.intType)
-            body.append(.constValue(result: isMutableExprID, value: .intLiteral(isMutable ? 1 : 0)))
+        case .cachedTypedStub:
+            let arity = Int64(decision.shape.arity)
+            let arityExprID = arena.appendExpr(.intLiteral(arity), type: sema.types.intType)
+            body.append(.constValue(result: arityExprID, value: .intLiteral(arity)))
+            let isMutableFlag: Int64 = decision.shape.isMutable ? 1 : 0
+            let isMutableExprID = arena.appendExpr(.intLiteral(isMutableFlag), type: sema.types.intType)
+            body.append(.constValue(result: isMutableExprID, value: .intLiteral(isMutableFlag)))
             let returnTypeKTypeRaw = lowerKTypeExpr(
                 for: propertyType,
                 sema: sema,
@@ -78,19 +97,21 @@ extension KIRLoweringDriver {
             )
             stubArguments.append(contentsOf: [returnTypeKTypeRaw, arityExprID, isMutableExprID])
             stubCalleeName = "__kk_kproperty_stub_create_cached_typed"
+        case .realWrapper:
+            preconditionFailure("LeanPropertyStubCreatePlanner returned an unmaterialized wrapper plan")
         }
         let kPropertyExprID = arena.appendTemporary(type: sema.types.anyType
         )
         body.append(
             .call(callee: interner.intern(stubCalleeName), arguments: stubArguments, result: kPropertyExprID, canThrow: false)
         )
-        if !isLocal {
+        if decision.attachDescription {
             lambdaLowerer.emitFunctionDescription(
                 value: kPropertyExprID,
                 description: lambdaLowerer.propertyReferenceDescription(
                     memberName: propertyName,
                     propertySymbol: propertySymbol,
-                    isMutable: isMutable,
+                    isMutable: decision.shape.isMutable,
                     returnType: propertyType,
                     sema: sema,
                     interner: interner
@@ -105,7 +126,10 @@ extension KIRLoweringDriver {
         // The stub object is cached per property identity while member
         // delegates differ per instance, so the delegate handle is pointed at
         // it right before each call rather than baked into creation.
-        if let delegateValue, !isLocal {
+        if decision.attachDelegateHandle {
+            guard let delegateValue else {
+                preconditionFailure("LeanPropertyStubCreatePlanner requested a missing delegate handle")
+            }
             let setDelegateResult = arena.appendTemporary(type: sema.types.intType
             )
             body.append(.call(

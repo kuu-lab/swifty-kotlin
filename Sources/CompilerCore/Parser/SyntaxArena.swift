@@ -47,6 +47,14 @@ public final class SyntaxArena: @unchecked Sendable {
 
     public init() {}
 
+    func makeSnapshotCopy() -> SyntaxArena {
+        let copy = SyntaxArena()
+        copy.nodes = nodes
+        copy.children = children
+        copy.tokens = tokens
+        return copy
+    }
+
     public func appendToken(_ token: Token) -> TokenID {
         let id = Int32(tokens.count)
         tokens.append(token)
