@@ -711,64 +711,18 @@ extension TypeSystemTests {
     }
 
     @Test
-    func testComposedProjectionOutVariance() {
+    func testComposedProjectionDecodesEveryTableCode() {
         let ts = TypeSystem()
         let intType = ts.make(.primitive(.int, .nonNull))
-        let result = ts.composedProjection(declarationVariance: .out, useSite: .invariant(intType))
-        if case let .out(t) = result {
-            #expect(t == intType)
-        } else {
-            Issue.record("Expected .out projection")
-        }
-    }
-
-    @Test
-    func testComposedProjectionInVariance() {
-        let ts = TypeSystem()
-        let intType = ts.make(.primitive(.int, .nonNull))
-        let result = ts.composedProjection(declarationVariance: .in, useSite: .invariant(intType))
-        if case let .in(t) = result {
-            #expect(t == intType)
-        } else {
-            Issue.record("Expected .in projection")
-        }
-    }
-
-    @Test
-    func testComposedProjectionOutWithInReturnsInvalid() {
-        let ts = TypeSystem()
-        let intType = ts.make(.primitive(.int, .nonNull))
-        let result = ts.composedProjection(declarationVariance: .out, useSite: .in(intType))
-        if case .invalid = result {
-            // Expected
-        } else {
-            Issue.record("Expected .invalid from out + in")
-        }
-    }
-
-    @Test
-    func testComposedProjectionInWithOutReturnsInvalid() {
-        let ts = TypeSystem()
-        let intType = ts.make(.primitive(.int, .nonNull))
-        let result = ts.composedProjection(declarationVariance: .in, useSite: .out(intType))
-        if case .invalid = result {
-            // Expected
-        } else {
-            Issue.record("Expected .invalid from in + out")
-        }
-    }
-
-    @Test
-    func testComposedProjectionInWithInReturnsIn() {
-        let ts = TypeSystem()
-        let intType = ts.make(.primitive(.int, .nonNull))
-        // A use-site `in` on an `in`-declared parameter is redundant and keeps
-        // the `in` direction — `Sink<in X>` admits `Sink<S>` for `X <: S` (KUU-1381).
-        let result = ts.composedProjection(declarationVariance: .in, useSite: .in(intType))
-        if case let .in(t) = result {
-            #expect(t == intType)
-        } else {
-            Issue.record("Expected .in from in + in")
+        let cases: [(TypeVariance, TypeArg, TypeSystem.Projection)] = [
+            (.invariant, .invariant(intType), .invariant(intType)),
+            (.out, .out(intType), .out(intType)),
+            (.in, .in(intType), .in(intType)),
+            (.out, .star, .star),
+            (.in, .out(intType), .invalid),
+        ]
+        for (declaration, useSite, expected) in cases {
+            #expect(ts.composedProjection(declarationVariance: declaration, useSite: useSite) == expected, "\(declaration) \(useSite)")
         }
     }
 

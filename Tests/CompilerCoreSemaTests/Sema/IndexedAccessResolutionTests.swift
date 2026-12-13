@@ -15,7 +15,7 @@ struct IndexedGetExtensionApplicabilityTests {
         fun directOperatorCall(settings: Settings): Int? = settings.get("x")
         fun ordinaryCall(settings: Settings): Int? = settings.read("x")
         fun explicitTypeArgument(settings: Settings): Int? = settings.get<Int>("x")
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -41,7 +41,7 @@ struct IndexedGetExtensionApplicabilityTests {
             b[0]
             c[0u]
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -60,7 +60,7 @@ struct IndexedGetExtensionApplicabilityTests {
         class Slots { operator fun get(index: Int): Int = index }
         operator fun Slots.get(index: Int): String = "extension"
         fun probe(slots: Slots): Int = slots[0]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let callee = try indexedCallee(in: ctx)
@@ -73,7 +73,7 @@ struct IndexedGetExtensionApplicabilityTests {
         let ctx = try semaContext(from: """
         operator fun Map<Char, Char>.get(key: String): Int = 1
         fun probe(map: Map<Char, Char>, key: Char?): Char? = map[key]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let callee = try indexedCallee(in: ctx)
@@ -99,7 +99,7 @@ struct IndexedGetExtensionApplicabilityTests {
         fun nonOperator(grid: List<Int>) = grid[NonOperatorKey()]
         fun wrongArity(grid: List<Int>) = grid[ArityKey()]
         fun wrongBound(grid: List<String>) = grid[BoundKey()]
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -125,7 +125,7 @@ struct IndexedGetExtensionApplicabilityTests {
             val box = Box("value")
             box[0]
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics
         #expect(diagnostics.filter { $0.code == "KSWIFTK-SEMA-0024" }.count == 2,
@@ -156,7 +156,7 @@ struct IndexedGetExtensionApplicabilityTests {
             import operators.get
             fun probe(slots: Slots): Int = slots["key"]
             """,
-        ], expecting: visibility == "private" ? [.error(atLeast: true)] : [])
+        ], expecting: visibility == "private" ? [.error(atLeast: true)] : [], includeStdlib: true)
         #expect(ctx.diagnostics.hasError == (visibility == "private"), "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -172,7 +172,7 @@ struct IndexedGetExtensionApplicabilityTests {
         }
         operator fun Slots.get(index: Key): Int = 3
         fun probe(slots: Slots): Int = slots[Key()]
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" },
                 "\(ctx.diagnostics.diagnostics)")
     }
@@ -186,7 +186,7 @@ struct IndexedGetExtensionApplicabilityTests {
             println(relations[key])
             println(relations.get(key))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -204,7 +204,7 @@ struct IndexedGetExtensionApplicabilityTests {
             println(2 + grid.get(Point(0, 0)))
             println(2 + grid.at(Point(0, 0)))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -223,7 +223,7 @@ struct IndexedGetExtensionApplicabilityTests {
             override fun set(index: Int, element: Int): Int = 0
         }
         fun read(probe: Probe): Int = probe[0]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let callee = try indexedCallee(in: ctx)
@@ -250,7 +250,7 @@ struct IndexedAssignExtensionScopeTests {
         data class Point(val x:Int,val y:Int)
         operator fun Array<CharArray>.set(at:Point,c:Char){this[at.y][at.x]=c}
         fun main(){val values=mutableMapOf<Point,Int>();values[Point(0,0)]=1;println(values.values)}
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try mapSetter(in: ctx)
         let symbol = try #require(sema.symbols.symbol(callee))
@@ -265,7 +265,7 @@ struct IndexedAssignExtensionScopeTests {
         data class Point(val x: Int, val y: Int)
         operator fun MutableMap<Point, Int>.set(at: Point, value: Int) { put(at, value + 1) }
         fun main() { val values = mutableMapOf<Point, Int>(); values[Point(0, 0)] = 1 }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let (sema, callee) = try mapSetter(in: ctx)
         let file = try #require(sema.symbols.sourceFileID(for: callee))
@@ -281,7 +281,7 @@ struct IndexedAssignExtensionScopeTests {
             commands["c1"] = "239"
             commands["c1"] += "932"
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let (sema, callee) = try compoundMapSetter(in: ctx)
@@ -298,7 +298,7 @@ struct IndexedAssignExtensionScopeTests {
         }
         operator fun Bucket.set(index: Int, value: String) {}
         fun use(bucket: Bucket) { bucket[0] += "932" }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -321,7 +321,7 @@ struct IndexedAssignExtensionScopeTests {
         """
         try withTemporaryFile(contents: declaration) { privatePath in
             try withTemporaryFile(contents: usage) { usagePath in
-                let ctx = makeCompilationContext(inputs: [privatePath, usagePath])
+                let ctx = makeCompilationContext(inputs: [privatePath, usagePath], includeStdlib: true)
                 try runSema(ctx)
                 #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -342,7 +342,7 @@ struct IndexedAssignExtensionScopeTests {
         operator fun Box.set(index: Long, value: String) {}
         operator fun Other.set(index: Int, value: String) {}
         fun use(box: Box, index: Int) { box[index] += "!" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0002" })
         let sema = try #require(ctx.sema)
@@ -356,7 +356,7 @@ struct IndexedAssignExtensionScopeTests {
         data class Point(val x: Int, val y: Int)
         operator fun Array<CharArray>.set(at: Point, c: Char) { this[at.y][at.x] = c }
         fun main() { val values = mutableMapOf<Point, Int>(); \(assignment) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected invalid map assignment to be rejected")
     }
 
@@ -412,7 +412,7 @@ struct IndexedMemberExtensionScopeTests {
                 val y = x[0]++
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)

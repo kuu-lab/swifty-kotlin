@@ -6,8 +6,6 @@ typedef struct {
     size_t count;
 } file_sha256_input;
 
-extern lean_object *kswiftk_lean_file_sha256_digest(size_t context, size_t count);
-
 uint8_t kswiftk_lean_file_sha256_read_byte(size_t context, size_t index) {
     const file_sha256_input *input = (const file_sha256_input *)context;
     return index < input->count ? input->bytes[index] : 0;

@@ -40,7 +40,7 @@ struct JsStaticAnnotationTests {
                 println(Ordinary.computed)
                 println(Contract.message())
             }
-            """)
+            """, includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -103,7 +103,7 @@ struct JsStaticAnnotationTests {
             fun main() {
                 println(JsHolder.message())
             }
-            """)
+            """, includeStdlib: true)
 
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
@@ -127,7 +127,7 @@ struct JsStaticAnnotationTests {
             fun optedInUse(): String = JsHolder.message()
 
             fun unoptedUse(): String = JsHolder.message()
-            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 1)])
+            """, expecting: [.warning("KSWIFTK-SEMA-OPT-IN", count: 1)], includeStdlib: true)
             let optInWarnings = scoped.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
             }
@@ -174,7 +174,7 @@ struct JsStaticAnnotationTests {
             }
 
             fun main() {}
-            """)
+            """, includeStdlib: true)
             try runSema(ctx)
 
             let diagnostics = ctx.diagnostics.diagnostics
@@ -214,7 +214,7 @@ struct JsStaticAnnotationTests {
             fun invalidArguments() {}
 
             fun main() {}
-            """)
+            """, includeStdlib: true)
             try runSema(invalid)
             #expect(invalid.diagnostics.hasError, "\(invalid.diagnostics.diagnostics)")
             #expect(invalid.diagnostics.diagnostics.filter {
@@ -240,7 +240,7 @@ struct JsStaticAnnotationTests {
             }
 
             fun useMessage(): String = Holder.optedMessage() + Holder.unoptedMessage()
-            """)
+            """, includeStdlib: true)
             #expect(!missingOptIn.diagnostics.hasError, "\(missingOptIn.diagnostics.diagnostics)")
             #expect(missingOptIn.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.severity == .warning
@@ -256,7 +256,7 @@ struct JsStaticAnnotationTests {
             }
 
             fun useMessage(): String = Holder.message()
-            """)
+            """, includeStdlib: true)
             #expect(!enclosingClassOptIn.diagnostics.hasError, "\(enclosingClassOptIn.diagnostics.diagnostics)")
             #expect(!enclosingClassOptIn.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" }, "\(enclosingClassOptIn.diagnostics.diagnostics)")
         }
@@ -289,7 +289,7 @@ struct JsReadonlyArrayViewTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
         let acceptedErrors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(acceptedErrors.isEmpty, "Expected view read conversions to resolve: \(acceptedErrors)")

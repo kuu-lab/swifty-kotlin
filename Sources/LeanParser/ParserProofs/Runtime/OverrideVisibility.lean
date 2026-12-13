@@ -1,11 +1,13 @@
 /-
 Record-shaped override visibility comparison for the generated scalar binding.
 -/
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.OverrideVisibility
 
 namespace ParserProofs.Runtime.OverrideVisibility
 
 open ParserProofs.OverrideVisibility
+open ParserProofs.GeneratedEnumCodes
 
 structure Input where
   child : UInt8
@@ -14,12 +16,12 @@ structure Input where
 structure Result where
   comparison : UInt8
 
-private def decodeVisibility : UInt8 → Option Visibility
-  | 0 => some .privateMember
-  | 1 => some .internalMember
-  | 2 => some .protectedMember
-  | 3 => some .publicMember
-  | _ => none
+private def decodeVisibility (tag : UInt8) : Option Visibility :=
+  if tag.toNat == swiftVisibilityPrivate then some .privateMember
+  else if tag.toNat == swiftVisibilityInternal then some .internalMember
+  else if tag.toNat == swiftVisibilityProtected then some .protectedMember
+  else if tag.toNat == swiftVisibilityPublic then some .publicMember
+  else none
 
 private def encodeComparison : Comparison → UInt8
   | .equal => 0
