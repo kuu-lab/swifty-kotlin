@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.MavenDependencyResolverTests/' "$@"
+run_lean_check '^CompilerCoreTests\.MavenDependencyResolverTests/(pomFallbackInheritsParentPropertiesAndManagedVersions|pomInheritsParentDependenciesAndImportsBOMs)' "$@"

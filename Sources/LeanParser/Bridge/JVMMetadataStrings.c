@@ -1,8 +1,6 @@
 #include "../BridgeSupport.h"
 #include <stdlib.h>
 
-extern lean_object *kswiftk_lean_jvm_metadata_strings_compute(lean_obj_arg input);
-
 uint64_t *kswiftk_lean_parser_jvm_metadata_strings(const uint64_t *words, size_t count, size_t *written) {
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
 
