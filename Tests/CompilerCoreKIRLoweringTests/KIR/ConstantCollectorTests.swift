@@ -36,7 +36,7 @@ struct ConstantCollectorTests {
     ]
 
     private static let _sharedPosCtx = Result<CompilationContext, any Error> {
-        let ctx = try semaContext(from: Self.sharedPosSources)
+        let ctx = try semaContext(from: Self.sharedPosSources, includeStdlib: true)
         return ctx
     }
 
@@ -45,7 +45,7 @@ struct ConstantCollectorTests {
     }
 
     private static let _sharedNegCtx = Result<CompilationContext, any Error> {
-        let ctx = try semaContext(from: Self.sharedNegSources)
+        let ctx = try semaContext(from: Self.sharedNegSources, includeStdlib: true)
         return ctx
     }
 
@@ -253,7 +253,7 @@ struct ConstantCollectorTests {
             val answer: Int = 42
                 get() = 7
             """
-        ])
+        ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
@@ -275,7 +275,7 @@ struct ConstantCollectorTests {
                 get() = compute()
             fun compute() = 7
             """
-        ])
+        ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)

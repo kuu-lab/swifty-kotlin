@@ -1,1 +1,2 @@
-run_lean_check '^CompilerCoreSemaTests\.ConflictingClassUpperBoundsTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.ConflictingClassUpperBoundsTests/(classifiesBeforeComparingAndStopsAtFirstConflict|skipsSubtypeQueriesWithFewerThanTwoClassLikeBounds)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ConflictingClassUpperBoundsTests/(reportsTheFirstIncomparablePairInDeclarationOrder)' "$@"

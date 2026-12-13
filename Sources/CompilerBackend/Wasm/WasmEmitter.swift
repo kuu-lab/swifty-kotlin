@@ -13,6 +13,7 @@ import CompilerCore
 public enum WasmEmitterError: Error, CustomStringConvertible {
     case nonLaminarControlFlow(String)
     case leanBranchDepthUnavailable(String)
+    case leanVirtualCallPlanUnavailable(String)
 
     public var description: String {
         switch self {
@@ -20,6 +21,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emitter: non-laminar control flow in '\(name)'"
         case let .leanBranchDepthUnavailable(name):
             "wasm emitter: Lean branch-depth lookup unavailable in '\(name)'"
+        case let .leanVirtualCallPlanUnavailable(name):
+            "wasm emitter: Lean virtual call plan unavailable in '\(name)'"
         }
     }
 
@@ -29,6 +32,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "KSWIFTK-WASM-0003"
         case .leanBranchDepthUnavailable:
             "KSWIFTK-WASM-0004"
+        case .leanVirtualCallPlanUnavailable:
+            "KSWIFTK-WASM-0005"
         }
     }
 
@@ -38,8 +43,16 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emission failed: \(self)"
         case .leanBranchDepthUnavailable:
             "wasm branch-depth lookup failed: \(self)"
+        case .leanVirtualCallPlanUnavailable:
+            "wasm virtual call planning failed: \(self)"
         }
     }
+}
+
+private enum WasmExportSelectionError: Error, CustomStringConvertible {
+    case unavailable
+
+    var description: String { "wasm emitter: Lean export selection unavailable" }
 }
 
 enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
@@ -1074,37 +1087,21 @@ final class WasmModuleContext {
         guard let types, let symbols,
               let receiver = symbols.functionSignature(for: symbol)?.receiverType
         else { return nil }
-        let kind: String
+        let receiverKind: WasmUnsignedRangeReceiver
         switch types.kind(of: receiver) {
-        case .primitive(.uint, _), .primitive(.ubyte, _), .primitive(.ushort, _):
-            kind = "uint"
-        case .primitive(.ulong, _):
-            kind = "ulong"
+        case .primitive(.uint, _): receiverKind = .uint
+        case .primitive(.ubyte, _): receiverKind = .ubyte
+        case .primitive(.ushort, _): receiverKind = .ushort
+        case .primitive(.ulong, _): receiverKind = .ulong
         case let .classType(receiverClass):
-            switch symbols.symbol(receiverClass.classSymbol)?.fqName.map(interner.resolve) {
-            case ["kotlin", "ranges", "UIntRange"], ["kotlin", "ranges", "UIntProgression"],
-                 ["kotlin", "ranges", "UIntProgression", "Companion"]:
-                kind = "uint"
-            case ["kotlin", "ranges", "ULongRange"], ["kotlin", "ranges", "ULongProgression"],
-                 ["kotlin", "ranges", "ULongProgression", "Companion"]:
-                kind = "ulong"
-            default:
-                return nil
-            }
+            guard let owner = symbols.symbol(receiverClass.classSymbol) else { return nil }
+            receiverKind = .nominal(owner.fqName.map(interner.resolve))
         default:
             return nil
         }
-        switch (member, argumentCount) {
-        case ("iterator", 1): return "__kk_\(kind)_range_iterator"
-        case ("step", 1): return "__kk_\(kind)_range_step"
-        case ("step", 2): return "__kk_\(kind)_step"
-        case ("rangeTo", 2): return "__kk_\(kind)_rangeTo"
-        case ("until", 2), ("rangeUntil", 2):
-            return kind == "uint" ? "__kk_uint_rangeUntil" : "__kk_op_ulong_rangeUntil"
-        case ("downTo", 2): return "__kk_\(kind)_downTo"
-        case ("fromClosedRange", 4): return "__kk_\(kind)_progression_fromClosedRange"
-        default: return nil
-        }
+        return selectWasmUnsignedRangeIntrinsicWithLean(
+            receiver: receiverKind, member: member, argumentCount: argumentCount
+        )
     }
 
     func primitiveCompanionGetterConstant(for getter: SymbolID?) -> KIRExprKind? {
@@ -1336,18 +1333,25 @@ public struct WasmEmitter {
             throw first
         }
 
-        var exportedNames: Set<String> = []
-        for function in functions {
-            let rawName = ctx.symbols?.externalLinkName(for: function.symbol)
+        let candidates = functions.compactMap { function -> (name: String, index: Int)? in
+            guard let index = ctx.functionIndexBySymbol[function.symbol] else { return nil }
+            let name = ctx.symbols?.externalLinkName(for: function.symbol)
                 ?? interner.resolve(function.name)
-            let exportName = sanitizeExportName(rawName)
-            guard !exportName.isEmpty, exportedNames.insert(exportName).inserted,
-                  let index = ctx.functionIndexBySymbol[function.symbol] else { continue }
-            ctx.module.addExport(name: exportName, kind: .function, index: index)
+            return (name, index)
         }
-
-        if let entrySymbol, let entryIndex = ctx.functionIndexBySymbol[entrySymbol] {
-            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex)
+        let entryIndex = entrySymbol.flatMap { ctx.functionIndexBySymbol[$0] }
+        guard let exports = selectWasmExportsWithLean(
+            names: candidates.map(\.name), isWASI: ctx.isWASI, hasEntry: entryIndex != nil
+        ) else {
+            let error = WasmExportSelectionError.unavailable
+            diagnostics?.error("KSWIFTK-WASM-0003", "wasm emission failed: \(error)", range: nil)
+            throw error
+        }
+        for export in exports.functions {
+            ctx.module.addExport(name: export.name, kind: .function, index: candidates[export.position].index)
+        }
+        if let entryIndex, let exportName = exports.entryName {
+            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex, exportName: exportName)
         }
 
         // Memory sizing: data segments are placed as they are discovered, so
@@ -1363,7 +1367,7 @@ public struct WasmEmitter {
         }
         ctx.module.setGlobalInitialValue(index: ctx.dataEndGlobal, value: heap.base)
         ctx.module.memoryMinPages = heap.pages
-        ctx.module.exportMemoryName = "memory"
+        ctx.module.exportMemoryName = exports.memoryName
 
         if !ctx.stubbedCallees.isEmpty {
             let dumpAll = ProcessInfo.processInfo.environment["KSWIFTK_WASM_ALL_STUBS"] != nil
@@ -1386,7 +1390,7 @@ public struct WasmEmitter {
         )
     }
 
-    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int) {
+    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int, exportName: String) {
         var code = WasmCode()
         code.call(entryIndex)
         code.op(WasmOpcode.drop)
@@ -1434,22 +1438,6 @@ public struct WasmEmitter {
             name: "$__kk_wasm_start"
         )
         ctx.module.setBody(body.bytes, forFunctionIndex: index)
-        ctx.module.addExport(
-            name: ctx.isWASI ? "_start" : "main",
-            kind: .function,
-            index: index
-        )
-    }
-
-    private func sanitizeExportName(_ name: String) -> String {
-        var out = ""
-        for character in name {
-            if character.isLetter || character.isNumber || character == "_" || character == "$" {
-                out.append(character)
-            } else {
-                out.append("_")
-            }
-        }
-        return out
+        ctx.module.addExport(name: exportName, kind: .function, index: index)
     }
 }

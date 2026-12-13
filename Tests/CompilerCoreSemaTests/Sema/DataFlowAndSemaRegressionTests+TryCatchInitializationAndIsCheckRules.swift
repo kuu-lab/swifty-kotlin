@@ -250,7 +250,7 @@ private func sharedDataFlowTryCatchCtx() throws -> (ctx: CompilationContext, pat
     ]
     var result: (ctx: CompilationContext, paths: [String])?
     try withTemporaryFiles(contents: sources) { paths in
-        let ctx = makeCompilationContext(inputs: paths)
+        let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
         try runSema(ctx)
         result = (ctx, paths)
     }
@@ -274,7 +274,7 @@ extension DataFlowAndSemaRegressionTests {
             }
             """,
         ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             assertNoDiagnostic("KSWIFTK-SEMA-0085", in: ctx.diagnostics.diagnostics)
             let ast = try #require(ctx.ast)
@@ -315,7 +315,8 @@ extension DataFlowAndSemaRegressionTests {
             "package known; class Error",
             "fun caught() = try { 1 } catch (e: unknown.Error) { 2 }",
         ],
-            expecting: [.anySeverity("KSWIFTK-SEMA-0085", atLeast: true)]
+            expecting: [.anySeverity("KSWIFTK-SEMA-0085", atLeast: true)],
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0085" })
     }
