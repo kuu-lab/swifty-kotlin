@@ -1,4 +1,5 @@
 import Std.Data.HashSet
+import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
 
@@ -318,10 +319,9 @@ def amScan (params : AMParams) (paramCount argCount : Nat) (args : List AMArg) :
     requiredTree := requiredTree, callableTree := callableTree, mappingReversed := [] }
   let rec go (st : AMState) (argIndex : Nat) : List AMArg → Option AMState
     | [] => some st
-    | a :: rest =>
-      match amStep params paramCount argCount st argIndex a with
-      | none => none
-      | some st' => go st' (argIndex + 1) rest
+    | a :: rest => do
+      let st' ← amStep params paramCount argCount st argIndex a
+      go st' (argIndex + 1) rest
   match go initial 0 args with
   | none => .failure
   | some st =>
@@ -408,16 +408,14 @@ def classify (superclassMembers : List Nat) (uncovered : List InterfaceProvider)
     Option Conflict :=
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
-  else
-    match (uncovered.map (·.depth)).min? with
-    | none => none
-    | some depth =>
-      let nearest := uncovered.filter (·.depth == depth)
-      let branches := (nearest.map (·.directInterface)).eraseDups
-      if nearest.any (·.isConcrete) && 1 < (nearest.map (·.implementation)).eraseDups.length &&
-          1 < branches.length then
-        some (.interfaces (branches.mergeSort (· ≤ ·)))
-      else none
+  else do
+    let depth ← (uncovered.map (·.depth)).min?
+    let nearest := uncovered.filter (·.depth == depth)
+    let branches := (nearest.map (·.directInterface)).eraseDups
+    if nearest.any (·.isConcrete) && 1 < (nearest.map (·.implementation)).eraseDups.length &&
+        1 < branches.length then
+      some (.interfaces (branches.mergeSort (· ≤ ·)))
+    else none
 
 def decide (inherits : Nat → Nat → Bool) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
@@ -552,13 +550,16 @@ abbrev Shape := UInt64
 def tag (shape : Shape) : UInt64 := shape &&& 255
 def nullability (shape : Shape) : UInt64 := (shape >>> 8) &&& 3
 def nullableMatch (lhs rhs : Shape) : Bool :=
-  nullability lhs == nullability rhs || nullability lhs == 2 || nullability rhs == 2
+  nullability lhs == nullability rhs ||
+    nullability lhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64 ||
+    nullability rhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64
 
 def interfaceWildcard (allowed : Bool) (rhs : Shape) : Bool :=
   allowed && tag rhs == 6
 
 def unitMatch (lhs rhs : Shape) : Bool :=
-  (nullability lhs == 2) != (nullability rhs == 2)
+  (nullability lhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64) !=
+    (nullability rhs == ParserProofs.GeneratedEnumCodes.nullabilityPlatformType.toUInt64)
 
 def projectionTag (arg : UInt64) : UInt64 := arg >>> 32
 

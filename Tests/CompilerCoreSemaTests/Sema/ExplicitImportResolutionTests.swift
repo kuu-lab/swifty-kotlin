@@ -66,7 +66,7 @@ struct ExplicitImportResolutionTests {
 
     @Test(arguments: [false, true])
     func companionPropertyDirectImportsResolve(useArtifact: Bool) throws {
-        let source = try repositoryFileSource("Scripts/diff_cases/companion_property_direct_import.kt")
+        let source = try repositoryFileSource("Tests/SharedFixtures/Kotlin/companion_property_direct_import.kt")
         let ctx = try context(source: source, useArtifact: useArtifact)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
