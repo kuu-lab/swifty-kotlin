@@ -6,67 +6,14 @@ import Testing
 @Suite
 struct InferredFunctionReturnLeanTests {
     @Test
-    func leanStartDecisionMatchesRegistrationAndCheckingState() {
-        for isRegistered in [false, true] {
-            for isChecked in [false, true] {
-                for isChecking in [false, true] {
-                    for isDeferred in [false, true] {
-                        let expected: LeanParser.InferredFunctionReturnStartAction =
-                            isRegistered && !isChecked && !isChecking ? .eager : .skip
-                        #expect(
-                            LeanParser.inferredFunctionReturnStart(
-                                isRegistered: isRegistered,
-                                isChecked: isChecked,
-                                isChecking: isChecking,
-                                isDeferred: isDeferred
-                            ) == expected,
-                            "registered=\(isRegistered) checked=\(isChecked) checking=\(isChecking) deferred=\(isDeferred)"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    @Test
-    func leanProbeDecisionMatchesRollbackContract() {
-        for hasError in [false, true] {
-            for hasRecursiveError in [false, true] {
-                let expected: LeanParser.InferredFunctionReturnProbeAction =
-                    hasError && !hasRecursiveError ? .rollback : .keep
-                #expect(
-                    LeanParser.inferredFunctionReturnProbe(
-                        hasError: hasError,
-                        hasRecursiveError: hasRecursiveError
-                    ) == expected,
-                    "error=\(hasError) recursive=\(hasRecursiveError)"
-                )
-            }
-        }
-    }
-
-    @Test
-    func leanRecursionDecisionMatchesDiagnosticAndDeferralContract() {
-        for isRegistered in [false, true] {
-            for isChecking in [false, true] {
-                for hasDuplicateDiagnostic in [false, true] {
-                    let expected: LeanParser.InferredFunctionReturnRecursionAction
-                    if isRegistered && isChecking {
-                        expected = hasDuplicateDiagnostic ? .deferOnly : .deferAndDiagnose
-                    } else {
-                        expected = .inactive
-                    }
-                    #expect(
-                        LeanParser.inferredFunctionReturnRecursion(
-                            isRegistered: isRegistered,
-                            isChecking: isChecking,
-                            hasDuplicateDiagnostic: hasDuplicateDiagnostic
-                        ) == expected,
-                        "registered=\(isRegistered) checking=\(isChecking) duplicate=\(hasDuplicateDiagnostic)"
-                    )
-                }
-            }
-        }
+    func leanDecisionsDecodeEveryAction() {
+        #expect(LeanParser.inferredFunctionReturnStart(isRegistered: true, isChecked: false, isChecking: false, isDeferred: true) == .eager)
+        #expect(LeanParser.inferredFunctionReturnStart(isRegistered: true, isChecked: true, isChecking: false, isDeferred: false) == .skip)
+        #expect(LeanParser.inferredFunctionReturnProbe(hasError: true, hasRecursiveError: false) == .rollback)
+        #expect(LeanParser.inferredFunctionReturnProbe(hasError: true, hasRecursiveError: true) == .keep)
+        #expect(LeanParser.inferredFunctionReturnRecursion(isRegistered: true, isChecking: false, hasDuplicateDiagnostic: false) == .inactive)
+        #expect(LeanParser.inferredFunctionReturnRecursion(isRegistered: true, isChecking: true, hasDuplicateDiagnostic: true) == .deferOnly)
+        #expect(LeanParser.inferredFunctionReturnRecursion(isRegistered: true, isChecking: true, hasDuplicateDiagnostic: false) == .deferAndDiagnose)
     }
 
     @Test

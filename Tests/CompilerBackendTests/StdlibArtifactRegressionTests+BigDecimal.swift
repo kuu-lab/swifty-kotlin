@@ -101,7 +101,7 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_number_conversions.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/big_decimal_number_conversions.expected"
+            "Tests/SharedFixtures/Kotlin/big_decimal_number_conversions.expected"
         )
 
         try withTemporaryFile(contents: source) { inputPath in
@@ -134,7 +134,7 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_arithmetic.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/big_decimal_arithmetic.expected"
+            "Tests/SharedFixtures/Kotlin/big_decimal_arithmetic.expected"
         )
 
         try withTemporaryFile(contents: source) { inputPath in
@@ -244,7 +244,7 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_constructors.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/big_decimal_constructors.expected"
+            "Tests/SharedFixtures/Kotlin/big_decimal_constructors.expected"
         )
 
         try withTemporaryFile(contents: source) { inputPath in
@@ -277,7 +277,7 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("kuu_3400_primitive_to_big_decimal.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/kuu_3400_primitive_to_big_decimal.expected"
+            "Tests/SharedFixtures/Kotlin/kuu_3400_primitive_to_big_decimal.expected"
         )
 
         try withTemporaryFile(contents: source) { inputPath in

@@ -36,7 +36,7 @@ theorem encode_range {owner slot symbol : Int} (h : encode owner slot = some sym
 theorem decode_encode {owner slot symbol : Int} (h : encode owner slot = some symbol) :
     decode symbol = some (owner, slot) := by
   have bounds := encode_range h
-  simp only [decode, if_pos bounds]
+  simp only [decode, ite_eq_left bounds]
   simp only [encode] at h
   split at h
   · simp only [Option.some.injEq, Prod.mk.injEq] at *
@@ -51,10 +51,10 @@ theorem encode_decode {symbol owner slot : Int} (h : decode symbol = some (owner
   · rename_i bounds
     simp only [Option.some.injEq, Prod.mk.injEq] at h
     have valid : 0 ≤ owner ∧ 0 ≤ slot ∧ slot < stride ∧
-        minSymbol ≤ base - owner * stride - slot := by
+        minSymbol ≤ rawSymbol owner slot := by
       simp [rawSymbol, base, stride, minSymbol] at *
       omega
-    simp only [encode, if_pos valid, Option.some.injEq]
+    simp only [encode, ite_eq_left valid, Option.some.injEq]
     simp [rawSymbol, base, stride, minSymbol] at *
     omega
   · contradiction
