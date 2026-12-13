@@ -132,7 +132,7 @@ extension BuildKIRRegressionTests {
             fun make15() = uintArrayOf(1u, 4000000000u)
             """
         ]
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToLowering(ctx)
         return ctx
     }

@@ -10,23 +10,22 @@ enum JVMAndroidXActivityViewModel {
     static let kClass = "kotlin/reflect/KClass"
 
     static func isEntry(owner: String, name: String, descriptor: String) -> Bool {
-        owner == facade && name == "viewModels"
-            && descriptor == "(L\(activity);L\(function);)Lkotlin/Lazy;"
+        LeanAndroidXActivityViewModelPlanner.entryIdentity(
+            owner: owner, name: name, descriptor: descriptor, isStatic: false
+        ).entryShape
     }
 }
 
 extension JVMClasspathIndex {
     func injectActivityViewModel(into ctx: CompilationContext) {
         typealias ViewModel = JVMAndroidXActivityViewModel
-        let producerConstructor = "(L\(ViewModel.activity);)V"
-        guard let facade = classes[ViewModel.facade], facade.isKotlinFileFacade == true,
-              facade.methods.contains(where: {
-                  $0.isStatic && ViewModel.isEntry(owner: $0.owner, name: $0.name, descriptor: $0.descriptor)
-              }),
-              hasPublicConstructor(ViewModel.storeProducer, descriptor: producerConstructor),
-              hasPublicConstructor(ViewModel.defaultFactoryProducer, descriptor: producerConstructor),
-              hasPublicConstructor(ViewModel.lazyModel, descriptor: "(L\(ViewModel.kClass);L\(ViewModel.function);L\(ViewModel.function);)V")
-        else { return }
+        let plan = LeanAndroidXActivityViewModelPlanner.classpathPlan(
+            facade: classes[ViewModel.facade],
+            storeProducer: hierarchyClassInfo(ViewModel.storeProducer),
+            defaultFactoryProducer: hierarchyClassInfo(ViewModel.defaultFactoryProducer),
+            lazyModel: hierarchyClassInfo(ViewModel.lazyModel)
+        )
+        guard plan.compatible else { return }
         let source = """
         package androidx.activity
         inline fun <reified VM : androidx.lifecycle.ViewModel> ComponentActivity.viewModels(
@@ -46,9 +45,42 @@ extension JVMFunctionBuilder {
     ) throws -> JVMIntrinsicResult? {
         guard let file = context.jvmImports?.activityViewModelFile,
               program.sema.symbols.symbol(binding.chosenCallee)?.declSite?.start.file == file else { return nil }
-        guard let activity = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id),
+        let implicitReceiver = implicitExtensionReceiver(id)
+        let callPlan = LeanAndroidXActivityViewModelPlanner.callPlan(
+            hasProvidedValue: receiverValue != nil,
+            hasReceiverExpression: receiver != nil,
+            hasImplicitExtension: implicitReceiver != nil,
+            hasReifiedType: binding.substitutedTypeArguments.first != nil,
+            hasFactoryArgument: args.first != nil
+        )
+        let resolvedReceiver: JVMValue?
+        switch callPlan.receiverSource {
+        case .providedValue:
+            guard let receiverValue else {
+                preconditionFailure("Lean selected a provided ComponentActivity receiver without a value")
+            }
+            resolvedReceiver = receiverValue
+        case .expression:
+            guard let receiver else {
+                preconditionFailure("Lean selected a source ComponentActivity receiver without an expression")
+            }
+            resolvedReceiver = try requireValue(receiver)
+        case .implicitExtension:
+            guard let implicitReceiver else {
+                preconditionFailure("Lean selected an implicit ComponentActivity receiver without a value")
+            }
+            resolvedReceiver = implicitReceiver
+        case .none:
+            resolvedReceiver = nil
+        }
+        guard callPlan.error == .none, let activity = resolvedReceiver,
               let model = binding.substitutedTypeArguments.first
         else { throw fail("viewModels requires a ComponentActivity and a reified ViewModel type.", id) }
+        guard callPlan.apply, callPlan.storeArgumentCount == 1, callPlan.lazyArgumentCount == 3,
+              callPlan.receiverConversionFirst, callPlan.fallbackBeforeToken, callPlan.storeBeforeLazy
+        else {
+            preconditionFailure("Lean produced an inconsistent AndroidX activity viewModels call plan")
+        }
 
         typealias ViewModel = JVMAndroidXActivityViewModel
         let activityType = JVMValueType.reference(ViewModel.activity, nullable: false)
@@ -56,12 +88,19 @@ extension JVMFunctionBuilder {
         let activityArgument = try convert(activity, to: activityType)
         let factory = try value(function)
         let selected = label()
-        if let argument = args.first {
+        if callPlan.copyProvidedFactory {
+            guard callPlan.nullCheckFactory, let argument = args.first else {
+                preconditionFailure("Lean selected a provided viewModels factory without an argument")
+            }
             let provided = try convert(requireValue(argument.expr), to: function)
             let missing = try value(.boolean)
             instructions.append(.copy(provided, factory))
             instructions.append(.referenceCompare(.equal, provided, try zero(function), missing))
             instructions.append(.jumpIfFalse(missing, selected))
+        } else {
+            guard !callPlan.nullCheckFactory else {
+                preconditionFailure("Lean emitted a viewModels factory null check without a provided argument")
+            }
         }
         let fallback = try constructJDK(ViewModel.defaultFactoryProducer, parameters: [activityType], arguments: [activityArgument])
         instructions.append(.copy(try convert(fallback, to: function), factory))

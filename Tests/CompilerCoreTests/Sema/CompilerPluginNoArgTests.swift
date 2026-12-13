@@ -44,7 +44,7 @@ struct CompilerPluginNoArgTests {
     @Test(arguments: [false, true])
     func testGeneratesZeroArgConstructor(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: [source], emit: useArtifact ? .executable : .kirDump, frontendFlags: [pluginFlag], allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: [source], emit: useArtifact ? .executable : .kirDump, frontendFlags: [pluginFlag], includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "noarg plugin must not break compilation: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -62,7 +62,7 @@ struct CompilerPluginNoArgTests {
     @Test(arguments: [false, true])
     func testWithoutPluginFlagNoZeroArgConstructor(useArtifact: Bool) throws {
         if useArtifact { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: [source], emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: [source], emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(try zeroArgConstructorSymbols(in: ctx).isEmpty)
     }
 
@@ -76,7 +76,7 @@ struct CompilerPluginNoArgTests {
         @Entity
         class Foo(val id: Int = 0)
         """
-        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         // The built-in all-defaults no-arg constructor already covers
         // this class; the plugin must not add a second <init>()V.
         let sema = try #require(ctx.sema)
@@ -140,7 +140,7 @@ struct CompilerPluginNoArgTests {
             constructor() : this(0)
         }
         """
-        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let sema = try #require(ctx.sema)
         #expect(sema.pluginGeneratedConstructors.isEmpty)
     }
@@ -161,7 +161,8 @@ struct CompilerPluginNoArgTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: [pluginFlag]
+                frontendFlags: [pluginFlag],
+                includeStdlib: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -174,7 +175,7 @@ struct CompilerPluginNoArgTests {
 
     @Test
     func testGeneratedConstructorReachesKIR() throws {
-        let ctx = try kirContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try kirContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "KIR lowering must accept the plugin constructor: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
         let kir = try #require(ctx.kir)
@@ -198,7 +199,7 @@ struct CompilerPluginNoArgTests {
     @Test
     func testInvokeInitializersFlagRunsInitializersInKIR() throws {
         let invokeFlag = "plugin:org.jetbrains.kotlin.noarg:invokeInitializers=true"
-        let ctx = try kirContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag, invokeFlag])
+        let ctx = try kirContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag, invokeFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "KIR lowering must accept the plugin constructor with invokeInitializers: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
         let kir = try #require(ctx.kir)
@@ -232,7 +233,7 @@ struct CompilerPluginNoArgTests {
             val f = Foo()
         }
         """
-        let ctx = try semaContext(from: [callSource], expecting: [.error(atLeast: true)], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try semaContext(from: [callSource], expecting: [.error(atLeast: true)], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-DEPRECATED" }, "Synthetic constructor must be hidden from lookup, not emitted as deprecated")
         #expect(errors.contains { $0.message.contains("parameter") || $0.code.contains("PARAMETER") || $0.code.contains("ARGUMENT") || $0.code.contains("UNRESOLVED") })
