@@ -344,7 +344,7 @@ struct ReceiverPredicateEquivalenceTests {
 
         fun fromAlias(value: StringList) {}
         fun direct(value: kotlin.collections.List<String>) {}
-        """)
+        """, includeStdlib: true)
 
         let sema = try #require(context.sema)
         let aliasSymbol = try #require(context.symbol("receiver.aliases.fromAlias"))
@@ -478,7 +478,7 @@ struct ReceiverLambdaMemberExtensionTests {
             context(_: Context) fun Extended.foo(obj: Any? = null) {}
         }
         fun caller() = with(Containing()) { with(Context()) { Extended().foo() } }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
