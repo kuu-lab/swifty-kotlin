@@ -11,7 +11,7 @@ import Testing
 struct EnumLubRangeCompanionTypingTests {
     private func semaErrors(_ source: String, allowDefaultStdlibLibrary: Bool = false) throws -> [String] {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource(source, emit: .executable, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let ctx = makeContextFromSource(source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         if allowDefaultStdlibLibrary { #expect(ctx.options.stdlibLibraryPath != nil) }
         try runSema(ctx)
         return ctx.diagnostics.diagnostics

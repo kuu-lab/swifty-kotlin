@@ -16,7 +16,7 @@ struct AtomicIntSourceMigrationTests {
         fun makeCounter(): AtomicInt = AtomicInt(1)
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -88,7 +88,7 @@ struct AtomicIntSourceMigrationTests {
         import kotlin.concurrent.AtomicInt
 
         fun fromValue(value: Int): AtomicInt = AtomicInt(value)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -157,7 +157,7 @@ struct AtomicLongSourceMigrationTests {
         import kotlin.concurrent.AtomicLong
 
         fun fromValue(value: Long): AtomicLong = AtomicLong(value)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -222,7 +222,7 @@ struct AtomicLongSourceMigrationTests {
         import kotlin.concurrent.atomics.AtomicLong
 
         fun makeCounter(): AtomicLong = AtomicLong(1L)
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -300,7 +300,7 @@ struct AtomicReferenceSourceMigrationTests {
         fun makeBoxed(): AtomicReference<String> = AtomicReference("value")
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -389,7 +389,7 @@ struct AtomicfuDelegateInferenceTests {
                 fun read(): List<String>? = items
                 fun write(v: List<String>?) { items = v }
             }
-            """)
+            """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -400,7 +400,7 @@ struct AtomicfuDelegateInferenceTests {
             class C {
                 private var items: Int by atomic("x")
             }
-            """, expecting: [.error(atLeast: true)])
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(
             ctx.diagnostics.hasError,
             "atomic(\"x\") cannot back an Int-typed mutable delegate"
@@ -427,7 +427,7 @@ struct AtomicfuImportResolutionTests {
             fun viaFullyQualifiedName(): kotlinx.atomicfu.AtomicInt = kotlinx.atomicfu.atomic(3)
             fun standardAtomic(value: NativeAtomicInt): NativeAtomicInt = value
             """,
-        ])
+        ], includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,

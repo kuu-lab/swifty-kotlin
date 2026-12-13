@@ -4,7 +4,7 @@ import Testing
 @testable import Runtime
 
 /// Regression tests for Kotlin/JVM edge cases in string parsing, splitting and
-/// case conversion (Scripts/diff_cases/string_numeric_parse_jvm_edges.kt and
+/// case conversion (Tests/SharedFixtures/Kotlin/string_numeric_parse_jvm_edges.kt and
 /// string_unicode_case_split_edges.kt are the end-to-end counterparts).
 @Suite
 struct RuntimeStringJVMEdgeCaseTests {
