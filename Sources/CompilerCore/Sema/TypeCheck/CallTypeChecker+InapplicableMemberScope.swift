@@ -20,71 +20,142 @@ extension CallTypeChecker {
             return (original, [], [])
         }
         let sema = ctx.sema
-        let initialMembers = ctx.filterByVisibility(
-            driver.helpers.collectMemberFunctionCandidates(
-                named: name, receiverType: activeReceiver, sema: sema, interner: ctx.interner
-            ).filter {
-                isRegularNominalScopeMember($0, ctx: ctx)
-                    && !ctx.isCandidateBlockedByDslMarker($0)
-                    && (sema.symbols.isSourceBackedSymbol($0)
-                        || sema.symbols.symbol($0)?.flags.contains(.synthetic) == false)
-            }
-        ).visible
-        var members = initialMembers
-        var receiver = activeReceiver
-        if members.isEmpty {
-            guard !original.isEmpty,
-                  original.allSatisfy({
-                      isRegularNominalScopeMember($0, ctx: ctx) || isScopeExtensionCandidate($0, ctx: ctx)
-                  }),
-                  let outerReceiver = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                      original.allSatisfy { candidate in
-                          guard let declared = sema.symbols.functionSignature(for: candidate)?.receiverType
-                          else { return false }
-                          return sema.types.isSubtype(entry.type, declared)
-                      }
-                  })
-            else { return (original, [], []) }
-            members = ctx.filterByVisibility(original.filter { !ctx.isCandidateBlockedByDslMarker($0) }).visible
-            guard !members.isEmpty else { return (original, [], []) }
-            receiver = outerReceiver.type
+        let receiverEntries = ctx.implicitReceiverMemberLookupEntries()
+        guard !receiverEntries.isEmpty, receiverEntries[0].type == activeReceiver else {
+            return (original, [], [])
         }
-        var excluded: Set<SymbolID> = []
+
+        func rawWord(_ symbol: SymbolID) -> UInt64 {
+            UInt64(bitPattern: Int64(symbol.rawValue))
+        }
+
+        func symbolID(_ word: UInt64) -> SymbolID {
+            SymbolID(rawValue: Int32(truncatingIfNeeded: word))
+        }
+
+        func symbolIDs(_ words: [UInt64]) -> [SymbolID] {
+            words.map(symbolID)
+        }
+
+        func symbolSet(_ words: [UInt64]) -> Set<SymbolID> {
+            Set(symbolIDs(words))
+        }
+
+        func receiverMask(for candidate: SymbolID) -> [UInt64] {
+            var mask = [UInt64](repeating: 0, count: (receiverEntries.count + 63) / 64)
+            guard let declared = sema.symbols.functionSignature(for: candidate)?.receiverType else {
+                return mask
+            }
+            for (index, entry) in receiverEntries.enumerated()
+            where sema.types.isSubtype(entry.type, declared) {
+                mask[index / 64] |= UInt64(1) << (index % 64)
+            }
+            return mask
+        }
+
+        func candidateFacts(
+            _ candidate: SymbolID,
+            visibleMembers: Set<SymbolID>
+        ) -> MemberApplicabilityScopeCandidateFacts {
+            MemberApplicabilityScopeCandidateFacts(
+                symbol: rawWord(candidate),
+                regularNominal: isRegularNominalScopeMember(candidate, ctx: ctx),
+                scopeExtension: isScopeExtensionCandidate(candidate, ctx: ctx),
+                dslBlocked: ctx.isCandidateBlockedByDslMarker(candidate),
+                visible: visibleMembers.contains(candidate),
+                admissible: sema.symbols.isSourceBackedSymbol(candidate)
+                    || sema.symbols.symbol(candidate)?.flags.contains(.synthetic) == false,
+                receiverMask: receiverMask(for: candidate)
+            )
+        }
+
+        let collectedInitialMembers = driver.helpers.collectMemberFunctionCandidates(
+            named: name, receiverType: activeReceiver, sema: sema, interner: ctx.interner
+        )
+        let initiallyEligibleMembers = collectedInitialMembers.filter {
+            isRegularNominalScopeMember($0, ctx: ctx)
+                && !ctx.isCandidateBlockedByDslMarker($0)
+                && (sema.symbols.isSourceBackedSymbol($0)
+                    || sema.symbols.symbol($0)?.flags.contains(.synthetic) == false)
+        }
+        let visibleInitialMembers = Set(ctx.filterByVisibility(initiallyEligibleMembers).visible)
+        let initialFacts = collectedInitialMembers.map {
+            candidateFacts($0, visibleMembers: visibleInitialMembers)
+        }
+        let originalUnblocked = original.filter { !ctx.isCandidateBlockedByDslMarker($0) }
+        let visibleOriginal = Set(ctx.filterByVisibility(originalUnblocked).visible)
+        let originalFacts = original.map {
+            candidateFacts($0, visibleMembers: visibleOriginal)
+        }
+
+        let seed = LeanParser.memberApplicabilityScopeSeed(
+            receiverCount: receiverEntries.count,
+            original: originalFacts,
+            initialMembers: initialFacts
+        )
+        guard seed.action == .probe else {
+            return (symbolIDs(seed.final), symbolSet(seed.excluded), symbolSet(seed.known))
+        }
+        guard seed.receiver < receiverEntries.count else {
+            preconditionFailure("Lean member-applicability scope selection returned an invalid receiver")
+        }
+
+        var members = symbolIDs(seed.probe)
+        var receiver = receiverEntries[seed.receiver].type
+        var excludedOrder = seed.excluded
         while true {
-            switch closedMemberInputApplicability(
+            let applicability = closedMemberInputApplicability(
                 members, args: args, range: range, explicitTypeArgs: explicitTypeArgs,
                 receiverType: receiver, name: name, ctx: ctx, locals: locals
-            ) {
-            case .applicable:
-                return (excluded.isEmpty ? original : members, excluded, Set(members))
-            case .deferred:
-                return (excluded.isEmpty ? original : members, excluded, [])
-            case .inapplicable:
-                excluded.formUnion(members)
+            )
+            let verdict: MemberApplicabilityScopeVerdict = switch applicability {
+            case .applicable: .applicable
+            case .inapplicable: .inapplicable
+            case .deferred: .deferred
             }
+            let afterProbe = LeanParser.memberApplicabilityScopeAfterProbe(
+                verdict: verdict,
+                original: original.map(rawWord),
+                current: members.map(rawWord),
+                excluded: excludedOrder
+            )
+            if afterProbe.action == .final {
+                return (symbolIDs(afterProbe.final), symbolSet(afterProbe.excluded), symbolSet(afterProbe.known))
+            }
+            guard afterProbe.action == .retryNeeded else {
+                preconditionFailure("Lean member-applicability probe returned an invalid action")
+            }
+            excludedOrder = afterProbe.excluded
+            let excluded = symbolSet(excludedOrder)
             // Keep lexical/import tiers. Do not search the global short-name
             // table, which would admit missing imports or private declarations.
             let next = ctx.scope.lookup(name, matching: { candidate in
-                guard !excluded.contains(candidate), let symbol = ctx.cachedSymbol(candidate) else { return false }
-                return (symbol.kind == .function || symbol.kind == .constructor)
-                    && !ctx.isCandidateBlockedByDslMarker(candidate)
-                    && ctx.visibilityChecker.isAccessible(
+                guard let symbol = ctx.cachedSymbol(candidate) else { return false }
+                return LeanParser.memberApplicabilityScopeAdmission(
+                    excluded: excluded.contains(candidate),
+                    kind: UInt64(LeanParser.symbolKindTransportOrdinal(symbol.kind)),
+                    dslBlocked: ctx.isCandidateBlockedByDslMarker(candidate),
+                    accessible: ctx.visibilityChecker.isAccessible(
                         symbol, fromFile: ctx.currentFileID, enclosingClass: ctx.enclosingClassSymbol
                     )
+                )
             })
-            guard !next.isEmpty else { return ([], excluded, []) }
-            guard next.allSatisfy({ isRegularNominalScopeMember($0, ctx: ctx) }),
-                  let nextReceiver = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                      next.allSatisfy { candidate in
-                          guard let declared = sema.symbols.functionSignature(for: candidate)?.receiverType else { return false }
-                          return sema.types.isSubtype(entry.type, declared)
-                      }
-                  })
-            else { return (next, excluded, []) }
-            let visibleNext = ctx.filterByVisibility(next.filter { !ctx.isCandidateBlockedByDslMarker($0) }).visible
-            guard !visibleNext.isEmpty else { return (next, excluded, []) }
-            members = visibleNext
-            receiver = nextReceiver.type
+            let nextUnblocked = next.filter { !ctx.isCandidateBlockedByDslMarker($0) }
+            let visibleNext = Set(ctx.filterByVisibility(nextUnblocked).visible)
+            let retry = LeanParser.memberApplicabilityScopeRetry(
+                receiverCount: receiverEntries.count,
+                next: next.map { candidateFacts($0, visibleMembers: visibleNext) },
+                excluded: excludedOrder
+            )
+            if retry.action == .final {
+                return (symbolIDs(retry.final), symbolSet(retry.excluded), symbolSet(retry.known))
+            }
+            guard retry.action == .probe, retry.receiver < receiverEntries.count else {
+                preconditionFailure("Lean member-applicability retry returned an invalid plan")
+            }
+            members = symbolIDs(retry.probe)
+            receiver = receiverEntries[retry.receiver].type
+            excludedOrder = retry.excluded
         }
     }
 

@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin raw multiline String and trimMargin overload resolution; trimmed contents stay in Scripts/diff_cases/trim_margin.kt.
+// KUU-1597 Sema owner: pin raw multiline String and trimMargin overload resolution.
 fun main() {
     val defaultMargin: String = """
         |alpha

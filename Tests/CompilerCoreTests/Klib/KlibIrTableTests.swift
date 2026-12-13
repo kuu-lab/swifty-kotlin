@@ -5,6 +5,31 @@ import Testing
 @Suite
 struct KlibIrTableTests {
 
+    @Test
+    func readInt32RejectsOutOfRangeOffsets() {
+        let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
+        for offset in [-1, Int.max] {
+            #expect(throws: KlibFormatError.corruptChunk("truncated Int32 at offset \(offset)")) {
+                _ = try KlibChunkIO.readInt32(bytes, at: offset)
+            }
+        }
+    }
+
+    @Test
+    func readsBigEndianDeclarationHeadersAtNonzeroOffset() throws {
+        let bytes: [UInt8] = [
+            0xCD,
+            0, 0, 0, 1,
+            0xFE, 0xDC, 0xBA, 0x99,
+            0, 0, 0, 16,
+            0, 0, 0, 2,
+            0xAB, 0xCD,
+        ]
+        let table = try KlibIrDeclarationTable(bytes: bytes, at: 1)
+        #expect(table.count == 1)
+        #expect(Array(try table.element(-0x0123_4567)) == [0xAB, 0xCD])
+    }
+
     /// `count` + `count` Int32 sizes + payloads (Kotlin pre-2.4 layout).
     private static func fixedTable(_ elements: [[UInt8]]) -> [UInt8] {
         var bytes: [UInt8] = []
@@ -155,9 +180,6 @@ struct KlibIrTableTests {
             var bytes: [UInt8] = []
             for word in words { Self.appendInt32(&bytes, word) }
             #expect(throws: KlibFormatError.self) { _ = try KlibIrTable(bytes: bytes) }
-        }
-        #expect(throws: KlibFormatError.self) {
-            _ = try KlibChunkIO.readInt32([], at: Int.max)
         }
     }
 

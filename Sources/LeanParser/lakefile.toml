@@ -3,6 +3,16 @@ defaultTargets = ["ParserProofs"]
 [leanOptions]
 warningAsError = true
 
+[[require]]
+name = "batteries"
+git = "https://github.com/leanprover-community/batteries"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "ParserRuntime"
+roots = ["ParserProofs.Runtime", "ParserProofs.MethodDescriptor"]
+globs = ["ParserProofs.Runtime.+", "ParserProofs.MethodDescriptor"]
+
 [[lean_lib]]
 name = "ParserProofs"
 globs = ["ParserProofs.+"]

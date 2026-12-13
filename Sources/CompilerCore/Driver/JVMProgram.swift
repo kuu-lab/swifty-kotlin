@@ -221,7 +221,7 @@ public struct JVMFunction {
     public var callsInPlaceEffects: [Int: InvocationKind] = [:]
     public var inlineContinuation: JVMValue? = nil
     public var inlineSuspendValueResults: [String: JVMSuspendValueResult] = [:]
-    public var parameterInlineFlags: [Int] = []
+    public var parameterRequiresNoinline: [Bool] = []
     public var sourceName: String? = nil
     public var jvmName: String? = nil
     public var metadataDescriptor: String? = nil

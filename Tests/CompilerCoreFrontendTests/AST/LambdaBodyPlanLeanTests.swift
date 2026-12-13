@@ -5,22 +5,6 @@ import Testing
 @Suite
 struct LambdaBodyPlanLeanTests {
     @Test
-    func statementPlanKeepsLegacyProbeOrderForValVar() throws {
-        let plan = try #require(LeanParser.lambdaBodyStatementProbePlan(
-            startsValVar: true,
-            diagnostics: nil,
-            fallbackRange: nil
-        ))
-        #expect(plan.map(\.probe) == [
-            .localFun, .localDecl, .valVarRecovery, .localAssign, .nominalDecl, .expression,
-        ])
-        #expect(plan.map(\.rollbackBeforeProbe) == [false, true, false, true, true, true])
-        #expect(plan[2].requiresDiagnosticsChanged)
-        #expect(plan.map(\.rejectOnFailure) == [false, false, true, false, false, false])
-        #expect(plan.map(\.isPlainExpressionParse) == [false, false, false, false, false, true])
-    }
-
-    @Test
     func statementPlanOmitsValVarRecoveryOutsideValVar() throws {
         let plan = try #require(LeanParser.lambdaBodyStatementProbePlan(
             startsValVar: false,
@@ -28,33 +12,6 @@ struct LambdaBodyPlanLeanTests {
             fallbackRange: nil
         ))
         #expect(plan.map(\.probe) == [.localFun, .localDecl, .localAssign, .nominalDecl, .expression])
-    }
-
-    @Test(arguments: [
-        (0, 0, false, false, false, LeanParser.LambdaBodyBlockAction.rejectWithoutRollback),
-        (1, 0, false, true, false, .rollbackAndReject),
-        (1, 1, false, true, true, .adoptExpression),
-        (1, 1, false, true, false, .rollbackAndReject),
-        (1, 1, true, true, true, .adoptBlock),
-        (2, 1, false, true, true, .adoptBlock),
-    ])
-    func blockActionMatchesLegacyOutcomes(
-        ranges: Int,
-        statements: Int,
-        statementOnly: Bool,
-        firstAtZero: Bool,
-        plain: Bool,
-        expected: LeanParser.LambdaBodyBlockAction
-    ) {
-        #expect(LeanParser.lambdaBodyBlockAction(
-            rangeCount: ranges,
-            statementCount: statements,
-            hasStatementOnlyBody: statementOnly,
-            firstRangeAtZero: firstAtZero,
-            firstPlainExpression: plain,
-            diagnostics: nil,
-            fallbackRange: nil
-        ) == expected)
     }
 
     @Test

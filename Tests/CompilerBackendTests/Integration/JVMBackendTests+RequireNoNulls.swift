@@ -12,7 +12,7 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(
-            contentsOf: repository.appendingPathComponent("Scripts/diff_cases/array_require_no_nulls.kt"),
+            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_require_no_nulls.kt"),
             encoding: .utf8
         )
 

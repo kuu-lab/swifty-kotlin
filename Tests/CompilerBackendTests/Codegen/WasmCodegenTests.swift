@@ -20,6 +20,11 @@ struct WasmCodegenTests {
         #expect(TargetTriple(arch: "wasm32", vendor: "unknown", os: "wasi-p2", osVersion: nil).isWASI)
     }
 
+    @Test
+    func stableNominalTypeIDMatchesKnownFNV1aVector() {
+        #expect(WasmRuntimeHelpers.stableNominalTypeID("example.Foo") == 9_193_440_343_185_695)
+    }
+
     private func makeHelloModule() -> (KIRModule, SymbolID) {
         let arena = KIRArena()
         let mainSymbol = SymbolID(rawValue: 1)
@@ -208,7 +213,7 @@ struct WasmCodegenTests {
         return result.bytes
     }
 
-    func runUnderNode(_ bytes: [UInt8]) throws -> (stdout: String, stderr: String, status: Int32)? {
+    func runUnderNode(_ bytes: [UInt8], script: String? = nil) throws -> (stdout: String, stderr: String, status: Int32)? {
         guard let node = nodePath() else { return nil }
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent("wasm-e2e-\(UUID().uuidString)")
@@ -217,7 +222,7 @@ struct WasmCodegenTests {
         let wasmPath = dir.appendingPathComponent("test.wasm").path
         let runnerPath = dir.appendingPathComponent("run.mjs").path
         try Data(bytes).write(to: URL(fileURLWithPath: wasmPath))
-        let runner = """
+        let runner = script ?? """
         import { WASI } from "node:wasi";
         import fs from "node:fs";
         const wasi = new WASI({ version: "preview1", args: [], env: {}, returnOnExit: true });

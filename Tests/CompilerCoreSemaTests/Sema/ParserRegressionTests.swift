@@ -152,7 +152,7 @@ struct ParserStarConsumeInferenceTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         return try String(
-            contentsOf: root.appendingPathComponent("Scripts/diff_cases/parser_star_consume_two_stage_map.kt"),
+            contentsOf: root.appendingPathComponent("Tests/SharedFixtures/Kotlin/parser_star_consume_two_stage_map.kt"),
             encoding: .utf8
         )
     }

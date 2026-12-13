@@ -2,8 +2,7 @@
 
 監査日: 2026-10-08 JST。対象は `Scripts/diff_cases/js_annotations.kt`。
 成果物は本書と [`fixtures/js_annotations/`](fixtures/js_annotations/)。
-製品実装は [KUU-1605〜1611](https://linear.app/kuu/issue/KUU-1602)、
-candidate-only runner は [KUU-1612](https://linear.app/kuu/issue/KUU-1612) が担当する。
+製品実装は [KUU-1605〜1611](https://linear.app/kuu/issue/KUU-1602) が担当する。
 
 元ケースの振り分け・移設・削除・SKIP 解除は [KUU-1480](https://linear.app/kuu/issue/KUU-1480) の担当である。
 
@@ -185,10 +184,10 @@ bound/unbound reference の呼出し結果に対する `.kklib` generic metadata
 
 この表は **後続実装が満たす契約** で、現行 KSwiftK の実装済み一覧ではない。
 [stdlib-pipeline §9](stdlib-pipeline.md#9-合成スタブ-3-分類棚卸し-rf-stub-001) と
-DEBT-DIFF-001（`docs/diff-skip-inventory.md` は #8170 以降 git 管理外のローカル生成物。
-現行の分類は [`Scripts/diff_cases/`](../Scripts/diff_cases/README.md) の
-`SKIP-DIFF` / candidate-only directive に記録され、
-`rg -l 'SKIP-DIFF|DIFF_CANDIDATE_ONLY|CANDIDATE-ONLY' Scripts/diff_cases/` で再集計できる）の
+DEBT-DIFF-001 の旧 fixture と監査記録は
+[`docs/fixtures/js_annotations/`](fixtures/js_annotations/README.md) に保存されている。
+現在の [`Scripts/diff_cases/`](../Scripts/diff_cases/README.md) は kotlinc E2E 実行比較のみを扱うため、
+この JS/Wasm target-out 方針とは別の確認経路である。
 JS/Wasm target-out 方針を維持する。対象 issue が要求する限定的な native source
 compatibility を、JS backend/外部 object ABI のサポートへ拡大しない。
 
