@@ -59,29 +59,32 @@ extension TypeSystem {
 
     func contextualFunctionConversionType(from source: TypeID, to target: TypeID) -> TypeID? {
         guard case let .functionType(sourceFunction) = kind(of: source),
-              sourceFunction.contextReceivers.isEmpty,
-              sourceFunction.receiver == nil,
-              case let .functionType(targetFunction) = kind(of: target),
-              !targetFunction.contextReceivers.isEmpty
+              case let .functionType(targetFunction) = kind(of: target)
         else {
             return nil
         }
 
-        let targetReceiverCount = targetFunction.receiver == nil ? 0 : 1
-        let targetInputCount = targetFunction.contextReceivers.count
-            + targetReceiverCount
-            + targetFunction.params.count
-        guard sourceFunction.params.count == targetInputCount else {
+        let input = ContextualFunctionConversionInput(
+            sourceContexts: UInt64(sourceFunction.contextReceivers.count),
+            sourceHasReceiver: sourceFunction.receiver != nil,
+            sourceParams: UInt64(sourceFunction.params.count),
+            targetContexts: UInt64(targetFunction.contextReceivers.count),
+            targetHasReceiver: targetFunction.receiver != nil,
+            targetParams: UInt64(targetFunction.params.count)
+        )
+        guard let plan = LeanParser.runWordBatch([input])?.first else {
+            preconditionFailure("Lean contextual function conversion did not return a result")
+        }
+        guard plan.accepted else {
             return nil
         }
 
-        let contextCount = targetFunction.contextReceivers.count
-        let receiver = targetFunction.receiver == nil ? nil : sourceFunction.params[contextCount]
-        let paramsStart = contextCount + targetReceiverCount
+        let contextEnd = Int(plan.contextEnd)
+        let paramsStart = Int(plan.paramsStart)
         return make(.functionType(FunctionType(
-            contextReceivers: Array(sourceFunction.params.prefix(contextCount)),
-            receiver: receiver,
-            params: Array(sourceFunction.params.dropFirst(paramsStart)),
+            contextReceivers: Array(sourceFunction.params[..<contextEnd]),
+            receiver: sourceFunction.params[contextEnd..<paramsStart].first,
+            params: Array(sourceFunction.params[paramsStart...]),
             returnType: sourceFunction.returnType,
             isSuspend: sourceFunction.isSuspend,
             isCallableReference: sourceFunction.isCallableReference,
