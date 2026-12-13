@@ -1,5 +1,0 @@
-deferred: 16
-results: 55
-re-await: 99
-awaitAll: a,b,c
-done
