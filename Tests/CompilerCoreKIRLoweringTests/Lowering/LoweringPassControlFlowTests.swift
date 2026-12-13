@@ -138,7 +138,7 @@ extension LoweringPassRegressionTests {
             println(firstOr(5))
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "ElvisShortCircuit", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "ElvisShortCircuit", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -162,7 +162,7 @@ extension LoweringPassRegressionTests {
             println(firstOr(5))
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "ElvisFallbackOrder", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "ElvisFallbackOrder", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -198,7 +198,8 @@ extension LoweringPassRegressionTests {
             let ctx = makeCompilationContext(
                 inputs: [path],
                 moduleName: "PairDestructuringPartition",
-                emit: .kirDump
+                emit: .kirDump,
+                includeStdlib: true
             )
             try runToLowering(ctx)
 
@@ -357,7 +358,7 @@ extension LoweringPassRegressionTests {
             println(h.s)
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "MemberCompoundAssignInt", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "MemberCompoundAssignInt", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -384,7 +385,7 @@ extension LoweringPassRegressionTests {
             println(h.s)
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "MemberCompoundAssignClass", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "MemberCompoundAssignClass", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -403,7 +404,7 @@ extension LoweringPassRegressionTests {
         fun byIndex(text: String): ByteArray = text.encodeToByteArray(1)
         fun byCharset(text: String, charset: Charset): ByteArray = text.encodeToByteArray(charset)
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let indexed = try findKIRFunction(named: "byIndex", in: module, interner: ctx.interner)
         let charset = try findKIRFunction(named: "byCharset", in: module, interner: ctx.interner)
@@ -422,7 +423,7 @@ extension LoweringPassRegressionTests {
         fun choose(value: CharSequence): CharSequence = value.ifEmpty { "fallback" }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "CharSequenceIfEmptyRuntimeFallback", emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try loweringContext(from: source, moduleName: "CharSequenceIfEmptyRuntimeFallback", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)

@@ -85,12 +85,7 @@ extension ControlFlowLowerer {
         let nextSymbol: SymbolID
     }
 
-    /// A bundled operator extension that matched the iterable receiver, plus
-    /// the type-variable substitution its receiver constraint produced. The
-    /// substitution specializes the extension's return type (`Channel<E>`
-    /// iterator() yields `ChannelIterator<E>`; `E` must become the receiver's
-    /// element type or the iterator handle keeps a foreign type parameter).
-    struct BundledOperatorExtensionMatch {
+    private struct IteratorOperatorMatch {
         let symbol: SymbolID
         let substitution: [TypeVarID: TypeID]
         let typeVarBySymbol: [SymbolID: TypeVarID]
@@ -100,12 +95,60 @@ extension ControlFlowLowerer {
         KnownCompilerNames(interner: interner).isRangeLikeSymbol(classSymbol)
     }
 
+    private func iteratorCandidateFacts(
+        for candidate: SymbolID,
+        sema: SemaModule
+    ) -> LeanParser.IteratorCandidateFacts {
+        guard let symbol = sema.symbols.symbol(candidate) else { return [] }
+        let signature = sema.symbols.functionSignature(for: candidate)
+        var facts: LeanParser.IteratorCandidateFacts = [.hasSymbol]
+        if signature?.parameterTypes.isEmpty == true { facts.insert(.hasNoParameters) }
+        if symbol.flags.contains(.operatorFunction) { facts.insert(.isOperator) }
+        if symbol.flags.contains(.synthetic) {
+            facts.insert(.isSynthetic)
+            if sema.symbols.isSourceBackedSymbol(candidate) { facts.insert(.isSourceBacked) }
+        }
+        if symbol.kind == .function { facts.insert(.isFunction) }
+        if signature?.receiverType != nil { facts.insert(.hasExtensionReceiver) }
+        return facts
+    }
+
+    private func resolveIteratorOperator(
+        named name: String,
+        search: LeanParser.IteratorCandidateSearch,
+        receiverType: TypeID,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> IteratorOperatorMatch? {
+        let internedName = interner.intern(name)
+        let members = TypeCheckHelpers().collectMemberFunctionCandidates(
+            named: internedName,
+            receiverType: receiverType,
+            sema: sema,
+            interner: interner
+        )
+        let facts = members.map { iteratorCandidateFacts(for: $0, sema: sema) }
+        switch LeanParser.selectIteratorCandidate(search, facts: facts) {
+        case let .candidate(index):
+            return IteratorOperatorMatch(symbol: members[index], substitution: [:], typeVarBySymbol: [:])
+        case .searchBundled:
+            return resolveBundledOperatorExtension(
+                named: internedName,
+                receiverType: receiverType,
+                sema: sema,
+                interner: interner
+            )
+        case .exhausted:
+            return nil
+        }
+    }
+
     private func resolveBundledOperatorExtension(
         named name: InternedString,
         receiverType: TypeID,
         sema: SemaModule,
         interner: StringInterner
-    ) -> BundledOperatorExtensionMatch? {
+    ) -> IteratorOperatorMatch? {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
         let classSymbol = resolveClassTypeSymbol(nonNullReceiverType, sema: sema)?.1
         let isCharSequenceLike = sema.types.isSubtype(nonNullReceiverType, sema.types.stringType)
@@ -128,28 +171,24 @@ extension ControlFlowLowerer {
             }
         }
         for packageFQName in packageFQNames {
-            for candidate in sema.symbols.lookupAll(fqName: packageFQName + [name]) {
-                guard let candidateSymbol = sema.symbols.symbol(candidate),
-                      candidateSymbol.kind == .function,
-                      candidateSymbol.flags.contains(.operatorFunction),
-                      (!candidateSymbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                      let signature = sema.symbols.functionSignature(for: candidate),
-                      signature.parameterTypes.isEmpty,
+            let candidates = sema.symbols.lookupAll(fqName: packageFQName + [name])
+            let facts = candidates.map { iteratorCandidateFacts(for: $0, sema: sema) }
+            var start = 0
+            while start < candidates.count,
+                  case let .candidate(offset) = LeanParser.selectIteratorCandidate(.bundledExtension, facts: facts[start...])
+            {
+                let index = start + offset
+                start = index + 1
+                let candidate = candidates[index]
+                guard let signature = sema.symbols.functionSignature(for: candidate),
                       let candidateReceiverType = signature.receiverType
                 else {
-                    continue
+                    preconditionFailure("Selected iterator extension is missing its receiver signature")
                 }
-                // A generic extension receiver (`Channel<E>.iterator()`) does
-                // not satisfy a plain subtype check: `E` is a declaration type
-                // parameter, not a wildcard. Solve `receiverType <: receiver`
-                // as a constraint system instead so the receiver's element
-                // type binds `E` (KUU-4348). The same solve also supplies the
-                // substitution that specializes the extension's return type
-                // when the plain subtype check already matched.
-                var substitution: [TypeVarID: TypeID] = [:]
-                var typeVarBySymbol: [SymbolID: TypeVarID] = [:]
-                if !signature.typeParameterSymbols.isEmpty {
-                    typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+
+                // Solving a generic receiver such as Channel<E> also specializes the iterator's return type.
+                let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+                if !typeVarBySymbol.isEmpty {
                     let resolver = OverloadResolver()
                     let constraints = resolver.decomposeSubtypeConstraint(
                         subtype: receiverType,
@@ -166,21 +205,21 @@ extension ControlFlowLowerer {
                             typeSystem: sema.types
                         )
                         if solution.isSuccess {
-                            substitution = solution.substitution
-                        } else if !sema.types.isSubtype(receiverType, candidateReceiverType) {
-                            continue
+                            return IteratorOperatorMatch(
+                                symbol: candidate,
+                                substitution: solution.substitution,
+                                typeVarBySymbol: typeVarBySymbol
+                            )
                         }
-                    } else if !sema.types.isSubtype(receiverType, candidateReceiverType) {
-                        continue
                     }
-                } else if !sema.types.isSubtype(receiverType, candidateReceiverType) {
-                    continue
                 }
-                return BundledOperatorExtensionMatch(
-                    symbol: candidate,
-                    substitution: substitution,
-                    typeVarBySymbol: typeVarBySymbol
-                )
+                if sema.types.isSubtype(receiverType, candidateReceiverType) {
+                    return IteratorOperatorMatch(
+                        symbol: candidate,
+                        substitution: [:],
+                        typeVarBySymbol: typeVarBySymbol
+                    )
+                }
             }
         }
         return nil
@@ -264,113 +303,45 @@ extension ControlFlowLowerer {
             return nil
         }
 
-        let helpers = TypeCheckHelpers()
-        let iteratorName = interner.intern("iterator")
-        var iteratorCandidates = helpers.collectMemberFunctionCandidates(
-            named: iteratorName,
+        guard let iterator = resolveIteratorOperator(
+            named: "iterator",
+            search: .iteratorMember,
             receiverType: nonNullType,
             sema: sema,
             interner: interner
-        ).filter { candidate in
-            guard let symbol = sema.symbols.symbol(candidate),
-                  symbol.flags.contains(.operatorFunction),
-                  (!symbol.flags.contains(.synthetic) || sema.symbols.isSourceBackedSymbol(candidate)),
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty
-            else {
-                return false
-            }
-            return true
-        }
-
-        var bundledIteratorMatch: BundledOperatorExtensionMatch?
-        if iteratorCandidates.isEmpty,
-           let match = resolveBundledOperatorExtension(
-               named: iteratorName,
-               receiverType: nonNullType,
-               sema: sema,
-               interner: interner
-           )
-        {
-            bundledIteratorMatch = match
-            iteratorCandidates = [match.symbol]
-        }
-
-        guard let iteratorSymbol = iteratorCandidates.first,
-              let iteratorSignature = sema.symbols.functionSignature(for: iteratorSymbol)
-        else {
+        ), let iteratorSignature = sema.symbols.functionSignature(for: iterator.symbol) else {
             return nil
         }
 
         let iteratorReturnType = sema.types.substituteTypeParameters(
             in: iteratorSignature.returnType,
-            substitution: bundledIteratorMatch?.substitution ?? [:],
-            typeVarBySymbol: bundledIteratorMatch?.typeVarBySymbol ?? [:]
+            substitution: iterator.substitution,
+            typeVarBySymbol: iterator.typeVarBySymbol
         )
 
-        let hasNextName = interner.intern("hasNext")
-        var hasNextCandidates = helpers.collectMemberFunctionCandidates(
-            named: hasNextName,
+        let hasNext = resolveIteratorOperator(
+            named: "hasNext",
+            search: .hasNextMember,
             receiverType: iteratorReturnType,
             sema: sema,
             interner: interner
-        ).filter { candidate in
-            guard sema.symbols.symbol(candidate) != nil,
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty
-            else {
-                return false
-            }
-            return true
-        }
-        if hasNextCandidates.isEmpty,
-           let bundledHasNext = resolveBundledOperatorExtension(
-               named: hasNextName,
-               receiverType: iteratorReturnType,
-               sema: sema,
-               interner: interner
-           )
-        {
-            hasNextCandidates = [bundledHasNext.symbol]
-        }
-
-        let nextName = interner.intern("next")
-        var nextCandidates = helpers.collectMemberFunctionCandidates(
-            named: nextName,
+        )
+        let next = resolveIteratorOperator(
+            named: "next",
+            search: .nextMember,
             receiverType: iteratorReturnType,
             sema: sema,
             interner: interner
-        ).filter { candidate in
-            guard sema.symbols.symbol(candidate) != nil,
-                  let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty
-            else {
-                return false
-            }
-            return true
-        }
-        if nextCandidates.isEmpty,
-           let bundledNext = resolveBundledOperatorExtension(
-               named: nextName,
-               receiverType: iteratorReturnType,
-               sema: sema,
-               interner: interner
-           )
-        {
-            nextCandidates = [bundledNext.symbol]
-        }
-
-        guard let hasNextSymbol = hasNextCandidates.first,
-              let nextSymbol = nextCandidates.first
-        else {
+        )
+        guard let hasNext, let next else {
             return nil
         }
 
         return CustomIteratorResolution(
-            iteratorSymbol: iteratorSymbol,
+            iteratorSymbol: iterator.symbol,
             iteratorType: iteratorReturnType,
-            hasNextSymbol: hasNextSymbol,
-            nextSymbol: nextSymbol
+            hasNextSymbol: hasNext.symbol,
+            nextSymbol: next.symbol
         )
     }
 }

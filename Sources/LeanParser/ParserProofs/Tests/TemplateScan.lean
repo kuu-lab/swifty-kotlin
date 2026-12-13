@@ -1,4 +1,4 @@
-import ParserProofs.TemplateScan
+import ParserProofs.FrontendLiterals
 
 namespace ParserProofs.Tests.TemplateScan
 

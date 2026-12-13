@@ -5,7 +5,7 @@ import kotlin.time.TimedValue
 import kotlin.time.measureTime
 import kotlin.time.measureTimedValue
 
-// KUU-1597 Sema owner: pin measureTime/measureTimedValue receiver and result types; callback and value behavior stays in Scripts/diff_cases/stdlib_kotlin_time_Monotonic_n.kt.
+// KUU-1597 Sema owner: pin measureTime/measureTimedValue receiver and result types.
 @OptIn(ExperimentalTime::class)
 fun main() {
     val elapsed: Duration = TimeSource.Monotonic.measureTime {}
