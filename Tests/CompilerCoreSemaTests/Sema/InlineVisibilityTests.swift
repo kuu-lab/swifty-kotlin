@@ -277,7 +277,7 @@ struct PublicInlineVisibilityTests {
         ]
         let sources = samples.enumerated().map { "package sample\($0.offset)\n" + $0.element.source }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, sample) in samples.enumerated() {
                 let errors = diagnosticsForPath(paths[index], in: ctx).filter { $0.severity == .error }
@@ -308,7 +308,7 @@ struct PublicCoroutineBuilderSourceTests {
         fun startReceiver(block: suspend String.() -> Int, completion: Continuation<Int>) =
             block.startCoroutine("abc", completion)
         suspend fun value(): Int = suspendCoroutine<Int> { continuation -> continuation.resume(42) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         let symbols = try #require(ctx.sema?.symbols)

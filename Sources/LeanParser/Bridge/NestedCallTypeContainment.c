@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint8_t kswiftk_lean_nested_call_type_contains_compute(
-    size_t context, uint32_t root, uint8_t target, uint64_t depth);
-
 typedef uint64_t (*nested_call_type_node_fn)(const void *, uint32_t);
 typedef uint64_t (*nested_call_type_child_fn)(const void *, uint32_t, size_t);
 

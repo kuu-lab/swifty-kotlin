@@ -84,7 +84,7 @@ struct ContractCallSiteEffectsTests {
             "package case\(index)\n" + declarations + "\nfun probe(x: String?, y: String?) { \(body) }"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(positive.count) {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -160,7 +160,7 @@ struct ContractCallSiteEffectsTests {
             "package typecase\(index)\n" + declarations + "\nfun probe(x: Any?, y: Any?) { \(body) }"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(positive.count) {
                 #expect(diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }.isEmpty)
@@ -190,7 +190,7 @@ struct ContractCallSiteEffectsTests {
             "package receivercase1\n" + declarations
                 + "\nfun probe(status: Status) { if (!status.isError()) println(status.detail) }",
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }.isEmpty)
         assertHasDiagnostic("KSWIFTK-SEMA-0024", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
 
@@ -241,7 +241,7 @@ struct ContractCallSiteEffectsTests {
                 + "\nfun probe(s: CharSequence?) { \(body) }"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(positive.count) {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -279,7 +279,7 @@ struct ContractCallSiteEffectsTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(2) {
                 assertNoDiagnostic("KSWIFTK-SEMA-0031", in: diagnosticsForPath(path, in: ctx))
@@ -330,7 +330,7 @@ struct ContractCallSiteEffectsTests {
             }
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0031", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0031", atLeast: true)], includeStdlib: true)
         let acceptedErrors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(acceptedErrors.isEmpty, "\(acceptedErrors)")
         assertHasDiagnostic("KSWIFTK-SEMA-0031", in: diagnosticsForPath(ctx.inputPath(1), in: ctx))
@@ -420,7 +420,7 @@ struct ContractCallSiteEffectsTests {
             "package nestedval\(index)\n" + declarations + "\nfun probe() {\n\(body)\n}"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(positive.count) {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -457,7 +457,8 @@ struct ContractCallSiteEffectsTests {
                 contract { returns(true) implies (x is String) }
                 return x is String
             }
-            """
+            """,
+                includeStdlib: true
             )
             #expect(!ctx.diagnostics.hasError)
             let sema = try #require(ctx.sema)
@@ -470,7 +471,7 @@ struct ContractCallSiteEffectsTests {
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try MetadataEncoder().serialize([record]).write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
         try withTemporaryFile(contents: "import test.present\nfun probe(x: \(isType ? "Any?" : "String?")) { if (present(x)) println(x.length) }") { path in
-            let ctx = makeCompilationContext(inputs: [path], searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], searchPaths: [libDir.path], includeStdlib: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
@@ -501,7 +502,7 @@ struct ContractCallSiteEffectsTests {
             "import test.isString\nfun probe(x: Any?) { if (x.isString()) println(x.length) }",
             "import test.isString\nfun probe(x: Any?) { if (!x.isString()) println(x.length) }",
         ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: paths, searchPaths: [libDir.path], includeStdlib: true)
             try runSema(ctx)
             #expect(diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }.isEmpty)
             #expect(diagnosticsForPath(paths[1], in: ctx).contains { $0.severity == .error })

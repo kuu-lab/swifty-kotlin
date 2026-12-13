@@ -1,4 +1,4 @@
-import ParserProofs.BlockCommentScan
+import ParserProofs.FrontendLexer
 
 namespace ParserProofs.Tests.BlockCommentScan
 
@@ -22,7 +22,7 @@ example : bcScanBody (bytes "*/*/more") = ⟨true, 2⟩ := by native_decide
 example : bcScanBody (bytes "never closed") = ⟨false, 12⟩ := by native_decide
 
 -- Empty input is unterminated with zero consumption.
-example : bcScanBody [] = ⟨false, 0⟩ := by native_decide
+example : bcScanBody [] = ⟨false, 0⟩ := by decide
 
 -- Deep nesting ends only at the outermost close.
 example : bcScanBody (bytes "/*/*/*a*/*/*/z*/end") = ⟨true, 16⟩ := by native_decide

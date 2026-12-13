@@ -61,7 +61,7 @@ public enum TypeRef: Equatable, Codable {
     }
 }
 
-public enum BinaryOp: Equatable, Codable {
+public enum BinaryOp: Equatable, Codable, Sendable {
     case add
     case subtract
     case multiply
