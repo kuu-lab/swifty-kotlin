@@ -1,8 +1,10 @@
 import ParserProofs.AnonymousExposure
+import ParserProofs.GeneratedEnumCodes
 
 namespace ParserProofs.Runtime.AnonymousExposure
 
 open ParserProofs.AnonymousExposure
+open ParserProofs.GeneratedEnumCodes
 
 /-- Typed word ABI input. The leading array contains one word per direct
     supertype; non-zero means the row is `kotlin.Any`. Fixed fields carry the
@@ -22,15 +24,15 @@ structure ScanResult where
   selectedIndex : UInt64
   nullability : UInt8
 
-private def decodeNullability : UInt8 → Nullability
-  | 0 => .nonNull
-  | 1 => .nullable
-  | _ => .platformType
+private def decodeNullability (tag : UInt8) : Nullability :=
+  if tag.toNat == nullabilityNonNull then .nonNull
+  else if tag.toNat == nullabilityNullable then .nullable
+  else .platformType
 
 private def encodeNullability : Nullability → UInt8
-  | .nonNull => 0
-  | .nullable => 1
-  | .platformType => 2
+  | .nonNull => nullabilityNonNull.toUInt8
+  | .nullable => nullabilityNullable.toUInt8
+  | .platformType => nullabilityPlatformType.toUInt8
 
 private def noSelection : UInt64 := 0xffffffffffffffff
 

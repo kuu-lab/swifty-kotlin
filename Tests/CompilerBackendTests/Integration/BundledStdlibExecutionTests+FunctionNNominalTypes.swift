@@ -40,7 +40,7 @@ extension BundledStdlibExecutionTests {
             .deletingLastPathComponent()
         let source = try String(
             contentsOf: repository.appendingPathComponent(
-                "Scripts/diff_cases/kuu_3578_functionn_over_22.kt"
+                "Tests/SharedFixtures/Kotlin/kuu_3578_functionn_over_22.kt"
             ),
             encoding: .utf8
         )

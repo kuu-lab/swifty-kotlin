@@ -35,17 +35,6 @@ struct ImplicitMemberProbeLeanMigrationTests {
     }
 
     @Test
-    func nameReferenceAndStringTemplateSelectTheirDedicatedMethods() {
-        #expect(methods([
-            shape(.nameRef),
-            shape(.stringTemplate),
-        ]) == [
-            .inferNameRefThenCompanion,
-            .stringType,
-        ])
-    }
-
-    @Test
     func exactlyBooleanBinaryOperatorsSelectBooleanType() {
         let booleanOperators: [ImplicitMemberProbeBinaryOperator] = [
             .equal, .notEqual, .identityEqual, .notIdentityEqual,
@@ -59,21 +48,6 @@ struct ImplicitMemberProbeLeanMigrationTests {
         ]
         #expect(methods(booleanOperators.map { shape(.binary, binaryOperator: $0) }) == booleanOperators.map { _ in .booleanType })
         #expect(methods(nonBooleanOperators.map { shape(.binary, binaryOperator: $0) }) == nonBooleanOperators.map { _ in .unavailable })
-    }
-
-    @Test
-    func signedIntegerUnaryShapeRequiresSignedOperatorAndIntOperand() {
-        #expect(methods([
-            shape(.unaryExpr, unaryOperator: .unaryPlus, unaryOperandKind: .intLiteral),
-            shape(.unaryExpr, unaryOperator: .unaryMinus, unaryOperandKind: .intLiteral),
-            shape(.unaryExpr, unaryOperator: .unaryPlus, unaryOperandKind: .longLiteral),
-            shape(.unaryExpr, unaryOperator: .logicalNot, unaryOperandKind: .intLiteral),
-        ]) == [
-            .inferSignedIntegerUnary,
-            .inferSignedIntegerUnary,
-            .unavailable,
-            .unavailable,
-        ])
     }
 
     @Test

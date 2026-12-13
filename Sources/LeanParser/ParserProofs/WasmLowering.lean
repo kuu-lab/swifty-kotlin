@@ -141,12 +141,12 @@ theorem nonfamily_name_has_no_helper (name : WBUBytes)
 theorem unknown_box_name_has_box_family_but_no_helper :
     wbuFamily (wbuASCII "kk_box_unknown") = .box ∧
       wbuHelperFor (wbuFamily (wbuASCII "kk_box_unknown")) (wbuASCII "kk_box_unknown") = none := by
-  native_decide
+  decide
 
 theorem unknown_unbox_name_has_unbox_family_but_no_helper :
     wbuFamily (wbuASCII "kk_unbox_unknown") = .unbox ∧
       wbuHelperFor (wbuFamily (wbuASCII "kk_unbox_unknown")) (wbuASCII "kk_unbox_unknown") = none := by
-  native_decide
+  decide
 
 theorem boundary_names_keep_prefix_classification :
     wbuFamily (wbuASCII "kk_box") = .none ∧
@@ -154,7 +154,7 @@ theorem boundary_names_keep_prefix_classification :
       wbuFamily (wbuASCII "kk_unbox") = .none ∧
       wbuFamily (wbuASCII "kk_unbox_") = .unbox ∧
       wbuFamily [] = .none := by
-  native_decide
+  decide
 
 theorem exact_box_helper_selection :
     wbuBoxHelper kkBoxDouble = some wasmBoxDoubleNullable ∧
@@ -167,7 +167,7 @@ theorem exact_box_helper_selection :
       wbuBoxHelper kkBoxULongNonnullStatic = some wasmBoxULongSentinel ∧
       wbuBoxHelper kkBoxFloat = some wasmBoxFloat ∧
       wbuBoxHelper kkBoxFloatStatic = some wasmBoxFloat := by
-  native_decide
+  decide
 
 theorem exact_unbox_helper_selection :
     wbuUnboxHelper kkUnboxDouble = some wasmUnboxDouble ∧
@@ -184,14 +184,14 @@ theorem exact_unbox_helper_selection :
       wbuUnboxHelper kkUnboxULongNonnullStatic = some wasmUnboxULong ∧
       wbuUnboxHelper kkUnboxFloat = some wasmUnboxFloat ∧
       wbuUnboxHelper kkUnboxFloatStatic = some wasmUnboxFloat := by
-  native_decide
+  decide
 
 theorem embedded_and_unicode_names_keep_exact_prefix_and_helper_rules :
     wbuFamily (wbuASCII "xkk_box_double") = .none ∧
       wbuFamily (wbuASCII "kk_boxé_double") = .none ∧
       wbuFamily (wbuASCII "kk_box_doubleé") = .box ∧
       wbuHelperFor (wbuFamily (wbuASCII "kk_box_doubleé")) (wbuASCII "kk_box_doubleé") = none := by
-  native_decide
+  decide
 
 end ParserProofs.WasmBoxUnbox
 
@@ -360,18 +360,7 @@ def plan (labels : List LabelPosition) (edges : List BranchEdge) : Option (List 
 private theorem accepted_plan {labels edges intervals} (accepted : plan labels edges = some intervals) :
     ∃ initial, seedIntervals labels edges = some initial ∧ normalize initial = intervals ∧
       intervals.Pairwise NestedOrDisjoint := by
-  unfold plan at accepted
-  cases seeded : seedIntervals labels edges with
-  | none => simp [seeded] at accepted
-  | some initial =>
-    rw [seeded] at accepted
-    change (if (normalize initial).Pairwise NestedOrDisjoint then some (normalize initial) else none) =
-      some intervals at accepted
-    split at accepted
-    · rename_i nested
-      cases accepted
-      exact ⟨initial, rfl, rfl, nested⟩
-    · contradiction
+  cases h : seedIntervals labels edges <;> grind [plan]
 
 theorem accepted_intervals_are_nested {labels edges intervals}
     (accepted : plan labels edges = some intervals) : intervals.Pairwise NestedOrDisjoint := by
@@ -381,13 +370,7 @@ theorem accepted_intervals_are_nested {labels edges intervals}
 private theorem seed_loop_origin {label first last interval}
     (seeded : seed label first last = some interval) (loop : interval.isLoop = true) :
     label.label = interval.label ∧ label.position = interval.openAt := by
-  unfold seed at seeded
-  split at seeded
-  · split at seeded
-    · contradiction
-    · cases seeded
-      exact ⟨rfl, rfl⟩
-  · split at seeded <;> cases seeded <;> contradiction
+  grind [seed]
 
 private theorem seeded_loop_origin {labels edges intervals interval}
     (seeded : seedIntervals labels edges = some intervals)
@@ -839,15 +822,15 @@ theorem wtRegister_appends_at_first_free_slot
 
 theorem wtDuplicate_references_keep_first_slot_and_table :
     wtPlan [4, 2, 4, 9, 2] = [4, 2, 9] := by
-  native_decide
+  decide
 
 theorem wtElement_lookup_round_trips_registered_functions :
     let table := wtPlan [4, 2, 4, 9, 2]
     (table[0]?, table[1]?, table[2]?, table.length) = (some 4, some 2, some 9, 3) := by
-  native_decide
+  decide
 
 theorem wtEmpty_table_stays_empty :
     wtPlan [] = [] := by
-  native_decide
+  decide
 
 end ParserProofs.WasmTableSlots
