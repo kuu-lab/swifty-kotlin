@@ -2,13 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_source_compute_window(size_t context, size_t count, size_t file_size,
-                                                      lean_obj_arg coordinate, lean_obj_arg character,
-                                                      uint8_t by_line);
-extern lean_object *kswiftk_lean_source_compute_column(lean_obj_arg text, lean_obj_arg character,
-                                                      uint8_t to_utf8);
-
-
 typedef struct {
     const size_t *starts;
     size_t count;

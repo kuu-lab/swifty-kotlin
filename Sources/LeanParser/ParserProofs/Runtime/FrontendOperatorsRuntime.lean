@@ -50,7 +50,7 @@ theorem balancedDelimiterAdvancesNestedClose
     intro same
     apply notOpening
     rw [closeToken, same]
-  simp [balancedDelimiterTail, closeToken, notOpening, different, Nat.ne_of_gt nested]
+  simp [balancedDelimiterTail, closeToken, different, Nat.ne_of_gt nested]
 
 theorem balancedDelimiterStopsAtOuterClose
     (closeToken : (input.get index).kind = closing)
@@ -60,7 +60,7 @@ theorem balancedDelimiterStopsAtOuterClose
     intro same
     apply notOpening
     rw [closeToken, same]
-  simp [balancedDelimiterTail, closeToken, notOpening, different]
+  simp [balancedDelimiterTail, closeToken, different]
 
 theorem balancedDelimiterAdvancesOther
     (notOpening : (input.get index).kind ≠ opening)
@@ -88,7 +88,7 @@ theorem balancedDelimiterConsumesThroughClose
     cases remaining with
     | zero => omega
     | succ rest =>
-      simp [scanBalancedDelimiter, openToken, balancedDelimiterTail, closeToken, notOpening, different, countEq]
+      simp [scanBalancedDelimiter, openToken, balancedDelimiterTail, closeToken, different, countEq]
 
 @[export kswiftk_lean_balanced_delimiter]
 def scanBalancedDelimiterFrom (context count start : USize) (opening closing : UInt8) : IO UInt64 := do
@@ -358,8 +358,7 @@ theorem conditionOpenerFindsOuterOpeningParen (opening : (input.get index).kind 
 theorem conditionOpenerSkipsInnerOpeningParen (opening : (input.get index).kind = .openParen) :
     conditionOpener input index (depth + 2) (fuel + 1) =
       conditionOpener input (index + 1) (depth + 1) fuel := by
-  have notOuter : depth + 2 ≠ 1 := by omega
-  simp [conditionOpener, opening, notOuter]
+  simp [conditionOpener, opening]
 
 theorem hasDirectDoFindsToken (input : Input) (index fuel offset : Nat)
     (within : offset < fuel) (token : (input.get (index + offset)).kind = .doKeyword) :
@@ -465,7 +464,7 @@ theorem matchingOpenStopsAtAdjacentOpening
     matchingOpen input index openingKind closingKind = some (index + 1) := by
   unfold matchingOpen
   have closingWithin : index < input.count := by omega
-  simp only [if_pos closingWithin]
+  simp only [ite_eq_left closingWithin]
   have fuelPositive : 0 < input.count - index - 1 := by omega
   cases fuelEq : input.count - index - 1 with
   | zero => omega
@@ -578,7 +577,7 @@ theorem pendingInfixRunStopsAtFirstOther
       ⟨pendingInfixParity runLength, index⟩ := by
   unfold scanPendingInfixRun
   have notFinished : ¬ index ≥ input.count := by omega
-  simp only [notFinished, if_false]
+  simp only [notFinished, ite_false]
   by_cases label : (input.get index).identifierLike && index + 1 < input.count &&
       (input.get (index + 1)).kind == .at
   · exact (noLabel label).elim

@@ -306,12 +306,12 @@ theorem upperFlowsRightToLeft (isSubtype : IsSubtype) (bounds : Bounds) (edge : 
 theorem otherLowerRowsUnchanged (isSubtype : IsSubtype) (bounds : Bounds) (edge : Edge)
     (index : Nat) (other : index ≠ edge.right) :
     (transfer isSubtype bounds edge).1.lower[index]? = bounds.lower[index]? := by
-  simp [transfer, Array.getElem?_setIfInBounds, Ne.symm other]
+  simp [transfer, Ne.symm other]
 
 theorem otherUpperRowsUnchanged (isSubtype : IsSubtype) (bounds : Bounds) (edge : Edge)
     (index : Nat) (other : index ≠ edge.left) :
     (transfer isSubtype bounds edge).1.upper[index]? = bounds.upper[index]? := by
-  simp [transfer, Array.getElem?_setIfInBounds, Ne.symm other]
+  simp [transfer, Ne.symm other]
 
 theorem mergeMarkPreservesDeclaration (marks : List (TypeKey × Origin))
     (type : TypeKey) (origin : Origin) (declared : marks.lookup type = some .declared) :
@@ -652,44 +652,8 @@ theorem firstDiagnostic_some_iff (facts : Nat → ParameterFacts) (evidence : Na
       needsDiagnostic (facts selected) (fun _ => evidence selected) = true ∧
       (∀ prior, start ≤ prior → prior < selected →
         needsDiagnostic (facts prior) (fun _ => evidence prior) = false) := by
-  induction count generalizing start with
-  | zero =>
-    constructor
-    · simp [firstDiagnostic]
-    · rintro ⟨lower, upper, _, _⟩
-      omega
-  | succ count ih =>
-    unfold firstDiagnostic
-    split
-    next diagnostic =>
-      constructor
-      · intro found
-        cases found
-        exact ⟨Nat.le_refl _, by omega, diagnostic, by omega⟩
-      · rintro ⟨lower, _, _, earlier⟩
-        have equal : start = selected := by
-          by_cases equal : start = selected
-          · exact equal
-          · have rejected := earlier start (Nat.le_refl _) (by omega)
-            simp [diagnostic] at rejected
-        rw [equal]
-    next notDiagnostic =>
-      have accepted : needsDiagnostic (facts start) (fun _ => evidence start) = false := by
-        simpa using notDiagnostic
-      rw [ih]
-      constructor
-      · rintro ⟨lower, upper, diagnostic, earlier⟩
-        refine ⟨by omega, by omega, diagnostic, ?_⟩
-        intro prior lowerPrior upperPrior
-        by_cases equal : prior = start
-        · simpa [equal] using accepted
-        · exact earlier prior (by omega) upperPrior
-      · rintro ⟨lower, upper, diagnostic, earlier⟩
-        have different : selected ≠ start := by
-          intro equal
-          exact notDiagnostic (equal ▸ diagnostic)
-        exact ⟨by omega, by omega, diagnostic, fun prior lowerPrior upperPrior =>
-          earlier prior (by omega) upperPrior⟩
+  induction count generalizing start <;> grind [firstDiagnostic]
+
 
 end ParserProofs.ConstructorInferenceDiagnostic
 
@@ -1089,7 +1053,7 @@ theorem linked_hash_map_source_iff (original : Shape) (arity : Nat) (constructor
     (candidateSource (m := Id) original arity constructor = some .linkedHashMap) ↔
       (match original with | .any => True | _ => False) ∧ arity = 2 ∧ constructor = true := by
   cases original with
-  | any => by_cases h : arity = 2 <;> cases constructor <;> simp [candidateSource, h]
+  | any => by_cases h : arity = 2 <;> cases constructor <;> simp [candidateSource, h, bind, pure]
   | nullableAny | other => simp [candidateSource]
   | nominal symbol originalArity =>
     by_cases h : originalArity = arity
@@ -1234,44 +1198,17 @@ theorem contextual_iff (isLiteral : Bool) (parameterIndex : Nat)
     contextualExpectedType isLiteral parameterIndex candidates = some primitive ↔
       isLiteral = true ∧ contextualNarrows primitive = true ∧
         ∃ only, candidates.filter (eligible parameterIndex) = [only] ∧ only.primitive = some primitive := by
-  constructor
-  · intro result
-    simp only [contextualExpectedType] at result
-    split at result
-    · rename_i lit
-      split at result
-      · rename_i only shape
-        split at result
-        · rename_i primitive' kind
-          split at result
-          · rename_i narrows
-            simp only [Option.some.injEq] at result
-            subst result
-            exact ⟨lit, narrows, only, shape, kind⟩
-          · contradiction
-        · contradiction
-      · contradiction
-    · contradiction
-  · intro hypothesis
-    obtain ⟨lit, narrows, only, shape, kind⟩ := hypothesis
-    subst lit
-    exact contextual_accepts_narrowing_literal parameterIndex only candidates primitive shape kind narrows
+  grind [contextualExpectedType]
 
 theorem contextual_ineligible_candidates_are_irrelevant (isLiteral : Bool) (parameterIndex : Nat)
     (candidates extras : List CandidateFacts)
     (ineligible : ∀ candidate, candidate ∈ extras → eligible parameterIndex candidate = false) :
     contextualExpectedType isLiteral parameterIndex (candidates ++ extras) =
       contextualExpectedType isLiteral parameterIndex candidates := by
-  simp only [contextualExpectedType]
-  have filtered : (candidates ++ extras).filter (eligible parameterIndex) =
-      candidates.filter (eligible parameterIndex) := by
-    rw [List.filter_append]
-    have empty : extras.filter (eligible parameterIndex) = [] := by
-      rw [List.filter_eq_nil_iff]
-      intro candidate membership
-      simp [ineligible candidate membership]
-    rw [empty, List.append_nil]
-  rw [filtered]
+  have empty : extras.filter (eligible parameterIndex) = [] := by
+    rw [List.filter_eq_nil_iff]
+    grind
+  grind [contextualExpectedType]
 
 -- Narrowing-set facts.
 
@@ -1308,7 +1245,7 @@ theorem view_none_when_any_gate_fails (facts : ViewFacts)
 theorem and6_true {a b c d e f : Bool}
     (conjunction : (a && b && c && d && e && f) = true) :
     a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true ∧ f = true := by
-  cases a <;> cases b <;> cases c <;> cases d <;> cases e <;> cases f <;> simp_all
+  grind
 
 theorem view_accepts_narrowing_primitive (facts : ViewFacts) (primitive : PrimitiveKind)
     (gates : facts.valueIsLiteral = true ∧ facts.receiverIsUnsafeCast = true ∧
@@ -1337,26 +1274,7 @@ theorem view_iff (facts : ViewFacts) (primitive : PrimitiveKind) :
         facts.castOperandHasType = true ∧ facts.sourceIsKotlinArray = true ∧
           facts.viewIsKotlinArray = true ∧ facts.viewElementIsNonNullAny = true ∧
             facts.sourcePrimitive = some primitive ∧ viewNarrows primitive = true := by
-  constructor
-  · intro result
-    simp only [uncheckedViewExpectedType] at result
-    split at result
-    · rename_i conjunction
-      split at result
-      · rename_i primitive' kind
-        split at result
-        · rename_i narrows
-          simp only [Option.some.injEq] at result
-          subst result
-          obtain ⟨lit, cast, bound, sourceArray, viewArray, viewAny⟩ := and6_true conjunction
-          exact ⟨lit, cast, bound, sourceArray, viewArray, viewAny, kind, narrows⟩
-        · contradiction
-      · contradiction
-    · contradiction
-  · intro hypothesis
-    obtain ⟨lit, cast, bound, sourceArray, viewArray, viewAny, kind, narrows⟩ := hypothesis
-    exact view_accepts_narrowing_primitive facts primitive
-      ⟨lit, cast, bound, sourceArray, viewArray, viewAny⟩ kind narrows
+  grind [uncheckedViewExpectedType]
 
 end ParserProofs.IndexedLiteralExpectedType
 

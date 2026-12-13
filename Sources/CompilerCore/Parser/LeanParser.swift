@@ -924,6 +924,17 @@ enum LeanParser {
         )?.indices.map { Int($0) }
     }
 
+    private static let jvmTailrecCandidateScalarBinding = JVMTailrecCandidateScalar(resolve: resolveFeatureSymbol)
+    private static let jvmTailrecDefaultsScalarBinding = JVMTailrecDefaultsScalar(resolve: resolveFeatureSymbol)
+
+    static func isJVMTailrecCandidate(_ input: JVMTailrecCandidateInput) -> Bool {
+        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible != 0
+    }
+
+    static func allowsJVMTailrecDefaults(_ input: JVMTailrecDefaultsInput) -> Bool {
+        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible != 0
+    }
+
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
         JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
     }()
@@ -1324,6 +1335,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
+    }
+
+    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+        guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
+            preconditionFailure("Lean stdlib comparison call classification is unavailable")
+        }
+        return result.kind
     }
 
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {

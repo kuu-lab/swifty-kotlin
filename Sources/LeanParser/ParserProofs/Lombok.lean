@@ -15,14 +15,14 @@ structure AccessorInput where
   deriving Repr
 
 def upperFirst (text : String) : String :=
-  match text.data with
+  match text.toList with
   | [] => text
-  | first :: rest => (upperScalars first ++ rest).asString
+  | first :: rest => String.ofList (upperScalars first ++ rest)
 
 def lowerFirst (text : String) : String :=
-  match text.data with
+  match text.toList with
   | [] => text
-  | first :: rest => (lowerScalars first ++ rest).asString
+  | first :: rest => String.ofList (lowerScalars first ++ rest)
 
 def startsWithChars (pfx value : List Char) : Bool :=
   pfx.length <= value.length && value.take pfx.length == pfx
@@ -41,7 +41,7 @@ def stripMatchingPrefix (name pfx : List Char) : Option String :=
     | first :: _ =>
       if isUpperScalar first || pfx.reverse.head? == some '_' || first == '_' then
         let cleaned := dropUnderscores remainder
-        if cleaned == [] then none else some (lowerFirst cleaned.asString)
+        if cleaned == [] then none else some (lowerFirst (String.ofList cleaned))
       else
         none
 
@@ -49,12 +49,12 @@ def stripPrefixes (name : String) (prefixes : List String) : String :=
   match prefixes with
   | [] => name
   | pfx :: rest =>
-    match stripMatchingPrefix name.data pfx.data with
+    match stripMatchingPrefix name.toList pfx.toList with
     | some stripped => stripped
     | none => stripPrefixes name rest
 
 def hasBooleanIsPrefix (baseName : String) : Bool :=
-  match baseName.data with
+  match baseName.toList with
   | 'i' :: 's' :: first :: _ => isUpperScalar first
   | _ => false
 
@@ -62,12 +62,12 @@ def makeGetterName (baseName : String) (isBoolean fluent noIsPrefix : Bool) : St
   if fluent then
     baseName
   else if isBoolean && !noIsPrefix then
-    if hasBooleanIsPrefix baseName then baseName else ("is".data ++ (upperFirst baseName).data).asString
+    if hasBooleanIsPrefix baseName then baseName else String.ofList ("is".toList ++ (upperFirst baseName).toList)
   else
-    ("get".data ++ (upperFirst baseName).data).asString
+    String.ofList ("get".toList ++ (upperFirst baseName).toList)
 
 def makeSetterName (baseName : String) (fluent : Bool) : String :=
-  if fluent then baseName else ("set".data ++ (upperFirst baseName).data).asString
+  if fluent then baseName else String.ofList ("set".toList ++ (upperFirst baseName).toList)
 
 def accessorNames (input : AccessorInput) : String × String :=
   let baseName := stripPrefixes input.propertyName input.prefixes
@@ -82,85 +82,67 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
     none
 
 def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  ByteArray.mk bytes.toArray
+  bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else
-      none
+def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64 bytes pos
+  if afterLength + count <= bytes.length then do
+    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+    some (text, afterLength + count)
+  else
+    none
 
 def readPrefixes (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readString bytes pos with
-    | none => none
-    | some (pfx, next) =>
-      match readPrefixes bytes next count with
-      | none => none
-      | some (prefixes, finish) => some (pfx :: prefixes, finish)
+  | count + 1 => do
+    let (pfx, next) ← readString bytes pos
+    let (prefixes, finish) ← readPrefixes bytes next count
+    some (pfx :: prefixes, finish)
 
 def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
   if pos < bytes.length then some (bytes.getD pos 0 != 0, pos + 1) else none
 
-def parseInput (bytes : List UInt8) : Option AccessorInput :=
-  match readString bytes 0 with
-  | none => none
-  | some (propertyName, afterName) =>
-    match readU64 bytes afterName with
-    | none => none
-    | some (prefixCount, afterCount) =>
-      match readPrefixes bytes afterCount prefixCount with
-      | none => none
-      | some (prefixes, afterPrefixes) =>
-        match readBool bytes afterPrefixes with
-        | none => none
-        | some (isBoolean, afterBoolean) =>
-          match readBool bytes afterBoolean with
-          | none => none
-          | some (fluent, afterFluent) =>
-            match readBool bytes afterFluent with
-            | none => none
-            | some (noIsPrefix, finish) =>
-              if finish == bytes.length then
-                some ⟨propertyName, prefixes, isBoolean, fluent, noIsPrefix⟩
-              else
-                none
+def parseInput (bytes : List UInt8) : Option AccessorInput := do
+  let (propertyName, afterName) ← readString bytes 0
+  let (prefixCount, afterCount) ← readU64 bytes afterName
+  let (prefixes, afterPrefixes) ← readPrefixes bytes afterCount prefixCount
+  let (isBoolean, afterBoolean) ← readBool bytes afterPrefixes
+  let (fluent, afterFluent) ← readBool bytes afterBoolean
+  let (noIsPrefix, finish) ← readBool bytes afterFluent
+  if finish == bytes.length then
+    some ⟨propertyName, prefixes, isBoolean, fluent, noIsPrefix⟩
+  else
+    none
 
 theorem overlapping_prefixes_use_first_success_instance :
     stripPrefixes "abCDef" ["ab", "abC"] = "cDef" ∧
-    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by native_decide
+    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by decide
 
 theorem underscore_prefix_and_remainder_are_cleaned_instance :
     stripPrefixes "m__Enabled" ["m_"] = "enabled" ∧
-    stripPrefixes "m__Enabled" ["m"] = "enabled" := by native_decide
+    stripPrefixes "m__Enabled" ["m"] = "enabled" := by decide
 
 theorem boolean_existing_is_upper_is_not_doubled_instance :
     makeGetterName "isReady" true false false = "isReady" ∧
     makeGetterName "island" true false false = "isIsland" ∧
-    makeGetterName "isReady" true false true = "getIsReady" := by native_decide
+    makeGetterName "isReady" true false true = "getIsReady" := by decide
 
 theorem fluent_preserves_base_name_instance :
     makeGetterName "m_enabled" false true false = "m_enabled" ∧
-    makeSetterName "m_enabled" true = "m_enabled" := by native_decide
+    makeSetterName "m_enabled" true = "m_enabled" := by decide
 
 theorem non_ascii_case_boundary_instance :
     makeGetterName "éclair" false false false = "getÉclair" ∧
     makeSetterName "éclair" false = "setÉclair" ∧
-    stripPrefixes "xÉtat" ["x"] = "état" := by native_decide
+    stripPrefixes "xÉtat" ["x"] = "état" := by decide
 
 theorem unicode_expansion_and_script_case_boundary_instance :
     upperFirst "œuvre" = "Œuvre" ∧
     upperFirst "ßpath" = "SSpath" ∧
-    upperFirst "σίσυφος" = "Σίσυφος" := by native_decide
+    upperFirst "σίσυφος" = "Σίσυφος" := by decide
 
 end ParserProofs.LombokAccessorNames
 
@@ -192,16 +174,16 @@ def trimRight (chars : List Char) : List Char :=
   (trimLeft chars.reverse).reverse
 
 def trim (text : String) : String :=
-  (trimRight (trimLeft text.data)).asString
+  String.ofList (trimRight (trimLeft text.toList))
 
 def lowerAscii (char : Char) : Char :=
   let n := char.toNat
   if 65 <= n && n <= 90 then Char.ofNat (n + 32) else char
 
 def parseBool (text : String) : Option Bool :=
-  let lowered := (trim text).data.map lowerAscii
-  if lowered == "true".data then some true
-  else if lowered == "false".data then some false
+  let lowered := (trim text).toList.map lowerAscii
+  if lowered == "true".toList then some true
+  else if lowered == "false".toList then some false
   else none
 
 def boolValue (text : String) (current : Bool) : Bool :=
@@ -210,18 +192,16 @@ def boolValue (text : String) (current : Bool) : Bool :=
 def splitPlusEq : List Char → Option (List Char × List Char)
   | [] => none
   | '+' :: '=' :: rest => some ([], rest)
-  | char :: rest =>
-    match splitPlusEq rest with
-    | none => none
-    | some (before, after) => some (char :: before, after)
+  | char :: rest => do
+    let (before, after) ← splitPlusEq rest
+    some (char :: before, after)
 
 def splitEq : List Char → Option (List Char × List Char)
   | [] => none
   | '=' :: rest => some ([], rest)
-  | char :: rest =>
-    match splitEq rest with
-    | none => none
-    | some (before, after) => some (char :: before, after)
+  | char :: rest => do
+    let (before, after) ← splitEq rest
+    some (char :: before, after)
 
 def applyAssignment (config : Config) (keyText valueText : String) : Config :=
   let key := trim keyText
@@ -251,20 +231,20 @@ def applyAssignment (config : Config) (keyText valueText : String) : Config :=
 
 def applyLine (config : Config) (rawLine : String) : Config :=
   let line := trim rawLine
-  if line == "" || line.data.head? == some '#' then
+  if line == "" || line.toList.head? == some '#' then
     config
   else
-    match splitPlusEq line.data with
+    match splitPlusEq line.toList with
     | some (keyChars, valueChars) =>
-      let key := trim keyChars.asString
-      let value := trim valueChars.asString
+      let key := trim (String.ofList keyChars)
+      let value := trim (String.ofList valueChars)
       if key == "lombok.accessors.prefix" && value != "" then
         { config with accessorsPrefix := config.accessorsPrefix ++ [value] }
       else
         config
     | none =>
-      match splitEq line.data with
-      | some (keyChars, valueChars) => applyAssignment config keyChars.asString valueChars.asString
+      match splitEq line.toList with
+      | some (keyChars, valueChars) => applyAssignment config (String.ofList keyChars) (String.ofList valueChars)
       | none => config
 
 def applyLines (config : Config) (lines : List String) : Config :=
@@ -278,14 +258,14 @@ theorem prefix_replacement_then_append_instance :
       "lombok.accessors.prefix += m_",
       "lombok.accessors.prefix =",
       "lombok.accessors.prefix += x"
-    ]]).accessorsPrefix = ["x"] := by native_decide
+    ]]).accessorsPrefix = ["x"] := by decide
 
 theorem ordered_files_and_invalid_values_preserve_existing_instance :
     let config := evaluate [
       ["lombok.accessors.prefix += m_", "lombok.accessors.fluent = true"],
       ["unknown.key = ignored", "lombok.accessors.fluent = invalid", "lombok.accessors.prefix += f"]
     ]
-    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by native_decide
+    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by decide
 
 theorem comments_empty_lines_and_scalar_values_instance :
     let config := evaluate [[
@@ -297,7 +277,7 @@ theorem comments_empty_lines_and_scalar_values_instance :
     ]]
     config.getterNoIsPrefix = true ∧
     config.builderClassName = "Builder2" ∧
-    config.logFieldIsStatic = false := by native_decide
+    config.logFieldIsStatic = false := by decide
 
 end ParserProofs.LombokConfig
 
@@ -324,74 +304,60 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Nat :=
 def readU64At (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
   if pos + 8 > bytes.length then none else some (readU64 bytes pos, pos + 8)
 
-def readFrame (bytes : List UInt8) (pos : Nat) : Option (List UInt8 × Nat) :=
-  match readU64At bytes pos with
-  | none => none
-  | some (length, start) =>
-    if length <= bytes.length - start then
-      some ((bytes.drop start).take length, start + length)
-    else
-      none
+def readFrame (bytes : List UInt8) (pos : Nat) : Option (List UInt8 × Nat) := do
+  let (length, start) ← readU64At bytes pos
+  if length <= bytes.length - start then
+    some ((bytes.drop start).take length, start + length)
+  else
+    none
 
 def parsePropertiesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List PropertyInput) : Nat → Option (List PropertyInput × Nat)
   | 0 => none
   | fuel + 1 =>
     if remaining == 0 then
       some (acc, pos)
-    else
-      match readFrame bytes pos with
-      | none => none
-      | some (name, afterName) =>
-        if afterName + 3 > bytes.length then
-          none
-        else
-          parsePropertiesLoop bytes (afterName + 3) (remaining - 1) (acc ++ [{
-            name := name
-            includeAnnotated := bytes.getD afterName 0 != 0
-            excludeAnnotated := bytes.getD (afterName + 1) 0 != 0
-            valid := bytes.getD (afterName + 2) 0 != 0
-          }]) fuel
+    else do
+      let (name, afterName) ← readFrame bytes pos
+      if afterName + 3 > bytes.length then
+        none
+      else
+        parsePropertiesLoop bytes (afterName + 3) (remaining - 1) (acc ++ [{
+          name := name
+          includeAnnotated := bytes.getD afterName 0 != 0
+          excludeAnnotated := bytes.getD (afterName + 1) 0 != 0
+          valid := bytes.getD (afterName + 2) 0 != 0
+        }]) fuel
 
 def parseNamesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List (List UInt8)) : Nat → Option (List (List UInt8) × Nat)
   | 0 => none
   | fuel + 1 =>
     if remaining == 0 then
       some (acc, pos)
-    else
-      match readFrame bytes pos with
-      | none => none
-      | some (name, next) => parseNamesLoop bytes next (remaining - 1) (acc ++ [name]) fuel
+    else do
+      let (name, next) ← readFrame bytes pos
+      parseNamesLoop bytes next (remaining - 1) (acc ++ [name]) fuel
 
-def parseNames (bytes : List UInt8) (pos : Nat) : Option (List (List UInt8) × Nat) :=
-  match readU64At bytes pos with
-  | none => none
-  | some (count, start) => parseNamesLoop bytes start count [] (count + 1)
+def parseNames (bytes : List UInt8) (pos : Nat) : Option (List (List UInt8) × Nat) := do
+  let (count, start) ← readU64At bytes pos
+  parseNamesLoop bytes start count [] (count + 1)
 
-def parseInput (bytes : List UInt8) : Option PlanInput :=
-  match readU64At bytes 0 with
-  | none => none
-  | some (propertyCount, afterCount) =>
-    match parsePropertiesLoop bytes afterCount propertyCount [] (propertyCount + 1) with
-    | none => none
-    | some (properties, afterProperties) =>
-      match parseNames bytes afterProperties with
-      | none => none
-      | some (ofNames, afterOf) =>
-        match parseNames bytes afterOf with
-        | none => none
-        | some (excludedNames, afterExcluded) =>
-          if afterExcluded + 1 == bytes.length then
-            some {
-              properties := properties
-              ofNames := ofNames
-              excludedNames := excludedNames
-              onlyExplicitlyIncluded := bytes.getD afterExcluded 0 != 0
-            }
-          else
-            none
+def parseInput (bytes : List UInt8) : Option PlanInput := do
+  let (propertyCount, afterCount) ← readU64At bytes 0
+  let (properties, afterProperties) ← parsePropertiesLoop bytes afterCount propertyCount [] (propertyCount + 1)
+  let (ofNames, afterOf) ← parseNames bytes afterProperties
+  let (excludedNames, afterExcluded) ← parseNames bytes afterOf
+  if afterExcluded + 1 == bytes.length then
+    some {
+      properties := properties
+      ofNames := ofNames
+      excludedNames := excludedNames
+      onlyExplicitlyIncluded := bytes.getD afterExcluded 0 != 0
+    }
+  else
+    none
 
 def containsName (names : List (List UInt8)) (name : List UInt8) : Bool :=
-  names.any (· == name)
+  names.contains name
 
 def selectIndexes (input : PlanInput) : List Nat :=
   (input.properties.zipIdx.filterMap fun pair =>
@@ -427,21 +393,21 @@ def fixture : PlanInput := {
 }
 
 theorem exclusion_annotation_and_order_instance :
-    selectIndexes fixture = [1, 2] := by native_decide
+    selectIndexes fixture = [1, 2] := by decide
 
 theorem of_names_have_priority_over_exclusions_instance :
     selectIndexes { fixture with
       ofNames := [asciiBytes "first", asciiBytes "second"]
       excludedNames := [asciiBytes "first", asciiBytes "second"]
       onlyExplicitlyIncluded := true
-    } = [0, 1] := by native_decide
+    } = [0, 1] := by decide
 
 theorem only_explicitly_included_requires_include_annotation_instance :
-    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by native_decide
+    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by decide
 
 theorem invalid_properties_are_not_selected_instance :
     selectIndexes { fixture with
       properties := fixture.properties ++ [{ name := asciiBytes "missing", includeAnnotated := true, excludeAnnotated := false, valid := false }]
-    } = [1, 2] := by native_decide
+    } = [1, 2] := by decide
 
 end ParserProofs.LombokPropertySelection

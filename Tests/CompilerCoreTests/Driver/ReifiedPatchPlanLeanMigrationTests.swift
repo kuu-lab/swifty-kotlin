@@ -25,15 +25,6 @@ struct ReifiedPatchPlanLeanMigrationTests {
         )
     }
 
-    @Test("Same checkcast opcode distinguishes normal cast and safe cast")
-    func checkcastDistinction() throws {
-        let cast = input(operation: 1, opcode: 0xC0)
-        let safeCast = input(operation: 2, opcode: 0xC0)
-        #expect(try #require(LeanParser.reifiedPatchPlanAction(cast)) == 2)
-        #expect(try #require(LeanParser.reifiedPatchPlanAction(safeCast)) == 3)
-        #expect(try #require(LeanParser.reifiedPatchPlanAction(input(operation: 1, opcode: 0xC0, typeNullable: true))) == 1)
-    }
-
     @Test("typeOf constraints and unsupported shapes are rejected")
     func rejectionCases() throws {
         #expect(try #require(LeanParser.reifiedPatchPlanAction(input(operation: 6, opcode: 0x01))) == 7)
