@@ -19,7 +19,7 @@ struct KotlinxIOUtf8ContractSurfaceTests {
         } else {
             path = nil
         }
-        let ctx = makeCompilationContext(inputs: [input.path], stdlibLibraryPath: path,
+        let ctx = makeCompilationContext(inputs: [input.path], includeStdlib: true, stdlibLibraryPath: path,
             allowDefaultStdlibLibrary: false)
         try #require(ctx.options.stdlibLibraryPath == path)
         try #require(ctx.options.includeStdlib == !library)
