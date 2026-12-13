@@ -1,9 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint8_t kswiftk_lean_jvm_imported_context_arguments_compute(
-    uint64_t context_count, uint64_t source_count, uint64_t signature_context_count,
-    uint64_t signature_parameter_count, uint8_t has_receiver, uint8_t has_context_mapping);
-
 uint8_t kswiftk_lean_parser_jvm_imported_context_arguments(
     uint64_t context_count, uint64_t source_count, uint64_t signature_context_count,
     uint64_t signature_parameter_count, uint8_t has_receiver, uint8_t has_context_mapping

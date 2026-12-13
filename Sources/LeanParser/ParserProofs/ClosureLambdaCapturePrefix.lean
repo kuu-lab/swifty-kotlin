@@ -42,7 +42,7 @@ theorem capturePrefixCount_le_size (lambdaExprID : Int) (symbols : List UInt64) 
   | nil => simp [capturePrefixCount]
   | cons symbol rest ih =>
       by_cases capture : isCaptureParamSymbol lambdaExprID symbol
-      · simp only [capturePrefixCount, capture, if_true, List.length_cons]
+      · simp only [capturePrefixCount, capture, ite_true, List.length_cons]
         omega
       · simp [capturePrefixCount, capture]
 

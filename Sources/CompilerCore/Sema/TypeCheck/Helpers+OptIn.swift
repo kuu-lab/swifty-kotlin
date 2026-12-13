@@ -630,47 +630,66 @@ extension TypeCheckHelpers {
         }
     }
 
+    private enum RequiresOptInArgumentKind: UInt8 {
+        case positional = 1
+        case message = 2
+        case level = 3
+    }
+
     private func parseRequiresOptInArguments(
         _ arguments: [String]
     ) -> (message: String, level: OptInLevel) {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
+        var values: [String] = []
+        var bytes: [UInt8] = []
         for raw in arguments {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 continue
             }
-            if let (name, value) = splitOptInNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
+            let value: String
+            let kind: RequiresOptInArgumentKind
+            if let (name, namedValue) = splitOptInNamedArgument(trimmed) {
+                value = namedValue
+                switch name.lowercased() {
+                case "message": kind = .message
+                case "level": kind = .level
+                default: continue
+                }
             } else {
-                positionalArgs.append(trimmed)
+                value = trimmed
+                kind = .positional
             }
+            values.append(value)
+            bytes.append(kind.rawValue)
+            if kind != .message {
+                appendOptInLevelBytes(value, to: &bytes)
+            }
+            bytes.append(0)
         }
 
-        let message = normalizeAnnotationStringLiteral(namedArgs["message"] ?? positionalArgs.first ?? "")
-        let levelCandidate = namedArgs["level"] ?? positionalArgs.first(where: { parseOptInLevel($0) != nil })
-        return (
-            message: message,
-            level: parseOptInLevel(levelCandidate) ?? .error
-        )
+        guard let selection = LeanParser.runScan(RequiresOptInArgumentsInput(bytes: bytes)),
+              selection.messageIndex <= UInt64(values.count)
+        else {
+            preconditionFailure("Lean RequiresOptIn argument selection returned an invalid result")
+        }
+        let message = selection.messageIndex == 0
+            ? ""
+            : normalizeAnnotationStringLiteral(values[Int(selection.messageIndex) - 1])
+        return (message, selection.isWarning ? .warning : .error)
     }
 
-    private func parseOptInLevel(_ raw: String?) -> OptInLevel? {
-        guard var raw else {
-            return nil
-        }
-        raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        raw = normalizeAnnotationStringLiteral(raw)
-        let normalized = raw.replacingOccurrences(of: " ", with: "")
-        let levelName = normalized.split(separator: ".").last.map(String.init)?.uppercased() ?? normalized.uppercased()
-        return switch levelName {
-        case "WARNING":
-            .warning
-        case "ERROR":
-            .error
-        default:
-            nil
+    private func appendOptInLevelBytes(_ raw: String, to bytes: inout [UInt8]) {
+        let normalized = normalizeAnnotationStringLiteral(raw).replacingOccurrences(of: " ", with: "")
+        // Swift splits only at standalone period graphemes. Preserve that boundary and prevent
+        // NULs in legacy metadata from being read as record terminators.
+        for character in normalized {
+            if character == "." {
+                bytes.append(46)
+            } else {
+                bytes.append(contentsOf: String(character).uppercased().utf8.map { byte in
+                    byte == 0 || byte == 46 ? 63 : byte
+                })
+            }
         }
     }
 

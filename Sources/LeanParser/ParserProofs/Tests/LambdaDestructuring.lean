@@ -29,77 +29,77 @@ private def entries (tokens : List LDToken) (oracles : LDOracles := noOracles) :
 
 -- Range splitting behavior.
 
-example : ldEntryRanges [name, comma, name] = [(0, 1), (2, 3)] := by native_decide
+example : ldEntryRanges [name, comma, name] = [(0, 1), (2, 3)] := by decide
 
 -- A trailing comma yields no final empty entry.
 
-example : ldEntryRanges [name, comma] = [(0, 1)] := by native_decide
+example : ldEntryRanges [name, comma] = [(0, 1)] := by decide
 
-example : ldEntryRanges [name, comma, name, comma] = [(0, 1), (2, 3)] := by native_decide
+example : ldEntryRanges [name, comma, name, comma] = [(0, 1), (2, 3)] := by decide
 
 -- A comma nested inside brackets is not a split point.
 
-example : ldEntryRanges [name, lparen, comma, rparen, comma, name] = [(0, 4), (5, 6)] := by native_decide
+example : ldEntryRanges [name, lparen, comma, rparen, comma, name] = [(0, 4), (5, 6)] := by decide
 
 -- Entry validity: bare names are valid entries.
 
-example : entries [name] = true := by native_decide
+example : entries [name] = true := by decide
 
-example : entries [name, comma, name] = true := by native_decide
+example : entries [name, comma, name] = true := by decide
 
 -- val/var full forms are valid when consistent.
 
-example : entries [valKw, name, comma, varKw, name] = true := by native_decide
+example : entries [valKw, name, comma, varKw, name] = true := by decide
 
 -- Mixing full form and bare form is invalid.
 
-example : entries [valKw, name, comma, name] = false := by native_decide
+example : entries [valKw, name, comma, name] = false := by decide
 
-example : entries [name, comma, varKw, name] = false := by native_decide
+example : entries [name, comma, varKw, name] = false := by decide
 
 -- Empty entries (leading comma, doubled comma) are invalid.
 
-example : entries [comma, name] = false := by native_decide
+example : entries [comma, name] = false := by decide
 
-example : entries [name, comma, comma, name] = false := by native_decide
+example : entries [name, comma, comma, name] = false := by decide
 
 -- A lone trailing comma after a valid entry stays valid (matches the Swift scanner,
 -- which never validates a final empty segment).
 
-example : entries [name, comma] = true := by native_decide
+example : entries [name, comma] = true := by decide
 
-example : entries [valKw, name, comma] = true := by native_decide
+example : entries [valKw, name, comma] = true := by decide
 
 -- `=` at top level requires the full form and exactly one property after it.
 
-example : entries [valKw, name, assign, name] = true := by native_decide
+example : entries [valKw, name, assign, name] = true := by decide
 
-example : entries [name, assign, name] = false := by native_decide
+example : entries [name, assign, name] = false := by decide
 
-example : entries [valKw, name, assign, name, name] = false := by native_decide
+example : entries [valKw, name, assign, name, name] = false := by decide
 
-example : entries [valKw, name, assign] = false := by native_decide
+example : entries [valKw, name, assign] = false := by decide
 
 
 -- Type segments use the oracle lazily: without oracle approval the typed entry
 -- is invalid, with approval it is valid.
 
-example : entries [name, colon, ty] noOracles = false := by native_decide
+example : entries [name, colon, ty] noOracles = false := by decide
 
-example : entries [name, colon, ty] allTypes = true := by native_decide
+example : entries [name, colon, ty] allTypes = true := by decide
 
 -- Parse results: names, mutability, properties.
 
 example : ldParseEntries [name, comma, varKw, name] =
-    [⟨0, false, false, none⟩, ⟨3, true, true, none⟩] := by native_decide
+    [⟨0, false, false, none⟩, ⟨3, true, true, none⟩] := by decide
 
 example : ldParseEntries [valKw, name, assign, name] =
-    [⟨1, true, false, some 3⟩] := by native_decide
+    [⟨1, true, false, some 3⟩] := by decide
 
-example : ldMutableFlags (ldParseEntries [name, comma, name]) = [] := by native_decide
+example : ldMutableFlags (ldParseEntries [name, comma, name]) = [] := by decide
 
 example : ldMutableFlags (ldParseEntries [varKw, name, comma, valKw, name]) = [true, false] := by
-  native_decide
+  decide
 
 -- Range sanity, verified exhaustively for every token sequence up to length 4
 -- over the structural alphabet: ranges stay in bounds, ordered, non-overlapping.

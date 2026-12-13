@@ -188,7 +188,7 @@ theorem instance_unsupported_reference_wins_before_mutable_collection (facts : I
       facts.referenceFactsKnown = true → facts.referenceTargetSupported = false →
         facts.mutableCollection = some kind → decideInstanceCheck facts = .unsupported := by
   intro token inlineReified known supported collection
-  simp [decideInstanceCheck, token, inlineReified, known, supported, collection]
+  simp [decideInstanceCheck, token, inlineReified, known, supported]
 
 theorem instance_mutable_collection_wins_before_instanceof (facts : InstanceCheckFacts) (kind : MutableCollectionKind) :
     facts.runtimeTokenAvailable = false → facts.inlineReifiedAvailable = false →

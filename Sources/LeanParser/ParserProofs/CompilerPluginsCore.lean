@@ -72,7 +72,7 @@ theorem annotated_class_and_direct_members_selected_instance :
       entity kindFunction 1 false 0 [],
       entity kindProperty 1 false 0 [],
       entity kindClass 1 false 0 []
-    ] = [0, 1, 2, 3] := by native_decide
+    ] = [0, 1, 2, 3] := by decide
 
 theorem unannotated_private_final_imported_and_synthetic_excluded_instance :
     selectOpen ["com.example.Entity"] [
@@ -83,21 +83,21 @@ theorem unannotated_private_final_imported_and_synthetic_excluded_instance :
       entity kindFunction 1 false flagFinal [],
       entity kindFunction 1 false flagSynthetic [],
       entity kindFunction 1 false flagImported []
-    ] = [0] := by native_decide
+    ] = [0] := by decide
 
 theorem precomputed_class_excluded_and_member_precomputed_preserved_instance :
     selectOpen ["com.example.Entity"] [
       entity kindClass 0 false flagPrecomputed ["com.example.Entity"],
       entity kindClass 0 false 0 ["com.example.Entity"],
       entity kindFunction 2 false flagPrecomputed []
-    ] = [1, 2] := by native_decide
+    ] = [1, 2] := by decide
 
 theorem nested_member_order_instance :
     selectOpen ["com.example.Entity"] [
       entity kindClass 0 false 0 ["com.example.Entity"],
       entity kindClass 1 false 0 [],
       entity kindFunction 2 false 0 []
-    ] = [0, 1] := by native_decide
+    ] = [0, 1] := by decide
 
 end ParserProofs.AllOpenSelection
 
@@ -124,16 +124,16 @@ def shouldSkip (ctors : List ConstructorInput) : Bool :=
 
 theorem zero_arg_and_all_default_primary_skip_instance :
     shouldSkip [⟨0, [], false⟩] ∧
-    shouldSkip [⟨2, [true, true], true⟩] := by native_decide
+    shouldSkip [⟨2, [true, true], true⟩] := by decide
 
 theorem secondary_or_missing_defaults_do_not_skip_instance :
     !shouldSkip [⟨2, [true, true], false⟩] ∧
     !shouldSkip [⟨3, [true, true], true⟩] ∧
-    !shouldSkip [⟨1, [], true⟩] := by native_decide
+    !shouldSkip [⟨1, [], true⟩] := by decide
 
 theorem mixed_constructors_use_any_match_instance :
     shouldSkip [⟨2, [true, false], true⟩, ⟨0, [], false⟩] ∧
-    !shouldSkip [⟨2, [true, false], true⟩, ⟨1, [false], false⟩] := by native_decide
+    !shouldSkip [⟨2, [true, false], true⟩, ⟨1, [false], false⟩] := by decide
 
 end ParserProofs.NoArgOverlap
 
@@ -581,18 +581,14 @@ structure PluginOption where
 def parseFlag (bytes : List UInt8) : Option PluginOption :=
   if bytes.take pluginPrefix.length != pluginPrefix then
     none
-  else
-    match findByte bytes pluginPrefix.length colonByte with
-    | none => none
-    | some colon =>
-      match findByte bytes (colon + 1) equalsByte with
-      | none => none
-      | some equals =>
-        some {
-          pluginID := slice bytes pluginPrefix.length (colon - pluginPrefix.length)
-          key := slice bytes (colon + 1) (equals - colon - 1)
-          value := slice bytes (equals + 1) (bytes.length - equals - 1)
-        }
+  else do
+    let colon ← findByte bytes pluginPrefix.length colonByte
+    let equals ← findByte bytes (colon + 1) equalsByte
+    some {
+      pluginID := slice bytes pluginPrefix.length (colon - pluginPrefix.length)
+      key := slice bytes (colon + 1) (equals - colon - 1)
+      value := slice bytes (equals + 1) (bytes.length - equals - 1)
+    }
 
 def collectValid : List (List UInt8) → List PluginOption → List PluginOption
   | [], acc => acc.reverse
@@ -616,12 +612,10 @@ def plan (bytes : List UInt8) : List UInt8 :=
   | some flags => serializeOptions (collectValid flags [])
   | none => []
 
-def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (List UInt8)) :=
-  match parseInput bytes with
-  | none => none
-  | some flags =>
-    some ((collectValid flags []).filterMap fun option =>
-      if option.pluginID == pluginID && option.key == key then some option.value else none)
+def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (List UInt8)) := do
+  let flags ← parseInput bytes
+  some ((collectValid flags []).filterMap fun option =>
+    if option.pluginID == pluginID && option.key == key then some option.value else none)
 
 def repeatedFixture : List UInt8 :=
   ParserProofs.CLIArguments.encodeInput [
@@ -635,12 +629,12 @@ def repeatedFixture : List UInt8 :=
 theorem repeated_values_preserve_input_order_instance :
     valuesFor repeatedFixture (asciiBytes "example") (asciiBytes "annotation") =
       some [asciiBytes "first", asciiBytes "second=with=equals:and:colon", asciiBytes ""] := by
-  native_decide
+  decide +kernel
 
 theorem empty_key_and_id_are_preserved_instance :
     valuesFor (ParserProofs.CLIArguments.encodeInput [asciiBytes "plugin::=empty=key"])
       (asciiBytes "") (asciiBytes "") = some [asciiBytes "empty=key"] := by
-  native_decide
+  decide
 
 theorem incomplete_flags_do_not_contribute_instance :
     valuesFor (ParserProofs.CLIArguments.encodeInput [
@@ -648,10 +642,10 @@ theorem incomplete_flags_do_not_contribute_instance :
       asciiBytes "plugin:example:key-without-equals",
       asciiBytes "plugin:example:key=value"
     ]) (asciiBytes "example") (asciiBytes "key") = some [asciiBytes "value"] := by
-  native_decide
+  decide
 
 theorem malformed_input_is_rejected_instance :
-    plan [1, 2, 3] = [] := by native_decide
+    plan [1, 2, 3] = [] := by decide
 
 end ParserProofs.PluginOptions
 
