@@ -28,7 +28,7 @@ theorem valid_bits_big_endian (input : Input) (h : (run input).valid = true) :
     have := (valid_iff_legacy_bounds input).mp h
     omega
   rcases input with ⟨_, _, first, second, third, fourth⟩
-  simp only [run, if_pos bounds, UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32]
+  simp only [run, ite_eq_left bounds, UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, UInt8.toBitVec_toUInt32]
   bv_decide
 
 theorem valid_signed_value (input : Input) (h : (run input).valid = true) :

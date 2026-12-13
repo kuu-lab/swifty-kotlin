@@ -12,31 +12,45 @@ extension OverloadResolver {
               let list = ctx.symbols.lookup(fqName: ["kotlin", "collections", "List"].map(interner.intern))
         else { return call }
         let originalType = call.args[0].type
-        var pending = [originalType]
-        var visited: Set<TypeID> = []
-        while let current = pending.popLast() {
-            guard visited.insert(current).inserted else { continue }
+        var nodes = [originalType]
+        var positions = [originalType: 0]
+        var offset = 0
+        var input: [UInt64] = [0]
+        while offset < nodes.count {
+            let current = nodes[offset]
+            offset += 1
+            let children: [TypeID]
             switch ctx.types.kind(of: current) {
             case let .typeParam(parameter):
-                if let capture = parameter.capture {
-                    pending.append(capture.upper)
-                } else {
-                    pending.append(contentsOf: ctx.symbols.typeParameterUpperBounds(for: parameter.symbol))
-                }
+                children = parameter.capture.map { [$0.upper] }
+                    ?? ctx.symbols.typeParameterUpperBounds(for: parameter.symbol)
             case let .intersection(parts):
-                pending.append(contentsOf: parts)
-            case let .classType(argument):
-                guard let arguments = ctx.types.liftedNominalSupertypeArgs(from: argument, to: list),
-                      arguments.count == 1 else { continue }
-                let mapped = ctx.types.make(.classType(ClassType(
-                    classSymbol: mutableList, args: arguments, nullability: ctx.types.nullability(of: originalType)
-                )))
-                return call.replacingArgumentTypes([0: mapped])
+                children = parts
             default:
-                continue
+                children = []
+            }
+            input.append(UInt64(children.count))
+            for child in children {
+                if let position = positions[child] {
+                    input.append(UInt64(position))
+                } else {
+                    let position = nodes.count
+                    positions[child] = position
+                    nodes.append(child)
+                    input.append(UInt64(position))
+                }
             }
         }
-        return call
+        input[0] = UInt64(nodes.count)
+        let arguments = LeanParser.javaCheckedListArguments(input) { index in
+            guard case let .classType(argument) = ctx.types.kind(of: nodes[index]) else { return nil }
+            return ctx.types.liftedNominalSupertypeArgs(from: argument, to: list)
+        }
+        guard let arguments else { return call }
+        let mapped = ctx.types.make(.classType(ClassType(
+            classSymbol: mutableList, args: arguments, nullability: ctx.types.nullability(of: originalType)
+        )))
+        return call.replacingArgumentTypes([0: mapped])
     }
 }
 
@@ -126,20 +140,26 @@ extension OverloadResolver {
     func warnJavaCollectionsNullableArguments(
         _ call: CallExpr, expectedType: TypeID?, chosen: SymbolID, ctx: SemaModule
     ) {
-        guard let symbol = ctx.symbols.symbol(chosen),
+        guard let expectedType, case let .classType(expected) = ctx.types.kind(of: expectedType),
+              let symbol = ctx.symbols.symbol(chosen),
               let signature = ctx.symbols.functionSignature(for: chosen),
-              isJavaCollectionsPlatformSignature(symbol.fqName, signature: signature, ctx: ctx),
-              let expectedType, case let .classType(expected) = ctx.types.kind(of: expectedType),
-              expected.args.count == call.explicitTypeArgs.count
+              isJavaCollectionsPlatformSignature(symbol.fqName, signature: signature, ctx: ctx)
         else { return }
-        let narrowsNullableArgument = zip(call.explicitTypeArgs, expected.args).contains { argument, expected in
-            guard ctx.types.nullability(of: argument) == .nullable else { return false }
-            switch expected {
-            case let .invariant(type), let .out(type): return ctx.types.nullability(of: type) == .nonNull
-            case .in, .star: return false
-            }
+        var arguments: [UInt8] = []
+        for (explicit, expected) in zip(call.explicitTypeArgs, expected.args) {
+            let (projection, expectedType) = javaCollectionsProjectionParts(expected)
+            arguments.append(javaCollectionsNullabilityTag(ctx.types.nullability(of: explicit)))
+            arguments.append(projection.rawValue)
+            arguments.append(javaCollectionsNullabilityTag(expectedType.map(ctx.types.nullability(of:))))
         }
-        guard narrowsNullableArgument else { return }
+        guard let result = LeanParser.runScan(JavaCollectionsWarningInput(
+            arguments: arguments,
+            explicitCount: UInt64(call.explicitTypeArgs.count),
+            expectedCount: UInt64(expected.args.count)
+        )) else {
+            preconditionFailure("Lean Java Collections warning policy is unavailable")
+        }
+        guard result.shouldWarn else { return }
         ctx.diagnostics.warning(
             "KSWIFTK-SEMA-0431",
             "Java type mismatch: a nullable type argument is used where a non-null collection element is expected.",
@@ -170,10 +190,21 @@ extension OverloadResolver {
         return substitution.mapValues { javaCollectionsFlexibleArgument($0, types: ctx.types) }
     }
 
+    private static let javaCollectionsFlex = JavaCollectionsFlexScalar(resolve: LeanParser.resolveFeatureSymbol)
+
     private func javaCollectionsFlexibleArgument(_ type: TypeID, types: TypeSystem) -> TypeID {
-        guard types.nullability(of: type) == .nullable else { return type }
-        if case let .typeParam(parameter) = types.kind(of: type), parameter.capture != nil { return type }
-        return types.withNullability(.platformType, for: type)
+        let captured = if case let .typeParam(parameter) = types.kind(of: type) {
+            parameter.capture != nil
+        } else {
+            false
+        }
+        guard let result = Self.javaCollectionsFlex?.call(JavaCollectionsFlexInput(
+            nullability: javaCollectionsNullabilityTag(types.nullability(of: type)),
+            captured: captured ? 1 : 0
+        )) else {
+            preconditionFailure("Lean Java Collections argument policy is unavailable")
+        }
+        return result.shouldFlex == 1 ? types.withNullability(.platformType, for: type) : type
     }
 
     private func isJavaCollectionsPlatformSignature(
@@ -181,13 +212,50 @@ extension OverloadResolver {
     ) -> Bool {
         guard fqName.count == 4, let interner = ctx.interner,
               fqName.starts(with: KnownCompilerNames(interner: interner).javaUtilCollectionsPackageFQName),
-              ["unmodifiableList", "unmodifiableSet", "unmodifiableMap", "newSetFromMap"].contains(interner.resolve(fqName[3])),
               case let .classType(result) = ctx.types.kind(of: signature.returnType)
         else { return false }
-        return result.args.contains { argument in
-            guard case let .invariant(type) = argument,
-                  case let .typeParam(parameter) = ctx.types.kind(of: type) else { return false }
-            return parameter.nullability == .platformType
+        var methodAndArguments = Array(interner.resolve(fqName[3]).utf8)
+        let methodLength = methodAndArguments.count
+        for argument in result.args {
+            let (projection, type) = javaCollectionsProjectionParts(argument)
+            let parameterNullability: Nullability? = if let type, case let .typeParam(parameter) = ctx.types.kind(of: type) {
+                parameter.nullability
+            } else {
+                nil
+            }
+            methodAndArguments.append(projection.rawValue)
+            methodAndArguments.append(javaCollectionsNullabilityTag(parameterNullability))
+        }
+        guard let decision = LeanParser.runScan(JavaCollectionsSignatureInput(
+            methodAndArguments: methodAndArguments, methodLength: UInt64(methodLength)
+        )) else {
+            preconditionFailure("Lean Java Collections signature policy is unavailable")
+        }
+        return decision.isPlatform
+    }
+
+    private enum JavaCollectionsProjection: UInt8 {
+        case invariant = 0
+        case out = 1
+        case `in` = 2
+        case star = 3
+    }
+
+    private func javaCollectionsProjectionParts(_ argument: TypeArg) -> (JavaCollectionsProjection, TypeID?) {
+        switch argument {
+        case let .invariant(type): (.invariant, type)
+        case let .out(type): (.out, type)
+        case let .in(type): (.in, type)
+        case .star: (.star, nil)
+        }
+    }
+
+    private func javaCollectionsNullabilityTag(_ nullability: Nullability?) -> UInt8 {
+        switch nullability {
+        case .some(.nonNull): 0
+        case .some(.nullable): 1
+        case .some(.platformType): 2
+        case .none: 3
         }
     }
 }

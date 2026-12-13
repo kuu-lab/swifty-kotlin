@@ -105,7 +105,7 @@ structure Result where
   order : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat) (graph : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
   if graph.size >= blockCount then some (graph, cursor) else
@@ -120,21 +120,23 @@ private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat)
       let target := (inputAt values cur).toNat
       if target >= blockCount then none
       else go n (cur + 1) (target :: row)
-  match go count cursor [] with
-  | none => none
-  | some (row, cursor') => decodeRows values blockCount cursor' (graph.push row.reverse)
+  do
+    let (row, cursor') ← go count cursor []
+    decodeRows values blockCount cursor' (graph.push row.reverse)
+
+def decodeGraph (values : Array UInt64) : Option CoroutineReachability.Graph := do
+  guard (values.size > 0)
+  let blockCount := (inputAt values 0).toNat
+  guard (blockCount < values.size)
+  let (graph, cursor) ← decodeRows values blockCount 1 #[]
+  guard (cursor == values.size)
+  return graph
 
 -- @describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
 def run (input : Input) : Result :=
-  let values := input.values
-  if values.size == 0 then ⟨0, #[]⟩ else
-  let blockCount := (inputAt values 0).toNat
-  if blockCount >= values.size then ⟨0, #[]⟩ else
-  match decodeRows values blockCount 1 #[] with
+  match decodeGraph input.values with
   | none => ⟨0, #[]⟩
-  | some (graph, cursor) =>
-    if cursor != values.size then ⟨0, #[]⟩ else
-    ⟨1, ((CoroutineReachability.blockOrder graph).map UInt64.ofNat).toArray⟩
+  | some graph => ⟨1, ((CoroutineReachability.blockOrder graph).map UInt64.ofNat).toArray⟩
 
 end ParserProofs.Runtime.CoroutineReachabilityScan
 
@@ -244,7 +246,7 @@ structure Result where
   plan : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
   (List.range count).map fun index => (inputAt values (start + index)).toNat
@@ -326,7 +328,7 @@ theorem transfer_bit (gen kill liveOut : UInt64) (i : Nat) (h : i < 64) :
     (transfer gen kill liveOut).toBitVec.getLsbD i =
       (gen.toBitVec.getLsbD i || (liveOut.toBitVec.getLsbD i && !kill.toBitVec.getLsbD i)) := by
   simp [transfer, UInt64.toBitVec_or, UInt64.toBitVec_and,
-    UInt64.toBitVec_not, BitVec.getLsbD_or, BitVec.getLsbD_and, BitVec.getLsbD_not, h]
+    UInt64.toBitVec_not, h]
 
 private partial def propagate (ctx : USize) (succ pred : Array (Array Nat))
     (words : Nat) (initial : Array Nat) : IO Unit := do
