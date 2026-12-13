@@ -35,8 +35,7 @@ extension CompanionObjectTests {
         }
         fun main() { println(D().E().foo()) }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -55,8 +54,7 @@ extension CompanionObjectTests {
         }
         fun top() = D.F
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0041", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0041" }
         #expect(errors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
@@ -78,8 +76,7 @@ extension CompanionObjectTests {
         }
         fun main() { println(A.B().bar()) }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -103,8 +100,7 @@ extension CompanionObjectTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0041", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0041" }
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
     }
@@ -123,8 +119,7 @@ extension CompanionObjectTests {
             fun bar() = foo()
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

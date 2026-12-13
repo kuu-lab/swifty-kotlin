@@ -99,6 +99,47 @@ struct KlibDependencyTests {
     }
 
     @Test
+    func preservesFirstModulePostorderAndMissingWarningOrder() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let app = try Self.makeUnpackedKlib(in: dir, name: "app", depends: [
+            "before", "middle", "between", "shared", "last", "middle", "stdlib", "after",
+        ])
+        let shadow = try Self.makeUnpackedKlib(
+            in: dir.appendingPathComponent("shadow"), name: "middle", depends: ["shadowOnly"]
+        )
+        let middle = try Self.makeUnpackedKlib(in: dir, name: "middle", depends: [
+            "app", "nested", "café", "nested", "middleEnd",
+        ])
+        let shared = try Self.makeUnpackedKlib(
+            in: dir, name: "cafe\u{301}", depends: ["shared", "leaf"]
+        )
+        let last = try Self.makeUnpackedKlib(in: dir, name: "last", depends: ["lastMissing"])
+        let stdlib = try Self.makeUnpackedKlib(in: dir, name: "stdlib", depends: ["stdlibMissing"])
+        let independent = try Self.makeUnpackedKlib(in: dir, name: "independent", depends: ["tail"])
+
+        let phase = DataFlowSemaPhase()
+        let diagnostics = DiagnosticEngine()
+        let paths = [app, middle, last, shadow, shared, independent, stdlib]
+        let modules = try paths.map { path in
+            try #require(phase.loadKlibModule(path: path.path, diagnostics: diagnostics))
+        }
+        let ordered = phase.resolveKlibDependencies(modules, stdlibPresent: true, diagnostics: diagnostics)
+        #expect(ordered.map(\.path) == [shared, middle, last, stdlib, app, independent].map(\.path))
+
+        let warnings = diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0030" }.map(\.message)
+        let expected = [
+            ("app", "before"), ("middle", "nested"), ("cafe\u{301}", "shared"), ("cafe\u{301}", "leaf"),
+            ("middle", "middleEnd"), ("app", "between"), ("app", "shared"), ("last", "lastMissing"),
+            ("stdlib", "stdlibMissing"), ("app", "after"), ("independent", "tail"),
+        ]
+        #expect(warnings == expected.map { name, dependency in
+            "klib '\(name)' depends on '\(dependency)' which was not found on the library search path"
+        })
+    }
+
+    @Test
     func importLoopWarnsOnMissingKlibDependency() throws {
         let dir = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
@@ -110,7 +151,8 @@ struct KlibDependencyTests {
                 inputs: [path],
                 moduleName: "KlibDepApp",
                 emit: .kirDump,
-                searchPaths: [dir.path]
+                searchPaths: [dir.path],
+                includeStdlib: true
             )
             let diagnostics = DiagnosticEngine()
             _ = DataFlowSemaPhase().loadImportedLibrarySymbols(

@@ -62,7 +62,8 @@ extension JVMBackendTests {
             let javaCompilation = try javac(["--release", "8", "-d", javaClasses.path, javaSource.path])
             #expect(javaCompilation.exitCode == 0, "\(javaCompilation.stderr)")
 
-            let result = try compile("""
+            try assertJVMOutputInWorkspace(
+                """
             import dep.LocalizedException
             fun Throwable.localizedLabel(): String? = localizedMessage
             fun main() {
@@ -71,13 +72,13 @@ extension JVMBackendTests {
                 println(exception.localizedMessage)
                 println(exception.localizedLabel())
             }
-            """, root: root, mode: mode, classpath: [javaClasses.path])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-
-            let application = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
-            let execution = try java(["-cp", application.path + ":" + javaClasses.path, "HelloKt"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "ordinary\nlocalized\nlocalized\n")
+            """,
+                root: root,
+                expected: "ordinary\nlocalized\nlocalized\n",
+                mode: mode,
+                classpath: [javaClasses.path],
+                useJarLauncher: false
+            )
         }
     }
 

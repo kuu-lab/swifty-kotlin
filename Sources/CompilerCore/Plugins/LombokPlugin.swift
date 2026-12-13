@@ -122,8 +122,17 @@ struct LombokPlugin: CompilerPlugin {
             let propAnns = symbols.annotations(for: propID)
             let propType = symbols.propertyType(for: propID) ?? types.anyType
             let propAccessors = parseAccessors(from: propAnns, defaults: classAccessors)
-            let propAccessName = stripPrefixes(
-                interner.resolve(propSym.name),
+            let originalPropName = interner.resolve(propSym.name)
+            let isBooleanProperty = isBooleanType(propType, types: types)
+            let leanAccessorNames = LeanParser.lombokAccessorNames(
+                propertyName: originalPropName,
+                prefixes: propAccessors.prefixes,
+                isBoolean: isBooleanProperty,
+                fluent: propAccessors.fluent,
+                noIsPrefix: config.getterNoIsPrefix
+            )
+            let propAccessName = leanAccessorNames?.base ?? stripPrefixes(
+                originalPropName,
                 prefixes: propAccessors.prefixes
             )
 
@@ -141,9 +150,9 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveGetterLevel?.visibility {
-                let getterName = makeGetterName(
+                let getterName = leanAccessorNames?.getter ?? makeGetterName(
                     baseName: propAccessName,
-                    isBoolean: isBooleanType(propType, types: types),
+                    isBoolean: isBooleanProperty,
                     fluent: propAccessors.fluent,
                     noIsPrefix: config.getterNoIsPrefix
                 )
@@ -182,7 +191,7 @@ struct LombokPlugin: CompilerPlugin {
                 return nil
             }()
             if let vis = effectiveSetterLevel?.visibility {
-                let setterName = makeSetterName(
+                let setterName = leanAccessorNames?.setter ?? makeSetterName(
                     baseName: propAccessName,
                     fluent: propAccessors.fluent
                 )
@@ -696,16 +705,13 @@ struct LombokPlugin: CompilerPlugin {
         let initName = interner.intern("<init>")
         let ctorFQ = classSymbol.fqName + [initName]
 
-        let existing = symbols.lookupAll(fqName: ctorFQ).filter {
-            symbols.symbol($0)?.kind == .constructor && symbols.parentSymbol(for: $0) == classID
-        }
-        for ctor in existing {
-            if let sig = symbols.functionSignature(for: ctor),
-               sig.parameterTypes.count == propertyParameters.count
-            {
-                return nil
-            }
-        }
+        guard LeanParser.lombokMatchingCallable(
+            in: symbols.lookupAll(fqName: ctorFQ),
+            kind: .constructor,
+            owner: classID,
+            arity: propertyParameters.count,
+            symbols: symbols
+        ) == nil else { return nil }
 
         let superCtor = resolveSuperNoArgConstructor(for: classID, context: context)
 
@@ -774,19 +780,18 @@ struct LombokPlugin: CompilerPlugin {
         context: CompilerPluginSemaContext
     ) -> SymbolID? {
         let symbols = context.symbols
-        let interner = context.interner
-        let initName = interner.intern("<init>")
-        guard let edgeSupertype = symbols.directSupertypes(for: classID).first(where: {
-            let kind = symbols.symbol($0)?.kind
-            return kind == .class || kind == .enumClass
-        }), let superclassInfo = symbols.symbol(edgeSupertype) else {
-            return nil
-        }
-        return symbols.lookupAll(fqName: superclassInfo.fqName + [initName]).first {
-            symbols.symbol($0)?.kind == .constructor
-                && symbols.parentSymbol(for: $0) == edgeSupertype
-                && (symbols.functionSignature(for: $0)?.parameterTypes.isEmpty == true)
-        }
+        guard let superclass = LeanParser.lombokSuperclass(
+            in: symbols.directSupertypes(for: classID),
+            symbols: symbols
+        ), let superclassInfo = symbols.symbol(superclass) else { return nil }
+        let initName = context.interner.intern("<init>")
+        return LeanParser.lombokMatchingCallable(
+            in: symbols.lookupAll(fqName: superclassInfo.fqName + [initName]),
+            kind: .constructor,
+            owner: superclass,
+            arity: 0,
+            symbols: symbols
+        )
     }
 
     private static func synthesizeStaticFactory(
@@ -895,14 +900,13 @@ struct LombokPlugin: CompilerPlugin {
         let methodName = interner.intern(name)
         let methodFQ = ownerFQName + [methodName]
 
-        let existing = symbols.lookupAll(fqName: methodFQ).filter {
-            symbols.symbol($0)?.kind == .function
-                && symbols.parentSymbol(for: $0) == ownerSymbol
-                && symbols.functionSignature(for: $0)?.parameterTypes.count == parameterTypes.count
-        }
-        if !existing.isEmpty {
-            return nil
-        }
+        guard LeanParser.lombokMatchingCallable(
+            in: symbols.lookupAll(fqName: methodFQ),
+            kind: .function,
+            owner: ownerSymbol,
+            arity: parameterTypes.count,
+            symbols: symbols
+        ) == nil else { return nil }
 
         let methodSym = symbols.define(
             kind: .function,
@@ -984,12 +988,32 @@ struct LombokPlugin: CompilerPlugin {
     }
 
     private static func loadLombokConfig(paths: [String]) -> LombokConfigFile {
-        var config = LombokConfigFile()
+        var loadedFiles: [[String]] = []
         for rawPath in paths {
             guard !rawPath.isEmpty,
                   let content = try? String(contentsOfFile: rawPath, encoding: .utf8)
             else { continue }
-            for rawLine in content.components(separatedBy: .newlines) {
+            loadedFiles.append(content.components(separatedBy: .newlines))
+        }
+
+        if let evaluated = LeanParser.lombokConfig(files: loadedFiles) {
+            return LombokConfigFile(
+                accessorsFluent: evaluated.accessorsFluent,
+                accessorsChain: evaluated.accessorsChain,
+                accessorsPrefix: evaluated.accessorsPrefix,
+                getterNoIsPrefix: evaluated.getterNoIsPrefix,
+                toStringIncludeFieldNames: evaluated.toStringIncludeFieldNames,
+                toStringOnlyExplicitlyIncluded: evaluated.toStringOnlyExplicitlyIncluded,
+                equalsOnlyExplicitlyIncluded: evaluated.equalsOnlyExplicitlyIncluded,
+                builderClassName: evaluated.builderClassName,
+                logFieldName: evaluated.logFieldName,
+                logFieldIsStatic: evaluated.logFieldIsStatic
+            )
+        }
+
+        var config = LombokConfigFile()
+        for lines in loadedFiles {
+            for rawLine in lines {
                 let line = rawLine.trimmingCharacters(in: .whitespaces)
                 if line.isEmpty || line.hasPrefix("#") { continue }
                 if let plusRange = line.range(of: "+=") {
@@ -1147,19 +1171,7 @@ struct LombokPlugin: CompilerPlugin {
         symbols: SymbolTable,
         interner: StringInterner
     ) -> [SymbolID] {
-        if let selected = filterPropertiesForGeneratedMethodWithLean(
-            properties,
-            includeAnnotationFQ: includeAnnotationFQ,
-            excludeAnnotationFQ: excludeAnnotationFQ,
-            onlyExplicitlyIncluded: onlyExplicitlyIncluded,
-            excludedNames: excludedNames,
-            ofNames: ofNames,
-            symbols: symbols,
-            interner: interner
-        ) {
-            return selected
-        }
-        return filterPropertiesForGeneratedMethodLegacy(
+        filterPropertiesForGeneratedMethodWithLean(
             properties,
             includeAnnotationFQ: includeAnnotationFQ,
             excludeAnnotationFQ: excludeAnnotationFQ,
@@ -1180,7 +1192,7 @@ struct LombokPlugin: CompilerPlugin {
         ofNames: [String],
         symbols: SymbolTable,
         interner: StringInterner
-    ) -> [SymbolID]? {
+    ) -> [SymbolID] {
         var input: [UInt8] = []
         appendLombokSelectionU64(&input, UInt64(properties.count))
         for propID in properties {
@@ -1196,12 +1208,14 @@ struct LombokPlugin: CompilerPlugin {
         appendLombokSelectionStringList(&input, excludedNames)
         input.append(onlyExplicitlyIncluded ? 1 : 0)
 
-        guard let indexes = LeanParser.lombokPropertySelection(bytes: input) else { return nil }
+        let indexes = requireLeanResult(LeanParser.lombokPropertySelection(bytes: input))
         var selected: [SymbolID] = []
         selected.reserveCapacity(indexes.count)
         var previous = -1
         for index in indexes {
-            guard index > previous, index >= 0, index < properties.count else { return nil }
+            guard index > previous, index >= 0, index < properties.count else {
+                preconditionFailure("Lean Lombok property selection returned invalid indexes")
+            }
             selected.append(properties[index])
             previous = index
         }
@@ -1226,38 +1240,9 @@ struct LombokPlugin: CompilerPlugin {
         }
     }
 
-    private static func filterPropertiesForGeneratedMethodLegacy(
-        _ properties: [SymbolID],
-        includeAnnotationFQ: String,
-        excludeAnnotationFQ: String,
-        onlyExplicitlyIncluded: Bool,
-        excludedNames: [String],
-        ofNames: [String],
-        symbols: SymbolTable,
-        interner: StringInterner
-    ) -> [SymbolID] {
-        let excludedSet = Set(excludedNames)
-        let ofSet = Set(ofNames)
-        return properties.filter { propID in
-            guard let propSym = symbols.symbol(propID) else { return false }
-            let name = interner.resolve(propSym.name)
-            let anns = symbols.annotations(for: propID)
-            if !ofSet.isEmpty {
-                return ofSet.contains(name)
-            }
-            if excludedSet.contains(name) || findAnnotation(anns, fqName: excludeAnnotationFQ) != nil {
-                return false
-            }
-            if onlyExplicitlyIncluded {
-                return findAnnotation(anns, fqName: includeAnnotationFQ) != nil
-            }
-            return true
-        }
-    }
-
     private static func isBooleanType(_ typeID: TypeID, types: TypeSystem) -> Bool {
         if typeID == types.booleanType { return true }
-        if case let .primitive(.boolean, _) = types.kind(of: typeID) { return true }
+        if case .primitive(.boolean, _) = types.kind(of: typeID) { return true }
         return false
     }
 

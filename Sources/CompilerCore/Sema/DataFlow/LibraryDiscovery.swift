@@ -7,14 +7,14 @@ import Foundation
 /// approach, letting `validateManifestSchema` handle each case with appropriate
 /// diagnostics.
 package struct LibraryManifest: Decodable {
-    let formatVersion: Int?
+    package let formatVersion: Int?
     let moduleName: String?
     package let libraryKind: String?
     package let stdlibManifestHash: String?
     let stdlibProfile: String?
     let kotlinLanguageVersion: String?
     package let target: String?
-    let compilerVersion: String?
+    package let compilerVersion: String?
     let sourceVarargStorageABI: String?
     let metadata: String?
     let inlineKIRDir: String?
@@ -188,18 +188,16 @@ extension DataFlowSemaPhase {
             )
         }
 
-        var isValid = true
-
-        isValid = withSubPhaseTiming("manifestSchema", timer: phaseTimer) {
+        let schema = withSubPhaseTiming("manifestSchema", timer: phaseTimer) {
             validateManifestSchema(
                 manifest: manifest,
-                libraryDir: libraryDir,
+                libraryName: libName,
                 currentTarget: currentTarget,
                 diagnostics: diagnostics,
                 phaseTimer: phaseTimer,
                 isStdlibArtifact: isStdlibArtifact
             )
-        } && isValid
+        }
 
         let metadataPath: String
         if let metadataRelativePath = manifest.metadata, !metadataRelativePath.isEmpty {
@@ -234,7 +232,7 @@ extension DataFlowSemaPhase {
             )
         }
 
-        isValid = withSubPhaseTiming("manifestPathValidation", timer: phaseTimer) {
+        let pathsAreValid = withSubPhaseTiming("manifestPathValidation", timer: phaseTimer) {
             validateManifestPaths(
                 manifest: manifest,
                 libraryDir: libraryDir,
@@ -246,14 +244,14 @@ extension DataFlowSemaPhase {
                 diagnostics: diagnostics,
                 isStdlibArtifact: isStdlibArtifact
             )
-        } && isValid
+        }
 
         return LibraryManifestInfo(
             metadataPath: resolvedManifestPaths.metadata.path,
             inlineKIRDir: resolvedManifestPaths.inlineKIR?.path,
             bundledMemberIndexPath: resolvedManifestPaths.memberIndex?.path,
             moduleName: manifest.moduleName,
-            isValid: isValid,
+            isValid: schema.isValid && pathsAreValid,
             topLevelInitializerLinkName: manifest.topLevelInitializerLinkName,
             sourceArrayComponentABI: manifest.sourceVarargStorageABI == "array-v1",
             formatVersion: manifest.formatVersion,
@@ -263,157 +261,69 @@ extension DataFlowSemaPhase {
                 : nil,
             hasPrecomputedSyntheticStubs: manifest.precomputedSyntheticStubs == true,
             hasPrecomputedReflectionRecords: manifest.precomputedReflectionRecords == true,
-            stdlibProfile: Self.declaredStdlibProfile(of: manifest) ?? .full
+            stdlibProfile: schema.stdlibProfile
         )
-    }
-
-    static func declaredStdlibProfile(of manifest: LibraryManifest) -> StdlibProfile? {
-        guard let name = manifest.stdlibProfile, !name.isEmpty else { return .full }
-        return StdlibProfile(rawValue: name)
     }
 
     private func validateManifestSchema(
         manifest: LibraryManifest,
-        libraryDir: String,
+        libraryName: String,
         currentTarget: TargetTriple,
         diagnostics: DiagnosticEngine,
         phaseTimer: PhaseTimer?,
         isStdlibArtifact: Bool
-    ) -> Bool {
-        let libName = URL(fileURLWithPath: libraryDir).lastPathComponent
-        var isValid = true
-
-        if let formatVersion = manifest.formatVersion {
-            if formatVersion != 1 && formatVersion != 2 {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0010",
-                    "Unsupported formatVersion \(formatVersion) in \(libName)/manifest.json (expected 1 or 2)",
-                    range: nil
-                )
-                isValid = false
+    ) -> LeanParser.LibraryManifestSchema {
+        let currentTargetString = "\(currentTarget.arch)-\(currentTarget.vendor)-\(currentTarget.os)"
+        let schema = requireLeanResult(LeanParser.libraryManifestSchema(
+            manifest,
+            currentTarget: currentTargetString,
+            isStdlibArtifact: isStdlibArtifact
+        ) { profile in
+            withSubPhaseTiming("manifestStdlibHash", timer: phaseTimer) {
+                BundledStdlib.manifestHash(profile: profile)
             }
-        } else {
-            diagnostics.error(
-                "KSWIFTK-LIB-0010",
-                "Missing or invalid 'formatVersion' in \(libName)/manifest.json",
-                range: nil
-            )
-            isValid = false
+        })
+        let manifestPath = "\(libraryName)/manifest.json"
+        for issue in schema.issues {
+            let (code, message): (String, String) = switch issue.kind {
+            case .missingFormatVersion:
+                ("KSWIFTK-LIB-0010", "Missing or invalid 'formatVersion' in \(manifestPath)")
+            case .unsupportedFormatVersion:
+                ("KSWIFTK-LIB-0010", "Unsupported formatVersion \(manifest.formatVersion.map(String.init) ?? "") in \(manifestPath) (expected 1 or 2)")
+            case .missingModuleName:
+                ("KSWIFTK-LIB-0011", "Missing 'moduleName' in \(manifestPath)")
+            case .emptyModuleName:
+                ("KSWIFTK-LIB-0011", "Empty 'moduleName' in \(manifestPath)")
+            case .missingLanguageVersion:
+                ("KSWIFTK-LIB-0012", "Missing 'kotlinLanguageVersion' in \(manifestPath)")
+            case .unsupportedLanguageVersion:
+                ("KSWIFTK-LIB-0012", "Unsupported kotlinLanguageVersion '\(manifest.kotlinLanguageVersion ?? "")' in \(manifestPath) (expected one of: 2.3.10, 2.4.20)")
+            case .missingLibraryTarget:
+                ("KSWIFTK-LIB-0013", "Missing 'target' in \(manifestPath); skipping compatibility check")
+            case .missingStdlibTarget:
+                ("KSWIFTK-LIB-0013", "Missing 'target' in stdlib artifact \(manifestPath)")
+            case .targetMismatch:
+                ("KSWIFTK-LIB-0013", "Library \(libraryName) targets '\(manifest.target ?? "")' but current compilation targets '\(currentTargetString)'")
+            case .wrongStdlibKind:
+                ("KSWIFTK-LIB-0021", "Stdlib artifact \(libraryName) must have libraryKind 'stdlib', found '\(manifest.libraryKind ?? "")'")
+            case .unknownStdlibProfile:
+                ("KSWIFTK-LIB-0035", "Stdlib artifact \(libraryName) declares unknown stdlibProfile '\(manifest.stdlibProfile ?? "")'")
+            case .missingStdlibHash:
+                ("KSWIFTK-LIB-0022", "Stdlib artifact \(libraryName) is missing 'stdlibManifestHash'")
+            case .stdlibHashMismatch:
+                ("KSWIFTK-LIB-0022", "Stdlib artifact \(libraryName) manifest hash '\(manifest.stdlibManifestHash ?? "")' does not match compiler bundled stdlib hash '\(schema.expectedHash ?? "")'")
+            case .emptyCompilerVersion:
+                ("KSWIFTK-LIB-0017", "Empty 'compilerVersion' in \(manifestPath)")
+            }
+            diagnostics.emit(Diagnostic(
+                severity: issue.severity,
+                code: code,
+                message: message,
+                primaryRange: nil,
+                secondaryRanges: []
+            ))
         }
-
-        if let moduleName = manifest.moduleName {
-            if moduleName.isEmpty {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0011",
-                    "Empty 'moduleName' in \(libName)/manifest.json",
-                    range: nil
-                )
-                isValid = false
-            }
-        } else {
-            diagnostics.error(
-                "KSWIFTK-LIB-0011",
-                "Missing 'moduleName' in \(libName)/manifest.json",
-                range: nil
-            )
-            isValid = false
-        }
-
-        // kotlinLanguageVersion: optional but validated when present
-        // Accept the prior target so libraries built before the 2.4.20 upgrade remain importable.
-        let supportedLanguageVersions: Set = ["2.3.10", "2.4.20"]
-        if let langVersion = manifest.kotlinLanguageVersion {
-            if !supportedLanguageVersions.contains(langVersion) {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0012",
-                    "Unsupported kotlinLanguageVersion '\(langVersion)' in \(libName)/manifest.json (expected one of: \(supportedLanguageVersions.sorted().joined(separator: ", ")))",
-                    range: nil
-                )
-                isValid = false
-            }
-        } else {
-            diagnostics.warning(
-                "KSWIFTK-LIB-0012",
-                "Missing 'kotlinLanguageVersion' in \(libName)/manifest.json",
-                range: nil
-            )
-        }
-
-        if let targetString = manifest.target, !targetString.isEmpty {
-            let currentTargetString = "\(currentTarget.arch)-\(currentTarget.vendor)-\(currentTarget.os)"
-            if targetString != currentTargetString {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0013",
-                    "Library \(libName) targets '\(targetString)' but current compilation targets '\(currentTargetString)'",
-                    range: nil
-                )
-                isValid = false
-            }
-        } else if isStdlibArtifact {
-            diagnostics.error(
-                "KSWIFTK-LIB-0013",
-                "Missing 'target' in stdlib artifact \(libName)/manifest.json",
-                range: nil
-            )
-            isValid = false
-        } else {
-            diagnostics.warning(
-                "KSWIFTK-LIB-0013",
-                "Missing 'target' in \(libName)/manifest.json; skipping compatibility check",
-                range: nil
-            )
-        }
-
-        if isStdlibArtifact {
-            if manifest.libraryKind != "stdlib" {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0021",
-                    "Stdlib artifact \(libName) must have libraryKind 'stdlib', found '\(manifest.libraryKind ?? "")'",
-                    range: nil
-                )
-                isValid = false
-            }
-            if manifest.stdlibProfile != nil, Self.declaredStdlibProfile(of: manifest) == nil {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0035",
-                    "Stdlib artifact \(libName) declares unknown stdlibProfile '\(manifest.stdlibProfile ?? "")'",
-                    range: nil
-                )
-                isValid = false
-            }
-            if let stdlibManifestHash = manifest.stdlibManifestHash, !stdlibManifestHash.isEmpty {
-                let expectedHash = withSubPhaseTiming("manifestStdlibHash", timer: phaseTimer) {
-                    BundledStdlib.manifestHash(
-                        profile: Self.declaredStdlibProfile(of: manifest) ?? .full
-                    )
-                }
-                if stdlibManifestHash != expectedHash {
-                    diagnostics.error(
-                        "KSWIFTK-LIB-0022",
-                        "Stdlib artifact \(libName) manifest hash '\(stdlibManifestHash)' does not match compiler bundled stdlib hash '\(expectedHash)'",
-                        range: nil
-                    )
-                    isValid = false
-                }
-            } else {
-                diagnostics.error(
-                    "KSWIFTK-LIB-0022",
-                    "Stdlib artifact \(libName) is missing 'stdlibManifestHash'",
-                    range: nil
-                )
-                isValid = false
-            }
-        }
-
-        if let compilerVersion = manifest.compilerVersion, compilerVersion.isEmpty {
-            diagnostics.warning(
-                "KSWIFTK-LIB-0017",
-                "Empty 'compilerVersion' in \(libName)/manifest.json",
-                range: nil
-            )
-        }
-
-        return isValid
+        return schema
     }
 
     private func validateManifestPaths(

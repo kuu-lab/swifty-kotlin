@@ -21,20 +21,20 @@ extension JVMBackendTests {
             let javaCompilation = try javac(["--release", "8", "-d", javaClasses.path, javaSource.path])
             #expect(javaCompilation.exitCode == 0, "\(javaCompilation.stderr)")
 
-            let result = try compile("""
+            try assertJVMOutputInWorkspace(
+                """
                 import dep.ErrorFactory
 
                 fun main() {
                     val failure: kotlin.AssertionError = ErrorFactory.failure()
                     println(failure.message)
                 }
-                """, root: root, mode: .jvmJar, classpath: [javaClasses.path])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-
-            let application = root.appendingPathComponent("hello.jar")
-            let execution = try java(["-cp", application.path + ":" + javaClasses.path, "HelloKt"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "from Java\n")
+                """,
+                root: root,
+                expected: "from Java\n",
+                classpath: [javaClasses.path],
+                useJarLauncher: false
+            )
         }
     }
 }

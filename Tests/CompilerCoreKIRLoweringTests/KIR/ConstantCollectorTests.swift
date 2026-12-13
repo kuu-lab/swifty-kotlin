@@ -36,8 +36,7 @@ struct ConstantCollectorTests {
     ]
 
     private static let _sharedPosCtx = Result<CompilationContext, any Error> {
-        let ctx = makeContextFromSources(Self.sharedPosSources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: Self.sharedPosSources, includeStdlib: true)
         return ctx
     }
 
@@ -46,8 +45,7 @@ struct ConstantCollectorTests {
     }
 
     private static let _sharedNegCtx = Result<CompilationContext, any Error> {
-        let ctx = makeContextFromSources(Self.sharedNegSources)
-        try runSema(ctx)
+        let ctx = try semaContext(from: Self.sharedNegSources, includeStdlib: true)
         return ctx
     }
 
@@ -209,33 +207,30 @@ struct ConstantCollectorTests {
             val anyString: Any = "hi"
             """,
         ]
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let mapping = collector.collectPropertyConstantInitializers(
-                ast: try #require(ctx.ast),
-                sema: sema,
-                interner: ctx.interner,
-                sourceByFileID: [:]
-            )
-            func propertySymbol(_ name: String) throws -> SymbolID {
-                try #require(sema.symbols.lookupByShortName(ctx.interner.intern(name)).first {
-                    sema.symbols.symbol($0)?.kind == .property
-                })
-            }
-            #expect(mapping[try propertySymbol("anyDouble")] == nil)
-            #expect(mapping[try propertySymbol("anyInt")] == nil)
-            #expect(mapping[try propertySymbol("nullableDouble")] == nil)
-            #expect(mapping[try propertySymbol("nullableLong")] == nil)
-            #expect(mapping[try propertySymbol("nullableFloat")] == nil)
-            #expect(mapping[try propertySymbol("nullableULong")] == nil)
-            #expect(mapping[try propertySymbol("nullableInt")] == .intLiteral(5))
-            #expect(mapping[try propertySymbol("plainDouble")] == .doubleLiteral(-0.0))
-            #expect(mapping[try propertySymbol("plainLong")] == .longLiteral(5))
-            #expect(mapping[try propertySymbol("anyString")] == .stringLiteral(ctx.interner.intern("hi")))
+        let ctx = try semaContext(from: sources, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let mapping = collector.collectPropertyConstantInitializers(
+            ast: try #require(ctx.ast),
+            sema: sema,
+            interner: ctx.interner,
+            sourceByFileID: [:]
+        )
+        func propertySymbol(_ name: String) throws -> SymbolID {
+            try #require(sema.symbols.lookupByShortName(ctx.interner.intern(name)).first {
+                sema.symbols.symbol($0)?.kind == .property
+            })
         }
+        #expect(mapping[try propertySymbol("anyDouble")] == nil)
+        #expect(mapping[try propertySymbol("anyInt")] == nil)
+        #expect(mapping[try propertySymbol("nullableDouble")] == nil)
+        #expect(mapping[try propertySymbol("nullableLong")] == nil)
+        #expect(mapping[try propertySymbol("nullableFloat")] == nil)
+        #expect(mapping[try propertySymbol("nullableULong")] == nil)
+        #expect(mapping[try propertySymbol("nullableInt")] == .intLiteral(5))
+        #expect(mapping[try propertySymbol("plainDouble")] == .doubleLiteral(-0.0))
+        #expect(mapping[try propertySymbol("plainLong")] == .longLiteral(5))
+        #expect(mapping[try propertySymbol("anyString")] == .stringLiteral(ctx.interner.intern("hi")))
     }
 
     @Test func testNonLiteralInitializerNotCollected() throws {
@@ -253,13 +248,12 @@ struct ConstantCollectorTests {
     }
 
     @Test func testCustomGetterFoldsItsLiteralBodyInsteadOfItsInitializer() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             val answer: Int = 42
                 get() = 7
             """
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)
@@ -275,14 +269,13 @@ struct ConstantCollectorTests {
     }
 
     @Test func testCustomGetterWithNonLiteralBodyIsNotFoldedToInitializer() throws {
-        let ctx = makeContextFromSources([
+        let ctx = try semaContext(from: [
             """
             val answer: Int = 42
                 get() = compute()
             fun compute() = 7
             """
-        ])
-        try runSema(ctx)
+        ], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let declID = try #require(ast.sortedFiles.first?.topLevelDecls.first)

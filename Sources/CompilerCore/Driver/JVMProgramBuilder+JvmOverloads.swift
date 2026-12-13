@@ -30,13 +30,7 @@ extension JVMProgramBuilder {
         let defaultTarget = try defaultReference(defaultOwner(symbol))
         var result: [JVMFunction] = []
 
-        func legacyPlans() -> [(kept: [Int], omitted: [Int])] {
-            defaultIndices.reversed().map { omittedDefaultIndex in
-                let omitted = defaults.indices.filter { $0 >= omittedDefaultIndex && defaults[$0] }
-                return (kept: defaults.indices.filter { !Set(omitted).contains($0) }, omitted: omitted)
-            }
-        }
-        let plans = LeanParser.jvmOverloadsPlans(defaults: defaults) ?? legacyPlans()
+        let plans = requireLeanResult(LeanParser.jvmOverloadsPlans(defaults: defaults))
 
         for plan in plans {
             let omittedSet = Set(plan.omitted)

@@ -56,48 +56,44 @@ import Testing
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
 
-            // testWidenedGenericListOverrideIsRejected
+        // testWidenedGenericListOverrideIsRejected
 
-            do {
-                let sample0Path = paths[0]
-                let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
+        do {
+            let sample0Path = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(sample0Path, in: ctx)
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
 
-            }
-            // testCovariantGenericListOverrideIsAccepted
+        }
+        // testCovariantGenericListOverrideIsAccepted
 
-            do {
-                let sample1Path = paths[1]
-                let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
+        do {
+            let sample1Path = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(sample1Path, in: ctx)
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
+                    assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
-            }
-            // testWidenedTypeParameterReturnOverrideIsRejected
+        }
+        // testWidenedTypeParameterReturnOverrideIsRejected
 
-            do {
-                let sample2Path = paths[2]
-                let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
+        do {
+            let sample2Path = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(sample2Path, in: ctx)
 
-                        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
+                    assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
 
-            }
-            // testGenericInterfaceOverrideWithSameTypeParameterIsAccepted
+        }
+        // testGenericInterfaceOverrideWithSameTypeParameterIsAccepted
 
-            do {
-                let sample3Path = paths[3]
-                let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
+        do {
+            let sample3Path = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(sample3Path, in: ctx)
 
-                        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
-                        #expect(!sampleDiags.hasError)
-
-            }
+                    assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE-RETURN", in: sampleDiags)
+                    #expect(!sampleDiags.hasError)
 
         }
     }

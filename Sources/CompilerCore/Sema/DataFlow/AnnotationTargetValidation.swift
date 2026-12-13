@@ -9,7 +9,7 @@ private struct AnnotationTargetResolutionContext {
     var hasInferredBodies = false
     var enclosingFQName: [InternedString] = []
     var lexicalEnclosingFQNames: [[InternedString]] = []
-    var localTypeParameters: [InternedString: SymbolID] = [:]
+    var typeParameterOwner: SymbolID?
 
     func within(_ owner: [InternedString]) -> Self {
         var nested = self
@@ -278,27 +278,7 @@ extension DataFlowSemaPhase {
     private func concatenatedExpressionAnnotationArguments(_ annotation: AnnotationNode) -> Set<Int> {
         guard let tokens = annotation.constructionTokens,
               let opening = AnnotationParsingSupport.constructionArgumentListStart(in: tokens, name: annotation.name) else { return [] }
-        var concatenated: Set<Int> = []
-        var argument = 0
-        var paren = 1
-        var bracket = 0
-        var brace = 0
-        for token in tokens.dropFirst(opening + 1) {
-            switch token.kind {
-            case .symbol(.comma) where paren == 1 && bracket == 0 && brace == 0:
-                argument += 1
-            case .symbol(.plus): concatenated.insert(argument)
-            case .symbol(.lParen): paren += 1
-            case .symbol(.rParen): paren -= 1
-            case .symbol(.lBracket): bracket += 1
-            case .symbol(.rBracket): bracket -= 1
-            case .symbol(.lBrace): brace += 1
-            case .symbol(.rBrace): brace -= 1
-            default: break
-            }
-            if paren == 0 { break }
-        }
-        return concatenated
+        return LeanParser.expressionAnnotationConcatenatedArguments(tokens.dropFirst(opening + 1))
     }
 
     private func validateBodyEmbeddedTypeAnnotations(
@@ -469,9 +449,7 @@ extension DataFlowSemaPhase {
         }
         var memberResolutionContext = resolutionContext.within(ownerSymbol?.fqName ?? [])
         if let symbolID {
-            memberResolutionContext.localTypeParameters = localTypeParameters(
-                for: symbolID, symbols: symbols, types: resolutionContext.types
-            )
+            memberResolutionContext.typeParameterOwner = symbolID
         }
 
         let isJvmRecord = decl.annotations.contains { annotation in
@@ -749,6 +727,176 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         resolutionContext: AnnotationTargetResolutionContext
     ) {
+        if let plan = jvmRecordValidationPlanWithLean(
+            decl,
+            ownerSymbol: ownerSymbol,
+            file: file,
+            ast: ast,
+            symbols: symbols,
+            bindings: bindings,
+            diagnostics: diagnostics,
+            interner: interner,
+            resolutionContext: resolutionContext
+        ) {
+            guard case let .classDecl(record) = decl else {
+                for event in plan where event.kind == 3 {
+                    diagnostics.error(
+                        "KSWIFTK-SEMA-JVM-RECORD",
+                        "@JvmRecord requires a data or full value class.",
+                        range: decl.range
+                    )
+                }
+                return
+            }
+            let superEntries = record.superTypeEntries
+            let propertyRanges = record.memberProperties.compactMap { propertyID -> SourceRange? in
+                guard case let .propertyDecl(property) = ast.arena.decl(propertyID),
+                      !property.isSynthesizedPrimaryConstructorProperty else { return nil }
+                return property.range
+            }
+            for event in plan {
+                let message: String
+                let range: SourceRange
+                switch event.kind {
+                case 0:
+                    message = "@JvmRecord requires JVM target 16 or later."
+                    range = record.range
+                case 1:
+                    message = "@JvmRecord cannot be used on a local class."
+                    range = record.range
+                case 2:
+                    message = "@JvmRecord requires a final, non-inner class."
+                    range = record.range
+                case 3:
+                    message = "@JvmRecord requires a data or full value class."
+                    range = record.range
+                case 4:
+                    message = "@JvmRecord requires at least one primary constructor parameter."
+                    range = record.range
+                case 5:
+                    message = "@JvmRecord constructor properties must be val."
+                    range = record.range
+                case 6:
+                    message = "Only the last @JvmRecord constructor parameter may be vararg."
+                    range = record.range
+                case 7:
+                    message = "@JvmRecord cannot delegate an interface."
+                    range = event.target < superEntries.count ? (superEntries[event.target].range ?? record.range) : record.range
+                case 8:
+                    message = "@JvmRecord cannot extend a class."
+                    range = event.target < superEntries.count ? (superEntries[event.target].range ?? record.range) : record.range
+                case 9:
+                    message = "@JvmRecord cannot declare additional instance fields."
+                    range = event.target < propertyRanges.count ? propertyRanges[event.target] : record.range
+                default:
+                    continue
+                }
+                diagnostics.error("KSWIFTK-SEMA-JVM-RECORD", message, range: range)
+            }
+            return
+        }
+        validateJvmRecordDeclarationLegacy(
+            decl,
+            ownerSymbol: ownerSymbol,
+            file: file,
+            ast: ast,
+            symbols: symbols,
+            bindings: bindings,
+            diagnostics: diagnostics,
+            interner: interner,
+            resolutionContext: resolutionContext
+        )
+    }
+
+    private func jvmRecordValidationPlanWithLean(
+        _ decl: Decl,
+        ownerSymbol: SemanticSymbol?,
+        file: ASTFile,
+        ast: ASTModule,
+        symbols: SymbolTable,
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        resolutionContext: AnnotationTargetResolutionContext
+    ) -> [(kind: Int, target: Int)]? {
+        guard case let .classDecl(record) = decl else {
+            return LeanParser.jvmRecordValidationDiagnostics(
+                bytes: [0, 0, 0, 0, 0], paramCount: 0, superCount: 0, propertyCount: 0
+            )
+        }
+
+        let targetTooOld: UInt8 = if let target = resolutionContext.jvmTarget, !target.supportsJvmRecords { 1 } else { 0 }
+        let isLocal: UInt8 = ownerSymbol?.flags.contains(.synthetic) == true ? 1 : 0
+        let invalidShape: UInt8 = record.isInner || record.modifiers.contains(.open) || record.modifiers.contains(.abstract)
+            || record.modifiers.contains(.sealed) || record.modifiers.contains(.enumModifier) ? 1 : 0
+        let isFullValue = isFullValueClassDeclaration(record, imports: file.imports, enabled: true, interner: interner)
+        let dataOrFullValue: UInt8 = record.modifiers.contains(.data) || isFullValue ? 1 : 0
+
+        var bytes: [UInt8] = [1, targetTooOld, isLocal, invalidShape, dataOrFullValue]
+        for parameter in record.primaryConstructorParams {
+            bytes.append(parameter.isMutableProperty ? 1 : 0)
+            bytes.append(parameter.isVararg ? 1 : 0)
+        }
+        for entry in record.superTypeEntries {
+            bytes.append(entry.delegateExpression != nil ? 1 : 0)
+            bytes.append(entry.hasConstructorCallSyntax ? 1 : 0)
+            var resolvesToClassLike = false
+            if entry.delegateExpression == nil,
+               let type = resolveTypeRef(
+                   entry.typeRef, ast: ast, symbols: symbols, types: resolutionContext.types,
+                   interner: interner, sourceManager: resolutionContext.sourceManager,
+                   relativeOwnerFQName: resolutionContext.enclosingFQName,
+                   currentPackageFQName: file.packageFQName, imports: file.imports
+               ), case let .classType(classType) = resolutionContext.types.kind(of: type),
+               let superSymbol = symbols.symbol(classType.classSymbol),
+               superSymbol.kind == .class || superSymbol.kind == .enumClass || superSymbol.kind == .object {
+                resolvesToClassLike = true
+            }
+            bytes.append(resolvesToClassLike ? 1 : 0)
+        }
+        var propertyCount = 0
+        for propertyID in record.memberProperties {
+            guard case let .propertyDecl(property) = ast.arena.decl(propertyID),
+                  !property.isSynthesizedPrimaryConstructorProperty else { continue }
+            propertyCount += 1
+            let offending = property.delegateExpression != nil || propertyAllowsFieldTarget(
+                property, symbol: bindings.declSymbols[propertyID], symbols: symbols,
+                validator: resolutionContext.propertyValidator, bindings: bindings, diagnostics: diagnostics
+            )
+            bytes.append(offending ? 1 : 0)
+        }
+        guard let plan = LeanParser.jvmRecordValidationDiagnostics(
+            bytes: bytes,
+            paramCount: record.primaryConstructorParams.count,
+            superCount: record.superTypeEntries.count,
+            propertyCount: propertyCount
+        ) else { return nil }
+        for event in plan {
+            switch event.kind {
+            case 0 ... 6:
+                guard event.target == 0 else { return nil }
+            case 7, 8:
+                guard event.target >= 0 && event.target < record.superTypeEntries.count else { return nil }
+            case 9:
+                guard event.target >= 0 && event.target < propertyCount else { return nil }
+            default:
+                return nil
+            }
+        }
+        return plan
+    }
+
+    private func validateJvmRecordDeclarationLegacy(
+        _ decl: Decl,
+        ownerSymbol: SemanticSymbol?,
+        file: ASTFile,
+        ast: ASTModule,
+        symbols: SymbolTable,
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine,
+        interner: StringInterner,
+        resolutionContext: AnnotationTargetResolutionContext
+    ) {
         guard case let .classDecl(record) = decl else {
             diagnostics.error("KSWIFTK-SEMA-JVM-RECORD", "@JvmRecord requires a data or full value class.", range: decl.range)
             return
@@ -810,7 +958,7 @@ extension DataFlowSemaPhase {
                   !property.isSynthesizedPrimaryConstructorProperty else { continue }
             if property.delegateExpression != nil || propertyAllowsFieldTarget(
                 property, symbol: bindings.declSymbols[propertyID], symbols: symbols,
-                validator: resolutionContext.propertyValidator, bindings: bindings
+                validator: resolutionContext.propertyValidator, bindings: bindings, diagnostics: diagnostics
             ) {
                 reject("@JvmRecord cannot declare additional instance fields.", at: property.range)
             }
@@ -920,7 +1068,9 @@ extension DataFlowSemaPhase {
     ) {
         guard annotations.count > 1 else { return }
 
-        var seenUseSitesByAnnotation: [SymbolID: Set<String>] = [:]
+        var uses: [(symbol: SymbolID, range: SourceRange?)] = []
+        var useSiteIDs: [String: UInt64] = [:]
+        var words: [UInt64] = []
         for annotation in annotations {
             guard let annotationSymbolID = resolveAnnotationSymbol(
                 named: annotation.name,
@@ -935,19 +1085,26 @@ extension DataFlowSemaPhase {
             }
 
             let useSiteTarget = annotation.useSiteTarget?.lowercased() ?? ""
-            guard seenUseSitesByAnnotation[annotationSymbolID, default: []].insert(useSiteTarget).inserted else {
-                let isRepeatable = symbols.annotations(for: annotationSymbolID).contains {
-                    KnownCompilerAnnotation.repeatable.matches($0.annotationFQName)
-                        || KnownCompilerAnnotation.jvmRepeatable.matches($0.annotationFQName)
-                }
-                if !isRepeatable {
-                    diagnostics.error(
-                        "KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE",
-                        "This annotation is not repeatable.",
-                        range: annotation.constructionTokens?.first?.range
-                    )
-                }
-                continue
+            let useSiteID = useSiteIDs[useSiteTarget, default: UInt64(useSiteIDs.count)]
+            useSiteIDs[useSiteTarget] = useSiteID
+            uses.append((annotationSymbolID, annotation.constructionTokens?.first?.range))
+            words.append(UInt64(annotationSymbolID.rawValue))
+            words.append(useSiteID)
+        }
+        guard uses.count > 1 else { return }
+
+        let result = requireLeanResult(LeanParser.runScan(AnnotationDuplicateUsesInput(words: words)))
+        precondition(result.duplicates.count == uses.count)
+        for (use, duplicate) in zip(uses, result.duplicates) where duplicate != 0 {
+            let metadata = symbols.annotations(for: use.symbol)
+            let hasRepeatable = metadata.contains { KnownCompilerAnnotation.repeatable.matches($0.annotationFQName) }
+            let hasJvmRepeatable = metadata.contains { KnownCompilerAnnotation.jvmRepeatable.matches($0.annotationFQName) }
+            if LeanParser.rejectDuplicateAnnotation(hasRepeatable: hasRepeatable, hasJvmRepeatable: hasJvmRepeatable) {
+                diagnostics.error(
+                    "KSWIFTK-SEMA-ANNOTATION-NOT-REPEATABLE",
+                    "This annotation is not repeatable.",
+                    range: use.range
+                )
             }
         }
     }
@@ -1076,7 +1233,8 @@ extension DataFlowSemaPhase {
             propertySymbol: propertySymbol,
             symbols: symbols,
             propertyValidator: resolutionContext.propertyValidator,
-            bindings: resolutionContext.bindings
+            bindings: resolutionContext.bindings,
+            diagnostics: diagnostics
         ) else {
             diagnostics.error(
                 "KSWIFTK-SEMA-ANNOTATION-TARGET",
@@ -1116,58 +1274,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func localTypeParameters(
-        for symbolID: SymbolID,
-        symbols: SymbolTable,
-        types: TypeSystem
-    ) -> [InternedString: SymbolID] {
-        var chain: [SymbolID] = []
-        var current: SymbolID? = symbolID
-        while let id = current {
-            chain.append(id)
-            current = symbols.parentSymbol(for: id)
-        }
-        var result: [InternedString: SymbolID] = [:]
-        func add(_ parameter: SymbolID) {
-            guard let name = symbols.symbol(parameter)?.name else { return }
-            result[name] = parameter
-        }
-        func isNominalBoundary(_ id: SymbolID) -> Bool {
-            guard let symbol = symbols.symbol(id) else { return false }
-            if symbol.flags.contains(.localDeclSynthetic) { return false }
-            switch symbol.kind {
-            case .class, .interface, .object, .enumClass, .annotationClass, .typeAlias:
-                return true
-            default:
-                return false
-            }
-        }
-        func addTypeParameters(of id: SymbolID) {
-            for parameter in types.nominalTypeParameterSymbols(for: id) { add(parameter) }
-            if symbols.symbol(id)?.kind == .typeAlias {
-                for parameter in symbols.typeAliasTypeParameters(for: id) { add(parameter) }
-            }
-            if let signature = symbols.functionSignature(for: id) {
-                for parameter in signature.typeParameterSymbols { add(parameter) }
-            }
-        }
-        guard let first = chain.first else { return result }
-        addTypeParameters(of: first)
-        var child = first
-        var index = 1
-        while index < chain.count {
-            let parent = chain[index]
-            let childCapturesParent = isNominalBoundary(child)
-                ? symbols.symbol(child)?.flags.contains(.innerClass) == true
-                : true
-            if !childCapturesParent { break }
-            addTypeParameters(of: parent)
-            child = parent
-            index += 1
-        }
-        return result
-    }
-
     private func validateTypeAnnotationTypeArguments(
         annotation: AnnotationNode,
         annotationSymbolID: SymbolID,
@@ -1186,8 +1292,9 @@ extension DataFlowSemaPhase {
               let typeArgumentsEnd = AnnotationParsingSupport.endOfTypeArguments(in: tokens, at: typeArgumentsStart)
         else { return }
 
-        let inner = Array(tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)])
-        let arguments = splitAnnotationTypeArguments(inner)
+        let inner = tokens[(typeArgumentsStart + 1)..<(typeArgumentsEnd - 1)]
+        guard let argumentRanges = LeanParser.annotationTypeArgumentRanges(inner, diagnostics: diagnostics) else { return }
+        let arguments = argumentRanges.map { Array(tokens[$0]) }
         let typeConstructorSymbolID = resolveAnnotationSymbol(
             named: annotation.name,
             in: file,
@@ -1198,98 +1305,143 @@ extension DataFlowSemaPhase {
             lexicalEnclosingFQNames: resolutionContext.lexicalEnclosingFQNames,
             expandTypeAliases: false
         ) ?? annotationSymbolID
-        let expectedCount: Int
-        if symbols.symbol(typeConstructorSymbolID)?.kind == .typeAlias {
-            expectedCount = symbols.typeAliasTypeParameters(for: typeConstructorSymbolID).count
-        } else {
-            expectedCount = resolutionContext.types.nominalTypeParameterSymbols(for: typeConstructorSymbolID).count
+        let isTypeAlias = symbols.symbol(typeConstructorSymbolID)?.kind == .typeAlias
+        let aliasParameterCount = symbols.typeAliasTypeParameters(for: typeConstructorSymbolID).count
+        let nominalParameterCount = resolutionContext.types.nominalTypeParameterSymbols(for: typeConstructorSymbolID).count
+        let lessThanRange = tokens[typeArgumentsStart].range
+
+        struct ParsedArgument {
+            let bodyTokens: [Token]
+            let isSingleStar: Bool
+            let parsed: TypeRefParserCore.TypeRefParseResult?
+            let bodyState: UInt8
+            let variance: UInt8
+            let sourceRange: SourceRange?
         }
-        if arguments.count != expectedCount {
-            diagnostics.error(
-                "KSWIFTK-SEMA-0495",
-                "Type argument count mismatch for annotation class \(annotation.name): expected \(expectedCount), got \(arguments.count).",
-                range: tokens[typeArgumentsStart].range
+
+        let parsedArguments: [ParsedArgument] = arguments.map { argument in
+            var bodyTokens = argument
+            var variance: UInt8 = 0
+            if let first = bodyTokens.first,
+               first.kind == .keyword(.in) || first.kind == .softKeyword(.out)
+            {
+                variance = first.kind == .keyword(.in) ? 1 : 2
+                bodyTokens.removeFirst()
+            }
+            let isSingleStar = bodyTokens.count == 1 && bodyTokens[0].kind == .symbol(.star)
+            let parsed: TypeRefParserCore.TypeRefParseResult?
+            if bodyTokens.isEmpty || isSingleStar {
+                parsed = nil
+            } else {
+                parsed = TypeRefParserCore.parseTypeRefPrefix(
+                    ArraySlice(bodyTokens),
+                    interner: interner,
+                    astArena: ast.arena,
+                    options: .declaration
+                )
+            }
+            let bodyState: UInt8
+            if bodyTokens.isEmpty {
+                bodyState = 0
+            } else if isSingleStar {
+                bodyState = 2
+            } else if let parsed {
+                bodyState = parsed.consumed == bodyTokens.count ? 2 : 3
+            } else {
+                bodyState = 1
+            }
+            return ParsedArgument(
+                bodyTokens: bodyTokens,
+                isSingleStar: isSingleStar,
+                parsed: parsed,
+                bodyState: bodyState,
+                variance: variance,
+                sourceRange: argument.first?.range
             )
         }
 
-        for argument in arguments {
-            var argumentTokens = argument
-            if let first = argumentTokens.first,
-               first.kind == .keyword(.in) || first.kind == .softKeyword(.out)
-            {
-                argumentTokens.removeFirst()
+        let localTypeParameters = resolutionContext.typeParameterOwner.map { owner in
+            requireLeanResult(LeanParser.typeAnnotationParameters(
+                for: owner, symbols: symbols, types: resolutionContext.types
+            ))
+        } ?? [:]
+
+        // A variance-only argument is an empty type argument after removing
+        // its projection prefix; retaining the prefix range gives its diagnostic
+        // the same source location as the original Swift implementation.
+
+        let plan = LeanParser.annotationTypeArgumentPlan(
+            isTypeAlias: isTypeAlias,
+            aliasParameterCount: aliasParameterCount,
+            nominalParameterCount: nominalParameterCount,
+            lessThanRange: lessThanRange,
+            arguments: parsedArguments.map {
+                (variance: $0.variance, bodyState: $0.bodyState, isSingleStar: $0.isSingleStar, range: $0.sourceRange)
             }
-            if argumentTokens.count == 1, argumentTokens[0].kind == .symbol(.star) { continue }
-            guard !argumentTokens.isEmpty,
-                  let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                      ArraySlice(argumentTokens),
-                      interner: interner,
-                      astArena: ast.arena,
-                      options: .declaration,
-                      diagnostics: diagnostics
-                  ),
-                  parsed.consumed == argumentTokens.count
-            else {
+        ) ?? {
+            let expectedCount = isTypeAlias ? aliasParameterCount : nominalParameterCount
+            let decisions = parsedArguments.map { argument -> LeanAnnotationTypeArgumentDecision in
+                let action: LeanAnnotationTypeArgumentDecision.Action
+                if argument.isSingleStar { action = .skip }
+                else if argument.bodyState == 2 { action = .resolve }
+                else { action = .invalid }
+                return LeanAnnotationTypeArgumentDecision(action: action, range: argument.sourceRange)
+            }
+            return LeanAnnotationTypeArgumentPlan(
+                expectedCount: expectedCount,
+                hasArityMismatch: arguments.count != expectedCount,
+                lessThanRange: lessThanRange,
+                arguments: decisions
+            )
+        }()
+
+        if plan.hasArityMismatch {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0495",
+                "Type argument count mismatch for annotation class \(annotation.name): expected \(plan.expectedCount), got \(arguments.count).",
+                range: plan.lessThanRange
+            )
+        }
+
+        for (argument, decision) in zip(parsedArguments, plan.arguments) {
+            switch decision.action {
+            case .skip:
+                continue
+            case .invalid:
+                if !argument.bodyTokens.isEmpty, !argument.isSingleStar {
+                    _ = TypeRefParserCore.parseTypeRefPrefix(
+                        ArraySlice(argument.bodyTokens),
+                        interner: interner,
+                        astArena: ast.arena,
+                        options: .declaration,
+                        diagnostics: diagnostics
+                    )
+                }
                 diagnostics.error(
                     "KSWIFTK-SEMA-0495",
                     "Invalid type argument for annotation class \(annotation.name).",
-                    range: argument.first?.range
+                    range: decision.range
                 )
                 continue
-            }
-            _ = resolveTypeRef(
-                parsed.ref,
-                ast: ast,
-                symbols: symbols,
-                types: resolutionContext.types,
-                interner: interner,
-                sourceManager: resolutionContext.sourceManager,
-                localTypeParameters: resolutionContext.localTypeParameters,
-                relativeOwnerFQName: resolutionContext.enclosingFQName,
-                currentPackageFQName: file.packageFQName,
-                imports: file.imports,
-                diagnostics: diagnostics,
-                usageRange: tokens[typeArgumentsStart].range
-            )
-        }
-    }
-
-    private func splitAnnotationTypeArguments(_ tokens: [Token]) -> [[Token]] {
-        var result: [[Token]] = []
-        var current: [Token] = []
-        var angleDepth = 0
-        var parenDepth = 0
-        var bracketDepth = 0
-        var braceDepth = 0
-        var templateDepth = 0
-        for token in tokens {
-            let kind = token.kind
-            let topLevel = angleDepth == 0 && parenDepth == 0 && bracketDepth == 0 && braceDepth == 0 && templateDepth == 0
-            if topLevel, kind == .symbol(.comma) {
-                result.append(current)
-                current = []
-                continue
-            }
-            current.append(token)
-            let inExpressionGroup = parenDepth > 0 || bracketDepth > 0 || braceDepth > 0 || templateDepth > 0
-            if !inExpressionGroup {
-                if kind == .symbol(.lessThan) { angleDepth += 1 }
-                else if kind == .symbol(.greaterThan) { angleDepth = max(0, angleDepth - 1) }
-            }
-            switch kind {
-            case .symbol(.lParen): parenDepth += 1
-            case .symbol(.rParen): parenDepth = max(0, parenDepth - 1)
-            case .symbol(.lBracket): bracketDepth += 1
-            case .symbol(.rBracket): bracketDepth = max(0, bracketDepth - 1)
-            case .symbol(.lBrace): braceDepth += 1
-            case .symbol(.rBrace): braceDepth = max(0, braceDepth - 1)
-            case .templateExprStart: templateDepth += 1
-            case .templateExprEnd: templateDepth = max(0, templateDepth - 1)
-            default: break
+            case .resolve:
+                guard let parsed = argument.parsed,
+                      parsed.consumed == argument.bodyTokens.count else { continue }
+                _ = resolveTypeRef(
+                    parsed.ref,
+                    ast: ast,
+                    symbols: symbols,
+                    types: resolutionContext.types,
+                    interner: interner,
+                    sourceManager: resolutionContext.sourceManager,
+                    localTypeParameters: localTypeParameters,
+                    relativeOwnerFQName: resolutionContext.enclosingFQName,
+                    currentPackageFQName: file.packageFQName,
+                    imports: file.imports,
+                    diagnostics: diagnostics,
+                    usageRange: plan.lessThanRange
+                )
             }
         }
-        if !current.isEmpty { result.append(current) }
-        return result
     }
 
     private func isExpectDeclaration(_ decl: Decl?) -> Bool {
@@ -1489,7 +1641,8 @@ extension DataFlowSemaPhase {
         propertySymbol: SymbolID?,
         symbols: SymbolTable,
         propertyValidator: DeclarationPositionValidator,
-        bindings: BindingTable
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine
     ) -> Bool {
         switch site {
         case let .classLike(kind):
@@ -1520,26 +1673,25 @@ extension DataFlowSemaPhase {
             if allowedTargets.contains("PROPERTY") {
                 return true
             }
-            guard !explicitUseSiteTarget,
-                  let propertyDecl = decl.flatMap(propertyDecl(from:)),
-                  propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
-                                            validator: propertyValidator, bindings: bindings)
+            guard !explicitUseSiteTarget, allowedTargets.contains("FIELD"),
+                  let propertyDecl = decl.flatMap(propertyDecl(from:))
             else {
                 return false
             }
-            return allowedTargets.contains("FIELD")
+            return propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
+                                             validator: propertyValidator, bindings: bindings, diagnostics: diagnostics)
         case .getter:
             return allowedTargets.contains("PROPERTY_GETTER")
         case .setter:
             return allowedTargets.contains("PROPERTY_SETTER")
         case .field:
-            guard let propertyDecl = decl.flatMap(propertyDecl(from:)),
-                  propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
-                                            validator: propertyValidator, bindings: bindings)
+            guard allowedTargets.contains("FIELD"),
+                  let propertyDecl = decl.flatMap(propertyDecl(from:))
             else {
                 return false
             }
-            return allowedTargets.contains("FIELD")
+            return propertyAllowsFieldTarget(propertyDecl, symbol: propertySymbol, symbols: symbols,
+                                             validator: propertyValidator, bindings: bindings, diagnostics: diagnostics)
         case .paramField:
             guard !isAnnotationClassDecl(decl) else { return false }
             return allowedTargets.contains("FIELD")
@@ -1642,26 +1794,37 @@ extension DataFlowSemaPhase {
         symbol: SymbolID?,
         symbols: SymbolTable,
         validator: DeclarationPositionValidator,
-        bindings: BindingTable
+        bindings: BindingTable,
+        diagnostics: DiagnosticEngine
     ) -> Bool {
-        guard propertyDecl.receiverType == nil,
-              propertyDecl.delegateExpression == nil,
-              !propertyDecl.modifiers.contains(.abstract)
-        else { return false }
-        if let symbol {
-            if symbols.symbol(symbol)?.flags.contains(.abstractType) == true { return false }
-            if let owner = symbols.parentSymbol(for: symbol), symbols.symbol(owner)?.kind == .interface { return false }
+        let property = symbol.flatMap { symbols.symbol($0) }
+        let owner = symbol.flatMap { symbols.parentSymbol(for: $0) }
+        let ownerKind = owner.flatMap { symbols.symbol($0)?.kind }
+        let input = PropertyFieldTargetInput(
+            isExtension: propertyDecl.receiverType != nil ? 1 : 0,
+            isDelegated: propertyDecl.delegateExpression != nil ? 1 : 0,
+            hasAbstractModifier: propertyDecl.modifiers.contains(.abstract) ? 1 : 0,
+            hasAbstractSymbol: property?.flags.contains(.abstractType) == true ? 1 : 0,
+            isInterfaceMember: ownerKind == .interface ? 1 : 0,
+            hasExplicitBackingField: propertyDecl.explicitBackingField != nil ? 1 : 0,
+            isMutable: propertyDecl.isVar ? 1 : 0,
+            getterHasBody: validator.accessorHasBody(propertyDecl.getter) ? 1 : 0,
+            setterHasBody: validator.accessorHasBody(propertyDecl.setter) ? 1 : 0
+        )
+        switch LeanParser.propertyFieldTargetPlan(input, diagnostics: diagnostics, at: propertyDecl.range) {
+        case .reject, nil:
+            return false
+        case .allow:
+            return true
+        case .inspectAccessors:
+            guard let symbol else { return false }
+            let backingField = symbols.backingFieldSymbol(for: symbol) ?? symbol
+            let usesBackingField: (ExprID) -> Bool = { expression in
+                bindings.identifierSymbol(for: expression) == backingField
+            }
+            return validator.accessorUsesBackingField(propertyDecl.getter, isBackingFieldReference: usesBackingField)
+                || validator.accessorUsesBackingField(propertyDecl.setter, isBackingFieldReference: usesBackingField)
         }
-        if propertyDecl.explicitBackingField != nil { return true }
-        let backingField = symbol.map { symbols.backingFieldSymbol(for: $0) ?? $0 }
-        let usesBackingField: (ExprID) -> Bool = { expression in
-            guard let backingField else { return false }
-            return bindings.identifierSymbol(for: expression) == backingField
-        }
-        return !validator.accessorHasBody(propertyDecl.getter)
-            || (propertyDecl.isVar && !validator.accessorHasBody(propertyDecl.setter))
-            || validator.accessorUsesBackingField(propertyDecl.getter, isBackingFieldReference: usesBackingField)
-            || validator.accessorUsesBackingField(propertyDecl.setter, isBackingFieldReference: usesBackingField)
     }
 
     private enum AnnotationUsageSite {

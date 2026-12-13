@@ -24,42 +24,6 @@ struct TrailingLambdaAcceptanceLeanTests {
         #expect(try #require(decision([identifier, word([15])])) == true)
     }
 
-    @Test(arguments: [
-        "foo()",
-        "foo(bar(1))",
-        "(1)",
-        "foo<T>",
-        "foo<Map<K, V>>",
-        "<T>",
-        "fun f(): Int",
-        "object : I",
-        "class C",
-        "interface I",
-        "val value",
-        "val value = Unit",
-        "val o = object : I",
-        "var o: I = object : Outer.I",
-        "val o = object : I {}",
-        "val result = object : I {}.value",
-        "x = try",
-        "x = when",
-        "label@ do",
-        "x = suspend",
-        "x = init",
-        "foo() + bar",
-        "foo()[0]",
-        "run { 1 }",
-    ])
-    func matchesLegacySwift(source: String) {
-        let tokens = Array(lex(source).tokens.dropLast())
-        let input = Comment(rawValue: source.debugDescription)
-        #expect(
-            BuildASTPhase.canAcceptTrailingLambda(on: tokens)
-                == BuildASTPhase.legacyCanAcceptTrailingLambda(on: tokens),
-            input
-        )
-    }
-
     @Test
     func trailingLambdaStillParsesAsPartOfCall() throws {
         let (_, ctx) = try buildASTModule(from: """

@@ -16,7 +16,7 @@ extension CompilerCoreTests {
     /// `UnbiasedSelectBuilderImpl.initSelectResult`).
     @Test func testCoroutinesSourceDeclsShadowImportedStdlibArtifact() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package kotlinx.coroutines
 
         import kotlin.coroutines.*
@@ -59,7 +59,6 @@ extension CompilerCoreTests {
             }
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0468", in: ctx)
@@ -75,7 +74,7 @@ extension CompilerCoreTests {
     /// must keep coexisting with the imported twin as a normal overload.
     @Test func testCoroutinesSourceExtensionShadowsImportedStdlibTwin() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package kotlinx.coroutines
 
         import kotlin.coroutines.CoroutineContext
@@ -94,7 +93,6 @@ extension CompilerCoreTests {
             }
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
@@ -109,7 +107,7 @@ extension CompilerCoreTests {
     /// KSWIFTK-SEMA-0003 (Job.kt:570).
     @Test func testCoroutinesExpectClassShadowsAliasedStdlibTwin() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package kotlinx.coroutines
 
         import kotlin.coroutines.CoroutineContext
@@ -125,7 +123,6 @@ extension CompilerCoreTests {
 
         fun CoroutineContext.cancel(): Unit = cancel(null)
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
     }
@@ -138,7 +135,7 @@ extension CompilerCoreTests {
     /// stand-in while a differently-shaped source overload keeps coexisting.
     @Test func testCoroutinesSourceYieldShadowsSyntheticStub() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package kotlinx.coroutines
 
         suspend fun yield(): Unit {
@@ -152,7 +149,6 @@ extension CompilerCoreTests {
             yield(1)
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0003", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")

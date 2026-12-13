@@ -1,0 +1,85 @@
+name: Setup Lean parser cache
+description: |
+  Restore the Lean Lake build tree and bundled Lean parser artifacts, and
+  optionally save them on trusted default-branch runs. Callers should run
+  `bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh` after
+  restoring so any stale or partial cache falls back cleanly to a rebuild.
+
+inputs:
+  save:
+    description: Set to 'true' to save the cache after this job completes.
+    required: false
+    default: "false"
+  use-restore-keys:
+    description: Set to 'false' to disable prefix fallback restores and require an exact cache hit.
+    required: false
+    default: "true"
+
+outputs:
+  cache-hit:
+    description: Whether the primary cache key matched exactly.
+    value: ${{ steps.result.outputs.cache-hit }}
+
+runs:
+  using: composite
+  steps:
+    - name: Compute Lean parser cache key
+      id: key
+      shell: bash
+      run: |
+        lean_hash="$(bash Scripts/build_lean.sh --print-source-fingerprint)"
+        schema="v3"
+        prefix="lean-parser-${schema}-${{ runner.os }}-${{ runner.arch }}-"
+        primary="${prefix}${lean_hash}"
+
+        echo "primary=${primary}" >> "$GITHUB_OUTPUT"
+        echo "prefix=${prefix}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore Lean parser cache and schedule post-job save
+      id: cache
+      if: ${{ inputs.save == 'true' }}
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          Sources/LeanParser/.lake/build
+          Sources/CompilerCore/LeanParserResources
+          Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
+          Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
+          Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean
+          Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean
+          Sources/LeanParser/Bridge/TypedDispatch.c
+          Sources/LeanParser/Bridge/TypedScalar.c
+        key: ${{ steps.key.outputs.primary }}
+        restore-keys: ${{ inputs.use-restore-keys == 'true' && steps.key.outputs.prefix || '' }}
+
+    - name: Restore Lean parser cache
+      id: restore
+      if: ${{ inputs.save != 'true' }}
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: |
+          Sources/LeanParser/.lake/build
+          Sources/CompilerCore/LeanParserResources
+          Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
+          Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
+          Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean
+          Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean
+          Sources/LeanParser/Bridge/TypedDispatch.c
+          Sources/LeanParser/Bridge/TypedScalar.c
+        key: ${{ steps.key.outputs.primary }}
+        restore-keys: ${{ inputs.use-restore-keys == 'true' && steps.key.outputs.prefix || '' }}
+
+    - name: Export Lean parser cache result
+      id: result
+      shell: bash
+      env:
+        SAVE_ENABLED: ${{ inputs.save }}
+        SAVE_CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        RESTORE_CACHE_HIT: ${{ steps.restore.outputs.cache-hit }}
+      run: |
+        if [[ "$SAVE_ENABLED" == "true" ]]; then
+          cache_hit="$SAVE_CACHE_HIT"
+        else
+          cache_hit="$RESTORE_CACHE_HIT"
+        fi
+        echo "cache-hit=$cache_hit" >> "$GITHUB_OUTPUT"

@@ -41,7 +41,7 @@ package final class MavenDependencyResolver {
         }
         var selected: [MavenModuleID: String] = [:]
         for iteration in 0... {
-            let (order, requests, failures) = try traverse(roots: roots, selected: selected)
+            let (order, requests, failures) = traverse(roots: roots, selected: selected)
             var next: [MavenModuleID: String] = [:]
             for module in order {
                 guard let versions = requests[module] else { continue }
@@ -80,14 +80,11 @@ package final class MavenDependencyResolver {
     }
 
     struct Requests {
-        private(set) var entries: [VersionRequest]
+        let entries: [VersionRequest]
 
-        init(version: String, strict: Bool) {
-            entries = [VersionRequest(version: version, strict: strict)]
-        }
-
-        mutating func add(_ version: String, strict isStrict: Bool) {
-            entries.append(VersionRequest(version: version, strict: isStrict))
+        init(entries: [VersionRequest]) {
+            precondition(!entries.isEmpty)
+            self.entries = entries
         }
 
         /// Newest request regardless of `strict`, used only as the traversal fallback.
@@ -99,23 +96,6 @@ package final class MavenDependencyResolver {
         /// strict subsequence, then the first maximum in arrival order wins.
         var selected: String {
             entries[selectedPosition(strictAware: true)].version
-        }
-
-        func legacySelectedPosition(strictAware: Bool) -> Int {
-            let strictOnly = strictAware && entries.contains(where: \.strict)
-            var best: Int?
-            for (index, entry) in entries.enumerated() {
-                if strictOnly && !entry.strict { continue }
-                guard let current = best else {
-                    best = index
-                    continue
-                }
-                if MavenVersion.isNewer(entry.version, than: entries[current].version) {
-                    best = index
-                }
-            }
-            guard let best else { preconditionFailure("Requests always contain their initial request") }
-            return best
         }
 
         func leanSelectedPosition(strictAware: Bool) -> Int? {
@@ -133,60 +113,32 @@ package final class MavenDependencyResolver {
         }
 
         private func selectedPosition(strictAware: Bool) -> Int {
-            leanSelectedPosition(strictAware: strictAware) ?? legacySelectedPosition(strictAware: strictAware)
+            requireLeanResult(leanSelectedPosition(strictAware: strictAware))
         }
     }
 
-    /// Breadth-first walk over the graph implied by `selected` (falling back
-    /// to the first requested version for modules not yet selected).
     private func traverse(
         roots: [MavenCoordinate], selected: [MavenModuleID: String]
-    ) throws -> ([MavenModuleID], [MavenModuleID: Requests], [MavenModuleID: (version: String, error: Error)]) {
+    ) -> ([MavenModuleID], [MavenModuleID: Requests], [MavenModuleID: (version: String, error: Error)]) {
         var failures: [MavenModuleID: (version: String, error: Error)] = [:]
-        var requests: [MavenModuleID: Requests] = [:]
-        var order: [MavenModuleID] = []
-        var queue: [MavenModuleID] = []
-        // Constraints only align modules something else brings in, whether
-        // that happens before or after the constraint is seen.
-        var constraints: [MavenModuleID: [String]] = [:]
-        func request(_ module: MavenModuleID, _ version: String, strict: Bool) {
-            guard !Self.excludedModules.contains(module) else { return }
-            if requests[module] == nil {
-                requests[module] = Requests(version: version, strict: strict)
-                for constrained in constraints[module] ?? [] { requests[module]?.add(constrained, strict: false) }
-                order.append(module)
-                queue.append(module)
-            } else {
-                requests[module]?.add(version, strict: strict)
-            }
-        }
-        for root in roots { request(root.module, root.version, strict: false) }
-        var index = 0
-        while index < queue.count {
-            let module = queue[index]
-            index += 1
-            guard let version = selected[module] ?? requests[module]?.newest else { continue }
-            let node: Descriptor
+        let traversal = requireLeanResult(LeanParser.mavenDependencyTraversal(
+            roots: roots, excluded: Self.excludedModules
+        ) { module, requests in
+            let version = selected[module] ?? requests.newest
             do {
-                node = try descriptor(MavenCoordinate(module: module, version: version))
+                let node = try descriptor(MavenCoordinate(module: module, version: version))
+                return (node.constraints, node.dependencies)
             } catch {
                 failures[module] = (version, error)
-                continue
+                return nil
             }
-            for constraint in node.constraints {
-                constraints[constraint.module, default: []].append(constraint.version)
-                requests[constraint.module]?.add(constraint.version, strict: false)
-            }
-            for dependency in node.dependencies {
-                request(dependency.module, dependency.version, strict: dependency.strict)
-            }
-        }
-        return (order, requests, failures)
+        })
+        return (traversal.order, traversal.requests, failures)
     }
 
     // MARK: - Metadata
 
-    private struct Dependency {
+    struct Dependency {
         let module: MavenModuleID
         let version: String
         let strict: Bool
@@ -222,11 +174,7 @@ package final class MavenDependencyResolver {
             throw MavenResolutionError.metadata(coordinate.description, detail: "no variants")
         }
         let selectedIndex: Int?
-        if let leanSelection = Self.leanRuntimeVariantSelection(variants) {
-            selectedIndex = leanSelection
-        } else {
-            selectedIndex = Self.legacyRuntimeVariantSelection(variants)
-        }
+        selectedIndex = requireLeanResult(Self.leanRuntimeVariantSelection(variants))
         guard let selectedIndex else {
             throw MavenResolutionError.metadata(
                 coordinate.description, detail: "no Android or JVM runtime variant"
@@ -294,36 +242,7 @@ package final class MavenDependencyResolver {
         return .some(result.position)
     }
 
-    static func legacyRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int? {
-        variants.indices.compactMap { index in
-            runtimeScore(variants[index]).map { (index, $0) }
-        }.max(by: { $0.1 < $1.1 })?.0
-    }
-
     /// Higher is better; nil means the variant is not a runtime library.
-    private static func runtimeScore(_ variant: [String: Any]) -> Int? {
-        let attributes = variant["attributes"] as? [String: Any] ?? [:]
-        func value(_ key: String) -> String? { attributes[key] as? String }
-        guard value("org.gradle.category") ?? "library" == "library",
-              value("org.gradle.usage") == "java-runtime" else { return nil }
-        var score = 0
-        switch value("org.jetbrains.kotlin.platform.type") {
-        case "androidJvm": score += 4
-        case "jvm": score += 2
-        case nil: score += 1
-        default: return nil
-        }
-        switch value("org.gradle.jvm.environment") {
-        case "android": score += 2
-        case "standard-jvm": score -= 1
-        default: break
-        }
-        if value("org.gradle.libraryelements") ?? "jar" != "jar" && value("org.gradle.libraryelements") != "aar" {
-            return nil
-        }
-        return score
-    }
-
     /// Maven POM 4.0.0, including parent inheritance of properties and
     /// `dependencyManagement` versions.
     private func pomDescriptor(_ coordinate: MavenCoordinate) throws -> Descriptor {

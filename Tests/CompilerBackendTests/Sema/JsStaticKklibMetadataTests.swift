@@ -25,8 +25,7 @@
                 }
             }
             """
-            let sourceInjected = makeContextFromSource(librarySource + "\nfun use(): String = StaticHolder.message() + StaticHolder.computed")
-            try runSema(sourceInjected)
+            let sourceInjected = try semaContext(from: librarySource + "\nfun use(): String = StaticHolder.message() + StaticHolder.computed", expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
             let sourceWarnings = sourceInjected.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN"
             }.map { "\($0.code):\($0.severity)" }.sorted()
@@ -66,9 +65,7 @@
                     #expect(importedWarnings == sourceWarnings)
 
                     let sema = try #require(imported.sema)
-                    let holder = try #require(sema.symbols.lookup(
-                        fqName: ["jscontract", "StaticHolder"].map(imported.interner.intern)
-                    ))
+                    let holder = try #require(imported.symbol("jscontract.StaticHolder"))
                     let companion = try #require(sema.symbols.companionObjectSymbol(for: holder))
                     let companionFQName = try #require(sema.symbols.symbol(companion)?.fqName)
                     let message = try #require(sema.symbols.lookup(

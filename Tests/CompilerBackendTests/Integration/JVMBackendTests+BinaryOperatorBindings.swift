@@ -26,14 +26,7 @@ extension JVMBackendTests {
             for (index in Indices(5)..Indices(6)) println(index)
         }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact, "HelloKt"])
-            #expect(execution.stdout == "3\n7\nsum=7\nsum=11\n5\n6\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: "3\n7\nsum=7\nsum=11\n5\n6\n", mode: mode, useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -67,15 +60,8 @@ extension JVMBackendTests {
             Action() + Action(); println(); Action().plus(Action()); println()
         }
         """
-        try withWorkspace { root in
-            let library = try ownStdlibRuntime()
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "212\n212\n201\n201\n59\n59\n14\n14\n118\n118\n99\n99\nVec(x=12)\nVec(x=12)\n3\n3\nLR201\nc\n-1\n5\n3.0\nU\nU\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        let library = try ownStdlibRuntime()
+        try assertJVMOutput(source, expected: "212\n212\n201\n201\n59\n59\n14\n14\n118\n118\n99\n99\nVec(x=12)\nVec(x=12)\n3\n3\nLR201\nc\n-1\n5\n3.0\nU\nU\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

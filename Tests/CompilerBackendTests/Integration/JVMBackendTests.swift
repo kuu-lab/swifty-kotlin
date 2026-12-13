@@ -1,20 +1,21 @@
 #if canImport(Testing)
 @testable import CompilerCore
 @testable import CompilerBackend
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
 @Suite
 struct JVMBackendTests {
-    func withWorkspace(_ body: (URL) throws -> Void) throws {
+    func withWorkspace<T>(_ body: (URL) throws -> T) throws -> T {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("jvm-m1-" + UUID().uuidString)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
-        try body(root)
+        return try body(root)
     }
 
-    func compile(_ source: String, root: URL, mode: EmitMode, flags: [String] = [], classpath: [String] = [], jvmTarget: JVMTarget = .java8, javaParameters: Bool = false, additionalSources: [(String, String)] = [], includeJVMRuntime: Bool = false, runtimeFlags: [String] = []) throws -> (Int, [Diagnostic]) {
-        let input = root.appendingPathComponent("hello.kt")
+    func compile(_ source: String, root: URL, mode: EmitMode, moduleName: String = "JVMTest", inputName: String = "hello.kt", flags: [String] = [], classpath: [String] = [], jvmTarget: JVMTarget = .java8, javaParameters: Bool = false, additionalSources: [(String, String)] = [], includeJVMRuntime: Bool = false, runtimeFlags: [String] = []) throws -> (Int, [Diagnostic]) {
+        let input = root.appendingPathComponent(inputName)
         try source.write(to: input, atomically: true, encoding: .utf8)
         let extraInputs = try additionalSources.map { name, contents in
             let path = root.appendingPathComponent(name)
@@ -22,7 +23,7 @@ struct JVMBackendTests {
             return path.path
         }
         let options = CompilerOptions(
-            moduleName: "JVMTest", inputs: [input.path] + extraInputs,
+            moduleName: moduleName, inputs: [input.path] + extraInputs,
             outputPath: root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path,
             emit: mode, target: .hostDefault(), frontendFlags: flags, runtimeFlags: runtimeFlags,
             jvmClasspath: classpath,
@@ -49,6 +50,222 @@ struct JVMBackendTests {
     func javap(_ arguments: [String]) throws -> CommandResult {
         let executable = CommandRunner.resolveExecutable("javap", fallback: "/usr/bin/javap")
         return try CommandRunner.run(executable: executable, arguments: arguments, timeout: 20)
+    }
+
+    func assertJVMOutput(
+        _ source: String,
+        expected: String,
+        mode: EmitMode = .jvmJar,
+        moduleName: String = "JVMTest",
+        inputName: String = "hello.kt",
+        flags: [String] = [],
+        classpath: [String] = [],
+        runtimeClasspath: [String]? = nil,
+        jvmTarget: JVMTarget = .java8,
+        javaParameters: Bool = false,
+        additionalSources: [(String, String)] = [],
+        includeJVMRuntime: Bool = false,
+        runtimeFlags: [String] = [],
+        mainClass: String = "HelloKt",
+        useJarLauncher: Bool? = nil,
+        javaOptions: [String] = [],
+        programArguments: [String] = [],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        try withWorkspace { root in
+            try assertJVMOutputInWorkspace(
+                source,
+                root: root,
+                expected: expected,
+                mode: mode,
+                moduleName: moduleName,
+                inputName: inputName,
+                flags: flags,
+                classpath: classpath,
+                runtimeClasspath: runtimeClasspath,
+                jvmTarget: jvmTarget,
+                javaParameters: javaParameters,
+                additionalSources: additionalSources,
+                includeJVMRuntime: includeJVMRuntime,
+                runtimeFlags: runtimeFlags,
+                mainClass: mainClass,
+                useJarLauncher: useJarLauncher,
+                javaOptions: javaOptions,
+                programArguments: programArguments,
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+    func assertJVMOutputInWorkspace(
+        _ source: String,
+        root: URL,
+        expected: String,
+        mode: EmitMode = .jvmJar,
+        moduleName: String = "JVMTest",
+        inputName: String = "hello.kt",
+        flags: [String] = [],
+        classpath: [String] = [],
+        runtimeClasspath: [String]? = nil,
+        jvmTarget: JVMTarget = .java8,
+        javaParameters: Bool = false,
+        additionalSources: [(String, String)] = [],
+        includeJVMRuntime: Bool = false,
+        runtimeFlags: [String] = [],
+        mainClass: String = "HelloKt",
+        useJarLauncher: Bool? = nil,
+        javaOptions: [String] = [],
+        programArguments: [String] = [],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let compilation = try compile(
+            source,
+            root: root,
+            mode: mode,
+            moduleName: moduleName,
+            inputName: inputName,
+            flags: flags,
+            classpath: classpath,
+            jvmTarget: jvmTarget,
+            javaParameters: javaParameters,
+            additionalSources: additionalSources,
+            includeJVMRuntime: includeJVMRuntime,
+            runtimeFlags: runtimeFlags
+        )
+        try #require(compilation.0 == 0, "\(compilation.1.map(\.message))", sourceLocation: sourceLocation)
+
+        let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+        let executionClasspath = classpath + (runtimeClasspath ?? [])
+        let launchJar = useJarLauncher ?? (executionClasspath.isEmpty && mode == .jvmJar)
+        let launchArguments = launchJar
+            ? ["-jar", artifact]
+            : ["-cp", ([artifact] + executionClasspath).joined(separator: ":"), mainClass]
+        let arguments = javaOptions + launchArguments + programArguments
+        let execution = try java(arguments)
+        #expect(execution.exitCode == 0, "\(execution.stderr)", sourceLocation: sourceLocation)
+        #expect(Array(execution.stdout.utf8) == Array(expected.utf8), sourceLocation: sourceLocation)
+        #expect(execution.stderr.isEmpty, "\(execution.stderr)", sourceLocation: sourceLocation)
+    }
+
+    @discardableResult
+    func assertJVMDiagnostics(
+        _ source: String,
+        expectedDiagnostics: [ExpectedDiagnostic]? = nil,
+        code: String? = nil,
+        messageContains: String? = nil,
+        severity: DiagnosticSeverity? = nil,
+        expectedExitCode: Int? = nil,
+        forbidICE: Bool = false,
+        preserveExistingOutput: Bool = false,
+        outputShouldBeAbsent: Bool = false,
+        mode: EmitMode = .jvmJar,
+        moduleName: String = "JVMTest",
+        inputName: String = "hello.kt",
+        flags: [String] = [],
+        classpath: [String] = [],
+        jvmTarget: JVMTarget = .java8,
+        javaParameters: Bool = false,
+        additionalSources: [(String, String)] = [],
+        includeJVMRuntime: Bool = false,
+        runtimeFlags: [String] = [],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws -> [Diagnostic] {
+        return try withWorkspace { root in
+            try assertJVMDiagnosticsInWorkspace(
+                source,
+                root: root,
+                expectedDiagnostics: expectedDiagnostics,
+                code: code,
+                messageContains: messageContains,
+                severity: severity,
+                expectedExitCode: expectedExitCode,
+                forbidICE: forbidICE,
+                preserveExistingOutput: preserveExistingOutput,
+                outputShouldBeAbsent: outputShouldBeAbsent,
+                mode: mode,
+                moduleName: moduleName,
+                inputName: inputName,
+                flags: flags,
+                classpath: classpath,
+                jvmTarget: jvmTarget,
+                javaParameters: javaParameters,
+                additionalSources: additionalSources,
+                includeJVMRuntime: includeJVMRuntime,
+                runtimeFlags: runtimeFlags,
+                sourceLocation: sourceLocation
+            )
+        }
+    }
+
+    @discardableResult
+    func assertJVMDiagnosticsInWorkspace(
+        _ source: String,
+        root: URL,
+        expectedDiagnostics: [ExpectedDiagnostic]? = nil,
+        code: String? = nil,
+        messageContains: String? = nil,
+        severity: DiagnosticSeverity? = nil,
+        expectedExitCode: Int? = nil,
+        forbidICE: Bool = false,
+        preserveExistingOutput: Bool = false,
+        outputShouldBeAbsent: Bool = false,
+        mode: EmitMode = .jvmJar,
+        moduleName: String = "JVMTest",
+        inputName: String = "hello.kt",
+        flags: [String] = [],
+        classpath: [String] = [],
+        jvmTarget: JVMTarget = .java8,
+        javaParameters: Bool = false,
+        additionalSources: [(String, String)] = [],
+        includeJVMRuntime: Bool = false,
+        runtimeFlags: [String] = [],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws -> [Diagnostic] {
+        let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+        let sentinel = Data("previous output".utf8)
+        if preserveExistingOutput {
+            try sentinel.write(to: output)
+        }
+        let result = try compile(
+            source,
+            root: root,
+            mode: mode,
+            moduleName: moduleName,
+            inputName: inputName,
+            flags: flags,
+            classpath: classpath,
+            jvmTarget: jvmTarget,
+            javaParameters: javaParameters,
+            additionalSources: additionalSources,
+            includeJVMRuntime: includeJVMRuntime,
+            runtimeFlags: runtimeFlags
+        )
+        if let expectedExitCode {
+            #expect(result.0 == expectedExitCode, "\(result.1.map(\.message))", sourceLocation: sourceLocation)
+        } else {
+            #expect(result.0 != 0, "expected compilation to fail", sourceLocation: sourceLocation)
+        }
+        #expect(!result.1.isEmpty, "expected compilation failure diagnostics", sourceLocation: sourceLocation)
+        if forbidICE {
+            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") }, "\(result.1.map(\.message))", sourceLocation: sourceLocation)
+        }
+        if let expectedDiagnostics {
+            assertExpectedDiagnostics(expectedDiagnostics, in: result.1, sourceLocation: sourceLocation)
+        }
+        if code != nil || messageContains != nil || severity != nil {
+            #expect(result.1.contains {
+                (code == nil || $0.code == code)
+                    && (messageContains == nil || $0.message.contains(messageContains ?? ""))
+                    && (severity == nil || $0.severity == severity)
+            }, "\(result.1.map(\.message))", sourceLocation: sourceLocation)
+        }
+        if preserveExistingOutput {
+            #expect(try Data(contentsOf: output) == sentinel, sourceLocation: sourceLocation)
+        }
+        if outputShouldBeAbsent {
+            #expect(!FileManager.default.fileExists(atPath: output.path), sourceLocation: sourceLocation)
+        }
+        return result.1
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])

@@ -57,9 +57,7 @@ struct LibMetadataImportIntegrationTests {
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let function = try #require(sema.symbols.lookup(
-                fqName: ["test", "inlineParameters"].map(ctx.interner.intern)
-            ))
+            let function = try #require(ctx.symbol("test.inlineParameters"))
             let signature = try #require(sema.symbols.functionSignature(for: function))
             #expect(signature.parameterTypes.count == 3)
             #expect(signature.valueParameterAllowsNonLocalReturn == [true, false, false])
@@ -81,11 +79,11 @@ struct LibMetadataImportIntegrationTests {
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "InputOnlyApp", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "InputOnlyApp", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
-            let function = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("test"), ctx.interner.intern("inputOnly")]))
+            let function = try #require(ctx.symbol("test.inputOnly"))
             let signature = try #require(sema.symbols.functionSignature(for: function))
             let parameter = try #require(signature.typeParameterSymbols.first)
             #expect(sema.symbols.annotations(for: parameter).contains {
@@ -120,7 +118,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoVersionApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -157,7 +156,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "BadVersionApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -189,7 +189,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoModuleNameApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -222,7 +223,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "EmptyModuleNameApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -256,7 +258,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "BadLangApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -291,7 +294,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "WrongTargetApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -332,7 +336,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "GoodTargetApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -367,7 +372,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "NoMetaApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -405,7 +411,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "MissingObjApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -446,7 +453,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "MissingInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -498,7 +506,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: "HugeInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -564,7 +573,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: moduleName,
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
             result = ctx
@@ -688,7 +698,8 @@ struct LibMetadataImportIntegrationTests {
                 inputs: [path],
                 moduleName: moduleName + "App",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
             try LoweringPhase().run(ctx)
@@ -803,9 +814,7 @@ struct LibMetadataImportIntegrationTests {
                 #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
                 assertHasDiagnostic("KSWIFTK-LIB-0031", in: ctx)
                 let sema = try #require(ctx.sema)
-                let owner = try #require(sema.symbols.lookup(
-                    fqName: ["dup", "Owner"].map(ctx.interner.intern)
-                ))
+                let owner = try #require(ctx.symbol("dup.Owner"))
                 #expect(sema.symbols.moduleFQN(for: owner) == ctx.interner.intern(expectedModule))
                 // Both libraries declare `dup.Owner.value`: exactly one
                 // symbol survives. The losing library's extra member is
@@ -902,35 +911,32 @@ struct LibMetadataImportIntegrationTests {
     @Test func testSourceCoroutineNameShadowsBundledStdlibArtifact() throws {
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         package kotlinx.coroutines
         public data class CoroutineName(val name: String)
-        """) { sourcePath in
-            let ctx = makeCompilationContext(
-                inputs: [sourcePath],
-                moduleName: "CoroutineNameSourceOverride",
-                includeStdlib: false,
-                stdlibLibraryPath: stdlib,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
-            let fqName = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)
-            let classCandidates = sema.symbols.lookupAll(fqName: fqName).filter {
-                sema.symbols.symbol($0)?.kind == .class
-            }
-            let candidateDetails = classCandidates.compactMap { id -> String? in
-                guard let symbol = sema.symbols.symbol(id) else { return nil }
-                let module = sema.symbols.moduleFQN(for: id).map(ctx.interner.resolve) ?? "<none>"
-                let file = sema.symbols.sourceFileID(for: id).map { String($0.rawValue) } ?? "<none>"
-                return "id=\(id.rawValue) flags=\(symbol.flags.rawValue) module=\(module) file=\(file)"
-            }
-            #expect(!ctx.diagnostics.hasError, "diagnostics=\(ctx.diagnostics.diagnostics); candidates=\(candidateDetails)")
-            #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
-            let sourceClass = try #require(sema.symbols.lookup(fqName: fqName))
-            #expect(classCandidates.contains(sourceClass))
-            #expect(sema.symbols.moduleFQN(for: sourceClass) == ctx.interner.intern("CoroutineNameSourceOverride"))
+        """,
+            moduleName: "CoroutineNameSourceOverride",
+            includeStdlib: false,
+            stdlibLibraryPath: stdlib,
+            allowDefaultStdlibLibrary: false
+        )
+        let sema = try #require(ctx.sema)
+        let fqName = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)
+        let classCandidates = sema.symbols.lookupAll(fqName: fqName).filter {
+            sema.symbols.symbol($0)?.kind == .class
         }
+        let candidateDetails = classCandidates.compactMap { id -> String? in
+            guard let symbol = sema.symbols.symbol(id) else { return nil }
+            let module = sema.symbols.moduleFQN(for: id).map(ctx.interner.resolve) ?? "<none>"
+            let file = sema.symbols.sourceFileID(for: id).map { String($0.rawValue) } ?? "<none>"
+            return "id=\(id.rawValue) flags=\(symbol.flags.rawValue) module=\(module) file=\(file)"
+        }
+        #expect(!ctx.diagnostics.hasError, "diagnostics=\(ctx.diagnostics.diagnostics); candidates=\(candidateDetails)")
+        #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0001" })
+        let sourceClass = try #require(sema.symbols.lookup(fqName: fqName))
+        #expect(classCandidates.contains(sourceClass))
+        #expect(sema.symbols.moduleFQN(for: sourceClass) == ctx.interner.intern("CoroutineNameSourceOverride"))
     }
 
     // KUU-4265: a source `fun interface` shadowing an imported nominal at the
@@ -944,7 +950,8 @@ struct LibMetadataImportIntegrationTests {
     @Test func testSourceFlowCollectorShadowKeepsImportedSamSignatureConsistent() throws {
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         package kotlinx.coroutines.flow
         public fun interface FlowCollector<in T> {
             public suspend fun emit(value: T)
@@ -955,17 +962,13 @@ struct LibMetadataImportIntegrationTests {
             }
             return destination
         }
-        """) { sourcePath in
-            let ctx = makeCompilationContext(
-                inputs: [sourcePath],
-                moduleName: "FlowCollectorSourceOverride",
-                includeStdlib: false,
-                stdlibLibraryPath: stdlib,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            moduleName: "FlowCollectorSourceOverride",
+            includeStdlib: false,
+            stdlibLibraryPath: stdlib,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     // KUU-4265: kotlinx-coroutines declares its own `Flow` interface with a
@@ -979,7 +982,8 @@ struct LibMetadataImportIntegrationTests {
     @Test func testSourceFlowMemberCollectWinsOverBundledSamExtension() throws {
         TestStdlibCache.shared.prepare()
         let stdlib = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        try withTemporaryFile(contents: """
+        let ctx = try semaContext(
+            from: """
         package kotlinx.coroutines.flow
         public fun interface FlowCollector<in T> {
             public suspend fun emit(value: T)
@@ -993,17 +997,13 @@ struct LibMetadataImportIntegrationTests {
             }
             return destination
         }
-        """) { sourcePath in
-            let ctx = makeCompilationContext(
-                inputs: [sourcePath],
-                moduleName: "FlowMemberSourceOverride",
-                includeStdlib: false,
-                stdlibLibraryPath: stdlib,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        """,
+            moduleName: "FlowMemberSourceOverride",
+            includeStdlib: false,
+            stdlibLibraryPath: stdlib,
+            allowDefaultStdlibLibrary: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test func sameModuleDuplicateClassStillReportsSema0001() throws {

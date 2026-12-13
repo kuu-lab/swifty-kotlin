@@ -3,34 +3,15 @@
 import Testing
 
 struct WasmLEB128Tests {
-    private func legacyUnsigned(_ value: UInt64) -> [UInt8] {
-        var bytes: [UInt8] = []
-        var v = value
-        repeat {
-            var byte = UInt8(v & 0x7F)
-            v >>= 7
-            if v != 0 { byte |= 0x80 }
-            bytes.append(byte)
-        } while v != 0
-        return bytes
-    }
-
-    private func legacySigned(_ value: Int64) -> [UInt8] {
-        var bytes: [UInt8] = []
-        var v = value
-        while true {
-            let byte = UInt8(UInt64(bitPattern: v) & 0x7F)
-            v >>= 7
-            if (v == 0 && byte & 0x40 == 0) || (v == -1 && byte & 0x40 != 0) {
-                bytes.append(byte)
-                return bytes
-            }
-            bytes.append(byte | 0x80)
-        }
+    private func requireLeanEncoders() throws {
+        try #require(LeanLEB128Encoder.unsigned(0) != nil, "Unsigned Wasm LEB128 requires Lean. Rebuild it with Scripts/build_lean.sh.")
+        try #require(LeanLEB128Encoder.signed(0) != nil, "Signed Wasm LEB128 requires Lean. Rebuild it with Scripts/build_lean.sh.")
     }
 
     @Test
-    func leanEncoderMatchesSignedAndUnsignedBoundaryBytes() throws {
+    func wasmEncoderMatchesSignedAndUnsignedBoundaryBytes() throws {
+        try requireLeanEncoders()
+
         let unsignedCases: [(UInt64, [UInt8])] = [
             (0, [0]),
             (127, [127]),
@@ -40,7 +21,9 @@ struct WasmLEB128Tests {
             (UInt64.max, [255, 255, 255, 255, 255, 255, 255, 255, 255, 1]),
         ]
         for (value, expected) in unsignedCases {
-            #expect(try #require(LeanLEB128Encoder.unsigned(value)) == expected)
+            var code = WasmCode()
+            code.u(value)
+            #expect(code.bytes == expected, "Unsigned value: \(value)")
         }
 
         let signedCases: [(Int64, [UInt8])] = [
@@ -58,37 +41,19 @@ struct WasmLEB128Tests {
             (Int64.min, [128, 128, 128, 128, 128, 128, 128, 128, 128, 127]),
         ]
         for (value, expected) in signedCases {
-            #expect(try #require(LeanLEB128Encoder.signed(value)) == expected)
-        }
-    }
-
-    @Test
-    func leanEncoderMatchesLegacyBytesAcrossSeededValues() throws {
-        var state = UInt64(0x9E3779B97F4A7C15)
-        func next() -> UInt64 {
-            state &+= 0x9E3779B97F4A7C15
-            var z = state
-            z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
-            z = (z ^ (z >> 27)) &* 0x94D049BB133111EB
-            return z ^ (z >> 31)
-        }
-        for index in 0..<512 {
-            let unsignedValue = index % 2 == 0 ? next() : next() & 0x3FFF
-            #expect(try #require(LeanLEB128Encoder.unsigned(unsignedValue)) == legacyUnsigned(unsignedValue))
-            let signedValue = Int64(bitPattern: next())
-            #expect(try #require(LeanLEB128Encoder.signed(signedValue)) == legacySigned(signedValue))
+            var code = WasmCode()
+            code.s(value)
+            #expect(code.bytes == expected, "Signed value: \(value)")
         }
     }
 
     @Test
     func wasmCodeUsesCommonEncoderForInstructionImmediates() throws {
-        var unsigned = WasmCode()
-        unsigned.u(16_384)
-        #expect(unsigned.bytes == [128, 128, 1])
+        try requireLeanEncoders()
 
-        var signed = WasmCode()
-        signed.s(-129)
-        #expect(signed.bytes == [255, 126])
+        var call = WasmCode()
+        call.call(16_384)
+        #expect(call.bytes == [WasmOpcode.call, 128, 128, 1])
 
         var constant = WasmCode()
         constant.i64Const(Int64.min)

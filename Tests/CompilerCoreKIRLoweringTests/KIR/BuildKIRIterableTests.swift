@@ -1,0 +1,470 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+extension BuildKIRRegressionTests {
+    @Test
+    func iterableCollectionSizeHelpersRemainBundledKotlinCalls() throws {
+        let source = """
+        @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
+
+        fun knownOrNull(values: Iterable<Int>): Int? = values.collectionSizeOrNull()
+
+        fun knownOrDefault(values: Iterable<Int>): Int = values.collectionSizeOrDefault(23)
+        """
+
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected collection-size helper KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let cases = [
+            (function: "knownOrNull", callee: "collectionSizeOrNull"),
+            (function: "knownOrDefault", callee: "collectionSizeOrDefault"),
+        ]
+        for item in cases {
+            let body = try findKIRFunctionBody(
+                named: item.function,
+                in: module,
+                interner: ctx.interner
+            )
+            let callees = Set(extractCallees(from: body, interner: ctx.interner))
+            #expect(callees.contains(item.callee), "\(item.function): \(callees.sorted())")
+            try expectSourceBackedCalls(
+                named: ctx.interner.intern(item.callee), in: body, context: ctx, count: 1
+            )
+            try expectResolvedKIRCallTargets(in: body, context: ctx)
+        }
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test
+    func iterableContainsDirectAndOperatorCallsUseBundledSource() throws {
+        let source = """
+        fun direct(values: Iterable<Int>, needle: Int): Boolean = values.contains(needle)
+        fun operatorCall(values: Iterable<Int>, needle: Int): Boolean = needle in values
+        fun negativeOperator(values: Iterable<Int>, needle: Int): Boolean = needle !in values
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected Iterable.contains KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        for functionName in ["direct", "operatorCall", "negativeOperator"] {
+            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
+            let callees = Set(extractCallees(from: body, interner: ctx.interner))
+            #expect(callees.contains("contains"), "Expected \(functionName) to call bundled Iterable.contains")
+            #expect(!callees.contains(runtimeCallee(.opContains)))
+            #expect(!callees.contains(runtimeCallee(.sequenceContains)))
+        }
+    }
+
+    @Test
+    func erasedEqualityRegistersUserEqualsOverride() throws {
+        // Regression note (BUG-244): this fixture must not be named `Key` (or
+        // `Element`) — those simple names collide with imported nested stdlib
+        // types (e.g. `kotlin.coroutines.CoroutineContext.Key`) and trip a
+        // separate, pre-existing Sema bug where a bundled stdlib file's
+        // supertype reference resolves to this test's top-level class instead
+        // of its own file-scoped import. See TODO.md BUG-244.
+        let source = """
+        class ErasedEqKey(val id: Int, val ignored: Int) {
+            override fun equals(other: Any?): Boolean = other is ErasedEqKey && id == other.id
+            override fun hashCode(): Int = id
+        }
+
+        fun <T> same(lhs: T, rhs: T): Boolean = lhs == rhs
+        fun compareKeys(): Boolean = same(ErasedEqKey(7, 1), ErasedEqKey(7, 2))
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected erased equality KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let genericBody = try findKIRFunctionBody(named: "same", in: module, interner: ctx.interner)
+        #expect(genericBody.contains { instruction in
+            guard case let .binary(op, _, _, _) = instruction else { return false }
+            return op == .equal
+        })
+
+        let callerBody = try findKIRFunctionBody(named: "compareKeys", in: module, interner: ctx.interner)
+        let callerCallees = extractCallees(from: callerBody, interner: ctx.interner)
+        #expect(callerCallees.filter { $0 == runtimeCallee(.objectRegisterEqualsOverride) }.count == 2)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test
+    func iterableNoneDoesNotLowerToLegacyRuntimeBridges() throws {
+        let source = """
+        fun probe(values: Iterable<Int>): Boolean {
+            val isEmpty = values.none()
+            return isEmpty && values.none { it > 0 }
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected Iterable.none KIR to build cleanly"
+        )
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        #expect(callees.filter { $0 == "none" }.count == 2)
+        #expect(!callees.contains(runtimeCallee(.sequenceNone)))
+        try expectSourceBackedCalls(named: ctx.interner.intern("none"), in: body, context: ctx, count: 2)
+        try expectResolvedKIRCallTargets(in: body, context: ctx)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test
+    func iterablePartitionDoesNotLowerToLegacyPartitionBridge() throws {
+        let source = """
+        fun probe(values: Iterable<Int>): Pair<List<Int>, List<Int>> {
+            return values.partition { it % 2 == 0 }
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected Iterable.partition KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        try expectSourceBackedCalls(
+            named: KnownCompilerNames(interner: ctx.interner).partition,
+            in: body, context: ctx, count: 1
+        )
+        try expectResolvedKIRCallTargets(in: body, context: ctx)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testIterableSingleFamilyUsesBundledSourceCalls() throws {
+        let source = """
+        fun probe(values: Iterable<Int?>): Int? {
+            val single = values.single()
+            val singlePredicate = values.single { it != null }
+            val singleOrNull = values.singleOrNull()
+            val singleOrNullPredicate = values.singleOrNull { it == null }
+            return singleOrNull ?: singleOrNullPredicate ?: single
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected Iterable.single-family source to compile, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let probeBody = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: probeBody, interner: ctx.interner)
+        #expect(callees.contains("single"), "Expected non-inline Iterable.single call in KIR")
+        #expect(callees.contains("singleOrNull"), "Expected non-inline Iterable.singleOrNull call in KIR")
+        let names = KnownCompilerNames(interner: ctx.interner)
+        try expectSourceBackedCalls(named: names.single, in: probeBody, context: ctx, count: 2)
+        try expectSourceBackedCalls(named: names.singleOrNull, in: probeBody, context: ctx, count: 2)
+        try expectResolvedKIRCallTargets(in: probeBody, context: ctx)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test
+    func iterableTakeFamilyLowersThroughBundledKotlinSource() throws {
+        let source = """
+        fun probe(values: Iterable<Int>): List<Int> {
+            val prefix = values.take(2)
+            return values.takeWhile { it > 0 }
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
+        let callees = Set(extractCallees(from: body, interner: ctx.interner))
+
+        #expect(callees.contains("take"), "Expected Iterable.take to remain a bundled Kotlin callee")
+        try expectSourceBackedCalls(
+            named: KnownCompilerNames(interner: ctx.interner).take, in: body, context: ctx, count: 1
+        )
+        try expectSourceBackedCalls(named: ctx.interner.intern("takeWhile"), in: body, context: ctx, count: 1)
+        try expectResolvedKIRCallTargets(in: body, context: ctx)
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testIteratorBuilderPassesFnAndEnvToBuilder() throws {
+        let source = """
+        fun main() {
+            val iter = iterator {
+                yield(1)
+                yield(2)
+            }
+            for (x in iter) {
+                println(x)
+            }
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        let argumentCounts = findAllKIRFunctions(in: module).flatMap { function -> [Int] in
+            function.body.compactMap { instruction -> Int? in
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      callee == ctx.interner.intern(runtimeCallee(.iteratorBuilderBuild))
+                else { return nil }
+                return arguments.count
+            }
+        }
+
+        #expect(!argumentCounts.isEmpty, "Expected an __kk_iterator_builder_build call")
+        #expect(
+            argumentCounts.allSatisfy { $0 == 2 },
+            "Iterator builder must receive (fnPtr, closureRaw), got argument counts: \(argumentCounts)"
+        )
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test
+    func testIteratorIdentityExtensionIsSourceBackedInlineWithoutRuntimeCallee() throws {
+        let source = """
+        fun <T> identity(iterator: Iterator<T>): Iterator<T> =
+            iterator.iterator()
+        """
+
+        let ctx = try loweringContext(from: source, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "identity", in: module, interner: ctx.interner)
+        let iteratorCalls = body.compactMap { instruction -> (SymbolID?, String)? in
+            guard case let .call(symbol, callee, _, _, _, _, _, _) = instruction else {
+                return nil
+            }
+            return (symbol, ctx.interner.resolve(callee))
+        }.filter { $0.1 == "iterator" }
+        #expect(iteratorCalls.count == 1, "Expected one identity call, got: \(iteratorCalls)")
+
+        let sema = try #require(ctx.sema)
+        let (iteratorSymbol, _) = try #require(iteratorCalls.first)
+        let symbol = try #require(iteratorSymbol)
+        #expect(sema.symbols.isSourceBackedSymbol(symbol))
+        #expect(sema.symbols.symbol(symbol)?.flags.contains(.inlineFunction) == true)
+        #expect(sema.symbols.externalLinkName(for: symbol) == nil)
+
+        let callees = extractCallees(from: body, interner: ctx.interner)
+        let virtualCallees = extractVirtualCallees(from: body, interner: ctx.interner)
+        let allCallees = callees + virtualCallees
+        try expectResolvedKIRCallTargets(in: body, context: ctx)
+        #expect(
+            Set(allCallees).isDisjoint(with: runtimeCallees(in: .iterator)),
+            "Iterator.iterator must not lower to an iterator runtime callee, got: \(allCallees)"
+        )
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testRuntimeBackedBundledStdlibFunctionsAreNotEmittedIntoConsumerKIR() throws {
+        let source = """
+        fun main(): Int = maxOf(1, 2)
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected runtime-backed bundled stdlib call to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let functionNames = Set(findAllKIRFunctions(in: module).map { ctx.interner.resolve($0.name) })
+
+        #expect(functionNames.contains("main"), "Expected user entry point to be emitted")
+        #expect(!functionNames.contains("maxOf"), "Expected bundled kotlin.comparisons.maxOf body to stay runtime-backed")
+    }
+
+    @Test func testRuntimeBackedStdlibNameInUserSourceStillEmitsFunction() throws {
+        let source = """
+        package kotlin.comparisons
+
+        fun maxOf(left: String, right: String): String = left
+
+        fun main(): String = maxOf("left", "right")
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected user-defined kotlin.comparisons.maxOf to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let functionNames = Set(findAllKIRFunctions(in: module).map { ctx.interner.resolve($0.name) })
+
+        #expect(functionNames.contains("main"), "Expected user entry point to be emitted")
+        #expect(functionNames.contains("maxOf"), "Expected user-defined kotlin.comparisons.maxOf to be emitted")
+    }
+
+    @Test func testSequenceAggregateHOFsUseBundledSourceBackedCalls() throws {
+        let source = """
+        fun main(values: Sequence<Int>): Int {
+            val associated = values.associate { value -> Pair(value, value + 10) }
+            val associatedBy = values.associateBy { value -> value % 2 }
+            val associatedByValue = values.associateBy(
+                { value -> value % 2 },
+                { value -> value + 10 }
+            )
+            val grouped = values.groupBy { value -> value % 2 }
+            val groupedValue = values.groupBy(
+                { value -> value % 2 },
+                { value -> value + 10 }
+            )
+            return 0
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Expected Sequence association/groupBy source to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
+        )
+
+        let module = try #require(ctx.kir)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let sourceBackedCallees = Set(extractCallees(from: mainBody, interner: ctx.interner))
+        for expected in ["associateBy", "groupBy"] {
+            #expect(
+                sourceBackedCallees.contains(expected),
+                "Expected Sequence.\(expected) to bind to bundled source, got: \(sourceBackedCallees.sorted())"
+            )
+        }
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testBuilderLoopArithmeticDoesNotResolveToDurationOperator() throws {
+        let source = """
+        fun main() {
+            val seq = sequence {
+                for (i in 1..3) {
+                    yield(i * i)
+                }
+            }
+            val iter = iterator {
+                for (i in 1..3) {
+                    yield(i * i)
+                }
+            }
+            for (x in seq) {
+                println(x)
+            }
+            for (x in iter) {
+                println(x)
+            }
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        let sourcePath = ctx.options.inputs[0]
+        let sourceFileID = try #require(ctx.sourceManager.fileID(forPath: sourcePath))
+        let lambdaSymbols = Set(try findKIRLambdaFunctions(in: ctx).map(\.symbol))
+        let sourceFunctions = findAllKIRFunctions(in: module).filter { function in
+            function.sourceRange?.start.file == sourceFileID || lambdaSymbols.contains(function.symbol)
+        }
+        let callees = sourceFunctions.flatMap { function -> [String] in
+            return extractCallees(from: function.body, interner: ctx.interner)
+        }
+
+        #expect(!sourceFunctions.isEmpty, "Expected to find functions from \(sourcePath)")
+        #expect(callees.contains(runtimeCallee(.sequenceBuilderBuild)), "Expected sequence builder runtime construction, got: \(callees)")
+        #expect(callees.contains(runtimeCallee(.iteratorBuilderBuild)), "Expected iterator builder runtime construction, got: \(callees)")
+        #expect(callees.contains(runtimeCallee(.sequenceBuilderYield)), "Expected source builder lambda to yield through runtime, got: \(callees)")
+        #expect(!callees.contains("kk_duration_times_int"), "Builder loop Int arithmetic must not use Duration.times(Int), got: \(callees)")
+    }
+
+    @Test func testBuilderLambdaCapturingOuterReceiverKeepsBuilderReceiver() throws {
+        let source = """
+        class Grid(val w: Int) {
+            fun it(): Iterator<Int> = iterator {
+                for (x in 0 until w) {
+                    yield(x)
+                }
+            }
+            fun seq(): Sequence<Int> = sequence {
+                yield(w)
+            }
+            fun multi(offset: Int): Iterator<Int> {
+                val base = offset
+                return iterator {
+                    yield(w + base)
+                }
+            }
+        }
+        fun main() {
+            for (x in Grid(2).it()) {
+                println(x)
+            }
+        }
+        """
+
+        let ctx = try kirContext(from: source, includeStdlib: true)
+
+        let module = try #require(ctx.kir)
+        let lambdaSymbols = Set(try findKIRLambdaFunctions(in: ctx).map(\.symbol))
+        let builderYieldCallees: Set<InternedString> = [
+            ctx.interner.intern("__kk_sequence_builder_yield"),
+            ctx.interner.intern("__kk_iterator_builder_yield"),
+        ]
+
+        var checkedYields = 0
+        for function in findAllKIRFunctions(in: module) where lambdaSymbols.contains(function.symbol) {
+            guard let receiverSymbol = function.params.last?.symbol else { continue }
+            for instruction in function.body {
+                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
+                      builderYieldCallees.contains(callee),
+                      let builderHandle = arguments.first
+                else { continue }
+                checkedYields += 1
+                #expect(
+                    module.arena.expr(builderHandle) == .symbolRef(receiverSymbol),
+                    "yield must use the SequenceScope receiver param as the builder handle, got \(module.arena.expr(builderHandle)) in \(ctx.interner.resolve(function.name))"
+                )
+            }
+        }
+        #expect(checkedYields == 3, "Expected yields from the three builder lambdas, found \(checkedYields)")
+    }
+}
+
+extension BuildKIRRegressionTests {
+    @Test func testUserDefinedListMemberPropertyAccessDoesNotUseCollectionFallback() throws {
+        let ctx = try kirContext(
+            from: """
+        class List<T>(val head: T, val tail: List<T>? = null)
+        fun <T> List<T>.mapHead(f: (T) -> T): List<T> = List<T>(f(head), null)
+        fun main() { val head = List<Int>(1).mapHead { it * 2 }.head }
+        """,
+            includeStdlib: false
+        )
+    }
+}
+#endif

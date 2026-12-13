@@ -331,26 +331,19 @@ extension JVMBackendTests {
 
     @Test
     func m16ReferenceCaptureLimitIncludesConstructorReceiver() throws {
-        try withWorkspace { root in
-            let count = 127
-            let typeNames = (0..<count).map { "T\($0)" }, outerNames = (0..<count).map { "U\($0)" }
-            let parameters = typeNames.map { "reified " + $0 }.joined(separator: ", ")
-            let outerParameters = outerNames.map { "reified " + $0 }.joined(separator: ", ")
-            let body = typeNames.map { $0 + "::class" }.joined(separator: "; ")
-            let source = """
-            class Packed<\(typeNames.joined(separator: ", "))>
-            class Owner {
-                inline fun <\(parameters)> value(): Packed<\(typeNames.joined(separator: ", "))> { \(body); return Packed() }
-            }
-            inline fun <\(outerParameters)> reference(owner: Owner): () -> Packed<\(outerNames.joined(separator: ", "))> = owner::value
-            """
-            let output = root.appendingPathComponent("hello.jar"), sentinel = Data("previous jar".utf8)
-            try sentinel.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0001" && $0.message.contains("reference parameter slot limit") }, "\(result.1.map(\.message))")
-            #expect(try Data(contentsOf: output) == sentinel)
+        let count = 127
+        let typeNames = (0..<count).map { "T\($0)" }, outerNames = (0..<count).map { "U\($0)" }
+        let parameters = typeNames.map { "reified " + $0 }.joined(separator: ", ")
+        let outerParameters = outerNames.map { "reified " + $0 }.joined(separator: ", ")
+        let body = typeNames.map { $0 + "::class" }.joined(separator: "; ")
+        let source = """
+        class Packed<\(typeNames.joined(separator: ", "))>
+        class Owner {
+            inline fun <\(parameters)> value(): Packed<\(typeNames.joined(separator: ", "))> { \(body); return Packed() }
         }
+        inline fun <\(outerParameters)> reference(owner: Owner): () -> Packed<\(outerNames.joined(separator: ", "))> = owner::value
+        """
+        try assertJVMDiagnostics(source, code: "KSWIFTK-JVM-0001", messageContains: "reference parameter slot limit", expectedExitCode: 1, preserveExistingOutput: true)
     }
 
 }

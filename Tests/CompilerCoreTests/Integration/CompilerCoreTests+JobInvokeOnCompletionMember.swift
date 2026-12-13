@@ -13,7 +13,7 @@ extension CompilerCoreTests {
     /// (KSWIFTK-SEMA-0024). It must resolve as a member.
     @Test func testJobInvokeOnCompletionResolvesAsMemberWithoutImport() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         import kotlinx.coroutines.Job
 
         fun attach(job: Job) {
@@ -21,7 +21,6 @@ extension CompilerCoreTests {
             job.invokeOnCompletion(onCancelling = true) { }
         }
         """, allowDefaultStdlibLibrary: true)
-        try runSema(ctx)
 
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")

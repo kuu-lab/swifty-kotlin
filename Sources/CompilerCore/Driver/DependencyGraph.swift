@@ -61,69 +61,7 @@ public final class DependencyGraph: Codable {
         if changedFiles.isEmpty {
             return []
         }
-        if let leanResult = leanRecompilationSet(changedFiles: changedFiles, allFiles: allFiles) {
-            return leanResult
-        }
-        return legacyRecompilationSet(changedFiles: changedFiles, allFiles: allFiles)
-    }
-
-    func legacyRecompilationSet(changedFiles: Set<String>, allFiles: [String]) -> [String] {
-        if changedFiles.isEmpty {
-            return []
-        }
-
-        var symbolDependents: [String: Set<String>] = [:]
-        var packageDependents: [String: Set<String>] = [:]
-        for filePath in allFiles {
-            for symbol in dependedSymbols[filePath] ?? [] {
-                symbolDependents[symbol, default: []].insert(filePath)
-            }
-            for package in wildcardImportedPackages[filePath] ?? [] {
-                packageDependents[package, default: []].insert(filePath)
-            }
-        }
-
-        var affected = changedFiles
-        var seenSymbols = Set<String>()
-        var seenPackages = Set<String>()
-        var pendingSymbols: [String] = []
-        var pendingPackages: [String] = []
-        var pendingFiles: [String] = []
-
-        for changed in changedFiles {
-            for symbol in providedSymbols[changed] ?? [] where seenSymbols.insert(symbol).inserted {
-                pendingSymbols.append(symbol)
-            }
-            if let package = providedPackages[changed], seenPackages.insert(package).inserted {
-                pendingPackages.append(package)
-            }
-        }
-
-        for filePath in packageDependents[""] ?? [] where !affected.contains(filePath) {
-            pendingFiles.append(filePath)
-        }
-
-        while !pendingFiles.isEmpty || !pendingSymbols.isEmpty || !pendingPackages.isEmpty {
-            if let filePath = pendingFiles.popLast() {
-                guard affected.insert(filePath).inserted else { continue }
-                for symbol in providedSymbols[filePath] ?? [] where seenSymbols.insert(symbol).inserted {
-                    pendingSymbols.append(symbol)
-                }
-                if let package = providedPackages[filePath], seenPackages.insert(package).inserted {
-                    pendingPackages.append(package)
-                }
-            } else if let symbol = pendingSymbols.popLast() {
-                for filePath in symbolDependents[symbol] ?? [] where !affected.contains(filePath) {
-                    pendingFiles.append(filePath)
-                }
-            } else if let package = pendingPackages.popLast() {
-                for filePath in packageDependents[package] ?? [] where !affected.contains(filePath) {
-                    pendingFiles.append(filePath)
-                }
-            }
-        }
-
-        return allFiles.filter { affected.contains($0) }
+        return requireLeanResult(leanRecompilationSet(changedFiles: changedFiles, allFiles: allFiles))
     }
 
     private func leanRecompilationSet(changedFiles: Set<String>, allFiles: [String]) -> [String]? {

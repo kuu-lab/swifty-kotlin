@@ -70,11 +70,7 @@ extension JVMBackendTests {
             #expect(candidate.exitCode == 0, "\(candidate.stderr)")
             #expect(candidate.stdout == reference.stdout)
 
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("DurationProbe.kt", source)], name: "candidate.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let ownConsumer = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "DurationProbeKt"])
-            #expect(ownConsumer.exitCode == 0, "\(ownConsumer.stderr)")
-            #expect(ownConsumer.stdout == reference.stdout)
+            try assertJVMOutputInWorkspace(source, root: root, expected: reference.stdout, moduleName: "M22", inputName: "DurationProbe.kt", classpath: [own.path], mainClass: "DurationProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }

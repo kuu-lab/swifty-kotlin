@@ -63,15 +63,7 @@ extension JVMBackendTests {
             #expect(javaConsumer.stdout == "AB\n\u{FFFD}(\n")
             #expect(javaConsumer.stderr.isEmpty)
 
-            let rejected = try compile(
-                "fun main() { intArrayOf(65).decodeToString() }",
-                root: root,
-                mode: .jvmJar,
-                classpath: [library.path]
-            )
-            #expect(rejected.0 != 0)
-            #expect(rejected.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0024" })
-            #expect(!rejected.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+            try assertJVMDiagnosticsInWorkspace("fun main() { intArrayOf(65).decodeToString() }", root: root, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, classpath: [library.path])
         }
     }
 }

@@ -17,9 +17,10 @@ swiftc -swift-version 6 -module-cache-path "$work_dir/modules" \
     Sources/RuntimeABI/*.swift "$fixture_dir/RuntimeABISnapshotFixture.swift" -o "$work_dir/export"
 spec_version=$("$work_dir/export")
 
+lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
+
 (
     cd Sources/LeanParser
-    lean_prefix=$("$lean_bin" --print-prefix)
     "$lean_prefix/bin/lake" build +ParserProofs.Contracts.RuntimeABISnapshot
     for width in 32 64; do
         "$work_dir/export" "$width" "$work_dir/snapshot.json" "$work_dir/runtime_abi.h"
@@ -31,7 +32,19 @@ spec_version=$("$work_dir/export")
         fi
     done
 )
-"${CLANG:-clang}" -Werror -Wno-nullability-completeness -Wno-override-module -I "$work_dir" \
+
+clang_bin=${CLANG:-}
+if [ -z "$clang_bin" ]; then
+    filtered_path=""
+    IFS=: read -r -a path_entries <<< "$PATH"
+    for entry in "${path_entries[@]}"; do
+        [ "${entry%/}" = "${lean_prefix%/}/bin" ] && continue
+        filtered_path="${filtered_path:+$filtered_path:}$entry"
+    done
+    clang_bin=$(PATH="$filtered_path" command -v clang || echo clang)
+fi
+
+"$clang_bin" -Werror -Wno-nullability-completeness -Wno-override-module -I "$work_dir" \
     "$work_dir/caller.ll" "$fixture_dir/RuntimeABILinkFixture.c" -o "$work_dir/link-fixture"
 "$work_dir/link-fixture"
 echo "Runtime ABI snapshots match Swift and Lean at 32 and 64 bits. The 64-bit link fixture passed."

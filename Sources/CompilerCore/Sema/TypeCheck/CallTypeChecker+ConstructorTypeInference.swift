@@ -12,27 +12,40 @@ extension CallTypeChecker {
         guard resolved.diagnostic == nil,
               let chosen = resolved.chosenCallee,
               sema.symbols.symbol(chosen)?.kind == .constructor,
-              let signature = sema.symbols.functionSignature(for: chosen)
+              let signature = sema.symbols.functionSignature(for: chosen),
+              signature.classTypeParameterCount > 0
         else { return resolved }
         let lexicalParameters = driver.helpers.lexicalTypeParameterSymbols(in: ctx)
         let capturedEnclosingParameters: Set<SymbolID> = sema.symbols.parentSymbol(for: chosen)
             .map { Set(sema.types.enclosingTypeParameterSymbols(for: $0)) } ?? []
         let variables = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        for (parameterIndex, symbol) in signature.typeParameterSymbols.prefix(signature.classTypeParameterCount).enumerated() {
-            guard let variable = variables[symbol],
-                  let inferred = resolved.substitutedTypeArguments[variable],
-                  case let .typeParam(parameter) = sema.types.kind(of: inferred),
-                  parameter.capture == nil,
-                  parameter.symbol == symbol
-            else { continue }
-            if capturedEnclosingParameters.contains(symbol) { continue }
-            if let session = ctx.builderInference,
-               !session.isFinalized,
-               session.typeVarBySymbol[symbol] != nil
-            { continue }
-            if lexicalParameters.contains(symbol) {
+        let classParameters = signature.typeParameterSymbols.prefix(signature.classTypeParameterCount)
+        let session = ctx.builderInference
+        let selection = LeanParser.firstConstructorInferenceDiagnostic(
+            count: classParameters.count,
+            facts: { parameterIndex in
+                let symbol = classParameters[parameterIndex]
+                let selfSubstitution: Bool
+                if let variable = variables[symbol],
+                   let inferred = resolved.substitutedTypeArguments[variable],
+                   case let .typeParam(parameter) = sema.types.kind(of: inferred)
+                {
+                    selfSubstitution = parameter.capture == nil && parameter.symbol == symbol
+                } else {
+                    selfSubstitution = false
+                }
+                return LeanParser.ConstructorParameterFacts(
+                    selfSubstitution: selfSubstitution,
+                    capturedEnclosing: capturedEnclosingParameters.contains(symbol),
+                    activeBuilderInference: session.map { !$0.isFinalized && $0.typeVarBySymbol[symbol] != nil } ?? false,
+                    lexical: lexicalParameters.contains(symbol)
+                )
+            },
+            evidence: { parameterIndex in
+                let symbol = classParameters[parameterIndex]
                 let hasExpectedEvidence = expectedType.map { expected in
-                    ctx.resolver.decomposeSubtypeConstraint(
+                    guard let variable = variables[symbol] else { return false }
+                    return ctx.resolver.decomposeSubtypeConstraint(
                         subtype: signature.returnType, supertype: expected,
                         typeVarBySymbol: variables, typeSystem: sema.types, blameRange: range
                     ).contains { constraint in
@@ -67,8 +80,20 @@ extension CallTypeChecker {
                     }
                     return sema.types.typeContainsTypeParam(type, symbol: symbol)
                 }
-                if hasExpectedEvidence || hasExplicitEvidence || hasArgumentEvidence { continue }
+                return LeanParser.ConstructorInferenceEvidence(
+                    expectedType: hasExpectedEvidence,
+                    explicitType: hasExplicitEvidence,
+                    argument: hasArgumentEvidence
+                )
             }
+        )
+        switch selection {
+        case .none:
+            return resolved
+        case .unavailable:
+            LeanParser.reportUnavailable(sema.diagnostics, at: range)
+            return resolved
+        case .parameter:
             return ResolvedCall(
                 chosenCallee: nil,
                 substitutedTypeArguments: [:],
@@ -82,6 +107,5 @@ extension CallTypeChecker {
                 )
             )
         }
-        return resolved
     }
 }

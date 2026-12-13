@@ -13,6 +13,7 @@ import CompilerCore
 public enum WasmEmitterError: Error, CustomStringConvertible {
     case nonLaminarControlFlow(String)
     case leanBranchDepthUnavailable(String)
+    case leanVirtualCallPlanUnavailable(String)
 
     public var description: String {
         switch self {
@@ -20,6 +21,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emitter: non-laminar control flow in '\(name)'"
         case let .leanBranchDepthUnavailable(name):
             "wasm emitter: Lean branch-depth lookup unavailable in '\(name)'"
+        case let .leanVirtualCallPlanUnavailable(name):
+            "wasm emitter: Lean virtual call plan unavailable in '\(name)'"
         }
     }
 
@@ -29,6 +32,8 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "KSWIFTK-WASM-0003"
         case .leanBranchDepthUnavailable:
             "KSWIFTK-WASM-0004"
+        case .leanVirtualCallPlanUnavailable:
+            "KSWIFTK-WASM-0005"
         }
     }
 
@@ -38,8 +43,16 @@ public enum WasmEmitterError: Error, CustomStringConvertible {
             "wasm emission failed: \(self)"
         case .leanBranchDepthUnavailable:
             "wasm branch-depth lookup failed: \(self)"
+        case .leanVirtualCallPlanUnavailable:
+            "wasm virtual call planning failed: \(self)"
         }
     }
+}
+
+private enum WasmExportSelectionError: Error, CustomStringConvertible {
+    case unavailable
+
+    var description: String { "wasm emitter: Lean export selection unavailable" }
 }
 
 enum WasmStaticDataLayoutError: Error, CustomStringConvertible {
@@ -348,33 +361,8 @@ final class WasmModuleContext {
         return nil
     }
 
-    /// `kk_fn_<name>[_s<id>|_<id>][__<ns>]` → `<name>`, else nil. Synthetic
-    /// `__`-prefixed decls carry their decl-id as `_s<digits>` and may embed
-    /// digit suffixes in the name itself (`__ctor_reflect_init_1601`), so
-    /// the bare `_<digits>` strip only applies to regular names.
     static func demangleKkFnName(_ name: String) -> String? {
-        guard name.hasPrefix("kk_fn_") else { return nil }
-        var inner = String(name.dropFirst(6))
-        if let range = inner.range(of: "__", options: .backwards) {
-            inner = String(inner[..<range.lowerBound])
-        }
-        if let range = inner.range(of: "_s", options: .backwards),
-           range.upperBound < inner.endIndex,
-           inner[range.upperBound...].allSatisfy({ $0.isNumber })
-        {
-            // The `_s<id>` suffix already carries the decl-id — a further
-            // `_<digits>` strip would eat real name segments such as the
-            // `_<adapterSymbol>` tail of `kk_closure_thunk_adapter_*`.
-            return String(inner[..<range.lowerBound])
-        }
-        if !inner.hasPrefix("__"),
-           let range = inner.range(of: "_", options: .backwards),
-           range.upperBound < inner.endIndex,
-           inner[range.upperBound...].allSatisfy({ $0.isNumber })
-        {
-            inner = String(inner[..<range.lowerBound])
-        }
-        return inner
+        LeanWasmFunctionName.demangle(name)
     }
 
     /// Itable registrations store a callee's table slot through
@@ -1099,37 +1087,21 @@ final class WasmModuleContext {
         guard let types, let symbols,
               let receiver = symbols.functionSignature(for: symbol)?.receiverType
         else { return nil }
-        let kind: String
+        let receiverKind: WasmUnsignedRangeReceiver
         switch types.kind(of: receiver) {
-        case .primitive(.uint, _), .primitive(.ubyte, _), .primitive(.ushort, _):
-            kind = "uint"
-        case .primitive(.ulong, _):
-            kind = "ulong"
+        case .primitive(.uint, _): receiverKind = .uint
+        case .primitive(.ubyte, _): receiverKind = .ubyte
+        case .primitive(.ushort, _): receiverKind = .ushort
+        case .primitive(.ulong, _): receiverKind = .ulong
         case let .classType(receiverClass):
-            switch symbols.symbol(receiverClass.classSymbol)?.fqName.map(interner.resolve) {
-            case ["kotlin", "ranges", "UIntRange"], ["kotlin", "ranges", "UIntProgression"],
-                 ["kotlin", "ranges", "UIntProgression", "Companion"]:
-                kind = "uint"
-            case ["kotlin", "ranges", "ULongRange"], ["kotlin", "ranges", "ULongProgression"],
-                 ["kotlin", "ranges", "ULongProgression", "Companion"]:
-                kind = "ulong"
-            default:
-                return nil
-            }
+            guard let owner = symbols.symbol(receiverClass.classSymbol) else { return nil }
+            receiverKind = .nominal(owner.fqName.map(interner.resolve))
         default:
             return nil
         }
-        switch (member, argumentCount) {
-        case ("iterator", 1): return "__kk_\(kind)_range_iterator"
-        case ("step", 1): return "__kk_\(kind)_range_step"
-        case ("step", 2): return "__kk_\(kind)_step"
-        case ("rangeTo", 2): return "__kk_\(kind)_rangeTo"
-        case ("until", 2), ("rangeUntil", 2):
-            return kind == "uint" ? "__kk_uint_rangeUntil" : "__kk_op_ulong_rangeUntil"
-        case ("downTo", 2): return "__kk_\(kind)_downTo"
-        case ("fromClosedRange", 4): return "__kk_\(kind)_progression_fromClosedRange"
-        default: return nil
-        }
+        return selectWasmUnsignedRangeIntrinsicWithLean(
+            receiver: receiverKind, member: member, argumentCount: argumentCount
+        )
     }
 
     func primitiveCompanionGetterConstant(for getter: SymbolID?) -> KIRExprKind? {
@@ -1184,15 +1156,7 @@ final class WasmModuleContext {
         return placement.offset
     }
 
-    /// `(helper, arity)` backing a stdlib member whose body never
-    /// materialized as a module function. Vtable/itable registrations carry
-    /// the implementation as a `symbolRef`; without this mapping the slot
-    /// would hold the raw symbol ID and `call_indirect` would read a wild
-    /// table index (`linkedSetOf(1,2) == setOf(2,1)` crashes on
-    /// `AbstractMutableSet.equals`). Members land on the same helpers the
-    /// sentinel boxes use, so e.g. `AbstractMutableSet.equals` reaches the
-    /// structural set compare the JVM's `AbstractSet.equals` specifies.
-    func memberThunkInfo(for symbol: SymbolID) -> (helper: String, arity: Int)? {
+    func memberThunkInfo(for symbol: SymbolID) -> LeanWasmMemberThunk? {
         guard let symbols else { return nil }
         var lookup = symbol
         if let owner = symbols.accessorOwnerProperty(for: symbol)
@@ -1203,117 +1167,10 @@ final class WasmModuleContext {
             if owner.rawValue >= 0 { lookup = owner }
         }
         guard let sem = symbols.symbol(lookup) else { return nil }
-        let fq = sem.fqName.map { interner.resolve($0) }
-        guard fq.count >= 3, fq[0] == "kotlin" else { return nil }
-        let member = fq[fq.count - 1]
-        let owner = fq[fq.count - 2]
-        let grandparent = fq.count >= 3 ? fq[fq.count - 3] : ""
-
-        let setOwners: Set<String> = [
-            "Set", "MutableSet", "AbstractSet", "AbstractMutableSet",
-            "HashSet", "LinkedHashSet",
-        ]
-        let listOwners: Set<String> = [
-            "List", "MutableList", "AbstractList", "AbstractMutableList",
-            "ArrayList", "LinkedList",
-        ]
-        let collectionOwners: Set<String> = [
-            "Collection", "MutableCollection", "AbstractCollection",
-            "AbstractMutableCollection", "Iterable", "MutableIterable",
-        ]
-        let mapOwners: Set<String> = [
-            "Map", "MutableMap", "AbstractMap", "AbstractMutableMap",
-            "HashMap", "LinkedHashMap",
-        ]
-        let isSet = setOwners.contains(owner)
-        let isList = listOwners.contains(owner)
-        let isGenericColl = collectionOwners.contains(owner)
-        let isMap = mapOwners.contains(owner)
-        let isEntry = owner == "Entry" && grandparent == "Map"
-            || owner == "MutableEntry" && grandparent == "MutableMap"
-        let anyColl = isSet || isList || isGenericColl || isMap
-
-        let thunk: (helper: String, arity: Int)?
-        switch member {
-        case "equals":
-            if anyColl { thunk = ("__kk_wasm_elem_eq", 2) }
-            else if owner == "Any" { thunk = ("__kk_wasm_identity_eq", 2) }
-            else { thunk = nil }
-        case "hashCode":
-            if anyColl { thunk = ("__kk_wasm_collection_hash", 1) }
-            else if owner == "Any" { thunk = ("__kk_wasm_identity_hash", 1) }
-            else { thunk = nil }
-        case "toString":
-            thunk = anyColl || isEntry || owner == "Any"
-                ? ("__kk_wasm_obj_to_string", 1) : nil
-        case "iterator":
-            thunk = isSet || isList || isGenericColl
-                ? ("kk_iterable_iterator", 1) : nil
-        case "size":
-            thunk = isSet || isList || isGenericColl ? ("__kk_set_size", 1)
-                : isMap ? ("__kk_map_size", 1) : nil
-        case "isEmpty":
-            thunk = isSet || isList || isGenericColl ? ("__kk_set_is_empty", 1)
-                : isMap ? ("__kk_map_is_empty", 1) : nil
-        case "contains":
-            thunk = isSet || isList || isGenericColl
-                ? ("__kk_set_contains", 2) : nil
-        case "containsAll":
-            thunk = isSet || isList || isGenericColl
-                ? ("__kk_wasm_contains_all", 2) : nil
-        case "containsKey":
-            thunk = isMap ? ("__kk_map_contains_key", 2) : nil
-        case "containsValue":
-            thunk = isMap ? ("__kk_map_contains_value", 2) : nil
-        case "keys":
-            thunk = isMap ? ("__kk_map_keys", 1) : nil
-        case "values":
-            thunk = isMap ? ("__kk_map_values", 1) : nil
-        case "entries":
-            thunk = isMap ? ("__kk_map_entries", 1) : nil
-        case "get":
-            thunk = isMap ? ("__kk_map_get", 2)
-                : isList ? ("__kk_list_get", 2) : nil
-        case "put":
-            thunk = isMap ? ("__kk_mutable_map_put", 3) : nil
-        case "remove":
-            thunk = isSet ? ("__kk_mutable_set_remove", 2)
-                : isMap ? ("__kk_mutable_map_remove", 2) : nil
-        case "clear":
-            thunk = isSet || isList || isGenericColl
-                ? ("__kk_mutable_set_clear", 1)
-                : isMap ? ("__kk_mutable_map_clear", 1) : nil
-        case "add":
-            thunk = isSet ? ("__kk_mutable_set_add", 2)
-                : isList ? ("__kk_mutable_list_add", 2) : nil
-        case "subList":
-            thunk = isList ? ("kk_list_subList", 3) : nil
-        case "indexOf":
-            thunk = isList ? ("__kk_list_index_of", 2) : nil
-        case "lastIndexOf":
-            thunk = isList ? ("__kk_list_last_index_of", 2) : nil
-        case "key":
-            thunk = isEntry ? ("__kk_pair_first", 1) : nil
-        case "value":
-            thunk = isEntry ? ("__kk_pair_second", 1) : nil
-        case "setValue":
-            thunk = isEntry ? ("__kk_mutable_map_entry_setValue", 2) : nil
-        case "component1":
-            thunk = isEntry ? ("__kk_pair_first", 1) : nil
-        case "component2":
-            thunk = isEntry ? ("__kk_pair_second", 1) : nil
-        default:
-            thunk = nil
-        }
-        guard let thunk else { return nil }
-        // The vtable caller invokes the slot with `i64Signature(1+params)`;
-        // only serve members whose signature arity matches the thunk.
-        if let signature = symbols.functionSignature(for: lookup),
-           signature.parameterTypes.count + 1 != thunk.arity
-        {
-            return nil
-        }
-        return thunk
+        return resolveWasmMemberThunkWithLean(
+            fqName: sem.fqName.map(interner.resolve),
+            parameterCount: symbols.functionSignature(for: lookup)?.parameterTypes.count
+        )
     }
 
     func emittedHelperIndex(for name: String, argumentCount: Int) -> Int {
@@ -1476,18 +1333,25 @@ public struct WasmEmitter {
             throw first
         }
 
-        var exportedNames: Set<String> = []
-        for function in functions {
-            let rawName = ctx.symbols?.externalLinkName(for: function.symbol)
+        let candidates = functions.compactMap { function -> (name: String, index: Int)? in
+            guard let index = ctx.functionIndexBySymbol[function.symbol] else { return nil }
+            let name = ctx.symbols?.externalLinkName(for: function.symbol)
                 ?? interner.resolve(function.name)
-            let exportName = sanitizeExportName(rawName)
-            guard !exportName.isEmpty, exportedNames.insert(exportName).inserted,
-                  let index = ctx.functionIndexBySymbol[function.symbol] else { continue }
-            ctx.module.addExport(name: exportName, kind: .function, index: index)
+            return (name, index)
         }
-
-        if let entrySymbol, let entryIndex = ctx.functionIndexBySymbol[entrySymbol] {
-            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex)
+        let entryIndex = entrySymbol.flatMap { ctx.functionIndexBySymbol[$0] }
+        guard let exports = selectWasmExportsWithLean(
+            names: candidates.map(\.name), isWASI: ctx.isWASI, hasEntry: entryIndex != nil
+        ) else {
+            let error = WasmExportSelectionError.unavailable
+            diagnostics?.error("KSWIFTK-WASM-0003", "wasm emission failed: \(error)", range: nil)
+            throw error
+        }
+        for export in exports.functions {
+            ctx.module.addExport(name: export.name, kind: .function, index: candidates[export.position].index)
+        }
+        if let entryIndex, let exportName = exports.entryName {
+            emitEntryWrapper(ctx: ctx, entryIndex: entryIndex, exportName: exportName)
         }
 
         // Memory sizing: data segments are placed as they are discovered, so
@@ -1503,7 +1367,7 @@ public struct WasmEmitter {
         }
         ctx.module.setGlobalInitialValue(index: ctx.dataEndGlobal, value: heap.base)
         ctx.module.memoryMinPages = heap.pages
-        ctx.module.exportMemoryName = "memory"
+        ctx.module.exportMemoryName = exports.memoryName
 
         if !ctx.stubbedCallees.isEmpty {
             let dumpAll = ProcessInfo.processInfo.environment["KSWIFTK_WASM_ALL_STUBS"] != nil
@@ -1526,7 +1390,7 @@ public struct WasmEmitter {
         )
     }
 
-    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int) {
+    private func emitEntryWrapper(ctx: WasmModuleContext, entryIndex: Int, exportName: String) {
         var code = WasmCode()
         code.call(entryIndex)
         code.op(WasmOpcode.drop)
@@ -1574,22 +1438,6 @@ public struct WasmEmitter {
             name: "$__kk_wasm_start"
         )
         ctx.module.setBody(body.bytes, forFunctionIndex: index)
-        ctx.module.addExport(
-            name: ctx.isWASI ? "_start" : "main",
-            kind: .function,
-            index: index
-        )
-    }
-
-    private func sanitizeExportName(_ name: String) -> String {
-        var out = ""
-        for character in name {
-            if character.isLetter || character.isNumber || character == "_" || character == "$" {
-                out.append(character)
-            } else {
-                out.append("_")
-            }
-        }
-        return out
+        ctx.module.addExport(name: exportName, kind: .function, index: index)
     }
 }

@@ -173,7 +173,8 @@ package enum KlibIrDecoding {
     }
 
     static func annotation(_ proto: ProtoFields) throws -> KlibAnnotation {
-        try KlibAnnotation(
+        _ = try requiredInt32(proto, 2, "annotation.constructor_type_arguments_count")
+        return try KlibAnnotation(
             symbol: proto.symbol(1, name: "annotation.symbol"),
             arguments: proto.decodedList(5, expression),
             localCoordinates: proto.localCoordinates(7)
@@ -191,7 +192,8 @@ package enum KlibIrDecoding {
     }
 
     private static func declarationBase(_ proto: ProtoFields) throws -> KlibDeclBase {
-        try KlibDeclBase(
+        _ = try requiredInt32(proto, 2, "declaration.origin_name")
+        return try KlibDeclBase(
             symbol: proto.symbol(1, name: "declaration.symbol"),
             flags: KlibIrFlags(raw: proto.int64(4).map { UInt64(bitPattern: $0) } ?? 0),
             annotations: proto.decodedList(5, annotation)
@@ -212,7 +214,8 @@ package enum KlibIrDecoding {
     }
 
     private static func anonymousInit(_ proto: ProtoFields) throws -> KlibAnonymousInit {
-        try KlibAnonymousInit(
+        _ = try proto.required(1, name: "anonymous_init.base", declarationBase)
+        return try KlibAnonymousInit(
             bodyIndex: requiredInt32(proto, 2, "anonymous_init.body")
         )
     }
@@ -264,7 +267,8 @@ package enum KlibIrDecoding {
     }
 
     private static func localDelegatedProperty(_ proto: ProtoFields) throws -> KlibLocalDelegatedProperty {
-        try KlibLocalDelegatedProperty(
+        _ = try proto.required(1, name: "local_delegated_property.base", declarationBase)
+        return try KlibLocalDelegatedProperty(
             nameType: proto.nameAndType(2, name: "localDelegatedProperty.name_type"),
             delegate: proto.decoded(3, variable),
             getter: proto.decoded(4, function),

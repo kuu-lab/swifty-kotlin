@@ -77,36 +77,55 @@ package struct MavenRepositorySet: Sendable {
         let cached = cacheDirectory.appendingPathComponent(relative)
         let missing = cached.appendingPathExtension("missing")
         let fileManager = FileManager.default
-        if fileManager.fileExists(atPath: cached.path) { return cached }
-        if fileManager.fileExists(atPath: missing.path) { return nil }
-        if offline { throw MavenResolutionError.offline(relative) }
+        switch requireLeanResult(LeanParser.mavenRepositoryCache(
+            hasArtifact: fileManager.fileExists(atPath: cached.path),
+            hasMarker: fileManager.fileExists(atPath: missing.path),
+            offline: offline
+        )) {
+        case .returnCached: return cached
+        case .returnMissing: return nil
+        case .rejectOffline: throw MavenResolutionError.offline(relative)
+        case .searchRepositories: break
+        }
 
         try fileManager.createDirectory(at: cached.deletingLastPathComponent(), withIntermediateDirectories: true)
-        for repository in repositories {
-            let url = repository + "/" + relative
-            guard let data = try download(url) else { continue }
-            if let checksum = try download(url + ".sha1") {
-                try verifySHA1(data, expected: checksum, url: url)
-            }
-            // Write beside the destination and rename so a concurrent
-            // build never observes a partially written artifact.
-            let temporary = cached.appendingPathExtension("part-\(UUID().uuidString)")
-            try data.write(to: temporary)
-            if fileManager.fileExists(atPath: cached.path) {
-                try? fileManager.removeItem(at: temporary)
-            } else {
-                do {
-                    try fileManager.moveItem(at: temporary, to: cached)
-                } catch where fileManager.fileExists(atPath: cached.path) {
-                    try? fileManager.removeItem(at: temporary)
+        let suffixBytes = Array(suffix.utf8)
+        var nextIndex = repositories.startIndex
+        var downloaded: (data: Data, address: String)?
+        while true {
+            switch requireLeanResult(LeanParser.mavenRepositorySearch(
+                found: downloaded != nil, hasNext: nextIndex < repositories.endIndex, suffix: suffixBytes
+            )) {
+            case .tryRepository:
+                let address = repositories[nextIndex] + "/" + relative
+                nextIndex += 1
+                downloaded = try download(address).map { ($0, address) }
+            case .storeArtifact:
+                guard let downloaded else { preconditionFailure("Lean selected a missing Maven download") }
+                if let checksum = try download(downloaded.address + ".sha1") {
+                    try verifySHA1(downloaded.data, expected: checksum, url: downloaded.address)
                 }
+                // Write beside the destination and rename so a concurrent
+                // build never observes a partially written artifact.
+                let temporary = cached.appendingPathExtension("part-\(UUID().uuidString)")
+                try downloaded.data.write(to: temporary)
+                if fileManager.fileExists(atPath: cached.path) {
+                    try? fileManager.removeItem(at: temporary)
+                } else {
+                    do {
+                        try fileManager.moveItem(at: temporary, to: cached)
+                    } catch where fileManager.fileExists(atPath: cached.path) {
+                        try? fileManager.removeItem(at: temporary)
+                    }
+                }
+                return cached
+            case .markMissing:
+                try? Data().write(to: missing)
+                return nil
+            case .returnMissing:
+                return nil
             }
-            return cached
         }
-        // Only optional metadata is remembered as absent: a missing POM or
-        // artifact may appear once the user adds the repository serving it.
-        if suffix == ".module" { try? Data().write(to: missing) }
-        return nil
     }
 
     /// Like `fetch`, but a missing file is an error.

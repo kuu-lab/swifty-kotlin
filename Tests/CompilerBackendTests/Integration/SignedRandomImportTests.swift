@@ -42,14 +42,8 @@ struct SignedRandomImportTests {
             }
             fun main() {}
             """
-            try withTemporaryFile(contents: source) { path in
-                let ctx = makeCompilationContext(
-                    inputs: [path], includeStdlib: !artifact,
-                    stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
-                )
-                try runSema(ctx)
-                #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            }
+            let ctx = try semaContext(from: source, includeStdlib: !artifact, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
+            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
     }
 

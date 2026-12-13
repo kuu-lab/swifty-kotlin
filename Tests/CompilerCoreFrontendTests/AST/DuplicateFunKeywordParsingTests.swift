@@ -22,13 +22,10 @@ struct DuplicateFunKeywordParsingTests {
 
     @Test
     func newlineSeparatedFunctionsStillRejectWithoutParseError() throws {
-        try withTemporaryFile(contents: "fun tailrec\nfun tr(n: Int): Int = n") { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: "fun tailrec\nfun tr(n: Int): Int = n", expecting: [.anySeverity("KSWIFTK-SEMA-0009", atLeast: true)], includeStdlib: false)
 
-            #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0009" })
-            assertNoDiagnostic("KSWIFTK-PARSE-0002", in: context)
-        }
+        #expect(context.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0009" })
+        assertNoDiagnostic("KSWIFTK-PARSE-0002", in: context)
     }
 
     @Test

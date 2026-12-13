@@ -5,22 +5,45 @@ import Testing
 
 @Suite("CLI.CompileDaemon", .serialized)
 struct CompileDaemonTests {
-    @Test
-    func watchEnablesIncrementalCompilationForNativeInputs() {
-        let native = CLIWatchMode.enablingIncrementalCompilationIfSupported(
-            ["input.kt"], emit: .executable
-        )
-        #expect(native == ["input.kt", "--incremental"])
+    @Test(arguments: [EmitMode.executable, .object, .llvmIR, .kirDump, .library])
+    func watchAppendsIncrementalForNonJVMEmit(_ emit: EmitMode) {
+        let arguments = ["-o", "出力", "input.kt"]
+        #expect(CLIWatchMode.enablingIncrementalCompilationIfSupported(arguments, emit: emit)
+            == arguments + ["--incremental"])
+    }
 
-        let explicitlyDisabled = CLIWatchMode.enablingIncrementalCompilationIfSupported(
-            ["--no-incremental", "input.kt"], emit: .executable
-        )
-        #expect(explicitlyDisabled == ["--no-incremental", "input.kt"])
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar, .dex, .apk])
+    func watchPreservesArgumentsForJVMEmit(_ emit: EmitMode) {
+        let arguments = ["input.kt"]
+        #expect(CLIWatchMode.enablingIncrementalCompilationIfSupported(arguments, emit: emit) == arguments)
+    }
 
-        let jvm = CLIWatchMode.enablingIncrementalCompilationIfSupported(
-            ["--emit", "jar", "input.kt"], emit: .jvmJar
-        )
-        #expect(jvm == ["--emit", "jar", "input.kt"])
+    @Test(arguments: [
+        ["--incremental"],
+        ["--incremental-cache", "cache"],
+        ["--no-incremental"],
+        ["-Xfrontend", "incremental"],
+        ["-Xfrontend", "no-incremental"],
+        ["-Xfrontend", "-Xfrontend", "incremental"],
+        ["--incremental", "--no-incremental"],
+    ])
+    func watchPreservesExplicitIncrementalArguments(_ flags: [String]) {
+        let arguments = ["input.kt"] + flags
+        #expect(CLIWatchMode.enablingIncrementalCompilationIfSupported(arguments, emit: .executable) == arguments)
+    }
+
+    @Test(arguments: [
+        [],
+        ["incremental", "no-incremental"],
+        ["-Xfrontend"],
+        ["-Xfrontend", "", "no-incremental"],
+        ["-Xfrontend", "incremental-stats"],
+        ["--incremental-cache=cache"],
+        ["-Xfrontend=incremental"],
+    ])
+    func watchAppendsIncrementalWhenNoExactFlagOrPairMatches(_ arguments: [String]) {
+        #expect(CLIWatchMode.enablingIncrementalCompilationIfSupported(arguments, emit: .executable)
+            == arguments + ["--incremental"])
     }
 
     @Test

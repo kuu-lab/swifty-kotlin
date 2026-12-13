@@ -111,12 +111,8 @@ struct ImportedNativeConstContractTests {
         """)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
-        let copied = try #require(sema.symbols.lookup(
-            fqName: ["nativeconstantconsumer", "COPIED"].map(ctx.interner.intern)
-        ))
-        let enabled = try #require(sema.symbols.lookup(
-            fqName: ["nativeconstantconsumer", "SWITCH"].map(ctx.interner.intern)
-        ))
+        let copied = try #require(ctx.symbol("nativeconstantconsumer.COPIED"))
+        let enabled = try #require(ctx.symbol("nativeconstantconsumer.SWITCH"))
         try #require(sema.symbols.constValueExprKind(for: copied) == .intLiteral(8192))
         try #require(sema.symbols.constValueExprKind(for: enabled) == .boolLiteral(true))
         for (name, expected) in encoded {
@@ -147,9 +143,7 @@ struct ImportedNativeConstContractTests {
         try #require(errors.count == 1, "\(errors)")
         try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
         let sema = try #require(ctx.sema)
-        let invalid = try #require(sema.symbols.lookup(
-            fqName: ["invalidnativeconstantconsumer", "INVALID"].map(ctx.interner.intern)
-        ))
+        let invalid = try #require(ctx.symbol("invalidnativeconstantconsumer.INVALID"))
         try #require(sema.symbols.constValueExprKind(for: invalid) == nil)
     }
 }

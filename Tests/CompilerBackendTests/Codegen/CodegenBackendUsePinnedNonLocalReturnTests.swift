@@ -57,8 +57,8 @@ struct CodegenBackendUsePinnedNonLocalReturnTests {
     private static func instrumentUnpin(_ ctx: CompilationContext) throws {
         let sema = try #require(ctx.sema)
         let kir = try #require(ctx.kir)
-        let unpin = try #require(sema.symbols.lookup(fqName: ["kotlinx", "cinterop", "Pinned", "unpin"].map(ctx.interner.intern)))
-        let audit = try #require(sema.symbols.lookup(fqName: ["pinned2057", "auditedUnpin"].map(ctx.interner.intern)))
+        let unpin = try #require(ctx.symbol("kotlinx.cinterop.Pinned.unpin"))
+        let audit = try #require(ctx.symbol("pinned2057.auditedUnpin"))
         #expect(sema.symbols.externalLinkName(for: unpin) == "kk_unpin_object")
         let auditName = try #require(sema.symbols.symbol(audit)?.name)
         var count = 0

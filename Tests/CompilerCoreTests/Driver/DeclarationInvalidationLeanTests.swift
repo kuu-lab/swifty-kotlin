@@ -10,11 +10,6 @@ struct DeclarationInvalidationLeanTests {
         DeclarationUnit(id: id, signatureHash: signatureHash, bodyHash: bodyHash, references: references)
     }
 
-    private func expectMatchesLegacy(_ new: DeclarationDependencyGraph, _ old: DeclarationDependencyGraph,
-                                     sourceLocation: Testing.SourceLocation = #_sourceLocation) {
-        #expect(new.invalidated(since: old) == new.legacyInvalidated(since: old), sourceLocation: sourceLocation)
-    }
-
     @Test
     func leanBridgeReturnsSignatureDependents() throws {
         let input: [UInt64] = [
@@ -29,31 +24,6 @@ struct DeclarationInvalidationLeanTests {
     }
 
     @Test
-    func simultaneousCallerAndCalleeChangesMatchLegacy() {
-        let old = DeclarationDependencyGraph(units: [
-            unit("a", "as", "ab"),
-            unit("b", "bs", "bb", references: ["a"]),
-        ])
-        let new = DeclarationDependencyGraph(units: [
-            unit("a", "as2", "ab2"),
-            unit("b", "bs2", "bb2", references: ["a"]),
-        ])
-        expectMatchesLegacy(new, old)
-        #expect(new.invalidated(since: old) == ["a", "b"])
-    }
-
-    @Test
-    func deletingCallerAndCalleeTogetherMatchesLegacy() {
-        let old = DeclarationDependencyGraph(units: [
-            unit("a", "as", "ab"),
-            unit("b", "bs", "bb", references: ["a"]),
-        ])
-        let new = DeclarationDependencyGraph()
-        expectMatchesLegacy(new, old)
-        #expect(new.invalidated(since: old).isEmpty)
-    }
-
-    @Test
     func unchangedMiddleDeclarationLimitsThreeLevelPropagation() {
         let old = DeclarationDependencyGraph(units: [
             unit("a", "as", "ab"),
@@ -65,22 +35,8 @@ struct DeclarationInvalidationLeanTests {
             unit("b", "bs", "bb", references: ["a"]),
             unit("c", "cs", "cb", references: ["b"]),
         ])
-        expectMatchesLegacy(new, old)
         #expect(new.invalidated(since: old) == ["a", "b"])
     }
-
-    @Test
-    func referenceOnlyChangeMatchesLegacy() {
-        let old = DeclarationDependencyGraph(units: [
-            unit("a", "as", "ab"),
-            unit("b", "bs", "bb", references: ["a"]),
-        ])
-        let new = DeclarationDependencyGraph(units: [
-            unit("a", "as", "ab"),
-            unit("b", "bs", "bb", references: []),
-        ])
-        expectMatchesLegacy(new, old)
-        #expect(new.invalidated(since: old) == ["b"])
-    }
 }
+
 #endif

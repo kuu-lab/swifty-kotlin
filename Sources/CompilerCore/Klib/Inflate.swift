@@ -10,6 +10,7 @@ package enum KlibFormatError: Error, Equatable {
     case entryNotFound(String)
     case corruptDeflateStream(String)
     case unavailableDeflateTable
+    case unavailableDeflateBitReader
     case archiveExpansionLimit(String)
     case crcMismatch(String)
     case sizeMismatch(String)
@@ -35,6 +36,7 @@ extension KlibFormatError: CustomStringConvertible {
         case .entryNotFound(let n): return "entry '\(n)' not found"
         case .corruptDeflateStream(let m): return "corrupt deflate stream: \(m)"
         case .unavailableDeflateTable: return "Lean DEFLATE table builder unavailable"
+        case .unavailableDeflateBitReader: return "Lean DEFLATE bit reader unavailable"
         case .archiveExpansionLimit(let m): return "ZIP expansion limit exceeded: \(m)"
         case .crcMismatch(let n): return "CRC mismatch for '\(n)'"
         case .sizeMismatch(let m): return "size mismatch: \(m)"
@@ -91,53 +93,42 @@ package enum Inflater {
         return output
     }
 
-    fileprivate struct BitReader {
+    struct BitReader {
         let bytes: ArraySlice<UInt8>
-        var index: ArraySlice<UInt8>.Index
-        var bitBuffer: UInt64 = 0
-        var bitCount = 0
+        private(set) var state = LeanParser.DeflateBitState()
 
         init(bytes: ArraySlice<UInt8>) {
             self.bytes = bytes
-            self.index = bytes.startIndex
         }
 
-        mutating func peek(_ count: Int) -> Int? {
-            precondition(count <= 32)
-            while bitCount < count {
-                guard index < bytes.endIndex else { return nil }
-                bitBuffer |= UInt64(bytes[index]) << bitCount
-                index = bytes.index(after: index)
-                bitCount += 8
-            }
-            return Int(bitBuffer & ((1 << UInt64(count)) - 1))
+        mutating func peek(_ count: Int) throws -> Int? {
+            precondition((0 ... 32).contains(count))
+            return try LeanParser.scanDeflateBits(.peek, count, bytes: bytes, state: &state)
         }
 
-        mutating func consume(_ count: Int) {
-            bitBuffer >>= count
-            bitCount -= count
+        mutating func consume(_ count: Int) throws {
+            precondition((0 ... state.count).contains(count))
+            _ = try LeanParser.scanDeflateBits(.consume, count, bytes: bytes, state: &state)
         }
 
         mutating func bits(_ count: Int) throws -> Int {
-            guard let value = peek(count) else {
+            precondition((0 ... 32).contains(count))
+            guard let value = try LeanParser.scanDeflateBits(.read, count, bytes: bytes, state: &state) else {
                 throw KlibFormatError.corruptDeflateStream("unexpected end of input")
             }
-            consume(count)
             return value
         }
 
-        mutating func setBytePosition(_ offset: Int) {
+        mutating func setBytePosition(_ offset: Int) throws {
             precondition((0 ... bytes.count).contains(offset))
-            index = bytes.index(bytes.startIndex, offsetBy: offset)
-            bitBuffer = 0
-            bitCount = 0
+            _ = try LeanParser.scanDeflateBits(.seek, offset, bytes: bytes, state: &state)
         }
     }
 
     private static func inflateStored(reader: inout BitReader, into output: inout [UInt8], outputLimit: Int) throws {
         let inputCount = reader.bytes.count
-        let indexOffset = reader.bytes.distance(from: reader.bytes.startIndex, to: reader.index)
-        let bufferedBytes = reader.bitCount / 8
+        let indexOffset = reader.state.index
+        let bufferedBytes = reader.state.count / 8
         guard indexOffset >= bufferedBytes else {
             throw KlibFormatError.corruptDeflateStream("Lean stored block planner unavailable")
         }
@@ -150,7 +141,7 @@ package enum Inflater {
             }
         }
         guard
-            let bitCountWord = UInt64(exactly: reader.bitCount),
+            let bitCountWord = UInt64(exactly: reader.state.count),
             let indexWord = UInt64(exactly: indexOffset),
             let inputCountWord = UInt64(exactly: inputCount),
             let outputRemainingWord = UInt64(exactly: outputLimit - output.count)
@@ -190,7 +181,7 @@ package enum Inflater {
             let end = reader.bytes.index(reader.bytes.startIndex, offsetBy: copyEnd)
             output.reserveCapacity(output.count + length)
             output.append(contentsOf: reader.bytes[start ..< end])
-            reader.setBytePosition(nextPosition)
+            try reader.setBytePosition(nextPosition)
         case 1:
             throw KlibFormatError.corruptDeflateStream("unexpected end of input in stored block")
         case 2:
@@ -234,35 +225,42 @@ package enum Inflater {
             }
         }
 
-        fileprivate func decode(reader: inout BitReader) throws -> Int {
-            if !prefixes.isEmpty, let bits = reader.peek(prefixLength) {
+        func decode(reader: inout BitReader) throws -> Int {
+            if !prefixes.isEmpty, let bits = try reader.peek(prefixLength) {
                 let entry = prefixes[bits]
                 let width = entry & 15
                 if width > 0 {
-                    reader.consume(width)
+                    try reader.consume(width)
                     return entry >> 4
                 }
             }
-            // An all-zero-length table is legal in DEFLATE (a block that never
-            // uses back-references may carry an empty distance table); it must
-            // error here rather than form an invalid `1 ... 0` range.
-            guard maxLength > 0 else {
-                throw KlibFormatError.corruptDeflateStream("empty Huffman table")
+            // The probe may prefetch past the decoded code. Commit only the bits the scan used.
+            var lookahead = reader
+            _ = try lookahead.peek(maxLength)
+            guard let scan = LeanParser.decodeDeflateHuffman(
+                counts: counts,
+                word: lookahead.state.buffer,
+                available: min(maxLength, lookahead.state.count),
+                maxLength: maxLength
+            ) else {
+                throw KlibFormatError.unavailableDeflateTable
             }
-            var code = 0
-            var first = 0
-            var index = 0
-            for length in 1 ... maxLength {
-                code |= try reader.bits(1)
-                let count = counts[length]
-                if code >= first && code - first < count {
-                    return symbols[index + code - first]
+            switch scan {
+            case let .symbol(index, width):
+                guard symbols.indices.contains(index) else {
+                    throw KlibFormatError.unavailableDeflateTable
                 }
-                index += count
-                first = (first + count) << 1
-                code <<= 1
+                _ = try reader.bits(width)
+                return symbols[index]
+            case .empty:
+                throw KlibFormatError.corruptDeflateStream("empty Huffman table")
+            case let .noMatch(width):
+                _ = try reader.bits(width)
+                throw KlibFormatError.corruptDeflateStream("no matching Huffman code")
+            case let .truncated(width):
+                _ = try reader.bits(width)
+                throw KlibFormatError.corruptDeflateStream("unexpected end of input")
             }
-            throw KlibFormatError.corruptDeflateStream("no matching Huffman code")
         }
     }
 
@@ -345,34 +343,6 @@ package enum Inflater {
         return (literalTable, distanceTable)
     }
 
-    private static let lengthBase: [Int] = [
-        3, 4, 5, 6, 7, 8, 9, 10,
-        11, 13, 15, 17, 19, 23, 27, 31,
-        35, 43, 51, 59, 67, 83, 99, 115,
-        131, 163, 195, 227, 258,
-    ]
-
-    private static let lengthExtra: [Int] = [
-        0, 0, 0, 0, 0, 0, 0, 0,
-        1, 1, 1, 1, 2, 2, 2, 2,
-        3, 3, 3, 3, 4, 4, 4, 4,
-        5, 5, 5, 5, 0,
-    ]
-
-    private static let distanceBase: [Int] = [
-        1, 2, 3, 4, 5, 7, 9, 13,
-        17, 25, 33, 49, 65, 97, 129, 193,
-        257, 385, 513, 769, 1025, 1537, 2049, 3073,
-        4097, 6145, 8193, 12289, 16385, 24577,
-    ]
-
-    private static let distanceExtra: [Int] = [
-        0, 0, 0, 0, 1, 1, 2, 2,
-        3, 3, 4, 4, 5, 5, 6, 6,
-        7, 7, 8, 8, 9, 9, 10, 10,
-        11, 11, 12, 12, 13, 13,
-    ]
-
     private static func inflateHuffman(
         reader: inout BitReader,
         into output: inout [UInt8],
@@ -392,18 +362,18 @@ package enum Inflater {
                 continue
             }
             if symbol == 256 { break }
-            let lengthIndex = symbol - 257
-            guard lengthIndex < lengthBase.count else {
+            guard let tables = LeanParser.deflateBackReferenceTables else {
+                throw KlibFormatError.unavailableDeflateTable
+            }
+            guard let lengthCode = tables.lengths[symbol] else {
                 throw KlibFormatError.corruptDeflateStream("invalid length symbol \(symbol)")
             }
-            let lengthExtraBits = try reader.bits(lengthExtra[lengthIndex])
-            let length = lengthBase[lengthIndex] + lengthExtraBits
+            let length = lengthCode.base + (try reader.bits(lengthCode.extraBitCount))
             let distanceSymbol = try distanceTable.decode(reader: &reader)
-            guard distanceSymbol < distanceBase.count else {
+            guard let distanceCode = tables.distances[distanceSymbol] else {
                 throw KlibFormatError.corruptDeflateStream("invalid distance symbol \(distanceSymbol)")
             }
-            let distanceExtraBits = try reader.bits(distanceExtra[distanceSymbol])
-            let distance = distanceBase[distanceSymbol] + distanceExtraBits
+            let distance = distanceCode.base + (try reader.bits(distanceCode.extraBitCount))
             switch LeanParser.klibOverlapCopy(
                 length: length,
                 distance: distance,

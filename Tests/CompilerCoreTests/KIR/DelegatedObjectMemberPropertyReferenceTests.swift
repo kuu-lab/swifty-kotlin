@@ -17,25 +17,19 @@ struct DelegatedObjectMemberPropertyReferenceTests {
     @Test
     func objectDelegatedReferencePassesSingletonReceiverToAccessors() throws {
         TestStdlibCache.shared.prepare()
-        let ctx = makeContextFromSource(
-            """
+        let ctx = try loweringContext(from: """
             object Delegate {
                 operator fun getValue(t: Any?, p: kotlin.reflect.KProperty<*>): String = ""
                 operator fun setValue(t: Any?, p: kotlin.reflect.KProperty<*>, v: String) {}
             }
             object O { var member: String by Delegate }
             fun main() { O::member.set("") }
-            """,
-            allowDefaultStdlibLibrary: true
-        )
-        try runToLowering(ctx)
+            """, allowDefaultStdlibLibrary: true)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let sema = try #require(ctx.sema)
-        let objectSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("O")]))
-        let propertySymbol = try #require(sema.symbols.lookup(
-            fqName: ["O", "member"].map(ctx.interner.intern)
-        ))
+        _ = try #require(ctx.sema)
+        let objectSymbol = try #require(ctx.symbol("O"))
+        let propertySymbol = try #require(ctx.symbol("O.member"))
         let getterAccessor = SyntheticSymbolScheme.propertyGetterAccessorSymbol(for: propertySymbol)
         let setterAccessor = SyntheticSymbolScheme.propertySetterAccessorSymbol(for: propertySymbol)
 

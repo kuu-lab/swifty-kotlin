@@ -1,0 +1,2 @@
+run_lean_check '^CompilerCoreSemaTests\.IndexedOperatorExtensionLeanTests/(firstNonemptyTierAndDispatchGroupStopLookup|eligibilityProbesOnlyApplicableCandidatesWithCalls)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.IndexedOperatorExtensionLeanTests/(indexedReadKeepsLocalAndApplicableDispatchReceiverPriority)' "$@"

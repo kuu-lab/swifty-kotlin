@@ -62,8 +62,8 @@ extension BuildASTPhase.ExpressionParser {
             _ = consume()
             return astArena.appendExpr(.nameRef(interner.intern(keyword.rawValue), token.range))
         case let .softKeyword(softKeyword):
-            if softKeyword == .context, hasContextParameterAnonymousFunctionPrefix() {
-                return parseAnonymousFunctionLiteral()
+            if softKeyword == .context, let functionOffset = contextParameterAnonymousFunctionOffset() {
+                return parseAnonymousFunctionLiteral(functionOffset: functionOffset)
             }
             _ = consume()
             return astArena.appendExpr(.nameRef(interner.intern(softKeyword.rawValue), token.range))
@@ -187,7 +187,7 @@ extension BuildASTPhase.ExpressionParser {
                 if matches(.keyword(.do)) {
                     return parseDoWhileExpression(label: name, start: start)
                 }
-                if matches(.keyword(.fun)) {
+                if matches(.keyword(.fun)), isAnonymousFunctionLiteralStart() {
                     if let function = parseAnonymousFunctionLiteral(label: name) {
                         return function
                     }

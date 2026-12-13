@@ -10,7 +10,7 @@ import Testing
 /// KSP-426 (#5769) moved these APIs to `ListSortingHOF.kt` /
 /// `ListExtremaHOF.kt` and emptied
 /// `CollectionLiteralLoweringPass+CallRewriteHOFExtrema.swift`, but the
-/// matching `kk_list_*` ABI entries in `RuntimeABISpec+CollectionHOF.swift`
+/// matching `kk_list_*` ABI entries in `RuntimeABISpec+CollectionsAndText.swift`
 /// were left behind as spec-only registrations: of the 21 names below only
 /// `kk_list_sortedBy` still has a `@_cdecl` in `Sources/Runtime`. KSP-1511
 /// later retired the `shuffled`/`shuffled(Random)` runtime bridge the same
@@ -29,7 +29,7 @@ import Testing
 @Suite
 struct ListSortExtremaLoweringRoutingTests {
     /// The legacy `kk_list_*` ABI surface for the List sorting/extrema APIs,
-    /// as registered in `RuntimeABISpec+CollectionHOF.swift`.  Matched exactly
+    /// as registered in `RuntimeABISpec+CollectionsAndText.swift`.  Matched exactly
     /// so `kk_list_sorted` does not also match `kk_list_sortedWith`.
     static let legacyListSortExtremaRuntimeOperations: Set<String> = [
         "list_sorted", "list_sorted_primitive",
@@ -97,31 +97,24 @@ struct ListSortExtremaLoweringRoutingTests {
     /// calls, and no legacy `kk_list_*` name reaches the lowered module.
     @Test
     func sourceBackedListSortAndExtremaCallsSurviveCollectionLiteralLowering() throws {
-        try withTemporaryFile(contents: KotlinSourceFixtures.listSortExtremaCoverage) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListSortExtremaRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: KotlinSourceFixtures.listSortExtremaCoverage, moduleName: "ListSortExtremaRouting", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let survivors = Set(Self.sortExtremaCalls(in: body, interner: ctx.interner).map(\.name))
-            let missing = Self.expectedSourceCallees.subtracting(survivors).sorted()
-            #expect(
-                survivors == Self.expectedSourceCallees,
-                "every List sorting/extrema call must stay a source call; missing: \(missing)"
-            )
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let survivors = Set(Self.sortExtremaCalls(in: body, interner: ctx.interner).map(\.name))
+        let missing = Self.expectedSourceCallees.subtracting(survivors).sorted()
+        #expect(
+            survivors == Self.expectedSourceCallees,
+            "every List sorting/extrema call must stay a source call; missing: \(missing)"
+        )
 
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
-            #expect(
-                redirects.isEmpty,
-                "no legacy kk_list_* sorting/extrema rewrite may reach lowered KIR; got \(redirects.sorted())"
-            )
-        }
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no legacy kk_list_* sorting/extrema rewrite may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     /// Why the rewrite must not fire: each name resolves to a non-synthetic,
@@ -129,39 +122,32 @@ struct ListSortExtremaLoweringRoutingTests {
     /// `externalLinkName` to bridge through.
     @Test
     func listSortAndExtremaCalleesResolveToBundledKotlinSource() throws {
-        try withTemporaryFile(contents: KotlinSourceFixtures.listSortExtremaCoverage) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListSortExtremaSymbols",
-                emit: .kirDump
+        let ctx = try kirContext(from: KotlinSourceFixtures.listSortExtremaCoverage, moduleName: "ListSortExtremaSymbols", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
+        #expect(calls.count == 27, "expected 27 sorting/extrema calls; got \(calls.count)")
+
+        let sema = try #require(ctx.sema)
+        for call in calls {
+            let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
+            let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
+
+            #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
+            #expect(
+                sema.symbols.externalLinkName(for: symbolID) == nil,
+                "\(call.name) must not carry an external link name"
             )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
-            #expect(calls.count == 27, "expected 27 sorting/extrema calls; got \(calls.count)")
-
-            let sema = try #require(ctx.sema)
-            for call in calls {
-                let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
-                let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
-
-                #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
-                #expect(
-                    sema.symbols.externalLinkName(for: symbolID) == nil,
-                    "\(call.name) must not carry an external link name"
-                )
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
-                let sourcePath = ctx.sourceManager.path(of: fileID)
-                #expect(
-                    sourcePath.hasPrefix("__bundled_kotlin/"),
-                    "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
-                )
-            }
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
+            let sourcePath = ctx.sourceManager.path(of: fileID)
+            #expect(
+                sourcePath.hasPrefix("__bundled_kotlin/"),
+                "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
+            )
         }
     }
 
@@ -205,47 +191,40 @@ struct ListSortExtremaLoweringRoutingTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "SetSortExtremaSymbols",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "SetSortExtremaSymbols", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
-            #expect(calls.count == 25, "expected 25 sorting/extrema calls; got \(calls.count)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
+        #expect(calls.count == 25, "expected 25 sorting/extrema calls; got \(calls.count)")
 
-            let sema = try #require(ctx.sema)
-            for call in calls {
-                let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
-                let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
+        let sema = try #require(ctx.sema)
+        for call in calls {
+            let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
+            let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
 
-                #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
-                #expect(
-                    sema.symbols.externalLinkName(for: symbolID) == nil,
-                    "\(call.name) must not carry an external link name"
-                )
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
-                let sourcePath = ctx.sourceManager.path(of: fileID)
-                #expect(
-                    sourcePath.hasPrefix("__bundled_kotlin/"),
-                    "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
-                )
-            }
-
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+            #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
             #expect(
-                redirects.isEmpty,
-                "no spec-only kk_list_* sorting/extrema bridge may reach lowered KIR; got \(redirects.sorted())"
+                sema.symbols.externalLinkName(for: symbolID) == nil,
+                "\(call.name) must not carry an external link name"
+            )
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
+
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
+            let sourcePath = ctx.sourceManager.path(of: fileID)
+            #expect(
+                sourcePath.hasPrefix("__bundled_kotlin/"),
+                "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
             )
         }
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no spec-only kk_list_* sorting/extrema bridge may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     /// KUU-542: a statically `Collection<T>`-typed receiver took the same
@@ -274,47 +253,40 @@ struct ListSortExtremaLoweringRoutingTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "CollectionTypedExtremaSymbols",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "CollectionTypedExtremaSymbols", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
-            #expect(calls.count == 14, "expected 14 sorting/extrema calls; got \(calls.count)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
+        #expect(calls.count == 14, "expected 14 sorting/extrema calls; got \(calls.count)")
 
-            let sema = try #require(ctx.sema)
-            for call in calls {
-                let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
-                let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
+        let sema = try #require(ctx.sema)
+        for call in calls {
+            let symbolID = try #require(call.symbol, "\(call.name): production KIR must carry a resolved symbol")
+            let symbol = try #require(sema.symbols.symbol(symbolID), "\(call.name): symbol must be in the table")
 
-                #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
-                #expect(
-                    sema.symbols.externalLinkName(for: symbolID) == nil,
-                    "\(call.name) must not carry an external link name"
-                )
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
-                let sourcePath = ctx.sourceManager.path(of: fileID)
-                #expect(
-                    sourcePath.hasPrefix("__bundled_kotlin/"),
-                    "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
-                )
-            }
-
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+            #expect(!symbol.flags.contains(.synthetic), "\(call.name) must not resolve to a synthetic stub")
             #expect(
-                redirects.isEmpty,
-                "no spec-only kk_list_* sorting/extrema bridge may reach lowered KIR; got \(redirects.sorted())"
+                sema.symbols.externalLinkName(for: symbolID) == nil,
+                "\(call.name) must not carry an external link name"
+            )
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(call.name) must be source-backed")
+
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(call.name): missing source file")
+            let sourcePath = ctx.sourceManager.path(of: fileID)
+            #expect(
+                sourcePath.hasPrefix("__bundled_kotlin/"),
+                "\(call.name) must resolve into the bundled Kotlin stdlib; got \(sourcePath)"
             )
         }
+
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations)
+        #expect(
+            redirects.isEmpty,
+            "no spec-only kk_list_* sorting/extrema bridge may reach lowered KIR; got \(redirects.sorted())"
+        )
     }
 
     /// KUU-553: the non-generic Float/Double Iterable overloads preserve
@@ -331,34 +303,27 @@ struct ListSortExtremaLoweringRoutingTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "FloatingPointListMinSymbols",
-                emit: .kirDump
+        let ctx = try kirContext(from: source, moduleName: "FloatingPointListMinSymbols", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
+        #expect(calls.count == 4, "expected four floating-point min calls; got \(calls.count)")
+
+        for call in calls {
+            let symbolID = try #require(call.symbol, "\(call.name): missing resolved symbol")
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID))
+            let signature = try #require(sema.symbols.functionSignature(for: symbolID))
+            #expect(
+                ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/Iterables.kt",
+                "\(call.name) must resolve to the specialized Iterable declaration"
             )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try #require(ctx.kir)
-            let sema = try #require(ctx.sema)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let calls = Self.sortExtremaCalls(in: body, interner: ctx.interner)
-            #expect(calls.count == 4, "expected four floating-point min calls; got \(calls.count)")
-
-            for call in calls {
-                let symbolID = try #require(call.symbol, "\(call.name): missing resolved symbol")
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID))
-                let signature = try #require(sema.symbols.functionSignature(for: symbolID))
-                #expect(
-                    ctx.sourceManager.path(of: fileID) == "__bundled_kotlin/collections/Iterables.kt",
-                    "\(call.name) must resolve to the specialized Iterable declaration"
-                )
-                #expect(
-                    signature.typeParameterSymbols.isEmpty,
-                    "\(call.name) must resolve to the non-generic Float/Double overload"
-                )
-            }
+            #expect(
+                signature.typeParameterSymbols.isEmpty,
+                "\(call.name) must resolve to the non-generic Float/Double overload"
+            )
         }
     }
 
@@ -378,27 +343,20 @@ struct ListSortExtremaLoweringRoutingTests {
             println(nums.maxOfWith("m") { it })
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListSortExtremaShadowing",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "ListSortExtremaShadowing", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
-            #expect(mainCallees.contains("sortedWith"), "the user sortedWith must stay; callees: \(mainCallees)")
-            #expect(mainCallees.contains("maxOfWith"), "the user maxOfWith must stay; callees: \(mainCallees)")
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
+        #expect(mainCallees.contains("sortedWith"), "the user sortedWith must stay; callees: \(mainCallees)")
+        #expect(mainCallees.contains("maxOfWith"), "the user maxOfWith must stay; callees: \(mainCallees)")
 
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            #expect(
-                LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations).isEmpty,
-                "a user function may never be rewritten to a runtime sorter; callees: \(callees.sorted())"
-            )
-        }
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        #expect(
+            LoweringTestRuntime.operations(in: callees).intersection(Self.legacyListSortExtremaRuntimeOperations).isEmpty,
+            "a user function may never be rewritten to a runtime sorter; callees: \(callees.sorted())"
+        )
     }
 
     // MARK: - the receivers whose rewrites are still live
@@ -422,30 +380,23 @@ struct ListSortExtremaLoweringRoutingTests {
             println(scores.minByOrNull { it.value })
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "MapExtremaRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "MapExtremaRouting", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
-            #expect(
-                mainCallees.contains("maxByOrNull") && mainCallees.contains("minByOrNull"),
-                "the Map source calls must survive; callees: \(mainCallees)"
-            )
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
+        #expect(
+            mainCallees.contains("maxByOrNull") && mainCallees.contains("minByOrNull"),
+            "the Map source calls must survive; callees: \(mainCallees)"
+        )
 
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            let redirects = LoweringTestRuntime.operations(in: callees).intersection(["map_maxByOrNull", "map_minByOrNull"])
-            #expect(
-                redirects.isEmpty,
-                "Map extrema must not reach the implementation-less kk_map_* exports; got \(redirects.sorted())"
-            )
-        }
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = LoweringTestRuntime.operations(in: callees).intersection(["map_maxByOrNull", "map_minByOrNull"])
+        #expect(
+            redirects.isEmpty,
+            "Map extrema must not reach the implementation-less kk_map_* exports; got \(redirects.sorted())"
+        )
     }
 
     /// `max` / `min` / `maxOrNull` / `minOrNull` are the names
@@ -469,31 +420,24 @@ struct ListSortExtremaLoweringRoutingTests {
             println(listOf(3, 1, 4).asSequence().min())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "SequenceExtremaRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "SequenceExtremaRouting", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            #expect(
-                callees.isSuperset(of: ["max", "min", "maxOrNull", "minOrNull"]),
-                "the Sequence source calls must survive; callees: \(callees.sorted())"
-            )
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        #expect(
+            callees.isSuperset(of: ["max", "min", "maxOrNull", "minOrNull"]),
+            "the Sequence source calls must survive; callees: \(callees.sorted())"
+        )
 
-            let redirects = callees.filter {
-                LoweringTestRuntime.operation(of: $0)?.hasPrefix("sequence_max") == true
-                    || LoweringTestRuntime.operation(of: $0)?.hasPrefix("sequence_min") == true
-            }
-            #expect(
-                redirects.isEmpty,
-                "Sequence extrema must not be diverted to kk_sequence_*; got \(redirects.sorted())"
-            )
+        let redirects = callees.filter {
+            LoweringTestRuntime.operation(of: $0)?.hasPrefix("sequence_max") == true
+                || LoweringTestRuntime.operation(of: $0)?.hasPrefix("sequence_min") == true
         }
+        #expect(
+            redirects.isEmpty,
+            "Sequence extrema must not be diverted to kk_sequence_*; got \(redirects.sorted())"
+        )
     }
 
     /// `sorted` is the one name still listed in the virtual policy, with the
@@ -511,30 +455,23 @@ struct ListSortExtremaLoweringRoutingTests {
             println(('a'..'e').sorted())
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "RangeSortedRouting",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "RangeSortedRouting", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
-            #expect(
-                mainCallees.contains("sorted"),
-                "the range sorted() source call must survive; callees: \(mainCallees)"
-            )
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let mainCallees = extractCallees(from: mainBody, interner: ctx.interner)
+        #expect(
+            mainCallees.contains("sorted"),
+            "the range sorted() source call must survive; callees: \(mainCallees)"
+        )
 
-            let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
-            let redirects = callees.filter { $0.hasSuffix("range_sorted") }
-            #expect(
-                redirects.isEmpty,
-                "range sorted() must not be diverted to kk_*_range_sorted; got \(redirects.sorted())"
-            )
-        }
+        let callees = Set(Self.allCallees(in: module, interner: ctx.interner))
+        let redirects = callees.filter { $0.hasSuffix("range_sorted") }
+        #expect(
+            redirects.isEmpty,
+            "range sorted() must not be diverted to kk_*_range_sorted; got \(redirects.sorted())"
+        )
     }
 }
 #endif

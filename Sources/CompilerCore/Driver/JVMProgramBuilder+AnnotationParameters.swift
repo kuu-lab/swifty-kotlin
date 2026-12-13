@@ -227,12 +227,8 @@ extension JVMProgramBuilder {
 extension JVMProgramBuilder {
     func checkedAnnotationValue(_ value: JVMAnnotationValue, type: JVMValueType) throws -> JVMAnnotationValue {
         switch (value, type) {
-        case (.constant(.int), .int), (.constant(.long), .long), (.constant(.float), .float), (.constant(.double), .double), (.constant(.boolean), .boolean), (.constant(.string), .string), (.constant(.string), .reference("java/lang/String", _, _)): return value
-        case let (.constant(.int(number)), .byte) where (-128...127).contains(number): return .integral(number, 66)
-        case let (.constant(.int(number)), .short) where (-32768...32767).contains(number): return .integral(number, 83)
-        case let (.constant(.int(number)), .char) where (0...65535).contains(number): return .integral(number, 67)
-        case let (.integral(number, tag), _) where (type == .byte && tag == 66 || type == .short && tag == 83 || type == .char && tag == 67): return .integral(number, tag)
-        case let (.constant(.int(number)), .long): return .constant(.long(Int64(number)))
+        case (.constant, _), (.integral, _):
+            if let checked = try LeanParser.checkedJVMAnnotationPrimitive(value, type: type) { return checked }
         case (.classType, .reference("java/lang/Class", _, _)): return value
         case let (.enumEntry(descriptor, _), _) where descriptor == type.descriptor: return value
         case let (.annotation(annotation), _) where annotation.descriptor == type.descriptor: return value
@@ -244,7 +240,8 @@ extension JVMProgramBuilder {
             else if descriptor.hasPrefix("L"), descriptor.hasSuffix(";") { element = .reference(String(descriptor.dropFirst().dropLast()), nullable: false) }
             else { throw JVMFrontendError(message: "Unsupported JVM annotation array element.") }
             return .array(try elements.map { try checkedAnnotationValue($0, type: element) })
-        default: throw JVMFrontendError(message: "JVM annotation argument does not match element type " + type.descriptor + ".")
+        default: break
         }
+        throw JVMFrontendError(message: "JVM annotation argument does not match element type " + type.descriptor + ".")
     }
 }

@@ -252,7 +252,8 @@ import Testing
     /// tolerate duplicate values instead of trapping in
     /// `Dictionary(uniqueKeysWithValues:)`.
     @Test func testImplicitOverrideVisibilityToleratesSharedDeclSymbols() throws {
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             package sample.kmp
             interface Marker
@@ -269,18 +270,18 @@ import Testing
                 }
             }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            // The duplicated `Marker` interface is what puts two DeclIDs on
-            // one SymbolID; the duplicate-declaration diagnostic is expected,
-            // everything else must stay clean.
-            #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0001" },
-                    "Expected the duplicate Marker declaration diagnostic: \(errors)")
-            #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0001" },
-                    "Unexpected diagnostics: \(errors)")
-        }
+        ],
+            expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)],
+            includeStdlib: false
+        )
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        // The duplicated `Marker` interface is what puts two DeclIDs on
+        // one SymbolID; the duplicate-declaration diagnostic is expected,
+        // everything else must stay clean.
+        #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0001" },
+                "Expected the duplicate Marker declaration diagnostic: \(errors)")
+        #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0001" },
+                "Unexpected diagnostics: \(errors)")
     }
 
     /// KUU-4155: `private` and `override` are incompatible in both

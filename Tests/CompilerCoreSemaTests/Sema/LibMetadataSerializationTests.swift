@@ -25,7 +25,8 @@ struct LibMetadataSerializationTests {
 
     @Test func testImportedCompletionHandlerKeepsNonLocalReturnMask() throws {
         TestStdlibCache.shared.prepare()
-        try withTemporaryFiles(contents: [
+        let ctx = try semaContext(
+            from: [
             """
             import kotlinx.coroutines.*
             fun register(job: Job) {
@@ -33,20 +34,20 @@ struct LibMetadataSerializationTests {
                 job.invokeOnCompletion(true, false) { println(it) }
             }
             """,
-        ]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .executable, allowDefaultStdlibLibrary: true)
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let names = KnownCompilerNames(interner: ctx.interner)
-            let completionFQName = Array(names.kotlinxCoroutinesJobFQName.dropLast()) + [ctx.interner.intern("invokeOnCompletion")]
-            let functions = sema.symbols.lookupAll(fqName: completionFQName)
-                .compactMap { sema.symbols.symbol($0) }
-            #expect(functions.count == 2)
-            for function in functions {
-                let signature = try #require(sema.symbols.functionSignature(for: function.id))
-                #expect(signature.valueParameterAllowsNonLocalReturn == Array(repeating: false, count: signature.parameterTypes.count))
-            }
+        ],
+            emit: .executable,
+            allowDefaultStdlibLibrary: true
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let names = KnownCompilerNames(interner: ctx.interner)
+        let completionFQName = Array(names.kotlinxCoroutinesJobFQName.dropLast()) + [ctx.interner.intern("invokeOnCompletion")]
+        let functions = sema.symbols.lookupAll(fqName: completionFQName)
+            .compactMap { sema.symbols.symbol($0) }
+        #expect(functions.count == 2)
+        for function in functions {
+            let signature = try #require(sema.symbols.functionSignature(for: function.id))
+            #expect(signature.valueParameterAllowsNonLocalReturn == Array(repeating: false, count: signature.parameterTypes.count))
         }
     }
 
@@ -124,7 +125,8 @@ struct LibMetadataSerializationTests {
             inputs: [],
             moduleName: "LazyConsumer",
             emit: .kirDump,
-            searchPaths: [libDir.path]
+            searchPaths: [libDir.path],
+            includeStdlib: true
         )
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -311,6 +313,7 @@ struct LibMetadataSerializationTests {
         let ctx = makeCompilationContext(
             inputs: [],
             moduleName: "LazyGenericConsumer",
+            includeStdlib: true,
             stdlibLibraryPath: stdlibPath
         )
         let symbols = SymbolTable()
@@ -333,16 +336,8 @@ struct LibMetadataSerializationTests {
             interner: ctx.interner,
             bundledIndex: .empty
         )
-        let listSymbol = try #require(symbols.lookup(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("collections"),
-            ctx.interner.intern("List"),
-        ]))
-        let iterableSymbol = try #require(symbols.lookup(fqName: [
-            ctx.interner.intern("kotlin"),
-            ctx.interner.intern("collections"),
-            ctx.interner.intern("Iterable"),
-        ]))
+        let listSymbol = try #require(symbols.lookup(fqName: ["kotlin", "collections", "List"].map(ctx.interner.intern)))
+        let iterableSymbol = try #require(symbols.lookup(fqName: ["kotlin", "collections", "Iterable"].map(ctx.interner.intern)))
 
         let lifted = try #require(types.liftedNominalSupertypeArgs(
             from: listSymbol,
@@ -369,6 +364,7 @@ struct LibMetadataSerializationTests {
         let ctx = makeCompilationContext(
             inputs: [],
             moduleName: "LazyCompanionConsumer",
+            includeStdlib: true,
             stdlibLibraryPath: stdlibPath
         )
         let symbols = SymbolTable()
@@ -852,7 +848,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "DataClassImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -891,7 +888,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "OpenClassImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -946,7 +944,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "PhantomTypeParamImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -1014,7 +1013,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "InterspersedTypeParamImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -1083,7 +1083,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "OverloadedTypeParamImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -1312,6 +1313,7 @@ struct LibMetadataSerializationTests {
             let ctx = makeCompilationContext(
                 inputs: [],
                 moduleName: "LazyLoaderLifetime",
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibPath
             )
             let symbols = SymbolTable()

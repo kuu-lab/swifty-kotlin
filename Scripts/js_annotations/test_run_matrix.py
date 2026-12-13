@@ -140,6 +140,7 @@ class MatrixRunnerRegressionTests(unittest.TestCase):
         compile_exit: int = 0,
         diagnostics: list[dict[str, str]] | None = None,
         shard: str | None = None,
+        stdlib_library: Path | None = None,
     ) -> subprocess.CompletedProcess[str]:
         env = os.environ.copy()
         env["PATH"] = f"{self.root}{os.pathsep}{env.get('PATH', '')}"
@@ -171,6 +172,8 @@ class MatrixRunnerRegressionTests(unittest.TestCase):
             command.extend(["--diagnostic-map", str(self.diagnostic_map)])
         if shard is not None:
             command.extend(["--shard", shard])
+        if stdlib_library is not None:
+            command.extend(["--stdlib-library", str(stdlib_library)])
         return subprocess.run(
             command,
             cwd=SCRIPT_DIR.parents[1],
@@ -255,6 +258,26 @@ class MatrixRunnerRegressionTests(unittest.TestCase):
         self.assertIn("--stdlib-library", artifact_command)
         self.assertIn(str(artifact_path), artifact_command)
         self.assertNotIn("--stdlib-library", source_command)
+
+    def test_provided_stdlib_artifact_is_reused_without_rebuilding(self) -> None:
+        expectations = self.write_case()
+        provided = (self.root / "provided/KSwiftKStdlib.kklib").resolve()
+        provided.mkdir(parents=True)
+        (provided / "manifest.json").write_text('{"fake":true}\n', encoding="utf-8")
+        (provided / "stdlib.bin").write_bytes(b"provided-fake-stdlib")
+
+        result = self.run_matrix(expectations, stdlib_library=provided)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        summary = self.read_summary()
+        artifact = summary["artifact"]
+        self.assertEqual(artifact["source"], "provided")
+        self.assertEqual(artifact["path"], str(provided))
+        self.assertNotIn("buildCommand", artifact)
+        self.assertFalse((self.latest_run() / "stdlib").exists())
+        artifact_command = json.loads(
+            (self.latest_run() / "cases/matrix_regression/stdlib-kklib-O2/compile.json").read_text()
+        )["command"]
+        self.assertIn(str(provided), artifact_command)
 
     def test_output_change_in_one_mode_is_a_failure(self) -> None:
         expected = "ExportedBox:7:0\ndefault:41:1\ndefault:42:2\n"

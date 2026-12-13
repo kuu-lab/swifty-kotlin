@@ -314,7 +314,7 @@ struct ABIMismatchRuntimeExportParityTests {
                 exports.append(RuntimeExportedABI(
                     name: name,
                     returnType: returnType,
-                    parameterTypes: try parameterCTypeStrings(params, exportName: name, source: sourcePath),
+                    parameterTypes: try parameterCTypeStrings(params, source: sourcePath),
                     source: sourcePath
                 ))
             }
@@ -324,7 +324,6 @@ struct ABIMismatchRuntimeExportParityTests {
 
     private func parameterCTypeStrings(
         _ parameters: String,
-        exportName: String,
         source: String
     ) throws -> [String] {
         let trimmed = parameters.trimmingCharacters(in: .whitespacesAndNewlines)

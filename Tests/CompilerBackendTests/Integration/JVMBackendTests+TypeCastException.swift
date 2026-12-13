@@ -27,13 +27,7 @@ extension JVMBackendTests {
             }
             """
             let expected = "bad type cast\nnull\ntrue\ntrue\ncast\n"
-            let compiled = try compile(source, root: root, mode: mode, classpath: classpath)
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let candidate = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: classpath, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
 
             _ = try jvmTool("kotlinc", ["-Xcontext-parameters", "hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
@@ -58,10 +52,8 @@ extension JVMBackendTests {
             }
             """
             let expected = "null\ncast\ntrue\ntrue\nderived\n"
-            let compiled = try compile(source, root: root, mode: .jvmJar, includeJVMRuntime: true)
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-
             let artifactURL = root.appendingPathComponent("hello.jar")
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, includeJVMRuntime: true)
             let artifact = try ZipArchive(data: Data(contentsOf: artifactURL))
             let typeCastException = try #require(artifact.entries.first { $0.name == "kotlin/TypeCastException.class" })
             var reader = JVMClassReader(bytes: Array(try artifact.contents(of: typeCastException)))
@@ -70,11 +62,6 @@ extension JVMBackendTests {
             #expect(Set(generatedClass.methods.filter { $0.name == "<init>" }.map(\.descriptor)) == Set([
                 "()V", "(Ljava/lang/String;)V",
             ]))
-
-            let candidate = try java(["-jar", artifactURL.path])
-            #expect(candidate.exitCode == 0)
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
 
             _ = try jvmTool("kotlinc", ["-Xcontext-parameters", "hello.kt", "-include-runtime", "-d", "reference.jar"], root: root)
             let reference = try java(["-jar", root.appendingPathComponent("reference.jar").path])

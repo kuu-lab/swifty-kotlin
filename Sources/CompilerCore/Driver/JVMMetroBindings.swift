@@ -110,10 +110,7 @@ extension JVMProgramBuilder {
     }
 
     private func metroQualifierKey(_ annotation: JVMAnnotation) throws -> String {
-        if let canonical = LeanParser.metroQualifierKey(serializedMetroQualifier(annotation)) {
-            return String(decoding: canonical, as: UTF8.self)
-        }
-        return try legacyMetroQualifierKey(annotation)
+        String(decoding: requireLeanResult(LeanParser.metroQualifierKey(serializedMetroQualifier(annotation))), as: UTF8.self)
     }
 
     private func appendBE32(_ value: UInt32, to bytes: inout [UInt8]) {
@@ -198,37 +195,6 @@ extension JVMProgramBuilder {
             bytes.append(11)
             bytes.append(contentsOf: serializedMetroQualifier(annotation))
         }
-    }
-
-    private func legacyMetroQualifierKey(_ annotation: JVMAnnotation) throws -> String {
-        func encode(_ value: JVMAnnotationValue) throws -> String {
-            switch value {
-            case let .constant(constant):
-                switch constant {
-                case let .string(text): return "s" + String(text.utf8.count) + ":" + text
-                case let .int(number): return "I\(number)"
-                case let .long(number): return "J\(number)"
-                case let .float(number): return "F\(number.bitPattern)"
-                case let .double(number): return "D\(number.bitPattern)"
-                case let .boolean(flag): return flag ? "Z1" : "Z0"
-                case .null: return "N"
-                }
-            case let .integral(value, tag): return "\(tag):\(value)"
-            case let .classType(name): return name
-            case let .enumEntry(owner, entry): return owner + "." + entry
-            case let .array(elements): return "[" + (try elements.map(encode)).joined(separator: ",") + "]"
-            case let .annotation(annotation): return try legacyMetroQualifierKey(annotation)
-            }
-        }
-        let name = String(annotation.descriptor.dropFirst().dropLast())
-        var elements: [String: JVMAnnotationValue] = [:]
-        if let imported = context.jvmImports?.metroClassInfo(name) {
-            for method in imported.methods { elements[method.name] = method.annotationDefault }
-        }
-        for (name, value) in annotation.values { elements[name] = value }
-        return annotation.descriptor + (try elements.keys.sorted().map {
-            $0 + "=" + (try encode(elements[$0]!))
-        }).joined(separator: ",")
     }
 
     func metroDependencies(_ method: JVMForeignMethod) throws -> [JVMMetroBindingKey] {

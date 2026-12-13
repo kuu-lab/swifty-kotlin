@@ -275,14 +275,7 @@ extension JVMBackendTests {
         "class C { val x: Int = 0; get() { field++; return field } }",
     ])
     func rejectsUnsupportedOrInvalidM4WithoutOutput(source: String) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar"), previous = Data("previous output".utf8)
-            try previous.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(try Data(contentsOf: output) == previous)
-        }
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
     }
 }
 #endif

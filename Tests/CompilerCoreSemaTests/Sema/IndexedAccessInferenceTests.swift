@@ -1,0 +1,503 @@
+@testable import CompilerCore
+import Foundation
+import Testing
+@testable import CompilerTestSupport
+
+/// Regression coverage for KUU-4012: indexed access on a class name
+/// (`K[i]`, `Outer.K[i]`) denotes the companion object, so `operator fun
+/// get`/`set` declared in the companion scope must resolve exactly like
+/// `K.member` reads — never through the class's instance members.
+@Suite
+struct IndexedAccessClassNameReceiverTests {
+    @Test
+    func companionObjectGetResolvesThroughClassName() throws {
+        let ctx = try semaContext(from: """
+        class K { companion object { operator fun get(i: Int) = "got$i" } }
+        fun probe(): String = K[1]
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let (sema, callee) = try indexedCallee(in: ctx)
+        let owner = try #require(sema.symbols.parentSymbol(for: callee))
+        #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("Companion"))
+    }
+
+    @Test
+    func enumCompanionGetResolvesThroughClassName() throws {
+        let ctx = try semaContext(from: """
+        enum class Month { JAN, FEB; companion object { operator fun get(i: Int) = "m$i" } }
+        fun probe(): String = Month[0]
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let (sema, callee) = try indexedCallee(in: ctx)
+        let owner = try #require(sema.symbols.parentSymbol(for: callee))
+        #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("Companion"))
+    }
+
+    @Test
+    func qualifiedClassNameGetResolvesThroughCompanion() throws {
+        let ctx = try semaContext(from: """
+        class Outer { class Nested { companion object { operator fun get(i: Int) = i * 2 } } }
+        fun probe(): Int = Outer.Nested[3]
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let indexed = try #require(firstIndexedAccess(in: ast, ctx: ctx))
+        #expect(sema.bindings.callBinding(for: indexed)?.chosenCallee != nil)
+    }
+
+    @Test
+    func companionGetWinsOverInstanceGet() throws {
+        let ctx = try semaContext(from: """
+        class Both {
+            operator fun get(i: Int) = "inst$i"
+            companion object { operator fun get(i: Int) = "comp$i" }
+        }
+        fun probe(): String = Both[1]
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let (sema, callee) = try indexedCallee(in: ctx)
+        let owner = try #require(sema.symbols.parentSymbol(for: callee))
+        #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("Companion"))
+    }
+
+    @Test
+    func instanceGetWithoutCompanionIsRejected() throws {
+        let ctx = try semaContext(from: """
+        class Only { operator fun get(i: Int) = "inst$i" }
+        fun probe(): String = Only[1]
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
+        #expect(ctx.diagnostics.hasError)
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" },
+                "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func companionSetResolvesThroughClassName() throws {
+        let ctx = try semaContext(from: """
+        class Box {
+            companion object {
+                val items = mutableListOf("a", "b")
+                operator fun set(i: Int, v: String) { items[i] = v }
+            }
+        }
+        fun probe() { Box[1] = "z" }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        // The companion body's own `items[i] = v` is also an indexedAssign;
+        // pick the one whose receiver is the `Box` class name.
+        let boxName = ctx.interner.intern("Box")
+        let assignment = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .indexedAssign(receiver, _, _, range) = expr,
+                  case let .nameRef(name, _) = ast.arena.expr(receiver),
+                  name == boxName,
+                  ctx.sourceManager.origin(of: range.start.file) == .user
+            else { return false }
+            return true
+        })
+        let callee = try #require(sema.bindings.callBinding(for: assignment)?.chosenCallee)
+        let owner = try #require(sema.symbols.parentSymbol(for: callee))
+        #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("Companion"))
+    }
+
+    @Test
+    func companionCompoundAssignResolvesGetAndSet() throws {
+        let ctx = try semaContext(from: """
+        class Counter {
+            companion object {
+                var value = 0
+                operator fun get(i: Int) = value
+                operator fun set(i: Int, v: Int) { value = v }
+            }
+        }
+        fun probe() { Counter[0] += 2 }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let assignment = try #require(firstExprID(in: ast) { _, expr in
+            guard case let .indexedCompoundAssign(_, _, _, _, range) = expr else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
+        })
+        let binding = try #require(sema.bindings.indexedCompoundAssignOperatorBinding(for: assignment))
+        let owner = try #require(sema.symbols.parentSymbol(for: binding.setCall.chosenCallee))
+        #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("Companion"))
+    }
+
+    @Test
+    func companionBlockGetResolvesThroughClassName() throws {
+        let ctx = try semaContext(from: """
+        class Host { companion { operator fun get(i: Int) = "b$i" } }
+        fun probe(): String = Host[7]
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let (sema, callee) = try indexedCallee(in: ctx)
+        let owner = try #require(sema.symbols.parentSymbol(for: callee))
+        #expect(sema.symbols.symbol(owner)?.name == ctx.interner.intern("$CompanionBlocks"))
+    }
+
+    @Test
+    func localValueShadowingClassNameKeepsInstanceLookup() throws {
+        let ctx = try semaContext(from: """
+        class Slots { operator fun get(i: Int) = i }
+        fun probe(slots: Slots): Int {
+            val Slots = listOf(4, 5, 6)
+            return Slots[1]
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    private func firstIndexedAccess(in ast: ASTModule, ctx: CompilationContext) -> ExprID? {
+        firstExprID(in: ast) { _, expr in
+            guard case let .indexedAccess(_, _, range) = expr else { return false }
+            return ctx.sourceManager.origin(of: range.start.file) == .user
+        }
+    }
+
+    private func indexedCallee(in ctx: CompilationContext) throws -> (SemaModule, SymbolID) {
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let indexed = try #require(firstIndexedAccess(in: ast, ctx: ctx))
+        let callee = try #require(sema.bindings.callBinding(for: indexed)?.chosenCallee)
+        return (sema, callee)
+    }
+}
+
+@Suite
+struct IndexedAccessTrailingLambdaInvokeTests {
+    private func context(_ source: String) -> CompilationContext {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString + ".kt").path
+        let ctx = makeCompilationContext(
+            inputs: [path],
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false
+        )
+        _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
+        return ctx
+    }
+
+    @Test func callChainInvokeContextualizesTrailingLambda() throws {
+        let ctx = context("""
+        class A(val s: Int) {
+            operator fun get(i: Int): A = A(s + i)
+            operator fun invoke(builder: A.() -> Int): Int = builder()
+        }
+        fun x(y: Int): A = A(y)
+        fun foo(): Int = x(1)[42] { s }
+
+        class Box(val text: Int) {
+            operator fun get(index: Int): Box = this
+            operator fun invoke(block: Box.() -> Int): Int = block()
+        }
+        fun minimal(): Int = Box(7)[0] { text }
+        fun explicitIndexedInvoke(): Int = Box(7)[0].invoke { text }
+        fun explicitDirectInvoke(): Int = Box(7).invoke { text }
+        fun directCallInvoke(): Int = Box(7)({ text })
+        """)
+
+        try runSema(ctx)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let indexedInvokeCalls = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, args, _) = ast.arena.expr(id),
+                  case .indexedAccess = ast.arena.expr(callee),
+                  args.last?.isTrailingLambda == true
+            else {
+                return nil
+            }
+            return id
+        }
+        #expect(indexedInvokeCalls.count == 2)
+        #expect(indexedInvokeCalls.allSatisfy(sema.bindings.isInvokeOperatorCall))
+
+        let directInvokeCall = try #require(ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, _, _) = ast.arena.expr(id),
+                  case .call = ast.arena.expr(callee),
+                  sema.bindings.isInvokeOperatorCall(id)
+            else {
+                return nil
+            }
+            return id
+        }.first)
+        #expect(sema.bindings.isInvokeOperatorCall(directInvokeCall))
+    }
+}
+
+@Suite
+struct IndexedNumericArrayIncrementTests {
+    @Test
+    func genericIndexedGetSetAcceptsNumericIncrementAndDecrement() throws {
+        let ctx = try semaContext(from: """
+        class A<T>(var value: T) {
+            operator fun get(i: Int) = value
+            operator fun set(i: Int, newValue: T) { value = newValue }
+        }
+        fun updateIndexedNumbers() {
+            val aByte = A<Byte>(1)
+            val aShort = A<Short>(1)
+            val aInt = A<Int>(1)
+            val aLong = A<Long>(1)
+            val aFloat = A<Float>(1.0f)
+            val aDouble = A<Double>(1.0)
+
+            aByte[0]++
+            aByte[0]--
+            aShort[0]++
+            aShort[0]--
+            aInt[0]++
+            aInt[0]--
+            aLong[0]++
+            aLong[0]--
+            aFloat[0]++
+            aFloat[0]--
+            aDouble[0]++
+            aDouble[0]--
+        }
+        """, includeStdlib: true)
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func indexedLongAndDoubleCompoundAssignmentsAcceptIntLiterals() throws {
+        let ctx = try semaContext(from: """
+        fun main() {
+            val longs = mutableListOf(0L, 0L, 0L)
+            longs[1] += 5
+            val doubles = mutableListOf(0.0, 0.0)
+            doubles[1] += 5
+        }
+        """, includeStdlib: true)
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func explicitIndexedCompoundAssignmentStillChecksRightHandType() throws {
+        let ctx = try semaContext(from: """
+        fun main() {
+            val values = byteArrayOf(1)
+            values[0] += 1L
+        }
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
+
+        assertHasDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
+    }
+
+    @Test
+    func indexedSmallIntegerArrayIncrementAndDecrementTypecheck() throws {
+        let ctx = try semaContext(from: """
+        @OptIn(ExperimentalUnsignedTypes::class)
+        fun main() {
+            val bytes = byteArrayOf(127, -128)
+            bytes[0]++
+            bytes[1]--
+            val shorts = shortArrayOf(32767, -32768)
+            shorts[0]++
+            shorts[1]--
+            val ubytes = ubyteArrayOf(255u, 0u)
+            ubytes[0]++
+            ubytes[1]--
+            val ushorts = ushortArrayOf(65535u, 0u)
+            ushorts[0]++
+            ushorts[1]--
+        }
+        """, includeStdlib: true)
+
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct IndexedSetExpectedTypeInferenceTests {
+    @Test
+    func arrayExtensionsDoNotUseInapplicableBuiltinElementContext() throws {
+        let ctx = try semaContext(from: """
+        class Point
+        operator fun Array<CharArray>.set(point: Point, value: Char) {}
+        operator fun Array<CharArray>.set(index: Int, value: Char) {}
+        operator fun Array<CharArray>.set(x: Int, y: Int, value: Char) {}
+        fun character(): Char = 'x'
+        fun use(grid: Array<CharArray>) {
+            grid[Point()] = character()
+            grid[0] = character()
+            grid[0, 0] = character()
+            var other = grid
+            grid[0, 0] = run { other = grid; 'y' }
+        }
+        operator fun Array<Array<Int>>.set(point: Point, value: Char) {}
+        fun builtin(grid: Array<Array<Int>>) { grid[0] = emptyArray() }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test
+    func genericExtensionSetContextualizesNestedConstructorArgument() throws {
+        let source = """
+        class Inv1<T>
+        class Inv2<K, V>
+        operator fun <K, V> Inv2<K, V>.set(key: K, value: V) { }
+        class Something {
+            val guilds = Inv2<Int, Inv1<String>>()
+            fun test() { guilds[0] = Inv1() }
+        }
+        fun <T> assign(guilds: Inv2<Int, Inv1<T>>) { guilds[0] = Inv1() }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+
+        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Expected the setter value type to infer Inv1<String>: \(errors)")
+
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let constructor = try #require(nameRefCallExprID(named: "Inv1", in: ast, interner: ctx.interner))
+        guard case let .classType(inferredType) = sema.types.kind(of: try #require(sema.bindings.exprType(for: constructor))) else {
+            Issue.record("Expected Inv1() to have a class type")
+            return
+        }
+        let inv1 = try #require(ctx.symbol("Inv1"))
+        #expect(inferredType.classSymbol == inv1)
+        #expect(inferredType.args == [.invariant(sema.types.stringType)])
+    }
+
+    @Test
+    func ifExpressionIndexParsesAsIndexedSet() throws {
+        // KUU-4458: the `<` inside the if condition used to leak angle depth,
+        // hiding the top-level `=` from the assignment scan. The statement then
+        // fell back to expression parsing, where the else branch swallowed
+        // `] = v` as a local assignment (SEMA-0014) and the leftover get-index
+        // failed the Int constraint (SEMA-0473).
+        let ctx = try semaContext(from: """
+        class Box {
+            operator fun set(index: Int, value: Int) {}
+        }
+        fun check(x: Int) {
+            val box = Box()
+            box[if (x < 0) 0 else x] = 9
+        }
+        """, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+    }
+}
+
+@Suite
+struct IndexedMetadataFileTests {
+    @Test(arguments: [
+        SymbolKind.package, .class, .interface, .object, .enumClass, .annotationClass,
+        .typeAlias, .function, .constructor, .property, .field, .backingField,
+        .typeParameter, .valueParameter, .local, .label,
+    ])
+    func encodedIndexMatchesLegacyDecoder(kind: SymbolKind) throws {
+        let record = MetadataRecord(
+            kind: kind, visibility: .protected, mangledName: "_KK_日本語", fqName: "demo.日本語",
+            arity: 3, isSuspend: true, isInline: true, isOperator: true, isInfix: true,
+            isOverride: true, isMemberExtension: true, receiverOwnerFQName: "demo.Owner",
+            typeSignature: "F3<I,I,I,I>", defaultStubExternalLinkName: "default_call",
+            externalLinkName: "external_call", companionObjectFQName: "demo.Owner.Companion",
+            isDataClass: true, isOpenClass: true, modality: .abstract, isSealedClass: true,
+            isFunInterface: true, isValueClass: true, isExpect: true, isActual: true,
+            propertyReceiverTypeSignature: "Ldemo.Owner;", propertyGetterExternalLinkName: "getter",
+            isMutable: true, nominalTypeParametersSignature: "Ldemo.Owner<O<T1>>;"
+        )
+        let encoder = MetadataEncoder()
+        let encoded = encoder.serializeIndexed([record])
+        let line = try #require(encoded.split(separator: "\n").first { $0.contains("\t") })
+        let payload = try #require(line.split(separator: "\t", maxSplits: 2).last)
+        let expected = try #require(MetadataDecoder().decode(String(payload)).first)
+        let file = try #require(IndexedMetadataFile(data: Data(encoded.utf8)))
+        let entry = try #require(file.entries.first)
+        #expect(encoder.serialize([entry.record]) == encoder.serialize([expected]))
+        #expect(entry.record.mangledName == expected.mangledName)
+        #expect(entry.record.visibility == .protected)
+        #expect(entry.record.receiverOwnerFQName == record.receiverOwnerFQName)
+        #expect(entry.record.typeSignature == nil)
+        #expect(encoder.serialize([try #require(file.record(for: entry))]) == encoder.serialize([record]))
+    }
+
+    @Test(arguments: [
+        "function _ fq=demo.call arity=2 suspend=true inline=1 operator=true infix=true override=true memberExtension=true receiverFq=demo.Owner",
+        "class _ fq=demo.C openClass=true modality=open companionFq=demo.C.Companion typeParamsSig=Ldemo.C<T1>;",
+        "property _ fq=demo.p visibility=internal recv=Ldemo.C; getterLink=get mutable=true link=external",
+        "function _ fq=old fq=demo.call arity=bad arity=7 visibility=unknown visibility=private schema=bad schema=v1 inline=1 inline=0",
+        "function _ fq=demo.call arity=9223372036854775808 receiverFq= link= defaultLink= unknown=future",
+        "class _ fq=demo.C fields=3 sig=I annotations=demo.Mark(a) valueUnderlying=I sealedSubs=demo.D",
+        "class fq=demo.C",
+        " \tclass _ fq=demo.C\t ",
+        " \t\u{3000}class _ fq=demo.C\u{3000}\t ",
+        "class _ fq=demo.C schema=v2",
+        "unknown _ fq=demo.C",
+        "class _ fq=",
+    ])
+    func compactParserPreservesLegacyFieldSemantics(line: String) {
+        let expected = MetadataDecoder().decode(line).first
+        let actual = Data(line.utf8).withUnsafeBytes {
+            MetadataDecoder().decodeIndexRecordLine($0.bindMemory(to: UInt8.self))
+        }
+        #expect((actual == nil) == (expected == nil))
+        if let actual, let expected {
+            #expect(MetadataEncoder().serialize([actual]) == MetadataEncoder().serialize([expected]))
+            #expect(actual.arity == expected.arity)
+            #expect(actual.mangledName == expected.mangledName)
+            #expect(actual.visibility == expected.visibility)
+        }
+    }
+
+    @Test func readsCRLFAndUnicodeWithByteOffsetsAndSlicedData() throws {
+        let body = "property _ fq=demo.日本語 sig=I\n"
+        let prefix = " kklib-metadata-v2 \r\nrecords=1\r\nindex\r\n\u{3000}0\t\(body.utf8.count)\tproperty _ fq=demo.日本語\u{3000}\r\nbody\u{3000}\r\n"
+        var data = Data("padding".utf8)
+        data.append(Data((prefix + body).utf8))
+        let file = try #require(IndexedMetadataFile(data: data.dropFirst(7)))
+        let entry = try #require(file.entries.first)
+        #expect(entry.record.fqName == "demo.日本語")
+        #expect(try #require(file.record(for: entry)).typeSignature == "I")
+    }
+
+    @Test func emptyEncodedIndexIsReadable() throws {
+        let file = try #require(IndexedMetadataFile(data: Data(MetadataEncoder().serializeIndexed([]).utf8)))
+        #expect(file.entries.isEmpty)
+    }
+
+    @Test func unusedInvalidUTF8BodyRemainsLazy() throws {
+        let first = "property _ fq=demo.日本語 sig=I\n"
+        let prefix = "kklib-metadata-v2\nrecords=2\nindex\n0\t\(first.utf8.count)\tproperty _ fq=demo.日本語\n\(first.utf8.count)\t1\tclass _ fq=demo.Unused\nbody\n"
+        var data = Data((prefix + first).utf8)
+        data.append(0xFF)
+        let file = try #require(IndexedMetadataFile(data: data))
+        #expect(file.entries.count == 2)
+        #expect(try #require(file.record(for: file.entries[0])).fqName == "demo.日本語")
+        #expect(file.record(for: file.entries[1]) == nil)
+        #expect(try #require(file.record(for: file.entries[0])).typeSignature == "I")
+        #expect(file.record(for: MetadataIndexEntry(offset: 0, length: Int.max, record: file.entries[0].record)) == nil)
+    }
+
+    @Test(arguments: [
+        "", "kklib-metadata-v2\n", "kklib-metadata-v2\nrecords=-1\nindex\nbody\n",
+        "kklib-metadata-v2\nrecords=bad\nindex\nbody\n",
+        "kklib-metadata-v2\nrecords=1\nindex\n0\t1\tclass _ fq=demo.C\n",
+        "kklib-metadata-v2\nrecords=1\nindex\n-1\t1\tclass _ fq=demo.C\nbody\n",
+        "kklib-metadata-v2\nrecords=1\nindex\n0\t0\tclass _ fq=demo.C\nbody\n",
+        "kklib-metadata-v2\nrecords=1\nindex\n0\t1\tclass _ fq=demo.C schema=v2\nbody\n",
+        "kklib-metadata-v2\nrecords=1\nindex\n0\t9223372036854775808\tclass _ fq=demo.C\nbody\n",
+    ])
+    func rejectsMalformedIndex(content: String) {
+        #expect(IndexedMetadataFile(data: Data(content.utf8)) == nil)
+    }
+
+    @Test func outOfBoundsBodyRangesDoNotOverflow() throws {
+        let content = "kklib-metadata-v2\nrecords=1\nindex\n\(Int.max)\t\(Int.max)\tclass _ fq=demo.C\nbody\nx"
+        let file = try #require(IndexedMetadataFile(data: Data(content.utf8)))
+        #expect(file.record(for: try #require(file.entries.first)) == nil)
+        #expect(file.record(for: MetadataIndexEntry(offset: 0, length: Int.max, record: MetadataRecord(kind: .class))) == nil)
+    }
+}

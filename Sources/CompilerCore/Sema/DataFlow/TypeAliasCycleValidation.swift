@@ -7,12 +7,7 @@ extension DataFlowSemaPhase {
         let aliases = symbols.symbols(ofKind: .typeAlias).compactMap { alias in
             symbols.typeAliasUnderlyingType(for: alias).map { (id: alias, underlying: $0) }
         }
-        let indexByAlias = Dictionary(uniqueKeysWithValues: aliases.enumerated().map { ($0.element.id, $0.offset) })
-        let graph = aliases.map {
-            referencedTypeAliases(in: $0.underlying, indexByAlias: indexByAlias, types: types)
-        }
-        guard graph.contains(where: { !$0.isEmpty }) else { return }
-        guard let cyclic = LeanParser.typeAliasCycles(in: graph) else {
+        guard let cyclic = LeanParser.typeAliasCycles(aliases: aliases, types: types) else {
             diagnostics.error(
                 "KSWIFTK-SEMA-0498",
                 "Lean typealias cycle validation is unavailable.",
@@ -27,51 +22,6 @@ extension DataFlowSemaPhase {
                 range: symbols.symbol(aliases[index].id)?.declSite
             )
         }
-    }
-
-    private func referencedTypeAliases(
-        in underlying: TypeID,
-        indexByAlias: [SymbolID: Int],
-        types: TypeSystem
-    ) -> [Int] {
-        var references: Set<Int> = []
-        var scannedTypes: Set<TypeID> = []
-        var pending = [underlying]
-
-        func appendProjectedTypes(_ arguments: [TypeArg]) {
-            for argument in arguments {
-                switch argument {
-                case let .invariant(type), let .out(type), let .in(type):
-                    pending.append(type)
-                case .star:
-                    break
-                }
-            }
-        }
-
-        while let current = pending.popLast() {
-            guard scannedTypes.insert(current).inserted else { continue }
-            switch types.kind(of: current) {
-            case let .classType(type):
-                if let index = indexByAlias[type.classSymbol] {
-                    references.insert(index)
-                }
-                appendProjectedTypes(type.args)
-                appendProjectedTypes(type.enclosingTypeArgs)
-            case let .functionType(type):
-                pending.append(contentsOf: type.contextReceivers)
-                if let receiver = type.receiver { pending.append(receiver) }
-                pending.append(contentsOf: type.params)
-                pending.append(type.returnType)
-            case let .intersection(parts):
-                pending.append(contentsOf: parts)
-            case let .kClassType(type):
-                pending.append(type.argument)
-            default:
-                break
-            }
-        }
-        return references.sorted()
     }
 }
 

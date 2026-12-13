@@ -15,13 +15,10 @@ import Testing
             private fun foo(): Int = 2
         }
         """
-        try withTemporaryFile(contents: privateInterfaceSource) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: privateInterfaceSource, includeStdlib: false)
 
-            assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
-            #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
-        }
+        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
     }
 
     @Test func publicInterfaceMethodStillRequiresOverride() throws {
@@ -34,12 +31,9 @@ import Testing
             fun foo(): Int = 2
         }
         """
-        try withTemporaryFile(contents: publicInterfaceSource) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: publicInterfaceSource, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE", atLeast: true)], includeStdlib: false)
 
-            assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
-        }
+        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
     }
 }
 #endif

@@ -38,13 +38,26 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
             guard case let .function(function) = decl,
                   let functionInfo = symbols.symbol(function.symbol),
                   let signature = symbols.functionSignature(for: function.symbol),
-                  let plans = overloadPlans(for: function, symbols: symbols),
-                  let layout = parameterLayout(for: function, signature: signature)
+                  let plans = overloadPlans(for: function, symbols: symbols)
             else {
                 continue
             }
 
             for plan in plans {
+                guard let wrapperLayout = try LeanParser.introducedAtWrapperLayout(
+                    parameterCount: function.params.count,
+                    isInline: function.isInline,
+                    signature: signature,
+                    retainedIndices: plan.valueParameterIndices,
+                    preservesDefaults: plan.preservesDefaultValues
+                ) else {
+                    continue
+                }
+                let layout = FunctionParameterLayout(
+                    prefixParameters: Array(function.params[..<wrapperLayout.prefixEnd]),
+                    valueParameters: Array(function.params[wrapperLayout.prefixEnd ..< wrapperLayout.valueEnd]),
+                    reifiedTokenParameters: Array(function.params[wrapperLayout.valueEnd...])
+                )
                 let wrapperParameters = layout.prefixParameters
                     + plan.valueParameterIndices.map { layout.valueParameters[$0] }
                     + layout.reifiedTokenParameters
@@ -64,7 +77,8 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
                 }
 
                 let wrapperSignature = makeSignature(
-                    for: plan,
+                    retaining: plan.valueParameterIndices,
+                    layout: wrapperLayout,
                     original: signature
                 )
                 symbols.setFunctionSignature(wrapperSignature, for: wrapperSymbol)
@@ -100,11 +114,7 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
                     sourceRange: function.sourceRange
                 )))
 
-                guard plan.preservesDefaultValues,
-                      wrapperSignature.valueParameterHasDefaultValues.contains(true)
-                else {
-                    continue
-                }
+                guard wrapperSignature.valueParameterHasDefaultValues.contains(true) else { continue }
 
                 let defaultStub = buildDefaultStub(
                     function: function,
@@ -173,110 +183,25 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
         let hasJvmOverloads = symbols.annotations(for: function.symbol).contains(where: {
             KnownCompilerAnnotation.jvmOverloads.matches($0.annotationFQName)
         })
-        if let leanPlans = LeanParser.introducedAtOverloadPlans(
+        let leanPlans = requireLeanResult(LeanParser.introducedAtOverloadPlans(
             parameters: leanParameters,
             versionCount: versions.count,
             hasJvmOverloads: hasJvmOverloads
-        ) {
-            let plans = leanPlans.map {
-                OverloadPlan(
-                    valueParameterIndices: $0.indices,
-                    preservesDefaultValues: $0.preservesDefaultValues
-                )
-            }
-            return plans.isEmpty ? nil : plans
-        }
-
-        var thresholds: [ComparableVersion?] = [nil]
-        thresholds.append(contentsOf: versions.dropLast().map(Optional.some))
-
-        var plans: [OverloadPlan] = []
-        for threshold in thresholds {
-            let retainedIndices = (0 ..< parameterCount).filter { index in
-                guard let version = versionByIndex[index] else { return true }
-                guard let threshold else { return false }
-                return version <= threshold
-            }
-
-            // In valid Kotlin declarations, versioned optional parameters are
-            // ordered before any trailing required lambda. This keeps the
-            // mask positions for retained defaults aligned with their source
-            // parameter positions in the generated older `$default` ABI.
-            let retainsStableDefaultIndices = retainedIndices.enumerated().allSatisfy { wrapperIndex, sourceIndex in
-                let hasDefault = signature.valueParameterHasDefaultValues.indices.contains(sourceIndex)
-                    && signature.valueParameterHasDefaultValues[sourceIndex]
-                return !hasDefault || wrapperIndex == sourceIndex
-            }
-            guard retainsStableDefaultIndices else { continue }
-            plans.append(OverloadPlan(valueParameterIndices: retainedIndices, preservesDefaultValues: true))
-        }
-
-        if hasJvmOverloads {
-            plans.append(contentsOf: jvmOverloadPlans(for: signature))
-        }
-
-        var uniquePlans: [OverloadPlan] = []
-        for plan in plans {
-            if let existingIndex = uniquePlans.firstIndex(where: {
-                $0.valueParameterIndices == plan.valueParameterIndices
-            }) {
-                if plan.preservesDefaultValues && !uniquePlans[existingIndex].preservesDefaultValues {
-                    uniquePlans[existingIndex] = plan
-                }
-            } else {
-                uniquePlans.append(plan)
-            }
-        }
-        return uniquePlans.isEmpty ? nil : uniquePlans
-    }
-
-    private func jvmOverloadPlans(for signature: FunctionSignature) -> [OverloadPlan] {
-        let defaults = signature.valueParameterHasDefaultValues
-        guard !defaults.isEmpty, defaults.contains(true) else { return [] }
-
-        var trailingDefaultCount = 0
-        for hasDefault in defaults.reversed() {
-            if hasDefault {
-                trailingDefaultCount += 1
-            } else {
-                break
-            }
-        }
-        guard trailingDefaultCount > 0 else { return [] }
-
-        let firstDefaultIndex = signature.parameterTypes.count - trailingDefaultCount
-        return (firstDefaultIndex ..< signature.parameterTypes.count).reversed().map { keepCount in
+        ))
+        let plans = leanPlans.map {
             OverloadPlan(
-                valueParameterIndices: Array(0 ..< keepCount),
-                preservesDefaultValues: false
+                valueParameterIndices: $0.indices,
+                preservesDefaultValues: $0.preservesDefaultValues
             )
         }
+        return plans.isEmpty ? nil : plans
     }
 
-    private func parameterLayout(
-        for function: KIRFunction,
-        signature: FunctionSignature
-    ) -> FunctionParameterLayout? {
-        let reifiedTokenCount = function.isInline ? signature.reifiedTypeParameterIndices.count * 2 : 0
-        let prefixCount = function.params.count - signature.parameterTypes.count - reifiedTokenCount
-        guard prefixCount >= 0,
-              function.params.count >= reifiedTokenCount,
-              prefixCount + signature.parameterTypes.count + reifiedTokenCount == function.params.count
-        else {
-            return nil
-        }
-
-        return FunctionParameterLayout(
-            prefixParameters: Array(function.params.prefix(prefixCount)),
-            valueParameters: Array(function.params.dropFirst(prefixCount).prefix(signature.parameterTypes.count)),
-            reifiedTokenParameters: reifiedTokenCount == 0
-                ? []
-                : Array(function.params.suffix(reifiedTokenCount))
-        )
-    }
-
-    private func makeSignature(for plan: OverloadPlan, original: FunctionSignature) -> FunctionSignature {
-        let indices = plan.valueParameterIndices
+    private func makeSignature(
+        retaining indices: [Int],
+        layout: LeanParser.IntroducedAtWrapperLayout,
+        original: FunctionSignature
+    ) -> FunctionSignature {
         return FunctionSignature(
             receiverType: original.receiverType,
             contextReceiverTypes: original.contextReceiverTypes,
@@ -287,24 +212,12 @@ final class IntroducedAtVersionOverloadingLoweringPass: LoweringPass {
             isSuspend: original.isSuspend,
             canThrow: original.canThrow,
             valueParameterSymbols: indices.map { original.valueParameterSymbols[$0] },
-            valueParameterUnsafeVarianceTypeParameterSymbols: indices.compactMap {
-                original.valueParameterUnsafeVarianceTypeParameterSymbols.indices.contains($0)
-                    ? original.valueParameterUnsafeVarianceTypeParameterSymbols[$0]
-                    : nil
+            valueParameterUnsafeVarianceTypeParameterSymbols: layout.unsafeVarianceIndices.map {
+                original.valueParameterUnsafeVarianceTypeParameterSymbols[$0]
             },
-            valueParameterHasDefaultValues: indices.map { index in
-                plan.preservesDefaultValues
-                    && original.valueParameterHasDefaultValues.indices.contains(index)
-                    && original.valueParameterHasDefaultValues[index]
-            },
-            valueParameterIsVararg: indices.map { index in
-                original.valueParameterIsVararg.indices.contains(index)
-                    && original.valueParameterIsVararg[index]
-            },
-            valueParameterAllowsNonLocalReturn: indices.map { index in
-                original.valueParameterAllowsNonLocalReturn.indices.contains(index)
-                    && original.valueParameterAllowsNonLocalReturn[index]
-            },
+            valueParameterHasDefaultValues: layout.defaults,
+            valueParameterIsVararg: layout.varargs,
+            valueParameterAllowsNonLocalReturn: layout.nonLocalReturns,
             hasExplicitInlineParameterMetadata: original.hasExplicitInlineParameterMetadata,
             typeParameterSymbols: original.typeParameterSymbols,
             reifiedTypeParameterIndices: original.reifiedTypeParameterIndices,

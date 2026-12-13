@@ -16,21 +16,16 @@ struct CompanionBlocksAndExtensionsTests {
         }
         fun result() = Host.greet("!") + Host.greeting
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let host = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Host")]))
-            #expect(sema.symbols.companionObjectSymbol(for: host) == nil)
-            let block = try #require(sema.symbols.companionBlockObjectSymbol(for: host, interner: context.interner))
-            let blockName = try #require(sema.symbols.symbol(block)).fqName
-            #expect(sema.symbols.lookup(fqName: blockName + [context.interner.intern("greeting")]) != nil)
-            #expect(sema.symbols.lookup(fqName: blockName + [context.interner.intern("greet")]) != nil)
-            #expect(sema.symbols.lookup(fqName: [
-                context.interner.intern("Host"), context.interner.intern("Companion"),
-            ]) == nil)
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let host = try #require(context.symbol("Host"))
+        #expect(sema.symbols.companionObjectSymbol(for: host) == nil)
+        let block = try #require(sema.symbols.companionBlockObjectSymbol(for: host, interner: context.interner))
+        let blockName = try #require(sema.symbols.symbol(block)).fqName
+        #expect(sema.symbols.lookup(fqName: blockName + [context.interner.intern("greeting")]) != nil)
+        #expect(sema.symbols.lookup(fqName: blockName + [context.interner.intern("greet")]) != nil)
+        #expect(context.symbol("Host.Companion") == nil)
     }
 
     @Test
@@ -46,11 +41,8 @@ struct CompanionBlocksAndExtensionsTests {
         companion val Host.composed: String get() = prefix() + suffix
         fun result() = Host.greet() + Host.composed
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -61,11 +53,8 @@ struct CompanionBlocksAndExtensionsTests {
         companion fun Host.greet(name: String = "!") = greeting + name
         fun result() = Host.greet() + Host.greeting
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -95,27 +84,24 @@ struct CompanionBlocksAndExtensionsTests {
         }
         fun result() = Callable("OK")
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let ast = try #require(context.ast)
-            let call = try #require(ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard case let .call(callee, _, _, _) = ast.arena.expr(id),
-                      case let .nameRef(name, _) = ast.arena.expr(callee),
-                      context.interner.resolve(name) == "Callable"
-                else {
-                    return nil
-                }
-                return id
-            }.last)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            let owner = try #require(sema.symbols.parentSymbol(for: binding.chosenCallee))
-            #expect(context.interner.resolve(try #require(sema.symbols.symbol(owner)).name) == "$CompanionBlocks")
-            #expect(sema.bindings.isInvokeOperatorCall(call))
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let call = try #require(ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, _, _) = ast.arena.expr(id),
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  context.interner.resolve(name) == "Callable"
+            else {
+                return nil
+            }
+            return id
+        }.last)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        let owner = try #require(sema.symbols.parentSymbol(for: binding.chosenCallee))
+        #expect(context.interner.resolve(try #require(sema.symbols.symbol(owner)).name) == "$CompanionBlocks")
+        #expect(sema.bindings.isInvokeOperatorCall(call))
     }
 
     @Test
@@ -125,26 +111,23 @@ struct CompanionBlocksAndExtensionsTests {
         companion operator fun Callable.invoke(value: String) = value
         fun result() = Callable("OK")
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            let ast = try #require(context.ast)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let call = try #require(ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                guard case let .call(callee, _, _, _) = ast.arena.expr(id),
-                      case let .nameRef(name, _) = ast.arena.expr(callee),
-                      context.interner.resolve(name) == "Callable"
-                else {
-                    return nil
-                }
-                return id
-            }.last)
-            let binding = try #require(sema.bindings.callBinding(for: call))
-            #expect(sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.operatorFunction) == true)
-            #expect(sema.bindings.isInvokeOperatorCall(call))
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        let ast = try #require(context.ast)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let call = try #require(ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .call(callee, _, _, _) = ast.arena.expr(id),
+                  case let .nameRef(name, _) = ast.arena.expr(callee),
+                  context.interner.resolve(name) == "Callable"
+            else {
+                return nil
+            }
+            return id
+        }.last)
+        let binding = try #require(sema.bindings.callBinding(for: call))
+        #expect(sema.symbols.symbol(binding.chosenCallee)?.flags.contains(.operatorFunction) == true)
+        #expect(sema.bindings.isInvokeOperatorCall(call))
     }
 
     @Test
@@ -163,11 +146,8 @@ struct CompanionBlocksAndExtensionsTests {
         inline fun consume(value: () -> String) = value()
         fun result() = consume(BlockTarget::value) + consume(ExtensionTarget::value) + consume(BlockTarget::text) + consume(ExtensionTarget::text)
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -189,11 +169,8 @@ struct CompanionBlocksAndExtensionsTests {
         fun result(): String = Host.selected() + Host.Companion.objectOnly()
         fun sourceCompanionResult(): Int = Host.Companion.selected()
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -215,11 +192,8 @@ struct CompanionBlocksAndExtensionsTests {
         }
         fun result() = Derived.foo() + Derived.fromParentBlock() + Derived().fromParentBlock()
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     @Test
@@ -243,40 +217,37 @@ struct CompanionBlocksAndExtensionsTests {
         inline fun consume(value: () -> String) = "none"
         fun result() = consume(C::baz) + consume(C::fooExt)
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let ast = try #require(context.ast)
-            let interner = context.interner
-            var boundTargets: [String: SymbolID] = [:]
-            var checked = 0
-            for index in ast.arena.exprs.indices {
-                let id = ExprID(rawValue: Int32(index))
-                guard case let .callableRef(_, member, _) = ast.arena.expr(id) else {
-                    continue
-                }
-                let name = interner.resolve(member)
-                #expect(
-                    !sema.bindings.isUnboundCallableRef(id),
-                    "\(name) must stay bound after overload re-inference"
-                )
-                boundTargets[name] = sema.bindings.identifierSymbol(for: id)
-                checked += 1
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let interner = context.interner
+        var boundTargets: [String: SymbolID] = [:]
+        var checked = 0
+        for index in ast.arena.exprs.indices {
+            let id = ExprID(rawValue: Int32(index))
+            guard case let .callableRef(_, member, _) = ast.arena.expr(id) else {
+                continue
             }
-            #expect(checked == 2)
-            let baz = try #require(boundTargets["baz"])
-            let bazParentName = sema.symbols.parentSymbol(for: baz)
-                .flatMap { sema.symbols.symbol($0)?.name }
-                .map { interner.resolve($0) }
-            #expect(bazParentName == "$CompanionBlocks")
-            let fooExt = try #require(boundTargets["fooExt"])
-            let signature = try #require(sema.symbols.functionSignature(for: fooExt))
-            // The bound companion extension `fooExt(String)` — not the
-            // shadowing instance member `fooExt(Int)` — wins the overload.
-            #expect(signature.parameterTypes == [sema.types.stringType])
+            let name = interner.resolve(member)
+            #expect(
+                !sema.bindings.isUnboundCallableRef(id),
+                "\(name) must stay bound after overload re-inference"
+            )
+            boundTargets[name] = sema.bindings.identifierSymbol(for: id)
+            checked += 1
         }
+        #expect(checked == 2)
+        let baz = try #require(boundTargets["baz"])
+        let bazParentName = sema.symbols.parentSymbol(for: baz)
+            .flatMap { sema.symbols.symbol($0)?.name }
+            .map { interner.resolve($0) }
+        #expect(bazParentName == "$CompanionBlocks")
+        let fooExt = try #require(boundTargets["fooExt"])
+        let signature = try #require(sema.symbols.functionSignature(for: fooExt))
+        // The bound companion extension `fooExt(String)` — not the
+        // shadowing instance member `fooExt(Int)` — wins the overload.
+        #expect(signature.parameterTypes == [sema.types.stringType])
     }
 
     @Test
@@ -295,11 +266,8 @@ struct CompanionBlocksAndExtensionsTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     /// KUU-3857: `Host.compExtVar = v` writes must resolve through the same
@@ -319,31 +287,26 @@ struct CompanionBlocksAndExtensionsTests {
             Host.compExtVar--
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let ast = try #require(context.ast)
-            let property = try #require(sema.symbols.lookup(fqName: [
-                context.interner.intern("compExtVar"),
-            ]))
-            let writeExprs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                switch ast.arena.expr(id) {
-                case .memberAssign, .memberCompoundAssign:
-                    return id
-                default:
-                    return nil
-                }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let property = try #require(context.symbol("compExtVar"))
+        let writeExprs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case .memberAssign, .memberCompoundAssign:
+                return id
+            default:
+                return nil
             }
-            #expect(writeExprs.count == 5)
-            for exprID in writeExprs {
-                #expect(
-                    sema.bindings.identifierSymbol(for: exprID) == property,
-                    "Expected the write to bind Host.compExtVar's property symbol"
-                )
-            }
+        }
+        #expect(writeExprs.count == 5)
+        for exprID in writeExprs {
+            #expect(
+                sema.bindings.identifierSymbol(for: exprID) == property,
+                "Expected the write to bind Host.compExtVar's property symbol"
+            )
         }
     }
 
@@ -360,11 +323,8 @@ struct CompanionBlocksAndExtensionsTests {
             Host.compExtVarObj += 1
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-        }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 
     /// KUU-3857: `companion { }` block members are stored on the hidden
@@ -384,38 +344,31 @@ struct CompanionBlocksAndExtensionsTests {
             Host.blockVar++
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
-            #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
-            let sema = try #require(context.sema)
-            let ast = try #require(context.ast)
-            let blockObject = try #require(sema.symbols.companionBlockObjectSymbol(
-                for: sema.symbols.lookup(fqName: [context.interner.intern("Host")])!,
-                interner: context.interner
-            ))
-            let blockVar = try #require(sema.symbols.lookup(fqName: [
-                context.interner.intern("Host"),
-                context.interner.intern("$CompanionBlocks"),
-                context.interner.intern("blockVar"),
-            ]))
-            #expect(sema.symbols.parentSymbol(for: blockVar) == blockObject)
-            let writeExprs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
-                let id = ExprID(rawValue: Int32(index))
-                switch ast.arena.expr(id) {
-                case .memberAssign, .memberCompoundAssign:
-                    return id
-                default:
-                    return nil
-                }
+        let context = try semaContext(from: source, includeStdlib: false)
+        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
+        let sema = try #require(context.sema)
+        let ast = try #require(context.ast)
+        let blockObject = try #require(sema.symbols.companionBlockObjectSymbol(
+            for: context.symbol("Host")!,
+            interner: context.interner
+        ))
+        let blockVar = try #require(context.symbol("Host.$CompanionBlocks.blockVar"))
+        #expect(sema.symbols.parentSymbol(for: blockVar) == blockObject)
+        let writeExprs = ast.arena.exprs.indices.compactMap { index -> ExprID? in
+            let id = ExprID(rawValue: Int32(index))
+            switch ast.arena.expr(id) {
+            case .memberAssign, .memberCompoundAssign:
+                return id
+            default:
+                return nil
             }
-            #expect(writeExprs.count == 3)
-            for exprID in writeExprs {
-                #expect(
-                    sema.bindings.identifierSymbol(for: exprID) == blockVar,
-                    "Expected the write to bind the $CompanionBlocks member"
-                )
-            }
+        }
+        #expect(writeExprs.count == 3)
+        for exprID in writeExprs {
+            #expect(
+                sema.bindings.identifierSymbol(for: exprID) == blockVar,
+                "Expected the write to bind the $CompanionBlocks member"
+            )
         }
     }
 

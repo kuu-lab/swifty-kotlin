@@ -118,7 +118,7 @@ extension CompilerCoreTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // testSubjectLessWhenGuardChainSemaPassesWithElse
@@ -224,7 +224,7 @@ extension CompilerCoreTests {
             else -> 20
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -258,7 +258,7 @@ extension CompilerCoreTests {
             println(2)
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -292,7 +292,7 @@ extension CompilerCoreTests {
             return x
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -363,8 +363,7 @@ extension CompilerCoreTests {
             return x + y + z
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runSema(ctx)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -374,7 +373,7 @@ extension CompilerCoreTests {
         let source = """
         fun build() = { x: Int -> x + 1 }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -412,7 +411,7 @@ extension CompilerCoreTests {
         interface I
         fun build() = object : I {}
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -443,7 +442,7 @@ extension CompilerCoreTests {
         fun unbound() = ::target
         fun bound(x: Int) = x::toString
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -489,7 +488,7 @@ extension CompilerCoreTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)
@@ -675,13 +674,10 @@ extension CompilerCoreTests {
         }
         """
 
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths, includeStdlib: false)
-            try runSema(ctx)
+        let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)], includeStdlib: false)
 
-            let diagnostics = diagnosticsForPath(paths[0], in: ctx)
-            assertHasDiagnostic("KSWIFTK-SEMA-0071", in: diagnostics)
-        }
+        let diagnostics = diagnosticsForPath(ctx.inputPath(), in: ctx)
+        assertHasDiagnostic("KSWIFTK-SEMA-0071", in: diagnostics)
     }
 
     /// A when-branch body that continues after a trailing binary operator must

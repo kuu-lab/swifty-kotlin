@@ -22,21 +22,42 @@ struct CompilerPluginPowerAssertTests {
             require(a + b == c)
         }
         """
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.isEmpty, "Power-assert compilation must succeed cleanly, got: \(errors.map(\.message))")
+
+        let sema = try #require(ctx.sema)
+        #expect(sema.powerAssertCalls.count == 1, "Expected 1 power-assert call recorded in Sema")
+        let callInfo = try #require(sema.powerAssertCalls.values.first)
+        #expect(callInfo.callLineText.contains("require(a + b == c)"))
+        #expect(callInfo.captureExprs.count >= 4, "Expected captures for a, +, b, ==, c, got: \(callInfo.captureExprs.count)")
+    }
+
+    @Test
+    func testPowerAssertShortCircuitRecordsOnlyOverallCaptureInSema() throws {
+        let source = """
+        package com.example
+
+        fun expensive(value: Boolean): Boolean = value
+
+        fun check(enabled: Boolean) {
+            require(enabled && expensive(enabled))
+        }
+        """
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: [pluginFlag]
+                frontendFlags: [pluginFlag],
+                includeStdlib: true
             )
-            try runToLowering(ctx)
+            try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Power-assert compilation must succeed cleanly, got: \(errors.map(\.message))")
+            #expect(errors.isEmpty, "Power-assert short-circuit compilation must succeed: \(errors.map(\.message))")
 
             let sema = try #require(ctx.sema)
-            #expect(sema.powerAssertCalls.count == 1, "Expected 1 power-assert call recorded in Sema")
             let callInfo = try #require(sema.powerAssertCalls.values.first)
-            #expect(callInfo.callLineText.contains("require(a + b == c)"))
-            #expect(callInfo.captureExprs.count >= 4, "Expected captures for a, +, b, ==, c, got: \(callInfo.captureExprs.count)")
+            #expect(callInfo.captureExprs.count == 1, "Short-circuit operators capture only the overall result")
         }
     }
 
@@ -49,16 +70,9 @@ struct CompilerPluginPowerAssertTests {
             require(a == b) { "explicit custom message" }
         }
         """
-        try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(
-                inputs: paths,
-                emit: .kirDump,
-                frontendFlags: [pluginFlag]
-            )
-            try runSema(ctx)
-            let sema = try #require(ctx.sema)
-            #expect(sema.powerAssertCalls.isEmpty, "Call with explicit message lambda must not be rewritten")
-        }
+        let ctx = try semaContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
+        let sema = try #require(ctx.sema)
+        #expect(sema.powerAssertCalls.isEmpty, "Call with explicit message lambda must not be rewritten")
     }
 
     @Test
@@ -84,7 +98,8 @@ struct CompilerPluginPowerAssertTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runToLowering(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }

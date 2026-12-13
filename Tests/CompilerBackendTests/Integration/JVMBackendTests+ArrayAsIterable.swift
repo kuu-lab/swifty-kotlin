@@ -31,10 +31,7 @@ extension JVMBackendTests {
             let precompiled = try java(["-Xverify:all", "-cp", artifact.path + ":" + own.path, "IterableProbeKt"])
             #expect(precompiled.stdout == reference.stdout)
 
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("IterableProbe.kt", source)], name: "candidate.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let candidate = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "IterableProbeKt"])
-            #expect(candidate.stdout == reference.stdout)
+            try assertJVMOutputInWorkspace(source, root: root, expected: reference.stdout, moduleName: "M22", inputName: "IterableProbe.kt", classpath: [own.path], mainClass: "IterableProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }

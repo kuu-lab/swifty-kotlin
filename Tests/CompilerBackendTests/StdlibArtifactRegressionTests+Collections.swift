@@ -53,27 +53,24 @@ extension StdlibArtifactRegressionTests {
     @Test
     func testMutableFactoriesWidenThroughPrecompiledStdlibArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
-        try withTemporaryFile(contents: """
+        let ctx = try kirContext(
+            from: """
         fun main() {
             val list = mutableListOf(1, 2, 3)
             val listIterable: MutableIterable<Int> = list
             val set = mutableSetOf(1, 2, 3)
             val setIterable: MutableIterable<Int> = set
         }
-        """) { userPath in
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "MutableCollectionFactoryArtifact",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Mutable collection factories should widen through MutableIterable: \(ctx.diagnostics.diagnostics)"
-            )
-        }
+        """,
+            moduleName: "MutableCollectionFactoryArtifact",
+            emit: .kirDump,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Mutable collection factories should widen through MutableIterable: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     @Test
@@ -560,20 +557,11 @@ extension StdlibArtifactRegressionTests {
             return ObservedMap().size
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "AbstractMapSizeOverrideArtifact",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Overriding imported AbstractMap.size should not be rejected: \(ctx.diagnostics.diagnostics)"
-            )
-        }
+        let ctx = try kirContext(from: source, moduleName: "AbstractMapSizeOverrideArtifact", emit: .kirDump, includeStdlib: false, stdlibLibraryPath: artifactPath)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Overriding imported AbstractMap.size should not be rejected: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     @Test

@@ -1,5 +1,6 @@
 #if canImport(Testing)
 @testable import CompilerCore
+@testable import CompilerTestSupport
 import Foundation
 import Testing
 
@@ -35,7 +36,7 @@ extension JVMBackendTests {
             let sema = try #require(context.sema)
             let counter = ["dep", "Counter", "Companion"].map(context.interner.intern)
             let absent = try #require(sema.symbols.lookup(fqName: counter + [context.interner.intern("absent")]))
-            let unused = try #require(sema.symbols.lookup(fqName: ["dep", "Init", "<init>"].map(context.interner.intern)))
+            let unused = try #require(context.symbol("dep.Init.<init>"))
             #expect(imports.methods[absent]?.descriptor == "()Ljava/lang/String;")
             #expect(imports.methods[unused] == nil)
 
@@ -56,11 +57,7 @@ extension JVMBackendTests {
             #expect(sema.bindings.exprType(for: also[0]) != nil)
             #expect(apply.isEmpty)
 
-            let compiled = try compile(source, root: root, mode: .jvmJar, classpath: [dependency.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + dependency.path, "HelloKt"])
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == "true\ntrue\n42\n42\n")
+            try assertJVMOutputInWorkspace(source, root: root, expected: "true\ntrue\n42\n42\n", classpath: [dependency.path], useJarLauncher: false)
         }
     }
 }

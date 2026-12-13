@@ -31,15 +31,8 @@ extension JVMBackendTests {
             data[Notification()]; println(); data.get(Notification()); println()
         }
         """
-        try withWorkspace { root in
-            let library = try ownStdlibRuntime()
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "GPVS.\nGPT.\nGPVS.\nGPT.\n#\n7\nU\nU\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        let library = try ownStdlibRuntime()
+        try assertJVMOutput(source, expected: "GPVS.\nGPT.\nGPVS.\nGPT.\n#\n7\nU\nU\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

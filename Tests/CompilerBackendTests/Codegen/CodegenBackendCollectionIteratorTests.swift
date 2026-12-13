@@ -25,17 +25,14 @@ struct CodegenBackendCollectionIteratorTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "CollectionIteratorRuntime", emit: .kirDump)
-            try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, moduleName: "CollectionIteratorRuntime", emit: .kirDump, includeStdlib: true)
 
-            let module = try #require(ctx.kir)
-            for functionName in ["firstList", "firstSet", "firstCollection"] {
-                let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
-                let callees = extractCallees(from: body, interner: ctx.interner)
-                #expect(callees.contains(try runtimeABICallee("list_iterator")), "\(functionName) should call kk_list_iterator")
-                #expect(!callees.contains(try runtimeABICallee("range_iterator")), "\(functionName) should not call __kk_range_iterator")
-            }
+        let module = try #require(ctx.kir)
+        for functionName in ["firstList", "firstSet", "firstCollection"] {
+            let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
+            let callees = extractCallees(from: body, interner: ctx.interner)
+            #expect(callees.contains(try runtimeABICallee("list_iterator")), "\(functionName) should call kk_list_iterator")
+            #expect(!callees.contains(try runtimeABICallee("range_iterator")), "\(functionName) should not call __kk_range_iterator")
         }
     }
 

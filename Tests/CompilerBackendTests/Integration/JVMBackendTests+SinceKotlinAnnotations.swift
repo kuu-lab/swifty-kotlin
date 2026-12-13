@@ -34,12 +34,7 @@ extension JVMBackendTests {
         @WasExperimental(markerClass = [Marker::class])
         fun main() { println("ok") }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 1)
-            #expect(result.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0044" && $0.message.contains("internal") }, "\(result.1.map(\.message))")
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path))
-        }
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0044", messageContains: "internal", severity: .error, expectedExitCode: 1, outputShouldBeAbsent: true, mode: mode)
     }
 
     @Test

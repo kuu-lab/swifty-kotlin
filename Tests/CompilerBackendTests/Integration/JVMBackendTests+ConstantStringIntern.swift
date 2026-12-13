@@ -38,21 +38,7 @@ extension JVMBackendTests {
             println("intern" === "intern")
         }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = mode == .jvmJar
-                ? root.appendingPathComponent("hello.jar").path
-                : root.appendingPathComponent("classes").path
-            let execution = mode == .jvmJar
-                ? try java(["-jar", artifact])
-                : try java(["-cp", artifact, "HelloKt"])
-            #expect(
-                execution.stdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n",
-                "\(execution.stdout)"
-            )
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\n", mode: mode)
     }
 }
 #endif

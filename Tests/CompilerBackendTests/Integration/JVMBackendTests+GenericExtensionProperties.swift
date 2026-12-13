@@ -137,11 +137,7 @@ extension JVMBackendTests {
 
     @Test
     func genericPropertyWithoutExtensionReceiverIsRejectedBySema() throws {
-        try withWorkspace { root in
-            let result = try compile("val <T> invalid: T get() = null as T", root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.code == "KSWIFTK-SEMA-0005" }, "Expected generic non-extension property rejection: \(result.1)")
-        }
+        try assertJVMDiagnostics("val <T> invalid: T get() = null as T", code: "KSWIFTK-SEMA-0005")
     }
 }
 #endif

@@ -498,10 +498,7 @@ extension JVMProgramBuilder {
             }
             if plan.isObject { functions.append(try emitObjectConstructor(plan)) }
             if plan.isAnonymous { functions.append(try emitAnonymousConstructor(plan)) }
-            if plan.enumParent != nil {
-                functions.append(try emitEnumEntryConstructor(plan))
-                if let defaults = try emitEnumEntryDefaultConstructor(plan) { functions.append(defaults) }
-            }
+            if plan.enumParent != nil { functions += try emitEnumEntryConstructors(plan) }
             for (symbol, declaration, primary) in plan.constructors {
                 let ctor = try annotated(emitConstructor(plan, symbol, declaration, primary: primary), symbol: symbol)
                 functions.append(ctor)

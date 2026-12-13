@@ -1,7 +1,7 @@
 // RF-FIXTURE-013: XxxProgression.fromClosedRange fixes the companion factory
 // argument types and the concrete Progression return type for all five
 // progression element types. Element enumeration, endpoints and step values
-// are executed by Scripts/diff_cases/progression.kt.
+
 
 fun intProgression() {
     val progression = IntProgression.fromClosedRange(1, 10, 2)

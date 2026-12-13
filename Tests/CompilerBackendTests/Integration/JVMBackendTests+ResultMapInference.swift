@@ -6,8 +6,8 @@ import Testing
 extension JVMBackendTests {
     @Test
     func resultMapPreservesUnconstrainedLambdaResult() throws {
-        try withWorkspace { root in
-            let result = try compile("""
+        try assertJVMOutput(
+            """
             interface Outcome { val message: String }
             class Value(override val message: String) : Outcome
             fun execute() {}
@@ -24,14 +24,11 @@ extension JVMBackendTests {
                 println(analyze(true).message)
                 println(analyze(false).message)
             }
-            """, root: root, mode: .jvmJar)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java([
-                "-cp", root.appendingPathComponent("hello.jar").path + ":" + m11Runtime(), "HelloKt",
-            ])
-            #expect(execution.stdout == "success\nskipped\n")
-            #expect(execution.stderr.isEmpty)
-        }
+            """,
+            expected: "success\nskipped\n",
+            runtimeClasspath: m11Runtime().components(separatedBy: ":"),
+            useJarLauncher: false
+        )
     }
 }
 #endif

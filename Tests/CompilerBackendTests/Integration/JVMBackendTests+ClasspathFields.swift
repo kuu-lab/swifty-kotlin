@@ -36,15 +36,10 @@ extension JVMBackendTests {
             }
             """
             let deps = root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [deps])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
             let output = mode == .jvmJar
                 ? root.appendingPathComponent("hello.jar").path
                 : root.appendingPathComponent("classes").path
-            let execution = try java(["-cp", output + ":" + deps, "HelloKt"])
-            #expect(execution.stdout == "37\n42\n42\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "37\n42\n42\n", mode: mode, classpath: [deps], useJarLauncher: false)
 
             let inspection = try javap(["-c", "-classpath", output + ":" + deps, "HelloKt"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")

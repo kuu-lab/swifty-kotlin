@@ -24,10 +24,7 @@ extension JVMBackendTests {
             let run = try java(["-Xverify:all", "-cp", app.path + ":" + stdlib.path, "DecodeKt"])
             #expect(run.stdout == "Aあ\n�(\n0\n[65, -29, -127, -126]\n0\n")
 
-            let (candidate, exit, diagnostics) = try m22Build(root: root, sources: [("Decode.kt", source)], name: "candidate.jar", classpath: [stdlib.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let candidateRun = try java(["-Xverify:all", "-cp", candidate.path + ":" + stdlib.path, "DecodeKt"])
-            #expect(candidateRun.stdout == run.stdout)
+            try assertJVMOutputInWorkspace(source, root: root, expected: run.stdout, moduleName: "M22", inputName: "Decode.kt", classpath: [stdlib.path], mainClass: "DecodeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }

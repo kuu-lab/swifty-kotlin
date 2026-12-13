@@ -132,70 +132,63 @@ struct ListSearchPredicateLoweringRoutingTests {
     /// to source-backed extensions in ListSearchHOF.kt.
     @Test
     func listSearchPredicateCalleesResolveToCanonicalSources() throws {
-        try withTemporaryFile(contents: Self.listSearchSource) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListSearchRoutingSymbols",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: Self.listSearchSource, moduleName: "ListSearchRoutingSymbols", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try #require(ctx.kir)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let searchCalls = Self.calls(
-                in: body,
-                matching: Self.searchPredicateNames,
-                sema: ctx.sema,
-                interner: ctx.interner
-            )
-            #expect(searchCalls.count == 23, "expected 23 search/predicate calls; got \(searchCalls.count)")
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let searchCalls = Self.calls(
+            in: body,
+            matching: Self.searchPredicateNames,
+            sema: ctx.sema,
+            interner: ctx.interner
+        )
+        #expect(searchCalls.count == 23, "expected 23 search/predicate calls; got \(searchCalls.count)")
 
-            // Bare `count()` is the sole overload BuildKIR leaves unbound.
-            let unbound = Set(
-                searchCalls.filter { $0.symbol == nil }.map { "\($0.name)/\($0.argumentCount)" }
-            )
-            #expect(
-                unbound == ["count/1"],
-                "only bare count() may reach lowering without a symbol; got \(unbound.sorted())"
-            )
+        // Bare `count()` is the sole overload BuildKIR leaves unbound.
+        let unbound = Set(
+            searchCalls.filter { $0.symbol == nil }.map { "\($0.name)/\($0.argumentCount)" }
+        )
+        #expect(
+            unbound == ["count/1"],
+            "only bare count() may reach lowering without a symbol; got \(unbound.sorted())"
+        )
 
-            let sema = try #require(ctx.sema)
-            let virtualSearchNames = body.compactMap { instruction -> String? in
-                guard case let .virtualCall(_, callee, _, _, _, _, _, _) = instruction else { return nil }
-                let name = ctx.interner.resolve(callee)
-                return Self.searchPredicateNames.contains(name) ? name : nil
-            }
-            #expect(virtualSearchNames.sorted() == ["indexOf", "lastIndexOf"])
-            for call in searchCalls where call.symbol != nil {
-                let label = "\(call.name)/\(call.argumentCount)"
-                let symbolID = try #require(call.symbol)
-                #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(label) must be source-backed")
-
-                let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
-                let isListMember = call.name == "indexOf" || call.name == "lastIndexOf"
-                // `contains` is a `Collection` member: it binds to the bundled
-                // Collection.kt declaration and emits under its
-                // `externalLinkName` (`kk_op_contains`), never a ListSearchHOF
-                // extension or a `kk_*` collection rewrite.
-                let expectedPath = isListMember
-                    ? "__bundled_kotlin/collections/List/List.kt"
-                    : call.name == "contains"
-                        ? "__bundled_kotlin/collections/Collection.kt"
-                        : "__bundled_kotlin/collections/ListSearchHOF.kt"
-                #expect(
-                    ctx.sourceManager.path(of: fileID) == expectedPath,
-                    "\(label) must resolve to \(expectedPath); got \(String(describing: ctx.sourceManager.path(of: fileID)))"
-                )
-                if isListMember {
-                    let parent = try #require(sema.symbols.parentSymbol(for: symbolID))
-                    #expect(sema.symbols.symbol(parent)?.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "List"])
-                    #expect(sema.symbols.symbol(symbolID)?.flags.contains(.extensionMemberAlias) == false)
-                }
-            }
-            let loweredModule = try runCollectionLiteralPassOnly(ctx)
-            try assertPostCollectionLiteralRouting(ctx, module: loweredModule)
+        let sema = try #require(ctx.sema)
+        let virtualSearchNames = body.compactMap { instruction -> String? in
+            guard case let .virtualCall(_, callee, _, _, _, _, _, _) = instruction else { return nil }
+            let name = ctx.interner.resolve(callee)
+            return Self.searchPredicateNames.contains(name) ? name : nil
         }
+        #expect(virtualSearchNames.sorted() == ["indexOf", "lastIndexOf"])
+        for call in searchCalls where call.symbol != nil {
+            let label = "\(call.name)/\(call.argumentCount)"
+            let symbolID = try #require(call.symbol)
+            #expect(sema.symbols.isSourceBackedSymbol(symbolID), "\(label) must be source-backed")
+
+            let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
+            let isListMember = call.name == "indexOf" || call.name == "lastIndexOf"
+            // `contains` is a `Collection` member: it binds to the bundled
+            // Collection.kt declaration and emits under its
+            // `externalLinkName` (`kk_op_contains`), never a ListSearchHOF
+            // extension or a `kk_*` collection rewrite.
+            let expectedPath = isListMember
+                ? "__bundled_kotlin/collections/List/List.kt"
+                : call.name == "contains"
+                    ? "__bundled_kotlin/collections/Collection.kt"
+                    : "__bundled_kotlin/collections/ListSearchHOF.kt"
+            #expect(
+                ctx.sourceManager.path(of: fileID) == expectedPath,
+                "\(label) must resolve to \(expectedPath); got \(String(describing: ctx.sourceManager.path(of: fileID)))"
+            )
+            if isListMember {
+                let parent = try #require(sema.symbols.parentSymbol(for: symbolID))
+                #expect(sema.symbols.symbol(parent)?.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "List"])
+                #expect(sema.symbols.symbol(symbolID)?.flags.contains(.extensionMemberAlias) == false)
+            }
+        }
+        let loweredModule = try runCollectionLiteralPassOnly(ctx)
+        try assertPostCollectionLiteralRouting(ctx, module: loweredModule)
     }
 
 
@@ -283,74 +276,67 @@ struct ListSearchPredicateLoweringRoutingTests {
             println(r.contains(5))
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "NonListSearchRewrites",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: source, moduleName: "NonListSearchRewrites", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            // KUU-1945 routes `Set.contains` through itable dispatch (a
-            // `virtualCall` whose callee is the shared `__kk_set_contains`
-            // bridge), so this callee set includes virtualCall targets too.
-            var callees = Set(extractCallees(from: body, interner: ctx.interner))
-            for instruction in body {
-                if case let .virtualCall(_, callee, _, _, _, _, _, _) = instruction {
-                    callees.insert(ctx.interner.resolve(callee))
-                }
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        // KUU-1945 routes `Set.contains` through itable dispatch (a
+        // `virtualCall` whose callee is the shared `__kk_set_contains`
+        // bridge), so this callee set includes virtualCall targets too.
+        var callees = Set(extractCallees(from: body, interner: ctx.interner))
+        for instruction in body {
+            if case let .virtualCall(_, callee, _, _, _, _, _, _) = instruction {
+                callees.insert(ctx.interner.resolve(callee))
             }
-
-            #expect(
-                callees.contains(LoweringTestRuntime.name("list_size")),
-                "List.size must still reach __kk_list_size; callees: \(callees.sorted())"
-            )
-            // Set.contains is not source-backed; it reaches the shared
-            // `__kk_set_contains` bridge as a virtualCall target.
-            #expect(
-                callees.contains(LoweringTestRuntime.name("set_contains")),
-                "Set.contains must still reach __kk_set_contains; callees: \(callees.sorted())"
-            )
-            // `IntRange.find` is source-backed in RangeHOF.kt, so the
-            // preserve check shadows the `__kk_range_find` rewrite in
-            // `+VirtualCallRewrite+Range.swift`.  Dropping `findName` from
-            // the allowlist the way the five index names were dropped would
-            // re-enable that rewrite and change the emitted call — which is
-            // precisely why `findName` had to stay.
-            #expect(
-                !callees.contains(LoweringTestRuntime.name("range_find")),
-                "source-backed IntRange.find must not reach __kk_range_find; callees: \(callees.sorted())"
-            )
-            #expect(
-                callees.contains("find"),
-                "IntRange.find must stay a source call; callees: \(callees.sorted())"
-            )
-            // `IntRange.contains` IS declared in RangeMembership.kt:117, yet
-            // the rewrite still fires: `CallLowerer+MemberCallEmission.swift:98`
-            // emits range `contains` / `first` / `last` / `count` / `isEmpty` /
-            // `sum` through a member fast path that binds no symbol, so the
-            // preserve check's `guard let symbol` rejects them — the same
-            // mechanism as a bare `List.count()`.  A source declaration alone
-            // therefore does not tell you whether a rewrite is shadowed.
-            #expect(
-                callees.contains(LoweringTestRuntime.name("range_contains")),
-                "IntRange.contains must still reach __kk_range_contains; callees: \(callees.sorted())"
-            )
-            // Map.count(predicate) is source-backed in MapHOF.kt. A
-            // RF-LOWER-CALL-012 follow-up deleted the dead `+CallRewriteFactories`
-            // branch that used to guard this with its own
-            // `isSourceBackedBundledFunction` check (rather than the name
-            // allowlist) — the runtime bridge was never reachable, and now
-            // there is no rewrite left to reach it. `MapCountLoweringRoutingTests`
-            // pins the routing and symbol resolution directly.
-            #expect(
-                !LoweringTestRuntime.operations(in: callees).contains("map_count"),
-                "source-backed Map.count(predicate) must not reach kk_map_count; callees: \(callees.sorted())"
-            )
         }
+
+        #expect(
+            callees.contains(LoweringTestRuntime.name("list_size")),
+            "List.size must still reach __kk_list_size; callees: \(callees.sorted())"
+        )
+        // Set.contains is not source-backed; it reaches the shared
+        // `__kk_set_contains` bridge as a virtualCall target.
+        #expect(
+            callees.contains(LoweringTestRuntime.name("set_contains")),
+            "Set.contains must still reach __kk_set_contains; callees: \(callees.sorted())"
+        )
+        // `IntRange.find` is source-backed in RangeHOF.kt, so the
+        // preserve check shadows the `__kk_range_find` rewrite in
+        // `+VirtualCallRewrite+Range.swift`.  Dropping `findName` from
+        // the allowlist the way the five index names were dropped would
+        // re-enable that rewrite and change the emitted call — which is
+        // precisely why `findName` had to stay.
+        #expect(
+            !callees.contains(LoweringTestRuntime.name("range_find")),
+            "source-backed IntRange.find must not reach __kk_range_find; callees: \(callees.sorted())"
+        )
+        #expect(
+            callees.contains("find"),
+            "IntRange.find must stay a source call; callees: \(callees.sorted())"
+        )
+        // `IntRange.contains` IS declared in RangeMembership.kt:117, yet
+        // the rewrite still fires: `CallLowerer+MemberCallEmission.swift:98`
+        // emits range `contains` / `first` / `last` / `count` / `isEmpty` /
+        // `sum` through a member fast path that binds no symbol, so the
+        // preserve check's `guard let symbol` rejects them — the same
+        // mechanism as a bare `List.count()`.  A source declaration alone
+        // therefore does not tell you whether a rewrite is shadowed.
+        #expect(
+            callees.contains(LoweringTestRuntime.name("range_contains")),
+            "IntRange.contains must still reach __kk_range_contains; callees: \(callees.sorted())"
+        )
+        // Map.count(predicate) is source-backed in MapHOF.kt. A
+        // RF-LOWER-CALL-012 follow-up deleted the dead `+CallRewriteFactories`
+        // branch that used to guard this with its own
+        // `isSourceBackedBundledFunction` check (rather than the name
+        // allowlist) — the runtime bridge was never reachable, and now
+        // there is no rewrite left to reach it. `MapCountLoweringRoutingTests`
+        // pins the routing and symbol resolution directly.
+        #expect(
+            !LoweringTestRuntime.operations(in: callees).contains("map_count"),
+            "source-backed Map.count(predicate) must not reach kk_map_count; callees: \(callees.sorted())"
+        )
     }
 }
 #endif

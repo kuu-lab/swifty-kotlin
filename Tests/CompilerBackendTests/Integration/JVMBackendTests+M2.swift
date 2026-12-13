@@ -6,18 +6,7 @@ import Testing
 
 extension JVMBackendTests {
     func assertJVM(_ source: String, _ expected: String, mode: EmitMode = .jvmJar, classpath: [String] = [], includeJVMRuntime: Bool = false) throws {
-        try withWorkspace { root in
-            let compilation = try compile(source, root: root, mode: mode, classpath: classpath, includeJVMRuntime: includeJVMRuntime)
-            try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let arguments = classpath.isEmpty && mode == .jvmJar
-                ? ["-jar", artifact]
-                : ["-cp", ([artifact] + classpath).joined(separator: ":"), "HelloKt"]
-            let execution = try java(arguments)
-            #expect(execution.exitCode == 0)
-            #expect(Array(execution.stdout.utf8) == Array(expected.utf8))
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: expected, mode: mode, classpath: classpath, includeJVMRuntime: includeJVMRuntime)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -170,13 +159,7 @@ extension JVMBackendTests {
         "fun main() { var x = 1; x += 0.5 }",
     ])
     func rejectsInvalidOrUnsupportedM2Programs(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1)
-            #expect(result.1.contains { $0.severity == .error })
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
-        }
+        try assertJVMDiagnostics(source, severity: .error, expectedExitCode: 1, forbidICE: true, outputShouldBeAbsent: true)
     }
 }
 #endif

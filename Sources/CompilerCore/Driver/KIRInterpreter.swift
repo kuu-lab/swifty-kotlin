@@ -177,7 +177,7 @@ final class KIRInterpreterEngine {
         case let .failure(reason):
             return reason
         case .unavailable:
-            return analyzeLegacy(entry: entry)
+            preconditionFailure("Lean interpreter graph analysis could not encode or decode this module")
         }
     }
 
@@ -290,45 +290,6 @@ final class KIRInterpreterEngine {
         default:
             return nil
         }
-    }
-
-    private func analyzeLegacy(entry: KIRFunction) -> String? {
-        var visited: Set<SymbolID> = [entry.symbol]
-        var worklist = [entry]
-        while let function = worklist.popLast() {
-            let name = interner.resolve(function.name)
-            if function.isSuspend { return "suspend function \(name)" }
-            let paramSymbols = Set(function.params.map(\.symbol))
-            for instruction in function.body {
-                switch instruction {
-                case .nop, .beginBlock, .endBlock, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
-                     .copy, .returnUnit, .returnValue:
-                    break
-                case let .constValue(_, value):
-                    switch value {
-                    case .intLiteral, .longLiteral, .boolLiteral, .stringLiteral, .charLiteral, .unit, .null:
-                        break
-                    case let .symbolRef(symbol) where paramSymbols.contains(symbol) || globalSymbols.contains(symbol):
-                        break
-                    default:
-                        return "constant \(value) in \(name)"
-                    }
-                case let .loadGlobal(_, symbol), let .storeGlobal(_, symbol):
-                    guard globalSymbols.contains(symbol) else { return "external global in \(name)" }
-                case let .call(symbol, callee, _, _, _, _, isSuperCall, _):
-                    guard !isSuperCall else { return "super call in \(name)" }
-                    guard let resolved = resolveCallee(symbol: symbol, name: callee) else {
-                        return "call to \(interner.resolve(callee)) in \(name)"
-                    }
-                    if case let .user(target) = resolved, visited.insert(target.symbol).inserted {
-                        worklist.append(target)
-                    }
-                default:
-                    return "instruction \(instruction) in \(name)"
-                }
-            }
-        }
-        return nil
     }
 
     private func labelIndex(for function: KIRFunction) -> [Int32: Int] {
@@ -467,8 +428,26 @@ final class KIRInterpreterEngine {
             }
             return v
         }
-        func narrow32(_ v: Int64) -> Int64 { Int64(Int32(truncatingIfNeeded: v)) }
         func flag(_ condition: Bool) -> IValue { .int(condition ? 1 : 0) }
+
+        func evaluateInteger(
+            _ operation: LeanParser.IntegerOperation,
+            width: LeanParser.IntegerWidth = .int64,
+            unary: Bool = false
+        ) throws -> IValue {
+            let lhs = try int(0)
+            let rhs = unary ? 0 : try int(1)
+            do {
+                return .int(try LeanParser.evaluateFixedWidthInteger(
+                    width: width, operation: operation, lhs: lhs, rhs: rhs
+                ))
+            } catch {
+                switch error {
+                case .divisionByZero: throw InterpreterBail(reason: "division by zero")
+                case .unavailable: throw InterpreterBail(reason: "\(name): Lean integer arithmetic unavailable")
+                }
+            }
+        }
 
         switch name {
         case "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
@@ -478,16 +457,13 @@ final class KIRInterpreterEngine {
              "kk_unbox_int", "kk_unbox_bool", "kk_unbox_long":
             guard args.count == 1 else { throw InterpreterBail(reason: "\(name): arity") }
             return args[0]
-        case "kk_int_narrow": return .int(narrow32(try int(0)))
-        case "kk_uint_narrow": return .int(try int(0) & 0xFFFF_FFFF)
-        case "kk_op_add": return .int(try int(0) &+ int(1))
-        case "kk_op_sub": return .int(try int(0) &- int(1))
-        case "kk_op_mul": return .int(try int(0) &* int(1))
-        case "kk_op_div", "kk_op_mod", "kk_op_rem":
-            let lhs = try int(0), rhs = try int(1)
-            guard rhs != 0 else { throw InterpreterBail(reason: "division by zero") }
-            if lhs == .min && rhs == -1 { return .int(name == "kk_op_div" ? .min : 0) }
-            return .int(name == "kk_op_div" ? lhs / rhs : lhs % rhs)
+        case "kk_int_narrow": return try evaluateInteger(.signedNarrow, width: .int32, unary: true)
+        case "kk_uint_narrow": return try evaluateInteger(.unsignedNarrow, width: .int32, unary: true)
+        case "kk_op_add", "__kk_int_range_induction_add": return try evaluateInteger(.add)
+        case "kk_op_sub": return try evaluateInteger(.subtract)
+        case "kk_op_mul": return try evaluateInteger(.multiply)
+        case "kk_op_div": return try evaluateInteger(.divide)
+        case "kk_op_mod", "kk_op_rem": return try evaluateInteger(.remainder)
         case "kk_op_eq":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] == args[1])
@@ -551,19 +527,14 @@ final class KIRInterpreterEngine {
         case "kk_op_le", "__kk_int_range_induction_le": return flag(try int(0) <= int(1))
         case "kk_op_gt": return flag(try int(0) > int(1))
         case "kk_op_ge": return flag(try int(0) >= int(1))
-        case "__kk_int_range_induction_add": return .int(try int(0) &+ int(1))
         case "kk_op_and": return flag(try int(0) != 0 && int(1) != 0)
         case "kk_op_or": return flag(try int(0) != 0 || int(1) != 0)
         case "kk_op_not": return flag(try int(0) == 0)
-        case "kk_bitwise_and": return .int(try int(0) & int(1))
-        case "kk_bitwise_or": return .int(try int(0) | int(1))
-        case "kk_bitwise_xor": return .int(try int(0) ^ int(1))
-        case "kk_op_ishl":
-            let lhs = try int(0), amount = try int(1) & 31
-            return .int(narrow32(lhs << amount))
-        case "kk_op_ishr":
-            let lhs = try int(0), amount = try int(1) & 31
-            return .int(narrow32(lhs) >> amount)
+        case "kk_bitwise_and": return try evaluateInteger(.bitwiseAnd)
+        case "kk_bitwise_or": return try evaluateInteger(.bitwiseOr)
+        case "kk_bitwise_xor": return try evaluateInteger(.bitwiseXor)
+        case "kk_op_ishl": return try evaluateInteger(.shl, width: .int32)
+        case "kk_op_ishr": return try evaluateInteger(.narrowedShr, width: .int32)
         case "__kk_string_concat_flat":
             guard args.count == 2, case let .string(l) = args[0], case let .string(r) = args[1] else {
                 throw InterpreterBail(reason: "string concat of non-string operands")

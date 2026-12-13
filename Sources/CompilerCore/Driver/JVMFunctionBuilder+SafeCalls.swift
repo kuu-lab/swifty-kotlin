@@ -1,74 +1,4 @@
 extension JVMFunctionBuilder {
-    // Float/Double.toRawBits()/toBits() are @InlineOnly in kotlin-stdlib, so there is
-    // no kotlin.NumbersKt facade method to call. Match them by the *callee* symbol
-    // (not the call-site name, so aliased imports resolve too) and only for the
-    // bundled-stdlib declarations, so user/library extensions of the same name win.
-    func stdlibBitReinterpretIsRaw(_ callee: SymbolID, args: [CallArgument]) -> Bool? {
-        guard args.isEmpty, let symbol = program.sema.symbols.symbol(callee),
-              symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true
-        else { return nil }
-        // Restrict to the bundled kotlin.* declarations by fqName: a same-named
-        // extension loaded from a classpath JAR (e.g. package ext) also carries a
-        // non-.user declSite origin, so the origin guard alone would misroute it
-        // to the java.lang intrinsic instead of the user's extension.
-        let fqName = symbol.fqName
-        guard fqName.count == 2, context.interner.resolve(fqName[0]) == "kotlin" else { return nil }
-        switch context.interner.resolve(fqName[1]) {
-        case "toRawBits": return true
-        case "toBits": return false
-        default: return nil
-        }
-    }
-
-    // Float/Double.fromBits are inline companion functions in kotlin-stdlib.
-    // The primitive companions have no runtime receiver in the JVM mapping, so
-    // lower them directly to the java.lang bit-conversion intrinsics.
-    func stdlibFromBitsIsFloat(_ callee: SymbolID, args: [CallArgument]) -> Bool? {
-        guard args.count == 1, !args[0].isSpread, let symbol = program.sema.symbols.symbol(callee),
-              symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true
-        else { return nil }
-        let fqName = symbol.fqName
-        guard fqName.count == 2, context.interner.resolve(fqName[0]) == "kotlin",
-              context.interner.resolve(fqName[1]) == "fromBits",
-              let signature = program.sema.symbols.functionSignature(for: callee),
-              let receiverType = signature.receiverType,
-              case let .classType(companionType) = program.sema.types.kind(of: receiverType),
-              let companion = program.sema.symbols.symbol(companionType.classSymbol)
-        else { return nil }
-        switch companion.fqName.map(context.interner.resolve) {
-        case ["kotlin", "Float", "Companion"]: return true
-        case ["kotlin", "Double", "Companion"]: return false
-        default: return nil
-        }
-    }
-
-    func emitFromBits(args: [CallArgument], isFloat: Bool, receiver: ExprID? = nil, id: ExprID) throws -> JVMValue? {
-        guard args.count == 1 else { return nil }
-        if let receiver { _ = try expression(receiver, discarded: true) }
-        let argument = try requireValue(args[0].expr)
-        if isFloat {
-            let bits = try convert(argument, to: .int)
-            return try jdkCall("java/lang/Float", "intBitsToFloat", [.int], .float, arguments: [bits], resolved: program.expressionType(id))
-        }
-        let bits = try convert(argument, to: .long)
-        return try jdkCall("java/lang/Double", "longBitsToDouble", [.long], .double, arguments: [bits], resolved: program.expressionType(id))
-    }
-
-    func emitBitReinterpret(callee: SymbolID, receiver: JVMValue, isRaw: Bool, id: ExprID) throws -> JVMValue? {
-        guard let signature = program.sema.symbols.functionSignature(for: callee),
-              let receiverTypeRef = signature.receiverType else { return nil }
-        let receiverType = try program.type(receiverTypeRef)
-        let primitive = try convert(receiver, to: receiverType)
-        switch receiverType {
-        case .float:
-            return try jdkCall("java/lang/Float", isRaw ? "floatToRawIntBits" : "floatToIntBits", [.float], .int, arguments: [primitive], resolved: program.expressionType(id))
-        case .double:
-            return try jdkCall("java/lang/Double", isRaw ? "doubleToRawLongBits" : "doubleToLongBits", [.double], .long, arguments: [primitive], resolved: program.expressionType(id))
-        default:
-            return nil
-        }
-    }
-
     func isStdlibUnsignedArrayViewConversion(_ callee: SymbolID, args: [CallArgument]) -> Bool {
         guard args.isEmpty, let symbol = program.sema.symbols.symbol(callee),
               symbol.declSite.map({ context.sourceManager.origin(of: $0.start.file) != .user }) ?? true
@@ -98,14 +28,11 @@ extension JVMFunctionBuilder {
         }
         if context.interner.resolve(name) == "isInitialized", args.isEmpty, let result = try lateinitInitialized(receiver) { return result }
         if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-           let isRaw = stdlibBitReinterpretIsRaw(callee, args: args),
-           let emitted = try emitBitReinterpret(callee: callee, receiver: requireValue(receiver), isRaw: isRaw, id: id) {
-            return emitted
-        }
-        if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
-           let isFloat = stdlibFromBitsIsFloat(callee, args: args),
-           let emitted = try emitFromBits(args: args, isFloat: isFloat, receiver: receiver, id: id) {
-            return emitted
+           let intrinsic = try stdlibBitIntrinsic(callee, args: args) {
+            if intrinsic.takesArgument {
+                return try emitFromBits(intrinsic, argument: args[0].expr, receiver: receiver, id: id)
+            }
+            return try emitBitIntrinsic(intrinsic, operand: requireValue(receiver), id: id)
         }
         if let callee = program.sema.bindings.callBinding(for: id)?.chosenCallee,
            isStdlibUnsignedArrayViewConversion(callee, args: args) {
@@ -289,23 +216,40 @@ extension JVMFunctionBuilder {
     func safeMemberExpression(_ id: ExprID, receiver: ExprID, name: InternedString, typeArgs: [TypeRefID], args: [CallArgument], discarded: Bool) throws -> JVMValue? {
         let source = try requireValue(receiver)
         let type = try program.expressionType(id)
-        if source.type.referenceName == nil {
+        let receiverIsPrimitive = source.type.referenceName == nil
+        let receiverIsBoxedPrimitive: Bool
+        if let semantic = program.sema.bindings.exprType(for: receiver),
+           case .primitive = program.sema.types.kind(of: program.specialized(semantic)) {
+            receiverIsBoxedPrimitive = !receiverIsPrimitive
+        } else {
+            receiverIsBoxedPrimitive = false
+        }
+        func plan(branchCompletesNormally: Bool) -> LeanSafeMemberExpressionPlanner.Plan {
+            LeanSafeMemberExpressionPlanner.authoritativePlan(
+                receiverIsPrimitive: receiverIsPrimitive,
+                receiverIsBoxedPrimitive: receiverIsBoxedPrimitive,
+                resultIsVoidUnit: type == .unit,
+                resultIsUnitReference: type.referenceName == "kotlin/Unit",
+                discarded: discarded,
+                branchCompletesNormally: branchCompletesNormally
+            )
+        }
+        let dispatchPlan = plan(branchCompletesNormally: false)
+        if !dispatchPlan.usesSafeDispatch {
             let saved = evaluatedOperands
             evaluatedOperands[receiver] = source
             defer { evaluatedOperands = saved }
             return try memberExpression(id, receiver: receiver, name: name, typeArgs: typeArgs, args: args).map { try convert($0, to: type) }
         }
-        let result = type == .unit || discarded ? nil : try value(type)
         let nullCase = label(), end = label()
-        if source.type.referenceName != nil {
-            let null = try constant(.null, .reference("java/lang/Object", nullable: true)), check = try value(.boolean)
-            instructions.append(.referenceCompare(.notEqual, source, null, check))
-            instructions.append(.jumpIfFalse(check, nullCase))
-        }
+        let null = try constant(.null, .reference("java/lang/Object", nullable: true)), check = try value(.boolean)
+        instructions.append(.referenceCompare(.notEqual, source, null, check))
+        instructions.append(.jumpIfFalse(check, nullCase))
         let saved = evaluatedOperands
         defer { evaluatedOperands = saved }
         let nonNullType: JVMValueType
-        if let semantic = program.sema.bindings.exprType(for: receiver),
+        if dispatchPlan.restoresPrimitiveReceiver,
+           let semantic = program.sema.bindings.exprType(for: receiver),
            case let .primitive(primitive, _) = program.sema.types.kind(of: program.specialized(semantic)) {
             nonNullType = .primitive(primitive)
         } else if let name = source.type.referenceName { nonNullType = .reference(name, nullable: false) }
@@ -314,11 +258,13 @@ extension JVMFunctionBuilder {
         let returned: JVMValue?
         do { returned = try memberExpression(id, receiver: receiver, name: name, typeArgs: typeArgs, args: args) }
         catch is JVMTerminatedExpression { returned = nil }
+        let resultPlan = plan(branchCompletesNormally: !terminated)
+        let result = resultPlan.allocatesResultSlot ? try value(type) : nil
         if !terminated {
             if let result {
                 if let returned { instructions.append(.copy(try convert(returned, to: type), result)) }
                 else {
-                    guard type.referenceName == "kotlin/Unit" else { throw fail("JVM safe member call must produce a value.", id) }
+                    guard resultPlan.materializesUnitFallback else { throw fail("JVM safe member call must produce a value.", id) }
                     program.functionArities.insert(0)
                     instructions.append(.getStatic(JVMField(owner: "kotlin/Unit", name: "INSTANCE", type: .reference("kotlin/Unit", nullable: false), access: 0x19), result))
                 }
@@ -326,7 +272,10 @@ extension JVMFunctionBuilder {
             jump(end)
         }
         mark(nullCase)
-        if let result { instructions.append(.constant(.null, result)) }
+        if resultPlan.materializesNull {
+            guard let result else { throw fail("JVM safe member call null branch requires a result slot.", id) }
+            instructions.append(.constant(.null, result))
+        }
         mark(end)
         return result
     }

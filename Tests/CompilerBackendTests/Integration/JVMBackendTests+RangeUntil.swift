@@ -8,7 +8,9 @@ extension JVMBackendTests {
     func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi(mode: EmitMode) throws {
         let runtime = try m11Runtime()
         try withWorkspace { root in
-            let result = try compile("""
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            try assertJVMOutputInWorkspace(
+                """
             fun intRangeUntil(): IntRange = 1..<4
             fun main() {
                 println((1..<4).toList())
@@ -21,14 +23,13 @@ extension JVMBackendTests {
                 println((1..3).toList())
                 println((1 until 4).toList())
             }
-            """, root: root, mode: mode, classpath: runtime.components(separatedBy: ":"))
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-            #expect(execution.exitCode == 0)
-            #expect(execution.stdout == "[1, 2, 3]\ntrue\ntrue\n[-2147483648]\n[2147483646]\ntrue\ntrue\n[1, 2, 3]\n[1, 2, 3]\n")
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: "[1, 2, 3]\ntrue\ntrue\n[-2147483648]\n[2147483646]\ntrue\ntrue\n[1, 2, 3]\n[1, 2, 3]\n",
+                mode: mode,
+                classpath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
 
             let consumer = root.appendingPathComponent("RangeUntilConsumer.java")
             try """

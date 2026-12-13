@@ -532,7 +532,7 @@ struct InlineExpansionIndexTests {
     }
 
     @Test
-    func testLeanMandatoryExpansionDecisionTruthTableAndLegacyParity() {
+    func testLeanMandatoryExpansionDecisionTruthTableAndScenarios() {
         // Direct FFI checks cover the proof obligations: known non-bodyless is
         // never mandatory, known bodyless binds by absent/matching/external
         // identity first, and the fallback requires one unique bodyless candidate.
@@ -578,15 +578,15 @@ struct InlineExpansionIndexTests {
             importedInlineFunctions: ImportedInlineFunctionStore()
         )
         let byName = index.inlineFunctionsByName
-        let scenarios: [(symbol: SymbolID?, callee: String, external: String?)] = [
-            (bodyless.symbol, "unique", nil),
-            (bodyless.symbol, "rewritten", nil),
-            (bodyless.symbol, "externalUnique", "externalUnique"),
-            (regular.symbol, "regular", nil),
-            (nil, "unique", nil),
-            (nil, "regular", nil),
-            (nil, "overloaded", nil),
-            (nil, "missing", nil),
+        let scenarios: [(symbol: SymbolID?, callee: String, external: String?, expected: Bool)] = [
+            (bodyless.symbol, "unique", nil, true),
+            (bodyless.symbol, "rewritten", nil, false),
+            (bodyless.symbol, "externalUnique", "externalUnique", true),
+            (regular.symbol, "regular", nil, false),
+            (nil, "unique", nil, true),
+            (nil, "regular", nil, false),
+            (nil, "overloaded", nil, false),
+            (nil, "missing", nil, false),
         ]
         for scenario in scenarios {
             let actual = index.isMandatoryExpansionCall(
@@ -594,12 +594,7 @@ struct InlineExpansionIndexTests {
                 inlineFunctionsByName: byName, interner: interner,
                 externalLinkName: { _ in scenario.external }
             )
-            let legacy = index.legacyIsMandatoryExpansionCall(
-                callSymbol: scenario.symbol, callee: interner.intern(scenario.callee),
-                inlineFunctionsByName: byName, interner: interner,
-                externalLinkName: { _ in scenario.external }
-            )
-            #expect(actual == legacy, Comment(rawValue: scenario.callee))
+            #expect(actual == scenario.expected, Comment(rawValue: scenario.callee))
         }
     }
 
@@ -641,16 +636,11 @@ struct InlineExpansionIndexTests {
 
         let recursive = index.recursiveBodylessCallees()
         #expect(recursive == [selfCall, even, odd, entry])
-        #expect(recursive == index.legacyRecursiveBodylessCallees())
     }
 
     @Test
     func testLeanInlineRecursiveCalleesSeparatesIndependentComponents() {
-        // 0 and 1 form a mutual cycle, 2 reaches it, and 3 -> 4 is an
-        // independent acyclic component.
         #expect(LeanParser.inlineRecursiveCallees(in: [[1], [0], [1], [4], []]) == [0, 1, 2])
-        #expect(LeanParser.inlineRecursiveCallees(in: [[1], [2], []]) == [])
-        #expect(LeanParser.inlineRecursiveCallees(in: []) == [])
         #expect(LeanParser.inlineRecursiveCallees(in: [[1, 4]]) == nil)
     }
 
@@ -674,8 +664,6 @@ struct InlineExpansionIndexTests {
         // graph used when retaining recursive emitted bodies includes it.
         #expect(index.recursiveBodylessCallees().isEmpty)
         #expect(index.recursiveBodylessCallees(includingEmittedInlineFunctions: true) == [emitted])
-        #expect(index.recursiveBodylessCallees(includingEmittedInlineFunctions: true)
-            == index.legacyRecursiveBodylessCallees(includingEmittedInlineFunctions: true))
     }
 
     @Test

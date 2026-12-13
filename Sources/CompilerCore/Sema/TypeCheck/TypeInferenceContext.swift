@@ -702,7 +702,10 @@ struct TypeInferenceContext: CustomStringConvertible {
     /// class's scope, where the actual member lives under the actual class and
     /// never appears among the candidates — dropping the expect symbol there
     /// leaves no candidates at all (KUU-3934).
-    func cachedScopeLookup(_ name: InternedString) -> [SymbolID] {
+    func cachedScopeLookup(
+        _ name: InternedString,
+        hasAdditionalDispatchReceiver: (SymbolID) -> Bool = { _ in false }
+    ) -> [SymbolID] {
         let results: [SymbolID] = if let cache = semaCacheContext {
             cache.lookupInScope(name, scope: scope)
         } else {
@@ -711,7 +714,7 @@ struct TypeInferenceContext: CustomStringConvertible {
         return results.filter {
             !isExpectDeclarationSupersededByActual($0, among: results)
                 && !isImportedSymbolShadowedBySource($0)
-                && isScopeMemberVisibleFromReceivers($0)
+                && (isScopeMemberVisibleFromReceivers($0) || hasAdditionalDispatchReceiver($0))
         }
     }
 

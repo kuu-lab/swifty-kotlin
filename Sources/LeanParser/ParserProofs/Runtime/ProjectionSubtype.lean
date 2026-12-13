@@ -24,6 +24,7 @@ private def decodeKind (tag : UInt8) : ParserProofs.ProjectionKind :=
 
 private def isValid (tag : UInt8) : Bool := tag != 0
 
+-- @describe scalar
 def run (input : DecisionInput) : DecisionResult :=
   let oracle : ParserProofs.ProjectionOracle := ⟨isValid input.oracleForward, isValid input.oracleBackward⟩
   if ParserProofs.projectionSubtype (decodeKind input.lhs) (decodeKind input.rhs) oracle then ⟨1⟩ else ⟨0⟩

@@ -33,15 +33,7 @@ extension JVMBackendTests {
             fun main() { println(Types.type().render()) }
             """
             let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-
-            let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", output + ":" + classpath, "HelloKt"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "ok\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "ok\n", mode: mode, classpath: [classpath], useJarLauncher: false)
         }
     }
 }

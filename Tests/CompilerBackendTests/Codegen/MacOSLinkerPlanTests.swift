@@ -81,6 +81,33 @@ struct MacOSLinkerPlanTests {
 
     #if os(macOS)
     @Test
+    func validatesDriverArgumentShapeBeforeRemovingPlaceholder() {
+        let marker = "/__kswiftk_link_output__"
+        let prefix = "/usr/bin/clang"
+        let validArguments = "/dev/null -o \(marker)"
+        let expectedArguments = ["-o", marker]
+        #expect(MacOSLinkerPlan.parse("\(prefix) \(validArguments)", cacheKey: "key")?.arguments == expectedArguments)
+        #expect(MacOSLinkerPlan.parse("\(prefix)// \(validArguments)", cacheKey: "key")?.arguments == expectedArguments)
+        #expect(MacOSLinkerPlan.parse("\(prefix) \(validArguments) -o later", cacheKey: "key")?.arguments ==
+            expectedArguments + ["-o", "later"])
+        #expect(MacOSLinkerPlan.parse("\(prefix) \(validArguments) '@\u{0301}args'", cacheKey: "key")?.arguments ==
+            expectedArguments + ["@\u{0301}args"])
+
+        for output in [
+            "clang \(validArguments)",
+            "\(prefix) -o \(marker)",
+            "\(prefix) \(validArguments) /dev/null",
+            "\(prefix) /dev/null -o",
+            "\(prefix) /dev/null \(marker)",
+            "\(prefix) -o /dev/null \(marker)",
+            "\(prefix) -o earlier \(validArguments)",
+            "\(prefix) \(validArguments) \(marker)",
+        ] {
+            #expect(MacOSLinkerPlan.parse(output, cacheKey: "key") == nil, Comment(rawValue: output))
+        }
+    }
+
+    @Test
     func reusesPersistedPlanAndInvalidatesChangedArchiveAndCorruptCache() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -114,13 +141,22 @@ struct MacOSLinkerPlanTests {
         _ = try load()
         #expect(loads == 3)
         var invalid = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: cacheFile)) as? [String: Any])
-        invalid["arguments"] = [String]()
-        try JSONSerialization.data(withJSONObject: invalid).write(to: cacheFile)
-        _ = try load()
-        #expect(loads == 4)
+        let invalidArguments: [[String]] = [
+            [],
+            first.arguments + ["/dev/null"],
+            first.arguments + ["/__kswiftk_link_output__"],
+            first.arguments + ["@args"],
+            ["-o", "earlier"] + first.arguments,
+        ]
+        for (index, arguments) in invalidArguments.enumerated() {
+            invalid["arguments"] = arguments
+            try JSONSerialization.data(withJSONObject: invalid).write(to: cacheFile)
+            #expect(try load()?.arguments == first.arguments)
+            #expect(loads == 4 + index)
+        }
         try FileManager.default.removeItem(at: archive)
         #expect(try load() == nil)
-        #expect(loads == 5)
+        #expect(loads == 4 + invalidArguments.count)
     }
     #endif
 }

@@ -9,8 +9,7 @@ extension BuildKIRRegressionTests {
         fun lengthOf(value: CharSequence): Int = value.length
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -46,8 +45,7 @@ extension BuildKIRRegressionTests {
         fun getAt(value: CharSequence): Char = value[0]
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "getAt", in: module, interner: ctx.interner)
@@ -69,8 +67,7 @@ extension BuildKIRRegressionTests {
         fun subSequenceOf(value: CharSequence): CharSequence = value.subSequence(0, 1)
         """
 
-        let ctx = makeContextFromSource(source)
-        try runToKIR(ctx)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "subSequenceOf", in: module, interner: ctx.interner)

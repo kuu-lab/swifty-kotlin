@@ -1,0 +1,2 @@
+run_lean_check '^CompilerCoreSemaTests\.TypeVariableSearchLeanMigrationTests/(loadsNodesDepthFirstAndStopsAtTheFirstMatch)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.TypeVariableSearchLeanMigrationTests/(findsVariablesInProjectedAndEnclosingTypeArguments|findsVariablesInEveryFunctionTypePosition)' "$@"

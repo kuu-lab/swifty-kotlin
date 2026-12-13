@@ -4,52 +4,7 @@ let maximumImportedNominalLayoutValue = 1_000_000
 
 func canonicalizeMangledTypeParameterIDs(_ signature: String) -> String {
     let bytes = Array(signature.utf8)
-    if let canonicalBytes = LeanParser.canonicalizeMangledTypeParameterIDs(bytes) {
-        return String(decoding: canonicalBytes, as: UTF8.self)
-    }
-    return legacyCanonicalizeMangledTypeParameterIDs(bytes)
-}
-
-/// Compatibility fallback when the bundled Lean runtime is unavailable.
-private func legacyCanonicalizeMangledTypeParameterIDs(_ bytes: [UInt8]) -> String {
-    var canonicalIndices: [String: Int] = [:]
-    var output: [UInt8] = []
-    output.reserveCapacity(bytes.count)
-
-    var index = 0
-    while index < bytes.count {
-        guard bytes[index] == 0x54, index + 1 < bytes.count else {
-            output.append(bytes[index])
-            index += 1
-            continue
-        }
-
-        var digitStart = index + 1
-        if bytes[digitStart] == 0x2D {
-            digitStart += 1
-        }
-        guard digitStart < bytes.count, (0x30 ... 0x39).contains(bytes[digitStart]) else {
-            output.append(bytes[index])
-            index += 1
-            continue
-        }
-
-        var tokenEnd = digitStart + 1
-        while tokenEnd < bytes.count, (0x30 ... 0x39).contains(bytes[tokenEnd]) {
-            tokenEnd += 1
-        }
-        let rawID = String(decoding: bytes[(index + 1) ..< tokenEnd], as: UTF8.self)
-        let canonicalIndex = canonicalIndices[rawID] ?? {
-            let nextIndex = canonicalIndices.count
-            canonicalIndices[rawID] = nextIndex
-            return nextIndex
-        }()
-        output.append(0x54)
-        output.append(contentsOf: String(canonicalIndex).utf8)
-        index = tokenEnd
-    }
-
-    return String(decoding: output, as: UTF8.self)
+    return String(decoding: requireLeanResult(LeanParser.canonicalizeMangledTypeParameterIDs(bytes)), as: UTF8.self)
 }
 
 extension DataFlowSemaPhase {
@@ -223,18 +178,8 @@ extension DataFlowSemaPhase {
     ) -> [(String, Int)] {
         let bytes = Array(token.utf8)
         let separatorBytes = Array(String(separator).utf8)
-        guard separatorBytes.count == 1,
-              let plan = LeanParser.parseLayoutKeySlots(bytes, separator: separatorBytes[0])
-        else {
-            return legacyParseImportedKeySlotPairs(
-                token: token,
-                diagnostics: diagnostics,
-                metadataPath: metadataPath,
-                ownerFQName: ownerFQName,
-                interner: interner,
-                separator: separator
-            )
-        }
+        precondition(separatorBytes.count == 1, "layout key-slot separators must be single-byte")
+        let plan = requireLeanResult(LeanParser.parseLayoutKeySlots(bytes, separator: separatorBytes[0]))
         func slice(_ start: Int, _ end: Int) -> String {
             String(decoding: bytes[start ..< end], as: UTF8.self)
         }
@@ -258,47 +203,6 @@ extension DataFlowSemaPhase {
         return plan.pairs.map { pair in
             (slice(pair.keyStart, pair.keyEnd), pair.slot)
         }
-    }
-
-    /// Compatibility fallback when the bundled Lean runtime is unavailable.
-    private func legacyParseImportedKeySlotPairs(
-        token: String,
-        diagnostics: DiagnosticEngine,
-        metadataPath: String,
-        ownerFQName: [InternedString],
-        interner: StringInterner,
-        separator: Character
-    ) -> [(String, Int)] {
-        let trimmed = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            return []
-        }
-        var result: [(String, Int)] = []
-        for rawEntry in trimmed.split(separator: separator, omittingEmptySubsequences: true) {
-            let entry = String(rawEntry)
-            guard let separatorIndex = entry.lastIndex(of: "@"),
-                  separatorIndex < entry.index(before: entry.endIndex),
-                  let slot = Int(entry[entry.index(after: separatorIndex)...])
-            else {
-                diagnostics.warning(
-                    "KSWIFTK-LIB-0003",
-                    "Malformed metadata slot entry at \(metadataPath): \(entry) (\(renderFQName(ownerFQName, interner: interner)))",
-                    range: nil
-                )
-                continue
-            }
-            let key = String(entry[..<separatorIndex])
-            guard !key.isEmpty else {
-                diagnostics.warning(
-                    "KSWIFTK-LIB-0003",
-                    "Malformed metadata slot entry at \(metadataPath): \(entry)",
-                    range: nil
-                )
-                continue
-            }
-            result.append((key, slot))
-        }
-        return result
     }
 
     func applyImportedNominalLayout(
@@ -504,100 +408,52 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         indexedBindingsBySymbol: [SymbolID: ImportedLibraryBinding]?
     ) -> SymbolID? {
-        let allSymbolIDs = symbols.lookupAll(fqName: fqName)
-        let functionSymbols = allSymbolIDs
+        let functionSymbols = symbols.lookupAll(fqName: fqName)
             .compactMap { symbols.symbol($0) }
             .filter { $0.kind == .function }
-
-        // Decoding a member signature can recursively materialize its nominal
-        // owner before that member's signature has been stored. Resolve the
-        // owner's vtable entry from the compact index shape/body in that case
-        // instead of treating the in-progress member as missing.
-        let indexedCandidates = functionSymbols
-            .filter { symbol in
-                guard let record = indexedBindingsBySymbol?[symbol.id]?.record else {
-                    return false
+        let candidates = functionSymbols.map { symbol in
+            let compact: LeanParser.ImportedMethodCandidate.CompactBinding
+            if let record = indexedBindingsBySymbol?[symbol.id]?.record {
+                if record.kind == .function {
+                    compact = .function(
+                        .init(arity: record.arity, isSuspend: record.isSuspend),
+                        signature: record.typeSignature
+                    )
+                } else {
+                    compact = .other
                 }
-                return record.kind == .function
-                    && record.arity == arity
-                    && record.isSuspend == isSuspend
+            } else {
+                compact = .absent
             }
-            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
-        let unindexedSymbols = functionSymbols.filter {
-            indexedBindingsBySymbol?[$0.id] == nil
+            let shellShape = symbols.importedMemberIndexShape(for: symbol.id).map {
+                LeanParser.ImportedMethodShape(
+                    arity: $0.arity, isSuspend: symbol.flags.contains(.suspendFunction)
+                )
+            }
+            return LeanParser.ImportedMethodCandidate(symbol: symbol.id, compact: compact, shellShape: shellShape)
         }
 
-        // KUU-2673: when every same-named symbol is index-verified, the result
-        // is decided without materializing any member body — a unique match
-        // wins the arity fallback below even when its signature differs, and
-        // multiple matches only need decoding when a `typeSignature` must
-        // disambiguate them and no materialized record can.
-        if unindexedSymbols.isEmpty {
-            if indexedCandidates.isEmpty {
-                return nil
-            }
-            if indexedCandidates.count == 1 {
-                return indexedCandidates[0].id
-            }
-            if let typeSignature, !typeSignature.isEmpty,
-               let exact = indexedCandidates.first(where: {
-                   indexedBindingsBySymbol?[$0.id]?.record.typeSignature == typeSignature
-               }) {
-                return exact.id
-            }
-            if typeSignature == nil || typeSignature!.isEmpty {
-                return indexedCandidates.first?.id
-            }
-        }
-
-        let candidates = functionSymbols
-            .filter { symbol in
-                if let shape = symbols.importedMemberIndexShape(for: symbol.id),
-                   shape.arity != arity || symbol.flags.contains(.suspendFunction) != isSuspend
-                {
-                    return false
+        // A member signature can recursively materialize its owner before the
+        // signature is stored. Lean can resolve that vtable from the compact index.
+        let mangler = NameMangler()
+        return LeanParser.resolveImportedMethod(
+            shape: .init(arity: arity, isSuspend: isSuspend),
+            typeSignature: typeSignature,
+            candidates: candidates,
+            loadShape: { id in
+                symbols.functionSignature(for: id).map {
+                    .init(arity: $0.parameterTypes.count, isSuspend: $0.isSuspend)
                 }
-                guard let signature = symbols.functionSignature(for: symbol.id) else {
-                    return false
-                }
-                return signature.parameterTypes.count == arity && signature.isSuspend == isSuspend
-            }
-            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
-
-        if let typeSignature, !typeSignature.isEmpty {
-            let mangler = NameMangler()
-            let nameResolver: (InternedString) -> String = { interner.resolve($0) }
-            if let exact = candidates.first(where: { candidate in
-                let candidateSig = mangler.mangledSignature(
-                    for: candidate,
+            },
+            mangle: { id in
+                mangler.mangledSignature(
+                    for: symbols.symbol(id)!,
                     symbols: symbols,
                     types: types,
-                    nameResolver: nameResolver
+                    nameResolver: interner.resolve
                 )
-                return candidateSig == typeSignature
-            }) {
-                return exact.id
             }
-            let canonicalTypeSignature = canonicalizeMangledTypeParameterIDs(typeSignature)
-            if let exact = candidates.first(where: { candidate in
-                let candidateSig = mangler.mangledSignature(
-                    for: candidate,
-                    symbols: symbols,
-                    types: types,
-                    nameResolver: nameResolver
-                )
-                return canonicalizeMangledTypeParameterIDs(candidateSig) == canonicalTypeSignature
-            }) {
-                return exact.id
-            }
-            if let exact = indexedCandidates.first(where: { candidate in
-                indexedBindingsBySymbol?[candidate.id]?.record.typeSignature == typeSignature
-            }) {
-                return exact.id
-            }
-        }
-
-        return candidates.first?.id ?? indexedCandidates.first?.id
+        )
     }
 
     private func resolveImportedPropertySymbol(

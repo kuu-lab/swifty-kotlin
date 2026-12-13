@@ -102,12 +102,15 @@ extension JVMBackendTests {
             """, root: root, mode: .jvmJar, classpath: classpath)
             try #require(protectedAlias.0 == 0, "\(protectedAlias.1.map(\.message))")
 
-            let missing = try compile("""
+            try assertJVMDiagnosticsInWorkspace(
+                """
             import coil3.Missing
             fun main() {}
-            """, root: root, mode: .jvmJar, classpath: classpath)
-            #expect(missing.0 != 0)
-            #expect(missing.1.contains { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
+            """,
+                root: root,
+                code: "KSWIFTK-SEMA-UNRESOLVED-IMPORT",
+                classpath: classpath
+            )
 
             for alias in ["HiddenBitmap", "InternalBitmap"] {
                 let hidden = try compile("""

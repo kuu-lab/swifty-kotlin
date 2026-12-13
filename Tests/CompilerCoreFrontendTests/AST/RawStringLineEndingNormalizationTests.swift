@@ -65,6 +65,30 @@ struct RawStringLineEndingNormalizationTests {
     }
 
     @Test
+    func rawStringNormalizationPreservesOtherUTF8Bytes() throws {
+        let content = "漢\r\n👩‍💻e\u{301}\u{0085}\u{2028}\u{2029}\0\r\r\n終"
+        let (expr, arena, interner) = try parseExpression("\"\"\"\(content)\"\"\"")
+        guard case let .stringLiteral(id, _) = arena.expr(expr) else {
+            Issue.record("Expected .stringLiteral")
+            return
+        }
+        let expected = "漢\n👩‍💻e\u{301}\u{0085}\u{2028}\u{2029}\0\n\n終"
+        #expect(interner.resolve(id).utf8.elementsEqual(expected.utf8))
+    }
+
+    @Test
+    func annotationConcatenationNormalizesRawStringCRLF() throws {
+        let (tokens, interner, diagnostics) = lex("@Marker(\"\"\"漢\r\n字\"\"\" + \"\\r\") class Subject")
+        #expect(!diagnostics.hasError)
+        let parsed = try #require(AnnotationParsingSupport.parseAnnotation(
+            from: tokens, start: 0, interner: interner, allowUseSiteTarget: true
+        ))
+        let argument = try #require(parsed.annotation.arguments.first)
+        let literal = try #require(extractKotlinStringLiteralContent(argument))
+        #expect(decodeKotlinStringEscapes(literal.content) == "漢\n字\r")
+    }
+
+    @Test
     func rawStringTemplateCRLFNormalizes() throws {
         let source = "\"\"\"line1\r\n${x}\r\nline3\"\"\""
         let (expr, arena, interner) = try parseExpression(source)

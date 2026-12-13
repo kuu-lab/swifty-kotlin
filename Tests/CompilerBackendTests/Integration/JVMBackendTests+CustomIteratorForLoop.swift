@@ -123,22 +123,19 @@ extension JVMBackendTests {
 
     @Test
     func rejectsForLoopWhenResolvedIteratorLacksRequiredOperators() throws {
-        try withWorkspace { root in
-            let result = try compile("""
-            class Invalid {
-                operator fun iterator(): Int = 1
-            }
-            fun main() {
-                for (value in Invalid()) println(value)
-            }
-            """, root: root, mode: .jvmJar)
-
-            #expect(result.0 != 0)
-            #expect(result.1.contains {
-                $0.code == "KSWIFTK-SEMA-0172" && $0.message.contains("hasNext()")
-            })
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
+        try assertJVMDiagnostics(
+            """
+        class Invalid {
+            operator fun iterator(): Int = 1
         }
+        fun main() {
+            for (value in Invalid()) println(value)
+        }
+        """,
+            code: "KSWIFTK-SEMA-0172",
+            messageContains: "hasNext()",
+            outputShouldBeAbsent: true
+        )
     }
 }
 #endif

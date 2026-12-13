@@ -63,17 +63,17 @@ extension JVMBackendTests {
 
     @Test
     func unsupportedCharSequenceSourceImplementationRemainsRejected() throws {
-        try withWorkspace { root in
-            let result = try compile("""
-            class CustomSequence : CharSequence {
-                override val length: Int get() = 0
-                override fun get(index: Int): Char = 'x'
-                override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
-            }
-            """, root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0001" && $0.message.contains("source implementations") })
+        try assertJVMDiagnostics(
+            """
+        class CustomSequence : CharSequence {
+            override val length: Int get() = 0
+            override fun get(index: Int): Char = 'x'
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence = this
         }
+        """,
+            code: "KSWIFTK-JVM-0001",
+            messageContains: "source implementations"
+        )
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -376,14 +376,7 @@ extension JVMBackendTests {
         "suspend fun f(): Int = 1; fun f(c: kotlin.coroutines.Continuation<Int>): Any? = null",
     ])
     func invalidM7ProgramsPreservePreviousOutput(source: String) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar"), sentinel = Data("previous jar".utf8)
-            try sentinel.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1, "\(source)")
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(try Data(contentsOf: output) == sentinel)
-        }
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
     }
 }
 #endif

@@ -19,7 +19,8 @@ extension JVMBackendTests {
             """.write(to: root.appendingPathComponent("Defaults.kt"), atomically: true, encoding: .utf8)
             _ = try jvmTool("kotlinc", ["-jvm-default=disable", "Defaults.kt", "-d", "defaults.jar"], root: root)
             let dependency = root.appendingPathComponent("defaults.jar").path
-            let result = try compile("""
+            try assertJVMOutputInWorkspace(
+                """
             import dependency.Detailed
             import dependency.Options
 
@@ -37,13 +38,13 @@ extension JVMBackendTests {
                 val customized: Options = Customized()
                 println(customized.describe("value"))
             }
-            """, root: root, mode: .jvmJar, classpath: [dependency])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java([
-                "-cp", root.appendingPathComponent("hello.jar").path + ":" + dependency + ":" + m11Runtime(), "HelloKt",
-            ])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "option\noption value\ncustom=value\n")
+            """,
+                root: root,
+                expected: "option\noption value\ncustom=value\n",
+                classpath: [dependency],
+                runtimeClasspath: m11Runtime().components(separatedBy: ":"),
+                useJarLauncher: false
+            )
         }
     }
 }

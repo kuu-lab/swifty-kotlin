@@ -129,25 +129,27 @@ package enum AndroidSDKLocator {
                     isDirectory: &isDirectory
                 ) && isDirectory.boolValue
             }
-            .sorted(by: versionDescending)
-        if let version {
-            guard versions.contains(version) else {
-                throw AndroidSDKError.buildToolsNotFound(
-                    "Requested version '\(version)' is not installed (have: \(versions.joined(separator: ", ")))."
-                )
+
+        switch requireLeanResult(LeanParser.androidBuildToolsPlan(versions, requested: version)) {
+        case let .useRequested(requested):
+            return buildToolsRoot.appendingPathComponent(requested, isDirectory: true)
+        case let .missingRequested(requested, installed):
+            let names = installed.map { versions[$0] }.joined(separator: ", ")
+            throw AndroidSDKError.buildToolsNotFound(
+                "Requested version '\(requested)' is not installed (have: \(names))."
+            )
+        case let .probe(order, fallback):
+            let executable = order.first { candidate in
+                let dir = buildToolsRoot.appendingPathComponent(versions[candidate], isDirectory: true)
+                return fileManager.isExecutableFile(atPath: dir.appendingPathComponent("d8").path)
             }
-            return buildToolsRoot.appendingPathComponent(version, isDirectory: true)
-        }
-        for candidate in versions {
-            let dir = buildToolsRoot.appendingPathComponent(candidate, isDirectory: true)
-            if fileManager.isExecutableFile(atPath: dir.appendingPathComponent("d8").path) {
-                return dir
-            }
-        }
-        guard let newest = versions.first else {
+            let selected = requireLeanResult(
+                LeanParser.androidBuildToolsSelection(executable: executable, fallback: fallback)
+            )
+            return buildToolsRoot.appendingPathComponent(versions[selected], isDirectory: true)
+        case .empty:
             throw AndroidSDKError.buildToolsNotFound("\(buildToolsRoot.path) is empty.")
         }
-        return buildToolsRoot.appendingPathComponent(newest, isDirectory: true)
     }
 
     private static func resolveAndroidJar(sdkRoot: URL, compileSdk: String?) throws -> String? {
@@ -166,21 +168,20 @@ package enum AndroidSDKLocator {
                 candidates.append((version, jar))
             }
         }
-        if let compileSdk {
-            // Platform directory names vary ("android-36" vs "android-37.0"),
-            // so compare the numeric components rather than the raw string.
-            guard let match = candidates.first(where: {
-                platformVersionMatches($0.version, compileSdk)
-            }) else {
-                let installed = candidates.map(\.version).sorted(by: versionDescending)
-                throw AndroidSDKError.platformNotFound(
-                    "Requested compile SDK '\(compileSdk)' is not installed"
-                        + (installed.isEmpty ? "." : " (have: \(installed.joined(separator: ", "))).")
-                )
-            }
-            return match.jar.path
+        switch requireLeanResult(
+            LeanParser.androidSDKPlatformSelection(candidates.map(\.version), requested: compileSdk)
+        ) {
+        case .empty:
+            return nil
+        case let .selected(index):
+            return candidates[index].jar.path
+        case let .requestedMissing(requested, installed):
+            let versions = installed.map { candidates[$0].version }.joined(separator: ", ")
+            throw AndroidSDKError.platformNotFound(
+                "Requested compile SDK '\(requested)' is not installed"
+                    + (installed.isEmpty ? "." : " (have: \(versions)).")
+            )
         }
-        return candidates.max { versionAscending($0.version, $1.version) }?.jar.path
     }
 
     private static func toolPath(in directory: URL, named name: String) -> String {
@@ -190,10 +191,6 @@ package enum AndroidSDKLocator {
     private static func optionalToolPath(in directory: URL, named name: String) -> String? {
         let path = toolPath(in: directory, named: name)
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
-    }
-
-    private static func platformVersionMatches(_ lhs: String, _ rhs: String) -> Bool {
-        requireLeanResult(LeanParser.androidSDKPlatformVersionMatches(lhs, rhs))
     }
 
     private static func versionDescending(_ lhs: String, _ rhs: String) -> Bool {

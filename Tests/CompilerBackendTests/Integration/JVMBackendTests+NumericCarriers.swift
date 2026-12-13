@@ -68,12 +68,7 @@ extension JVMBackendTests {
         "fun <T : Number?> bad(v: T) = v * v",
     ])
     func numericCarrierRecognitionDoesNotAcceptNonNumericBounds(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error })
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-        }
+        try assertJVMDiagnostics(source, severity: .error, forbidICE: true)
     }
 }
 #endif

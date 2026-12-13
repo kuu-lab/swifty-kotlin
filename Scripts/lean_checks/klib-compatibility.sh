@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.(KlibManifestTests|KlibCompatibilityLeanParityTests)/' "$@"
+run_lean_check '^CompilerCoreTests\.(KlibManifestTests|KlibManifestVersionTests|KlibCompatibilityLeanParityTests)/' "$@"

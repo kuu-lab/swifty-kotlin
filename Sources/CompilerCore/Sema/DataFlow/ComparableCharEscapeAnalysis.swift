@@ -31,6 +31,12 @@
 /// the returned set. Storage lowering is untouched — the local stays boxed —
 /// `kk_char_compareTo` unboxes either representation.
 final class ComparableCharEscapeAnalyzer {
+    private struct UseSite {
+        let use: ComparableCharUse
+        let symbol: SymbolID
+        let copyTarget: SymbolID?
+    }
+
     private let ast: ASTModule
     private let symbols: SymbolTable
     private let types: TypeSystem
@@ -39,8 +45,8 @@ final class ComparableCharEscapeAnalyzer {
 
     private var candidates: Set<SymbolID> = []
     private var candidateDepth: [SymbolID: Int] = [:]
-    private var escaped: Set<SymbolID> = []
-    private var nonCharWritten: Set<SymbolID> = []
+    private var uses: [UseSite] = []
+    private var boxed: Set<SymbolID> = []
     private var unionParent: [SymbolID: SymbolID] = [:]
     private var candidateOrder: [SymbolID] = []
     private var copyEdges: [(source: SymbolID, target: SymbolID)] = []
@@ -59,27 +65,22 @@ final class ComparableCharEscapeAnalyzer {
                 collectDecl(declID, depth: 0)
             }
         }
+        guard !candidates.isEmpty else { return [] }
         for file in ast.sortedFiles {
             for declID in file.topLevelDecls {
-                classifyDecl(declID, depth: 0)
+                eachDeclChild(of: declID, depth: 1) { [self] exprID, depth, isStatement in
+                    collectUses(exprID, depth: depth, statement: isStatement)
+                }
             }
         }
-        if let leanResult = unboxedComponentsWithLean() {
-            return leanResult
-        }
-        return unboxedComponentsLegacy()
+        classifyUses()
+        return unboxedComponentsWithLean()
     }
 
-    private func unboxedComponentsLegacy() -> Set<SymbolID> {
-        var result: Set<SymbolID> = []
-        for symbol in candidates where componentIsUnboxed(symbol) {
-            result.insert(symbol)
+    private func unboxedComponentsWithLean() -> Set<SymbolID> {
+        guard candidateOrder.count < 65536, copyEdges.count < 65536 else {
+            preconditionFailure("Too many Comparable<Char> components for the Lean encoding")
         }
-        return result
-    }
-
-    private func unboxedComponentsWithLean() -> Set<SymbolID>? {
-        guard candidateOrder.count < 65536, copyEdges.count < 65536 else { return nil }
         var indexBySymbol: [SymbolID: Int] = [:]
         indexBySymbol.reserveCapacity(candidateOrder.count)
         for (index, symbol) in candidateOrder.enumerated() {
@@ -92,28 +93,32 @@ final class ComparableCharEscapeAnalyzer {
         }
 
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(copyEdges.count * 4 + (escaped.count + nonCharWritten.count) * 2)
+        bytes.reserveCapacity(copyEdges.count * 4 + boxed.count * 2)
         for edge in copyEdges {
             guard let sourceIndex = indexBySymbol[edge.source],
                   let targetIndex = indexBySymbol[edge.target]
-            else { return nil }
+            else {
+                preconditionFailure("Comparable<Char> copy edge referenced an unknown candidate")
+            }
             appendUInt16(sourceIndex, to: &bytes)
             appendUInt16(targetIndex, to: &bytes)
         }
-        let badSymbols = escaped.union(nonCharWritten).sorted { $0.rawValue < $1.rawValue }
-        guard badSymbols.count < 65536 else { return nil }
+        let badSymbols = boxed.sorted { $0.rawValue < $1.rawValue }
+        guard badSymbols.count < 65536 else {
+            preconditionFailure("Too many escaped Comparable<Char> symbols for the Lean encoding")
+        }
         var badIndices: [Int] = []
         for symbol in badSymbols {
             guard let index = indexBySymbol[symbol] else { continue }
             badIndices.append(index)
             appendUInt16(index, to: &bytes)
         }
-        guard let indices = LeanParser.comparableCharComponents(
+        let indices = requireLeanResult(LeanParser.comparableCharComponents(
             bytes: bytes,
             candidateCount: candidateOrder.count,
             edgeCount: copyEdges.count,
             badCount: badIndices.count
-        ) else { return nil }
+        ))
         return Set(indices.map { candidateOrder[$0] })
     }
 
@@ -172,16 +177,6 @@ final class ComparableCharEscapeAnalyzer {
 
     private func recordCopy(source: SymbolID, target: SymbolID) {
         copyEdges.append((source: source, target: target))
-    }
-
-    private func componentIsUnboxed(_ symbol: SymbolID) -> Bool {
-        let root = unionFind(symbol)
-        for member in candidates where unionFind(member) == root {
-            if escaped.contains(member) || nonCharWritten.contains(member) {
-                return false
-            }
-        }
-        return true
     }
 
     private func eachChildExpr(
@@ -485,144 +480,140 @@ final class ComparableCharEscapeAnalyzer {
         }
     }
 
-    private func classifyDecl(_ declID: DeclID, depth: Int) {
-        eachDeclChild(of: declID, depth: depth + 1) { [self] exprID, exprDepth, isStatement in
-            classifyExpr(exprID, depth: exprDepth, statement: isStatement)
-        }
-    }
-
-    private func nonEscapingOperand(_ exprID: ExprID, depth: Int) {
-        if let symbol = candidateRead(exprID) {
-            if depth > candidateDepth[symbol]! {
-                escaped.insert(symbol)
+    private func classifyUses() {
+        let facts = uses.map(\.use)
+        let decisions = LeanParser.classifyComparableCharUses(facts) ?? facts.map(\.legacyDecision)
+        for (site, decision) in zip(uses, decisions) {
+            switch decision {
+            case .ignore:
+                break
+            case .box:
+                boxed.insert(site.symbol)
+            case .copy:
+                guard let target = site.copyTarget else {
+                    boxed.insert(site.symbol)
+                    continue
+                }
+                recordCopy(source: site.symbol, target: target)
+                unionCopy(target, site.symbol)
             }
-        } else {
-            classifyExpr(exprID, depth: depth, statement: false)
         }
     }
 
-    private func classifyCopyTarget(
-        sourceSymbol: SymbolID,
-        targetExprID: ExprID,
-        depth: Int
+    private func collectRead(
+        _ symbol: SymbolID,
+        kind: ComparableCharUseKind,
+        depth: Int,
+        flags: ComparableCharUseFlags = [],
+        copyTarget: SymbolID? = nil
     ) {
-        guard depth <= candidateDepth[sourceSymbol]! else {
-            escaped.insert(sourceSymbol)
-            return
-        }
-        guard let target = bindings.identifierSymbols[targetExprID],
-              candidates.contains(target)
-        else {
-            escaped.insert(sourceSymbol)
-            return
-        }
-        recordCopy(source: sourceSymbol, target: target)
-        unionCopy(target, sourceSymbol)
+        var flags = flags
+        if copyTarget != nil { flags.insert(.candidateTarget) }
+        let use = ComparableCharUse(
+            kind: kind,
+            flags: flags,
+            depth: UInt64(depth),
+            declarationDepth: UInt64(candidateDepth[symbol]!)
+        )
+        uses.append(UseSite(use: use, symbol: symbol, copyTarget: copyTarget))
     }
 
-    private func classifyExpr(_ exprID: ExprID, depth: Int, statement: Bool) {
+    private func collectOperand(
+        _ exprID: ExprID,
+        kind: ComparableCharUseKind,
+        depth: Int,
+        flags: ComparableCharUseFlags = []
+    ) {
+        if let symbol = candidateRead(exprID, allowNullAssert: kind == .memberReceiver) {
+            collectRead(symbol, kind: kind, depth: depth, flags: flags)
+        } else {
+            collectUses(exprID, depth: depth, statement: false)
+        }
+    }
+
+    private func collectWrite(target exprID: ExprID, value: ExprID, depth: Int) {
+        let target = bindings.identifierSymbols[exprID].flatMap { candidates.contains($0) ? $0 : nil }
+        if let source = candidateRead(value) {
+            collectRead(source, kind: .copySource, depth: depth, copyTarget: target)
+            return
+        }
+        if let target {
+            let flags: ComparableCharUseFlags = isCharValue(value) ? .charValue : []
+            uses.append(UseSite(
+                use: ComparableCharUse(kind: .assignmentValue, flags: flags), symbol: target, copyTarget: nil
+            ))
+        }
+        collectUses(value, depth: depth, statement: false)
+    }
+
+    private func collectUses(_ exprID: ExprID, depth: Int, statement: Bool) {
         guard let expr = ast.arena.expr(exprID) else {
             return
         }
         switch expr {
         case .nameRef:
-            if let symbol = candidateRead(exprID), !statement || depth > candidateDepth[symbol]! {
-                escaped.insert(symbol)
+            if let symbol = candidateRead(exprID) {
+                collectRead(symbol, kind: statement ? .statement : .value, depth: depth)
             }
 
         case let .localDecl(_, _, _, initializer, isDelegated, _, _):
-            let symbol = bindings.identifierSymbols[exprID]
-            if isDelegated {
-                if let initializer { classifyExpr(initializer, depth: depth, statement: false) }
-            } else if let initializer {
-                if let source = candidateRead(initializer) {
-                    classifyCopyTarget(sourceSymbol: source, targetExprID: exprID, depth: depth)
+            if let initializer {
+                if isDelegated {
+                    collectUses(initializer, depth: depth, statement: false)
                 } else {
-                    if let symbol, candidates.contains(symbol), !isCharValue(initializer) {
-                        nonCharWritten.insert(symbol)
-                    }
-                    classifyExpr(initializer, depth: depth, statement: false)
+                    collectWrite(target: exprID, value: initializer, depth: depth)
                 }
             }
 
         case let .localAssign(_, value, _):
-            let target = bindings.identifierSymbols[exprID]
-            if let target, candidates.contains(target) {
-                if let source = candidateRead(value) {
-                    if depth > candidateDepth[source]! {
-                        escaped.insert(source)
-                    } else {
-                        recordCopy(source: source, target: target)
-                        unionCopy(target, source)
-                    }
-                } else {
-                    if !isCharValue(value) {
-                        nonCharWritten.insert(target)
-                    }
-                    classifyExpr(value, depth: depth, statement: false)
-                }
-            } else {
-                classifyExpr(value, depth: depth, statement: false)
-            }
+            collectWrite(target: exprID, value: value, depth: depth)
 
         case let .compoundAssign(_, _, value, _):
             if let symbol = bindings.identifierSymbols[exprID], candidates.contains(symbol) {
-                escaped.insert(symbol)
-                nonCharWritten.insert(symbol)
+                uses.append(UseSite(
+                    use: ComparableCharUse(kind: .compoundAssignment), symbol: symbol, copyTarget: nil
+                ))
             }
-            classifyExpr(value, depth: depth, statement: false)
+            collectUses(value, depth: depth, statement: false)
 
         case let .memberCall(receiver, callee, _, args, _),
              let .safeMemberCall(receiver, callee, _, args, _):
-            if callee == compareToName, args.count == 1,
-               let symbol = candidateRead(receiver, allowNullAssert: true)
-            {
-                if depth > candidateDepth[symbol]! {
-                    escaped.insert(symbol)
-                }
-                for arg in args {
-                    classifyExpr(arg.expr, depth: depth, statement: false)
-                }
-            } else {
-                classifyExpr(receiver, depth: depth, statement: false)
-                for arg in args {
-                    classifyExpr(arg.expr, depth: depth, statement: false)
-                }
+            var flags: ComparableCharUseFlags = []
+            if callee == compareToName { flags.insert(.namedCompareTo) }
+            if args.count == 1 { flags.insert(.singleArgument) }
+            collectOperand(receiver, kind: .memberReceiver, depth: depth, flags: flags)
+            for arg in args {
+                collectUses(arg.expr, depth: depth, statement: false)
             }
 
         case let .binary(op, lhs, rhs, _):
-            switch op {
-            case .equal, .notEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual:
-                nonEscapingOperand(lhs, depth: depth)
-                nonEscapingOperand(rhs, depth: depth)
-            default:
-                classifyExpr(lhs, depth: depth, statement: false)
-                classifyExpr(rhs, depth: depth, statement: false)
-            }
+            let kind = ComparableCharUseKind(binaryOp: op)
+            collectOperand(lhs, kind: kind, depth: depth)
+            collectOperand(rhs, kind: kind, depth: depth)
 
         case let .isCheck(subject, _, _, _), let .asCast(subject, _, _, _):
-            nonEscapingOperand(subject, depth: depth)
+            collectOperand(subject, kind: .typeSubject, depth: depth)
 
         case let .whenExpr(subject, branches, elseExpr, _):
             if let subject {
-                nonEscapingOperand(subject, depth: depth)
+                collectOperand(subject, kind: .whenSubject, depth: depth)
             }
             for branch in branches {
                 for condition in branch.conditions {
-                    classifyExpr(condition, depth: depth, statement: false)
+                    collectUses(condition, depth: depth, statement: false)
                 }
                 if let guardExpr = branch.guard_ {
-                    classifyExpr(guardExpr, depth: depth, statement: false)
+                    collectUses(guardExpr, depth: depth, statement: false)
                 }
-                classifyExpr(branch.body, depth: depth, statement: false)
+                collectUses(branch.body, depth: depth, statement: false)
             }
             if let elseExpr {
-                classifyExpr(elseExpr, depth: depth, statement: false)
+                collectUses(elseExpr, depth: depth, statement: false)
             }
 
         default:
             eachChildExpr(of: exprID, depth: depth) { [self] child, childDepth, isStatement in
-                classifyExpr(child, depth: childDepth, statement: isStatement)
+                collectUses(child, depth: childDepth, statement: isStatement)
             }
         }
     }
