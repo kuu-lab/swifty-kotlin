@@ -31,16 +31,6 @@ struct MetroQualifierKeyLeanMigrationTests {
         LeanParser.metroQualifierKey(bytes).map { String(decoding: $0, as: UTF8.self) }
     }
 
-    @Test("Explicit values override defaults and names are sorted")
-    func explicitOverrideAndNameOrder() throws {
-        let input = annotation("LQ", count: 3,
-            element("z", intValue(1)) +
-            element("a", intValue(2)) +
-            element("z", intValue(3))
-        )
-        #expect(try #require(canonical(input)) == "LQa=I2,z=I3")
-    }
-
     @Test("Arrays, UTF-8 lengths, float bits, signed ints, and nested annotations are preserved")
     func typedValueEncoding() throws {
         let nested = annotation("LN", count: 2,

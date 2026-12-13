@@ -1,4 +1,4 @@
-import ParserProofs.NestedCallTypeContainment
+import ParserProofs.TypeSAMSubtype
 
 namespace ParserProofs.Tests.NestedCallTypeContainment
 

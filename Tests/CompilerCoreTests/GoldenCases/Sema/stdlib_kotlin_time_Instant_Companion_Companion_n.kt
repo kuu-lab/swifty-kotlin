@@ -2,7 +2,7 @@ import kotlin.time.Instant
 import kotlin.time.isDistantFuture
 import kotlin.time.isDistantPast
 
-// KUU-1597 Sema owner: pin Instant factory/parser and boundary-property resolution; runtime outcomes stay in Scripts/diff_cases/stdlib_kotlin_time_Instant_Companion_Companion_n.kt.
+// KUU-1597 Sema owner: pin Instant factory/parser and boundary-property resolution.
 fun main() {
     val fromLong: Instant = Instant.fromEpochSeconds(0L, 123_456_789L)
     val fromInt: Instant = Instant.fromEpochSeconds(0L, 123_456_789)

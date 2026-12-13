@@ -17,7 +17,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "compute", in: module, interner: ctx.interner)
@@ -60,7 +60,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "doWork", in: module, interner: ctx.interner)
@@ -100,7 +100,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "f4", in: module, interner: ctx.interner)
@@ -142,7 +142,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "loopWithBreak", in: module, interner: ctx.interner)
@@ -195,7 +195,7 @@ struct FinallyExecutionOnControlFlowTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "loopWithContinue", in: module, interner: ctx.interner)
