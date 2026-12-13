@@ -1,10 +1,10 @@
-import ParserProofs.ClassRefReceiverNullability
+import ParserProofs.TypeAliasNullReified
 
 namespace ParserProofs.Tests.ClassRefReceiverNullability
 
 open ParserProofs.ClassRefReceiverNullability
 
-example : canBeNull #[.leaf true] true true = false := by native_decide
+example : canBeNull #[.leaf true] true true = false := by decide
 example : canBeNull #[.leaf true] false true = true := by native_decide
 example : canBeNull #[.leaf true] true false = true := by native_decide
 example : canBeNull #[.leaf false] false false = false := by native_decide

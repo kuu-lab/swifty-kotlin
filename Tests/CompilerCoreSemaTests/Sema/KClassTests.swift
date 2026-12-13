@@ -297,7 +297,7 @@ struct KClassIsInstanceTests {
             val k: KClass<*> = Int::class
             println(k.isInstance(42))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -316,7 +316,7 @@ struct KClassIsInstanceTests {
         fun safeCastTyped(k: KClass<Int>): Int? = k.safeCast("other")
         fun castContravariant(k: KClass<in Int>): Any = k.cast(42)
         fun name(k: KClass<*>): String? = k.simpleName
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -325,7 +325,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         import kotlin.reflect.cast
         fun wrong(k: KClass<Int>): String = k.cast(42)
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0469"])
     }
@@ -335,7 +335,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         fun <T : Any> KClass<T>.consume(value: T) {}
         fun wrong(k: KClass<*>) { k.consume(42) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -345,7 +345,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         import kotlin.reflect.cast
         fun wrong(k: KClass<\(projection)>): Int = k.cast(42)
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-TYPE-0001" })
     }
 
@@ -354,7 +354,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         fun <T : Any> KClass<T>.read(): T? = null
         fun wrong(k: KClass<*>): Any? = k.read<Any>()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -364,7 +364,7 @@ struct KClassIsInstanceTests {
         fun <T : Any> KClass<T>.readValue(): T? = null
         fun star(k: KClass<*>): Any? = k.readValue()
         fun projected(k: KClass<in Int>): Any? = k.readValue()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -373,7 +373,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         fun <T : Number> KClass<T>.numeric(): Boolean = true
         fun wrong(k: KClass<*>): Boolean = k.numeric()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -382,7 +382,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         fun <T : Any, U : T> KClass<T>.consumeIndirect(value: U) {}
         fun wrong(k: KClass<*>) { k.consumeIndirect(42) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -391,7 +391,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         inline fun <reified T : Any> KClass<T>.reifiedRead(): Boolean = true
         fun wrong(k: KClass<*>): Boolean = k.reifiedRead()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -401,7 +401,7 @@ struct KClassIsInstanceTests {
         import kotlin.reflect.KClass
         inline fun <reified T : Any> KClass<T>.reifiedRead(): Boolean = true
         fun wrong(k: KClass<\(projection)>): Boolean = k.reifiedRead()
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-REIFIED", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-REIFIED" })
     }
@@ -412,7 +412,7 @@ struct KClassIsInstanceTests {
         inline fun <reified T : Any> KClass<T>.reifiedRead(): Boolean = true
         fun ok(k: KClass<Int>): Boolean = k.reifiedRead()
         inline fun <reified U : Any> fwd(k: KClass<U>): Boolean = k.reifiedRead()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -422,7 +422,7 @@ struct KClassIsInstanceTests {
         class Box<T>
         fun <T : Any> KClass<T>.boxed(): Box<T>? = null
         fun wrong(k: KClass<*>): Box<Any>? = k.boxed()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -433,7 +433,7 @@ struct KClassIsInstanceTests {
             fun KClass<T>.readOnly(): Boolean = true
         }
         fun Holder<Any>.wrong(k: KClass<*>): Boolean = k.readOnly()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -591,7 +591,7 @@ struct KClassSingletonPropertyTests {
         fun subclasses(): List<KClass<out Root>> = Root::class.sealedSubclasses
         fun projected(k: KClass<in Obj>): Any? = k.objectInstance
         fun erased(k: KClass<*>): Any? = k.objectInstance
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-ABSTRACT" })
     }
@@ -600,7 +600,7 @@ struct KClassSingletonPropertyTests {
         let ctx = try semaContext(from: """
         import kotlin.reflect.KClass
         fun wrong(k: KClass<in String>): String? = k.objectInstance
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
@@ -609,7 +609,7 @@ struct KClassSingletonPropertyTests {
         let ctx = try kirContext(from: """
         fun <T> typeOf(): Int = 7
         fun main() { println(typeOf<Int>()) }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)

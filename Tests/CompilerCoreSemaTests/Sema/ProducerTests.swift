@@ -41,7 +41,7 @@ struct ProducerSetterMetadataRoundTripTests {
             private var hidden: Int = 1
                 set(v) { field = v }
         }
-        """, moduleName: "SetterProducer")
+        """, moduleName: "SetterProducer", includeStdlib: true)
         #expect(!producer.diagnostics.hasError, "\(producer.diagnostics.diagnostics)")
         let producerSema = try #require(producer.sema)
         let producerModule = try #require(producer.kir)
@@ -130,7 +130,8 @@ struct ProducerSetterMetadataRoundTripTests {
         """
         try withTemporaryFile(contents: consumerSource) { path in
             let consumer = makeCompilationContext(
-                inputs: [path], moduleName: "SetterConsumer", searchPaths: [directory.path]
+                inputs: [path], moduleName: "SetterConsumer", searchPaths: [directory.path],
+                                                              includeStdlib: true
             )
             try runToKIR(consumer)
             #expect(!consumer.diagnostics.hasError, "\(consumer.diagnostics.diagnostics)")
@@ -267,7 +268,7 @@ struct ProducerFlowBuilderInferenceTests {
     @Test(arguments: [false, true])
     func receiverMembersInferTypesAndPreserveSelectedLauncherABI(fromSource: Bool) throws {
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_flow_builder_inference.kt"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.kt"), encoding: .utf8)
         let context = try frontend([source, """
         package shadow
         class LocalSink<T> { fun put(value: T) {} }

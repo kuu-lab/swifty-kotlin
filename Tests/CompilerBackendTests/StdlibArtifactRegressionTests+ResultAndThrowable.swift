@@ -50,7 +50,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/throwable_constructor_property_override.kt"
+            "Tests/SharedFixtures/Kotlin/throwable_constructor_property_override.kt"
         ), encoding: .utf8)
 
         try withTemporaryFile(contents: source) { userPath in
@@ -198,7 +198,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/result_inline_suspend.kt"
+            "Tests/SharedFixtures/Kotlin/result_inline_suspend.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { path in
             let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
