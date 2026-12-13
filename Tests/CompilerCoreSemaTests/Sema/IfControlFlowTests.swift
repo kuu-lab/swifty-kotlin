@@ -219,7 +219,7 @@ struct IfExpressionElseRequiredTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // 0-13: every else-less `if` consumed as an expression is rejected
@@ -296,7 +296,7 @@ struct IfExpressionElseRequiredTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let statementTailDiags = diagnosticsForPath(paths[0], in: ctx)
@@ -349,7 +349,7 @@ struct IfExpressionElseRequiredTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let diags = diagnosticsForPath(paths[0], in: ctx)

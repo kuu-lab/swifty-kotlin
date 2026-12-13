@@ -9,7 +9,7 @@ struct EnumBaseStringificationTests {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Scripts/diff_cases/enum_base_stringification.kt")
+        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/enum_base_stringification.kt")
         try compileAndRun(
             source: String(contentsOf: fixture, encoding: .utf8),
             expected: String(contentsOf: fixture.deletingPathExtension().appendingPathExtension("expected"), encoding: .utf8),

@@ -11,7 +11,7 @@ import TestStdlibCache
 struct KIRInterpreterTests {
     private func interpret(_ source: String, artifact: Bool = true) throws -> KIRInterpreterOutcome {
         if artifact { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource(source, emit: .executable, allowDefaultStdlibLibrary: artifact)
+        let ctx = makeContextFromSource(source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: artifact)
         try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError)
         return KIRInterpreter.run(context: ctx)
