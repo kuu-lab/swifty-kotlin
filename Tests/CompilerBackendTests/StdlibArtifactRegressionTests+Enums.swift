@@ -104,7 +104,7 @@ extension StdlibArtifactRegressionTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let inputPath = repoRoot.appendingPathComponent("Scripts/diff_cases/enum_companion_init.kt").path
+        let inputPath = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/enum_companion_init.kt").path
         let outputPath = directory.appendingPathComponent("enum_companion_init").path
         let options = CompilerOptions(
             moduleName: "JetBrainsEnumCompanionInit",
@@ -151,7 +151,7 @@ extension StdlibArtifactRegressionTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let inputPath = repoRoot.appendingPathComponent("Scripts/diff_cases/enum_companion_init.kt").path
+        let inputPath = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/enum_companion_init.kt").path
         let outputPath = directory.appendingPathComponent("enum_companion_init").path
         let options = CompilerOptions(
             moduleName: "JetBrainsEnumCompanionInitSource",
@@ -176,7 +176,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/enum_values_reified.kt"
+            "Tests/SharedFixtures/Kotlin/enum_values_reified.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
@@ -200,7 +200,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/enum_values_reified_noinline_lambda.kt"
+            "Tests/SharedFixtures/Kotlin/enum_values_reified_noinline_lambda.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { path in
             let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path

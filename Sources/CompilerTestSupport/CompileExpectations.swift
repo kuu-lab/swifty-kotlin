@@ -161,7 +161,7 @@ private func compileContext(
     moduleName: String,
     emit: EmitMode,
     frontendFlags: [String],
-    includeStdlib: Bool,
+    includeStdlib: Bool?,
     stdlibLibraryPath: String?,
     allowDefaultStdlibLibrary: Bool,
     sourceLocation: Testing.SourceLocation
@@ -178,7 +178,8 @@ private func compileContext(
         frontendFlags: frontendFlags,
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
-        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        reuseBundledStdlib: true
     )
     for (path, source) in zip(fakePaths, sources) {
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
@@ -201,7 +202,7 @@ func semaContext(
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -226,7 +227,7 @@ func semaContext(
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -251,7 +252,7 @@ func kirContext(
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -276,7 +277,7 @@ func kirContext(
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -301,7 +302,7 @@ func loweringContext(
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
@@ -326,7 +327,7 @@ func loweringContext(
     moduleName: String = "TestModule",
     emit: EmitMode = .kirDump,
     frontendFlags: [String] = [],
-    includeStdlib: Bool = true,
+    includeStdlib: Bool? = nil,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = false,
     sourceLocation: Testing.SourceLocation = #_sourceLocation

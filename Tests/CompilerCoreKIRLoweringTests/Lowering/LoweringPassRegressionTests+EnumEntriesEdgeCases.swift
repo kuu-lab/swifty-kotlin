@@ -414,7 +414,7 @@ extension LoweringPassRegressionTests {
 
         fun useEntries() = enumEntries<Color>()
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError,
                 "enumEntries<Color>() should compile without diagnostics")
@@ -439,7 +439,7 @@ extension LoweringPassRegressionTests {
             println(v.size)
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError,
                 "Direction.values() should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -479,7 +479,7 @@ extension LoweringPassRegressionTests {
             println(Direction.entries.size)
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError,
                 "Direction.entries.forEach{}/.size should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -508,7 +508,7 @@ extension LoweringPassRegressionTests {
             println(enumEntries<Direction>()[1])
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError,
                 "entries[0]/enumEntries<T>()[1] should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -535,7 +535,7 @@ extension LoweringPassRegressionTests {
             println(v.size)
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError,
                 "Outer.Direction.values() should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -584,7 +584,7 @@ extension LoweringPassRegressionTests {
             println(Outer.Direction.entries.size)
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError,
                 "Outer.Direction.entries.forEach{}/.size should compile without diagnostics: \(ctx.diagnostics.diagnostics.map(\.message))")

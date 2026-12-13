@@ -14,7 +14,7 @@ extension JVMBackendTests {
                     .deletingLastPathComponent()
                     .deletingLastPathComponent()
                     .deletingLastPathComponent()
-                    .appendingPathComponent("Scripts/diff_cases/enum_values_reified_jvm.kt"),
+                    .appendingPathComponent("Tests/SharedFixtures/Kotlin/enum_values_reified_jvm.kt"),
                 encoding: .utf8
             )
             let app = try m22Build(

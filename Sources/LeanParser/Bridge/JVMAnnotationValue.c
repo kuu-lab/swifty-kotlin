@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_jvm_annotation_value_compute(size_t context, size_t count, uint8_t skip);
-extern uint64_t kswiftk_lean_jvm_annotation_constant_compute(size_t context, size_t count, uint8_t wide);
-
 typedef void (*emit_annotation_entry_fn)(void *, uint64_t);
 
 uint8_t kswiftk_lean_jvm_annotation_byte_at(size_t context, size_t index) {

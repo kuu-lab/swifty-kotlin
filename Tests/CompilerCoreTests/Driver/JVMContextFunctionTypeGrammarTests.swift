@@ -29,7 +29,7 @@ import Testing
         "fun take(f: context((String, Int) -> String, List<Int?>) () -> String) { println(f) }",
     ])
     func acceptsContextualFunctionTypes(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -41,7 +41,7 @@ import Testing
         "fun take(f: context(String) String) { println(f) }",
     ])
     func rejectsMalformedContextualFunctionTypes(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         assertExpectedDiagnostics([.error("KSWIFTK-JVM-0001")], in: context)
