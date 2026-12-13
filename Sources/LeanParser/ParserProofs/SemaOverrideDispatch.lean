@@ -319,10 +319,9 @@ def amScan (params : AMParams) (paramCount argCount : Nat) (args : List AMArg) :
     requiredTree := requiredTree, callableTree := callableTree, mappingReversed := [] }
   let rec go (st : AMState) (argIndex : Nat) : List AMArg → Option AMState
     | [] => some st
-    | a :: rest =>
-      match amStep params paramCount argCount st argIndex a with
-      | none => none
-      | some st' => go st' (argIndex + 1) rest
+    | a :: rest => do
+      let st' ← amStep params paramCount argCount st argIndex a
+      go st' (argIndex + 1) rest
   match go initial 0 args with
   | none => .failure
   | some st =>
@@ -409,16 +408,14 @@ def classify (superclassMembers : List Nat) (uncovered : List InterfaceProvider)
     Option Conflict :=
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
-  else
-    match (uncovered.map (·.depth)).min? with
-    | none => none
-    | some depth =>
-      let nearest := uncovered.filter (·.depth == depth)
-      let branches := (nearest.map (·.directInterface)).eraseDups
-      if nearest.any (·.isConcrete) && 1 < (nearest.map (·.implementation)).eraseDups.length &&
-          1 < branches.length then
-        some (.interfaces (branches.mergeSort (· ≤ ·)))
-      else none
+  else do
+    let depth ← (uncovered.map (·.depth)).min?
+    let nearest := uncovered.filter (·.depth == depth)
+    let branches := (nearest.map (·.directInterface)).eraseDups
+    if nearest.any (·.isConcrete) && 1 < (nearest.map (·.implementation)).eraseDups.length &&
+        1 < branches.length then
+      some (.interfaces (branches.mergeSort (· ≤ ·)))
+    else none
 
 def decide (inherits : Nat → Nat → Bool) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=

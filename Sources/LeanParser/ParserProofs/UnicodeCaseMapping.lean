@@ -658,13 +658,11 @@ def upperScalarRanges : List ScalarRange := [
   { start := 127344, stop := 127369, step := 1 }
 ]
 
-def caseRangeTarget (ranges : List CaseRange) (n : Nat) : Option Nat :=
-  match ranges.find? (fun range =>
-    range.start <= n && n <= range.stop && (n - range.start) % range.step == 0) with
-  | some range =>
-    let target := Int.ofNat n + range.delta
-    if 0 <= target then some target.toNat else none
-  | none => none
+def caseRangeTarget (ranges : List CaseRange) (n : Nat) : Option Nat := do
+  let range ← ranges.find? fun range =>
+    range.start <= n && n <= range.stop && (n - range.start) % range.step == 0
+  let target := Int.ofNat n + range.delta
+  if 0 <= target then some target.toNat else none
 
 def upperSimpleTarget (n : Nat) : Option Nat :=
   caseRangeTarget upperCaseRanges n

@@ -498,7 +498,7 @@ extension LoweringPassRegressionTests {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let fixture = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/annotation_target_metadata_factory.kt"
+            "Tests/SharedFixtures/Kotlin/annotation_target_metadata_factory.kt"
         ), encoding: .utf8)
         let main = try #require(fixture.range(of: "fun main() {"))
         let source = String(fixture[..<main.lowerBound]) + "fun main() {}"
