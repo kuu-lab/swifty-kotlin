@@ -297,19 +297,44 @@ struct MemberRuntimeDispatchTests {
     }
 
     @Test func testStringRuntimeDispatchUsesFlatStringTable() {
-        let cases: [(String, Int, String, Bool, MemberRuntimeArgumentMode, MemberRuntimeThrownResultMode)] = [
-            ("lowercase", 0, runtimeABIName(.stringLowercaseFlat), false, .lowered, .none),
-            ("singleOrNull", 0, runtimeABIName(.stringSingleOrNullFlat), false, .lowered, .none),
+        let cases: [(String, Int, String, Bool)] = [
+            ("lowercase", 0, runtimeABIName(.stringLowercaseFlat), false),
+            ("uppercase", 0, "kk_string_uppercase_flat", false),
+            ("toDouble", 0, "__kk_string_toDouble_flat", true),
+            ("toDoubleOrNull", 0, "__kk_string_toDoubleOrNull_flat", false),
+            ("toFloatOrNull", 0, "__kk_string_toFloatOrNull_flat", false),
+            ("toRegex", 0, "__kk_string_toRegex_flat", false),
+            ("firstOrNull", 0, "__kk_string_firstOrNull_flat", false),
+            ("lastOrNull", 0, "__kk_string_lastOrNull_flat", false),
+            ("singleOrNull", 0, runtimeABIName(.stringSingleOrNullFlat), false),
+            ("get", 1, "__kk_string_get_flat", false),
+            ("compareTo", 1, "kk_string_compareTo_flat", false),
+            ("matches", 1, "__kk_string_matches_regex_flat", false),
+            ("encodeToByteArray", 1, "__kk_string_encodeToByteArray_charset_flat", false),
+            ("toByteArray", 1, "__kk_string_toByteArray_charset_flat", false),
         ]
 
-        for (memberName, arity, expectedLinkName, canThrow, argumentMode, thrownResultMode) in cases {
+        for (memberName, arity, expectedLinkName, canThrow) in cases {
             let key = MemberDispatchKey(receiverKind: .string, memberName: memberName, arity: arity)
             let spec = MemberRuntimeDispatch.stringRuntimeCall(for: key)
             #expect(spec?.runtimeLinkName == expectedLinkName, "String.\(memberName)/\(arity)")
             #expect(spec?.canThrow == canThrow, "String.\(memberName)/\(arity) canThrow")
-            #expect(spec?.argumentMode == argumentMode, "String.\(memberName)/\(arity) argument mode")
-            #expect(spec?.thrownResultMode == thrownResultMode, "String.\(memberName)/\(arity) thrown result")
+            #expect(spec?.argumentMode == .lowered, "String.\(memberName)/\(arity) argument mode")
+            #expect(spec?.thrownResultMode == MemberRuntimeThrownResultMode.none, "String.\(memberName)/\(arity) thrown result")
         }
+    }
+
+    @Test func testStringRuntimeDispatchRejectsOtherReceiversAndArities() {
+        for receiver in [MemberDispatchReceiverKind.charSequence, .list] {
+            let key = MemberDispatchKey(receiverKind: receiver, memberName: "toDouble", arity: 0)
+            #expect(MemberRuntimeDispatch.stringRuntimeCall(for: key) == nil)
+        }
+        for arity in [Int.min, -1, 1, 2, Int.max] {
+            let key = MemberDispatchKey(receiverKind: .string, memberName: "toDouble", arity: arity)
+            #expect(MemberRuntimeDispatch.stringRuntimeCall(for: key) == nil)
+        }
+        let key = MemberDispatchKey(receiverKind: .string, memberName: "toDoublé", arity: 0)
+        #expect(MemberRuntimeDispatch.stringRuntimeCall(for: key) == nil)
     }
 
     @Test func testStringRuntimeDispatchDoesNotOverrideSourceBackedMembers() {
