@@ -1,7 +1,7 @@
 // RF-FIXTURE-021: private constructors (plain class and data class) invoked
 // from the class's own companion factory — the companion is allowed to call
 // the private constructor. Runtime factory output is executed by
-// Scripts/diff_cases/companion_private_access.kt.
+
 package golden.sema
 
 class User private constructor(private val name: String, private val age: Int) {

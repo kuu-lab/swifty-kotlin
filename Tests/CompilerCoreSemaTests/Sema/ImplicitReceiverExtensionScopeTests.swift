@@ -17,7 +17,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         interface Names { val names: String }
         val Base.read: String
             get() { \(body) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -33,7 +33,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 return obj.copied
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -48,7 +48,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         interface Base { val original: String }
         interface Names { val names: String }
         fun Base.read(): String { \(body) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -63,7 +63,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         }
         class Child : Base()
         val Child.marker: String get() = "OK"
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -75,7 +75,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         }
         class Child : Base()
         val Child.marker: String get() = "OK"
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.message.contains("marker")
         }, "Expected the un-narrowed Base receiver to reject marker: \(ctx.diagnostics.diagnostics)")
@@ -91,7 +91,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         interface Base { val original: String }
         interface Names { val names: String }
         fun Base.read(): String { \(body) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error && $0.message.contains("names") }, "\(ctx.diagnostics.diagnostics)")
     }
@@ -137,7 +137,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         """,
     ])
     func outerClassValMemberSmartCastsInsideReceiverLambda(body: String) throws {
-        let ctx = try semaContext(from: body)
+        let ctx = try semaContext(from: body, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -168,7 +168,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         """,
     ])
     func unstableOuterMemberDoesNotSmartCastInsideReceiverLambda(body: String) throws {
-        let ctx = try semaContext(from: body, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: body, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -190,7 +190,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -204,7 +204,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 val s: String = g()
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -235,7 +235,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
         """,
     ])
     func unstableOuterMemberDoesNotSmartCastInsideLocalFunction(body: String) throws {
-        let ctx = try semaContext(from: body, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: body, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -252,7 +252,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 g()
             }
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -271,7 +271,7 @@ struct ImplicitReceiverSmartCastPropertyTests {
                 b = Box(null)
             }
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

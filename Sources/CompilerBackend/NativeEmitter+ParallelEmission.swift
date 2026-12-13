@@ -109,15 +109,16 @@ extension NativeEmitter {
         }
         let startupSet = Set(startupIndices)
         let optimizedIndices = emittableFunctions.indices.filter { !startupSet.contains($0) }
-        func partitions(of indices: [Int], workers: Int) -> [[Int]] {
-            Self.planObjectPartitions(
+        func partitions(of indices: [Int], workers: Int) throws -> [[Int]] {
+            try Self.planObjectPartitions(
                 weights: indices.map { emittableFunctions[$0].0.body.count },
                 workerCount: workers,
                 maxWeightPerPartition: maxInstructionsPerObjectPartition
             ).map { partition in partition.map { indices[$0] } }
         }
-        let plan = partitions(of: optimizedIndices, workers: workerCount).map { ($0, optLevel) }
-            + partitions(of: startupIndices, workers: 1).map { ($0, OptimizationLevel.O0) }
+        let optimizedPlan = try partitions(of: optimizedIndices, workers: workerCount).map { ($0, optLevel) }
+        let startupPlan = try partitions(of: startupIndices, workers: 1).map { ($0, OptimizationLevel.O0) }
+        let plan = optimizedPlan + startupPlan
         let buckets = plan.map { partition in partition.0.map { emittableFunctions[$0] } }
         let partitionCount = buckets.count
 
@@ -153,29 +154,13 @@ extension NativeEmitter {
         name.hasPrefix("__ctor_reflect_init_")
     }
 
-    static func planObjectPartitions(weights: [Int], workerCount: Int, maxWeightPerPartition: Int) -> [[Int]] {
-        guard !weights.isEmpty, workerCount > 0 else { return [] }
-        let costs = weights.map { max($0, 1) }
-        let totalCost = costs.reduce(0, +)
-        let budget = max(maxWeightPerPartition, 1)
-        let partitionCount = min(costs.count, max(workerCount, (totalCost + budget - 1) / budget))
-        let heaviestFirst = costs.indices.sorted { lhs, rhs in
-            costs[lhs] != costs[rhs] ? costs[lhs] > costs[rhs] : lhs < rhs
+    static func planObjectPartitions(weights: [Int], workerCount: Int, maxWeightPerPartition: Int) throws -> [[Int]] {
+        guard let plan = LeanNativeObjectPartitionPlanner.plan(
+            weights: weights, workerCount: workerCount, maxWeightPerPartition: maxWeightPerPartition
+        ) else {
+            throw LLVMBackendError.nativeEmissionFailed("unable to plan native object partitions with the bundled Lean runtime")
         }
-        var partitions = Array(repeating: [Int](), count: partitionCount)
-        var loads = Array(repeating: 0, count: partitionCount)
-        for function in heaviestFirst {
-            var target = 0
-            for candidate in 1 ..< partitionCount where loads[candidate] < loads[target] {
-                target = candidate
-            }
-            partitions[target].append(function)
-            loads[target] += costs[function]
-        }
-        let claimOrder = partitions.indices.sorted { lhs, rhs in
-            loads[lhs] != loads[rhs] ? loads[lhs] > loads[rhs] : lhs < rhs
-        }
-        return claimOrder.map { partitions[$0].sorted() }
+        return plan
     }
 
     private func collectEmittableFunctionsForPartitioning(
