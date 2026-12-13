@@ -192,7 +192,7 @@ struct ArrayOfTypeSafetyTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "Expected array type safety tests to type-check cleanly, got: \(ctx.diagnostics.diagnostics)")
@@ -549,7 +549,7 @@ struct ArrayOfTypeSafetyTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             do {

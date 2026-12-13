@@ -360,7 +360,7 @@ extension LoweringPassRegressionTests {
             }
         }
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try forEachLambda(in: module, interner: ctx.interner)
@@ -379,7 +379,7 @@ extension LoweringPassRegressionTests {
             }
         }
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try forEachLambda(in: module, interner: ctx.interner)
@@ -397,7 +397,7 @@ extension LoweringPassRegressionTests {
             }
         }
         """
-        let ctx = try kirContext(from: source, emit: .kirDump)
+        let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try forEachLambda(in: module, interner: ctx.interner)

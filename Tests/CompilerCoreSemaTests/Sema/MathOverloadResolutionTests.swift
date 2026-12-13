@@ -127,7 +127,7 @@ struct MathOverloadResolutionTests {
         if let cached = Self._sharedCtx { return cached }
         var result: CompilationContext?
         try withTemporaryFile(contents: Self.sharedSource) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             result = ctx
         }
@@ -399,7 +399,7 @@ struct MathOverloadResolutionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected member-only math helpers to reject top-level calls.")
     }
 
@@ -781,7 +781,7 @@ struct MathOverloadResolutionTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             #expect(
@@ -815,7 +815,7 @@ struct MathOverloadResolutionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.hasError)
         let v = ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") }
