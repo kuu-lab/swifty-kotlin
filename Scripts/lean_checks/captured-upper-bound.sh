@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.CapturedUpperBoundApproximationTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.CapturedUpperBoundApproximationTests/' "$@"

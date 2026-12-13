@@ -16,7 +16,7 @@ struct TryExpressionSyntaxTests {
         "fun main() { try { try { 5 } } finally { } }",
     ])
     func missingHandlerReportsOnce(_ source: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0016" }
         #expect(errors.count == 1)
@@ -36,7 +36,7 @@ struct TryExpressionSyntaxTests {
         "(try { 5 } finally { }).let { it }",
     ])
     func validHandlersRemainAccepted(_ expression: String) throws {
-        let ctx = makeContextFromSource("fun main() { println(\(expression)) }")
+        let ctx = makeContextFromSource("fun main() { println(\(expression)) }", includeStdlib: true)
         try runFrontend(ctx)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)

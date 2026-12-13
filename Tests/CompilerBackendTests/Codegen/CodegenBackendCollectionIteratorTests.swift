@@ -25,7 +25,7 @@ struct CodegenBackendCollectionIteratorTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "CollectionIteratorRuntime", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CollectionIteratorRuntime", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         for functionName in ["firstList", "firstSet", "firstCollection"] {

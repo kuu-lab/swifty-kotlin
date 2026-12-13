@@ -246,7 +246,14 @@ extension JVMFunctionBuilder {
                 instructions.append(.referenceCompare(op == .identityEqual ? .equal : .notEqual, left, right, result)); return result
             }
         }
-        if [.equal, .notEqual].contains(op), let result = try nullableFloatingEquality(op, left, right) { return result }
+        if op == .equal || op == .notEqual {
+            guard let equalityPlan = LeanJVMNullableFloatingEquality.plan(op: op, left: left.type, right: right.type) else {
+                throw fail("Lean JVM nullable floating equality planner is unavailable.", id)
+            }
+            if case let .nullableIEEE(primitive, inverted) = equalityPlan {
+                return try nullableFloatingEquality(primitive, inverted: inverted, left: left, right: right)
+            }
+        }
         let comparison = [BinaryOp.equal, .notEqual, .lessThan, .lessOrEqual, .greaterThan, .greaterOrEqual].contains(op)
         guard comparison || [BinaryOp.add, .subtract, .multiply, .divide, .modulo, .bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr].contains(op) else { throw fail("Unsupported JVM binary operator.", id) }
         if comparison, [.equal, .notEqual].contains(op), left.type == right.type,
@@ -416,16 +423,9 @@ extension JVMFunctionBuilder {
 }
 
 extension JVMFunctionBuilder {
-    /// Statically floating-point nullable operands retain IEEE equality;
-    /// values erased to Any continue to use wrapper/Object equality.
-    func nullableFloatingEquality(_ op: BinaryOp, _ left: JVMValue, _ right: JVMValue) throws -> JVMValue? {
-        let floating: [(JVMValueType, String)] = [(.float, "java/lang/Float"), (.double, "java/lang/Double")]
-        guard let (primitive, wrapper) = floating.first(where: { primitive, wrapper in
-            (left.type == primitive || left.type.referenceName == wrapper) &&
-            (right.type == primitive || right.type.referenceName == wrapper) &&
-            (left.type.referenceName != nil || right.type.referenceName != nil)
-        }) else { return nil }
-        _ = wrapper
+    /// Emit the null-aware IEEE equality selected by Lean. Values erased to
+    /// Any never reach this helper and keep wrapper/Object equality.
+    func nullableFloatingEquality(_ primitive: JVMValueType, inverted: Bool, left: JVMValue, right: JVMValue) throws -> JVMValue {
         let object: JVMValueType = .reference("java/lang/Object", nullable: true)
         let a = try convert(left, to: object), b = try convert(right, to: object)
         let null = try constant(.null, object), checkA = try value(.boolean), checkB = try value(.boolean)
@@ -435,64 +435,65 @@ extension JVMFunctionBuilder {
         let x = try convert(a, to: primitive), y = try convert(b, to: primitive)
         instructions.append(.binary(.equal, x, y, result)); jump(end)
         mark(nullCase); instructions.append(.binary(.equal, a, b, result)); mark(end)
-        if op == .notEqual { instructions.append(.unary(.not, result, result)) }
+        if inverted { instructions.append(.unary(.not, result, result)) }
         return result
     }
 
     func rangeStepCall(receiver: ExprID, step: ExprID) throws -> JVMValue? {
         let bindings = program.sema.bindings
         let resolvedReceiverType = bindings.exprType(for: receiver).flatMap { try? program.type($0) }
-        let progressionName: String
-        let stepType: JVMValueType
-        switch resolvedReceiverType?.referenceName {
-        case "kotlin/ranges/IntRange", "kotlin/ranges/IntProgression":
-            progressionName = "IntProgression"
-            stepType = .int
-        case "kotlin/ranges/LongRange", "kotlin/ranges/LongProgression":
-            progressionName = "LongProgression"
-            stepType = .long
-        case "kotlin/ranges/CharRange", "kotlin/ranges/CharProgression":
-            progressionName = "CharProgression"
-            stepType = .int
-        default:
-            if bindings.isCharRangeExpr(receiver) {
-                progressionName = "CharProgression"
-                stepType = .int
-            } else if bindings.isULongRangeExpr(receiver) || bindings.isUIntRangeExpr(receiver) {
-                return nil
-            } else if bindings.isRangeExpr(receiver) {
-                if resolvedReceiverType == .long {
-                    progressionName = "LongProgression"
-                    stepType = .long
-                } else {
-                    progressionName = "IntProgression"
-                    stepType = .int
-                }
-            } else {
-                return nil
-            }
+        let resolvedStepType = bindings.exprType(for: step).flatMap { try? program.type($0) }
+        let literal: LeanJVMRangeStepPlanner.Literal
+        switch arena.expr(step) {
+        case let .intLiteral(number, _): literal = .int(number)
+        case let .longLiteral(number, _): literal = .long(number)
+        default: literal = .other
         }
+        guard let plan = LeanJVMRangeStepPlanner.plan(
+            receiverType: resolvedReceiverType,
+            isCharRangeExpr: bindings.isCharRangeExpr(receiver),
+            isUnsignedRangeExpr: bindings.isULongRangeExpr(receiver) || bindings.isUIntRangeExpr(receiver),
+            isRangeExpr: bindings.isRangeExpr(receiver),
+            stepValueType: resolvedStepType,
+            literal: literal
+        ) else { return nil }
 
-        let progressionType = JVMValueType.reference("kotlin/ranges/\(progressionName)", nullable: false)
+        let progressionType = JVMValueType.reference("kotlin/ranges/\(plan.progression.referenceName)", nullable: false)
         return try jdkCall(
             "kotlin/ranges/RangesKt",
             "step",
-            [progressionType, stepType],
+            [progressionType, plan.progression.stepType],
             progressionType,
-            arguments: [try requireValue(receiver), try rangeStepArgument(step, as: stepType)]
+            arguments: [
+                try requireValue(receiver),
+                try rangeStepArgument(step, as: plan.progression.stepType, action: plan.argumentAction)
+            ]
         )
     }
 
-    func rangeStepArgument(_ id: ExprID, as type: JVMValueType) throws -> JVMValue {
-        if case let .intLiteral(number, _) = arena.expr(id) {
-            if type == .long { return try constant(.long(number), .long) }
-            guard let value = Int32(exactly: number) else { throw fail("JVM range step is outside the Int range.", id) }
-            return try constant(.int(value), .int)
-        }
-        if case let .longLiteral(number, _) = arena.expr(id) {
-            guard type == .long else { throw fail("JVM range step requires an Int value.", id) }
+    func rangeStepArgument(
+        _ id: ExprID,
+        as type: JVMValueType,
+        action: LeanJVMRangeStepPlanner.ArgumentAction
+    ) throws -> JVMValue {
+        switch action {
+        case .convert:
+            return try convert(requireValue(id), to: type)
+        case .intLiteralAsInt:
+            guard case let .intLiteral(number, _) = arena.expr(id) else { throw fail("JVM range step requires an Int value.", id) }
+            return try constant(.int(Int32(truncatingIfNeeded: number)), .int)
+        case .intLiteralAsLong:
+            guard case let .intLiteral(number, _) = arena.expr(id) else { throw fail("JVM range step requires an Int value.", id) }
             return try constant(.long(number), .long)
+        case .longLiteralAsLong:
+            guard case let .longLiteral(number, _) = arena.expr(id) else { throw fail("JVM range step requires an Int value.", id) }
+            return try constant(.long(number), .long)
+        case .intLiteralOutOfRange:
+            throw fail("JVM range step is outside the Int range.", id)
+        case .longLiteralRequiresLong, .valueRequiresInt:
+            throw fail("JVM range step requires an Int value.", id)
+        case .valueRequiresLong:
+            throw fail("JVM range step requires a Long value.", id)
         }
-        return try convert(requireValue(id), to: type)
     }
 }

@@ -1,1 +1,2 @@
-run_lean_check '^CompilerCoreSemaTests\.LocalOperatorExtensionLeanTests/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.LocalOperatorExtensionLeanTests/(cheapFactsShortCircuitInOrderAndProbeOnlyWithCall|staticIneligibilityRejectsBeforeProbe|selectionPreservesCandidateOrderAndErrorReceiverSkipsLookup)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.LocalOperatorExtensionLeanTests/(localExtensionOperatorIsAccepted|inapplicableLocalCandidateFallsThroughToOuterExtension|receiverMismatchedLocalCandidateFallsThroughToOuterExtension|hiddenLocalCandidateFallsThroughToOuterExtension)' "$@"
