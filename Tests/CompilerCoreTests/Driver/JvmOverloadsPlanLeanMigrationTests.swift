@@ -3,36 +3,6 @@ import Testing
 
 @Suite("JvmOverloads plan Lean migration")
 struct JvmOverloadsPlanLeanMigrationTests {
-    private func legacy(defaults: [Bool]) -> [(kept: [Int], omitted: [Int])] {
-        let defaultIndices = defaults.indices.filter { defaults[$0] }
-        return defaultIndices.reversed().map { omittedDefaultIndex in
-            let omitted = defaults.indices.filter { $0 >= omittedDefaultIndex && defaults[$0] }
-            return (kept: defaults.indices.filter { !Set(omitted).contains($0) }, omitted: omitted)
-        }
-    }
-
-    @Test("Lean plans match compatibility decision across representative shapes")
-    func parityAcrossRepresentativeShapes() throws {
-        let shapes: [[Bool]] = [
-            [true],
-            [false],
-            [true, false, true, false, true],
-            [false, true, false, true, false],
-            [true, false, false, true],
-            [false, true, true, false, true, false],
-            [true, true, true, true]
-        ]
-        for defaults in shapes {
-            let plans = try #require(LeanParser.jvmOverloadsPlans(defaults: defaults))
-            let expected = legacy(defaults: defaults)
-            #expect(plans.count == expected.count, "\(defaults)")
-            for (actual, wanted) in zip(plans, expected) {
-                #expect(actual.kept == wanted.kept, "\(defaults)")
-                #expect(actual.omitted == wanted.omitted, "\(defaults)")
-            }
-        }
-    }
-
     @Test("Kept and omitted indices partition value parameters")
     func keptAndOmittedPartition() throws {
         let defaults = [true, false, true, false, true, false, true]

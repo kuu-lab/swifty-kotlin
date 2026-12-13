@@ -18,7 +18,12 @@ import time
 import uuid
 
 
-PRODUCTS = {"CompilerCoreTests", "CompilerBackendTests"}
+PRODUCTS = {
+    "CompilerCoreTests",
+    "CompilerCoreSemaTests",
+    "CompilerCoreKIRLoweringTests",
+    "CompilerBackendTests",
+}
 OBJECTS = ("CompilerCore.o", "CompilerBackend.o", "RuntimeABI.o")
 
 

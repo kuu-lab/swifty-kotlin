@@ -826,11 +826,7 @@ final class JVMClasspathIndex {
     }
     func hasClassFile(_ name: String) -> Bool { hierarchyClasses[name] != nil }
 
-    func hasPublicConstructor(_ owner: String, descriptor: String) -> Bool {
-        hierarchyClasses[owner]?.methods.contains {
-            $0.isConstructor && !$0.isProtected && $0.descriptor == descriptor
-        } == true
-    }
+    func hierarchyClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
     func metroClassInfo(_ name: String) -> JVMClassInfo? { hierarchyClasses[name] }
 
