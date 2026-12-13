@@ -165,7 +165,7 @@ extension CallTypeChecker {
                         parent: sema.symbols.parentSymbol(for: candidate).map(rawWord),
                         isExpect: isExpect,
                         hasActual: isExpect && sema.symbols.actualSymbol(for: candidate) != nil,
-                        visibility: UInt64(bitPattern: Int64(symbol.visibility.rawValue)),
+                        visibility: UInt64(symbol.visibility.transportOrdinal),
                         externallyAccessible: externallyAccessible
                     ))
                 }

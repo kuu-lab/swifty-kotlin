@@ -121,7 +121,7 @@ example : planAt [lit "kotlin", lit "Integer"] "MAX_VALUE" = none := by native_d
 example : planAt [lit "kotlin", lit "Boolean"] "MAX_VALUE" = none := by native_decide
 example : planAt [lit "kotlin", lit "String"] "MAX_VALUE" = none := by native_decide
 example : planAt [lit "foo", lit "Int"] "MAX_VALUE" = none := by native_decide
-example : planAt [] "MAX_VALUE" = none := by native_decide
+example : planAt [] "MAX_VALUE" = none := by decide
 example : planAt (kotlinType "Int") "max_value" = none := by native_decide
 example : planAt (kotlinType "Int") "Max_Value" = none := by native_decide
 example : planAt (kotlinType "Int") "MAX_VALUE " = none := by native_decide
@@ -143,7 +143,7 @@ def frameByte (value : Nat) : List UInt8 :=
 def frame (components : List (List UInt8)) (member : List UInt8) : ByteArray :=
   let body := frameByte components.length ++
     (components.flatMap fun component => frameByte component.length ++ component) ++ member
-  ByteArray.mk body.toArray
+  body.toByteArray
 
 example : decodeFrame (frame (kotlinType "Int") (lit "MAX_VALUE")).toList =
     some (kotlinType "Int", lit "MAX_VALUE") := by native_decide
