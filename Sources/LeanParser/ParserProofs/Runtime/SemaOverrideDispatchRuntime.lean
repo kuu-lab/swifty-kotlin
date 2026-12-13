@@ -1,3 +1,4 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.Runtime.LeanBatch
 import ParserProofs.SemaOverrideDispatch
 import Std.Data.HashMap
@@ -282,16 +283,14 @@ private def fastClassify (superclassMembers : List Nat) (uncovered : List Interf
     Option Conflict :=
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
-  else
-    match (uncovered.map (·.depth)).min? with
-    | none => none
-    | some depth =>
-      let nearest := uncovered.filter (·.depth == depth)
-      let branches := uniqueNatsInOrder (nearest.map (·.directInterface))
-      let implementations := uniqueNatsInOrder (nearest.map (·.implementation))
-      if nearest.any (·.isConcrete) && 1 < implementations.length && 1 < branches.length then
-        some (.interfaces (branches.mergeSort (· ≤ ·)))
-      else none
+  else do
+    let depth ← (uncovered.map (·.depth)).min?
+    let nearest := uncovered.filter (·.depth == depth)
+    let branches := uniqueNatsInOrder (nearest.map (·.directInterface))
+    let implementations := uniqueNatsInOrder (nearest.map (·.implementation))
+    if nearest.any (·.isConcrete) && 1 < implementations.length && 1 < branches.length then
+      some (.interfaces (branches.mergeSort (· ≤ ·)))
+    else none
 
 private def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
@@ -326,6 +325,7 @@ end ParserProofs.Runtime.DiamondOverrideFFI
 namespace ParserProofs.Runtime.FunctionCallableArgumentShapeFFI
 
 open ParserProofs.FunctionCallableArgumentShape
+open ParserProofs.GeneratedEnumCodes
 
 @[extern "kswiftk_lean_function_callable_shape_dispatch_matches"]
 opaque dispatchMatches (context : USize) : IO Bool
@@ -333,14 +333,14 @@ opaque dispatchMatches (context : USize) : IO Bool
 @[extern "kswiftk_lean_function_callable_shape_probe_argument"]
 opaque probeArgument (context : USize) (index : UInt64) (receiverIsExplicit : Bool) : IO Bool
 
-private def integerParameter : UInt64 → IntegerParameter
-  | 1 => .byte
-  | 2 => .short
-  | 3 => .long
-  | 4 => .ubyte
-  | 5 => .ushort
-  | 6 => .ulong
-  | _ => .other
+private def integerParameter (tag : UInt64) : IntegerParameter :=
+  if tag.toNat == primitiveTypeByte then .byte
+  else if tag.toNat == primitiveTypeShort then .short
+  else if tag.toNat == primitiveTypeLong then .long
+  else if tag.toNat == primitiveTypeUbyte then .ubyte
+  else if tag.toNat == primitiveTypeUshort then .ushort
+  else if tag.toNat == primitiveTypeUlong then .ulong
+  else .other
 
 @[export kswiftk_lean_function_callable_shape_argument_accepts]
 def acceptsProbedArgument (tag : UInt8) (first second : UInt64) : Bool :=

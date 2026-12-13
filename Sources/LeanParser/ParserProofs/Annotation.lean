@@ -1,11 +1,12 @@
+import ParserProofs.GeneratedEnumCodes
+
 set_option warningAsError true
 
 namespace ParserProofs.AnnotationConstant
 
-inductive SymbolKind where
-  | other | field | constructor | classType | interface | object | enumClass
-  | annotationClass | typeAlias
-  deriving DecidableEq
+open ParserProofs.GeneratedEnumCodes
+
+abbrev SymbolKind := Nat
 
 inductive Node where
   | invalid
@@ -16,11 +17,12 @@ inductive Node where
       (kotlinTopLevel arrayFactoryName : Bool) (argumentCount : Nat)
 
 def isEnumField (symbol owner : SymbolKind) : Bool :=
-  symbol == .field && owner == .enumClass
+  symbol == annotationSymbolKindField && owner == annotationSymbolKindEnumClass
 
-def isClassLiteralReceiver : SymbolKind → Bool
-  | .classType | .interface | .object | .enumClass | .annotationClass | .typeAlias => true
-  | _ => false
+def isClassLiteralReceiver (kind : SymbolKind) : Bool :=
+  kind == annotationSymbolKindClass || kind == annotationSymbolKindInterface
+    || kind == annotationSymbolKindObject || kind == annotationSymbolKindEnumClass
+    || kind == annotationSymbolKindAnnotationClass || kind == annotationSymbolKindTypeAlias
 
 private def allArguments [Monad m] (test : Nat → m Bool) (index : Nat) : Nat → m Bool
   | 0 => pure true
@@ -40,7 +42,8 @@ def visit [Monad m] (readNode : UInt32 → m Node) (readArgument : UInt32 → Na
     | .call symbol owner callee calleeOwner kotlinTopLevel arrayFactoryName argumentCount =>
       if argumentCount == 0 && isEnumField symbol owner then return true
       let isArrayFactory := kotlinTopLevel && arrayFactoryName
-      let isAnnotationConstructor := callee == .constructor && calleeOwner == .annotationClass
+      let isAnnotationConstructor := callee == annotationSymbolKindConstructor
+        && calleeOwner == annotationSymbolKindAnnotationClass
       if isArrayFactory || isAnnotationConstructor then
         allArguments (fun index => do
           let argument ← readArgument id index
@@ -58,6 +61,8 @@ theorem visit_exhausted [Monad m] (readNode : UInt32 → m Node)
 end ParserProofs.AnnotationConstant
 
 namespace ParserProofs.AnnotationMemberType
+
+open ParserProofs.GeneratedEnumCodes
 
 structure TypeNode where
   kind : Nat
@@ -88,7 +93,7 @@ def fqBytes (bytes : List UInt8) (node : TypeNode) : List UInt8 :=
 
 private def utf8 (text : String) : List UInt8 := text.toUTF8.toList
 
-def nonNull (node : TypeNode) : Bool := node.nullability == 0
+def nonNull (node : TypeNode) : Bool := node.nullability == nullabilityNonNull
 
 def directChildren (nodes : List TypeNode) (parent : Nat) : List (Nat × TypeNode) :=
   nodes.zipIdx.filterMap fun (node, index) =>
@@ -102,16 +107,18 @@ def isPrimitiveArrayName (fq : List UInt8) : Bool :=
 def validNode (bytes : List UInt8) (nodes : List TypeNode) (index : Nat) : Nat → Bool
   | 0 => false
   | fuel + 1 =>
-    match nodes.getD index ⟨7, 1, 0, noParent, 0, 0⟩ with
-    | ⟨0, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨1, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨2, _, _, _, _, _⟩ => true
-    | ⟨3, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨4, nullability, _, _, _, _⟩ => nullability == 0
-    | ⟨5, nullability, _, _, fqOffset, fqLength⟩ =>
-      if nullability != 0 then false
+    let node := nodes.getD index ⟨annotationMemberTypeNodeKindOther, 1, 0, noParent, 0, 0⟩
+    if node.kind == annotationMemberTypeNodeKindPrimitive || node.kind == annotationMemberTypeNodeKindString then
+      node.nullability == nullabilityNonNull
+    else if node.kind == annotationMemberTypeNodeKindKClass then
+      true
+    else if node.kind == annotationMemberTypeNodeKindEnumClass
+        || node.kind == annotationMemberTypeNodeKindAnnotationClass then
+      node.nullability == nullabilityNonNull
+    else if node.kind == annotationMemberTypeNodeKindClass then
+      if node.nullability != nullabilityNonNull then false
       else
-        let fq := (bytes.drop fqOffset).take fqLength
+        let fq := (bytes.drop node.fqOffset).take node.fqLength
         if isPrimitiveArrayName fq then true
         else if fq == utf8 "kotlin.Array" then
           match directChildren nodes index with
@@ -119,9 +126,11 @@ def validNode (bytes : List UInt8) (nodes : List TypeNode) (index : Nat) : Nat �
             child.projection == 1 && validNode bytes nodes childIndex fuel
           | _ => false
         else false
-    | ⟨6, nullability, _, _, fqOffset, fqLength⟩ =>
-      nullability == 0 && fqBytes bytes ⟨6, nullability, 0, noParent, fqOffset, fqLength⟩ == utf8 "kotlin.reflect.KClass"
-    | _ => false
+    else if node.kind == annotationMemberTypeNodeKindInterface then
+      node.nullability == nullabilityNonNull
+        && fqBytes bytes ⟨annotationMemberTypeNodeKindInterface, node.nullability, 0, noParent,
+          node.fqOffset, node.fqLength⟩ == utf8 "kotlin.reflect.KClass"
+    else false
 
 def isLegal (bytes : List UInt8) (nodeCount : Nat) : Bool :=
   let nodes := (parseNodes bytes nodeCount).reverse
@@ -131,7 +140,7 @@ theorem non_null_primitive_and_string_are_legal_instance :
     validNode [] [⟨0, 0, 0, noParent, 0, 0⟩] 0 1 = true ∧
     validNode [] [⟨1, 0, 0, noParent, 0, 0⟩] 0 1 = true ∧
     validNode [] [⟨0, 1, 0, noParent, 0, 0⟩] 0 1 = false ∧
-    validNode [] [⟨1, 1, 0, noParent, 0, 0⟩] 0 1 = false := by native_decide
+    validNode [] [⟨1, 1, 0, noParent, 0, 0⟩] 0 1 = false := by decide
 
 theorem kotlin_array_invariant_recurses_instance :
     let arrayName := utf8 "kotlin.Array"
@@ -353,7 +362,7 @@ private def ascii (s : String) : List UInt8 :=
 theorem canonical_regular :
     extractCanonical (ascii "\"abc\"") = some { start := 1, stop := 4, isRaw := false } ∧
     extractCanonical (ascii "\"\"") = some { start := 1, stop := 1, isRaw := false } ∧
-    extractCanonical (ascii "'x'") = some { start := 1, stop := 2, isRaw := false } := by native_decide
+    extractCanonical (ascii "'x'") = some { start := 1, stop := 2, isRaw := false } := by decide
 
 -- Canonical: multi-dollar raw strings strip one triple-quote pair.
 theorem canonical_raw_multidollar :
@@ -362,31 +371,31 @@ theorem canonical_raw_multidollar :
     extractCanonical (ascii "$$\"\"\"\"\"\"") =
       some { start := 5, stop := 5, isRaw := true } ∧
     extractCanonical (ascii "\"\"\" \"quoted\" \"\"\"") =
-      some { start := 3, stop := 13, isRaw := true } := by native_decide
+      some { start := 3, stop := 13, isRaw := true } := by decide
 
 -- Canonical: raw content keeps leading quotes (identical quote counts do not
 -- erase content).
 theorem canonical_raw_keeps_inner_quotes :
     extractCanonical (ascii "\"\"\"\"quoted\"\"\"\"") =
-      some { start := 3, stop := 11, isRaw := true } := by native_decide
+      some { start := 3, stop := 11, isRaw := true } := by decide
 
 -- Legacy: double-wrapped regular and raw forms round-trip.
 theorem legacy_wrapped_forms :
     extractLegacy (ascii "\"\"abc\"\"") = some { start := 2, stop := 5, isRaw := false } ∧
     extractLegacy (ascii "$$\"\"abc\"$$\"") = some { start := 4, stop := 7, isRaw := false } ∧
-    extractLegacy (ascii "\"\"\"\"A\\nB\"\"\"\"\"") = some { start := 4, stop := 9, isRaw := true } := by native_decide
+    extractLegacy (ascii "\"\"\"\"A\\nB\"\"\"\"\"") = some { start := 4, stop := 9, isRaw := true } := by decide
 
 -- Legacy: empty raw and empty regular multi-dollar forms.
 theorem legacy_empty_forms :
     extractLegacy (ascii "$$\"\"\"$$\"\"\"") = some { start := 5, stop := 5, isRaw := true } ∧
-    extractLegacy (ascii "$$\"$$\"") = some { start := 3, stop := 3, isRaw := false } := by native_decide
+    extractLegacy (ascii "$$\"$$\"") = some { start := 3, stop := 3, isRaw := false } := by decide
 
 -- Provenance diverges on identical input text.
 theorem provenance_diverges_on_same_input :
     extract (ascii "\"\"\"\"quoted\"\"\"\"") false =
       some { start := 3, stop := 11, isRaw := true } ∧
     extract (ascii "\"\"\"\"quoted\"\"\"\"") true =
-      some { start := 4, stop := 10, isRaw := true } := by native_decide
+      some { start := 4, stop := 10, isRaw := true } := by decide
 
 end ParserProofs.AnnotationStringLiteral
 
@@ -515,7 +524,7 @@ def plan (input : Input) : Plan :=
     arguments := input.arguments.map decideArgument }
 
 theorem alias_arity_uses_resolved_alias_parameters_instance :
-    expectedCount 1 2 7 = 2 ∧ expectedCount 0 2 7 = 7 := by native_decide
+    expectedCount 1 2 7 = 2 ∧ expectedCount 0 2 7 = 7 := by decide
 
 def aliasOneArgument : Input := { constructorKind := 1, aliasParameterCount := 1, nominalParameterCount := 2, lessThanStart := 10, lessThanEnd := 11, arguments := [{ variance := 0, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 11, rangeEnd := 14 }] }
 
@@ -523,7 +532,7 @@ def nominalOneArgument : Input := { constructorKind := 0, aliasParameterCount :=
 
 theorem arity_mismatch_is_selected_from_the_resolved_constructor_instance :
     (plan aliasOneArgument).hasArityMismatch = false ∧ (plan nominalOneArgument).hasArityMismatch = true := by
-  native_decide
+  decide
 
 def projectedAndStarArguments : Input := { constructorKind := 0, aliasParameterCount := 0, nominalParameterCount := 4, lessThanStart := 20, lessThanEnd := 21, arguments := [
   { variance := 1, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 21, rangeEnd := 24 },
@@ -532,13 +541,13 @@ def projectedAndStarArguments : Input := { constructorKind := 0, aliasParameterC
 
 theorem variance_and_star_arguments_preserve_their_individual_actions_instance :
     (plan projectedAndStarArguments).arguments.map ArgumentDecision.action = [actionResolve, actionResolve, actionSkip] := by
-  native_decide
+  decide
 
 def malformedVarianceArgument : ArgumentInput := { variance := 3, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 50, rangeEnd := 53 }
 
 theorem malformed_variance_prefix_is_rejected_instance :
     (decideArgument malformedVarianceArgument).action = actionInvalid := by
-  native_decide
+  decide
 
 def malformedArguments : Input := { constructorKind := 0, aliasParameterCount := 0, nominalParameterCount := 3, lessThanStart := 30, lessThanEnd := 31, arguments := [
   { variance := 0, bodyState := 0, singleStar := false, hasRange := false, rangeStart := 0, rangeEnd := 0 },
@@ -550,7 +559,7 @@ theorem empty_failed_and_partial_arguments_report_in_source_order_instance :
       { action := actionInvalid, hasRange := false, rangeStart := 0, rangeEnd := 0 },
       { action := actionInvalid, hasRange := true, rangeStart := 32, rangeEnd := 38 },
       { action := actionInvalid, hasRange := true, rangeStart := 40, rangeEnd := 47 }] := by
-  native_decide
+  decide
 
 end ParserProofs.AnnotationTypeArgumentPlan
 

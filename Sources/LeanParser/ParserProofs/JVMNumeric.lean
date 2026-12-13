@@ -1,3 +1,5 @@
+import ParserProofs.GeneratedEnumCodes
+
 set_option warningAsError true
 
 namespace ParserProofs.JVMAggregateNumeric
@@ -257,9 +259,7 @@ end ParserProofs.JVMNullableFloatingEquality
 
 namespace ParserProofs.JVMNumericConversion
 
-inductive Kind where
-  | int | long | float | double | boolean | byte | short | char | uint | ulong | ubyte | ushort | unit
-  deriving DecidableEq
+abbrev Kind := ParserProofs.GeneratedEnumCodes.JVMNumericKind
 
 inductive StackKind where
   | int | long | float | double | empty

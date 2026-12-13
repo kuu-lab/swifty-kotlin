@@ -28,7 +28,7 @@ extension StdlibArtifactRegressionTests {
 
         for (caseName, expectedOutput) in cases {
             let source = try String(contentsOf: repoRoot.appendingPathComponent(
-                "Scripts/diff_cases/\(caseName).kt"
+                "Tests/SharedFixtures/Kotlin/\(caseName).kt"
             ), encoding: .utf8)
             try withTemporaryFile(contents: source) { inputPath in
                 let outputBase = FileManager.default.temporaryDirectory
