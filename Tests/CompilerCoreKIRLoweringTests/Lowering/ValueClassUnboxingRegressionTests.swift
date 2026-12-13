@@ -12,7 +12,7 @@ struct ValueClassUnboxingTests {
         let source = """
         value class Meter(val amount: Int)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -28,7 +28,7 @@ struct ValueClassUnboxingTests {
         let source = """
         value class Meter(val amount: Int)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -54,7 +54,7 @@ struct ValueClassUnboxingTests {
         @JvmInline
         value class UserId(val raw: Int)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -73,7 +73,7 @@ struct ValueClassUnboxingTests {
         let source = """
         inline class LegacyCount(val raw: Int)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -98,7 +98,7 @@ struct ValueClassUnboxingTests {
             return m.amount
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
 
@@ -159,7 +159,7 @@ struct ValueClassUnboxingTests {
 
         fun getAmount(m: Meter): Int = m.amount
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let interner = ctx.interner
@@ -199,7 +199,7 @@ struct ValueClassUnboxingTests {
             return b.value
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let interner = ctx.interner
@@ -227,7 +227,7 @@ struct ValueClassUnboxingTests {
         let source = """
         value class Bad(val x: Int, val y: Int)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -310,7 +310,7 @@ struct ValueClassUnboxingInitSideEffectTests {
             return m.amount
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(
@@ -333,7 +333,7 @@ struct ValueClassUnboxingInitSideEffectTests {
             return m.amount
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(
@@ -355,7 +355,7 @@ struct ValueClassUnboxingInitSideEffectTests {
             return m.amount
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let kirErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("KIR verifier")
@@ -380,7 +380,7 @@ struct ValueClassUnboxingInitSideEffectTests {
 
         fun create(): String? = IC("abc").value.singleOrNull()
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)

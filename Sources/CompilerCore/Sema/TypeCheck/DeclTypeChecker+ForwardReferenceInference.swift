@@ -435,18 +435,8 @@ extension DeclTypeChecker {
         in ctx: TypeInferenceContext,
         initialLocals: LocalBindings = [:]
     ) -> Bool {
-        guard property.type == nil,
-              property.explicitBackingField == nil,
-              property.receiverType == nil,
-              property.delegateExpression == nil,
-              !property.isVar,
-              property.initializer == nil,
-              property.contextReceivers.isEmpty,
-              property.typeParams.isEmpty,
-              property.setter == nil,
-              let getter = property.getter,
-              getter.returnType == nil,
-              case let .expr(bodyExpr, _) = getter.body
+        guard LeanParser.inferredPropertyPublication(property) == .getter,
+              case let .expr(bodyExpr, _) = property.getter?.body
         else {
             return false
         }
@@ -795,19 +785,8 @@ extension DeclTypeChecker {
         in ctx: TypeInferenceContext,
         initialLocals: LocalBindings = [:]
     ) -> Bool {
-        guard property.type == nil,
-              property.explicitBackingField == nil,
-              property.receiverType == nil,
-              property.delegateExpression == nil,
-              let initializer = property.initializer
-        else {
-            return false
-        }
-        let hasAccessorBody = [property.getter, property.setter].contains { accessor in
-            guard let body = accessor?.body else { return false }
-            return body != .unit
-        }
-        guard hasAccessorBody,
+        guard LeanParser.inferredPropertyPublication(property) == .initializer,
+              let initializer = property.initializer,
               let type = safePrecheckExpressionType(
                   initializer,
                   in: ctx,

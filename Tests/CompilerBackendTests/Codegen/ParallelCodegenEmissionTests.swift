@@ -139,6 +139,41 @@ struct ParallelCodegenEmissionTests {
     }
 
     @Test
+    func partitionedEmissionInitializesGCRootsInSlotOrder() throws {
+        let source = """
+            class Box(val value: Int)
+            fun combine(a: Box, b: Box): Int = Box(a.value + b.value).value
+            fun main() { combine(Box(1), Box(2)) }
+            """
+        try withTemporaryFile(contents: source) { path in
+            let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: outputPath + ".ll") }
+            let ir = try emitLLVMIR(
+                inputPath: path, outputPath: outputPath, frontendFlags: ["codegen-parallel", "jobs=2"]
+            )
+            let function = try #require(ir.components(separatedBy: "\ndefine ").first { definition in
+                definition.prefix(while: { $0 != "\n" }).contains("combine")
+            })
+            let registration = try #require(function.range(of: "@kk_gc_push_root_frame"))
+            let instructions = function[..<registration.lowerBound].split(separator: "\n")
+            let declared = instructions.compactMap { line -> Substring? in
+                let fields = line.split(separator: " ")
+                guard fields.count > 2, fields[0].hasPrefix("%gc_"), fields[2] == "getelementptr" else { return nil }
+                return fields[0]
+            }
+            let initialized = instructions.compactMap { line -> Substring? in
+                let fields = line.split(separator: " ")
+                guard fields.starts(with: ["store", "i64", "0,", "ptr"]), fields.count > 4,
+                      fields[4].hasPrefix("%gc_")
+                else { return nil }
+                return fields[4].dropLast()
+            }
+            #expect(declared.count >= 2)
+            #expect(initialized == declared)
+        }
+    }
+
+    @Test
     func partitionedEmissionLinksAndRuns() throws {
         try withTemporaryFile(contents: Self.source) { path in
             let outputPath = FileManager.default.temporaryDirectory

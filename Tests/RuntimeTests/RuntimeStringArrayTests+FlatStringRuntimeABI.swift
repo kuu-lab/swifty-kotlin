@@ -16,7 +16,7 @@ extension RuntimeStringArrayTests {
     // isEmpty/isNotEmpty/isBlank/isNotBlank/isNullOrEmpty/isNullOrBlank,
     // orEmpty, getOrNull, and toBoolean* flat bridges are bundled Kotlin
     // source; their direct tests were removed. Coverage now lives in
-    // Scripts/diff_cases via diff_kotlinc.sh.
+    // Tests/SharedFixtures/Kotlin via diff_kotlinc.sh.
 
     @Test
     func testFlatStringCaseConversionReturnsFlattenedStringFields() {
@@ -220,7 +220,7 @@ extension RuntimeStringArrayTests {
     // KSP-408: indexOfFirst/indexOfLast are bundled Kotlin source (StringIndexOf.kt).
     // KSP-410: count/any/all/none/find/findLast are bundled Kotlin source
     // (StringHOF.kt). None of these lower to a flat runtime cdecl anymore;
-    // coverage now lives in Scripts/diff_cases/string_hof*.kt / string_find.kt /
+    // coverage now lives in Tests/SharedFixtures/Kotlin/string_hof*.kt / string_find.kt /
     // string_indexoffirst_indexoflast.kt via diff_kotlinc.sh.
 
     @Test
