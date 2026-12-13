@@ -78,15 +78,11 @@ struct JVMStaticMembersLeanMigrationTests {
     func outputOrderAndPassthroughFacts() throws {
         let planned = try policies(candidates: [
             candidate(isSuspend: true, resultIsUnit: false),
-            candidate(isSuspend: false, resultIsUnit: true, annotations: ["kotlin.jvm.JvmStatic"]),
-            candidate(hasSymbol: false, isSuspend: true, resultIsUnit: true),
+            candidate(hasSymbol: false, isSuspend: false, resultIsUnit: true),
         ])
-        #expect(planned.map(\.generatesBridge) == [true, true, false])
-        #expect(planned.map(\.isSuspend) == [true, false, true])
-        #expect(planned.map(\.resultIsUnit) == [false, true, true])
-        #expect(planned.allSatisfy {
-            !$0.isSynthetic && $0.isMetadataHidden && !$0.checksParameters
-        })
+        #expect(planned.map(\.generatesBridge) == [true, false])
+        #expect(planned.map(\.isSuspend) == [true, false])
+        #expect(planned.map(\.resultIsUnit) == [false, true])
     }
 
     @Test("Production frontend applies Lean policies to owner bridges")

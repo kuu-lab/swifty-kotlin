@@ -377,12 +377,10 @@ def ldWellFormed (tokens : List LDToken) (oracles : LDOracles) (fuel : Nat)
     else
       let tok := ldTok tokens idx
       let afterName :=
-        if tok.cls == .lparen || tok.cls == .lbracket then
-          match ldCloseIndex tokens idx endIdx with
-          | none => none
-          | some closeIdx =>
-            let inner := (tokens.drop (idx + 1)).take (closeIdx - (idx + 1))
-            if ldIsEntries inner oracles step then some (closeIdx + 1) else none
+        if tok.cls == .lparen || tok.cls == .lbracket then do
+          let closeIdx ← ldCloseIndex tokens idx endIdx
+          let inner := (tokens.drop (idx + 1)).take (closeIdx - (idx + 1))
+          if ldIsEntries inner oracles step then some (closeIdx + 1) else none
         else if tok.hasText then some (idx + 1)
         else none
       match afterName with

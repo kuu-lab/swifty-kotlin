@@ -67,10 +67,9 @@ def aoAppResourceInput (libraryCount : Nat) (hasAppResources : Bool) : AOAppReso
     .overlay
 
 def aoPackagesWithPositions (libraries : List (Option AOBytes)) : List AOIndexedPackage :=
-  libraries.zipIdx.filterMap fun entry =>
-    match entry.1 with
-    | some key => some ⟨key, entry.2⟩
-    | none => none
+  libraries.zipIdx.filterMap fun entry => do
+    let key ← entry.1
+    some ⟨key, entry.2⟩
 
 /-- Non-strict lexicographic ordering of UTF-8 byte values. -/
 def aoByteLE : AOBytes → AOBytes → Bool
@@ -201,7 +200,7 @@ theorem aoAppResourceInput_none_iff (libraryCount : Nat) (hasAppResources : Bool
 theorem aoSortedPackageEntries_sorted (entries : List AOIndexedPackage) :
     (aoSortedPackageEntries entries).Pairwise (fun lhs rhs => aoPackageEntryLE lhs rhs = true) := by
   unfold aoSortedPackageEntries
-  apply List.sorted_mergeSort
+  apply List.pairwise_mergeSort
   · intro lhs mid rhs lhsMid midRhs
     exact aoByteLE_trans lhs.key mid.key rhs.key lhsMid midRhs
   · intro lhs rhs
@@ -391,7 +390,7 @@ theorem avOrdering_numeric_tie_uses_original_spelling :
   native_decide
 
 example : avBuildToolsPlan true [⟨avBytes "9.0", true⟩, ⟨avBytes "10.0", false⟩] =
-    .useRequested := by native_decide
+    .useRequested := by decide
 
 example : avBuildToolsPlan true [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
     .missingRequested [1, 0] := by native_decide
@@ -453,7 +452,7 @@ theorem missing_platform_lists_installed_in_descending_order :
 
 theorem empty_selection (requested : AVBytes) :
     select [] none = .empty ∧ select [] (some requested) = .requestedMissing [] := by
-  simp [select, List.mergeSort]
+  simp [select]
 
 end ParserProofs.AndroidSDKPlatform
 
@@ -566,7 +565,7 @@ def trimChars (chars : List Char) : List Char :=
 
 def trimUTF8 (bytes : List UInt8) : List UInt8 :=
   match String.fromUTF8? bytes.toByteArray with
-  | some text => (trimChars text.toList).asString.toUTF8.data.toList
+  | some text => (String.ofList (trimChars text.toList)).toUTF8.data.toList
   | none => bytes
 
 def indentBytes (depth : Nat) : List UInt8 :=
@@ -604,7 +603,7 @@ def textEvent (text : String) (childCount : Nat := 0) : XMLEvent :=
   .start 0 (utf8 "root") [] (utf8 text) childCount
 
 theorem escaping_specials_double_escape_and_non_ascii_instance :
-    escapeBytes (utf8 "&amp;< >\" é🙂") = utf8 "&amp;amp;&lt; &gt;&quot; é🙂" := by native_decide
+    escapeBytes (utf8 "&amp;< >\" é🙂") = utf8 "&amp;amp;&lt; &gt;&quot; é🙂" := by decide
 
 theorem trimmed_text_and_self_closing_instance :
     serializeEvents [textEvent "  a & b\n"] =
@@ -613,7 +612,7 @@ theorem trimmed_text_and_self_closing_instance :
       utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root />\n" := by native_decide
 
 theorem unicode_whitespace_trim_instance :
-    trimChars "\u00a0\u2007\u200b\u2028x\u3000\u00a0\u200b".toList = "x".toList := by native_decide
+    trimChars "\u00a0\u2007\u200b\u2028x\u3000\u00a0\u200b".toList = "x".toList := by decide
 
 theorem attribute_order_and_cdata_like_text_instance :
     serializeEvents [
