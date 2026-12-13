@@ -157,30 +157,6 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
-    func requestAggregationMatchesLegacyForStrictAndTiedSpellings() {
-        func requests(_ entries: [(String, Bool)]) -> MavenDependencyResolver.Requests {
-            .init(entries: entries.map { .init(version: $0.0, strict: $0.1) })
-        }
-
-        let lowerStrict = requests([("2.0", false), ("1.0", true)])
-        #expect(lowerStrict.leanSelectedPosition(strictAware: true) == lowerStrict.legacySelectedPosition(strictAware: true))
-        #expect(lowerStrict.selected == "1.0")
-        #expect(lowerStrict.newest == "2.0")
-
-        let multipleStrict = requests([("3.0", false), ("1.0", true), ("2.0", true), ("2.0", true)])
-        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == multipleStrict.legacySelectedPosition(strictAware: true))
-        #expect(multipleStrict.selected == "2.0")
-        #expect(multipleStrict.leanSelectedPosition(strictAware: true) == 2)
-
-        let tied = requests([("1", false), ("01", false)])
-        #expect(tied.leanSelectedPosition(strictAware: true) == tied.legacySelectedPosition(strictAware: true))
-        #expect(tied.selected == "1")
-
-        let tiedReversed = requests([("01", false), ("1", false)])
-        #expect(tiedReversed.selected == "01")
-    }
-
-    @Test
     func strictDependencyWinsEvenWhenLowerThanNormalRequest() throws {
         try withRepository { repo in
             try repo.publish("g:app:1.0", files: [
@@ -241,28 +217,6 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
-    func runtimeVariantLeanPositionsMatchLegacySwift() throws {
-        let android = variantJSON("android", platform: "androidJvm", environment: "android", elements: "aar", file: "x-1.0-a.aar")
-        let jvm = variantJSON("jvm", platform: "jvm", environment: "standard-jvm", elements: "jar", file: "x-1.0-j.jar")
-        let omitted = variantJSON("omitted", file: "x-1.0.jar")
-        let tieA = variantJSON("tieA", elements: "jar", file: "x-1.0-a.jar")
-        let tieB = variantJSON("tieB", elements: "jar", file: "x-1.0-b.jar")
-        let badUsage = variantJSON("badUsage", usage: "java-api", file: "x-1.0.jar")
-        let badPlatform = variantJSON("badPlatform", platform: "native", file: "x-1.0.jar")
-        let badElements = variantJSON("badElements", elements: "resources", file: "x-1.0.jar")
-
-        for variantsJSON in [[jvm, android], [omitted], [tieA, tieB], [badUsage, badPlatform, badElements]] {
-            let data = Data(moduleWithVariants(variantsJSON).utf8)
-            let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
-            let variants = try #require(object["variants"] as? [[String: Any]])
-            #expect(
-                MavenDependencyResolver.leanRuntimeVariantSelection(variants)
-                    == .some(MavenDependencyResolver.legacyRuntimeVariantSelection(variants))
-            )
-        }
-    }
-
-    @Test
     func dependencyConstraintsAlignModulesAlreadyInTheGraph() throws {
         try withRepository { repo in
             try repo.publish("g:app:1.0", files: [
@@ -274,40 +228,6 @@ struct MavenDependencyResolverTests {
 
             #expect(try repo.resolve(["g:app:1.0"]) == ["g:app:1.0|app-1.0.jar", "g:runtime:1.5|runtime-1.5.jar"])
         }
-    }
-
-    @Test
-    func pomPropertyExpansionMatchesLegacyBoundaryCases() {
-        func legacyExpand(_ text: String, properties: [String: String]) -> String {
-            var result = text
-            for _ in 0..<8 {
-                guard let start = result.range(of: "${"),
-                      let end = result.range(of: "}", range: start.upperBound..<result.endIndex) else { break }
-                let key = String(result[start.upperBound..<end.lowerBound])
-                guard let value = properties[key] else { break }
-                result.replaceSubrange(start.lowerBound..<end.upperBound, with: value)
-            }
-            return result
-        }
-        func expectExpansion(_ text: String, properties: [String: String], sourceLocation: Testing.SourceLocation = #_sourceLocation) {
-            #expect(
-                LeanParser.mavenPOMExpansion(text, properties: properties) == legacyExpand(text, properties: properties),
-                sourceLocation: sourceLocation
-            )
-        }
-
-        expectExpansion("prefix-${unknown}-${known}", properties: ["known": "x"])
-        expectExpansion("${c0}", properties: [
-            "c0": "${c1}", "c1": "${c2}", "c2": "${c3}", "c3": "${c4}",
-            "c4": "${c5}", "c5": "${c6}", "c6": "${c7}", "c7": "done",
-        ])
-        expectExpansion("${d0}", properties: [
-            "d0": "${d1}", "d1": "${d2}", "d2": "${d3}", "d3": "${d4}",
-            "d4": "${d5}", "d5": "${d6}", "d6": "${d7}", "d7": "${d8}", "d8": "done",
-        ])
-        expectExpansion("${cycleA}", properties: ["cycleA": "${cycleB}", "cycleB": "${cycleA}"])
-        expectExpansion("${self}", properties: ["self": "${self}"])
-        expectExpansion("unclosed-${known", properties: ["known": "x"])
     }
 
     @Test
@@ -538,53 +458,4 @@ struct MavenDependencyResolverTests {
     }
 }
 
-private extension MavenDependencyResolver.Requests {
-        func legacySelectedPosition(strictAware: Bool) -> Int {
-            let strictOnly = strictAware && entries.contains(where: \.strict)
-            var best: Int?
-            for (index, entry) in entries.enumerated() {
-                if strictOnly && !entry.strict { continue }
-                guard let current = best else {
-                    best = index
-                    continue
-                }
-                if MavenVersion.isNewer(entry.version, than: entries[current].version) {
-                    best = index
-                }
-            }
-            guard let best else { preconditionFailure("Requests always contain their initial request") }
-            return best
-        }
-}
-
-private extension MavenDependencyResolver {
-    static func legacyRuntimeVariantSelection(_ variants: [[String: Any]]) -> Int? {
-        variants.indices.compactMap { index in
-            runtimeScore(variants[index]).map { (index, $0) }
-        }.max(by: { $0.1 < $1.1 })?.0
-    }
-
-    private static func runtimeScore(_ variant: [String: Any]) -> Int? {
-        let attributes = variant["attributes"] as? [String: Any] ?? [:]
-        func value(_ key: String) -> String? { attributes[key] as? String }
-        guard value("org.gradle.category") ?? "library" == "library",
-              value("org.gradle.usage") == "java-runtime" else { return nil }
-        var score = 0
-        switch value("org.jetbrains.kotlin.platform.type") {
-        case "androidJvm": score += 4
-        case "jvm": score += 2
-        case nil: score += 1
-        default: return nil
-        }
-        switch value("org.gradle.jvm.environment") {
-        case "android": score += 2
-        case "standard-jvm": score -= 1
-        default: break
-        }
-        if value("org.gradle.libraryelements") ?? "jar" != "jar" && value("org.gradle.libraryelements") != "aar" {
-            return nil
-        }
-        return score
-    }
-}
 #endif

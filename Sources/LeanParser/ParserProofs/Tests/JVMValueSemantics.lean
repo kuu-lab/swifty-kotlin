@@ -1,5 +1,5 @@
-import ParserProofs.JVMValueSemantics
-import ParserProofs.Runtime.JVMValueSemantics
+import ParserProofs.JVMCodegenPlans
+import ParserProofs.Runtime.JVMCodegenPlansRuntime
 
 set_option warningAsError true
 

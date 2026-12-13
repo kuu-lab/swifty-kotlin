@@ -350,7 +350,7 @@ struct DataFlowAndSemaRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             _ = try #require(ctx.ast)
             let sema = try #require(ctx.sema)
@@ -831,7 +831,7 @@ struct DataFlowAndSemaRegressionTests {
             """,
         ]
 
-        let ctx = try kirContext(from: sources, emit: .kirDump)
+        let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
 
         _ = try #require(ctx.kir)
 
@@ -1046,6 +1046,7 @@ struct DataFlowAndSemaRegressionTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(
                 inputs: [path],
+                includeStdlib: true,
                 stdlibLibraryPath: try #require(CompilerOptions.defaultStdlibLibraryPath)
             )
             try runSema(ctx)
@@ -1076,7 +1077,7 @@ struct DataFlowAndSemaRegressionTests {
         fun Char.Companion.foo(): Int = 0
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             assertNoDiagnostic("KSWIFTK-SEMA-0025", in: ctx.diagnostics.diagnostics)
         }
