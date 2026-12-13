@@ -12,7 +12,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_take_first_abort.kt"
+            "Tests/SharedFixtures/Kotlin/flow_take_first_abort.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -222,7 +222,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_enum_erased_elements.kt"
+            "Tests/SharedFixtures/Kotlin/flow_enum_erased_elements.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -270,7 +270,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_bool_erased_elements.kt"
+            "Tests/SharedFixtures/Kotlin/flow_bool_erased_elements.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
