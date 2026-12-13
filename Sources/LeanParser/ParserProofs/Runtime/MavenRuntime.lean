@@ -152,10 +152,9 @@ private def readEntries (vals : Array UInt64) (index count : Nat) : Option (MVEn
   let rec go (cursor : Nat) (remaining : Nat) (acc : MVEntries) : Option (MVEntries × Nat) :=
     match remaining with
     | 0 => some (acc.reverse, cursor)
-    | n + 1 =>
-      match readEntry vals cursor with
-      | none => none
-      | some (entry, next) => go next n (entry :: acc)
+    | n + 1 => do
+      let (entry, next) ← readEntry vals cursor
+      go next n (entry :: acc)
   termination_by remaining
   go index count []
 
@@ -185,13 +184,10 @@ def run (input : Input) : Result :=
             let rec goBoms (index : Nat) (remaining : Nat) (acc : List MVEntries) : Option (List MVEntries × Nat) :=
               match remaining with
               | 0 => some (acc.reverse, index)
-              | n + 1 =>
-                match readCount vals index with
-                | none => none
-                | some entryCount =>
-                  match readEntries vals (index + 1) entryCount with
-                  | none => none
-                  | some (entries, next) => goBoms next n (entries :: acc)
+              | n + 1 => do
+                let entryCount ← readCount vals index
+                let (entries, next) ← readEntries vals (index + 1) entryCount
+                goBoms next n (entries :: acc)
             termination_by remaining
             match goBoms (bomCountIndex + 1) bomCount [] with
             | none => ⟨0, #[]⟩
@@ -227,10 +223,9 @@ private def mpEncodeOutput (bytes : MPBytes) : List UInt64 :=
 private def mpTakeBytes : Nat → List UInt64 → Option (MPBytes × List UInt64)
   | 0, words => some ([], words)
   | count + 1, word :: rest =>
-    if word.toNat <= 255 then
-      match mpTakeBytes count rest with
-      | some (bytes, tail) => some ((word.toUInt8 :: bytes), tail)
-      | none => none
+    if word.toNat <= 255 then do
+      let (bytes, tail) ← mpTakeBytes count rest
+      some ((word.toUInt8 :: bytes), tail)
     else
       none
   | _ + 1, [] => none
@@ -238,25 +233,18 @@ private def mpTakeBytes : Nat → List UInt64 → Option (MPBytes × List UInt64
 private def mpParseEntries : Nat → List UInt64 → List MPProperty → Option (List MPProperty)
   | 0, words, reversed =>
     if words.isEmpty then some reversed.reverse else none
-  | count + 1, keyCountWord :: valueCountWord :: rest, reversed =>
-    match mpTakeBytes keyCountWord.toNat rest with
-    | none => none
-    | some (key, afterKey) =>
-      match mpTakeBytes valueCountWord.toNat afterKey with
-      | none => none
-      | some (value, tail) =>
-        mpParseEntries count tail ((key, value) :: reversed)
+  | count + 1, keyCountWord :: valueCountWord :: rest, reversed => do
+    let (key, afterKey) ← mpTakeBytes keyCountWord.toNat rest
+    let (value, tail) ← mpTakeBytes valueCountWord.toNat afterKey
+    mpParseEntries count tail ((key, value) :: reversed)
   | _ + 1, _, _ => none
 
 private def mpParseInput (words : List UInt64) : Option (MPBytes × List MPProperty) :=
   match words with
-  | textCountWord :: propertyCountWord :: rest =>
-    match mpTakeBytes textCountWord.toNat rest with
-    | none => none
-    | some (text, entries) =>
-      match mpParseEntries propertyCountWord.toNat entries [] with
-      | none => none
-      | some properties => some (text, properties)
+  | textCountWord :: propertyCountWord :: rest => do
+    let (text, entries) ← mpTakeBytes textCountWord.toNat rest
+    let properties ← mpParseEntries propertyCountWord.toNat entries []
+    some (text, properties)
   | _ => none
 
 -- @describe word ParserProofs.Runtime.MavenPOMExpansion.run
@@ -345,9 +333,8 @@ private def readRequests (vals : Array UInt64) (cursor count inputCount : Nat) :
           if encodedLength > inputCount - start then none
           else
             let stop := start + encodedLength
-            match readEncodedParts vals stop start with
-            | none => none
-            | some (parts, afterParts) =>
+            do
+              let (parts, afterParts) ← readEncodedParts vals stop start
               if afterParts != stop then none
               else
                 go stop n (requests.push ({ parts := parts, strict := strictWord == 1 } : MRRequest))

@@ -26,7 +26,7 @@ theorem rowWeight_bound (row : Array Bool) : ∀ size, rowWeight row size ≤ si
   | zero => simp [rowWeight]
   | succ size ih =>
       have hBit : (if row.getD size false then 1 else 0) ≤ 1 := by
-        cases hValue : row.getD size false <;> simp [hValue] <;> omega
+        cases hValue : row.getD size false <;> simp
       simp only [rowWeight]
       omega
 
@@ -43,7 +43,7 @@ theorem rowWeight_mono (left right : Array Bool) : ∀ size,
         exact hLe value (by omega) hLeft)
       have hCurrent := hLe size (by omega)
       cases hLeft : left.getD size false <;> cases hRight : right.getD size false <;>
-        simp_all [rowWeight] <;> omega
+        simp_all [rowWeight]; omega
 
 theorem rowWeight_strict (left right : Array Bool) : ∀ size,
     (∀ value, value < size → left.getD value false = true → right.getD value false = true) →
@@ -68,7 +68,7 @@ theorem rowWeight_strict (left right : Array Bool) : ∀ size,
           exact hLe index (by omega) hLeft) ⟨value, hPrefixValue, hLeftValue, hRightValue⟩
         have hCurrentLe := hLe size (by omega)
         cases hLeft : left.getD size false <;> cases hRight : right.getD size false <;>
-          simp_all [rowWeight] <;> omega
+          simp_all [rowWeight]; omega
 
 def stateWeight (state : Array (Array Bool)) : Nat → Nat → Nat
   | 0, _ => 0
@@ -81,13 +81,10 @@ theorem stateWeight_bound (state : Array (Array Bool)) : ∀ count values,
   | zero => intro values; simp [stateWeight]
   | succ count ih =>
       intro values
-      have hPrefix := ih values
-      have hRow := rowWeight_bound (state.getD count #[]) values
-      calc
-        stateWeight state (count + 1) values =
-            stateWeight state count values + rowWeight (state.getD count #[]) values := rfl
-        _ ≤ count * values + values := Nat.add_le_add hPrefix hRow
-        _ = (count + 1) * values := by rw [Nat.succ_mul]
+      have := ih values
+      have := rowWeight_bound (state.getD count #[]) values
+      simp only [stateWeight, Nat.succ_mul]
+      omega
 
 theorem stateWeight_mono_aux (left right : Array (Array Bool)) : ∀ count values,
     (∀ instruction, instruction < count →
@@ -192,7 +189,7 @@ theorem replaceInstructionState_preserves_other_row (program : Program) (state :
     (hDifferent : instruction.val ≠ index) :
     (replaceInstructionState program state instruction).val.getD index #[] =
       state.val.getD index #[] := by
-  simp [replaceInstructionState, getD_set, hDifferent]
+  simp [replaceInstructionState, hDifferent]
 
 theorem reverseSweepAux_preserves_later_row (program : Program) :
     ∀ count (hCount : count ≤ program.instructionCount) (state : State program)
@@ -459,15 +456,15 @@ theorem fixedProgress_least (program : Program) (candidate : State program)
 
 theorem captureUsedAfterSuspendIsLiveOut :
     stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 1 2 = true := by
-  decide
+  decide +kernel
 
 theorem killedValueIsNotLiveBeforeBranch :
     stateBit (solve branchLoopCaptureProgram) 0 1 = false := by
-  decide
+  decide +kernel
 
 theorem loopValueReachesBackedge :
     stateBit (liveOutState branchLoopCaptureProgram (solve branchLoopCaptureProgram)) 2 0 = true := by
-  decide
+  decide +kernel
 
 theorem branchLoopCaptureSolverIsFixed :
     stepState branchLoopCaptureProgram (fixedProgress branchLoopCaptureProgram).val =

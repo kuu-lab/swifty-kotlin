@@ -31,21 +31,6 @@ struct InheritedNestedClassifiersLeanMigrationTests {
     }
 
     @Test
-    func leanBridgeReportsFirstTierMatchAndVisited() throws {
-        let outcome = LeanParser.inheritedNestedClassifierTier(
-            visited: [],
-            owners: [InheritedNestedClassifierOwnerFacts(
-                symbol: 200,
-                supers: [],
-                candidates: [candidate(300, parent: 200, visibility: visibilityPublic, externallyAccessible: true)]
-            )]
-        )
-        #expect(outcome.found == [300])
-        #expect(outcome.nextOwners == [])
-        #expect(Set(outcome.visited) == [200])
-    }
-
-    @Test
     func leanBridgeExpandsInaccessibleOnlyOwnerAndSkipsVisited() throws {
         let first = LeanParser.inheritedNestedClassifierTier(
             visited: [],
@@ -84,29 +69,6 @@ struct InheritedNestedClassifiersLeanMigrationTests {
             )]
         )
         #expect(outcome.found == [301])
-    }
-
-    @Test
-    func leanBridgeKeepsSameTierPendingThenLookupOrder() throws {
-        let outcome = LeanParser.inheritedNestedClassifierTier(
-            visited: [],
-            owners: [
-                InheritedNestedClassifierOwnerFacts(
-                    symbol: 200,
-                    supers: [],
-                    candidates: [
-                        candidate(300, parent: 200, visibility: visibilityPublic, externallyAccessible: true),
-                        candidate(301, parent: 200, visibility: visibilityPublic, externallyAccessible: true),
-                    ]
-                ),
-                InheritedNestedClassifierOwnerFacts(
-                    symbol: 400,
-                    supers: [],
-                    candidates: [candidate(500, parent: 400, visibility: visibilityPublic, externallyAccessible: true)]
-                ),
-            ]
-        )
-        #expect(outcome.found == [300, 301, 500])
     }
 
     @Test

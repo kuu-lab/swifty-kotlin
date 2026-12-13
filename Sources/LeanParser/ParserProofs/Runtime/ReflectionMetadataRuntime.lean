@@ -1,6 +1,8 @@
+import ParserProofs.GeneratedEnumCodes
 import ParserProofs.ReflectionMetadata
 import Std.Data.HashMap
 import Std.Data.HashSet
+import Batteries.Data.List.Basic
 
 namespace ParserProofs.Runtime.CompactIndexScalarDecode
 
@@ -268,7 +270,7 @@ structure ScanResult where
   words : Array UInt64
 
 private def wordAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def decodeSymbols (values : Array UInt64) : Nat → Nat → List Nat → Option (List Nat × Nat)
   | 0, cursor, reversed => some (reversed.reverse, cursor)
@@ -297,19 +299,16 @@ private def decodeNodes (values : Array UInt64) : Nat → Nat → List ClassNode
       let superCount := (wordAt values (cursor + 3)).toNat
       if validWord != 0 && validWord != 1 || sealedWord != 0 && sealedWord != 1 then
         none
-      else
-        match decodeEdges values superCount (cursor + 4) [] with
-        | none => none
-        | some (supers, afterSupers) =>
-          if afterSupers >= values.size then
-            none
-          else
-            let sealedCount := (wordAt values afterSupers).toNat
-            match decodeEdges values sealedCount (afterSupers + 1) [] with
-            | none => none
-            | some (sealeds, afterSealeds) =>
-              let node := ClassNode.mk symbol (validWord == 1) (sealedWord == 1) supers sealeds
-              decodeNodes values count afterSealeds (node :: reversed)
+      else do
+        let (supers, afterSupers) ← decodeEdges values superCount (cursor + 4) []
+        if afterSupers >= values.size then
+          none
+        else
+          let sealedCount := (wordAt values afterSupers).toNat
+          do
+            let (sealeds, afterSealeds) ← decodeEdges values sealedCount (afterSupers + 1) []
+            let node := ClassNode.mk symbol (validWord == 1) (sealedWord == 1) supers sealeds
+            decodeNodes values count afterSealeds (node :: reversed)
     else
       none
 
@@ -334,21 +333,18 @@ private def decodeInput (values : Array UInt64) : Option TransportInput :=
       if wordAt values 1 == 1 then some RootMode.transitiveOnly
       else if wordAt values 1 == 0 then some RootMode.fullVisit
       else none
-    match mode with
-    | none => none
-    | some mode =>
+    do
+      let mode ← mode
       let root := (wordAt values 2).toNat
       let initialCount := (wordAt values 3).toNat
-      match decodeSymbols values initialCount 4 [] with
-      | none => none
-      | some (initialVisited, afterInitial) =>
+      do
+        let (initialVisited, afterInitial) ← decodeSymbols values initialCount 4 []
         if afterInitial >= values.size then
           none
         else
           let nodeCount := (wordAt values afterInitial).toNat
-          match decodeNodes values nodeCount (afterInitial + 1) [] with
-          | none => none
-          | some (nodes, cursor) =>
+          do
+            let (nodes, cursor) ← decodeNodes values nodeCount (afterInitial + 1) []
             if cursor != values.size || duplicates initialVisited ||
                 duplicates (nodes.map ClassNode.symbol) then
               none
@@ -397,14 +393,14 @@ end ParserProofs.Runtime.KClassAncestorRegistration
 namespace ParserProofs.Runtime.KClassSupertypes
 
 open ParserProofs.KClassSupertypes
+open ParserProofs.GeneratedEnumCodes
 
 @[export kswiftk_lean_kclass_supertypes_joined]
 def run (kindTag : UInt8) (strings : Array String) (classFlags : ByteArray) : String := Id.run do
-  let kind := match kindTag with
-    | 1 => Kind.enumClass
-    | 2 => Kind.annotationClass
-    | 3 => Kind.interface
-    | _ => Kind.other
+  let kind := if kindTag.toNat == symbolKindEnumClass then Kind.enumClass
+    else if kindTag.toNat == symbolKindAnnotationClass then Kind.annotationClass
+    else if kindTag.toNat == symbolKindInterface then Kind.interface
+    else Kind.other
   let mut entries := #[]
   for i in [:classFlags.size] do
     let start := 2 + i * 3
@@ -464,25 +460,16 @@ def readU64LE (bytes : List UInt8) : Option (Nat × List UInt8) :=
 
 def readUnits : Nat → List UInt8 → Option (List Nat)
   | 0, _ => some []
-  | count + 1, bytes =>
-    match readU64LE bytes with
-    | none => none
-    | some (unit, rest) =>
-      match readUnits count rest with
-      | none => none
-      | some units => some (unit :: units)
+  | count + 1, bytes => do
+    let (unit, rest) ← readU64LE bytes
+    let units ← readUnits count rest
+    some (unit :: units)
 
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
-def packBytesLoop (remaining : List UInt8) (acc : Array UInt64) : Nat → Array UInt64
-  | 0 => acc
-  | fuel + 1 =>
-    if remaining.isEmpty then acc
-    else packBytesLoop (remaining.drop 8) (acc.push (packChunk (remaining.take 8))) fuel
-
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := packBytesLoop bytes #[] (bytes.length / 8 + 1)
+  let packed := ((bytes.toChunks 8).map packChunk).toArray
   #[UInt64.ofNat bytes.length] ++ packed
 
 -- @describe word ParserProofs.Runtime.KotlinMetadataD1Decode.run
