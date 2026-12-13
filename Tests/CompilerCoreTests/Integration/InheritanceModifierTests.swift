@@ -36,7 +36,7 @@ import TestStdlibCache
             override val value: Int = 2
         }
         """
-        let ctx = try semaContext(from: source, stdlibLibraryPath: libraryPath)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: libraryPath)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -322,7 +322,7 @@ import TestStdlibCache
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: true)
 
         // testAbstractOverrideInAbstractClass
 
@@ -571,7 +571,7 @@ import TestStdlibCache
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             for index in 0..<7 {
@@ -627,7 +627,7 @@ import TestStdlibCache
         ]
 
         try withTemporaryFiles(contents: rejectingSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths {
                 let sampleDiags = diagnosticsForPath(path, in: ctx)
@@ -636,7 +636,7 @@ import TestStdlibCache
         }
 
         try withTemporaryFiles(contents: acceptingSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths {
                 let sampleDiags = diagnosticsForPath(path, in: ctx)
@@ -657,7 +657,7 @@ import TestStdlibCache
 
         data class B(val x: Int) : A
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sampleDiags = diagnosticsForPath(ctx.inputPath(), in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: sampleDiags)
@@ -711,7 +711,7 @@ import TestStdlibCache
             """,
         ]
         try withTemporaryFiles(contents: acceptingSources + rejectingSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             for path in paths.prefix(acceptingSources.count) {
@@ -807,7 +807,7 @@ import TestStdlibCache
             """,
         ]
         try withTemporaryFiles(contents: rejectingSources + acceptingSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             for path in paths.prefix(rejectingSources.count) {
@@ -832,7 +832,7 @@ import TestStdlibCache
             internal override fun describe(): String = "Circle"
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let phase = DataFlowSemaPhase()
@@ -918,7 +918,8 @@ import TestStdlibCache
                 inputs: [path],
                 moduleName: "DerivedLib",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
 
             let symbols = SymbolTable()
@@ -992,7 +993,7 @@ import TestStdlibCache
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             for index in 0..<5 {
@@ -1033,7 +1034,7 @@ import TestStdlibCache
             "'var' property 'var x: Int' defined in 'A' cannot be overridden by 'val' property 'val x: Int'.",
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, expected) in expectations.enumerated() {
                 let diags = diagnosticsForPath(paths[index], withCode: "KSWIFTK-SEMA-OVERRIDE-MUTABILITY", in: ctx)
@@ -1050,7 +1051,7 @@ import TestStdlibCache
             "package s2\nclass O { inner class I { object K { fun f() = 1 } } }",
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             assertHasDiagnostic("KSWIFTK-SEMA-INNER-COMPANION", in: diagnosticsForPath(paths[0], in: ctx))
             for index in 1..<3 {

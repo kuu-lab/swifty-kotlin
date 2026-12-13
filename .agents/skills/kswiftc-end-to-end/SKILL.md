@@ -67,22 +67,14 @@ misleading.
   `mutable=1`). Rebuilt automatically by `StdlibArtifactCache.resolveOrBuild` when the
   compiler/stdlib fingerprint changes. `diff_kotlinc.sh` can also use a separately
   provided artifact; see `Scripts/README.md` for its current cache and freshness rules.
-- **`SKIP-DIFF` cases report `SKIP`, not `FAIL`.** `Scripts/diff_kotlinc.sh` skips any
-  case whose source carries `// SKIP-DIFF` or `// KSWIFTK_DIFF_IGNORE`; the reason and
-  debt ID belong in that comment. The runner discovers skip directives from case
-  files, so no checked-in aggregate count needs manual synchronization. Use
-  `--force-run-skipped` to check whether a skip has quietly become stale.
-- **A `FAIL` can mean your case is broken, not the compiler.** When `kotlinc` and
-  `kswiftc` both fail to compile with the same exit code, the harness now forces a `FAIL`
-  rather than treating matching exit codes as parity, and prints both sides' compile
-  stderr. Read that stderr before assuming a regression — invalid Kotlin in the case
-  itself looks identical at the verdict line.
-- **JDK 17 is not JDK 21.** `diff_kotlinc.sh` requires JDK 21 by default; set
-  `DIFF_REQUIRE_JDK21=0` to run under 17. `Float`/`Double` `toString()` formatting
-  differs between the two, so restrict that mode to integer/string cases.
-- **Coroutine cases reach the network.** `diff_kotlinc.sh` downloads
-  `kotlinx-coroutines-core-jvm` for any case importing `kotlinx.coroutines`. When Maven
-  is unavailable or rate-limited, pass a local jar via `KOTLINC_CLASSPATH` instead.
+- **Backend markers select whole suite files.** Directory runs use all files for
+  native except `// DIFF_SKIP_NATIVE`; JVM and WASM use files marked `// DIFF_JVM`
+  or `// DIFF_WASM`. `compile_fail/` files pass only when both compilers reject
+  them. The diff runner does not compare diagnostics or support per-case skips.
+- **Coroutine cases use a pinned dependency.** The runner downloads the
+  checksum-verified `kotlinx-coroutines-core-jvm` jar under `.build/diff-kotlinc/`
+  when needed. Pass a local jar with `KOTLINC_CLASSPATH` or
+  `KOTLINC_COROUTINES_JAR` when Maven is unavailable.
 - `swift test --filter` takes a regex; the specifier is `Target.SuiteName/testName`, so a
   bare suite name works. If a `|` regex is rejected, run the suites separately.
 - If `/tmp` fills up, point `TMPDIR` at a writable directory with space.
@@ -134,16 +126,14 @@ a second screenshot of the top.
 ## Run a single diff sample
 
 ```bash
-DIFF_REQUIRE_JDK21=0 bash Scripts/diff_kotlinc.sh --no-parallel --run-timeout 30 \
-  Scripts/diff_cases/hello.kt
+bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
-Expected: `PASS Scripts/diff_cases/hello.kt`.
+Expected: `PASS Scripts/diff_cases/calls_generics.kt`.
 
-The full `Scripts/diff_cases` directory is ~1425 cases and parallelises across
-`DIFF_WORKERS` (default: CPU count). It prints nothing until each case finishes — delegate
-the whole-directory gate to CI or a long-running job and run a targeted subset
-interactively.
+The full corpus contains 29 `.kt` files: 19 runnable domain suites and 10 compile
+rejects. It prints one result per file and a final summary. Nightly CI runs native
+O0/O2 plus the marked JVM and WASM lanes.
 
 ## Manual probe protocol (per-PR stdlib verification)
 
@@ -156,10 +146,10 @@ cmp cand.out ref.out                                     # byte-identical = PASS
 ```
 
 The first `kswiftc` compile after touching `Sources/CompilerCore/Stdlib/**` pays the
-kklib rebuild; subsequent compiles can reuse a validated cache. Also run the repo's own
-new diff case through `bash Scripts/diff_kotlinc.sh Scripts/diff_cases/<case>.kt` once.
-If the change specifically exercises artifact generation, check the runner's documented
-freshness behavior and require a fresh artifact rather than inferring it from the path.
+kklib rebuild; subsequent compiles can reuse a validated cache. Also run the affected
+diff suite through `bash Scripts/diff_kotlinc.sh Scripts/diff_cases/<suite>.kt` once.
+Compare captured stdout directly with kotlinc; diff cases do not use committed
+`.expected` files.
 
 ## LLVM IR parity against master
 
@@ -168,9 +158,9 @@ Keep both branches built side-by-side in a worktree:
 ```bash
 git worktree add ../swifty-kotlin-master master
 (cd ../swifty-kotlin-master && swift build)
-.build/debug/kswiftc --emit llvm -o "${TMPDIR:-/tmp}/pr.ll" Scripts/diff_cases/hello.kt
+.build/debug/kswiftc --emit llvm -o "${TMPDIR:-/tmp}/pr.ll" Scripts/measurement_cases/hello.kt
 ../swifty-kotlin-master/.build/debug/kswiftc --emit llvm -o "${TMPDIR:-/tmp}/master.ll" \
-  Scripts/diff_cases/hello.kt
+  Scripts/measurement_cases/hello.kt
 diff -u "${TMPDIR:-/tmp}/master.ll" "${TMPDIR:-/tmp}/pr.ll"
 ```
 
@@ -215,24 +205,20 @@ bash Scripts/swift_test.sh --no-parallel --filter StdlibArtifactRegressionTests
 validation; it forwards its arguments to `swift_test.sh`, so `-Xswiftc -swift-version
 -Xswiftc 6` works for matching CI's language mode.
 
-`StdlibArtifactRegressionTests` already owns the expected stdout — read it there rather
-than copying it into a PR description or a note.
-`testStateFlowThroughSharedStdlibArtifact` embeds the same program as
-`Scripts/diff_cases/state_flow_kotlin.kt`;
-`testSharedFlowThroughSharedStdlibArtifact` is broader than
-`shared_flow_kotlin.kt` and also covers `collect` and `shareIn`. Both live in
+`StdlibArtifactRegressionTests` owns the bundled coroutine API expectations — read it
+there rather than copying expected output into a PR description or a note.
+`testStateFlowThroughSharedStdlibArtifact` and
+`testSharedFlowThroughSharedStdlibArtifact` both live in
 [`StdlibArtifactRegressionTests.swift`](../../../Tests/CompilerBackendTests/StdlibArtifactRegressionTests.swift)
-and exercise the shared-`.kklib` path that `diff_kotlinc.sh` uses.
+and exercise the shared-`.kklib` path that `diff_kotlinc.sh` uses. The diff corpus keeps
+kotlinc-compatible flow behavior in `coroutines_flow.kt`.
 
 The split between the unit tests and the diff cases is deliberate, so don't "fix" it:
 the bundled `stateIn(initialValue:)` and `shareIn(replayCache:)` signatures differ from JVM
 `kotlinx.coroutines` on purpose, so anything touching them can only be pinned by a unit
-test. `state_flow_kotlin.kt` calls both and is therefore `SKIP-DIFF` (DEBT-DIFF-001).
-`shared_flow_kotlin.kt` deliberately stays inside JVM-compatible API
-(`MutableSharedFlow(replay)`, `tryEmit`, `replayCache`) so that it *can* be a real
-`diff_kotlinc.sh` case — it carries no skip marker. Add a `shareIn` call to it and it
-starts failing against `kotlinc` (loudly, per the FAIL note above); the only way it leaves
-the diff gate quietly is if someone then marks it `SKIP-DIFF`.
+test. The bundled `stateIn(initialValue:)` and `shareIn(replayCache:)` signatures differ
+from JVM `kotlinx.coroutines`, so keep those API-specific expectations in Swift tests
+and keep the kotlinc diff suite within the JVM-compatible coroutine API.
 
 ## Probing runtime is/as/cast semantics
 
@@ -255,7 +241,6 @@ the diff gate quietly is if someone then marks it `SKIP-DIFF`.
   or a regression. kotlinc also emits "check for instance is always 'true'"
   warnings that reveal which checks it constant-folds.
 - **Pre-warm before recording.** A cold `-o exe` compile rebuilds the stdlib
-  `.kklib` (~1-2 min); compile any hello.kt once first so the recorded run is
-  snappy. Byte-diff program stdout against a checked-in-style `.expected` file
-  in the terminal so the recording itself proves every line, not just the ones
-  a viewer can eyeball.
+  `.kklib` (~1-2 min); compile a small input once first so the recorded run is
+  snappy. Compare the probe's stdout directly with kotlinc using `cmp`; do not
+  add expected-output snapshots to the diff corpus.

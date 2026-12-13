@@ -9,7 +9,7 @@ struct KIRBuildClassLoweringTests {
         let ctx = try semaContext(from: """
         interface View { val size: Int get() = 0 }
         class Wrapped(delegate: View) : View by delegate
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let property = try #require(ctx.symbol("View.size"))
@@ -37,7 +37,7 @@ struct KIRBuildClassLoweringTests {
         class DefaultInput : Input {
             fun evaluate(value: String): Int = 4
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let method = ctx.interner.intern("evaluate")
@@ -74,7 +74,7 @@ struct KIRBuildClassLoweringTests {
             Outer.Nested.value = 9
             Outer.value = 10
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -114,7 +114,7 @@ struct KIRBuildClassLoweringTests {
     }
 
     @Test func testBuildKIRPhaseThrowsInvalidInputWhenASTOrSemaMissing() {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
 
         do {
             try BuildKIRPhase().run(ctx)
@@ -131,7 +131,7 @@ struct KIRBuildClassLoweringTests {
     }
 
     @Test func testBuildKIRPhaseEmitsWarningWhenNoFunctionsAreLowered() throws {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         let astArena = ASTArena()
         let ast = ASTModule(
             files: [
@@ -164,7 +164,7 @@ struct KIRBuildClassLoweringTests {
         fun answer(): Int = 42
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(module.functionCount >= 1)
@@ -180,7 +180,7 @@ struct KIRBuildClassLoweringTests {
             }
         }
         fun main() { val factory: Factory<Widget> = Widget; factory.create() }
-        """)
+        """, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let initializer = try #require(findAllKIRFunctions(in: module).first {
@@ -201,7 +201,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = Host.answer
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -237,7 +237,7 @@ struct KIRBuildClassLoweringTests {
             companion object Key : TokenKey
         }
         fun main(): TokenKey = Host.Key
-        """)
+        """, includeStdlib: true)
         try #require(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -268,7 +268,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Box()
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let functionNames = findAllKIRFunctions(in: module).map { function in
@@ -290,7 +290,7 @@ struct KIRBuildClassLoweringTests {
         fun main() = Child()
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let childConstructors = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
@@ -318,7 +318,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = Owner().value
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let ownerConstructor = findAllKIRFunctions(in: module).compactMap { function -> KIRFunction? in
@@ -341,7 +341,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = 0
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
 
@@ -377,7 +377,7 @@ struct KIRBuildClassLoweringTests {
         fun main(): Int = Box(OverloadedSink()).evaluate(1)
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
 
@@ -440,7 +440,7 @@ struct KIRBuildClassLoweringTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -481,7 +481,7 @@ struct KIRBuildClassLoweringTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -537,7 +537,7 @@ struct KIRBuildClassLoweringTests {
         }
         class StringSink : BaseSink<String, Int>()
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let interfaceMethod = try #require(ctx.symbol("Sink.accept"))
@@ -561,7 +561,7 @@ struct KIRBuildClassLoweringTests {
             fun accept(payload: Payload<Int>) {}
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let interfaceMethod = try #require(ctx.symbol("Sink.accept"))
@@ -589,7 +589,7 @@ struct KIRBuildClassLoweringTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
