@@ -356,25 +356,26 @@ extension JVMFunctionBuilder {
             ))
         }
         if let sourceType = try? program.expressionType(receiverID), sourceType.referenceName == "java/lang/Object" {
-            let object = try requireValue(receiverID)
             // `x.toString()`/`hashCode()` on a nullable Any? resolve to the
             // null-safe kotlin extensions; a virtual call would NPE. Emit the
             // JDK equivalents (String.valueOf / Objects.hashCode). `equals` on
             // a nullable receiver is rejected in Sema, so it never reaches us.
+            // Do not evaluate the receiver before knowing that one of these
+            // members applies: later intrinsic families may own the call.
             if sourceType.isNullable {
                 let objectParam: JVMValueType = .reference("java/lang/Object", nullable: true)
                 if member == "toString", args.isEmpty {
-                    return JVMIntrinsicResult(value: try jdkCall("java/lang/String", "valueOf", [objectParam], .string, arguments: [object]))
+                    return JVMIntrinsicResult(value: try jdkCall("java/lang/String", "valueOf", [objectParam], .string, arguments: [requireValue(receiverID)]))
                 }
                 if member == "hashCode", args.isEmpty {
-                    return JVMIntrinsicResult(value: try jdkCall("java/util/Objects", "hashCode", [objectParam], .int, arguments: [object]))
+                    return JVMIntrinsicResult(value: try jdkCall("java/util/Objects", "hashCode", [objectParam], .int, arguments: [requireValue(receiverID)]))
                 }
             }
             if ["hashCode", "toString"].contains(member), args.isEmpty {
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Object", member, [], member == "hashCode" ? .int : .string, receiver: object))
+                return JVMIntrinsicResult(value: try jdkCall("java/lang/Object", member, [], member == "hashCode" ? .int : .string, receiver: requireValue(receiverID)))
             }
             if member == "equals", args.count == 1 {
-                return JVMIntrinsicResult(value: try jdkCall("java/lang/Object", member, [.reference("java/lang/Object", nullable: true)], .boolean, receiver: object, arguments: [requireValue(args[0].expr)]))
+                return JVMIntrinsicResult(value: try jdkCall("java/lang/Object", member, [.reference("java/lang/Object", nullable: true)], .boolean, receiver: requireValue(receiverID), arguments: [requireValue(args[0].expr)]))
             }
         }
         if let sourceType = try? program.expressionType(receiverID), sourceType.referenceName == "java/nio/file/Path", args.isEmpty {
@@ -397,6 +398,10 @@ extension JVMFunctionBuilder {
         if let text = try stringMember(receiverID, name: textName, args: args, id: id) { return text }
         if let scalar = try scalarMember(receiverID, name: member, args: args, id: id) { return scalar }
         if member == "floorDiv", let floor = try numericFloorDiv(receiverID, args: args, id: id) { return floor }
+        // Coroutine members on function values are more specific than the
+        // generic reflection-callback family. Select them before reflection can
+        // speculatively evaluate the receiver.
+        if let coroutine = try coroutineMember(receiverID, name: member, args: args, id: id) { return coroutine }
         if let reflection = try reflectionMember(receiverID, name: member, args: args, id: id) { return reflection }
         guard let sourceType = try? program.expressionType(receiverID) else { return nil }
         if member == "contains", args.count == 1, sourceType.referenceName == "[C" {
@@ -450,7 +455,6 @@ extension JVMFunctionBuilder {
         if ["kotlin/reflect/KProperty", "kotlin/reflect/KMutableProperty"].contains(sourceType.referenceName ?? ""), member == "name", args.isEmpty {
             return JVMIntrinsicResult(value: try jdkCall("kotlin/reflect/KCallable", "getName", [], .string, receiver: requireValue(receiverID), interface: true))
         }
-        if let coroutine = try coroutineMember(receiverID, name: member, args: args, id: id) { return coroutine }
         let binding = program.sema.bindings.callBinding(for: id)
         let builtinHOF = binding.flatMap { program.sema.symbols.symbol($0.chosenCallee) }?.fqName.starts(with: KnownCompilerNames(interner: context.interner).kotlinCollectionsPackage) == true
         let intrinsicHOF = binding == nil && higherOrderReceiver(receiverID) && args.last.flatMap { functionType($0.expr) } != nil

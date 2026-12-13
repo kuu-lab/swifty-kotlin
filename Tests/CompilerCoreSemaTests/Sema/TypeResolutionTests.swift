@@ -15,7 +15,7 @@ struct TypeMismatchSuppressionTests {
         for source: String,
         expecting expected: [ExpectedDiagnostic] = []
     ) throws -> CompilationContext {
-        try semaContext(from: [source], expecting: expected)
+        try semaContext(from: [source], expecting: expected, includeStdlib: true)
     }
 
     // MARK: - INCOMPATIBLE_TYPES -> KSWIFTK-SEMA-0466

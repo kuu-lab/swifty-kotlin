@@ -21,48 +21,132 @@ extension JVMFunctionBuilder {
         return try constant(.null, .reference("java/lang/Object", nullable: true))
     }
     func delegateCall(_ symbol: SymbolID, delegate: JVMValue, arguments: [JVMValue]) throws -> JVMValue? {
-        if let parent = program.sema.symbols.parentSymbol(for: symbol), let ownerName = try? program.className(parent), ["kotlin/properties/ReadOnlyProperty", "kotlin/properties/ReadWriteProperty"].contains(ownerName) {
+        let parent = program.sema.symbols.parentSymbol(for: symbol)
+        let ownerName = parent.flatMap { try? program.className($0) }
+        let interfaceOwner: String? = switch ownerName {
+        case "kotlin/properties/ReadOnlyProperty", "kotlin/properties/ReadWriteProperty": ownerName
+        default: nil
+        }
+        let name = context.interner.resolve(program.sema.symbols.symbol(symbol)!.name)
+        let operation: UInt64 = switch name {
+        case "getValue": 1
+        case "setValue": 2
+        case "getVar": 3
+        default: 0
+        }
+        let mapAccessorEntry = program.textLibraryMethods[symbol].flatMap {
+            $0.method.owner == "kotlin/collections/MapAccessorsKt" ? $0 : nil
+        }
+        let foreignMethod = program.methods[symbol]
+            ?? context.jvmImports?.method(for: symbol)
+            ?? program.textLibraryMethods[symbol]?.method
+        let foreignExtension = foreignMethod != nil && (
+            program.extensionSymbols.contains(symbol)
+                || context.jvmImports?.isExtension(symbol) == true
+                || program.textLibraryMethods[symbol]?.extensionReceiver != nil
+        )
+        let reference = program.references[symbol]
+        let plan = LeanJVMDelegateCallRoutingPlanner.authoritativePlan(.init(
+            propertyInterface: interfaceOwner == nil ? 0 : (interfaceOwner == "kotlin/properties/ReadOnlyProperty" ? 1 : 2),
+            operation: operation,
+            mapAccessorsFacade: mapAccessorEntry != nil,
+            argumentCount: arguments.count,
+            foreignAvailable: foreignMethod != nil,
+            foreignExtension: foreignExtension,
+            foreignParameterCount: foreignMethod?.parameters.count ?? 0,
+            foreignResultIsUnit: foreignMethod?.result == .unit,
+            referenceAvailable: reference != nil,
+            referenceParameterCount: reference?.parameters.count ?? 0,
+            referenceResultIsUnit: reference?.result == .unit
+        ))
+
+        switch plan.route {
+        case .interfaceGet:
+            let ownerName = interfaceOwner!
             let object: JVMValueType = .reference("java/lang/Object", nullable: true)
             let token: JVMValueType = .reference("kotlin/reflect/KProperty", nullable: false)
-            let name = context.interner.resolve(program.sema.symbols.symbol(symbol)!.name)
-            return try jdkCall(ownerName, name, name == "getValue" ? [object, token] : [object, token, object], name == "getValue" ? object : .unit, receiver: convert(delegate, to: .reference(ownerName, nullable: false)), arguments: arguments, interface: true)
-        }
-        // The official JVM stdlib marks these map accessors @InlineOnly, so
-        // their facade methods are private and must be lowered through public APIs.
-        if let entry = program.textLibraryMethods[symbol], entry.method.owner == "kotlin/collections/MapAccessorsKt", arguments.count >= 2 {
+            return try jdkCall(
+                ownerName, name, [object, token], object,
+                receiver: convert(delegate, to: .reference(ownerName, nullable: false)),
+                arguments: Array(arguments.prefix(plan.abiArgumentCount)), interface: true
+            )
+        case .interfaceSet:
+            let ownerName = interfaceOwner!
+            let object: JVMValueType = .reference("java/lang/Object", nullable: true)
+            let token: JVMValueType = .reference("kotlin/reflect/KProperty", nullable: false)
+            return try jdkCall(
+                ownerName, name, [object, token, object], .unit,
+                receiver: convert(delegate, to: .reference(ownerName, nullable: false)),
+                arguments: Array(arguments.prefix(plan.abiArgumentCount)), interface: true
+            )
+        // MapAccessorsKt methods are @InlineOnly in the official JVM stdlib.
+        // Route through public implementations instead of the private facade methods.
+        case .mapGet:
             let object: JVMValueType = .reference("java/lang/Object", nullable: true)
             let mapType: JVMValueType = .reference("java/util/Map", nullable: false)
             let map = try convert(delegate, to: mapType)
-            let propertyName = try jdkCall("kotlin/reflect/KCallable", "getName", [], .string, receiver: arguments[1], interface: true)!
-            switch entry.method.name {
-            case "getValue", "getVar":
-                return try jdkCall("kotlin/collections/MapsKt", "getOrImplicitDefaultNullable", [mapType, object], object, arguments: [map, propertyName])
-            case "setValue":
-                guard arguments.count == 3 else { throw fail("Invalid JVM map property setter arguments.") }
-                _ = try jdkCall("java/util/Map", "put", [object, object], object, receiver: map, arguments: [propertyName, arguments[2]], interface: true)
-                return nil
-            default:
-                break
+            let propertyName = try jdkCall(
+                "kotlin/reflect/KCallable", "getName", [], .string,
+                receiver: arguments[1], interface: true
+            )!
+            return try jdkCall(
+                "kotlin/collections/MapsKt", "getOrImplicitDefaultNullable", [mapType, object], object,
+                arguments: [map, propertyName]
+            )
+        case .mapSet:
+            let object: JVMValueType = .reference("java/lang/Object", nullable: true)
+            let mapType: JVMValueType = .reference("java/util/Map", nullable: false)
+            let map = try convert(delegate, to: mapType)
+            let propertyName = try jdkCall(
+                "kotlin/reflect/KCallable", "getName", [], .string,
+                receiver: arguments[1], interface: true
+            )!
+            _ = try jdkCall(
+                "java/util/Map", "put", [object, object], object,
+                receiver: map, arguments: [propertyName, arguments[2]], interface: true
+            )
+            return nil
+        case .foreignMethod:
+            guard let method = foreignMethod, plan.exactArity else {
+                throw fail("Invalid JVM property delegate arguments.")
             }
-        }
-        if let method = program.methods[symbol] ?? context.jvmImports?.method(for: symbol) ?? program.textLibraryMethods[symbol]?.method {
-            let extensionMethod = program.extensionSymbols.contains(symbol)
-                || context.jvmImports?.isExtension(symbol) == true
-                || program.textLibraryMethods[symbol]?.extensionReceiver != nil
-            let inputs = (extensionMethod ? [delegate] : []) + arguments
-            guard inputs.count == method.parameters.count else { throw fail("Invalid JVM property delegate arguments.") }
+            let inputs = (plan.prependDelegate ? [delegate] : []) + arguments
+            guard inputs.count == plan.abiArgumentCount else {
+                throw fail("Invalid JVM property delegate arguments.")
+            }
             var args: [JVMValue] = []
-            for (arg, type) in zip(inputs, method.parameters) { args.append(try convert(arg, to: type)) }
-            let result = method.result == .unit ? nil : try value(method.result)
-            instructions.append(.foreignCall(method, receiver: method.isStatic ? nil : (extensionMethod ? try enclosingInstance(program.sema.symbols.parentSymbol(for: symbol)!) : try convert(delegate, to: .reference(method.owner, nullable: false))), arguments: args, result: result)); return result
-        }
-        if let ref = program.references[symbol] {
+            for (arg, type) in zip(inputs.prefix(plan.abiArgumentCount), method.parameters) {
+                args.append(try convert(arg, to: type))
+            }
+            let result = plan.result == .value ? try value(method.result) : nil
+            instructions.append(.foreignCall(
+                method,
+                receiver: method.isStatic ? nil : (
+                    plan.prependDelegate
+                        ? try enclosingInstance(parent!)
+                        : try convert(delegate, to: .reference(method.owner, nullable: false))
+                ),
+                arguments: args,
+                result: result
+            ))
+            return result
+        case .functionReference:
+            guard let reference else { throw fail("Unsupported JVM property delegate operator.") }
+            let inputs = [delegate] + arguments
             var args: [JVMValue] = []
-            for (arg, type) in zip([delegate] + arguments, ref.parameters) { args.append(try convert(arg, to: type)) }
-            let result = ref.result == .unit ? nil : try value(ref.result)
-            instructions.append(.call(ref, args, result)); return result
+            for (arg, type) in zip(inputs.prefix(plan.abiArgumentCount), reference.parameters) {
+                args.append(try convert(arg, to: type))
+            }
+            let result = plan.result == .value ? try value(reference.result) : nil
+            instructions.append(.call(reference, args, result))
+            return result
+        case .invalidForeignArity:
+            throw fail("Invalid JVM property delegate arguments.")
+        case .invalidMapSetterArity:
+            throw fail("Invalid JVM map property setter arguments.")
+        case .unsupported:
+            throw fail("Unsupported JVM property delegate operator.")
         }
-        throw fail("Unsupported JVM property delegate operator.")
     }
     func provideDelegate(_ initial: JVMValue, symbol: SymbolID, token: JVMValue) throws -> JVMValue {
         guard let method = program.sema.symbols.delegateProvideDelegateSymbol(for: symbol) else { return initial }
