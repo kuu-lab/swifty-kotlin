@@ -1,8 +1,6 @@
 #include "../BridgeSupport.h"
 #include <string.h>
 
-extern lean_object *kswiftk_lean_wasm_code_data_encode(uint8_t section, lean_object *words, lean_object *payload);
-
 size_t kswiftk_lean_parser_wasm_code_data_sections(
     uint8_t section, const uint64_t *words, size_t word_count, const uint8_t *payload,
     size_t payload_count, uint8_t *output, size_t capacity) {

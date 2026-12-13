@@ -105,91 +105,13 @@ extension KIRLoweringDriver {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        var visited: Set<SymbolID> = []
-        emitSupertypeCompanionInitCalls(
-            for: nominalSymbol, sema: sema, arena: arena, interner: interner,
-            visited: &visited, instructions: &instructions
-        )
-    }
-
-    private func emitSupertypeCompanionInitCalls(
-        for nominalSymbol: SymbolID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        visited: inout Set<SymbolID>,
-        instructions: inout [KIRInstruction]
-    ) {
-        let supertypes = sema.symbols.directSupertypes(for: nominalSymbol)
-        for superSymbol in supertypes {
-            guard let kind = sema.symbols.symbol(superSymbol)?.kind,
-                  kind == .class || kind == .enumClass,
-                  superSymbol != sema.types.anyClassSymbol,
-                  visited.insert(superSymbol).inserted
-            else { continue }
-            if let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: superSymbol)
-                ?? sema.symbols.companionBlockObjectSymbol(for: superSymbol, interner: interner)
-            {
-                emitObjectLazyInitGuardIfNeeded(
-                    objectSymbol: companionSymbol, arena: arena, sema: sema,
-                    interner: interner, instructions: &instructions
-                )
-            } else {
-                emitSupertypeCompanionInitCalls(
-                    for: superSymbol, sema: sema, arena: arena, interner: interner,
-                    visited: &visited, instructions: &instructions
-                )
-            }
-        }
-        for superSymbol in supertypes {
-            guard sema.symbols.symbol(superSymbol)?.kind == .interface else { continue }
-            emitInterfaceCompanionInitCalls(
-                for: superSymbol, sema: sema, arena: arena, interner: interner,
-                visited: &visited, instructions: &instructions
-            )
-        }
-    }
-
-    private func emitInterfaceCompanionInitCalls(
-        for interfaceSymbol: SymbolID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        visited: inout Set<SymbolID>,
-        instructions: inout [KIRInstruction]
-    ) {
-        guard visited.insert(interfaceSymbol).inserted else { return }
-        if interfaceDeclaresConcreteMember(interfaceSymbol, sema: sema),
-           let companionSymbol = sema.symbols.companionObjectSymbolIfKnown(for: interfaceSymbol)
-            ?? sema.symbols.companionBlockObjectSymbol(for: interfaceSymbol, interner: interner)
-        {
+        for companion in LeanParser.supertypeCompanionInitOrder(
+            for: nominalSymbol, sema: sema, interner: interner
+        ) {
             emitObjectLazyInitGuardIfNeeded(
-                objectSymbol: companionSymbol, arena: arena, sema: sema,
+                objectSymbol: companion, arena: arena, sema: sema,
                 interner: interner, instructions: &instructions
             )
-            return
-        }
-        for superSymbol in sema.symbols.directSupertypes(for: interfaceSymbol) {
-            guard sema.symbols.symbol(superSymbol)?.kind == .interface else { continue }
-            emitInterfaceCompanionInitCalls(
-                for: superSymbol, sema: sema, arena: arena, interner: interner,
-                visited: &visited, instructions: &instructions
-            )
-        }
-    }
-
-    private func interfaceDeclaresConcreteMember(
-        _ interfaceSymbol: SymbolID,
-        sema: SemaModule
-    ) -> Bool {
-        sema.symbols.children(of: interfaceSymbol).contains { child in
-            guard let info = sema.symbols.symbol(child) else { return false }
-            switch info.kind {
-            case .function, .property:
-                return !info.flags.contains(.abstractType)
-            default:
-                return false
-            }
         }
     }
 
