@@ -34,37 +34,48 @@ public enum CodeActionFeature {
             return (diagnostic, lspDiagnostic)
         }
 
-        return currentDiagnostics.flatMap { diagnostic, lspDiagnostic in
-            guard rangesOverlap(lspDiagnostic.range, requestRange),
-                  matchesContext(lspDiagnostic, params.context.diagnostics),
-                  let actions = sourceBackedActions(for: diagnostic, analysis: analysis)
-            else {
-                return [LSPCodeAction]()
-            }
+        let selectedDiagnostics = LeanLSPCodeActionFilter.matchingDiagnostics(
+            request: filterRange(requestRange),
+            candidates: currentDiagnostics.map { filterDiagnostic($0.1) },
+            context: params.context.diagnostics.map(filterDiagnostic)
+        )
+        let candidates = selectedDiagnostics.flatMap { index -> [(action: DiagnosticCodeAction, diagnostic: LSPDiagnostic)] in
+            let (diagnostic, lspDiagnostic) = currentDiagnostics[index]
+            let actions = sourceBackedActions(for: diagnostic, analysis: analysis) ?? []
+            return actions.map { ($0, lspDiagnostic) }
+        }
+        let selectedActions = LeanLSPCodeActionFilter.matchingKinds(
+            candidates.map { $0.action.kind }, only: params.context.only
+        )
 
-            return actions.compactMap { action in
-                guard kindIsAllowed(action.kind, by: params.context.only) else {
+        return selectedActions.compactMap { index in
+            let (action, lspDiagnostic) = candidates[index]
+            let edits = action.edits.compactMap { edit -> LSPTextEdit? in
+                guard edit.range.start.file == fileID, edit.range.end.file == fileID else {
                     return nil
                 }
-                let edits = action.edits.compactMap { edit -> LSPTextEdit? in
-                    guard edit.range.start.file == fileID, edit.range.end.file == fileID else {
-                        return nil
-                    }
-                    return LSPTextEdit(
-                        range: LSPConvert.range(edit.range, sourceManager),
-                        newText: edit.newText
-                    )
-                }
-                guard !edits.isEmpty else { return nil }
-                let workspaceEdit = WorkspaceEdit(changes: [params.textDocument.uri: edits])
-                return LSPCodeAction(
-                    title: action.title,
-                    kind: action.kind,
-                    diagnostics: [lspDiagnostic],
-                    edit: workspaceEdit
+                return LSPTextEdit(
+                    range: LSPConvert.range(edit.range, sourceManager),
+                    newText: edit.newText
                 )
             }
+            guard !edits.isEmpty else { return nil }
+            let workspaceEdit = WorkspaceEdit(changes: [params.textDocument.uri: edits])
+            return LSPCodeAction(
+                title: action.title,
+                kind: action.kind,
+                diagnostics: [lspDiagnostic],
+                edit: workspaceEdit
+            )
         }
+    }
+
+    private static func filterRange(_ range: LSPRange) -> LeanLSPCodeActionFilter.Range {
+        ((range.start.line, range.start.character), (range.end.line, range.end.character))
+    }
+
+    private static func filterDiagnostic(_ diagnostic: LSPDiagnostic) -> LeanLSPCodeActionFilter.Diagnostic {
+        (filterRange(diagnostic.range), diagnostic.code)
     }
 
     private static func sourceBackedActions(
@@ -309,28 +320,6 @@ public enum CodeActionFeature {
 
     private static func isOrdered(_ range: LSPRange) -> Bool {
         (range.start.line, range.start.character) <= (range.end.line, range.end.character)
-    }
-
-    private static func rangesOverlap(_ lhs: LSPRange, _ rhs: LSPRange) -> Bool {
-        !isBefore(lhs.end, rhs.start) && !isBefore(rhs.end, lhs.start)
-    }
-
-    private static func isBefore(_ lhs: LSPPosition, _ rhs: LSPPosition) -> Bool {
-        (lhs.line, lhs.character) < (rhs.line, rhs.character)
-    }
-
-    private static func matchesContext(_ diagnostic: LSPDiagnostic, _ context: [LSPDiagnostic]) -> Bool {
-        guard !context.isEmpty else { return true }
-        return context.contains { candidate in
-            candidate.code == diagnostic.code && candidate.range == diagnostic.range
-        }
-    }
-
-    private static func kindIsAllowed(_ kind: String, by only: [String]?) -> Bool {
-        guard let only, !only.isEmpty else { return true }
-        return only.contains { requested in
-            kind == requested || kind.hasPrefix(requested + ".")
-        }
     }
 
     private static func isHorizontalWhitespace(_ scalar: Unicode.Scalar) -> Bool {

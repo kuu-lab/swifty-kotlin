@@ -72,7 +72,7 @@ extension DataFlowAndSemaRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             let sema = try #require(ctx.sema)
             let interner = ctx.interner
@@ -298,7 +298,7 @@ extension DataFlowAndSemaRegressionTests {
             """,
         ]
 
-        let ctx = try kirContext(from: sources, emit: .kirDump)
+        let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
 
         _ = try #require(ctx.kir)
 
@@ -400,10 +400,11 @@ extension DataFlowAndSemaRegressionTests {
 
     @Test
     func objectLiteralMemberKeepsOuterStableSmartCast() throws {
-        _ = try semaContext(from: Self.positiveObjectLiteralOuterSmartCastSources)
+        _ = try semaContext(from: Self.positiveObjectLiteralOuterSmartCastSources, includeStdlib: true)
         _ = try semaContext(
             from: Self.mutableObjectLiteralOuterSmartCastSource,
-            expecting: [.error("KSWIFTK-SEMA-0468")]
+            expecting: [.error("KSWIFTK-SEMA-0468")],
+            includeStdlib: true
         )
     }
 }

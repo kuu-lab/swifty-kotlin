@@ -53,7 +53,8 @@ struct ImportedInlineFunctionStoreTests {
                 inputs: [path],
                 moduleName: "LazyInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -129,7 +130,8 @@ struct ImportedInlineFunctionStoreTests {
                 inputs: [path],
                 moduleName: "BadInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -296,7 +298,8 @@ struct ImportedInlineFunctionStoreTests {
                 inputs: [path],
                 moduleName: "DemandLazyInlineApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -331,7 +334,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun BWC.writePacket(p: Source) {}
             fun main() { buildP { writePacket(Source()) } }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         try expectImportedInnerReceiverCall(in: ctx)
     }
@@ -353,7 +356,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun BWC.writePacket(p: Source): Int = 9
             fun use(): Int = buildP { writePacket(Source()) }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         try expectImportedInnerReceiverCall(in: ctx)
     }
@@ -374,7 +377,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun Sink.writePacket(p: Source): Int = 9
             fun use(): Int = buildP { writePacket(Source()) }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let local = try #require(ctx.symbol("app.writePacket"))
@@ -400,7 +403,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun BWC.writePacket(p: Source): Int = 9
             fun use(): Int = buildP { \(call) }
             """,
-        ])
+        ], includeStdlib: true)
         let expectedDiagnostic = call.hasPrefix("this.") ? "KSWIFTK-SEMA-0024" : "KSWIFTK-SEMA-0002"
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == expectedDiagnostic }, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -425,7 +428,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun BWC.writePacket(p: Source): Int = 9
             fun BWC.use(): Int = buildP { writePacket(Source()) }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         try expectImportedInnerReceiverCall(in: ctx)
     }
@@ -446,7 +449,7 @@ struct ImportedImplicitReceiverExtensionTests {
             fun BWC.writePacket(b: (String) -> Int): Int = b("wrong")
             fun use(): Int = buildP { writePacket { it + 1 } }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         try expectImportedInnerReceiverCall(in: ctx)
     }
