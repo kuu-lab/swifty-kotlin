@@ -45,7 +45,7 @@ struct ResultSafeLetElvisInferenceTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(2) {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -115,7 +115,7 @@ struct ResultSafeLetElvisInferenceTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(4) {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -142,7 +142,7 @@ struct ResultSafeLetElvisInferenceTests {
         fun <T> Box<out T>.sameShape(other: Box<out T>): Boolean = true
         fun check(): Boolean = box(1).sameShape(box("s"))
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
     }
@@ -160,7 +160,7 @@ struct ResultNothingGetOrElseInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -185,7 +185,7 @@ struct ResultNothingGetOrElseInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
@@ -202,7 +202,7 @@ struct ResultNothingGetOrElseInferenceTests {
         fun <T> Result<T>.toState(): Any? = getOrElse { CompletedExceptionally(it) }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
@@ -215,7 +215,7 @@ struct ResultNothingGetOrElseInferenceTests {
         fun <T> Result<T>.describe(): Any? = getOrDefault("empty")
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
@@ -229,7 +229,7 @@ struct ResultNothingGetOrElseInferenceTests {
         fun <T> Result<T>.toState(): Any? = this.getOrElse { CompletedExceptionally(it) }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
@@ -250,7 +250,7 @@ struct ResultFoldLambdaInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -264,7 +264,7 @@ struct ResultFoldLambdaInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -279,7 +279,7 @@ struct ResultFoldLambdaInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-0469", in: ctx)
     }
@@ -295,7 +295,7 @@ struct ResultFoldLambdaInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
@@ -311,7 +311,7 @@ struct ResultFoldLambdaInferenceTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")

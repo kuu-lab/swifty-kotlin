@@ -76,35 +76,50 @@ extension CodegenPhaseTimingTests {
         let symbols = SymbolTable()
         let types = TypeSystem()
         let interner = StringInterner()
-        func define(_ name: String) -> SymbolID {
+        func define(_ name: String, kind: SymbolKind = .function) -> SymbolID {
             symbols.define(
-                kind: .function, name: interner.intern(name), fqName: [interner.intern(name)],
-                declSite: nil, visibility: .public, flags: [.importedLibrary, .suspendFunction]
+                kind: kind, name: interner.intern(name), fqName: [interner.intern(name)],
+                declSite: nil, visibility: .public,
+                flags: [.importedLibrary, .suspendFunction, .constructorVisibilityInherited]
             )
         }
-        let indexed = define("indexed")
+        let indexed = define("indexed", kind: .constructor)
         let updated = define("updated")
         let legacy = define("legacy")
-        for id in [indexed, updated] {
+        let missing = define("missing")
+        let property = define("property", kind: .property)
+        for id in [indexed, updated, property] {
             symbols.setImportedMemberIndexShape(ImportedMemberIndexShape(arity: 2, receiverOwnerFQName: nil), for: id)
         }
-        symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType), for: updated)
+        let signature = FunctionSignature(parameterTypes: [types.intType], returnType: types.intType)
+        symbols.setFunctionSignature(signature, for: updated)
         var loaded: [SymbolID] = []
         symbols.setLazyImportedMetadataLoader(alreadyLoaded: [updated]) { id in
             loaded.append(id)
-            symbols.setFunctionSignature(FunctionSignature(parameterTypes: [types.intType], returnType: types.intType), for: id)
+            if id == legacy {
+                symbols.setFunctionSignature(signature, for: id)
+            }
         }
         let encoder = MetadataEncoder()
-        let projected = [indexed, updated, legacy].map { id in
+        let projected = [indexed, updated, legacy, missing, property].map { id in
             encoder.buildRuntimeReflectionRecord(
                 for: symbols.symbol(id)!, symbols: symbols, interner: interner,
-                inlineFunctionSymbols: [indexed, updated, legacy]
+                inlineFunctionSymbols: [indexed, updated, missing, property]
             )
         }
-        #expect(projected.map(\.arity) == [2, 1, 1])
-        #expect(projected.map(\.isSuspend) == [true, false, false])
-        #expect(projected.allSatisfy { $0.isInline })
-        #expect(loaded == [legacy])
+        #expect(projected.map(\.arity) == [2, 1, 1, 0, 0])
+        #expect(projected.map(\.isSuspend) == [true, false, false, false, false])
+        #expect(projected.map(\.isInline) == [true, true, false, false, false])
+        #expect(projected.map(\.constructorVisibilityInherited) == [true, false, false, false, false])
+        #expect(loaded == [legacy, missing])
+        let expected = [
+            MetadataRecord(kind: .constructor, fqName: "indexed", arity: 2, isSuspend: true, isInline: true),
+            MetadataRecord(kind: .function, fqName: "updated", arity: 1, isInline: true),
+            MetadataRecord(kind: .function, fqName: "legacy", arity: 1),
+            MetadataRecord(kind: .function, fqName: "missing"),
+            MetadataRecord(kind: .property, fqName: "property"),
+        ]
+        #expect(RuntimeReflectionMetadataEmitter.serialize(projected) == RuntimeReflectionMetadataEmitter.serialize(expected))
     }
 
     @Test(arguments: [false, true], [false, true])
@@ -139,11 +154,12 @@ extension CodegenPhaseTimingTests {
         )
         #expect(work.importedBindings.map {
             $0.record.fqName.map(interner.resolve).joined(separator: ".")
-        }.contains("provider.Internal"))
+        }.contains("lazy.Owner"))
         for binding in work.importedBindings where binding.record.kind == .class {
             _ = symbols.nominalLayout(for: binding.symbol)
         }
         let callables = work.importedBindings.filter { $0.record.kind == .function || $0.record.kind == .constructor }
+        try #require(callables.count == 6)
         #expect(callables.allSatisfy { $0.isMaterialized == legacy })
         let projected = encoder.buildRecords(
             symbols: symbols, types: types, moduleName: "Consumer", interner: interner,
