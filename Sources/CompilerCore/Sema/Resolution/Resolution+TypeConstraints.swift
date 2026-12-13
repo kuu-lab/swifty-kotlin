@@ -91,6 +91,15 @@ enum CallArgumentMappingResult {
 }
 
 extension OverloadResolver {
+    private func contextNameWord(_ name: InternedString?) -> UInt64 {
+        guard let name, name != .invalid else { return 0 }
+        return UInt64(UInt32(bitPattern: name.rawValue)) + 1
+    }
+
+    private func contextParameterNameWords(signature: FunctionSignature, symbols: SymbolTable) -> [UInt64] {
+        signature.contextParameterSymbols.map { contextNameWord(symbols.name(of: $0)) }
+    }
+
     /// Drives the Lean argument-mapping scan: pre-resolves label→parameter
     /// and label→context indices, callable oracle bits, and flag words, then
     /// replays the outcome into the existing result type.
@@ -110,7 +119,7 @@ extension OverloadResolver {
             if case .functionType = typeSystem.kind(of: type) { return true }
             return false
         }
-        var input: [UInt64] = [UInt64(paramCount), UInt64(callArgs.count)]
+        var input: [UInt64] = []
         for flag in isVararg { input.append(flag ? 1 : 0) }
         for flag in hasDefaults { input.append(flag ? 1 : 0) }
         for index in 0 ..< paramCount {
@@ -119,17 +128,10 @@ extension OverloadResolver {
         for (argIndex, arg) in callArgs.enumerated() {
             var flags: UInt64 = 0
             var valueRes: UInt64 = 0
-            var ctxRes: UInt64 = 0
             if let label = arg.label {
                 flags |= 1
                 if let pi = names.firstIndex(where: { $0 == label }) {
                     valueRes = UInt64(pi + 1)
-                }
-                if let ci = signature.contextParameterSymbols.firstIndex(where: { symbol in
-                    guard let name = symbols.symbol(symbol)?.name else { return false }
-                    return name != .invalid && name == label
-                }) {
-                    ctxRes = UInt64(ci + 1)
                 }
             }
             if arg.isSpread { flags |= 2 }
@@ -140,9 +142,14 @@ extension OverloadResolver {
             if callable { flags |= 32 }
             input.append(flags)
             input.append(valueRes)
-            input.append(ctxRes)
+            input.append(contextNameWord(arg.label))
         }
-        let outcome = requireLeanResult(LeanParser.argumentMapping(input))
+        let outcome = requireLeanResult(LeanParser.argumentMapping(
+            parameterCount: paramCount,
+            argumentCount: callArgs.count,
+            contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
+            body: input
+        ))
         switch outcome.status {
         case 0:
             return .failure
@@ -157,13 +164,9 @@ extension OverloadResolver {
             for pair in outcome.valueMapping {
                 parameterMapping[pair.arg] = pair.param
             }
-            var contextMapping: [Int: Int] = [:]
-            for pair in outcome.contextMapping {
-                contextMapping[pair.arg] = pair.param
-            }
             return .success(CallArgumentMappings(
                 parameterMapping: parameterMapping,
-                contextParameterArgumentMapping: contextMapping
+                contextParameterArgumentMapping: outcome.contextArgumentsByIndex
             ))
         default:
             preconditionFailure("Lean argument mapping returned an unknown status")
@@ -196,20 +199,18 @@ extension OverloadResolver {
         argumentLabels: [InternedString?],
         symbols: SymbolTable
     ) -> [Int: Int]? {
-        var mapping: [Int: Int] = [:]
-        for (argumentIndex, label) in argumentLabels.enumerated() {
-            guard let label,
-                  let contextIndex = signature.contextParameterSymbols.firstIndex(where: { symbol in
-                      guard let name = symbols.symbol(symbol)?.name else { return false }
-                      return name != .invalid && name == label
-                  })
-            else {
-                continue
-            }
-            guard !mapping.values.contains(contextIndex) else { return nil }
-            mapping[argumentIndex] = contextIndex
+        guard !signature.contextParameterSymbols.isEmpty,
+              argumentLabels.contains(where: { $0 != nil }) else {
+            return [:]
         }
-        return mapping
+        let outcome = requireLeanResult(LeanParser.argumentMapping(
+            parameterCount: 0,
+            argumentCount: argumentLabels.count,
+            contextNames: contextParameterNameWords(signature: signature, symbols: symbols),
+            contextOnly: true,
+            body: argumentLabels.flatMap { [$0 == nil ? 0 : 1, 0, contextNameWord($0)] }
+        ))
+        return outcome.status == 2 ? outcome.contextArgumentsByIndex : nil
     }
 
     func buildParameterMapping(
@@ -280,44 +281,33 @@ extension OverloadResolver {
         typeVarBySymbol: [SymbolID: TypeVarID],
         typeSystem: TypeSystem
     ) -> Bool {
-        switch typeSystem.kind(of: type) {
-        case let .typeParam(typeParam):
-            return typeParam.capture == nil && typeVarBySymbol[typeParam.symbol] != nil
-        case let .intersection(parts):
-            return parts.contains {
-                containsTypeVariable($0, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            }
-        case let .classType(classType):
-            return typeSystem.allTypeArguments(for: classType).contains { arg in
-                switch arg {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    containsTypeVariable(inner, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-                case .star:
-                    false
+        guard !typeVarBySymbol.isEmpty else { return false }
+        return requireLeanResult(LeanParser.containsTypeVariable(root: type) { type in
+            switch typeSystem.kind(of: type) {
+            case let .typeParam(parameter):
+                return .parameter(
+                    isMapped: typeVarBySymbol[parameter.symbol] != nil,
+                    isCaptured: parameter.capture != nil
+                )
+            case let .intersection(parts):
+                return .children(parts)
+            case let .classType(classType):
+                return .children(typeSystem.allTypeArguments(for: classType).compactMap(typeArgInnerType))
+            case let .kClassType(kClassType):
+                return .children([kClassType.argument])
+            case let .functionType(functionType):
+                var children = functionType.contextReceivers
+                if let receiver = functionType.receiver {
+                    children.append(receiver)
                 }
+                children.append(functionType.returnType)
+                children.append(contentsOf: functionType.params)
+                children.append(contentsOf: functionType.throws)
+                return .children(children)
+            default:
+                return .children([])
             }
-        case let .kClassType(kClassType):
-            return containsTypeVariable(kClassType.argument, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-        case let .functionType(functionType):
-            if functionType.contextReceivers.contains(where: {
-                containsTypeVariable($0, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            }) {
-                return true
-            }
-            if let receiver = functionType.receiver,
-               containsTypeVariable(receiver, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            {
-                return true
-            }
-            if containsTypeVariable(functionType.returnType, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem) {
-                return true
-            }
-            return functionType.params.contains {
-                containsTypeVariable($0, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem)
-            }
-        default:
-            return false
-        }
+        })
     }
 
     func decomposeSubtypeConstraint(

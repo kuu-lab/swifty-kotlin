@@ -63,6 +63,13 @@ public final class DiagnosticEngine: @unchecked Sendable {
         return worker
     }
 
+    func copySuppressions(from source: DiagnosticEngine) {
+        let entries = source.lock.withLock { source.suppressions }
+        lock.withLock {
+            suppressions.merge(entries) { current, imported in current + imported }
+        }
+    }
+
     public func addSuppression(code: String, range: SourceRange) {
         let expandedCodes = DiagnosticRegistry.suppressionCodes(for: code)
         guard !expandedCodes.isEmpty else {
@@ -587,6 +594,11 @@ public final class DiagnosticEngine: @unchecked Sendable {
     }
 
     private func escapeJSON(_ value: String) -> String {
+        if let quoted = LeanParser.quoteDiagnosticJSON(value) {
+            return quoted
+        }
+
+        // JSON diagnostics must still report a failure to load the Lean runtime.
         var result = "\""
         for scalar in value.unicodeScalars {
             switch scalar {

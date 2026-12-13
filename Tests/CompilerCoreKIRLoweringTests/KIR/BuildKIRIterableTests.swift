@@ -14,7 +14,7 @@ extension BuildKIRRegressionTests {
         fun knownOrDefault(values: Iterable<Int>): Int = values.collectionSizeOrDefault(23)
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -51,7 +51,7 @@ extension BuildKIRRegressionTests {
         fun negativeOperator(values: Iterable<Int>, needle: Int): Boolean = needle !in values
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable.contains KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -85,7 +85,7 @@ extension BuildKIRRegressionTests {
         fun compareKeys(): Boolean = same(ErasedEqKey(7, 1), ErasedEqKey(7, 2))
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected erased equality KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -114,7 +114,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable.none KIR to build cleanly"
@@ -139,7 +139,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable.partition KIR to build, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -167,7 +167,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Iterable.single-family source to compile, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -195,7 +195,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
@@ -224,7 +224,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let argumentCounts = findAllKIRFunctions(in: module).flatMap { function -> [Int] in
@@ -252,7 +252,7 @@ extension BuildKIRRegressionTests {
             iterator.iterator()
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "identity", in: module, interner: ctx.interner)
@@ -288,7 +288,7 @@ extension BuildKIRRegressionTests {
         fun main(): Int = maxOf(1, 2)
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected runtime-backed bundled stdlib call to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -310,7 +310,7 @@ extension BuildKIRRegressionTests {
         fun main(): String = maxOf("left", "right")
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected user-defined kotlin.comparisons.maxOf to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -341,7 +341,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Sequence association/groupBy source to compile without diagnostics, got: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -382,7 +382,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let sourcePath = ctx.options.inputs[0]
@@ -427,7 +427,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let lambdaSymbols = Set(try findKIRLambdaFunctions(in: ctx).map(\.symbol))

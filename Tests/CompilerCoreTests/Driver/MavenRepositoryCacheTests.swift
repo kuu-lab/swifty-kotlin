@@ -69,7 +69,7 @@ struct MavenRepositoryCacheTests {
         }
     }
 
-    private func withRepositories(_ body: (URL, URL, URL) throws -> Void) rethrows {
+    func withRepositories(_ body: (URL, URL, URL) throws -> Void) rethrows {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: root) }
         try body(
@@ -79,13 +79,13 @@ struct MavenRepositoryCacheTests {
         )
     }
 
-    private func publish(_ text: String, at root: URL, coordinate: MavenCoordinate, suffix: String) throws {
+    func publish(_ text: String, at root: URL, coordinate: MavenCoordinate, suffix: String) throws {
         let directory = root.appendingPathComponent(coordinate.directory, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data(text.utf8).write(to: directory.appendingPathComponent(coordinate.fileName(suffix)))
     }
 
-    private func contents(of repositories: MavenRepositorySet, coordinate: MavenCoordinate, suffix: String) throws -> String {
+    func contents(of repositories: MavenRepositorySet, coordinate: MavenCoordinate, suffix: String) throws -> String {
         let url = try repositories.require(coordinate, suffix: suffix)
         return try String(contentsOf: url, encoding: .utf8)
     }

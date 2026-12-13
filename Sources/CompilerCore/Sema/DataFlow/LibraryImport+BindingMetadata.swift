@@ -423,6 +423,9 @@ extension DataFlowSemaPhase {
                 visibility: .public,
                 flags: [.synthetic, .importedLibrary]
             )
+            if binding.isKlib, getterSymbol.rawValue < 0 {
+                symbols.registerKlibExtensionAccessor(getterSymbol, name: getName, fqName: getterFQName)
+            }
             symbols.setParentSymbol(symbol, for: getterSymbol)
             symbols.setAccessorOwnerProperty(symbol, for: getterSymbol)
             symbols.setFunctionSignature(
@@ -468,6 +471,9 @@ extension DataFlowSemaPhase {
                     visibility: .public,
                     flags: [.synthetic, .importedLibrary]
                 )
+                if binding.isKlib, setterSymbol.rawValue < 0 {
+                    symbols.registerKlibExtensionAccessor(setterSymbol, name: setName, fqName: setterFQName)
+                }
                 symbols.setParentSymbol(symbol, for: setterSymbol)
                 symbols.setAccessorOwnerProperty(symbol, for: setterSymbol)
                 symbols.setFunctionSignature(

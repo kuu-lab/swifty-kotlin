@@ -18,7 +18,7 @@ build_jobs_override="${SWIFT_TEST_BUILD_JOBS:-}"
 # the repo is fully migrated to Swift Testing (the flag stays unsupported
 # without XCTest).
 tests_use_xctest=false
-grep -rq --include='*.swift' "import XCTest" "$SCRIPT_DIR/../Tests" && tests_use_xctest=true
+kswiftk_tests_use_xctest "$SCRIPT_DIR/.." && tests_use_xctest=true
 
 if [[ "$tests_use_xctest" == true ]] && [[ "$(uname -s)" == "Darwin" ]] && ! xcrun --find xctest >/dev/null 2>&1; then
     {
@@ -88,6 +88,15 @@ if [[ "$supports_parallel_flags" == true && "$has_skip_build" == false \
 fi
 
 declare -a command=(swift test)
+
+# Keep fast-build flags consistent with build_swift_tests.sh so SwiftPM does
+# not invalidate the incremental cache or invoke XCTest on Swift-Testing-only
+# bundles.
+if [[ "$supports_parallel_flags" == true ]]; then
+    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." build
+else
+    kswiftk_append_fast_build_flags command "$SCRIPT_DIR/.." list
+fi
 
 # Select the same build system used by build_swift_tests.sh so per-test-target
 # products (swiftbuild) and their compilation cache are reused.

@@ -1,23 +1,35 @@
 extension CallTypeChecker {
     func callableInvocationScopePriority(_ candidate: SymbolID, named name: InternedString, ctx: TypeInferenceContext) -> Int {
-        let sema = ctx.sema
-        guard let symbol = sema.symbols.symbol(candidate) else { return 0 }
-        if symbol.flags.contains(.localFunction) { return 1 }
-        if let owner = sema.symbols.parentSymbol(for: candidate),
-           let ownerSymbol = sema.symbols.symbol(owner),
-           ownerSymbol.kind == .class || ownerSymbol.kind == .interface || ownerSymbol.kind == .object,
-           Array(symbol.fqName.dropLast()) == ownerSymbol.fqName {
-            return sema.symbols.extensionPropertyReceiverType(for: candidate) != nil
-                || sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil ? 1 : 0
-        }
-        guard let file = ctx.currentASTFile else { return 0 }
-        if file.imports.contains(where: {
-            !$0.isWildcard && $0.path == symbol.fqName && ($0.alias == nil || $0.alias == name)
-        }) { return 2 }
-        let package = Array(symbol.fqName.dropLast())
-        if file.packageFQName == package { return 3 }
-        if file.imports.contains(where: { $0.isWildcard && $0.path == package }) { return 4 }
-        return 5
+        let symbols = ctx.sema.symbols
+        guard let symbol = symbols.symbol(candidate) else { return 0 }
+        let container = symbol.fqName.dropLast()
+        var file: ASTFile?
+        return requireLeanResult(LeanParser.callableInvocationScopePriority(isLocal: symbol.flags.contains(.localFunction)) { query, index in
+            switch query {
+            case .hasNominalOwner:
+                guard let owner = symbols.parentSymbol(for: candidate),
+                      let ownerSymbol = symbols.symbol(owner),
+                      ownerSymbol.kind == .class || ownerSymbol.kind == .interface || ownerSymbol.kind == .object
+                else { return 0 }
+                return container.elementsEqual(ownerSymbol.fqName) ? 1 : 0
+            case .isMemberExtension:
+                return symbols.extensionPropertyReceiverType(for: candidate) != nil
+                    || symbols.memberExtensionOwnerSymbol(for: candidate) != nil ? 1 : 0
+            case .importCount:
+                file = ctx.currentASTFile
+                return file.map { UInt($0.imports.count) + 1 } ?? 0
+            case .namedImport:
+                guard let declaration = file?.imports[index], !declaration.isWildcard, declaration.path == symbol.fqName else {
+                    return LeanParser.NamedCallableImport.unrelated.rawValue
+                }
+                guard let alias = declaration.alias else { return LeanParser.NamedCallableImport.unaliased.rawValue }
+                return (alias == name ? LeanParser.NamedCallableImport.matchingAlias : .differentAlias).rawValue
+            case .isSamePackage:
+                return file.map { container.elementsEqual($0.packageFQName) } == true ? 1 : 0
+            case .hasWildcardImport:
+                return file?.imports.contains { $0.isWildcard && container.elementsEqual($0.path) } == true ? 1 : 0
+            }
+        })
     }
 
     func callablePropertyAcceptsArgumentShape(
@@ -62,70 +74,60 @@ extension CallTypeChecker {
         guard case let .functionType(function) = request.sema.types.kind(of: type) else {
             return nominalCallablePropertyAcceptsArgumentShape(type, request: request, argTypes: argTypes, locals: locals)
         }
-        guard request.explicitTypeArgs.isEmpty else { return false }
-        if request.sema.symbols.extensionPropertyReceiverType(for: property) != nil {
-            return callableValueAcceptsArgumentShape(
-                function, receiverIsExplicit: true,
-                request: request, argTypes: argTypes, locals: locals
-            )
-        }
-        guard let functionReceiver = function.receiver else {
-            return callableValueAcceptsArgumentShape(
-                function, receiverIsExplicit: false,
-                request: request, argTypes: argTypes, locals: locals
-            )
-        }
-        if argTypes.count == function.params.count + 1 {
-            return callableValueAcceptsArgumentShape(
-                function, receiverIsExplicit: true,
-                request: request, argTypes: argTypes, locals: locals
-            )
-        }
-        guard argTypes.count == function.params.count,
-              request.sema.types.isSubtype(request.sema.types.makeNonNullable(receiverType), functionReceiver)
-        else {
-            return false
-        }
+        let isExtension = request.sema.symbols.extensionPropertyReceiverType(for: property) != nil
         return callableValueAcceptsArgumentShape(
-            function, receiverIsExplicit: false,
+            function, site: isExtension ? .extensionProperty : .memberProperty,
             request: request, argTypes: argTypes, locals: locals
-        )
+        ) {
+            guard let functionReceiver = function.receiver else { return false }
+            return request.sema.types.isSubtype(request.sema.types.makeNonNullable(receiverType), functionReceiver)
+        }
     }
 
     func callableValueAcceptsArgumentShape(
         _ function: FunctionType,
-        receiverIsExplicit: Bool,
+        site: LeanParser.FunctionCallableSite,
         request: MemberCallInferenceRequest,
         argTypes: [TypeID],
-        locals: LocalBindings
+        locals: LocalBindings,
+        dispatchMatches: () -> Bool = { false }
     ) -> Bool {
-        guard
-              function.nullability == .nonNull,
-              !request.args.contains(where: { $0.label != nil || $0.isSpread }) else { return false }
-        let parameters = receiverIsExplicit ? function.receiver.map { [$0] } ?? [] : []
-        let parameterTypes = parameters + function.params
-        guard parameterTypes.count == request.args.count else { return false }
-        for (index, argument) in request.args.enumerated() {
-            let parameter = parameterTypes[index]
-            switch request.ctx.ast.arena.expr(argument.expr) {
+        LeanParser.functionCallableAcceptsArgumentShape(
+            site: site, hasReceiver: function.receiver != nil, isNonNull: function.nullability == .nonNull,
+            hasTypeArguments: !request.explicitTypeArgs.isEmpty, hasLabels: request.args.contains { $0.label != nil },
+            hasSpread: request.args.contains { $0.isSpread }, parameterCount: function.params.count,
+            inferredCount: argTypes.count, argumentCount: request.args.count,
+            dispatchMatches: dispatchMatches
+        ) { index, receiverIsExplicit in
+            let parameter: TypeID
+            if receiverIsExplicit, index == 0 {
+                parameter = requireLeanResult(function.receiver)
+            } else {
+                parameter = function.params[index - (receiverIsExplicit ? 1 : 0)]
+            }
+            let expression = request.args[index].expr
+            let types = request.sema.types
+            switch request.ctx.ast.arena.expr(expression) {
             case let .lambdaLiteral(params, _, _, _):
-                guard let callback = callableArgumentFunctionType(parameter, ctx: request.ctx) else {
-                    if case .typeParam = request.sema.types.kind(of: parameter) { continue }
-                    if callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: request.ctx) { continue }
-                    return false
+                if let callback = callableArgumentFunctionType(parameter, ctx: request.ctx) {
+                    return .lambdaArity(actual: params.count, expected: callback.params.count)
                 }
-                if params.isEmpty {
-                    if callback.params.count > 1 { return false }
-                } else if params.count != callback.params.count { return false }
+                if case .typeParam = types.kind(of: parameter) { return .typeParameter }
+                return callableArgumentAcceptsUnknownArity(parameter, isReference: false, ctx: request.ctx)
+                    ? .acceptsUnknownLambdaArity : .incompatible
             case .callableRef:
-                guard callableReferenceAcceptsArgumentType(argument.expr, parameter: parameter, ctx: request.ctx, locals: locals) else { return false }
+                return callableReferenceAcceptsArgumentType(expression, parameter: parameter, ctx: request.ctx, locals: locals)
+                    ? .compatibleCallableReference : .incompatible
             default:
-                if case .typeParam = request.sema.types.kind(of: parameter) { continue }
-                guard request.sema.types.isSubtype(argTypes[index], parameter)
-                    || integerLiteralFitsParameter(argument.expr, parameterType: parameter, ctx: request.ctx) else { return false }
+                if case .typeParam = types.kind(of: parameter) { return .typeParameter }
+                if types.isSubtype(argTypes[index], parameter) { return .subtype }
+                guard let primitive = types.primitiveTypeForIntegerLiteralContext(parameter) else { return .incompatible }
+                let literal = integerLiteralValues(expression, ast: request.ctx.ast)
+                if let value = literal.signed { return .signedIntegerLiteral(value, parameter: primitive) }
+                if let value = literal.unsigned { return .unsignedIntegerLiteral(value, parameter: primitive) }
+                return .incompatible
             }
         }
-        return true
     }
 
     func callableArgumentFunctionType(_ type: TypeID, ctx: TypeInferenceContext) -> FunctionType? {

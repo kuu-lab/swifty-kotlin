@@ -125,7 +125,8 @@ struct LibMetadataSerializationTests {
             inputs: [],
             moduleName: "LazyConsumer",
             emit: .kirDump,
-            searchPaths: [libDir.path]
+            searchPaths: [libDir.path],
+            includeStdlib: true
         )
         let symbols = SymbolTable()
         let types = TypeSystem()
@@ -312,6 +313,7 @@ struct LibMetadataSerializationTests {
         let ctx = makeCompilationContext(
             inputs: [],
             moduleName: "LazyGenericConsumer",
+            includeStdlib: true,
             stdlibLibraryPath: stdlibPath
         )
         let symbols = SymbolTable()
@@ -362,6 +364,7 @@ struct LibMetadataSerializationTests {
         let ctx = makeCompilationContext(
             inputs: [],
             moduleName: "LazyCompanionConsumer",
+            includeStdlib: true,
             stdlibLibraryPath: stdlibPath
         )
         let symbols = SymbolTable()
@@ -845,7 +848,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "DataClassImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -884,7 +888,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "OpenClassImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -939,7 +944,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "PhantomTypeParamImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -1007,7 +1013,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "InterspersedTypeParamImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -1076,7 +1083,8 @@ struct LibMetadataSerializationTests {
                 inputs: [path],
                 moduleName: "OverloadedTypeParamImport",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -1305,6 +1313,7 @@ struct LibMetadataSerializationTests {
             let ctx = makeCompilationContext(
                 inputs: [],
                 moduleName: "LazyLoaderLifetime",
+                includeStdlib: true,
                 stdlibLibraryPath: stdlibPath
             )
             let symbols = SymbolTable()

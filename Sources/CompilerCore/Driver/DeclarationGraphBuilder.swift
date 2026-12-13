@@ -64,45 +64,25 @@ public enum DeclarationGraphBuilder {
             }
             entries.sort { $0.range.start.offset < $1.range.start.offset }
 
-            func text(_ lower: Int, _ upper: Int) -> Data {
-                let lo = max(0, min(lower, contents.count))
-                let hi = max(lo, min(upper, contents.count))
-                return contents.subdata(in: lo ..< hi)
-            }
-
-            var previousEnd = 0
+            let plans = requireLeanResult(LeanParser.declarationHashRanges(
+                entries.map { DeclarationHashInput(range: $0.range, function: $0.fun) },
+                sourceLength: contents.count
+            ))
             var ordinals: [String: Int] = [:]
-            for entry in entries {
-                let start = entry.range.start.offset
-                let end = entry.range.end.offset
-                let gapStart = previousEnd <= start ? previousEnd : start
-                previousEnd = max(previousEnd, end)
-
+            for (entry, plan) in zip(entries, plans) {
                 let qualified = package.isEmpty ? entry.name : "\(package).\(entry.name)"
                 let ordinal = ordinals[qualified, default: 0]
                 ordinals[qualified] = ordinal + 1
                 let id = "\(path)::\(qualified)#\(ordinal)"
 
-                let whole = text(gapStart, end)
-                var signature = whole
-                var body = whole
-                if let fun = entry.fun, !fun.isScriptEntryPoint {
-                    var bodyRange: SourceRange?
-                    switch fun.body {
-                    case let .block(_, range), let .expr(_, range): bodyRange = range
-                    case .unit: bodyRange = nil
-                    }
-                    if let bodyRange, bodyRange.start.offset >= gapStart, bodyRange.end.offset <= end {
-                        signature = text(gapStart, bodyRange.start.offset)
-                        body = text(bodyRange.start.offset, bodyRange.end.offset)
-                        if bodyRange.end.offset < end {
-                            signature.append(text(bodyRange.end.offset, end))
-                        }
-                        let inferred = fun.returnType == nil && fun.body.isExpressionBody
-                        if fun.isInline || inferred {
-                            signature.append(body)
-                        }
-                    }
+                let whole = contents.subdata(in: plan.whole)
+                let body = plan.body == plan.whole ? whole : contents.subdata(in: plan.body)
+                var signature = plan.signaturePrefix == plan.whole ? whole : contents.subdata(in: plan.signaturePrefix)
+                if !plan.signatureSuffix.isEmpty {
+                    signature.append(contents.subdata(in: plan.signatureSuffix))
+                }
+                if plan.appendBodyToSignature {
+                    signature.append(body)
                 }
                 drafts.append(Draft(
                     id: id,

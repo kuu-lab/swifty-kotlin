@@ -8,7 +8,7 @@ struct NonInlineRecursiveCallbackExecutionTests {
         let repository = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         return try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/noninline_recursive_callback.\(suffix)"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/noninline_recursive_callback.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])

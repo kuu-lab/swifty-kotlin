@@ -1,0 +1,59 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerBackend
+import Foundation
+import Testing
+
+extension RuntimeReflectionMetadataEmitterTests {
+    @Test
+    func testStringIndicesSurviveTableGrowthAndCrossFieldReuse() throws {
+        let names = (0..<256).map { "Type\($0)" }
+        let qualifiedNames = names.map { "test.\($0)" }
+        var records = qualifiedNames.enumerated().map { index, name in
+            MetadataRecord(
+                kind: .class,
+                mangledName: name,
+                fqName: name,
+                superFQName: index == 0 ? nil : qualifiedNames[index - 1]
+            )
+        }
+        records.append(MetadataRecord(
+            kind: .class,
+            mangledName: names[0],
+            fqName: names[0],
+            superFQName: qualifiedNames[names.count - 1]
+        ))
+
+        let data = RuntimeReflectionMetadataEmitter.serialize(records)
+        let tableOffset = 16 + 24 * records.count
+        try #require(data.count >= tableOffset + 4)
+
+        func u32(_ offset: Int) -> UInt32 {
+            data.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt32.self)) }
+        }
+
+        #expect(u32(12) == UInt32(tableOffset))
+        for index in names.indices {
+            let offset = 16 + 24 * index
+            #expect(u32(offset + 4) == UInt32(2 * index))
+            #expect(u32(offset + 8) == UInt32(2 * index + 1))
+            #expect(u32(offset + 12) == (index == 0 ? 0xFFFFFFFF : UInt32(2 * (index - 1))))
+        }
+        let lastRecordOffset = 16 + 24 * names.count
+        #expect(u32(lastRecordOffset + 4) == 1)
+        #expect(u32(lastRecordOffset + 8) == 1)
+        #expect(u32(lastRecordOffset + 12) == UInt32(2 * (names.count - 1)))
+
+        #expect(u32(tableOffset) == UInt32(2 * names.count))
+        var offset = tableOffset + 4
+        for name in zip(qualifiedNames, names).flatMap({ [$0.0, $0.1] }) {
+            try #require(offset + 4 + name.utf8.count <= data.count)
+            #expect(u32(offset) == UInt32(name.utf8.count))
+            offset += 4
+            #expect(data[offset ..< offset + name.utf8.count].elementsEqual(name.utf8))
+            offset += name.utf8.count
+        }
+        #expect(offset == data.count)
+    }
+}
+#endif

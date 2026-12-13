@@ -1,3 +1,14 @@
+enum AnnotationMemberTypeNodeKind: UInt8 {
+    case primitive = 0
+    case string
+    case kClass
+    case enumClass
+    case annotationClass
+    case `class`
+    case interface
+    case other
+    case star
+}
 
 extension DataFlowSemaPhase {
     func validateDeclarationPositions(
@@ -8,6 +19,7 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner,
         sourceManager: SourceManager,
+        expectActualCandidates: ExpectActualCandidates,
         fullValueClassesEnabled: Bool = false
     ) {
         let symbolToDecl = Dictionary(
@@ -53,6 +65,7 @@ extension DataFlowSemaPhase {
             }
         }
         validateOrphanActualDeclarations(
+            candidates: expectActualCandidates,
             symbols: symbols,
             diagnostics: diagnostics,
             sourceManager: sourceManager
@@ -66,74 +79,13 @@ extension DataFlowSemaPhase {
         bindings: BindingTable,
         symbolToDecl: [SymbolID: DeclID]
     ) -> Visibility? {
-        guard let symbolID = bindings.declSymbols[declID],
-              let symbol = symbols.symbol(symbolID),
-              symbol.kind == .property,
-              let ownerID = symbols.parentSymbol(for: symbolID),
-              let baseID = nearestOverriddenProperty(named: symbol.name, owner: ownerID, symbols: symbols)
-        else {
-            return nil
+        guard let symbolID = bindings.declSymbols[declID] else { return nil }
+        return LeanParser.inheritedPropertyVisibility(of: symbolID, symbols: symbols) { id in
+            guard let declID = symbolToDecl[id],
+                  case let .propertyDecl(property)? = ast.arena.decl(declID)
+            else { return nil }
+            return property
         }
-        return effectivePropertyVisibility(
-            of: baseID,
-            visited: [symbolID],
-            ast: ast, symbols: symbols, symbolToDecl: symbolToDecl
-        )
-    }
-
-    private func effectivePropertyVisibility(
-        of symbolID: SymbolID,
-        visited: Set<SymbolID>,
-        ast: ASTModule,
-        symbols: SymbolTable,
-        symbolToDecl: [SymbolID: DeclID]
-    ) -> Visibility? {
-        guard let symbol = symbols.symbol(symbolID) else {
-            return nil
-        }
-        guard let declID = symbolToDecl[symbolID],
-              let decl = ast.arena.decl(declID),
-              case let .propertyDecl(propertyDecl) = decl
-        else {
-            return symbol.visibility
-        }
-        guard propertyDecl.modifiers.contains(.override),
-              propertyDecl.modifiers.isDisjoint(with: [.private, .internal, .protected, .public])
-        else {
-            return Visibility(modifiers: propertyDecl.modifiers)
-        }
-        guard let ownerID = symbols.parentSymbol(for: symbolID),
-              let baseID = nearestOverriddenProperty(named: propertyDecl.name, owner: ownerID, symbols: symbols),
-              !visited.contains(baseID)
-        else {
-            return nil
-        }
-        return effectivePropertyVisibility(
-            of: baseID,
-            visited: visited.union([baseID]),
-            ast: ast, symbols: symbols, symbolToDecl: symbolToDecl
-        )
-    }
-
-    private func nearestOverriddenProperty(
-        named name: InternedString,
-        owner ownerID: SymbolID,
-        symbols: SymbolTable
-    ) -> SymbolID? {
-        var visited: Set<SymbolID> = [ownerID]
-        var stack = Array(symbols.directSupertypes(for: ownerID).reversed())
-        while let current = stack.popLast() {
-            guard visited.insert(current).inserted else { continue }
-            guard symbols.symbol(current) != nil else { continue }
-            if let match = symbols.declaredChildren(of: current).first(where: { childID in
-                guard let child = symbols.symbol(childID) else { return false }
-                return child.kind == .property && child.name == name && child.visibility != .private
-            }) {
-                return match
-            }
-            stack.append(contentsOf: symbols.directSupertypes(for: current).reversed())
-        }
-        return nil
     }
 
     private func validateSemanticDeclRules(
@@ -235,27 +187,30 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner
     ) {
-        for entry in enumDecl.superTypeEntries {
-            guard let resolved = resolveTypeRef(
-                entry.typeRef,
-                ast: ast,
-                symbols: symbols,
-                types: types,
-                interner: interner,
-                relativeOwnerFQName: ownerPath,
-                currentPackageFQName: file.packageFQName,
-                imports: file.imports
-            ),
-                case .classType(let classType) = types.kind(of: resolved),
-                let superSymbol = symbols.symbol(classType.classSymbol),
-                superSymbol.kind == .class || superSymbol.kind == .enumClass
-            else {
-                continue
-            }
+        let candidates = resolvedSupertypeCandidates(
+            enumDecl.superTypeEntries,
+            fallbackRange: enumDecl.range,
+            ownerPath: ownerPath,
+            file: file,
+            ast: ast,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        if emitSupertypeDiagnosticPlan(
+            declarationKind: .enumClass,
+            candidates: candidates,
+            diagnostics: diagnostics
+        ) {
+            return
+        }
+        for candidate in candidates where candidate.resolvedSymbolKind == .class
+            || candidate.resolvedSymbolKind == .enumClass
+        {
             diagnostics?.error(
                 "KSWIFTK-SEMA-0405",
                 "enum classes cannot extend classes.",
-                range: enumDecl.range
+                range: candidate.range
             )
         }
     }
@@ -270,9 +225,49 @@ extension DataFlowSemaPhase {
         diagnostics: DiagnosticEngine?,
         interner: StringInterner
     ) {
-        for superTypeRefID in interfaceDecl.superTypes {
-            guard let resolved = resolveTypeRef(
-                superTypeRefID,
+        let candidates = resolvedSupertypeCandidates(
+            interfaceDecl.superTypeEntries,
+            fallbackRange: interfaceDecl.range,
+            ownerPath: ownerPath,
+            file: file,
+            ast: ast,
+            symbols: symbols,
+            types: types,
+            interner: interner
+        )
+        if emitSupertypeDiagnosticPlan(
+            declarationKind: .interface,
+            candidates: candidates,
+            diagnostics: diagnostics
+        ) {
+            return
+        }
+        for candidate in candidates where candidate.resolvedSymbolKind == .class
+            || candidate.resolvedSymbolKind == .enumClass
+            || candidate.resolvedSymbolKind == .object
+        {
+            diagnostics?.error(
+                "KSWIFTK-SEMA-0438",
+                "an interface cannot extend a class.",
+                range: candidate.range
+            )
+        }
+    }
+
+    private func resolvedSupertypeCandidates(
+        _ entries: [SuperTypeEntry],
+        fallbackRange: SourceRange,
+        ownerPath: [InternedString],
+        file: ASTFile,
+        ast: ASTModule,
+        symbols: SymbolTable,
+        types: TypeSystem,
+        interner: StringInterner
+    ) -> [ResolvedSupertypeValidationCandidate] {
+        entries.map { entry in
+            let symbolKind: SymbolKind?
+            if let resolved = resolveTypeRef(
+                entry.typeRef,
                 ast: ast,
                 symbols: symbols,
                 types: types,
@@ -282,20 +277,96 @@ extension DataFlowSemaPhase {
                 imports: file.imports
             ),
                 case .classType(let classType) = types.kind(of: resolved),
-                let superSymbol = symbols.symbol(classType.classSymbol)
+                let symbol = symbols.symbol(classType.classSymbol)
+            {
+                symbolKind = symbol.kind
+            } else {
+                symbolKind = nil
+            }
+            return ResolvedSupertypeValidationCandidate(
+                encodedSymbolKind: encodedSupertypeKind(symbolKind),
+                resolvedSymbolKind: symbolKind,
+                range: entry.range ?? fallbackRange
+            )
+        }
+    }
+
+    private func encodedSupertypeKind(_ kind: SymbolKind?) -> UInt8 {
+        guard let kind else { return 4 }
+        return switch kind {
+        case .class: 0
+        case .interface: 1
+        case .object: 2
+        case .enumClass: 3
+        default: 4
+        }
+    }
+
+    private func emitSupertypeDiagnosticPlan(
+        declarationKind: SupertypeValidationDeclarationKind,
+        candidates: [ResolvedSupertypeValidationCandidate],
+        diagnostics: DiagnosticEngine?
+    ) -> Bool {
+        guard let bytes = encodeSupertypeCandidates(candidates),
+              let plan = LeanParser.resolvedSupertypeDiagnostics(
+                  declarationKind: declarationKind.rawValue,
+                  bytes: bytes,
+                  candidateCount: candidates.count
+              )
+        else {
+            return false
+        }
+
+        for event in plan {
+            guard candidates.indices.contains(event.candidateIndex) else { return false }
+            let candidate = candidates[event.candidateIndex]
+            let expectedKind: UInt8 = declarationKind == .enumClass ? 1 : 2
+            guard event.diagnosticKind == expectedKind,
+                  candidate.range.start.file == candidate.range.end.file,
+                  event.rangeStart == candidate.range.start.offset,
+                  event.rangeEnd == candidate.range.end.offset
             else {
-                continue
+                return false
             }
-            switch superSymbol.kind {
-            case .class, .enumClass, .object:
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0438",
-                    "an interface cannot extend a class.",
-                    range: interfaceDecl.range
-                )
-            default:
-                continue
+        }
+
+        let diagnostic: (code: String, message: String) = switch declarationKind {
+        case .enumClass: ("KSWIFTK-SEMA-0405", "enum classes cannot extend classes.")
+        case .interface: ("KSWIFTK-SEMA-0438", "an interface cannot extend a class.")
+        }
+        for event in plan {
+            let candidate = candidates[event.candidateIndex]
+            let range = SourceRange(
+                start: SourceLocation(file: candidate.range.start.file, offset: event.rangeStart),
+                end: SourceLocation(file: candidate.range.end.file, offset: event.rangeEnd)
+            )
+            diagnostics?.error(diagnostic.code, diagnostic.message, range: range)
+        }
+        return true
+    }
+
+    private func encodeSupertypeCandidates(_ candidates: [ResolvedSupertypeValidationCandidate]) -> [UInt8]? {
+        guard candidates.count <= 4_096 else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(candidates.count * 17)
+        for candidate in candidates {
+            guard candidate.range.start.file == candidate.range.end.file,
+                  let start = UInt64(exactly: candidate.range.start.offset),
+                  let end = UInt64(exactly: candidate.range.end.offset),
+                  start <= end
+            else {
+                return nil
             }
+            bytes.append(candidate.encodedSymbolKind)
+            appendSupertypeWord(start, to: &bytes)
+            appendSupertypeWord(end, to: &bytes)
+        }
+        return bytes
+    }
+
+    private func appendSupertypeWord(_ value: UInt64, to bytes: inout [UInt8]) {
+        for byteIndex in 0 ..< 8 {
+            bytes.append(UInt8(truncatingIfNeeded: value >> (byteIndex * 8)))
         }
     }
 
@@ -403,34 +474,35 @@ extension DataFlowSemaPhase {
     ) -> Bool {
         guard depth < 128, nodes.count < 65534 else { return false }
         let index = nodes.count
-        var kind: UInt8 = 7
+        var kind = AnnotationMemberTypeNodeKind.other.transportOrdinal
         var nullability: UInt8 = 0
         var fqName = ""
         var arguments: [TypeArg] = []
         switch types.kind(of: type) {
         case let .primitive(_, typeNullability):
-            kind = 0
-            nullability = nullabilityCode(typeNullability)
+            kind = AnnotationMemberTypeNodeKind.primitive.transportOrdinal
+            nullability = typeNullability.transportOrdinal
         case let .stringStruct(typeNullability):
-            kind = 1
-            nullability = nullabilityCode(typeNullability)
+            kind = AnnotationMemberTypeNodeKind.string.transportOrdinal
+            nullability = typeNullability.transportOrdinal
         case let .kClassType(kClass):
-            kind = 2
-            nullability = nullabilityCode(kClass.nullability)
+            kind = AnnotationMemberTypeNodeKind.kClass.transportOrdinal
+            nullability = kClass.nullability.transportOrdinal
         case let .classType(classType):
-            nullability = nullabilityCode(classType.nullability)
+            nullability = classType.nullability.transportOrdinal
             guard let symbol = symbols.symbol(classType.classSymbol) else { return false }
             fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
-            kind = switch symbol.kind {
-            case .enumClass: 3
-            case .annotationClass: 4
-            case .class: 5
-            case .interface: 6
-            default: 7
+            let nodeKind: AnnotationMemberTypeNodeKind = switch symbol.kind {
+            case .enumClass: .enumClass
+            case .annotationClass: .annotationClass
+            case .class: .class
+            case .interface: .interface
+            default: .other
             }
+            kind = nodeKind.transportOrdinal
             arguments = classType.args
         default:
-            kind = 7
+            kind = AnnotationMemberTypeNodeKind.other.transportOrdinal
         }
 
         let fqBytes = Array(fqName.utf8)
@@ -459,47 +531,53 @@ extension DataFlowSemaPhase {
         nodes: inout [AnnotationTypeNode]
     ) -> Bool {
         guard nodes.count < 65534 else { return false }
-        nodes.append((8, 0, projection, parent, 0, 0))
+        nodes.append((AnnotationMemberTypeNodeKind.star.transportOrdinal, 0, projection, parent, 0, 0))
         return true
-    }
-
-    private func nullabilityCode(_ nullability: Nullability) -> UInt8 {
-        switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
-        }
     }
 
     /// JVM rejects `actual` declarations without a matching `expect`, and
     /// KSwiftK's expect/actual pairing check only inspects `expect` symbols.
     private func validateOrphanActualDeclarations(
+        candidates: ExpectActualCandidates,
         symbols: SymbolTable,
         diagnostics: DiagnosticEngine?,
         sourceManager: SourceManager
     ) {
-        for symbol in symbols.allSymbols() {
-            guard symbol.flags.contains(.actualDeclaration),
-                  let declSite = symbol.declSite,
-                  sourceManager.origin(of: declSite.start.file)?.isBundledStdlib != true
-            else {
-                continue
+        guard let diagnostics, !candidates.actuals.isEmpty else { return }
+        let expectNames = Set(candidates.expects.map(\.fqName))
+        let facts: [LeanParser.OrphanActualFacts] = candidates.actuals.map { symbol in
+            guard let declSite = symbol.declSite else { return [] }
+            if sourceManager.origin(of: declSite.start.file)?.isBundledStdlib == true {
+                return [.hasDeclarationSite, .bundledStdlib]
             }
+            var facts: LeanParser.OrphanActualFacts = [.hasDeclarationSite]
             if let parentID = symbols.parentSymbol(for: symbol.id),
                symbols.symbol(parentID)?.flags.contains(.actualDeclaration) == true
             {
-                continue
+                facts.insert(.actualParent)
             }
-            let hasExpectCounterpart = symbols.lookupAll(fqName: symbol.fqName).contains { candidateID in
-                symbols.symbol(candidateID)?.flags.contains(.expectDeclaration) == true
+            if expectNames.contains(symbol.fqName) {
+                facts.insert(.sameNameExpect)
             }
-            if !hasExpectCounterpart {
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0410",
-                    "actual declaration has no corresponding expected declaration.",
-                    range: declSite
-                )
-            }
+            return facts
+        }
+        for index in LeanParser.orphanActualDiagnosticIndices(facts) {
+            diagnostics.error(
+                "KSWIFTK-SEMA-0410",
+                "actual declaration has no corresponding expected declaration.",
+                range: candidates.actuals[index].declSite
+            )
         }
     }
+}
+
+private enum SupertypeValidationDeclarationKind: UInt8 {
+    case enumClass = 0
+    case interface = 1
+}
+
+private struct ResolvedSupertypeValidationCandidate {
+    let encodedSymbolKind: UInt8
+    let resolvedSymbolKind: SymbolKind?
+    let range: SourceRange
 }

@@ -90,7 +90,7 @@ struct SerializationAnnotationMetadataTests {
     func invalidTargetsAndConstructorArgumentsAreRejected(fromSource: Bool) throws {
         let source = try String(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("Scripts/reference_cases/serialization_annotation_api_invalid.kt"), encoding: .utf8)
+            .appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/Serialization/serialization_annotation_api_invalid.kt"), encoding: .utf8)
         let context = try frontend(source, fromSource: fromSource)
         let diagnostics = context.diagnostics.diagnostics
         for usage in [

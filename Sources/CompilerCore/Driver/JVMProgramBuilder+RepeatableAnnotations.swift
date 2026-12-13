@@ -44,24 +44,99 @@ extension JVMProgramBuilder {
         return targets
     }
     func groupedRepeatableAnnotations(_ annotations: [JVMAnnotation]) throws -> [JVMAnnotation] {
-        var output: [JVMAnnotation] = [], seen: Set<String> = []
-        for annotation in annotations where seen.insert(annotation.descriptor).inserted {
-            let instances = annotations.filter { $0.descriptor == annotation.descriptor }
-            if instances.count == 1 { output.append(annotation); continue }
-            let className = String(annotation.descriptor.dropFirst().dropLast())
-            let container: String?
-            if let info = context.jvmImports?.classes[className], info.isAnnotation {
-                container = info.repeatableAnnotationContainer
-            } else if let plan = classes.values.first(where: { $0.name == className }) {
-                container = try repeatableContainerName(plan.symbol)
+        // Intern descriptors so the Lean planner decides grouping, ordering,
+        // and error classification over numeric ids. Ids are assigned in
+        // first-appearance order; container descriptors share the same
+        // injective id space so the explicit-container conflict check is a
+        // plain equality test.
+        var idsByDescriptor: [String: UInt64] = [:]
+        var orderedDescriptors: [String] = []
+        var descriptorIds: [UInt64] = []
+        descriptorIds.reserveCapacity(annotations.count)
+        for annotation in annotations {
+            if let id = idsByDescriptor[annotation.descriptor] {
+                descriptorIds.append(id)
             } else {
-                container = nil
+                let id = UInt64(idsByDescriptor.count + 1)
+                idsByDescriptor[annotation.descriptor] = id
+                orderedDescriptors.append(annotation.descriptor)
+                descriptorIds.append(id)
             }
-            guard let name = container else { throw JVMFrontendError(message: "Repeated JVM annotation is missing @Repeatable or @JvmRepeatable.") }
-            guard !annotations.contains(where: { $0.descriptor == "L" + name + ";" }) else { throw JVMFrontendError(message: "A repeated annotation and its explicit container cannot be used together.") }
-            output.append(JVMAnnotation(descriptor: "L" + name + ";", values: [("value", .array(instances.map { .annotation($0) }))], visible: annotation.visible))
         }
-        return output
+        let distinctCount = orderedDescriptors.count
+        var counts = [Int](repeating: 0, count: distinctCount + 1)
+        for id in descriptorIds { counts[Int(id)] += 1 }
+
+        // Resolve containers in first-appearance order, matching the
+        // pre-migration error ordering for invalid @JvmRepeatable shapes.
+        // Resolution stops at the first missing container or explicit
+        // container conflict: the pre-migration loop threw there before
+        // touching later descriptors, and the Lean planner reports the same
+        // first error because it scans in the same order.
+        var containerNames = [String?](repeating: nil, count: distinctCount + 1)
+        for descriptor in orderedDescriptors {
+            let id = Int(idsByDescriptor[descriptor]!)
+            guard counts[id] >= 2 else { continue }
+            let className = String(descriptor.dropFirst().dropLast())
+            let resolved: String?
+            if let info = context.jvmImports?.classes[className], info.isAnnotation {
+                resolved = info.repeatableAnnotationContainer
+            } else if let plan = classes.values.first(where: { $0.name == className }) {
+                resolved = try repeatableContainerName(plan.symbol)
+            } else {
+                resolved = nil
+            }
+            guard let name = resolved else { break }
+            containerNames[id] = name
+            if annotations.contains(where: { $0.descriptor == "L" + name + ";" }) { break }
+        }
+        var containerIds = [UInt64](repeating: 0, count: distinctCount)
+        for descriptor in orderedDescriptors {
+            let id = Int(idsByDescriptor[descriptor]!)
+            guard let name = containerNames[id] else { continue }
+            let containerDescriptor = "L" + name + ";"
+            if let existing = idsByDescriptor[containerDescriptor] {
+                containerIds[id - 1] = existing
+            } else {
+                let interned = UInt64(idsByDescriptor.count + 1)
+                idsByDescriptor[containerDescriptor] = interned
+                containerIds[id - 1] = interned
+            }
+        }
+
+        guard let plan = LeanParser.repeatableAnnotationPlan(
+            descriptorIds: descriptorIds, containerIds: containerIds
+        ) else {
+            throw JVMFrontendError(message: "Unable to run the bundled Lean repeatable annotation planner. Build it with Scripts/build_lean.sh.")
+        }
+        switch plan {
+        case .missingContainer:
+            throw JVMFrontendError(message: "Repeated JVM annotation is missing @Repeatable or @JvmRepeatable.")
+        case .explicitContainerMixed:
+            throw JVMFrontendError(message: "A repeated annotation and its explicit container cannot be used together.")
+        case .items(let items):
+            var output: [JVMAnnotation] = []
+            output.reserveCapacity(items.count)
+            for item in items {
+                switch item {
+                case .single(let index):
+                    output.append(annotations[index])
+                case .container(let members):
+                    guard let first = members.first else { continue }
+                    let descriptor = annotations[first].descriptor
+                    guard let id = idsByDescriptor[descriptor].map(Int.init),
+                          let name = containerNames[id] else {
+                        throw JVMFrontendError(message: "Repeated JVM annotation is missing @Repeatable or @JvmRepeatable.")
+                    }
+                    output.append(JVMAnnotation(
+                        descriptor: "L" + name + ";",
+                        values: [("value", .array(members.map { .annotation(annotations[$0]) }))],
+                        visible: annotations[first].visible
+                    ))
+                }
+            }
+            return output
+        }
     }
     func repeatableContainers() throws -> [JVMClass] {
         var output: [JVMClass] = []

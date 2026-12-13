@@ -1,0 +1,2 @@
+run_lean_check '^CompilerCoreSemaTests\.NestedCallTypeContainmentLeanTests/(followsProjectionsIntersectionsAndFunctionSlots|visitsDepthSevenAndStopsAtEight)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.NestedCallTypeContainmentLeanTests/(nestedFactoryBindsTheTypeInferredFromTheEarlierArgument)' "$@"

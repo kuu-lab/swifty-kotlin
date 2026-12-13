@@ -93,11 +93,15 @@ struct CodegenBackendArrayEdgeCasesTests {
         )
     }
 
-    @Test func testCodegenCompilesArrayBinarySearchWithComparator() throws {
+    @Test(arguments: [false, true])
+    func testCodegenCompilesArrayBinarySearchWithComparator(useArtifact: Bool) throws {
         let source = """
         fun main() {
             val values = arrayOf(1, 3, 4, 9)
             val comparator = naturalOrder<Int>()
+            println(values.binarySearch(9, comparator))
+            println(values.binarySearch(1, comparator, fromIndex = 1))
+            println(values.binarySearch(4, comparator, toIndex = 2))
             println(values.binarySearch(4, comparator, 0, 4))
             println(values.binarySearch(5, comparator, 1, 3))
         }
@@ -108,9 +112,13 @@ struct CodegenBackendArrayEdgeCasesTests {
             moduleName: "ArrayBinarySearchComparator",
             expected:
                 """
+                3
+                -2
+                -3
                 2
                 -4
-                """ + "\n"
+                """ + "\n",
+            allowDefaultStdlibLibrary: useArtifact
         )
     }
 

@@ -29,7 +29,18 @@ extension TypeCheckHelpers {
         types: TypeSystem
     ) -> SymbolID? {
         guard symbols.symbol(interfaceSymbol) != nil else { return nil }
-        var coveredKeys: Set<SamRequirementKey> = []
+        var keyIDs: [SamRequirementKey: UInt64] = [:]
+        func keyID(for member: SymbolID) -> UInt64 {
+            guard let key = samRequirementKey(
+                for: member, interface: interfaceSymbol, symbols: symbols, types: types
+            ) else { return 0 }
+            if let id = keyIDs[key] { return id }
+            let nextID = UInt64(keyIDs.count) + 1
+            keyIDs[key] = nextID
+            return nextID
+        }
+
+        var concreteKeys: [UInt64] = []
         var candidates: [SymbolID] = []
         for childID in symbols.declaredChildren(of: interfaceSymbol) {
             guard let child = symbols.symbol(childID),
@@ -37,39 +48,24 @@ extension TypeCheckHelpers {
             else { continue }
             if child.flags.contains(.abstractType) {
                 candidates.append(childID)
-            } else if let key = samRequirementKey(
-                for: childID, interface: interfaceSymbol, symbols: symbols, types: types
-            ) {
-                coveredKeys.insert(key)
+            } else {
+                concreteKeys.append(keyID(for: childID))
             }
         }
         candidates.append(contentsOf: collectInheritedAbstractMembers(
             for: interfaceSymbol, symbols: symbols
-        ))
+        ).members)
 
-        var requirements: [SamRequirementKey: SymbolID] = [:]
-        for candidate in candidates {
-            guard let member = symbols.symbol(candidate) else { continue }
-            guard let key = samRequirementKey(
-                for: candidate, interface: interfaceSymbol, symbols: symbols, types: types
-            ) else {
-                if member.kind == .property { return nil }
-                continue
-            }
-            if coveredKeys.contains(key) { continue }
-            if member.kind == .property { return nil }
-            if let existing = requirements[key],
-               let existingOwner = symbols.parentSymbol(for: existing),
-               let newOwner = symbols.parentSymbol(for: candidate),
-               !types.isNominalSubtypeSymbol(newOwner, of: existingOwner)
-            {
-                continue
-            }
-            requirements[key] = candidate
-        }
-        let functions = requirements.values
-        guard functions.count == 1 else { return nil }
-        return functions.first
+        return LeanParser.effectiveSAMMethod(
+            concreteKeys: concreteKeys,
+            candidates: candidates,
+            requirement: { candidate in
+                guard let member = symbols.symbol(candidate) else { return (0, false) }
+                return (keyID(for: candidate), member.kind == .property)
+            },
+            owner: { symbols.parentSymbol(for: $0) },
+            isSubtype: { types.isNominalSubtypeSymbol($0, of: $1) }
+        )
     }
 
     private func samRequirementKey(

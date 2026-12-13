@@ -5,6 +5,54 @@ import Testing
 
 extension OverloadResolverTests {
     @Test
+    func explicitContextLabelsPreserveSlotsAndRejectDuplicateBindings() {
+        let (resolver, types, symbols, interner, _) = makeEnv()
+        let label = interner.intern("scope")
+        let first = defineSymbol(kind: .valueParameter, name: "scope", suffix: "firstScope", symbols: symbols, interner: interner)
+        let second = defineSymbol(kind: .valueParameter, name: "scope", suffix: "secondScope", symbols: symbols, interner: interner)
+        let unnamed = symbols.define(
+            kind: .valueParameter,
+            name: .invalid,
+            fqName: [interner.intern("unnamedScope")],
+            declSite: nil,
+            visibility: .public,
+            flags: []
+        )
+        let signature = FunctionSignature(
+            contextParameterSymbols: [.invalid, unnamed, first, second],
+            contextParameterTypes: Array(repeating: types.intType, count: 4),
+            parameterTypes: [],
+            returnType: types.unitType
+        )
+        let unknown = interner.intern("other")
+
+        let explicitMapping = resolver.explicitContextParameterArgumentMapping(
+            signature: signature,
+            argumentLabels: [nil, .invalid, unknown, label, nil, unknown],
+            symbols: symbols
+        )
+        #expect(explicitMapping == [3: 2])
+        #expect(resolver.explicitContextParameterArgumentMapping(
+            signature: signature,
+            argumentLabels: [label, unknown, label],
+            symbols: symbols
+        ) == nil)
+
+        let fullMapping = resolver.buildArgumentMappings(
+            signature: signature,
+            callArgs: [CallArg(label: label, type: types.intType)],
+            symbols: symbols,
+            typeSystem: types
+        )
+        guard case let .success(mappings) = fullMapping else {
+            Issue.record("Expected the full argument mapping to bind the context argument.")
+            return
+        }
+        #expect(mappings.contextParameterArgumentMapping == [0: 2])
+        #expect(mappings.parameterMapping.isEmpty)
+    }
+
+    @Test
     func testIndexedSetFinalValueArgumentSkipsDefaultedParameters() {
         let (fn, resolved) = resolveSyntheticIndexedSet(middleHasDefault: true)
 

@@ -308,7 +308,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         let sources = consumerFirst
             ? [Self.consumerSource, Self.pointSource]
             : [Self.pointSource, Self.consumerSource]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -357,7 +357,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        _ = try SemaFixture(surface: "nested named companion inference across files").make(sources: sources)
+        _ = try SemaFixture(surface: "nested named companion inference across files", includeStdlib: true).make(sources: sources)
     }
 
     @Test
@@ -370,7 +370,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         fun value(): Int = Outer.Nested().value
         """
-        let (sema, interner) = try SemaFixture(surface: "static nested property receiver scope").make(source: source)
+        let (sema, interner) = try SemaFixture(surface: "static nested property receiver scope", includeStdlib: true).make(source: source)
         let property = try #require(sema.symbols.lookup(
             fqName: ["Outer", "Nested", "value"].map(interner.intern)
         ))
@@ -385,7 +385,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         object Directions : Base() { val value = offset }
         fun value(): String = Directions.value
         """
-        let (sema, interner) = try SemaFixture(surface: "unresolved inherited property precheck").make(source: source)
+        let (sema, interner) = try SemaFixture(surface: "unresolved inherited property precheck", includeStdlib: true).make(source: source)
         let property = try #require(sema.symbols.lookup(
             fqName: ["Directions", "value"].map(interner.intern)
         ))
@@ -405,7 +405,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
     }
 
@@ -422,7 +422,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        let ctx = try semaContext(from: sources, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.error(atLeast: true)], includeStdlib: true)
         let ast = try #require(ctx.ast)
         let declarationFile = try #require(ast.files.first {
             $0.packageFQName == [ctx.interner.intern("model")]
@@ -449,7 +449,7 @@ struct CrossFileCompanionPropertyInferenceTests {
         }
         """
         let sources = consumerFirst ? [use, declarations] : [declarations, use]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0469" })
         let sema = try #require(ctx.sema)
         for name in ["FIRST", "SECOND"] {

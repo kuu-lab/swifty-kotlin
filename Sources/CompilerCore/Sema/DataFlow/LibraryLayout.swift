@@ -408,100 +408,52 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         indexedBindingsBySymbol: [SymbolID: ImportedLibraryBinding]?
     ) -> SymbolID? {
-        let allSymbolIDs = symbols.lookupAll(fqName: fqName)
-        let functionSymbols = allSymbolIDs
+        let functionSymbols = symbols.lookupAll(fqName: fqName)
             .compactMap { symbols.symbol($0) }
             .filter { $0.kind == .function }
-
-        // Decoding a member signature can recursively materialize its nominal
-        // owner before that member's signature has been stored. Resolve the
-        // owner's vtable entry from the compact index shape/body in that case
-        // instead of treating the in-progress member as missing.
-        let indexedCandidates = functionSymbols
-            .filter { symbol in
-                guard let record = indexedBindingsBySymbol?[symbol.id]?.record else {
-                    return false
+        let candidates = functionSymbols.map { symbol in
+            let compact: LeanParser.ImportedMethodCandidate.CompactBinding
+            if let record = indexedBindingsBySymbol?[symbol.id]?.record {
+                if record.kind == .function {
+                    compact = .function(
+                        .init(arity: record.arity, isSuspend: record.isSuspend),
+                        signature: record.typeSignature
+                    )
+                } else {
+                    compact = .other
                 }
-                return record.kind == .function
-                    && record.arity == arity
-                    && record.isSuspend == isSuspend
+            } else {
+                compact = .absent
             }
-            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
-        let unindexedSymbols = functionSymbols.filter {
-            indexedBindingsBySymbol?[$0.id] == nil
+            let shellShape = symbols.importedMemberIndexShape(for: symbol.id).map {
+                LeanParser.ImportedMethodShape(
+                    arity: $0.arity, isSuspend: symbol.flags.contains(.suspendFunction)
+                )
+            }
+            return LeanParser.ImportedMethodCandidate(symbol: symbol.id, compact: compact, shellShape: shellShape)
         }
 
-        // KUU-2673: when every same-named symbol is index-verified, the result
-        // is decided without materializing any member body — a unique match
-        // wins the arity fallback below even when its signature differs, and
-        // multiple matches only need decoding when a `typeSignature` must
-        // disambiguate them and no materialized record can.
-        if unindexedSymbols.isEmpty {
-            if indexedCandidates.isEmpty {
-                return nil
-            }
-            if indexedCandidates.count == 1 {
-                return indexedCandidates[0].id
-            }
-            if let typeSignature, !typeSignature.isEmpty,
-               let exact = indexedCandidates.first(where: {
-                   indexedBindingsBySymbol?[$0.id]?.record.typeSignature == typeSignature
-               }) {
-                return exact.id
-            }
-            if typeSignature == nil || typeSignature!.isEmpty {
-                return indexedCandidates.first?.id
-            }
-        }
-
-        let candidates = functionSymbols
-            .filter { symbol in
-                if let shape = symbols.importedMemberIndexShape(for: symbol.id),
-                   shape.arity != arity || symbol.flags.contains(.suspendFunction) != isSuspend
-                {
-                    return false
+        // A member signature can recursively materialize its owner before the
+        // signature is stored. Lean can resolve that vtable from the compact index.
+        let mangler = NameMangler()
+        return LeanParser.resolveImportedMethod(
+            shape: .init(arity: arity, isSuspend: isSuspend),
+            typeSignature: typeSignature,
+            candidates: candidates,
+            loadShape: { id in
+                symbols.functionSignature(for: id).map {
+                    .init(arity: $0.parameterTypes.count, isSuspend: $0.isSuspend)
                 }
-                guard let signature = symbols.functionSignature(for: symbol.id) else {
-                    return false
-                }
-                return signature.parameterTypes.count == arity && signature.isSuspend == isSuspend
-            }
-            .sorted(by: { $0.id.rawValue < $1.id.rawValue })
-
-        if let typeSignature, !typeSignature.isEmpty {
-            let mangler = NameMangler()
-            let nameResolver: (InternedString) -> String = { interner.resolve($0) }
-            if let exact = candidates.first(where: { candidate in
-                let candidateSig = mangler.mangledSignature(
-                    for: candidate,
+            },
+            mangle: { id in
+                mangler.mangledSignature(
+                    for: symbols.symbol(id)!,
                     symbols: symbols,
                     types: types,
-                    nameResolver: nameResolver
+                    nameResolver: interner.resolve
                 )
-                return candidateSig == typeSignature
-            }) {
-                return exact.id
             }
-            let canonicalTypeSignature = canonicalizeMangledTypeParameterIDs(typeSignature)
-            if let exact = candidates.first(where: { candidate in
-                let candidateSig = mangler.mangledSignature(
-                    for: candidate,
-                    symbols: symbols,
-                    types: types,
-                    nameResolver: nameResolver
-                )
-                return canonicalizeMangledTypeParameterIDs(candidateSig) == canonicalTypeSignature
-            }) {
-                return exact.id
-            }
-            if let exact = indexedCandidates.first(where: { candidate in
-                indexedBindingsBySymbol?[candidate.id]?.record.typeSignature == typeSignature
-            }) {
-                return exact.id
-            }
-        }
-
-        return candidates.first?.id ?? indexedCandidates.first?.id
+        )
     }
 
     private func resolveImportedPropertySymbol(
