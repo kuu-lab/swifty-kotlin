@@ -1,9 +1,6 @@
 #include "../BridgeSupport.h"
 #include <string.h>
 
-extern lean_object *kswiftk_lean_kclass_supertypes_joined(
-    uint8_t kind, lean_object *strings, lean_object *class_flags);
-
 size_t kswiftk_lean_parser_kclass_supertypes(
     uint8_t kind, const char *bytes, const size_t *lengths,
     const uint8_t *class_flags, size_t entry_count, char *output, size_t capacity) {

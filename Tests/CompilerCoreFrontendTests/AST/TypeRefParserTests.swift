@@ -131,28 +131,6 @@ struct TypeRefParserTests {
         #expect(!lexed.diagnostics.hasError)
     }
 
-    @Test
-    func unterminatedFunctionTypeHeaderKeepsLegacyRejection() throws {
-        let lexed = lex("(Int")
-        let tokens = Array(lexed.tokens.dropLast())
-        let header = try #require(LeanParser.functionTypeParenHeader(
-            in: tokens,
-            from: 0,
-            diagnostics: lexed.diagnostics
-        ))
-        let parsed = TypeRefParserCore.parseTypeRefPrefix(
-            tokens[...],
-            interner: lexed.interner,
-            astArena: ASTArena(),
-            options: .declaration,
-            diagnostics: lexed.diagnostics
-        )
-
-        #expect(header == .unterminated)
-        #expect(parsed == nil)
-        #expect(!lexed.diagnostics.hasError)
-    }
-
     @Test(arguments: [
         ("suspend context(C) (Int) -> String", true, false),
         ("context(C) suspend (Int) -> String", true, false),

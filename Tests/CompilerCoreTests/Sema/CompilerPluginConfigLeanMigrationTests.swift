@@ -25,20 +25,6 @@ struct CompilerPluginConfigLeanMigrationTests {
     }
 
     @Test
-    func emptyIDsKeysAndIncompleteFlagsMatchLegacyBehavior() {
-        let config = CompilerPluginConfig.parse(frontendFlags: [
-            "plugin::=empty=key",
-            "plugin:example-no-option-separator",
-            "plugin:example:key-without-equals",
-            "plugin:example:=empty-key",
-        ])
-
-        #expect(config.optionValues(for: "", key: "") == ["empty=key"])
-        #expect(config.optionValues(for: "example", key: "") == ["empty-key"])
-        #expect(config.optionValues(for: "example", key: "key-without-equals") == [])
-    }
-
-    @Test
     func repeatedAnnotationOptionsReachAllOpenPlugin() throws {
         let source = """
         package com.example

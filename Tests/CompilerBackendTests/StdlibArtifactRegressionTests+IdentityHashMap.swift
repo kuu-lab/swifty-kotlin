@@ -9,7 +9,7 @@ extension StdlibArtifactRegressionTests {
     func testIdentityHashMapAcrossStdlibSurfaces() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let fixture = repoRoot.appendingPathComponent("Scripts/diff_cases/identity_hash_map")
+        let fixture = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/identity_hash_map")
         let expected = try String(contentsOf: fixture.appendingPathExtension("expected"), encoding: .utf8)
         let artifact = try Self.buildStdlibArtifact()
         for (surface, library) in [("source", nil), ("artifact", artifact)] {

@@ -90,7 +90,7 @@ struct PrivateMemberCandidateSelectionTests {
     }
 
     private func assertNoSemaErrors(_ source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
@@ -108,7 +108,7 @@ struct PrivateMemberExtensionTests {
             fun use2() = "x".helper()
         }
         """
-        let ctx = try kirContext(from: nested ? "class Outer { \(host) }" : host)
+        let ctx = try kirContext(from: nested ? "class Outer { \(host) }" : host, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -143,7 +143,7 @@ struct PrivateMemberExtensionTests {
             val length: Int get() = 2
         }
         fun main() = println(C().length)
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -168,7 +168,7 @@ struct PrivateMemberExtensionTests {
                 get() = size
             fun read(b: Box) = b.length
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -188,7 +188,7 @@ struct PrivateMemberExtensionTests {
             val c = C()
             with(c) { println(Box(3).length) }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true)
 
         let privateAccessErrors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0040"
@@ -208,7 +208,7 @@ struct PrivateMemberExtensionTests {
             val length: Int get() = 2
         }
         fun main() = println(C().length)
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -245,7 +245,7 @@ struct PrivateMemberExtensionTests {
                 withOwner(owner) { 42.value = "outside" }
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true)
 
         let privateAccessErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0040" }
         #expect(privateAccessErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
@@ -264,7 +264,7 @@ struct PrivateNestedComparableTests {
             fun run(): Int = sequenceOf(Hand(3), Hand(1)).sorted().mapIndexed { index,hand -> hand.bid * (index+1) }.sum()
         }
         fun main() { println(Solver().run())}
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected error codes: \(errors.map(\.code))")
     }
@@ -299,7 +299,7 @@ struct PrivateNestedContainsFoldTests {
 
     @Test(arguments: [false, true], ["{ acc in it }", "{ range -> acc in range }", "{ it.contains(acc) }"])
     func nestedPredicatePreservesElementType(nested: Bool, predicate: String) throws {
-        let ctx = try semaContext(from: program(nested: nested, predicate: predicate))
+        let ctx = try semaContext(from: program(nested: nested, predicate: predicate), includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: nested)
@@ -310,7 +310,7 @@ struct PrivateNestedContainsFoldTests {
         let source = program(nested: true, predicate: "{ acc in it }", elements: "emptySet<Range>()")
         let ctx = try semaContext(from: explicitPropertyType
             ? source.replacingOccurrences(of: "private val maps=", with: "private val maps:List<Set<Range>> = ")
-            : source)
+            : source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: true)
@@ -331,7 +331,7 @@ struct PrivateNestedContainsFoldTests {
         let source = program(nested: true, predicate: predicate)
             .replacingOccurrences(of: "fun solve():Long", with: "fun solve(wrong:\(argumentType)):Long")
             .replacingOccurrences(of: "fun main(){println(Solver().solve())}", with: "")
-        let ctx = try semaContext(from: source, expecting: [.error(count: 1)])
+        let ctx = try semaContext(from: source, expecting: [.error(count: 1)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1)
         #expect(errors.allSatisfy { $0.code == expectedCode },
