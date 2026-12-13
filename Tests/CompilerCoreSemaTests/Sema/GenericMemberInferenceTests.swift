@@ -136,7 +136,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
     }
 
     private func errorDiagnostics(_ source: String) -> [String] {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         do {
             try runSema(ctx)
         } catch {
@@ -210,7 +210,7 @@ struct GenericMemberExtensionInferenceTests {
             \(extensionDecl)
             \(runDecl)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -252,7 +252,7 @@ struct GenericMemberExtensionInferenceTests {
         class DerivedOffset : GenericOffset<String>() {
             fun run(n: Int) { n.accept(9) }
         }
-        """)
+        """, includeStdlib: true)
         try runToKIR(ctx)
         #expect(ctx.diagnostics.hasError)
     }
@@ -263,7 +263,7 @@ struct GenericMemberExtensionInferenceTests {
         class GenericOffset<T>(private val offset: T) {
             fun Int.getOffset(): T = offset
         }
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: "getOffset", in: module, interner: ctx.interner)

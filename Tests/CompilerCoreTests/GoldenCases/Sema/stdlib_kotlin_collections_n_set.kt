@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin setOf/setOfNotNull generic inference, nullability, and spread overloads; collection contents stay in Scripts/diff_cases/stdlib_kotlin_collections_n_set.kt.
+// KUU-1597 Sema owner: pin setOf/setOfNotNull generic inference, nullability, and spread overloads.
 fun main() {
     val singleton: Set<Int> = setOf(1)
     val nullableSingleton: Set<String?> = setOf(null as String?)

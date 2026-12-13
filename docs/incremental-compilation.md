@@ -90,7 +90,7 @@ managed namespace は毎回変わり再利用できない（保存コストの�
 反復調査では既存の flag 転送と固定の明示的な保存先を組み合わせる。
 
 ```bash
-DIFF_KSWIFTC_FLAGS='--incremental-cache /tmp/kswiftk-hello-cache' /opt/homebrew/bin/bash Scripts/diff_kotlinc.sh Scripts/diff_cases/hello.kt
+DIFF_KSWIFTC_FLAGS='--incremental-cache /tmp/kswiftk-hello-cache' /opt/homebrew/bin/bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
 キャッシュを使った実行では backend が省略され得るため、回帰ゲート・変更後の検証では

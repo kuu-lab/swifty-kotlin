@@ -35,7 +35,7 @@ struct PropertyDelegateExtensionScopeTests {
             val answer by ValueDelegate()
         }
         """
-        let ctx = try kirContext(from: source, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try kirContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         guard !ctx.diagnostics.hasError else { return }
         let sema = try #require(ctx.sema)
@@ -69,7 +69,7 @@ struct PropertyDelegateExtensionScopeTests {
         operator fun Any.getValue(thisRef: Any?, property: KProperty<*>): Int = 42
         val answer by ValueDelegate()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let property = try #require(ctx.symbol("answer"))
@@ -94,7 +94,7 @@ struct PropertyDelegateExtensionScopeTests {
         }
         """
         try withTemporaryFile(contents: usage) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             _ = ctx.sourceManager.addFile(
                 path: "__bundled_delegate.kt", contents: Data(declaration.utf8), origin: .bundledStdlib
             )

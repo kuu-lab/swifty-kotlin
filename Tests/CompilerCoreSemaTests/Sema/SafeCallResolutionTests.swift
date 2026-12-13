@@ -36,7 +36,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0031")])
+            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0031")], includeStdlib: true)
         }
     }
 
@@ -61,7 +61,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source])
+            _ = try semaContext(from: [source], includeStdlib: true)
         }
     }
 
@@ -78,7 +78,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source])
+            _ = try semaContext(from: [source], includeStdlib: true)
         }
     }
 
@@ -96,7 +96,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0014")])
+            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0014")], includeStdlib: true)
         }
     }
 
@@ -113,7 +113,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source])
+            _ = try semaContext(from: [source], includeStdlib: true)
         }
     }
 
@@ -135,7 +135,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0014")])
+            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0014")], includeStdlib: true)
         }
     }
 
@@ -156,7 +156,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source])
+            _ = try semaContext(from: [source], includeStdlib: true)
         }
     }
 
@@ -180,7 +180,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0014")])
+            _ = try semaContext(from: [source], expecting: [.error("KSWIFTK-SEMA-0014")], includeStdlib: true)
         }
     }
 
@@ -208,7 +208,7 @@ struct SafeCallArgumentDefiniteAssignmentTests {
             """,
         ]
         for source in sources {
-            _ = try semaContext(from: [source])
+            _ = try semaContext(from: [source], includeStdlib: true)
         }
     }
 }
@@ -228,7 +228,7 @@ struct SafeChainIndexedAccessTests {
         fun listLookup(box: Box?): Int? = box?.values[0]
         fun nonNullAssertLookup(box: Box?): Int = box?.values!![0]
         fun tokenLookup(source: TokenSource?): Int? = source?.token[0]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -260,7 +260,7 @@ struct SafeChainIndexedAccessTests {
 
         fun nullablePropertyLookup(source: NullableConfig?): String? = source?.streamConfigs["x"]
         fun parenthesizedLookup(source: NonNullConfig?): String? = (source?.streamConfigs)["x"]
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -269,7 +269,7 @@ struct SafeChainIndexedAccessTests {
         class Matrix(val rows: List<List<Int>>)
 
         fun nestedLookup(box: Matrix?): Int? = box?.rows[1][0]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -278,7 +278,7 @@ struct SafeChainIndexedAccessTests {
         class Matrix(val rows: List<List<Int>?>)
 
         fun nestedLookup(box: Matrix?): Int? = box?.rows[0][0]
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
