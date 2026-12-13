@@ -229,7 +229,7 @@ import Testing
             """,
         ]
 
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -405,7 +405,7 @@ import Testing
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             _ = try #require(ctx.sema)
@@ -502,7 +502,7 @@ import Testing
             """,
         ]
 
-        let ctx = try loweringContext(from: sources)
+        let ctx = try loweringContext(from: sources, includeStdlib: true)
 
         _ = try #require(ctx.sema)
 
