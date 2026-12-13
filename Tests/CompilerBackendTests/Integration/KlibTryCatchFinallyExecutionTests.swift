@@ -43,6 +43,18 @@ struct KlibTryCatchFinallyExecutionTests {
         1
         2
         2
+        return inner
+        return outer
+        17
+        break inner
+        break middle
+        after break
+        break outer
+        23
+        throw inner
+        caught outside cleanup
+        throw outer
+        33
 
         """
 
