@@ -99,6 +99,7 @@ Record-shaped JVM numeric conversion plan for the generated scalar binding.
 namespace ParserProofs.Runtime.JVMNumericConversion
 
 open ParserProofs.JVMNumericConversion
+open ParserProofs.GeneratedEnumCodes
 
 structure Input where
   sourceTag : UInt8
@@ -107,21 +108,7 @@ structure Input where
 structure Result where
   plan : UInt32
 
-def decodeKind : UInt8 → Option Kind
-  | 0 => some .int
-  | 1 => some .long
-  | 2 => some .float
-  | 3 => some .double
-  | 4 => some .boolean
-  | 5 => some .byte
-  | 6 => some .short
-  | 7 => some .char
-  | 8 => some .uint
-  | 9 => some .ulong
-  | 10 => some .ubyte
-  | 11 => some .ushort
-  | 12 => some .unit
-  | _ => none
+def decodeKind : UInt8 → Option Kind := JVMNumericKind.ofCode
 
 def stepByte : Step → UInt8
   | .opcode op => op.byte
@@ -244,6 +231,7 @@ Output words: `form` (0 = no constant, 1 = int32, 2 = long64, 3 = float32,
 namespace ParserProofs.Runtime.JVMScalarConstant
 
 open ParserProofs.JVMScalarConstant
+open ParserProofs.GeneratedEnumCodes
 
 structure Input where
   bytes : ByteArray
@@ -266,26 +254,21 @@ the unconsumed tail. -/
 def readComponents (count : Nat) (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) :=
   match count with
   | 0 => some ([], bytes)
-  | count + 1 =>
-    match readU32BE bytes with
-    | none => none
-    | some (size, rest) =>
-      if rest.length < size then none
-      else
-        let component := rest.take size
-        match readComponents count (rest.drop size) with
-        | none => none
-        | some (components, tail) => some (component :: components, tail)
+  | count + 1 => do
+    let (size, rest) ← readU32BE bytes
+    if rest.length < size then none
+    else
+      let component := rest.take size
+      do
+        let (components, tail) ← readComponents count (rest.drop size)
+        some (component :: components, tail)
 termination_by count
 
 /-- Decode the frame into the receiver components and the member name. -/
-def decodeFrame (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) :=
-  match readU32BE bytes with
-  | none => none
-  | some (count, rest) =>
-    match readComponents count rest with
-    | none => none
-    | some (components, member) => some (components, member)
+def decodeFrame (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) := do
+  let (count, rest) ← readU32BE bytes
+  let (components, member) ← readComponents count rest
+  some (components, member)
 
 def formTag : Form → UInt8
   | .int32 => 1
@@ -295,17 +278,17 @@ def formTag : Form → UInt8
 
 /-- Primitive tags shared with `Runtime.JVMNumericConversion.decodeKind`. -/
 def primitiveTag : Primitive → UInt8
-  | .int => 0
-  | .long => 1
-  | .float => 2
-  | .double => 3
-  | .byte => 5
-  | .short => 6
-  | .char => 7
-  | .uint => 8
-  | .ulong => 9
-  | .ubyte => 10
-  | .ushort => 11
+  | .int => JVMNumericKind.transportCode .int
+  | .long => JVMNumericKind.transportCode .long
+  | .float => JVMNumericKind.transportCode .float
+  | .double => JVMNumericKind.transportCode .double
+  | .byte => JVMNumericKind.transportCode .byte
+  | .short => JVMNumericKind.transportCode .short
+  | .char => JVMNumericKind.transportCode .char
+  | .uint => JVMNumericKind.transportCode .uint
+  | .ulong => JVMNumericKind.transportCode .ulong
+  | .ubyte => JVMNumericKind.transportCode .ubyte
+  | .ushort => JVMNumericKind.transportCode .ushort
 
 -- @describe word ParserProofs.Runtime.JVMScalarConstant.run
 def run (input : Input) : Result :=

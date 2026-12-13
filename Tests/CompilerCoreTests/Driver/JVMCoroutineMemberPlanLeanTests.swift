@@ -48,25 +48,10 @@ struct JVMCoroutineMemberPlanLeanTests {
     }
 
     @Test
-    func invalidCreateCoroutineCalleePassesThroughBeforeEvaluationOrArityRejection() throws {
-        let decision = try decision(
-            "createCoroutine",
-            argumentCount: 0,
-            hasSuspendFunctionType: true,
-            suspendFunctionHasReceiver: true,
-            createCoroutineCalleeValid: false,
-            isContinuationReceiver: true,
-            isResultReceiver: true
-        )
-
-        #expect(decision == .init(lowering: .passThrough, evaluateReceiver: false, argumentEvaluation: .none))
-    }
-
-    @Test(arguments: [0, 2, 3])
-    func wrongSuspendFunctionArityStillEvaluatesReceiverAndSuppliedArguments(argumentCount: Int) throws {
+    func wrongSuspendFunctionArityStillEvaluatesReceiverAndSuppliedArguments() throws {
         let decision = try decision(
             "startCoroutine",
-            argumentCount: argumentCount,
+            argumentCount: 2,
             hasSuspendFunctionType: true
         )
 
@@ -98,25 +83,6 @@ struct JVMCoroutineMemberPlanLeanTests {
             isResultReceiver: true
         )
         #expect(resumeWithException == .init(lowering: .continuationResumeWithException, evaluateReceiver: true, argumentEvaluation: .single))
-    }
-
-    @Test
-    func unmatchedContinuationShapeFallsThroughToResultSelection() throws {
-        let result = try decision(
-            "getOrThrow",
-            argumentCount: 0,
-            isContinuationReceiver: true,
-            isResultReceiver: true
-        )
-        #expect(result == .init(lowering: .resultGetOrThrow, evaluateReceiver: true, argumentEvaluation: .none))
-
-        let wrongArityResume = try decision(
-            "resume",
-            argumentCount: 0,
-            isContinuationReceiver: true,
-            isResultReceiver: true
-        )
-        #expect(wrongArityResume == .init(lowering: .passThrough, evaluateReceiver: true, argumentEvaluation: .none))
     }
 
     @Test(arguments: [

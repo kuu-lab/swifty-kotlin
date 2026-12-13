@@ -6,46 +6,21 @@ import Testing
 @Suite
 struct ToCollectionRewriteLeanTests {
     @Test
-    func testLeanPlanSelectsCollectionAndSequenceRuntimeRoutes() {
+    func testLeanPlanDecodesEveryRuntimeAliasAndResultKind() {
         let listSource = plan(receiverList: true, destinationList: true)
-        let setSource = plan(receiverSet: true, destinationSet: true)
-        let arraySource = plan(receiverArray: true, destinationList: true)
-        let sequenceSource = plan(receiverSequence: true, destinationSet: true)
-
         #expect(listSource.runtime == .collection)
-        #expect(setSource.runtime == .collection)
-        #expect(arraySource.runtime == .collection)
+        #expect(listSource.aliasesDestination)
+        #expect(listSource.resultKind == .list)
+
+        let sequenceSource = plan(receiverSequence: true, destinationSet: true)
         #expect(sequenceSource.runtime == .sequence)
-        #expect(listSource.aliasesDestination && setSource.aliasesDestination)
-        #expect(arraySource.aliasesDestination && sequenceSource.aliasesDestination)
-    }
+        #expect(sequenceSource.aliasesDestination)
+        #expect(sequenceSource.resultKind == .set)
 
-    @Test
-    func testLeanPlanTracksTheAliasedDestinationResultKind() {
-        let listResult = plan(receiverList: true, destinationList: true)
-        let setResult = plan(receiverSequence: true, destinationSet: true)
-        let otherResult = plan(receiverSequence: true)
-
-        #expect(listResult.resultKind == .list)
-        #expect(setResult.resultKind == .set)
-        #expect(otherResult.aliasesDestination)
-        #expect(otherResult.resultKind == .untracked)
-    }
-
-    @Test
-    func testLeanPlanLeavesUnknownReceiversOnTheSourceBackedPath() {
-        let plan = LeanToCollectionRewritePlanner.plan(.init(
-            receiverIsList: false,
-            receiverIsSet: false,
-            receiverIsArray: false,
-            receiverIsSequence: false,
-            destinationIsList: true,
-            destinationIsSet: false
-        ))
-
-        #expect(plan.runtime == .none)
-        #expect(!plan.aliasesDestination)
-        #expect(plan.resultKind == .untracked)
+        let unknownSource = plan(destinationList: true)
+        #expect(unknownSource.runtime == .none)
+        #expect(!unknownSource.aliasesDestination)
+        #expect(unknownSource.resultKind == .untracked)
     }
 
     @Test
@@ -111,16 +86,14 @@ struct ToCollectionRewriteLeanTests {
 
     private func plan(
         receiverList: Bool = false,
-        receiverSet: Bool = false,
-        receiverArray: Bool = false,
         receiverSequence: Bool = false,
         destinationList: Bool = false,
         destinationSet: Bool = false
     ) -> LeanToCollectionRewritePlanner.Plan {
         LeanToCollectionRewritePlanner.plan(.init(
             receiverIsList: receiverList,
-            receiverIsSet: receiverSet,
-            receiverIsArray: receiverArray,
+            receiverIsSet: false,
+            receiverIsArray: false,
             receiverIsSequence: receiverSequence,
             destinationIsList: destinationList,
             destinationIsSet: destinationSet

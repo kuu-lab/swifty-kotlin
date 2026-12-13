@@ -26,10 +26,6 @@ extension CollectionLiteralLoweringSupport {
         sema: SemaModule?,
         loweredBody: inout KIRLoweringEmitContext
     ) -> [KIRExprID]? {
-        guard windowedArguments.count >= 2 else {
-            return nil
-        }
-
         func zeroLiteral() -> KIRExprID {
             let expr = module.arena.appendExpr(.intLiteral(0), type: nil)
             loweredBody.append(.constValue(result: expr, value: .intLiteral(0)))
@@ -42,7 +38,7 @@ extension CollectionLiteralLoweringSupport {
             return expr
         }
 
-        func isCallableArgument(_ exprID: KIRExprID) -> Bool {
+        let callableFlags = windowedArguments.map { exprID in
             if module.arena.callableValueInfoByExprID[exprID] != nil {
                 return true
             }
@@ -58,28 +54,18 @@ extension CollectionLiteralLoweringSupport {
             return false
         }
 
-        guard let lambdaIndex = windowedArguments.indices.reversed().first(where: {
-            $0 > 0 && isCallableArgument(windowedArguments[$0])
-        }) else {
+        guard case let .accepted(plan) = LeanWindowedTransformBridgePlanner.decision(
+            callableFlags: callableFlags
+        ) else {
             return nil
         }
 
-        let valueArguments = Array(windowedArguments[..<lambdaIndex])
-        guard (1...3).contains(valueArguments.count) else {
-            return nil
-        }
+        let closureRawID = plan.closureArgumentIndex.map { windowedArguments[$0] } ?? zeroLiteral()
+        let sizeID = windowedArguments[0]
+        let stepID = plan.stepArgumentIndex.map { windowedArguments[$0] } ?? oneLiteral()
+        let partialID = plan.partialWindowsArgumentIndex.map { windowedArguments[$0] } ?? zeroLiteral()
 
-        let closureRawID = if lambdaIndex + 1 < windowedArguments.count {
-            windowedArguments[lambdaIndex + 1]
-        } else {
-            zeroLiteral()
-        }
-
-        let sizeID = valueArguments[0]
-        let stepID = valueArguments.count >= 2 ? valueArguments[1] : oneLiteral()
-        let partialID = valueArguments.count >= 3 ? valueArguments[2] : zeroLiteral()
-
-        return [receiver, sizeID, stepID, partialID, windowedArguments[lambdaIndex], closureRawID]
+        return [receiver, sizeID, stepID, partialID, windowedArguments[plan.callableIndex], closureRawID]
     }
 
     func rewriteTransformHigherOrderCollectionCall(
@@ -94,71 +80,68 @@ extension CollectionLiteralLoweringSupport {
         state: inout CollectionRewriteState,
         loweredBody: inout KIRLoweringEmitContext
     ) -> Bool {
-    if callee == lookup.associateByName,
-       arguments.count == 4 || arguments.count == 5,
-       state.listExprIDs.contains(arguments[0].rawValue)
+    let listGroupingCallee: ListGroupingRewriteCallee? = if callee == lookup.groupByName {
+        .groupBy
+    } else if callee == lookup.associateByName {
+        .associateBy
+    } else {
+        nil
+    }
+    if let listGroupingCallee,
+       let plan = ListGroupingRewritePlan.make(
+           callee: listGroupingCallee,
+           argumentCount: arguments.count,
+           receiverIsList: arguments.first.map { state.listExprIDs.contains($0.rawValue) } ?? false,
+           hasDestination: result != nil
+       )
     {
-        let receiverID = arguments[0]
-        let keyLambdaID = arguments[1]
-        let keyClosureRawID = arguments[2]
-        let valueLambdaID = arguments[3]
-        let valueClosureRawID: KIRExprID
-        if arguments.count == 5 {
-            valueClosureRawID = arguments[4]
-        } else {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            valueClosureRawID = zeroExpr
+        var orderedArguments: [KIRExprID] = []
+        orderedArguments.reserveCapacity(plan.arguments.count)
+        for argument in plan.arguments {
+            switch argument {
+            case let .source(index):
+                orderedArguments.append(arguments[index])
+            case .zero:
+                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+                orderedArguments.append(zeroExpr)
+            }
         }
-        appendCallWithTrackedResult(
-            callee: lookup.kkListAssociateByTransformName,
-            arguments: [receiverID, keyLambdaID, keyClosureRawID, valueLambdaID, valueClosureRawID],
-            result: result,
+
+        let runtimeCallee: InternedString = switch plan.target {
+        case .groupBy: lookup.kkListGroupByName
+        case .groupByTransform: lookup.kkListGroupByTransformName
+        case .associateBy: lookup.kkListAssociateByName
+        case .associateByTransform: lookup.kkListAssociateByTransformName
+        }
+        let callResult = module.arena.appendTemporary(type: nil)
+        loweredBody.append(.call(
+            callee: runtimeCallee,
+            arguments: orderedArguments,
+            result: callResult,
             canThrow: canThrow,
-            thrownResult: thrownResult,
-            trackedAs: .map,
-            module: module,
-            state: &state,
-            loweredBody: &loweredBody
-        )
+            thrownResult: thrownResult
+        ))
+        for step in plan.postCallSteps {
+            switch step {
+            case .trackDestinationAsMap:
+                guard let result else {
+                    preconditionFailure("Lean requested List grouping destination tracking without a destination")
+                }
+                plan.resultKind.insert(result, into: &state)
+            case .trackCallResultAsMap:
+                plan.resultKind.insert(callResult, into: &state)
+            case .copyToDestination:
+                guard let result else {
+                    preconditionFailure("Lean requested a List grouping copy without a destination")
+                }
+                loweredBody.append(.copy(from: callResult, to: result))
+            }
+        }
         return true
     }
 
-    // Arguments: [receiver, keyLambda, keyClosureRaw, valueLambda] (4 args)
-    // or [receiver, keyLambda, keyClosureRaw, valueLambda, valueClosureRaw] (5 args)
-    if callee == lookup.groupByName,
-       arguments.count == 4 || arguments.count == 5,
-       state.listExprIDs.contains(arguments[0].rawValue)
-    {
-        let receiverID = arguments[0]
-        let keyLambdaID = arguments[1]
-        let keyClosureRawID = arguments[2]
-        let valueLambdaID = arguments[3]
-        let valueClosureRawID: KIRExprID
-        if arguments.count == 5 {
-            valueClosureRawID = arguments[4]
-        } else {
-            let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-            loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-            valueClosureRawID = zeroExpr
-        }
-        appendCallWithTrackedResult(
-            callee: lookup.kkListGroupByTransformName,
-            arguments: [receiverID, keyLambdaID, keyClosureRawID, valueLambdaID, valueClosureRawID],
-            result: result,
-            canThrow: canThrow,
-            thrownResult: thrownResult,
-            trackedAs: .map,
-            module: module,
-            state: &state,
-            loweredBody: &loweredBody
-        )
-        return true
-    }
-
-    if callee == lookup.groupByName
-        || callee == lookup.associateByName || callee == lookup.associateWithName || callee == lookup.associateName
-    {
+    if callee == lookup.associateWithName || callee == lookup.associateName {
         if arguments.count == 2 || arguments.count == 3 {
             let receiverID = arguments[0]
             let lambdaID = arguments[1]
@@ -172,8 +155,6 @@ extension CollectionLiteralLoweringSupport {
                     closureRawID = zeroExpr
                 }
                 let kkName: InternedString = switch callee {
-                case lookup.groupByName: lookup.kkListGroupByName
-                case lookup.associateByName: lookup.kkListAssociateByName
                 case lookup.associateWithName: lookup.kkListAssociateWithName
                 case lookup.associateName: lookup.kkListAssociateName
                 default: callee
@@ -188,13 +169,7 @@ extension CollectionLiteralLoweringSupport {
                     thrownResult: thrownResult
                 ))
 
-                if callee == lookup.groupByName, let result {
-                    state.mapExprIDs.insert(result.rawValue)
-                    state.mapExprIDs.insert(hofResult.rawValue)
-                }
-                if callee == lookup.associateByName || callee == lookup.associateWithName || callee == lookup.associateName,
-                   let result
-                {
+                if let result {
                     state.mapExprIDs.insert(result.rawValue)
                     state.mapExprIDs.insert(hofResult.rawValue)
                 }
@@ -320,114 +295,85 @@ extension CollectionLiteralLoweringSupport {
         }
     }
 
-    if callee == lookup.zipName, arguments.count == 2,
-       !isGenericKotlinArrayExpr(arguments[1], module: module, sema: ctx.sema, interner: ctx.interner)
-    {
-        let receiverID = arguments[0]
-        if state.listExprIDs.contains(receiverID.rawValue) {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListZipBridgeName, arguments: arguments, result: hofResult, canThrow: false))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
+    let operation: LeanCollectionHOFRewritePlanner.Operation?
+    if callee == lookup.zipName {
+        operation = .zip
+    } else if callee == lookup.zipWithNextName {
+        operation = .zipWithNext
+    } else if callee == lookup.unzipName {
+        operation = .unzip
+    } else {
+        operation = nil
     }
-
-    if callee == lookup.zipName, (arguments.count == 3 || arguments.count == 4),
-       !isGenericKotlinArrayExpr(arguments[1], module: module, sema: ctx.sema, interner: ctx.interner)
-    {
-        let receiverID = arguments[0]
-        if state.listExprIDs.contains(receiverID.rawValue) {
-            let otherID = arguments[1]
-            let lambdaID = arguments[2]
-            let closureRawID: KIRExprID
-            if arguments.count == 4 {
-                closureRawID = arguments[3]
-            } else {
-                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                closureRawID = zeroExpr
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: lookup.kkListZipTransformBridgeName,
-                arguments: [receiverID, otherID, lambdaID, closureRawID],
-                result: hofResult,
-                canThrow: canThrow,
-                thrownResult: thrownResult
-            ))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-    }
-
-    if callee == lookup.unzipName, arguments.count == 1 {
-        let receiverID = arguments[0]
-        if state.listExprIDs.contains(receiverID.rawValue) {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListUnzipName, arguments: arguments, result: hofResult, canThrow: false))
-            if let result {
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-    }
-
-    if callee == lookup.zipWithNextName, arguments.count == 1 {
-        let receiverID = arguments[0]
-        if state.listExprIDs.contains(receiverID.rawValue) {
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(callee: lookup.kkListZipWithNextBridgeName, arguments: arguments, result: hofResult, canThrow: false))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-    }
-
-    if callee == lookup.zipWithNextName, arguments.count == 2 || arguments.count == 3 {
-        let receiverID = arguments[0]
-        if state.listExprIDs.contains(receiverID.rawValue) {
-            let lambdaID = arguments[1]
-            let closureRawID: KIRExprID
-            if arguments.count == 3 {
-                closureRawID = arguments[2]
-            } else {
-                let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
-                loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
-                closureRawID = zeroExpr
-            }
-            let hofResult = module.arena.appendTemporary(type: nil
-            )
-            loweredBody.append(.call(
-                callee: lookup.kkListZipWithNextTransformBridgeName,
-                arguments: [receiverID, lambdaID, closureRawID],
-                result: hofResult,
-                canThrow: canThrow,
-                thrownResult: thrownResult
-            ))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(hofResult.rawValue)
-                loweredBody.append(.copy(from: hofResult, to: result))
-            }
-            return true
-        }
-    }
-
+    guard let operation, let receiverID = arguments.first else {
         return false
+    }
+
+    let otherIsGenericKotlinArray = operation == .zip && arguments.count > 1
+        ? isGenericKotlinArrayExpr(arguments[1], module: module, sema: ctx.sema, interner: ctx.interner)
+        : false
+    let rewritePlan = LeanCollectionHOFRewritePlanner.plan(
+        operation: operation,
+        argumentCount: arguments.count,
+        receiverIsTrackedList: state.listExprIDs.contains(receiverID.rawValue),
+        otherIsGenericKotlinArray: otherIsGenericKotlinArray,
+        hasResult: result != nil,
+        canThrow: canThrow,
+        hasThrownResult: thrownResult != nil
+    )
+    guard rewritePlan.rewrite != .none else {
+        return false
+    }
+
+    func argument(at index: Int?) -> KIRExprID? {
+        guard let index, arguments.indices.contains(index) else { return nil }
+        return arguments[index]
+    }
+
+    var bridgeArguments = [receiverID]
+    if let otherIndex = rewritePlan.otherArgumentIndex {
+        guard let other = argument(at: otherIndex) else { return false }
+        bridgeArguments.append(other)
+    }
+    if let transformIndex = rewritePlan.transformArgumentIndex {
+        guard let transform = argument(at: transformIndex) else { return false }
+        bridgeArguments.append(transform)
+    }
+    if rewritePlan.synthesizeEnvironment {
+        let zeroExpr = module.arena.appendExpr(.intLiteral(0), type: nil)
+        loweredBody.append(.constValue(result: zeroExpr, value: .intLiteral(0)))
+        bridgeArguments.append(zeroExpr)
+    } else if let environmentIndex = rewritePlan.environmentArgumentIndex {
+        guard let environment = argument(at: environmentIndex) else { return false }
+        bridgeArguments.append(environment)
+    }
+
+    let bridge: InternedString
+    switch rewritePlan.rewrite {
+    case .zip: bridge = lookup.kkListZipBridgeName
+    case .zipTransform: bridge = lookup.kkListZipTransformBridgeName
+    case .unzip: bridge = lookup.kkListUnzipName
+    case .zipWithNext: bridge = lookup.kkListZipWithNextBridgeName
+    case .zipWithNextTransform: bridge = lookup.kkListZipWithNextTransformBridgeName
+    case .none: return false
+    }
+    let hofResult = module.arena.appendTemporary(type: nil)
+    loweredBody.append(.call(
+        callee: bridge,
+        arguments: bridgeArguments,
+        result: hofResult,
+        canThrow: rewritePlan.canThrow,
+        thrownResult: rewritePlan.forwardsThrownResult ? thrownResult : nil
+    ))
+    if let result {
+        if rewritePlan.tracksListResult {
+            state.listExprIDs.insert(result.rawValue)
+            state.listExprIDs.insert(hofResult.rawValue)
+        }
+        if rewritePlan.copiesResult {
+            loweredBody.append(.copy(from: hofResult, to: result))
+        }
+    }
+    return true
     }
 }

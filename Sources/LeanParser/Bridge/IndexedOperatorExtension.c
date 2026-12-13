@@ -7,10 +7,6 @@ typedef struct {
     indexed_extension_query_fn query;
 } indexed_extension_callbacks;
 
-extern uint8_t kswiftk_lean_indexed_operator_extension_compute(
-    uint8_t mode, size_t argument, size_t context
-);
-
 uint8_t kswiftk_lean_indexed_operator_extension_query(size_t context, size_t index) {
     const indexed_extension_callbacks *callbacks = (const indexed_extension_callbacks *)context;
     return callbacks->query(callbacks->state, index);

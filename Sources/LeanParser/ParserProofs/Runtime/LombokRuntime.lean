@@ -1,5 +1,6 @@
 import ParserProofs.Lombok
 import Std.Data.HashSet
+import Batteries.Data.List.Basic
 
 set_option warningAsError true
 
@@ -21,17 +22,8 @@ structure ScanResult where
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
-def packBytesLoop (bytes : List UInt8) (offset : Nat) (acc : Array UInt64) : Nat → Array UInt64
-  | 0 => acc
-  | fuel + 1 =>
-    if offset < bytes.length then
-      let chunk := (bytes.drop offset).take 8
-      packBytesLoop bytes (offset + 8) (acc.push (packChunk chunk)) fuel
-    else
-      acc
-
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := packBytesLoop bytes 0 #[] (bytes.length / 8 + 1)
+  let packed := ((bytes.toChunks 8).map packChunk).toArray
   #[UInt64.ofNat bytes.length] ++ packed
 
 def u64Bytes (value : Nat) : List UInt8 :=
@@ -71,17 +63,8 @@ structure ScanResult where
 def packChunk (chunk : List UInt8) : UInt64 :=
   UInt64.ofNat (chunk.zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0)
 
-def packBytesLoop (bytes : List UInt8) (offset : Nat) (acc : Array UInt64) : Nat → Array UInt64
-  | 0 => acc
-  | fuel + 1 =>
-    if offset < bytes.length then
-      let chunk := (bytes.drop offset).take 8
-      packBytesLoop bytes (offset + 8) (acc.push (packChunk chunk)) fuel
-    else
-      acc
-
 def packOutput (bytes : List UInt8) : Array UInt64 :=
-  let packed := packBytesLoop bytes 0 #[] (bytes.length / 8 + 1)
+  let packed := ((bytes.toChunks 8).map packChunk).toArray
   #[UInt64.ofNat bytes.length] ++ packed
 
 def u64Bytes (value : Nat) : List UInt8 :=
@@ -109,7 +92,7 @@ def encodeConfig (config : Config) : List UInt8 :=
   stringFrame config.logFieldName
 
 def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  ByteArray.mk bytes.toArray
+  bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -121,47 +104,33 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
   else
     none
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else
-      none
+def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64 bytes pos
+  if afterLength + count <= bytes.length then do
+    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+    some (text, afterLength + count)
+  else
+    none
 
 def readLines (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readString bytes pos with
-    | none => none
-    | some (line, next) =>
-      match readLines bytes next count with
-      | none => none
-      | some (lines, finish) => some (line :: lines, finish)
+  | count + 1 => do
+    let (line, next) ← readString bytes pos
+    let (lines, finish) ← readLines bytes next count
+    some (line :: lines, finish)
 
 def readFiles (bytes : List UInt8) (pos : Nat) : Nat → Option (List (List String) × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readU64 bytes pos with
-    | none => none
-    | some (lineCount, afterCount) =>
-      match readLines bytes afterCount lineCount with
-      | none => none
-      | some (lines, afterLines) =>
-        match readFiles bytes afterLines count with
-        | none => none
-        | some (files, finish) => some (lines :: files, finish)
+  | count + 1 => do
+    let (lineCount, afterCount) ← readU64 bytes pos
+    let (lines, afterLines) ← readLines bytes afterCount lineCount
+    let (files, finish) ← readFiles bytes afterLines count
+    some (lines :: files, finish)
 
-def parseInput (bytes : List UInt8) : Option (List (List String)) :=
-  match readU64 bytes 0 with
-  | none => none
-  | some (fileCount, afterCount) =>
-    match readFiles bytes afterCount fileCount with
-    | none => none
-    | some (files, finish) => if finish == bytes.length then some files else none
+def parseInput (bytes : List UInt8) : Option (List (List String)) := do
+  let (fileCount, afterCount) ← readU64 bytes 0
+  let (files, finish) ← readFiles bytes afterCount fileCount
+  if finish == bytes.length then some files else none
 
 -- @describe word ParserProofs.Runtime.LombokConfig.run
 def run (input : ScanInput) : ScanResult :=

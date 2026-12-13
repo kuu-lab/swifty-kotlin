@@ -71,6 +71,8 @@ def parse_target_globs(lakefile_path: str, target_name: str) -> list:
 
 
 def is_generated_runtime_rel(rel_path: str) -> bool:
+    if rel_path == "ParserProofs/GeneratedEnumCodes.lean":
+        return True
     if not rel_path.startswith("ParserProofs/Runtime/"):
         return False
     base = os.path.basename(rel_path)
@@ -158,12 +160,15 @@ def parse_header_imports(path: str) -> list:
         if i >= n:
             break
         tok, next_i = read_token(i)
-        if tok == "prelude":
+        if tok in ("prelude", "module", "public", "private", "meta"):
             i = next_i
             continue
         if tok == "import":
             i = skip_ws_and_comments(next_i)
             mod, next_i = read_token(i)
+            if mod == "all":
+                i = skip_ws_and_comments(next_i)
+                mod, next_i = read_token(i)
             if not mod:
                 break
             imports.append(mod)
@@ -174,7 +179,22 @@ def parse_header_imports(path: str) -> list:
     return imports
 
 
+RUNTIME_PACKAGES = {"Batteries": "batteries"}
+PROOF_ONLY_PACKAGE_ROOTS = (
+    "Mathlib", "Aesop", "Qq", "ProofWidgets", "Plausible", "ImportGraph", "LeanSearchClient", "Cli",
+)
+
+
+class RuntimeImportError(RuntimeError):
+    pass
+
+
+def package_dir(source_dir: str, package: str) -> str:
+    return os.path.join(source_dir, ".lake", "packages", package)
+
+
 def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated: bool) -> list:
+    """Returns (root, rel) pairs: root is "" for this package or a Lake package name."""
     lakefile_path = os.path.join(source_dir, "lakefile.toml")
     globs = parse_target_globs(lakefile_path, target_name)
 
@@ -184,27 +204,33 @@ def resolve_runtime_modules(source_dir: str, target_name: str, exclude_generated
         for rel in expand_glob(source_dir, glob_spec):
             if exclude_generated and is_generated_runtime_rel(rel):
                 continue
-            if rel not in visited:
-                stack.append(rel)
+            stack.append(("", rel, None))
 
     while stack:
-        rel = stack.pop()
-        if rel in visited:
+        root, rel, importer = stack.pop()
+        if (root, rel) in visited:
             continue
-        if exclude_generated and is_generated_runtime_rel(rel):
+        if not root and exclude_generated and is_generated_runtime_rel(rel):
             continue
-        full_path = os.path.join(source_dir, rel)
+        base = package_dir(source_dir, root) if root else source_dir
+        full_path = os.path.join(base, rel)
         if not os.path.isfile(full_path):
+            if root:
+                visited.add((root, rel))
             continue
-        visited.add(rel)
+        visited.add((root, rel))
         for mod in parse_header_imports(full_path):
+            head = mod.split(".", 1)[0]
             imp_rel = mod.replace(".", "/") + ".lean"
-            if imp_rel in visited:
-                continue
-            if exclude_generated and is_generated_runtime_rel(imp_rel):
-                continue
-            if os.path.isfile(os.path.join(source_dir, imp_rel)):
-                stack.append(imp_rel)
+            if head in PROOF_ONLY_PACKAGE_ROOTS:
+                raise RuntimeImportError(
+                    f"{os.path.join(base, rel)} imports {mod}, but {head} is proof-only: "
+                    f"modules reachable from {target_name} may import only Init, Std and {', '.join(RUNTIME_PACKAGES)}"
+                )
+            if head in RUNTIME_PACKAGES:
+                stack.append((RUNTIME_PACKAGES[head], imp_rel, full_path))
+            elif not root and os.path.isfile(os.path.join(source_dir, imp_rel)):
+                stack.append(("", imp_rel, full_path))
 
     return sorted(visited)
 
@@ -218,14 +244,25 @@ def main() -> int:
     args = parser.parse_args()
 
     source_dir = args.source_dir.rstrip("/")
-    rels = resolve_runtime_modules(source_dir, args.target, args.exclude_generated)
-    for rel in rels:
+    try:
+        entries = resolve_runtime_modules(source_dir, args.target, args.exclude_generated)
+    except RuntimeImportError as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 1
+    for root, rel in entries:
+        base = f"{source_dir}/.lake/packages/{root}" if root else source_dir
         if args.format == "paths":
-            print(f"{source_dir}/{rel}")
+            # Lake package sources are pinned by lake-manifest.json, which the fingerprint hashes.
+            if not root:
+                print(f"{base}/{rel}")
         elif args.format == "modules":
             print(rel[:-5].replace("/", "."))
         elif args.format == "ir":
-            print(f"{source_dir}/.lake/build/ir/{rel[:-5]}.c")
+            ir = f"{base}/.lake/build/ir/{rel[:-5]}.c"
+            if root and not os.path.isfile(ir):
+                print(f"error: Missing Lean IR {ir}. Run lake build ParserRuntime first.", file=sys.stderr)
+                return 1
+            print(ir)
     return 0
 
 
