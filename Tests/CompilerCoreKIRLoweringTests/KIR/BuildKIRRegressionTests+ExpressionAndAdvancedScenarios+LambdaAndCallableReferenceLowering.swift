@@ -14,7 +14,7 @@ extension BuildKIRRegressionTests {
             println(widen { it.toString() }(10))
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -61,7 +61,7 @@ extension BuildKIRRegressionTests {
             println(ordinary(h, 6))
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -75,7 +75,7 @@ extension BuildKIRRegressionTests {
             println(times(7L, 6L))
             println(apply(Int::times))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -117,7 +117,7 @@ extension BuildKIRRegressionTests {
         fun invokeContext(block: context(\(contextTypes)) () -> Int, \(parameters)): Int = block(\(arguments))
         fun main() = 0
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -134,7 +134,7 @@ extension BuildKIRRegressionTests {
         data class P(val n: String, val a: Int)
         fun name(p: P): String = p.n
         fun main(): Int = compareValuesBy(P("a", 1), P("a", 2), ::name, { it.a }, { it.n }, { it.a })
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -160,7 +160,7 @@ extension BuildKIRRegressionTests {
         data class P(val n: String, val a: Int)
         fun name(p: P): String = p.n
         fun main(): Int = compareValuesBy(P("a", 1), P("a", 2), ::name, { it.a })
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -194,7 +194,7 @@ extension BuildKIRRegressionTests {
             visitPair("c", 3) { key, value -> println("$key$value") }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -232,7 +232,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -265,7 +265,7 @@ extension BuildKIRRegressionTests {
         """
 
         // An untyped `x` infers `Any`, which #11707 boxes; type it so the Int ABI is exercised.
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -324,7 +324,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -377,7 +377,7 @@ extension BuildKIRRegressionTests {
             val f: (Int) -> String = { "v$it" }
             println(f.toProvider { 3 }())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -416,7 +416,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -446,7 +446,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let probeBody = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
@@ -483,7 +483,7 @@ extension BuildKIRRegressionTests {
         """
 
         // Untyped `a, b` infer `Any`, which #11707 boxes; type them so the Int ABI is exercised.
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let ast = try #require(ctx.ast)
@@ -543,7 +543,7 @@ extension BuildKIRRegressionTests {
         let runtime = try RuntimeNames()
         let source = KotlinSourceFixtures.nestedEscapingFunctionTypeBooleanComparison
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let innerLambda = try #require(findAllKIRFunctions(in: module).first { function in
@@ -598,7 +598,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -639,7 +639,7 @@ extension BuildKIRRegressionTests {
         fun flush(): Int = 7
         fun Writer.flushLater(): () -> Int = ::flush
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -686,7 +686,7 @@ extension BuildKIRRegressionTests {
         fun interface Action { fun run(): Int }
         fun Writer.asAction(): Action = Action(::flush)
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -739,7 +739,7 @@ extension BuildKIRRegressionTests {
         fun interface Action { fun run(): Int }
         fun action(callback: () -> Int): Action = Action { callback() }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -775,7 +775,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Local callable value should shadow Char.inc: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -803,7 +803,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -832,7 +832,7 @@ extension BuildKIRRegressionTests {
         let runtime = try RuntimeNames()
         let source = KotlinSourceFixtures.boundCallableReferenceReceiverTypeIdentity
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -935,7 +935,7 @@ extension BuildKIRRegressionTests {
             println(call(B::foo))
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -966,7 +966,7 @@ extension BuildKIRRegressionTests {
             println(box())
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -993,7 +993,7 @@ extension BuildKIRRegressionTests {
             println(m[g])
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)

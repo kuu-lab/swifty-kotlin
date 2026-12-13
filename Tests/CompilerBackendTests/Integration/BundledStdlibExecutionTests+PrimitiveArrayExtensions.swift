@@ -10,7 +10,7 @@ extension BundledStdlibExecutionTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/primitive_array_extensions.kt"
+            "Tests/SharedFixtures/Kotlin/primitive_array_extensions.kt"
         ), encoding: .utf8)
         try compileAndRunKotlin(
             source,
@@ -467,7 +467,7 @@ extension BundledStdlibExecutionTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/primitive_array_missing_extensions.kt"
+            "Tests/SharedFixtures/Kotlin/primitive_array_missing_extensions.kt"
         ), encoding: .utf8)
         try compileAndRunKotlin(
             source,
