@@ -26,7 +26,7 @@ struct ForLoopReceiverValidationTests {
             for (e in \(receiver)) n++
             println(n)
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0172" }, "\(errors)")
@@ -67,7 +67,7 @@ struct ForLoopReceiverValidationTests {
         fun test(value: \(type)?) {
             for (e in value) {}
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0172" }, "\(errors)")
@@ -83,7 +83,7 @@ struct ForLoopReceiverValidationTests {
             for (e in X()) {}
             for ((a, b) in 5) {}
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0172" }
         #expect(errors.count == 2, "\(ctx.diagnostics.diagnostics)")
@@ -96,7 +96,7 @@ struct ForLoopReceiverValidationTests {
         fun test() {
             for (e in C()) {}
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0172" }.count == 2, "\(errors)")
@@ -115,7 +115,7 @@ struct ForLoopReceiverValidationTests {
         fun test() {
             for (e in C()) {}
         }
-        """)
+        """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0432" }.count == 1, "\(errors)")
@@ -144,7 +144,7 @@ struct ForLoopReceiverValidationTests {
             if (xs != null) { for (e in xs) {} }
         }
         fun <T : Iterable<Int>> generic(xs: T) { for (e in xs) {} }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -183,7 +183,7 @@ struct ForLoopReceiverValidationTests {
                 println("$key=$value")
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -197,7 +197,7 @@ struct ForLoopReceiverValidationTests {
                 println(b)
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -506,7 +506,7 @@ struct ForLoopReceiverValidationTests {
             }
             println("done")
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 

@@ -17,6 +17,33 @@ if [[ ! -f "${registrations[0]}" ]]; then
 fi
 
 dry_run="${LEANCHECK_DRY_RUN:-0}"
+check_scope="${LEAN_CHECK_SCOPE:-all}"
+case "$check_scope" in
+    all|ffi|sema) ;;
+    *)
+        echo "error: LEAN_CHECK_SCOPE must be all, ffi, or sema (got: $check_scope)." >&2
+        exit 2
+        ;;
+esac
+
+shard_index="${LEAN_CHECK_SHARD_INDEX:-}"
+shard_count="${LEAN_CHECK_SHARD_COUNT:-}"
+shard_enabled=0
+if [[ -n "$shard_index" || -n "$shard_count" ]]; then
+    if [[ -z "$shard_index" || -z "$shard_count" ]]; then
+        echo "error: LEAN_CHECK_SHARD_INDEX and LEAN_CHECK_SHARD_COUNT must both be set when sharding is enabled (got index='${shard_index}', count='${shard_count}')." >&2
+        exit 2
+    fi
+    if ! [[ "$shard_count" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: LEAN_CHECK_SHARD_COUNT must be an integer >= 1 (got: $shard_count)." >&2
+        exit 2
+    fi
+    if ! [[ "$shard_index" =~ ^[1-9][0-9]*$ ]] || (( shard_index < 1 || shard_index > shard_count )); then
+        echo "error: LEAN_CHECK_SHARD_INDEX must be an integer between 1 and $shard_count (got: $shard_index)." >&2
+        exit 2
+    fi
+    shard_enabled=1
+fi
 
 build_parser=true
 for argument in "$@"; do
@@ -50,9 +77,61 @@ while IFS= read -r var_name; do
     ambient_env["$var_name"]="${!var_name}"
 done < <(env_candidates)
 
-run_lean_check() {
+declare -A allowed_modules=()
+filter_by_modules=0
+if [[ -n "${LEAN_CHECK_MODULES:-}" ]]; then
+    filter_by_modules=1
+    IFS=',' read -ra __lean_check_module_list <<< "$LEAN_CHECK_MODULES"
+    for __mod in "${__lean_check_module_list[@]}"; do
+        __mod="${__mod#"${__mod%%[![:space:]]*}"}"
+        __mod="${__mod%"${__mod##*[![:space:]]}"}"
+        [[ -n "$__mod" ]] && allowed_modules["$__mod"]=1
+    done
+fi
+
+filter_matches_selected_modules() {
+    local filter="$1"
+    (( filter_by_modules )) || return 0
+    local module
+    module="$(printf '%s' "$filter" | sed -n 's/^\^//; s/\\\..*//p')"
+    if [[ -z "$module" ]]; then
+        echo "error: Unable to determine test module from Lean check filter: $filter" >&2
+        exit 1
+    fi
+    [[ -n "${allowed_modules[$module]+x}" ]]
+}
+
+ensure_oracle_modules_built() {
+    [[ "$dry_run" == "1" ]] && return 0
+    local stamp="$work_dir/.oracle-modules-built"
+    [[ -f "$stamp" ]] && return 0
+    if [[ "$build_parser" == false ]]; then
+        LEAN="$lean_bin" bash Scripts/build_lean.sh --generate-enum-codes
+    fi
+    local lean_prefix lake_bin
+    lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
+    lake_bin="$lean_prefix/bin/lake"
+    local oracle_modules=()
+    if compgen -G 'Tests/Formal/*.lean' >/dev/null 2>&1; then
+        while IFS= read -r module; do
+            [[ -n "$module" ]] && oracle_modules+=("$module")
+        done < <(awk '/^import ParserProofs[.]/{ print $2 }' Tests/Formal/*.lean | awk '!seen[$0]++')
+    fi
+    (
+        cd Sources/LeanParser
+        if (( ${#oracle_modules[@]} > 0 )); then
+            "$lake_bin" build "${oracle_modules[@]}"
+        else
+            "$lake_bin" build
+        fi
+    )
+    : > "$stamp"
+}
+
+record_lean_check() {
     local filter="$1"
     shift
+    filter_matches_selected_modules "$filter" || return 0
     local check_name="${current_check_name:-unknown}"
     local module name value arg envsig="" extrasig=""
     module="$(printf '%s' "$filter" | sed -n 's/^\^//; s/\\\..*//p')"
@@ -72,12 +151,27 @@ run_lean_check() {
         "$check_name" "$module" "$envsig" "$extrasig" "$filter" >> "$manifest"
 }
 
+run_lean_check() {
+    [[ "$check_scope" == all || "$check_scope" == ffi ]] || return 0
+    record_lean_check "$@"
+}
+
+run_lean_integration_check() {
+    [[ "$check_scope" == all || "$check_scope" == sema ]] || return 0
+    record_lean_check "$@"
+}
+
 run_lean_oracle_check() (
     local formal_test=$1 oracle_variable=$2 filter=$3
     local output="$work_dir/${formal_test%.lean}.json"
     shift 3
+    [[ "$check_scope" == all || "$check_scope" == ffi ]] || exit 0
+    filter_matches_selected_modules "$filter" || exit 0
     if [[ ! -f "$output" && "$dry_run" != "1" ]]; then
-        local tmp_output
+        ensure_oracle_modules_built
+        local lean_prefix lake_bin tmp_output
+        lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
+        lake_bin="$lean_prefix/bin/lake"
         tmp_output="$(mktemp "$work_dir/${formal_test%.lean}.XXXXXX")"
         (
             cd Sources/LeanParser
@@ -89,27 +183,6 @@ run_lean_oracle_check() (
     run_lean_check "$filter" "$@"
 )
 
-if [[ "$dry_run" == "1" ]]; then
-    lake_bin="lake"
-else
-    lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
-    lake_bin="$lean_prefix/bin/lake"
-    oracle_modules=()
-    if compgen -G 'Tests/Formal/*.lean' >/dev/null 2>&1; then
-        while IFS= read -r module; do
-            [[ -n "$module" ]] && oracle_modules+=("$module")
-        done < <(awk '/^import ParserProofs[.]/{ print $2 }' Tests/Formal/*.lean | awk '!seen[$0]++')
-    fi
-    (
-        cd Sources/LeanParser
-        if (( ${#oracle_modules[@]} > 0 )); then
-            "$lake_bin" build "${oracle_modules[@]}"
-        else
-            "$lake_bin" build
-        fi
-    )
-fi
-
 # Discovery pass: source every registration with the recording helpers above.
 # Each file still runs in its own subshell so top-level state cannot leak
 # between registrations, exactly as the serial runner did.
@@ -119,6 +192,39 @@ for registration in "${registrations[@]}"; do
         source "$registration" "$@"
     )
 done
+
+# Deduplicate identical checks, sort deterministically by check_name and filter,
+# and optionally slice by round-robin shard before grouping. Slicing must happen
+# on individual checks before merged_filter grouping so a single-module target
+# such as CompilerCoreSemaTests distributes evenly across shards.
+dedup_manifest="$work_dir/checks-dedup.tsv"
+: > "$dedup_manifest"
+declare -A seen_checks=()
+while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
+    [[ -z "$filter" ]] && continue
+    seen_key="$module"$'\x1e'"$envsig"$'\x1e'"$extrasig"$'\x1e'"$filter"
+    [[ -z "${seen_checks[$seen_key]+x}" ]] || continue
+    seen_checks[$seen_key]=1
+    printf '%s\x1e%s\x1e%s\x1e%s\x1e%s\n' \
+        "$check_name" "$module" "$envsig" "$extrasig" "$filter" >> "$dedup_manifest"
+done < "$manifest"
+
+sorted_manifest="$work_dir/checks-sorted.tsv"
+LC_ALL=C sort -t $'\x1e' -k1,1 -k5,5 -k2,2 -k3,3 -k4,4 "$dedup_manifest" > "$sorted_manifest"
+
+selected_manifest="$sorted_manifest"
+if (( shard_enabled )); then
+    selected_manifest="$work_dir/checks-shard.tsv"
+    : > "$selected_manifest"
+    row_index=0
+    while IFS= read -r row; do
+        [[ -z "$row" ]] && continue
+        if (( (row_index % shard_count) + 1 == shard_index )); then
+            printf '%s\n' "$row" >> "$selected_manifest"
+        fi
+        row_index=$((row_index + 1))
+    done < "$sorted_manifest"
+fi
 
 # Group checks that share module, environment requirements, and forwarded
 # arguments. `swift test` holds an exclusive lock on .build for its entire
@@ -142,7 +248,7 @@ while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
         group_filter[$group_key]+="|$filter"
         group_names[$group_key]+=", $check_name"
     fi
-done < "$manifest"
+done < "$selected_manifest"
 
 # swiftbuild creates per-test-target products, so groups need an explicit
 # product selection; mirror swift_test.sh's own build-system detection. The

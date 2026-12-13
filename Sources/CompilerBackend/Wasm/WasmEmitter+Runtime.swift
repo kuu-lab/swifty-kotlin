@@ -12,38 +12,57 @@ enum WasmRuntimeHelpers {
         "kk_lateinit_get_or_throw",
     ]
 
+    private static func boxUnboxClassification(for name: String) -> LeanWasmBoxUnboxClassification {
+        requireLeanResult(classifyWasmBoxUnboxNameWithLean(name))
+    }
+
+    static func boxUnboxClassificationIfCandidate(
+        for name: String
+    ) -> LeanWasmBoxUnboxClassification? {
+        guard name.hasPrefix("kk_box_") || name.hasPrefix("kk_unbox_") else { return nil }
+        return boxUnboxClassification(for: name)
+    }
+
     static func isBoxName(_ name: String) -> Bool {
-        name.hasPrefix("kk_box_")
+        boxUnboxClassificationIfCandidate(for: name)?.family == .box
     }
 
     static func isUnboxName(_ name: String) -> Bool {
-        name.hasPrefix("kk_unbox_")
+        boxUnboxClassificationIfCandidate(for: name)?.family == .unbox
     }
 
-    static func isInlineCallee(_ name: String) -> Bool {
-        inlineCalleeNames.contains(name)
+    static func isInlineCallee(
+        _ name: String,
+        boxUnboxClassification: LeanWasmBoxUnboxClassification? = nil
+    ) -> Bool {
+        if inlineCalleeNames.contains(name)
             || arithmeticOpcodes[name] != nil
             || floatBinaryOpcodes[name] != nil
             || floatRemOps.contains(name)
             || isConversionCallee(name)
-            || isBoxName(name)
-            || isUnboxName(name)
+        {
+            return true
+        }
+        let classification = boxUnboxClassification ?? self.boxUnboxClassificationIfCandidate(for: name)
+        return classification?.family == .box || classification?.family == .unbox
     }
 
     static func emitInlineCallee(
         name: String,
         code: inout WasmCode,
         ctx: WasmModuleContext,
-        emission: WasmFunctionEmission
+        emission: WasmFunctionEmission,
+        boxUnboxClassification: LeanWasmBoxUnboxClassification? = nil
     ) {
-        if isBoxName(name) {
-            if let helper = Self.boxHelperName(for: name) {
+        let classification = boxUnboxClassification ?? Self.boxUnboxClassificationIfCandidate(for: name)
+        if classification?.family == .box {
+            if let helper = classification?.helper {
                 code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
             }
             return
         }
-        if isUnboxName(name) {
-            if let helper = Self.unboxHelperName(for: name) {
+        if classification?.family == .unbox {
+            if let helper = classification?.helper {
                 code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
             }
             return
@@ -109,39 +128,16 @@ enum WasmRuntimeHelpers {
         }
     }
 
-    private static func boxHelperName(for name: String) -> String? {
-        switch name {
-        case "kk_box_double", "kk_box_double_static":
-            return "__kk_wasm_box_double_nullable"
-        case "kk_box_double_nonnull", "kk_box_double_nonnull_static":
-            return "__kk_wasm_box_double"
-        case "kk_box_long_nonnull", "kk_box_long_nonnull_static":
-            return "__kk_wasm_box_long_sentinel"
-        case "kk_box_ulong_nonnull", "kk_box_ulong_nonnull_static":
-            return "__kk_wasm_box_ulong_sentinel"
-        case "kk_box_float", "kk_box_float_static":
-            return "__kk_wasm_box_float"
-        default:
-            return nil
-        }
+    static func boxHelperName(for name: String) -> String? {
+        guard let classification = boxUnboxClassificationIfCandidate(for: name) else { return nil }
+        guard classification.family == .box else { return nil }
+        return classification.helper
     }
 
-    private static func unboxHelperName(for name: String) -> String? {
-        switch name {
-        case "kk_unbox_double", "kk_unbox_double_static",
-             "kk_unbox_double_nonnull", "kk_unbox_double_nonnull_static":
-            return "__kk_wasm_unbox_double"
-        case "kk_unbox_long", "kk_unbox_long_static",
-             "kk_unbox_long_nonnull", "kk_unbox_long_nonnull_static":
-            return "__kk_wasm_unbox_long"
-        case "kk_unbox_ulong", "kk_unbox_ulong_static",
-             "kk_unbox_ulong_nonnull", "kk_unbox_ulong_nonnull_static":
-            return "__kk_wasm_unbox_ulong"
-        case "kk_unbox_float", "kk_unbox_float_static":
-            return "__kk_wasm_unbox_float"
-        default:
-            return nil
-        }
+    static func unboxHelperName(for name: String) -> String? {
+        guard let classification = boxUnboxClassificationIfCandidate(for: name) else { return nil }
+        guard classification.family == .unbox else { return nil }
+        return classification.helper
     }
 
     private static let floatBinaryOpcodes: [String: UInt8] = [
@@ -14843,11 +14839,7 @@ enum WasmRuntimeHelpers {
     /// Nominal type IDs are the frontend's stable hash: FNV-1a over the fqName
     /// masked to 55 bits (mirrors `runtimeStableNominalTypeID`).
     static func stableNominalTypeID(_ fqName: String) -> Int64 {
-        var hash: UInt64 = 0xCBF2_9CE4_8422_2325
-        for byte in fqName.utf8 {
-            hash ^= UInt64(byte)
-            hash &*= 0x100_0000_01B3
-        }
+        let hash = StableFNV1a64.digest(fqName)
         let payload = Int64(bitPattern: hash) & ((Int64(1) << 55) - 1)
         return payload == 0 ? 1 : payload
     }
