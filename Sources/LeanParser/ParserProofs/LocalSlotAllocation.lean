@@ -80,7 +80,8 @@ theorem allocateAll_step_cons (widths : List Nat) (start w : Nat)
     (hsuccess : allocationSucceeds (w :: widths) start = true) :
     allocateStep start w = some (start, start + w) := by
   simp only [allocationSucceeds, List.all_cons, List.sum_cons, Bool.and_eq_true] at hsuccess
-  obtain ⟨hw, hlimit⟩ := hsuccess
+  obtain ⟨⟨hw, _⟩, hlimit⟩ := hsuccess
+  have hle : start + (w + widths.sum) ≤ jvmSlotLimit := of_decide_eq_true hlimit
   simp only [allocateStep]
   split
   · next hz =>
@@ -89,7 +90,6 @@ theorem allocateAll_step_cons (widths : List Nat) (start w : Nat)
     simp at hw
   · split
     · next ho =>
-      simp at hlimit
       simp at ho
       omega
     · rfl

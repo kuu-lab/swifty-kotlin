@@ -6,7 +6,7 @@ import Testing
 @Suite
 struct ASTContextFunctionTypeTests {
     private func renderedHandlerType(from source: String) throws -> String {
-        let (ast, ctx) = try buildASTModule(from: source)
+        let (ast, ctx) = try buildASTModule(from: source, includeStdlib: true)
         let typeAliasDecl = try #require(firstTypeAliasDecl(named: "Handler", in: ast, interner: ctx.interner))
         let underlyingType = try #require(typeAliasDecl.underlyingType)
         return renderTypeRef(underlyingType, in: ast, interner: ctx.interner)
@@ -75,7 +75,7 @@ struct ASTContextFunctionTypeTests {
         var current: String
             get() = prefix
             set(value) {}
-        """)
+        """, includeStdlib: true)
         let function = try #require(firstFunDecl(named: "render", in: ast, interner: ctx.interner))
         let property = try #require(ast.arena.declarations().lazy.compactMap { declaration -> PropertyDecl? in
             guard case let .propertyDecl(property) = declaration else { return nil }
@@ -96,7 +96,7 @@ struct ASTContextFunctionTypeTests {
     func testBuildASTParsesInlineContextParameterModifiers(_ modifier: String) throws {
         let (ast, ctx) = try buildASTModule(from: """
         context(\(modifier) ctx: () -> Unit) inline fun foo() { ctx() }
-        """)
+        """, includeStdlib: true)
         let parseErrors = ctx.diagnostics.diagnostics.filter { $0.code.hasPrefix("KSWIFTK-PARSE-") }
         #expect(parseErrors.isEmpty, "Unexpected parse diagnostics: \(parseErrors)")
         guard let function = firstFunDecl(named: "foo", in: ast, interner: ctx.interner) else {
@@ -121,7 +121,7 @@ struct ASTContextFunctionTypeTests {
         let (ast, ctx) = try buildASTModule(from: """
         context(context: Int)
         fun f() = context
-        """)
+        """, includeStdlib: true)
         let function = try #require(firstFunDecl(named: "f", in: ast, interner: ctx.interner))
         let contextParameter = try #require(function.contextReceivers.first)
 
@@ -143,7 +143,7 @@ struct ASTContextFunctionTypeTests {
             context(R)
             fun local() {}
         }
-        """)
+        """, includeStdlib: true)
         let unnamed = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-PARSE-0030" }
         #expect(unnamed.count == 4, "\(ctx.diagnostics.diagnostics)")
 
@@ -164,7 +164,7 @@ struct ASTContextFunctionTypeTests {
         context(r: R)
         fun named() {}
         fun apply(block: context(R) () -> String): String = "x"
-        """)
+        """, includeStdlib: true)
         #expect(
             !ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-PARSE-0030" },
             "\(ctx.diagnostics.diagnostics)"
@@ -201,7 +201,7 @@ struct ASTContextFunctionTypeTests {
         package demo
         fun applyInt(block: context(Int) () -> String): String = "applyInt"
         """
-        let (ast, ctx) = try buildASTModule(from: source)
+        let (ast, ctx) = try buildASTModule(from: source, includeStdlib: true)
         let funDecl = try #require(firstFunDecl(named: "applyInt", in: ast, interner: ctx.interner))
 
         #expect(funDecl.receiverType == nil)
@@ -217,7 +217,7 @@ struct ASTContextFunctionTypeTests {
         @OptIn(kotlin.ExperimentalContextParameters::class)
         inline fun build(noinline block: context(C) E.() -> Unit) { block(C(), E()) }
         """
-        let (ast, ctx) = try buildASTModule(from: source)
+        let (ast, ctx) = try buildASTModule(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let function = try #require(firstFunDecl(named: "build", in: ast, interner: ctx.interner))
         let blockType = try #require(function.valueParams.first?.type)
@@ -231,7 +231,7 @@ struct ASTContextFunctionTypeTests {
         package demo
         fun build(block: context(C) Outer<Int>.Inner<String>.() -> Unit) {}
         """
-        let (ast, ctx) = try buildASTModule(from: source)
+        let (ast, ctx) = try buildASTModule(from: source, includeStdlib: true)
         let function = try #require(firstFunDecl(named: "build", in: ast, interner: ctx.interner))
         let blockType = try #require(function.valueParams.first?.type)
         guard case let .functionType(_, receiver?, _, _, _, _) = ast.arena.typeRef(blockType),
@@ -255,7 +255,7 @@ struct ASTContextFunctionTypeTests {
             this.hashCode()
         }
         """
-        let (ast, ctx) = try buildASTModule(from: source)
+        let (ast, ctx) = try buildASTModule(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let function = try #require(firstFunDecl(named: "fireAndForget", in: ast, interner: ctx.interner))
         let receiver = try #require(function.receiverType)

@@ -10,7 +10,7 @@ import Testing
 /// KSP-426 (#5769) moved these APIs to `ListSortingHOF.kt` /
 /// `ListExtremaHOF.kt` and emptied
 /// `CollectionLiteralLoweringPass+CallRewriteHOFExtrema.swift`, but the
-/// matching `kk_list_*` ABI entries in `RuntimeABISpec+CollectionHOF.swift`
+/// matching `kk_list_*` ABI entries in `RuntimeABISpec+CollectionsAndText.swift`
 /// were left behind as spec-only registrations: of the 21 names below only
 /// `kk_list_sortedBy` still has a `@_cdecl` in `Sources/Runtime`. KSP-1511
 /// later retired the `shuffled`/`shuffled(Random)` runtime bridge the same
@@ -29,7 +29,7 @@ import Testing
 @Suite
 struct ListSortExtremaLoweringRoutingTests {
     /// The legacy `kk_list_*` ABI surface for the List sorting/extrema APIs,
-    /// as registered in `RuntimeABISpec+CollectionHOF.swift`.  Matched exactly
+    /// as registered in `RuntimeABISpec+CollectionsAndText.swift`.  Matched exactly
     /// so `kk_list_sorted` does not also match `kk_list_sortedWith`.
     static let legacyListSortExtremaRuntimeOperations: Set<String> = [
         "list_sorted", "list_sorted_primitive",
@@ -97,7 +97,7 @@ struct ListSortExtremaLoweringRoutingTests {
     /// calls, and no legacy `kk_list_*` name reaches the lowered module.
     @Test
     func sourceBackedListSortAndExtremaCallsSurviveCollectionLiteralLowering() throws {
-        let ctx = try kirContext(from: KotlinSourceFixtures.listSortExtremaCoverage, moduleName: "ListSortExtremaRouting", emit: .kirDump)
+        let ctx = try kirContext(from: KotlinSourceFixtures.listSortExtremaCoverage, moduleName: "ListSortExtremaRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -122,7 +122,7 @@ struct ListSortExtremaLoweringRoutingTests {
     /// `externalLinkName` to bridge through.
     @Test
     func listSortAndExtremaCalleesResolveToBundledKotlinSource() throws {
-        let ctx = try kirContext(from: KotlinSourceFixtures.listSortExtremaCoverage, moduleName: "ListSortExtremaSymbols", emit: .kirDump)
+        let ctx = try kirContext(from: KotlinSourceFixtures.listSortExtremaCoverage, moduleName: "ListSortExtremaSymbols", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -191,7 +191,7 @@ struct ListSortExtremaLoweringRoutingTests {
         }
         """
 
-        let ctx = try kirContext(from: source, moduleName: "SetSortExtremaSymbols", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "SetSortExtremaSymbols", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -253,7 +253,7 @@ struct ListSortExtremaLoweringRoutingTests {
         }
         """
 
-        let ctx = try kirContext(from: source, moduleName: "CollectionTypedExtremaSymbols", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "CollectionTypedExtremaSymbols", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -303,7 +303,7 @@ struct ListSortExtremaLoweringRoutingTests {
         }
         """
 
-        let ctx = try kirContext(from: source, moduleName: "FloatingPointListMinSymbols", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "FloatingPointListMinSymbols", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -343,7 +343,7 @@ struct ListSortExtremaLoweringRoutingTests {
             println(nums.maxOfWith("m") { it })
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "ListSortExtremaShadowing", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "ListSortExtremaShadowing", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -380,7 +380,7 @@ struct ListSortExtremaLoweringRoutingTests {
             println(scores.minByOrNull { it.value })
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "MapExtremaRouting", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "MapExtremaRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -420,7 +420,7 @@ struct ListSortExtremaLoweringRoutingTests {
             println(listOf(3, 1, 4).asSequence().min())
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "SequenceExtremaRouting", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "SequenceExtremaRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -455,7 +455,7 @@ struct ListSortExtremaLoweringRoutingTests {
             println(('a'..'e').sorted())
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "RangeSortedRouting", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "RangeSortedRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)

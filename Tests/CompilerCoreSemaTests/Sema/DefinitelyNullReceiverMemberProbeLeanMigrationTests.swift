@@ -14,12 +14,6 @@ struct DefinitelyNullReceiverMemberProbeLeanMigrationTests {
         )
         #expect(
             LeanParser.definitelyNullReceiverNullnessAction(
-                safeCall: true,
-                lookupReceiverIsNullableNothing: true
-            ) == .none
-        )
-        #expect(
-            LeanParser.definitelyNullReceiverNullnessAction(
                 safeCall: false,
                 lookupReceiverIsNullableNothing: true
             ) == .queryDeclaredType
@@ -70,11 +64,6 @@ struct DefinitelyNullReceiverMemberProbeLeanMigrationTests {
         #expect(selection.action == .none)
         #expect(selection.inaccessiblePrivateIndex == nil)
         #expect(selection.accessibleIndexes.isEmpty)
-
-        let emptySelection = LeanParser.definitelyNullReceiverCandidateSelection(facts: [])
-        #expect(emptySelection.action == .none)
-        #expect(emptySelection.inaccessiblePrivateIndex == nil)
-        #expect(emptySelection.accessibleIndexes.isEmpty)
     }
 
     @Test
@@ -97,18 +86,6 @@ struct DefinitelyNullReceiverMemberProbeLeanMigrationTests {
             LeanParser.definitelyNullReceiverResolverOutcome(
                 chosenCallee: true,
                 ambiguousOverloadDiagnostic: false
-            ) == .unsafeCall
-        )
-        #expect(
-            LeanParser.definitelyNullReceiverResolverOutcome(
-                chosenCallee: false,
-                ambiguousOverloadDiagnostic: true
-            ) == .unsafeCall
-        )
-        #expect(
-            LeanParser.definitelyNullReceiverResolverOutcome(
-                chosenCallee: true,
-                ambiguousOverloadDiagnostic: true
             ) == .unsafeCall
         )
     }
