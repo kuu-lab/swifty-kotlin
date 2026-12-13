@@ -179,7 +179,7 @@ struct LoweringFlowCodegenTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "FlowSuspendFunctionCapture", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "FlowSuspendFunctionCapture", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir, "KIR module not produced after lowering.")
         let allCallees = findAllKIRFunctions(in: module).flatMap { function in
@@ -201,7 +201,7 @@ struct LoweringFlowCodegenTests {
         ): Boolean = predicate(collector, IllegalStateException("retry"), 0L)
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "SuspendReceiverPredicate", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "SuspendReceiverPredicate", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let callees = findAllKIRFunctions(in: module).flatMap {
             extractCallees(from: $0.body, interner: ctx.interner)
@@ -429,7 +429,7 @@ struct LoweringFlowCodegenTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "FlowLoweringRewrite", emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try loweringContext(from: source, moduleName: "FlowLoweringRewrite", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
 
         let module = try #require(ctx.kir, "KIR module not produced after lowering.")
         let allCallees = findAllKIRFunctions(in: module).filter { !$0.isInlineOnly }
@@ -525,7 +525,7 @@ struct LoweringFlowCodegenTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "SuspendReceiverCancellation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "SuspendReceiverCancellation", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
         let allCallees = functions.flatMap {

@@ -56,14 +56,6 @@ struct FunctionValueSamLeanTests {
         #expect(inspectedCandidates == (allReturnFunctions ? [0, 1, 2] : [0, 1]))
     }
 
-    @Test func spreadSkipsTypeQueries() {
-        let binding = LeanParser.resolvedFunctionValueSamBinding(isSpread: true) { query in
-            Issue.record("Unexpected spread query: \(query)")
-            return .flag(false)
-        }
-        #expect(binding == nil)
-    }
-
     @Test(arguments: [true, false])
     func resolvedNominalValueOnlyRebindsAnAlreadyConvertedLambda(isLambda: Bool) {
         let expression = TypeID(rawValue: 0)

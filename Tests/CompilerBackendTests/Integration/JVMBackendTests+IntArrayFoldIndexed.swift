@@ -11,8 +11,8 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Scripts/diff_cases/int_array_fold_indexed.kt")
-        let expected = try String(contentsOf: repository.appendingPathComponent("Scripts/diff_cases/int_array_fold_indexed.expected"), encoding: .utf8)
+        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/int_array_fold_indexed.kt")
+        let expected = try String(contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/int_array_fold_indexed.expected"), encoding: .utf8)
         let source = try String(contentsOf: fixture, encoding: .utf8)
 
         try withWorkspace { root in

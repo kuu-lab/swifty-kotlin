@@ -58,7 +58,7 @@ struct FrontendParallelBenchmarkTests {
         }
 
         let flags = ["jobs=\(jobs)"]
-        let ctx = makeCompilationContext(inputs: paths, frontendFlags: flags)
+        let ctx = makeCompilationContext(inputs: paths, frontendFlags: flags, includeStdlib: true)
 
         let start = Date()
         try LoadSourcesPhase().run(ctx)

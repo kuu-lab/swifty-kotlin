@@ -36,7 +36,7 @@ struct LocalExtensionFunctionTests {
             fun <T : Enum<T>> enumValueOf(name: String): String = "LOCAL:$name"
             println(enumValueOf<Color>("BLUE"))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -72,7 +72,7 @@ struct LocalExtensionFunctionTests {
                 }
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0033", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0033", atLeast: true)], includeStdlib: true)
 
         let missingTypeDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0033"
@@ -86,7 +86,7 @@ struct LocalExtensionFunctionTests {
         fun probe(): (Int) -> Int {
             return fun(value) { return value + 1 }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -112,7 +112,7 @@ struct LocalExtensionFunctionTests {
             fun Src.helper2(): Long = size
             val z = s.helper2()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -149,7 +149,7 @@ struct LocalExtensionFunctionTests {
             fun read(): Long = size
             return read()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -172,7 +172,7 @@ struct LocalExtensionFunctionTests {
             fun Int.twice(): Int = this * 2
             return 3.twice()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -236,7 +236,7 @@ struct LocalExtensionFunctionTests {
         """,
     ])
     func acceptsLocalExtensionReceivers(source: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -276,7 +276,7 @@ struct LocalExtensionFunctionTests {
             fun Int.add(extra: Int): Int = base + this + extra
             return 3.add(4)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -298,7 +298,7 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func ordinaryLocalFunctionStillRejectsThisOutsideReceiverScope() throws {
-        let ctx = try semaContext(from: "fun probe() { fun invalid(): Int = this }", expecting: [.anySeverity("KSWIFTK-SEMA-0051", atLeast: true)])
+        let ctx = try semaContext(from: "fun probe() { fun invalid(): Int = this }", expecting: [.anySeverity("KSWIFTK-SEMA-0051", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
 
@@ -310,7 +310,7 @@ struct LocalExtensionFunctionTests {
             println(2.localOnly())
         }
         fun probe(): Int = 3.localOnly()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
@@ -323,7 +323,7 @@ struct LocalExtensionFunctionTests {
             fun Choice.select(): Int = 99
             return Choice().select()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -347,7 +347,7 @@ struct LocalExtensionFunctionTests {
             fun Choice.select(n: Int): Int = n + 1
             return Choice().select(2)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -417,7 +417,7 @@ struct LocalExtensionFunctionTests {
             println(OuterDelegate().read())
             OuterDelegate().read()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -437,7 +437,7 @@ struct LocalExtensionFunctionTests {
             fun OuterDelegate.read(): Int = 4
             val reference = OuterDelegate().read
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0309", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0309", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0309" })
     }
 
@@ -448,7 +448,7 @@ struct LocalExtensionFunctionTests {
             fun Int.twice(): Int = this * 2
             val reference = ::twice
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
@@ -482,7 +482,7 @@ struct LocalExtensionFunctionTests {
         // body (`f() { } + x` continues only on the same line). The parser used
         // to swallow the newline `+x`/`-x` into the preceding declaration, so
         // no unary expression was built and the local `operator fun` never ran.
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -515,7 +515,7 @@ struct LocalExtensionFunctionTests {
             fun String.foo(): Boolean { return true }
             return "1".foo()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -540,7 +540,7 @@ struct LocalExtensionFunctionTests {
             fun String.foo(): Boolean = true
             fun probe(): Boolean = "1".foo()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -567,7 +567,7 @@ struct LocalExtensionFunctionTests {
             }
             return inner()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -595,7 +595,7 @@ struct LocalExtensionFunctionTests {
             }
             return inner()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
