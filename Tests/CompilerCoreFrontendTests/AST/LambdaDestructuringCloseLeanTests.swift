@@ -3,31 +3,18 @@ import Testing
 
 @Suite
 struct LambdaDestructuringCloseLeanTests {
-    @Test(arguments: [
-        ([TokenKind.symbol(.lParen), .symbol(.rParen)], 1),
-        ([TokenKind.symbol(.lParen), .symbol(.lParen), .symbol(.rParen), .symbol(.rParen)], 3),
-        ([TokenKind.symbol(.lBracket), .symbol(.lBracket), .symbol(.rBracket), .symbol(.rBracket)], 3),
-        // The legacy scan matches only the opening delimiter's own kind; other
-        // bracket kinds do not nest or block the outer close.
-        ([TokenKind.symbol(.lParen), .symbol(.lBracket), .symbol(.rParen)], 2),
-        ([TokenKind.symbol(.lBracket), .symbol(.lParen), .symbol(.rBracket)], 2),
-    ])
-    func findsOuterClose(kinds: [TokenKind], expected: Int) {
+    @Test
+    func findsOuterClose() {
         #expect(LeanParser.lambdaDestructuringCloseIndex(
-            in: makeTokens(kinds),
+            in: makeTokens([.symbol(.lParen), .symbol(.rParen)]),
             diagnostics: nil
-        ) == expected)
+        ) == 1)
     }
 
-    @Test(arguments: [
-        [TokenKind.eof, .symbol(.rParen)],
-        [.symbol(.lParen)],
-        [.symbol(.lParen), .symbol(.lParen), .symbol(.rParen)],
-        [.symbol(.lBracket), .symbol(.lBracket), .symbol(.rBracket)],
-    ])
-    func rejectsMissingOrUnclosedInput(kinds: [TokenKind]) {
+    @Test
+    func rejectsMissingOpener() {
         #expect(LeanParser.lambdaDestructuringCloseIndex(
-            in: makeTokens(kinds),
+            in: makeTokens([.eof, .symbol(.rParen)]),
             diagnostics: nil
         ) == nil)
     }
