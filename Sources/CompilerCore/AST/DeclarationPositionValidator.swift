@@ -121,9 +121,9 @@ struct DeclarationPositionValidator {
 
     private func validateFunction(_ decl: FunDecl, site: OwnerSite) {
         let modifiers = decl.modifiers
-        let pairPlan = incompatiblePairEmissions(
+        let pairPlan = LeanDeclarationModifierConflicts.plan(
             modifiers,
-            pairs: Self.memberConflictPairs,
+            kind: .member,
             invalidModifiers: Self.memberSiteInvalidModifiers(site)
         )
         let conflictCovered = validateVisibilityModifierConflicts(modifiers, range: decl.range)
@@ -249,9 +249,9 @@ struct DeclarationPositionValidator {
         }
         let visibilityCovered = validateVisibilityModifierConflicts(decl.modifiers, range: decl.range)
         let modifiers = decl.modifiers
-        let pairPlan = incompatiblePairEmissions(
+        let pairPlan = LeanDeclarationModifierConflicts.plan(
             modifiers,
-            pairs: Self.memberConflictPairs,
+            kind: .member,
             invalidModifiers: Self.memberSiteInvalidModifiers(site)
         )
         let conflictCovered = visibilityCovered.union(pairPlan.covered)
@@ -474,67 +474,78 @@ struct DeclarationPositionValidator {
     }
 
     private func validatePropertyInitialization(_ decl: PropertyDecl, site: OwnerSite) {
-        let modifiers = decl.modifiers
-        if modifiers.contains(.abstract)
-            || modifiers.contains(.lateinit)
-            || modifiers.contains(.expect)
-            || modifiers.contains(.external)
-            || decl.initializer != nil
-            || decl.delegateExpression != nil
-            || decl.explicitBackingField != nil
-        {
+        enum Owner: UInt8 {
+            case file = 0
+            case function = 1
+            case nominal = 2
+            case interface = 3
+            case annotationClass = 4
+        }
+
+        let owner: Owner
+        let nominal: NominalSite?
+        switch site {
+        case .file:
+            owner = .file
+            nominal = nil
+        case .function:
+            owner = .function
+            nominal = nil
+        case .nominal(let memberOwner):
+            switch memberOwner.kind {
+            case .interface: owner = .interface
+            case .annotationClass: owner = .annotationClass
+            default: owner = .nominal
+            }
+            nominal = memberOwner
+        }
+
+        func accessorState(_ accessor: PropertyAccessorDecl?) -> UInt8 {
+            guard let accessor else { return 0 }
+            return accessorHasBody(accessor) ? 2 : 1
+        }
+
+        let diagnostic = LeanParser.propertyInitializationDiagnostic(
+            PropertyInitializationInput(
+                modifiers: UInt32(bitPattern: decl.modifiers.rawValue),
+                owner: owner.rawValue,
+                ownerIsExpect: nominal?.ownerModifiers.contains(.expect) == true ? 1 : 0,
+                allowsImperativeInit: nominal?.allowsImperativeInit == true ? 1 : 0,
+                defersInitialization: nominal?.defersPropertyInitialization == true ? 1 : 0,
+                hasInitializer: decl.initializer != nil ? 1 : 0,
+                hasDelegate: decl.delegateExpression != nil ? 1 : 0,
+                hasExplicitBackingField: decl.explicitBackingField != nil ? 1 : 0,
+                isExtension: decl.receiverType != nil ? 1 : 0,
+                isVar: decl.isVar ? 1 : 0,
+                getter: accessorState(decl.getter),
+                setter: accessorState(decl.setter)
+            ),
+            usesBackingField: accessorUsesBackingField(decl.getter) || accessorUsesBackingField(decl.setter)
+        )
+
+        let message: String
+        switch diagnostic {
+        case .none:
             return
-        }
-        if case .nominal(let nominal) = site {
-            if nominal.ownerModifiers.contains(.expect) {
-                return
-            }
-            if nominal.kind == .interface, isImplicitlyAbstractInterfaceProperty(decl) {
-                return
-            }
-            if nominal.kind != .annotationClass,
-               nominal.allowsImperativeInit || nominal.defersPropertyInitialization
-            {
-                return
-            }
-        }
-        if decl.receiverType != nil,
-           decl.getter == nil || (decl.isVar && decl.setter == nil)
-        {
+        case .extensionNeedsAccessors:
             diagnostics?.error(
                 "KSWIFTK-SEMA-0425",
                 "extension property must have accessors or be abstract.",
                 range: decl.range
             )
             return
+        case .mustInitialize:
+            message = "property must be initialized."
+        case .interfaceBackingField:
+            message = "property in interface cannot have a backing field."
+        case .mustInitializeOrBeAbstract:
+            message = "property must be initialized or be abstract."
         }
-        let usesBackingField = accessorUsesBackingField(decl.getter)
-            || accessorUsesBackingField(decl.setter)
-        let initialized = if decl.isVar {
-            accessorHasBody(decl.getter)
-                && accessorHasBody(decl.setter)
-                && !usesBackingField
-        } else {
-            accessorHasBody(decl.getter) && !usesBackingField
-        }
-        if !initialized {
-            let hasAccessorBody = accessorHasBody(decl.getter) || accessorHasBody(decl.setter)
-            let message = switch site {
-            case .file:
-                "property must be initialized."
-            case .nominal(let nominal) where nominal.kind == .interface:
-                "property in interface cannot have a backing field."
-            default:
-                hasAccessorBody
-                    ? "property must be initialized."
-                    : "property must be initialized or be abstract."
-            }
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0424",
-                message,
-                range: decl.declarationKeywordRange ?? decl.range
-            )
-        }
+        diagnostics?.error(
+            "KSWIFTK-SEMA-0424",
+            message,
+            range: decl.declarationKeywordRange ?? decl.range
+        )
     }
 
     func accessorHasBody(_ accessor: PropertyAccessorDecl?) -> Bool {
@@ -603,9 +614,9 @@ struct DeclarationPositionValidator {
         if isValue {
             classInvalid.formUnion([.open, .abstract, .sealed])
         }
-        let pairPlan = incompatiblePairEmissions(
+        let pairPlan = LeanDeclarationModifierConflicts.plan(
             modifiers,
-            pairs: Self.classConflictPairs,
+            kind: .classDecl,
             invalidModifiers: classInvalid
         )
         let conflictCovered = visibilityCovered.union(pairPlan.covered)
@@ -1233,37 +1244,6 @@ struct DeclarationPositionValidator {
         }
     }
 
-    private func incompatiblePairEmissions(
-        _ modifiers: Modifiers,
-        pairs: [(Modifiers, String, Modifiers, String)],
-        invalidModifiers: Modifiers
-    ) -> (emissions: [(String, String)], covered: Modifiers) {
-        var partner: [Modifiers: String] = [:]
-        var hasEarlierPartner: Modifiers = []
-        for (first, firstName, second, secondName) in pairs
-        where modifiers.contains(first) && modifiers.contains(second) {
-            if partner[first] == nil { partner[first] = secondName }
-            if partner[second] == nil { partner[second] = firstName }
-            hasEarlierPartner.insert(second)
-        }
-        var emissions: [(String, String)] = []
-        var covered: Modifiers = []
-        var emitted: Modifiers = []
-        for (first, firstName, second, secondName) in pairs
-        where modifiers.contains(first) && modifiers.contains(second) {
-            for (modifier, name) in [(first, firstName), (second, secondName)]
-            where !emitted.contains(modifier) {
-                if invalidModifiers.contains(modifier), !hasEarlierPartner.contains(modifier) {
-                    continue
-                }
-                emissions.append((name, partner[modifier]!))
-                emitted.insert(modifier)
-                covered.insert(modifier)
-            }
-        }
-        return (emissions, covered)
-    }
-
     private func emitPairConflicts(_ emissions: [(String, String)], range: SourceRange) {
         for (name, partner) in emissions {
             diagnostics?.error(
@@ -1555,29 +1535,6 @@ struct DeclarationPositionValidator {
             }
         }
     }
-
-    private static let memberConflictPairs: [(Modifiers, String, Modifiers, String)] = [
-        (.abstract, "abstract", .final, "final"),
-        (.final, "final", .open, "open"),
-        (.private, "private", .open, "open"),
-        (.private, "private", .abstract, "abstract"),
-        (.private, "private", .override, "override"),
-        (.expect, "expect", .actual, "actual"),
-    ]
-
-    private static let classConflictPairs: [(Modifiers, String, Modifiers, String)] = [
-        (.abstract, "abstract", .final, "final"),
-        (.sealed, "sealed", .final, "final"),
-        (.final, "final", .open, "open"),
-        (.data, "data", .inner, "inner"),
-        (.data, "data", .open, "open"),
-        (.data, "data", .abstract, "abstract"),
-        (.data, "data", .sealed, "sealed"),
-        (.data, "data", .value, "value"),
-        (.inline, "inline", .data, "data"),
-        (.sealed, "sealed", .open, "open"),
-        (.sealed, "sealed", .inner, "inner"),
-    ]
 
     private static func memberSiteInvalidModifiers(_ site: OwnerSite) -> Modifiers {
         switch site {

@@ -41,7 +41,7 @@ struct NativePlatformBridgeTests {
         fun isByteArrayEmpty(bytes: ByteArray): Boolean = bytes.isEmpty()
         """
 
-        let context = try semaContext(from: [source])
+        let context = try semaContext(from: [source], includeStdlib: true)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Kotlin/Native POSIX surface diagnostics: \(errors)")
     }
@@ -102,7 +102,7 @@ struct NativePlatformBridgeTests {
         }
         """
 
-        let context = try semaContext(from: [source])
+        let context = try semaContext(from: [source], includeStdlib: true)
         #expect(context.errorDiagnostics.isEmpty, "Bundled pthread API diagnostics: \(context.errorDiagnostics)")
     }
 
@@ -127,7 +127,7 @@ struct NativePlatformBridgeTests {
             """,
         ]
 
-        let context = try semaContext(from: sources)
+        let context = try semaContext(from: sources, includeStdlib: true)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Platform charset should satisfy its expect type: \(errors)")
 
@@ -248,7 +248,7 @@ struct NativePlatformBridgeTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let sema = try #require(ctx.sema)

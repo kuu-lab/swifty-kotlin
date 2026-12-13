@@ -131,7 +131,7 @@ struct BoxingIntegrationTests {
         try withTemporaryFiles(contents: sources) { paths in
             // Use .object so bundled stdlib source bodies are lowered once and are
             // available for inlining in every fixture in this shared context.
-            let ctx = makeCompilationContext(inputs: paths, emit: .object)
+            let ctx = makeCompilationContext(inputs: paths, emit: .object, includeStdlib: true)
             try runToLowering(ctx)
 
             for path in paths {

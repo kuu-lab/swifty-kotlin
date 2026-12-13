@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin IntProgression construction and first/last overload return types; empty/boundary behavior stays in Scripts/diff_cases/stdlib_kotlin_ranges_IntProgression_first_last_n.kt.
+// KUU-1597 Sema owner: pin IntProgression construction and first/last overload return types.
 private fun inspect(progression: IntProgression) {
     val first: Int = progression.first()
     val last: Int = progression.last()

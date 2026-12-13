@@ -54,7 +54,7 @@ extension TypeCheckHelpers {
         }
         candidates.append(contentsOf: collectInheritedAbstractMembers(
             for: interfaceSymbol, symbols: symbols
-        ))
+        ).members)
 
         return LeanParser.effectiveSAMMethod(
             concreteKeys: concreteKeys,

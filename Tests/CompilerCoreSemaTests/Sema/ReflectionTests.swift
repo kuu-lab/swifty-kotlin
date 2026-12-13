@@ -33,7 +33,7 @@ struct ReflectFindAnnotationTests {
             class Host
             fun literal(): Tag? = Host::class.findAnnotation<Tag>()
             """,
-        ], allowDefaultStdlibLibrary: false)
+        ], includeStdlib: true, allowDefaultStdlibLibrary: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -90,7 +90,7 @@ struct ReflectFindAnnotationTests {
         ]
         let ctx = makeContextFromSources(sources.enumerated().map { index, source in
             "package rejected\(index)\n" + source
-        }, allowDefaultStdlibLibrary: false)
+        }, includeStdlib: true, allowDefaultStdlibLibrary: false)
         do { try runSema(ctx) } catch { }
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let files = ctx.sourceManager.fileIDs().filter { ctx.sourceManager.origin(of: $0) == .user }
@@ -107,7 +107,7 @@ struct ReflectFindAnnotationTests {
         fun <T> KClass<*>.findAnnotation(): Int = 7
         class Host
         fun main() { println(Host::class.findAnnotation<String>()) }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let body = try findKIRFunctionBody(named: "main", in: #require(ctx.kir), interner: ctx.interner)
@@ -157,7 +157,7 @@ struct ReflectFindAssociatedObjectTests {
             """,
         ]
 
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         do {
             try runSema(ctx)
         } catch {
@@ -268,7 +268,7 @@ struct ReflectFullImportGatingTests {
         ]
         let ctx = makeContextFromSources(sources.enumerated().map { index, source in
             "package gated\(index)\n" + source
-        }, allowDefaultStdlibLibrary: false)
+        }, includeStdlib: true, allowDefaultStdlibLibrary: false)
         do { try runSema(ctx) } catch { }
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let files = ctx.sourceManager.fileIDs().filter { ctx.sourceManager.origin(of: $0) == .user }
@@ -305,7 +305,7 @@ struct ReflectFullImportGatingTests {
             import kotlin.reflect.full.isSubclassOf as checkSubclass
             fun sub(k: KClass<*>) = k.checkSubclass(String::class)
             """,
-        ], allowDefaultStdlibLibrary: false)
+        ], includeStdlib: true, allowDefaultStdlibLibrary: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -332,7 +332,7 @@ struct ReflectFullImportGatingTests {
         fun safeCastValue(k: KClass<String>, v: Any?): String? = k.safeCast(v)
         fun members(k: KClass<*>) = k.memberProperties
         fun declMembers(k: KClass<*>) = k.declaredMemberFunctions
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -352,7 +352,7 @@ struct ReflectFullImportGatingTests {
 
 @Suite
 struct ReflectKCallableSourceTests {
-    private static let fixture = SemaFixture(surface: "KCallable")
+    private static let fixture = SemaFixture(surface: "KCallable", includeStdlib: true)
 
     @Test func bundledContractHasSourceBackedMembers() throws {
         let (sema, interner) = try Self.fixture.shared()
@@ -430,6 +430,7 @@ struct ReflectKCallableSourceTests {
         fun check() { useK { x: Int -> x + 1 } }
         """],
             expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)],
+            includeStdlib: true,
             allowDefaultStdlibLibrary: false
         )
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -465,7 +466,7 @@ struct ReflectKClassBooleanIntrospectionTests {
         if let cached = Self._sharedSema { return cached }
         var result: (SemaModule, StringInterner, CompilationContext)?
         try withTemporaryFile(contents: Self.sharedSource) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             #expect(
                 !(ctx.diagnostics.hasError),

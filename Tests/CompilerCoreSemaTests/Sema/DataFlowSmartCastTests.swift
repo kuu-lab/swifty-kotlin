@@ -152,7 +152,7 @@ extension DataFlowAndSemaRegressionTests {
         if let cached = Self._localClassOuterSmartCastCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.localClassOuterSmartCastSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -326,7 +326,7 @@ extension DataFlowAndSemaRegressionTests {
         if let cached = Self._smartCastPersistenceCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.smartCastPersistenceSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -403,7 +403,7 @@ extension DataFlowAndSemaRegressionTests {
         if let cached = Self._sharedCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
