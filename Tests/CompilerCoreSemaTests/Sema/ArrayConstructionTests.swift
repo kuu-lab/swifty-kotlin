@@ -10,7 +10,7 @@ struct ArrayConstructorResolutionTests {
     func initializerConstructorResolvesToBundledSource() throws {
         let ctx = try semaContext(from: """
         fun make(): Array<Int> = Array(3) { it * 2 }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Expected Array initializer to resolve: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -34,7 +34,7 @@ struct ArrayConstructorResolutionTests {
     func sizeOnlyConstructorUsesCheckedCompilerAllocation() throws {
         let ctx = try semaContext(from: """
         fun make(): Array<String?> = Array(2)
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Expected Array(size) to resolve: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -98,7 +98,7 @@ struct ArrayConstructorResolutionTests {
             return values.first() + (values.lastOrNull() ?: 0.0) + values[0] + values.map { it }.size.toDouble() +
                 initialized.last() + IntArray(size + 1).last().toDouble()
         }
-        """, allowDefaultStdlibLibrary: useArtifact)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         #expect((ctx.options.stdlibLibraryPath != nil) == useArtifact)
         do {
             try runSema(ctx)
@@ -258,7 +258,7 @@ struct ArrayEraseHeuristicNegativeTests {
             """,
         ]
 
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
         _ = (sema, interner)
@@ -376,6 +376,7 @@ struct ArrayFillRangeTests {
         return makeContextFromSource(
             source,
             emit: useStdlibLibrary ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useStdlibLibrary
         )
     }

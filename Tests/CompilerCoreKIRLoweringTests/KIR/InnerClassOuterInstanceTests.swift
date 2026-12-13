@@ -17,7 +17,7 @@ struct InnerClassOuterInstanceTests {
     """
 
     @Test func testInnerClassReservesOuterFieldAsFirstOwnSlot() throws {
-        let ctx = try semaContext(from: Self.source)
+        let ctx = try semaContext(from: Self.source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError),
                        "Expected inner-class program to compile without sema errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -45,7 +45,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testConstructorStoresOuterInstanceLink() throws {
-        let ctx = try kirContext(from: Self.source)
+        let ctx = try kirContext(from: Self.source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError),
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -66,7 +66,7 @@ struct InnerClassOuterInstanceTests {
     }
 
     @Test func testMemberFunctionReadsOuterFieldThroughOuterLink() throws {
-        let ctx = try kirContext(from: Self.source)
+        let ctx = try kirContext(from: Self.source, includeStdlib: true)
         #expect(!(ctx.diagnostics.hasError),
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -87,7 +87,7 @@ struct InnerClassOuterInstanceTests {
         fun make(outer: Outer\(safe ? "?" : "")) {
             val inner = \(receiver)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
@@ -106,7 +106,7 @@ struct InnerClassOuterInstanceTests {
         fun make(outer: Outer\(safe ? "?" : ""), suffix: String) {
             val inner = \(receiver) { this + suffix }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "make", in: module, interner: ctx.interner)
@@ -137,7 +137,7 @@ struct InnerClassOuterInstanceTests {
             val m = o.Middle("world")
             val result = m.make()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "show", in: module, interner: ctx.interner)
@@ -168,7 +168,7 @@ struct InnerClassOuterInstanceTests {
             val d = i.Deep()
             val result = d.make()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "compute", in: module, interner: ctx.interner)
@@ -198,7 +198,7 @@ struct InnerClassOuterInstanceTests {
             val outer = Outer()
             println(outer.Inner().Deep().make())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let ast = try #require(ctx.ast)
@@ -246,7 +246,7 @@ struct InnerClassOuterInstanceTests {
             val outer = Outer()
             println(outer.Inner().Deep().make())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics.map(\.message))")
 
         let ast = try #require(ctx.ast)
@@ -277,7 +277,7 @@ struct InnerClassOuterInstanceTests {
             val i = Outer().Inner()
             val v = i.read()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError,
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 
@@ -309,7 +309,7 @@ struct InnerClassOuterInstanceTests {
             val i = Outer().Inner()
             i.bump()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError,
                        "Expected inner-class program to lower to KIR without errors, got: \(ctx.diagnostics.diagnostics.map(\.message))")
 

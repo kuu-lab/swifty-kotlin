@@ -37,7 +37,7 @@ extension DataFlowSemaPhase {
                 interner: interner
             ), symbols.annotations(for: marker).contains(where: {
                 KnownCompilerAnnotation.requiresOptIn.matches($0.annotationFQName)
-            }), !requiredMarkers.contains(marker) else {
+            }) else {
                 continue
             }
             requiredMarkers.append(marker)
@@ -97,7 +97,10 @@ extension DataFlowSemaPhase {
             isCurrentScope = false
         }
 
-        for marker in requiredMarkers where !optedInMarkers.contains(marker) {
+        for marker in diagnosticMarkerOrder(
+            requiredMarkers: requiredMarkers,
+            optedInMarkers: optedInMarkers
+        ) {
             guard let markerSymbol = symbols.symbol(marker) else {
                 continue
             }
@@ -114,6 +117,68 @@ extension DataFlowSemaPhase {
             } else {
                 diagnostics.error("KSWIFTK-SEMA-OPT-IN", message, range: range)
             }
+        }
+    }
+
+    private func diagnosticMarkerOrder(
+        requiredMarkers: [SymbolID],
+        optedInMarkers: Set<SymbolID>
+    ) -> [SymbolID] {
+        guard requiredMarkers.count < 4096 else {
+            return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
+        }
+
+        var markerKeyBySymbol: [SymbolID: UInt64] = [:]
+        var symbolsByKey: [SymbolID] = []
+        var requiredKeys: [UInt64] = []
+        requiredKeys.reserveCapacity(requiredMarkers.count)
+        for marker in requiredMarkers {
+            if let key = markerKeyBySymbol[marker] {
+                requiredKeys.append(key)
+                continue
+            }
+            guard symbolsByKey.count < 65_536 else {
+                return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
+            }
+            let key = UInt64(symbolsByKey.count)
+            markerKeyBySymbol[marker] = key
+            symbolsByKey.append(marker)
+            requiredKeys.append(key)
+        }
+
+        let optedInKeys = symbolsByKey.enumerated().compactMap { index, marker in
+            optedInMarkers.contains(marker) ? UInt64(index) : nil
+        }
+        guard let selectedKeys = LeanParser.annotationOptInDiagnosticMarkers(
+            markerKeys: requiredKeys + optedInKeys,
+            requiredMarkerCount: requiredKeys.count
+        ) else {
+            return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
+        }
+
+        var selectedMarkers: [SymbolID] = []
+        var lastKey: UInt64?
+        for key in selectedKeys {
+            guard let index = Int(exactly: key),
+                  symbolsByKey.indices.contains(index),
+                  !optedInMarkers.contains(symbolsByKey[index]),
+                  lastKey.map({ key > $0 }) ?? true
+            else {
+                return legacyDiagnosticMarkerOrder(requiredMarkers: requiredMarkers, optedInMarkers: optedInMarkers)
+            }
+            selectedMarkers.append(symbolsByKey[index])
+            lastKey = key
+        }
+        return selectedMarkers
+    }
+
+    private func legacyDiagnosticMarkerOrder(
+        requiredMarkers: [SymbolID],
+        optedInMarkers: Set<SymbolID>
+    ) -> [SymbolID] {
+        var reportedMarkers: Set<SymbolID> = []
+        return requiredMarkers.filter { marker in
+            !optedInMarkers.contains(marker) && reportedMarkers.insert(marker).inserted
         }
     }
 

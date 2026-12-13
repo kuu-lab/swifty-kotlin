@@ -34,7 +34,7 @@ struct IOBufferContractTests {
         var directory = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { directory.deleteLastPathComponent() }
         let result = try JSONDecoder().decode(Index.self, from: Data(contentsOf:
-            directory.appendingPathComponent("Scripts/kotlinx_io_upstream/buffer/api-shapes.expected.json")))
+            directory.appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/buffer-api-shapes.expected.json")))
         try #require(result.schemaVersion == 1 && result.ledger_count == 218)
         try #require(result.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(result.functions.count == 30 && result.context_properties.count == 3)
@@ -52,7 +52,7 @@ struct IOBufferContractTests {
             try #require(manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash())
         }
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let result = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let result = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = result.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try #require(result.options.includeStdlib == !library && result.options.stdlibLibraryPath == artifact)
         return result
@@ -228,7 +228,7 @@ struct IONumericAPIContractTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try #require(ctx.options.stdlibLibraryPath == artifact)
         try #require(ctx.options.includeStdlib == !library)
@@ -237,7 +237,7 @@ struct IONumericAPIContractTests {
 
     @Test(arguments: [false, true])
     func commonNumericAndArrayMetadataMatchesOfficialSource(library: Bool) throws {
-        let fixture = root().appendingPathComponent("Scripts/kotlinx_io_upstream/numeric/api-shapes.expected.json")
+        let fixture = root().appendingPathComponent("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/numeric-api-shapes.expected.json")
         let pinned = try JSONDecoder().decode(Index.self, from: Data(contentsOf: fixture))
         try #require(pinned.schemaVersion == 1)
         try #require(pinned.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
@@ -356,7 +356,7 @@ struct IOAppleAPIContractTests {
         if library { TestStdlibCache.shared.prepare() }
         let artifact = library ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data("fun main() = 0".utf8))
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

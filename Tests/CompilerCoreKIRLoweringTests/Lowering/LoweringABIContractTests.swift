@@ -222,7 +222,7 @@ extension LoweringABIAndPropertyRegressionTests {
         try withTemporaryFile(contents: source) { path in
             // Executable KIR includes bundled source bodies, which is necessary
             // to inspect the parser implementation reached through Duration.kt.
-            let context = makeCompilationContext(inputs: [path], emit: .executable)
+            let context = makeCompilationContext(inputs: [path], emit: .executable, includeStdlib: true)
             try runToLowering(context)
             let module = try #require(context.kir)
             let sema = try #require(context.sema)
