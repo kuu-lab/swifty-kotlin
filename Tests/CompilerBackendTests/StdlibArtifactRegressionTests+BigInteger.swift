@@ -9,7 +9,7 @@ extension StdlibArtifactRegressionTests {
     func testBigIntegerCompareToAndPriorityQueueAcrossStdlibSurfaces() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let caseBase = repoRoot.appendingPathComponent("Scripts/diff_cases/big_integer_compare_to")
+        let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/big_integer_compare_to")
         let source = caseBase.appendingPathExtension("kt").path
         let expected = try String(
             contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8
@@ -44,7 +44,7 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for caseName in ["big_integer_value_equality"] {
-            let caseBase = repoRoot.appendingPathComponent("Scripts/diff_cases/\(caseName)")
+            let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(caseName)")
             let expected = try String(contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8)
             for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
                 for optLevel in [OptimizationLevel.O0, .O2] {
@@ -85,7 +85,7 @@ extension StdlibArtifactRegressionTests {
             ("big_integer_zero_controls", "0\n0\n0\n0\n0\n0\n1\n1\n-6\n408\n0\n"),
         ] {
             let source = try String(
-                contentsOf: repoRoot.appendingPathComponent("Scripts/diff_cases/\(fixture).kt"),
+                contentsOf: repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(fixture).kt"),
                 encoding: .utf8
             )
             try withTemporaryFile(contents: source) { inputPath in

@@ -28,7 +28,7 @@ struct GenericCallableReferenceInferenceTests {
         fun use(ref: (Int) -> Int): Int = ref(42)
         fun <T> useGeneric(ref: (T) -> T) {}
         fun main() { \(body) }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let ast = try #require(ctx.ast)
@@ -63,7 +63,7 @@ struct GenericCallableReferenceInferenceTests {
         let ctx = try semaContext(from: """
         fun <T> identity(value: T): T = value
         \(declaration)
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -78,7 +78,7 @@ struct GenericCallableReferenceInferenceTests {
             val generic: KFunction<Array<out String>> = ::collect
             val bounded: KFunction<Array<out String>> = ::collectBounded
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)
@@ -128,7 +128,7 @@ struct GenericCallableReferenceInferenceTests {
             val oneArgument: (Int) -> Int = ::combine
             val packed: (IntArray) -> Unit = ::collect
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected vararg/default adaptations to type-check, got: \(errors)")
         let sema = try #require(ctx.sema)
@@ -172,7 +172,7 @@ struct GenericCallableReferenceInferenceTests {
         "fun <T> T.echo(value: T): T = value; fun ref(value: String) { val f: (Int) -> Int = value::echo }",
     ])
     func rejectsInvalidReference(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
         // Callable-reference specialization reports its own constraint
         // failure rather than the initializer path's dedicated code.
         #expect(ctx.diagnostics.diagnostics.contains {
@@ -189,7 +189,7 @@ struct GenericCallableReferenceInferenceTests {
         fun <T> choose(value: T): T = value
         \(other)
         fun main() { val ref: (Int) -> Int = ::choose }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -249,7 +249,7 @@ struct GenericCallableReferenceInferenceTests {
         // KUU-3974: `::Bypass`-style constructor references must specialize
         // against the surrounding generic call instead of leaking the
         // constructor's lexical type parameters into the outer solver.
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected generic constructor reference to infer from the call, got: \(errors)")
     }
@@ -288,7 +288,7 @@ struct GenericCallableReferenceInferenceTests {
         """,
     ])
     func defersGenericConstructorReferenceToEnclosingCallInference(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected constructor reference to defer to enclosing call inference, got: \(errors)")
     }
@@ -329,7 +329,7 @@ struct GenericCallableReferenceInferenceTests {
         """,
     ])
     func defersGenericCallableReferenceReturnParameterToEnclosingCall(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected callable reference return parameter to defer to enclosing call inference, got: \(errors)")
     }
@@ -345,7 +345,7 @@ struct GenericCallableReferenceInferenceTests {
         fun <T> makeBox(): Box<T> = TODO()
         fun <B> choose(factory: () -> B, fallback: () -> B): B = fallback()
         fun test(): Box<Any?> = choose(::makeBox, { Box<Any?>(null) })
-        """)
+        """, includeStdlib: true)
     }
 
     @Test
@@ -357,7 +357,7 @@ struct GenericCallableReferenceInferenceTests {
             constructor(a: Int, b: Int) : this(a)
         }
         val ref = ::C
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001"
         })
@@ -376,7 +376,7 @@ struct GenericCallableReferenceInferenceTests {
             val ref: (T) -> Box<T> = ::mk
             return ref
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected generic reference to specialize against rigid type parameters, got: \(errors)")
     }
@@ -393,7 +393,7 @@ struct GenericCallableReferenceInferenceTests {
             val stringResult: String? = bar(::foo, "String")
             val booleanResult: Boolean? = bar<Boolean>(::foo, "Boolean")
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected result context to resolve overloaded references, got: \(errors)")
@@ -430,7 +430,7 @@ struct GenericCallableReferenceInferenceTests {
         // whose type parameters neither the expected type nor the receiver
         // can supply, instead of binding the reference with unresolved type
         // variables and failing later at the call site.
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-INFER"
         })
@@ -447,7 +447,7 @@ struct GenericCallableReferenceInferenceTests {
         "import kotlin.reflect.KFunction1; fun <T> gen(value: T): T = value; val ref: KFunction1<Int, Int> = ::gen",
     ])
     func acceptsTypeParametersInferredFromReceiverOrContext(source: String) throws {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
@@ -473,7 +473,7 @@ struct GenericCallableReferenceInferenceTests {
                 class Sub<T>(val observer: Observer<T>, val d: Int) : Ev<T>()
             }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)

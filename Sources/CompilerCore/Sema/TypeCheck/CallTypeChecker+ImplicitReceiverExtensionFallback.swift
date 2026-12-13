@@ -4,20 +4,48 @@ extension CallTypeChecker {
         declaredReceiver: TypeID,
         sema: SemaModule
     ) -> Bool {
-        guard sema.types.nullability(of: callSiteReceiver) == .nullable else { return true }
-        if sema.types.isSubtype(callSiteReceiver, declaredReceiver) {
-            return true
-        }
-        guard case let .typeParam(parameter) = sema.types.kind(
-            of: sema.types.makeNonNullable(declaredReceiver)
-        ) else {
-            return false
-        }
-        return sema.symbols.typeParameterUpperBounds(for: parameter.symbol).allSatisfy { bound in
-            sema.types.nullabilitySubtype(
-                sema.types.nullability(of: callSiteReceiver),
-                sema.types.nullability(of: bound)
-            )
+        var facts = LeanImplicitReceiverCompatFacts()
+        facts.callSiteNullability = LeanNullabilityTag(sema.types.nullability(of: callSiteReceiver))
+        var stage = LeanImplicitReceiverCompatStage.initial
+        var upperBounds: [TypeID] = []
+        var boundIndex = 0
+        while true {
+            switch LeanParser.implicitReceiverCompatAction(facts: facts, stage: stage) {
+            case .compatible:
+                return true
+            case .incompatible:
+                return false
+            case .needSubtype:
+                guard stage == .initial else {
+                    preconditionFailure("Lean requested the subtype oracle out of order")
+                }
+                facts.subtypeMatch = sema.types.isSubtype(callSiteReceiver, declaredReceiver)
+                stage = .subtype
+            case .needTypeParamShape:
+                guard stage == .subtype else {
+                    preconditionFailure("Lean requested the type-parameter shape oracle out of order")
+                }
+                if case let .typeParam(parameter) = sema.types.kind(
+                    of: sema.types.makeNonNullable(declaredReceiver)
+                ) {
+                    facts.declaredIsTypeParam = true
+                    upperBounds = sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
+                    boundIndex = 0
+                }
+                stage = .typeParamShape
+            case .needBoundNullability:
+                guard stage == .typeParamShape || stage == .bounds, facts.declaredIsTypeParam else {
+                    preconditionFailure("Lean requested the upper-bound oracle out of order")
+                }
+                if boundIndex < upperBounds.count {
+                    facts.boundNullability = LeanNullabilityTag(sema.types.nullability(of: upperBounds[boundIndex]))
+                    facts.boundsExhausted = false
+                    boundIndex += 1
+                } else {
+                    facts.boundsExhausted = true
+                }
+                stage = .bounds
+            }
         }
     }
 
@@ -28,26 +56,54 @@ extension CallTypeChecker {
         sema: SemaModule,
         interner: StringInterner
     ) -> Bool {
-        guard sema.types.nullability(of: supplyingReceiverType) == .nullable,
-              let signature = sema.symbols.functionSignature(for: candidate),
-              let declaredReceiver = signature.receiverType,
-              !implicitReceiverEntryNullabilityCompatible(
-                  callSiteReceiver: supplyingReceiverType,
-                  declaredReceiver: declaredReceiver,
-                  sema: sema
-              )
-        else { return false }
-        guard sema.symbols.memberExtensionOwnerSymbol(for: candidate) == nil,
-              let name = sema.symbols.symbol(candidate)?.name
-        else { return true }
-        let knownNames = KnownCompilerNames(interner: interner)
-        switch name {
-        case knownNames.toString, knownNames.hashCode:
-            return argCount != 0
-        case knownNames.equals:
-            return argCount != 1
-        default:
-            return true
+        var facts = LeanUnsafeImplicitReceiverCallFacts()
+        facts.supplyingNullability = LeanNullabilityTag(sema.types.nullability(of: supplyingReceiverType))
+        facts.argCount = UInt64(max(argCount, 0))
+        var stage = LeanUnsafeImplicitReceiverCallStage.initial
+        var declaredReceiver: TypeID?
+        while true {
+            switch LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: stage) {
+            case .safe:
+                return false
+            case .unsafeCall:
+                return true
+            case .needSignature:
+                guard stage == .initial else {
+                    preconditionFailure("Lean requested the signature oracle out of order")
+                }
+                let signature = sema.symbols.functionSignature(for: candidate)
+                facts.hasSignature = signature != nil
+                declaredReceiver = signature?.receiverType
+                facts.hasDeclaredReceiver = declaredReceiver != nil
+                stage = .afterSignature
+            case .needCompatibility:
+                guard stage == .afterSignature, let declaredReceiver else {
+                    preconditionFailure("Lean requested the compatibility oracle out of order")
+                }
+                facts.compatible = implicitReceiverEntryNullabilityCompatible(
+                    callSiteReceiver: supplyingReceiverType,
+                    declaredReceiver: declaredReceiver,
+                    sema: sema
+                )
+                if !facts.compatible {
+                    facts.isMemberExtension = sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil
+                    if let name = sema.symbols.symbol(candidate)?.name {
+                        facts.hasName = true
+                        let knownNames = KnownCompilerNames(interner: interner)
+                        switch name {
+                        case knownNames.toString:
+                            facts.nameClass = .toString
+                        case knownNames.hashCode:
+                            facts.nameClass = .hashCode
+                        case knownNames.equals:
+                            facts.nameClass = .equals
+                        default:
+                            facts.nameClass = .other
+                        }
+                    }
+                }
+                stage = .afterCompat
+            }
         }
     }
 

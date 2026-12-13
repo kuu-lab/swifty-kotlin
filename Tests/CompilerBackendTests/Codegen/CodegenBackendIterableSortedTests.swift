@@ -51,7 +51,7 @@ struct CodegenBackendIterableSortedTests {
 
         for (index, testCase) in cases.enumerated() {
             let sourceURL = root.appendingPathComponent(
-                "Scripts/diff_cases/\(testCase.name).kt",
+                "Tests/SharedFixtures/Kotlin/\(testCase.name).kt",
                 isDirectory: false
             )
             let source = try String(contentsOf: sourceURL, encoding: .utf8)

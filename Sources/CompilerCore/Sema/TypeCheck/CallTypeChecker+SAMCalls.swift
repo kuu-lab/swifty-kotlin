@@ -121,7 +121,8 @@ extension CallTypeChecker {
                         explicitTypeArgs: explicitTypeArgs
                     ),
                     expectedType: nil, implicitReceiverType: ctx.implicitReceiverType,
-                    candidateArgumentTypes: shapes.mapValues { [0: $0.argumentType] }, ctx: ctx.sema
+                    candidateArgumentTypes: shapes.mapValues { [0: $0.argumentType] },
+                    preferInferredArguments: false, ctx: ctx.sema
                 )
                 if let diagnostic = resolution.diagnostic {
                     let canRefineReturnType: Bool
