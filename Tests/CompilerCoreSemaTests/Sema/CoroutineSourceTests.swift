@@ -52,7 +52,7 @@ struct CoroutineScopeSourceMigrationTests {
                 coroutineContext.isActive
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let scopeSymbol = try #require(sema.symbols.lookupAll(
@@ -95,7 +95,7 @@ struct CoroutineScopeSourceMigrationTests {
             val scopedIntInferred = coroutineScope { 7 }
             val supervisedStrInferred = supervisorScope { "y" }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         for name in ["coroutineScope", "supervisorScope"] {
@@ -155,7 +155,7 @@ struct CoroutineScopeSourceMigrationTests {
             suspend fun probe() {
                 \(statement)
             }
-            """, expecting: [.error(atLeast: true)])
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError, "Expected rejection of `\(statement)`")
         }
     }
@@ -179,7 +179,7 @@ struct CoroutineScopeSourceMigrationTests {
             MainScope().cancel()
             println(GlobalScope.isActive)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let package = ["kotlinx", "coroutines"].map(ctx.interner.intern)
@@ -217,7 +217,7 @@ struct CoroutineScopeSourceMigrationTests {
             println(first.active)
             println(second.active)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let properties = sema.symbols.lookupAll(fqName: ["sample", "active"].map(ctx.interner.intern))
@@ -288,7 +288,7 @@ struct CoroutineNominalSourceTests {
         fun producerScope(scope: kotlinx.coroutines.channels.ProducerScope<Int>): CoroutineContext = scope.coroutineContext
         fun actorScope(scope: kotlinx.coroutines.channels.ActorScope<Int>): CoroutineContext = scope.coroutineContext
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { diagnostic in
             guard let range = diagnostic.primaryRange else { return diagnostic.message }
             return "\(ctx.sourceManager.path(of: range.start.file)): \(ctx.sourceManager.slice(range)): \(diagnostic.message)"
@@ -372,7 +372,7 @@ struct CoroutineNameSourceTests {
             operator fun <E> get(key: Key<E>): E? = null
         }
         fun lookup(table: Table): Item? = table[Item]
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -390,7 +390,7 @@ struct CoroutineNameSourceTests {
         fun name(element: CoroutineName): String = element.name
         fun elementKey(element: CoroutineName): CoroutineContext.Key<*> = element.key
         fun create(): CoroutineName = CoroutineName(name = "worker")
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let fqName = ["kotlinx", "coroutines", "CoroutineName"].map(ctx.interner.intern)

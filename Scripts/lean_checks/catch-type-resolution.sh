@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.CatchTypeResolutionLeanTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.CatchTypeResolutionLeanTests/' "$@"
