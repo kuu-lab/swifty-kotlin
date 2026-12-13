@@ -58,29 +58,42 @@ extension TypeCheckDriver {
             return false
         }
 
+        func expandInlineAnonymousFunctions(in context: SuspensionContext) -> SuspensionContext {
+            var expanded = context
+            var visited: Set<SymbolID> = []
+            while let function = expanded.function,
+                  let anonymous = anonymousFunctionOuterSuspensionContexts[function],
+                  inlineAnonymousFunctionArguments.contains(anonymous.exprID),
+                  visited.insert(function).inserted
+            {
+                expanded = SuspensionContext(
+                    function: anonymous.context.function,
+                    lambdas: anonymous.context.lambdas + [anonymous.exprID] + expanded.lambdas
+                )
+            }
+            return expanded
+        }
+
         func allowsComposition(in context: SuspensionContext) -> (allowed: Bool, isReadOnly: Bool) {
-            var allowed = false
-            var isReadOnly = false
-            if let enclosingFunction = context.function {
-                if sema.composableFunctions.contains(enclosingFunction) {
-                    allowed = true
-                    isReadOnly = sema.readonlyComposableFunctions.contains(enclosingFunction)
-                } else if isSuppressedInFunction(enclosingFunction) {
-                    allowed = true
-                }
+            let expandedContext = expandInlineAnonymousFunctions(in: context)
+            let lambdaFacts = expandedContext.lambdas.map { lambda in
+                LeanParser.composableLambdaFacts(
+                    isDisallowed: disallowedLambdaArguments.contains(lambda),
+                    isComposable: composableLambdaArguments.contains(lambda),
+                    isInlineLambda: inlineLambdaArguments.contains(lambda),
+                    isInlineAnonymousFunction: inlineAnonymousFunctionArguments.contains(lambda)
+                )
             }
-            for lambda in context.lambdas {
-                if disallowedLambdaArguments.contains(lambda) {
-                    allowed = false
-                    isReadOnly = false
-                } else if composableLambdaArguments.contains(lambda) {
-                    allowed = true
-                } else if !inlineLambdaArguments.contains(lambda) && !inlineAnonymousFunctionArguments.contains(lambda) {
-                    allowed = false
-                    isReadOnly = false
-                }
-            }
-            return (allowed, isReadOnly)
+            let enclosingFunction = expandedContext.function
+            let functionIsComposable = enclosingFunction.map { sema.composableFunctions.contains($0) } ?? false
+            let status = requireLeanResult(LeanParser.composableContextStatus(
+                lambdaFacts: lambdaFacts,
+                hasFunction: enclosingFunction != nil,
+                isComposable: functionIsComposable,
+                isReadOnly: enclosingFunction.map { sema.readonlyComposableFunctions.contains($0) } ?? false,
+                isSuppressed: !functionIsComposable && isSuppressedInFunction(enclosingFunction)
+            ))
+            return (status.allowed, status.isReadOnly)
         }
 
         for id in callComposableContexts.keys.sorted(by: { $0.rawValue < $1.rawValue }) {

@@ -2,9 +2,6 @@
 
 typedef uint32_t (*classify_template_scalar_fn)(const uint8_t *, size_t);
 
-extern size_t kswiftk_lean_template_identifier_scan(size_t context, size_t count);
-extern size_t kswiftk_lean_template_identifier_scalar_width(uint32_t scalar, uint8_t is_start);
-
 typedef struct {
     const uint8_t *bytes;
     size_t count;

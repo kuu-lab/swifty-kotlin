@@ -18,7 +18,7 @@ struct ExpectActualAbstractCompletenessTests {
                 override fun match() = 3
             }
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "The expect declaration must defer completeness to its actual: \(errors)")
@@ -42,7 +42,7 @@ struct ExpectActualAbstractCompletenessTests {
             """
             actual class RegexToken actual constructor() : Token()
             """,
-        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Only the concrete actual should report the missing implementation: \(errors)")
@@ -80,7 +80,7 @@ struct ExpectActualCovariantOverrideReturnTypeTests {
               actual override fun greet(): Impl = this
             }
             """,
-        ])
+        ], includeStdlib: true)
     }
 }
 
@@ -104,7 +104,7 @@ struct ExpectActualExtensionReceiverTests {
             actual val CharsetEncoder.charset: Charset get() = TODO()
             actual val CharsetDecoder.charset: Charset get() = TODO()
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = errorCodes(in: ctx)
         #expect(!errors.contains("KSWIFTK-MPP-AMBIGUOUS"), "Unexpected ambiguity: \(ctx.diagnostics.diagnostics)")
@@ -134,7 +134,7 @@ struct ExpectActualExtensionReceiverTests {
             actual class Decoder
             actual val Decoder.label: Int = 1
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let errors = errorCodes(in: ctx)
         #expect(errors.contains("KSWIFTK-MPP-UNRESOLVED"), "Receiver mismatch should leave the expect unresolved: \(ctx.diagnostics.diagnostics)")
@@ -153,7 +153,7 @@ struct ExpectActualExtensionReceiverTests {
             actual val extensionOnly: Int = 1
             actual val String.regularOnly: Int = 2
             """,
-        ])
+        ], includeStdlib: true)
         try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -180,7 +180,7 @@ struct ExpectActualExtensionReceiverTests {
             actual val Box<String>.nullabilityMismatch: Int = 3
             actual val Box<Int>.genericMismatch: Int = 4
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         for name in ["nullableMatch", "genericMatch"] {
@@ -207,7 +207,7 @@ struct ExpectActualExtensionReceiverTests {
             actual var mutableMismatch: Int = 1
             actual val typeMismatch: Int = 1
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let unresolvedCount = errorCodes(in: ctx).filter { $0 == "KSWIFTK-MPP-UNRESOLVED" }.count
         #expect(unresolvedCount == 2, "Mutability and property-type mismatches must still reject candidates: \(ctx.diagnostics.diagnostics)")
@@ -224,7 +224,7 @@ struct ExpectActualExtensionReceiverTests {
             actual val String.label: Int = 1
             actual val String.label: Int = 2
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-AMBIGUOUS", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-MPP-AMBIGUOUS", atLeast: true)], includeStdlib: true)
 
         #expect(errorCodes(in: ctx).contains("KSWIFTK-MPP-AMBIGUOUS"), "Matching duplicate actuals should remain ambiguous: \(ctx.diagnostics.diagnostics)")
     }
@@ -360,7 +360,7 @@ struct ExpectActualLazyMetadataTests {
         let ctx = try semaContext(from: [
             "expect abstract class Contract { fun value(): Int }",
             "actual abstract class Contract { actual fun value(): Int }",
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
