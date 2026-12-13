@@ -10,7 +10,7 @@ struct BundledStdlibDiagnosticsTests {
     @Test
     func testBundledStdlibEmitsZeroDiagnostics() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             let bundledDiagnostics = ctx.diagnostics.diagnostics.filter { diagnostic in
@@ -49,7 +49,7 @@ struct BundledStdlibDiagnosticsTests {
         fun cast(value: Any): List<Int> = value as List<Int>
         fun main() {}
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-UNCHECKED-CAST", atLeast: true)], includeStdlib: true)
 
         let uncheckedCastWarnings = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" && $0.severity == .warning
@@ -80,7 +80,7 @@ struct BundledStdlibDiagnosticsTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
@@ -116,7 +116,7 @@ struct BundledStdlibDiagnosticsTests {
             flowOf(1, 2, 3).scanReduce { a, b -> a + b }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         let deprecatedErrors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-DEPRECATED" && $0.severity == .error
@@ -136,7 +136,7 @@ struct BundledStdlibDiagnosticsTests {
             println("aBc".capitalize())
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         let deprecations = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-DEPRECATED"
@@ -175,7 +175,7 @@ struct BundledStdlibDiagnosticsTests {
             println(65.toByte().toInt().toChar())
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
         let deprecations = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-DEPRECATED"
@@ -219,7 +219,7 @@ struct BundledStdlibDiagnosticsTests {
                 println(\(call))
             }
             """
-            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(
                 ctx.diagnostics.hasError,
                 "\(label).scanReduce must be unresolved like kotlinc: \(ctx.diagnostics.diagnostics.map(\.code))"

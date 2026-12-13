@@ -473,7 +473,7 @@ extension AnnotationSemanticTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)], includeStdlib: true)
 
         do {
             let samplePath = ctx.inputPath()
@@ -948,7 +948,7 @@ extension AnnotationSemanticTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
 
@@ -1570,7 +1570,7 @@ extension AnnotationSemanticTests {
     ) -> CompilationContext {
         let fakePath = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [fakePath], frontendFlags: frontendFlags)
+        let ctx = makeCompilationContext(inputs: [fakePath], frontendFlags: frontendFlags, includeStdlib: true)
         _ = ctx.sourceManager.addFile(path: fakePath, contents: Data(source.utf8))
         return ctx
     }
