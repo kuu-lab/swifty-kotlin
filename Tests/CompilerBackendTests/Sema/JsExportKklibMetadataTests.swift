@@ -24,7 +24,7 @@
             class ExportedBox(val value: Int = 7)
 
             fun accept(box: ExportedBox) {}
-            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
+            """, expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
             let sourceInjectedOptInDiagnostics = sourceInjected.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN"
             }.map { ($0.code, $0.severity) }

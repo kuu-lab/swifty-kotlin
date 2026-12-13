@@ -41,7 +41,7 @@ struct CompilerPluginAssignmentTests {
             return localProp.current + ":" + task.message.current
         }
         """
-        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Assignment plugin must rewrite val assignments cleanly, got: \(errors.map(\.message))")
         let sema = try #require(ctx.sema)
@@ -69,7 +69,8 @@ struct CompilerPluginAssignmentTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: []
+                frontendFlags: [],
+                includeStdlib: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }
@@ -101,7 +102,7 @@ struct CompilerPluginAssignmentTests {
             return cfg.port.value
         }
         """
-        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Generic Property<Int> assignment must succeed, got: \(errors.map(\.message))")
     }
@@ -139,7 +140,8 @@ struct CompilerPluginAssignmentTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }

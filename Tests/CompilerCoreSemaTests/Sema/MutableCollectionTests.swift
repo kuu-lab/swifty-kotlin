@@ -22,6 +22,7 @@ struct MutableMapMemberSourceContractTests {
         }
         """],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -82,6 +83,7 @@ struct MutableMapMemberSourceContractTests {
         }
         """],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -108,7 +110,7 @@ struct MutableMapMemberSourceContractTests {
 struct MutableListDispatchContractTests {
     @Test
     func sourceMembersKeepStableBridgeSlots() throws {
-        let ctx = try semaContext(from: "fun probe(list: MutableList<Int>) = list.listIterator()")
+        let ctx = try semaContext(from: "fun probe(list: MutableList<Int>) = list.listIterator()", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "MutableList"].map(ctx.interner.intern)
@@ -139,7 +141,7 @@ struct MutableListDispatchContractTests {
             override fun removeAll(elements: Collection<Int>): Boolean = true
             override fun retainAll(elements: Collection<Int>): Boolean = true
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let owner = try #require(ctx.symbol("BulkList"))
@@ -173,7 +175,7 @@ struct MutableListDispatchContractTests {
             array.remove(1)
             custom.remove(1)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -212,7 +214,7 @@ struct MutableSetBulkDispatchContractTests {
             set.addAll(iterable)
             set.addAll(sequence)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -245,7 +247,7 @@ struct MutableSetBulkDispatchContractTests {
         fun projectedHashSet(set: HashSet<out Int>, input: Iterable<Int>) { set.addAll(input) }
         fun starHashSet(set: HashSet<*>, input: Sequence<String>) { set.addAll(input) }
         fun nullableReceiver(set: MutableSet<Int>?, input: Iterable<Int>) { set.addAll(input) }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         let hasError = ctx.diagnostics.hasError
         #expect(hasError)
         let sema = try #require(ctx.sema)
@@ -269,7 +271,7 @@ struct MutableSetBulkDispatchContractTests {
             set.removeAll(listOf(1))
             set.retainAll(listOf(2))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let fqName = ["kotlin", "collections", "MutableSet"].map(ctx.interner.intern)
@@ -310,7 +312,7 @@ struct MutableCollectionDispatchContractTests {
             values.retainAll(listOf(3))
             values.iterator()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let ownerFQName = ["kotlin", "collections", "MutableCollection"].map(ctx.interner.intern)
@@ -367,7 +369,7 @@ struct MutableCollectionRemoveRangeArgumentTests {
             println(doubles.remove(1.5..2.5))
             println(ints.remove(intRangeVar))
         }
-        """, expecting: [.error(count: 3)])
+        """, expecting: [.error(count: 3)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
@@ -385,7 +387,7 @@ struct MutableCollectionRemoveRangeArgumentTests {
             println(rangeElements.remove(1..3))
             println(ints.removeAll(listOf(2, 3)))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -416,14 +418,14 @@ struct MutableMapJava8DefaultMethodsTests {
     @Test
     func java8DefaultMethodsResolveFromSource() throws {
         let source = try diffCaseSource("kuu_3123_mutable_map_java8_defaults.kt", file: #filePath)
-        let ctx = try semaContext(from: source, emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func java8ComputeResolvesFromSource() throws {
         let source = try diffCaseSource("kuu_4040_mutable_map_compute.kt", file: #filePath)
-        let ctx = try semaContext(from: source, emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

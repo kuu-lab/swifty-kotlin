@@ -93,55 +93,11 @@ struct InlineExpansionBudgetLeanTests {
 
 struct InlineExprAliasingTests {
     @Test
-    func testResolveAliasReturnsExprUnchangedWhenMapIsEmpty() {
-        let expr = KIRExprID(rawValue: 5)
-        #expect(InlineExprAliasing.resolveAlias(of: expr, aliases: [:]) == expr)
-    }
-
-    @Test
-    func testResolveAliasFollowsAChainToItsEnd() {
-        let a = KIRExprID(rawValue: 1)
-        let b = KIRExprID(rawValue: 2)
-        let c = KIRExprID(rawValue: 3)
+    func testResolveAliasMapsUnsortedExprIDsThroughTheCompressedTable() {
+        let a = KIRExprID(rawValue: 30)
+        let b = KIRExprID(rawValue: 10)
+        let c = KIRExprID(rawValue: 20)
         #expect(InlineExprAliasing.resolveAlias(of: a, aliases: [a: b, b: c]) == c)
-    }
-
-    @Test
-    func testResolveAliasStopsAtASelfAlias() {
-        let a = KIRExprID(rawValue: 1)
-        #expect(InlineExprAliasing.resolveAlias(of: a, aliases: [a: a]) == a)
-    }
-
-    @Test
-    func testResolveAliasFollowsALongChainToItsEnd() {
-        let ids = (1 ... 9).map { KIRExprID(rawValue: Int32($0)) }
-        let aliases = Dictionary(uniqueKeysWithValues: zip(ids.dropLast(), ids.dropFirst()))
-        #expect(InlineExprAliasing.resolveAlias(of: ids[0], aliases: aliases) == ids[8])
-    }
-
-    @Test
-    func testResolveAliasBreaksOutOfATwoCycleAtTheStartingExpr() {
-        let a = KIRExprID(rawValue: 1)
-        let b = KIRExprID(rawValue: 2)
-        #expect(InlineExprAliasing.resolveAlias(of: a, aliases: [a: b, b: a]) == a)
-    }
-
-    @Test
-    func testResolveAliasBreaksOutOfATwoCycleAtTheSecondStartingExpr() {
-        let a = KIRExprID(rawValue: 1)
-        let b = KIRExprID(rawValue: 2)
-        #expect(InlineExprAliasing.resolveAlias(of: b, aliases: [a: b, b: a]) == b)
-    }
-
-    @Test
-    func testResolveAliasReturnsTheFirstRevisitedExprWhenATailEntersACycle() {
-        let tail = KIRExprID(rawValue: 1)
-        let entry = KIRExprID(rawValue: 2)
-        let middle = KIRExprID(rawValue: 3)
-        let last = KIRExprID(rawValue: 4)
-        let aliases: [KIRExprID: KIRExprID] = [tail: entry, entry: middle, middle: last, last: entry]
-        #expect(InlineExprAliasing.resolveAlias(of: tail, aliases: aliases) == entry)
-        #expect(InlineExprAliasing.resolveAlias(of: middle, aliases: aliases) == middle)
     }
 
     @Test

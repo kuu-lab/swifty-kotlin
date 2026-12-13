@@ -208,25 +208,28 @@ public final class IncrementalCompilationCache {
     }
 
     public func changedFiles(allPaths: [String]) -> Set<String> {
-        var changed = Set<String>()
-        let allPathsSet = Set(allPaths)
-        for path in allPaths {
-            guard let current = currentFingerprints[path] else {
-                changed.insert(path)
-                continue
-            }
-            guard let previous = previousFingerprints[path] else {
-                changed.insert(path)
-                continue
-            }
-            if current.contentChanged(from: previous) {
-                changed.insert(path)
-            }
+        let requestedPaths = Set(allPaths)
+        let paths = Array(requestedPaths.union(previousFingerprints.keys))
+        var hashIDs: [String: UInt64] = [:]
+
+        func contentHashID(for fingerprint: FileFingerprint?) -> UInt64 {
+            guard let hash = fingerprint?.contentHash else { return 0 }
+            if let existingID = hashIDs[hash] { return existingID }
+            let nextID = UInt64(hashIDs.count) + 1
+            hashIDs[hash] = nextID
+            return nextID
         }
-        for previousPath in previousFingerprints.keys where !allPathsSet.contains(previousPath) {
-            changed.insert(previousPath)
+
+        var rows: [UInt64] = []
+        rows.reserveCapacity(paths.count * 3)
+        // Each row stores requested membership and the current and previous hash IDs. Zero means missing.
+        for path in paths {
+            rows.append(requestedPaths.contains(path) ? 1 : 0)
+            rows.append(contentHashID(for: currentFingerprints[path]))
+            rows.append(contentHashID(for: previousFingerprints[path]))
         }
-        return changed
+        let result = requireLeanResult(LeanParser.runScan(IncrementalFileChangesInput(rows: rows)))
+        return Set(result.positions.map { paths[Int($0)] })
     }
 
     public func recompilationSet(allPaths: [String], options: CompilerOptions? = nil) -> Set<String>? {
