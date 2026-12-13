@@ -44,24 +44,19 @@ bash Scripts/validate_runtime_abi_links.sh -Xswiftc -swift-version -Xswiftc 6
 
 ## Scoping `diff_kotlinc.sh`
 
-`bash Scripts/diff_kotlinc.sh Scripts/diff_cases` is a CI-sized gate: ~1425 `.kt` cases
-across `DIFF_WORKERS` (default: CPU count), typically 30+ minutes, with no output until
-cases complete. Delegate it to CI or a dedicated long runner.
+The corpus contains 19 runnable domain suites and 10 compile-reject inputs. It checks
+program output and exit status against kotlinc; compile-reject files compare acceptance
+only. Native runs every suite except files marked `// DIFF_SKIP_NATIVE`. JVM and WASM
+run suites marked `// DIFF_JVM` and `// DIFF_WASM`.
 
-Interactively, run a subset covering the API surfaces the PR actually changed:
+A test-only Sema consolidation usually needs no diff run: it cannot change emitted
+behavior. When a Sema change affects overload selection, run the relevant execution
+suite, such as `calls_generics.kt` or `closures_smartcasts.kt`:
 
 ```bash
-mkdir -p "${TMPDIR:-/tmp}/diff_subset"
-cp Scripts/diff_cases/{duration,math,native,property,random,range,uuid,string}*.kt \
-  "${TMPDIR:-/tmp}/diff_subset/"
-DIFF_RUN_TIMEOUT=30 bash Scripts/diff_kotlinc.sh "${TMPDIR:-/tmp}/diff_subset"
+bash Scripts/diff_kotlinc.sh Scripts/diff_cases/calls_generics.kt
 ```
 
-Pick the prefixes from the changed declarations, not from this list — it is an example of
-the shape, not a fixed set.
-
-A test-only Sema consolidation usually needs no `diff_kotlinc.sh` run at all: it cannot
-change emitted code. Run it when the PR also carries a source fix to Sema lookup or
-overload resolution, since that can change which declaration a call site binds to — and
-whenever the PR is RF-tagged, where [`AGENTS.md`](../../../AGENTS.md)'s refactor gate
-mandates the full directory regardless. Delegate that run; don't wait on it.
+Run `bash Scripts/diff_kotlinc.sh Scripts/diff_cases` when changes span several runtime
+behaviors or when CI needs local reproduction. Nightly CI runs native O0/O2 and the
+marked JVM/WASM suites.

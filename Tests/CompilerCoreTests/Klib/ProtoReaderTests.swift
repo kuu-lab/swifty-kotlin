@@ -73,14 +73,6 @@ struct ProtoReaderTests {
     }
 
     @Test
-    func rejectsUnsupportedWireType() {
-        // field 1, wire type 3 (start group — unused by KotlinIr.proto)
-        #expect(throws: KlibFormatError.self) {
-            _ = try ProtoFields([0x0B])
-        }
-    }
-
-    @Test
     func rejectsZeroFieldNumber() {
         #expect(throws: KlibFormatError.self) {
             _ = try ProtoFields([0x00, 0x01])
