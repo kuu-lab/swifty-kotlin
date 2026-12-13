@@ -83,7 +83,7 @@ theorem acceptsExactly (kind : Kind) (present : Field → Bool) (captured : Bool
     decision kind.code present captured = some kind ↔
       (kind = .typeParam → captured = false) ∧
       (∀ field ∈ kind.requiredFields, present field = true) := by
-  simp [decision, discriminatorRoundtrip, List.all_eq_true, Bool.or_eq_false_iff]
+  simp [decision, discriminatorRoundtrip]
 
 theorem rejectsExactly (kind : Kind) (present : Field → Bool) (captured : Bool) :
     decision kind.code present captured = none ↔

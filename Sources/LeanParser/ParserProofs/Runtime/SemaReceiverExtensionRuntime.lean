@@ -72,7 +72,7 @@ structure Result where
   accessibleIndexes : Array UInt64
 
 private def inputAt (words : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < words.size then words[index] else 0
+  words.getD index 0
 
 private def decodeFacts (words : Array UInt64) : Option (List CandidateFact) :=
   if words.size == 0 then
@@ -299,7 +299,7 @@ structure Result where
   indices : Array UInt64
 
 private def inputAt (words : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < words.size then words[index] else 0
+  words.getD index 0
 
 private def rowAt (words : Array UInt64) (row : Nat) :
     ParserProofs.ExtensionShadowFilter.ShadowCandidate :=
