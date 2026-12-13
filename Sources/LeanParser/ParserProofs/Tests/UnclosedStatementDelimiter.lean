@@ -1,4 +1,4 @@
-import ParserProofs.UnclosedStatementDelimiter
+import ParserProofs.FrontendLexer
 
 namespace ParserProofs
 
@@ -16,6 +16,6 @@ namespace ParserProofs
 
 theorem usd_template_close_position_consumes_full_input :
     usdScanWords [usdTemplateStart, 0, usdTemplateEnd] = false := by
-  native_decide
+  decide
 
 end ParserProofs

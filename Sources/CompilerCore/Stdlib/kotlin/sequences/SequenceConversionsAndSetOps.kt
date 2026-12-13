@@ -415,12 +415,11 @@ public operator fun <T> Sequence<T>.plus(other: Array<out T>): Sequence<T> {
     }
 }
 
-private fun <T> Sequence<T>.minusRemoving(toRemove: List<Pair<T, Int>>): Sequence<T> {
+private fun <T> Sequence<T>.minusRemoving(toRemove: List<T>): Sequence<T> {
     val source = this
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
-            val remaining = toRemove.toMutableList()
             var nextState = -2
             var nextItem: T? = null
 
@@ -428,11 +427,7 @@ private fun <T> Sequence<T>.minusRemoving(toRemove: List<Pair<T, Int>>): Sequenc
                 if (nextState == 0 || nextState == -1) return
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
-                    val index = remaining.indexOfFirst { it.first == item && it.second > 0 }
-                    if (index >= 0) {
-                        val pair = remaining[index]
-                        remaining[index] = Pair(pair.first, pair.second - 1)
-                    } else {
+                    if (toRemove.none { it == item }) {
                         nextItem = item
                         nextState = 0
                         return
@@ -499,56 +494,38 @@ public operator fun <T> Sequence<T>.minus(element: T): Sequence<T> {
     }
 }
 
-private fun <T> buildRemovalCounts(other: Iterable<T>): MutableList<Pair<T, Int>> {
-    val counts = mutableListOf<Pair<T, Int>>()
+private fun <T> buildRemovalElements(other: Iterable<T>): MutableList<T> {
+    val elements = mutableListOf<T>()
     for (e in other) {
-        val index = counts.indexOfFirst { it.first == e }
-        if (index >= 0) {
-            val pair = counts[index]
-            counts[index] = Pair(pair.first, pair.second + 1)
-        } else {
-            counts.add(Pair(e, 1))
-        }
+        elements.add(e)
     }
-    return counts
+    return elements
 }
 
-private fun <T> buildRemovalCounts(other: Sequence<T>): MutableList<Pair<T, Int>> {
-    val counts = mutableListOf<Pair<T, Int>>()
+private fun <T> buildRemovalElements(other: Sequence<T>): MutableList<T> {
+    val elements = mutableListOf<T>()
     for (e in other) {
-        val index = counts.indexOfFirst { it.first == e }
-        if (index >= 0) {
-            val pair = counts[index]
-            counts[index] = Pair(pair.first, pair.second + 1)
-        } else {
-            counts.add(Pair(e, 1))
-        }
+        elements.add(e)
     }
-    return counts
+    return elements
 }
 
-private fun <T> buildRemovalCounts(other: Array<out T>): MutableList<Pair<T, Int>> {
-    val counts = mutableListOf<Pair<T, Int>>()
+private fun <T> buildRemovalElements(other: Array<out T>): MutableList<T> {
+    val elements = mutableListOf<T>()
     for (e in other) {
-        val index = counts.indexOfFirst { it.first == e }
-        if (index >= 0) {
-            val pair = counts[index]
-            counts[index] = Pair(pair.first, pair.second + 1)
-        } else {
-            counts.add(Pair(e, 1))
-        }
+        elements.add(e)
     }
-    return counts
+    return elements
 }
 
 public operator fun <T> Sequence<T>.minus(other: Iterable<T>): Sequence<T> =
-    minusRemoving(buildRemovalCounts(other))
+    minusRemoving(buildRemovalElements(other))
 
 public operator fun <T> Sequence<T>.minus(other: Sequence<T>): Sequence<T> =
-    minusRemoving(buildRemovalCounts(other))
+    minusRemoving(buildRemovalElements(other))
 
 public operator fun <T> Sequence<T>.minus(other: Array<out T>): Sequence<T> =
-    minusRemoving(buildRemovalCounts(other))
+    minusRemoving(buildRemovalElements(other))
 
 public fun <T> Sequence<T>.minusElement(element: T): Sequence<T> = minus(element)
 

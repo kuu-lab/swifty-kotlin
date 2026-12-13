@@ -158,7 +158,7 @@ struct ValueClassIdentityEqualityTests {
             return local \(op) a
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0472", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0472", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 11, "Expected one error per prohibited comparison: \(errors)")
@@ -192,7 +192,7 @@ struct ValueClassIdentityEqualityTests {
             return false
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Null, erased, generic and reference comparisons should remain accepted: \(errors)")
@@ -205,7 +205,7 @@ struct ValueClassIdentityEqualityTests {
         fun notEqual(a: Meters, b: Meters) = a != b
         fun nullable(a: Meters?, b: Meters?) = a == b
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Value-class structural equality should remain accepted: \(errors)")
@@ -216,13 +216,13 @@ struct ValueClassIdentityEqualityTests {
 struct ValueKeywordExpressionBodyTests {
     @Test
     func bareValueInExpressionBodyPreservesNextFunctionBody() throws {
-        let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBody)
+        let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBody, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 
     @Test
     func bareValueAfterAssignmentNewlinePreservesNextFunctionBody() throws {
-        let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBodyAfterAssignmentNewline)
+        let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBodyAfterAssignmentNewline, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 }
@@ -358,7 +358,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
                 private set(value) { field = value }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier member reader to see TrieNode<E>, got: \(ctx.diagnostics.diagnostics)"
@@ -398,7 +398,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
                 get() = field
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier member reader to see TrieNode<E>, got: \(ctx.diagnostics.diagnostics)"
@@ -413,7 +413,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
         var node = Holder(42)
             set(value) { field = value }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier top-level reader to see Holder, got: \(ctx.diagnostics.diagnostics)"
@@ -429,7 +429,7 @@ struct AccessorBodiedInferredPropertyPrecheckTests {
                 set(value) { missingCall() }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
@@ -444,7 +444,7 @@ struct CustomGetterTypeRegressionTests {
             val c: String get() { return p }
         }
         fun main() { println(C("/a").c.length) }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -455,7 +455,7 @@ struct CustomGetterTypeRegressionTests {
         fun inferred() = allDone
         fun negated() = !allDone
         fun stringified() = allDone.toString()
-        """)
+        """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -470,7 +470,7 @@ struct CustomGetterTypeRegressionTests {
             val c: List<String> get() = p.split("/").filter { it.isNotEmpty() }
         }
         fun main() { println(C("/a/b").c.size) }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.isEmpty, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -484,7 +484,7 @@ struct GetterReturnTypeMatchTests {
     private func semaErrors(_ source: String) throws -> [Diagnostic] {
         var errors: [Diagnostic]?
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         }
