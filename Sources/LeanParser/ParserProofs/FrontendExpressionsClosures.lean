@@ -108,11 +108,11 @@ theorem af_empty_rejected : afStartsAnonymousFunction [] = false := by
 
 theorem af_immediate_parameter_list_accepted :
     afStartsAnonymousFunction [2 ^ 0, 2 ^ 1] = true := by
-  native_decide
+  decide
 
 theorem af_unmatched_closer_does_not_reset_signed_depth :
     afStartsAnonymousFunction [2 ^ 0, 2 ^ 2, 2 ^ 6, 2 ^ 1] = false := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -205,7 +205,7 @@ theorem value_copy_frozen :
     let env : Env := [("x", .valueCopy 7)]
     let heap := cellStore 0 100 [(0, 7)]
     readCapture env heap "x" = some 7 := by
-  simp [readCapture, cellStore]
+  simp [readCapture]
 
 -- ---------------------------------------------------------------------------
 -- Slot renaming: reindexing an environment preserves every referent exactly
@@ -416,7 +416,7 @@ theorem acceptedSetMatchesLegacy :
      .whenKeyword, .tryKeyword, .throwKeyword, .returnKeyword, .forKeyword, .whileKeyword,
      .doKeyword, .superKeyword, .thisKeyword, .objectKeyword, .declarationModifierKeyword,
      .softKeyword, .lParen, .lBrace, .lBracket, .minus, .plus, .bang, .doubleColon].all canStartExpression = true := by
-  native_decide
+  decide
 
 theorem nonExpressionTokensStop :
     canStartExpression .other = false ∧ canStartExpression .eof = false := by

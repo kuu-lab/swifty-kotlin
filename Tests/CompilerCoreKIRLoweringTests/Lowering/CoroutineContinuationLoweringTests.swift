@@ -148,70 +148,40 @@ struct CoroutineAwaitContinuationLoweringTests {
 @Suite
 struct CoroutineResumePlannerTests {
     @Test
-    func dispatcherEntryRequiresFirstBlockOrTransition() throws {
-        func decision(first: Bool, transition: Bool) throws -> LeanCoroutineResumePlanner.Decision {
+    func everyDecisionFieldDecodesFromTheLeanPlan() throws {
+        func decision(
+            first: Bool = false, transition: Bool = false, thrownSlot: Bool = false,
+            mutex: Bool = false, override: Bool = false, plan: Bool = false
+        ) throws -> LeanCoroutineResumePlanner.Decision {
             try #require(LeanCoroutineResumePlanner.decision(.init(
                 isFirstBlock: first,
                 hasTransition: transition,
-                hasThrownResultSlot: false,
-                isMutexAcquisition: false,
-                hasOverrideSlot: false,
-                hasPlanSlot: false
-            )))
-        }
-        #expect(try decision(first: true, transition: false).needsDispatcherEntry)
-        #expect(try decision(first: false, transition: true).needsDispatcherEntry)
-        #expect(try !decision(first: false, transition: false).needsDispatcherEntry)
-    }
-
-    @Test
-    func exceptionRouteFollowsThrownSlotPresence() throws {
-        func route(hasSlot: Bool) throws -> LeanCoroutineResumePlanner.ExceptionRoute {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: false,
-                hasTransition: true,
-                hasThrownResultSlot: hasSlot,
-                isMutexAcquisition: false,
-                hasOverrideSlot: false,
-                hasPlanSlot: false
-            ))).exceptionRoute
-        }
-        #expect(try route(hasSlot: true) == .copyIntoThrownSlot)
-        #expect(try route(hasSlot: false) == .exitContinuationAndRethrow)
-    }
-
-    @Test
-    func overrideSlotWinsOverPlanSlot() throws {
-        func source(override: Bool, plan: Bool) throws -> LeanCoroutineResumePlanner.SlotSource {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: false,
-                hasTransition: false,
-                hasThrownResultSlot: false,
-                isMutexAcquisition: false,
+                hasThrownResultSlot: thrownSlot,
+                isMutexAcquisition: mutex,
                 hasOverrideSlot: `override`,
                 hasPlanSlot: plan
-            ))).slotSource
+            )))
         }
-        #expect(try source(override: true, plan: true) == .override)
-        #expect(try source(override: false, plan: true) == .plan)
-        #expect(try source(override: false, plan: false) == .none)
+        #expect(try decision(first: true, thrownSlot: true, mutex: true, override: true, plan: true) == .init(
+            needsDispatcherEntry: true,
+            exceptionRoute: .copyIntoThrownSlot,
+            skipCancellationCheck: true,
+            slotSource: .override
+        ))
+        #expect(try decision(transition: true, plan: true) == .init(
+            needsDispatcherEntry: true,
+            exceptionRoute: .exitContinuationAndRethrow,
+            skipCancellationCheck: false,
+            slotSource: .plan
+        ))
+        #expect(try decision() == .init(
+            needsDispatcherEntry: false,
+            exceptionRoute: .exitContinuationAndRethrow,
+            skipCancellationCheck: false,
+            slotSource: .none
+        ))
     }
 
-    @Test
-    func mutexAcquisitionSkipsCancellationCheck() throws {
-        func skip(mutex: Bool) throws -> Bool {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: false,
-                hasTransition: true,
-                hasThrownResultSlot: false,
-                isMutexAcquisition: mutex,
-                hasOverrideSlot: false,
-                hasPlanSlot: false
-            ))).skipCancellationCheck
-        }
-        #expect(try skip(mutex: true))
-        #expect(try !skip(mutex: false))
-    }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
         var resolutions = 0

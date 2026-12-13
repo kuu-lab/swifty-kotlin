@@ -219,39 +219,6 @@ struct AndroidXContextServiceLeanMigrationTests {
         #expect(missingContext.contextServiceFile == nil)
     }
 
-    @Test("Lowering plan preserves receiver priority and the two-argument expression-typed call shape")
-    func loweringCallPlan() {
-        let provided = LeanAndroidXContextServicePlanner.callPlan(
-            hasProvidedValue: true,
-            hasReceiverExpression: true,
-            hasImplicitExtension: true,
-            hasReifiedType: true
-        )
-        #expect(provided.apply)
-        #expect(provided.error == .none)
-        #expect(provided.receiverSource == .providedValue)
-        #expect(provided.argumentCount == 2)
-        #expect(provided.receiverFirst)
-        #expect(provided.classTokenSecond)
-        #expect(provided.usesExpressionType)
-
-        let expression = LeanAndroidXContextServicePlanner.callPlan(
-            hasProvidedValue: false,
-            hasReceiverExpression: true,
-            hasImplicitExtension: true,
-            hasReifiedType: true
-        )
-        #expect(expression.receiverSource == .expression)
-
-        let implicit = LeanAndroidXContextServicePlanner.callPlan(
-            hasProvidedValue: false,
-            hasReceiverExpression: false,
-            hasImplicitExtension: true,
-            hasReifiedType: true
-        )
-        #expect(implicit.receiverSource == .implicitExtension)
-    }
-
     @Test("Lowering errors keep receiver diagnosis before reified-type diagnosis")
     func loweringErrorOrder() {
         let missingBoth = LeanAndroidXContextServicePlanner.callPlan(

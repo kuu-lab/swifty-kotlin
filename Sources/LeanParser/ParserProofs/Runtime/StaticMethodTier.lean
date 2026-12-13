@@ -46,44 +46,35 @@ private def decodeOutcome : UInt64 → Option VisibilityOutcome
 
 private def parseCandidates : Nat → List UInt64 → Option (List CandidateFacts × List UInt64)
   | 0, rest => some ([], rest)
-  | count + 1, symbolPresent :: isFunction :: parentPresent :: parent :: hasSignature :: receiverTypeAbsent :: rest =>
-    match parseCandidates count rest with
-    | none => none
-    | some (candidates, remaining) =>
-      some (({
-        symbolPresent := symbolPresent != 0
-        isFunction := isFunction != 0
-        parent := if parentPresent != 0 then some parent.toNat else none
-        hasSignature := hasSignature != 0
-        receiverTypeAbsent := receiverTypeAbsent != 0
-      } : CandidateFacts) :: candidates, remaining)
+  | count + 1, symbolPresent :: isFunction :: parentPresent :: parent :: hasSignature :: receiverTypeAbsent :: rest => do
+    let (candidates, remaining) ← parseCandidates count rest
+    some (({
+      symbolPresent := symbolPresent != 0
+      isFunction := isFunction != 0
+      parent := if parentPresent != 0 then some parent.toNat else none
+      hasSignature := hasSignature != 0
+      receiverTypeAbsent := receiverTypeAbsent != 0
+    } : CandidateFacts) :: candidates, remaining)
   | _ + 1, _ => none
 
 private def decodeCandidateRequest (words : Array UInt64) :
     Option (LookupTier × Nat × List CandidateFacts) :=
   match words.toList with
-  | tierWord :: ownerWord :: countWord :: rest =>
-    match decodeTier tierWord with
-    | none => none
-    | some tier =>
-      match parseCandidates countWord.toNat rest with
-      | none => none
-      | some (candidates, remaining) =>
-        if remaining.isEmpty then
-          some (tier, ownerWord.toNat, candidates)
-        else
-          none
+  | tierWord :: ownerWord :: countWord :: rest => do
+    let tier ← decodeTier tierWord
+    let (candidates, remaining) ← parseCandidates countWord.toNat rest
+    if remaining.isEmpty then
+      some (tier, ownerWord.toNat, candidates)
+    else
+      none
   | _ => none
 
 private def decodeOutcomes : List UInt64 → Option (List VisibilityOutcome)
   | [] => some []
-  | word :: rest =>
-    match decodeOutcome word with
-    | none => none
-    | some outcome =>
-      match decodeOutcomes rest with
-      | none => none
-      | some outcomes => some (outcome :: outcomes)
+  | word :: rest => do
+    let outcome ← decodeOutcome word
+    let outcomes ← decodeOutcomes rest
+    some (outcome :: outcomes)
 
 private def decodeVisibilityRequest (words : Array UInt64) : Option (List VisibilityOutcome) :=
   match words.toList with

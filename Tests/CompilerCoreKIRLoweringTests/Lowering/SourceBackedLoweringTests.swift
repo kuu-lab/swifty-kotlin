@@ -301,7 +301,7 @@ struct BuilderDSLLoweringRoutingTests {
 
     /// User functions that merely share the DSL names — including the receiver
     /// lambda shape that would collide with the rewrite's `arguments.count == 2`
-    /// capacity mapping — must be left alone.  `Scripts/diff_cases/builder_dsl_shadowing.kt`
+    /// capacity mapping — must be left alone.  `Tests/SharedFixtures/Kotlin/builder_dsl_shadowing.kt`
     /// only covers the `Int -> Int` shape, which never reaches the mapping.
     @Test
     func userDefinedBuilderNamedFunctionsAreNotRewritten() throws {

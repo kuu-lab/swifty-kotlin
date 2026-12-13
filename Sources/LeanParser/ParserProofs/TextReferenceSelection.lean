@@ -179,23 +179,7 @@ theorem scanOperations_none_complete (pred : Candidate → Bool) :
       scanOperations pred candidates start = none →
         ∀ candidate ∈ candidates, pred candidate = false := by
   intro candidates
-  induction candidates with
-  | nil =>
-    intro start _ candidate member
-    cases member
-  | cons head tail ih =>
-    intro start scan candidate member
-    cases headMatch : pred head with
-    | true =>
-      simp [scanOperations, headMatch] at scan
-    | false =>
-      have tailScan : scanOperations pred tail (start + 1) = none := by
-        simpa [scanOperations, headMatch] using scan
-      simp only [List.mem_cons] at member
-      rcases member with same | member
-      · subst candidate
-        exact headMatch
-      · exact ih (start + 1) tailScan candidate member
+  induction candidates <;> grind [scanOperations]
 
 /-- A successful scan means some element of the list satisfies the predicate. -/
 theorem scanOperations_some_exists (pred : Candidate → Bool) :
@@ -203,27 +187,7 @@ theorem scanOperations_some_exists (pred : Candidate → Bool) :
       (∃ candidate ∈ candidates, pred candidate = true) →
         scanOperations pred candidates start ≠ none := by
   intro candidates
-  induction candidates with
-  | nil =>
-    intro start witness
-    rcases witness with ⟨candidate, member, _⟩
-    cases member
-  | cons head tail ih =>
-    intro start witness
-    cases headMatch : pred head with
-    | true =>
-      simp [scanOperations, headMatch]
-    | false =>
-      have tailWitness : ∃ candidate ∈ tail, pred candidate = true := by
-        rcases witness with ⟨candidate, member, matched⟩
-        simp only [List.mem_cons] at member
-        rcases member with same | member
-        · subst candidate
-          simp [headMatch] at matched
-        · exact ⟨candidate, member, matched⟩
-      have tailScan := ih (start + 1) tailWitness
-      simp [scanOperations, headMatch]
-      exact tailScan
+  induction candidates <;> grind [scanOperations]
 
 /-- A successful scan splits the list into a non-matching prefix, the first
     match at the scanned index, and an unexamined suffix. -/
@@ -237,53 +201,37 @@ theorem scanOperations_split (pred : Candidate → Bool) :
             ∀ element ∈ pre, pred element = false := by
   intro candidates
   induction candidates with
-  | nil =>
-    intro start result scan
-    simp [scanOperations] at scan
+  | nil => grind [scanOperations]
   | cons head tail ih =>
     intro start result scan
     cases headMatch : pred head with
     | true =>
-      have scanEq : scanOperations pred (head :: tail) start = some start := by
-        simp [scanOperations, headMatch]
-      have scanSome : some start = some result := by
-        rw [scanEq] at scan
-        exact scan
-      have : result = start := (Option.some.inj scanSome).symm
-      subst this
-      exact ⟨[], tail, head, rfl, rfl, headMatch, fun element member => by cases member⟩
+      have : result = start := by grind [scanOperations]
+      exact ⟨[], tail, head, by grind⟩
     | false =>
       have tailScan : scanOperations pred tail (start + 1) = some result := by
-        simpa [scanOperations, headMatch] using scan
-      rcases ih (start + 1) result tailScan with ⟨pre, post, candidate, split, indexEq, matched, preFails⟩
-      refine ⟨head :: pre, post, candidate, by simp [split], ?_, matched, ?_⟩
-      · have : pre.length + 1 = (head :: pre).length := rfl
-        omega
-      · intro element member
-        simp only [List.mem_cons] at member
-        rcases member with same | member
-        · subst element
-          exact headMatch
-        · exact preFails element member
+        grind [scanOperations]
+      rcases ih (start + 1) result tailScan with ⟨pre, post, candidate, h⟩
+      exact ⟨head :: pre, post, candidate, by grind⟩
 
 -- Receiver mapping instances
 
 theorem char_array_receiver_maps_regardless_of_nullability_instance :
     receiverNameOf "[C" true = some "CharArray" ∧
       receiverNameOf "[C" false = some "CharArray" := by
-  native_decide
+  decide
 
 theorem reference_receivers_spell_nullability_instance :
     receiverNameOf "java/lang/CharSequence" false = some "CharSequence" ∧
       receiverNameOf "java/lang/CharSequence" true = some "CharSequence?" ∧
       receiverNameOf "java/lang/String" false = some "String" ∧
       receiverNameOf "java/lang/String" true = some "String?" := by
-  native_decide
+  decide
 
 theorem other_receivers_reject_instance :
     receiverNameOf "java/lang/Integer" false = none ∧
       receiverNameOf "kotlin/text/Regex" false = none := by
-  native_decide
+  decide
 
 -- Operation matching instances
 
@@ -300,32 +248,32 @@ private def takeRow : Candidate :=
     matches the variadic `char` parameter exactly. -/
 theorem variadic_array_tolerance_instance :
     exactMatch "trim" "String" ["[C"] trimCharsRow = true := by
-  native_decide
+  decide
 
 /-- Without the array tolerance the bare element descriptor also matches,
     mirroring the production `actual == parameter.descriptor` disjunct. -/
 theorem variadic_bare_element_matches_instance :
     exactMatch "trim" "String" ["C"] trimCharsRow = true := by
-  native_decide
+  decide
 
 /-- Trailing-default tolerance: supplying only `startIndex` matches the
     two-parameter `substring` row because `endIndex` carries a fallback. -/
 theorem trailing_default_tolerance_instance :
     defaultedMatch "substring" "String" ["I"] substringRow = true := by
-  native_decide
+  decide
 
 /-- Supplying both parameters is an exact match instead, and the defaulted
     scan rejects it because the arity is not strictly smaller. -/
 theorem full_arity_is_exact_not_defaulted_instance :
     exactMatch "substring" "String" ["I", "I"] substringRow = true ∧
       defaultedMatch "substring" "String" ["I", "I"] substringRow = false := by
-  native_decide
+  decide
 
 /-- A row whose tail parameter lacks a fallback rejects trailing-default
     matching even when the prefix matches exactly. -/
 theorem missing_fallback_rejects_defaulted_instance :
     defaultedMatch "take" "String" [] takeRow = false := by
-  native_decide
+  decide
 
 -- Priority instances over a two-row table sharing one function name
 
@@ -340,13 +288,13 @@ private def priorityTable : List Candidate := [takeDefaultedRow, takeRow]
 theorem exact_beats_earlier_defaulted_instance :
     scanOperations (defaultedMatch "take" "String" ["I"]) priorityTable 0 = some 0 ∧
       selectOperation priorityTable "take" "String" ["I"] = some 1 := by
-  native_decide
+  decide
 
 /-- Without any exact match in the table, the first trailing-default row
     answers in declaration order. -/
 theorem defaulted_answers_without_exact_instance :
     selectOperation [takeDefaultedRow] "take" "String" ["I"] = some 0 := by
-  native_decide
+  decide
 
 -- Priority theorems
 
@@ -362,18 +310,10 @@ theorem select_operation_exact_priority
         pre.length = result ∧
         exactMatch name receiver actuals candidate = true ∧
         ∀ element ∈ pre, exactMatch name receiver actuals element = false := by
-  have exactScan : scanOperations (exactMatch name receiver actuals) candidates 0 ≠ none :=
-    scanOperations_some_exists (exactMatch name receiver actuals) candidates 0 exactExists
-  unfold selectOperation at selected
-  cases scanned : scanOperations (exactMatch name receiver actuals) candidates 0 with
-  | none =>
-    exact absurd scanned exactScan
-  | some index =>
-    simp only [scanned] at selected
-    have indexIsResult : index = result := Option.some.inj selected
-    rcases scanOperations_split (exactMatch name receiver actuals) candidates 0 index scanned with
-      ⟨pre, post, candidate, split, indexEq, matched, preFails⟩
-    exact ⟨pre, post, candidate, split, by omega, matched, preFails⟩
+  have exactScan := scanOperations_some_exists (exactMatch name receiver actuals) candidates 0 exactExists
+  have h : scanOperations (exactMatch name receiver actuals) candidates 0 = some result := by
+    grind [selectOperation]
+  simpa using scanOperations_split (exactMatch name receiver actuals) candidates 0 result h
 
 /-- Trailing-default selections only happen when no exact match exists
     anywhere in the table, and the chosen row is the first defaulted match
@@ -388,24 +328,16 @@ theorem select_operation_defaulted_only_without_exact
         defaultedMatch name receiver actuals candidate = true ∧
         (∀ element ∈ pre, defaultedMatch name receiver actuals element = false) ∧
         (candidate.parameters.drop actuals.length).all (fun parameter => parameter.hasFallback) = true := by
-  unfold selectOperation at selected
-  cases scanned : scanOperations (exactMatch name receiver actuals) candidates 0 with
-  | some index =>
-    rcases scanOperations_split (exactMatch name receiver actuals) candidates 0 index scanned with
-      ⟨pre, post, candidate, split, _, matched, _⟩
-    have member : candidate ∈ candidates := by
-      rw [split]
-      exact List.mem_append_right pre List.mem_cons_self
-    have contra : exactMatch name receiver actuals candidate = false := noExact candidate member
-    simp [contra] at matched
-  | none =>
-    simp only [scanned] at selected
-    rcases scanOperations_split (defaultedMatch name receiver actuals) candidates 0 result selected with
-      ⟨pre, post, candidate, split, indexEq, matched, preFails⟩
-    have fallbacks : (candidate.parameters.drop actuals.length).all (fun parameter => parameter.hasFallback) = true := by
-      unfold defaultedMatch at matched
-      exact (Bool.and_eq_true_iff.mp matched).2
-    exact ⟨pre, post, candidate, split, by omega, matched, preFails, fallbacks⟩
+  have h : scanOperations (defaultedMatch name receiver actuals) candidates 0 = some result := by
+    cases scanned : scanOperations (exactMatch name receiver actuals) candidates 0 with
+    | none => grind [selectOperation]
+    | some index =>
+      obtain ⟨pre, post, candidate, h⟩ :=
+        scanOperations_split (exactMatch name receiver actuals) candidates 0 index scanned
+      grind
+  obtain ⟨pre, post, candidate, h⟩ :=
+    scanOperations_split (defaultedMatch name receiver actuals) candidates 0 result h
+  exact ⟨pre, post, candidate, by grind [defaultedMatch]⟩
 
 -- Library selection instances (declaration priority)
 
@@ -414,7 +346,7 @@ private def facadeFacts : LibraryFacts :=
 
 theorem char_iterator_adaptation_wins_instance :
     selectLibrary ⟨adaptationCharIteratorNext, false, false, true, true, "anywhere", "$init$", true⟩ = .charIteratorNext := by
-  native_decide
+  decide
 
 theorem facade_gates_hold_instance :
     selectLibrary facadeFacts = .facade := by
@@ -422,7 +354,7 @@ theorem facade_gates_hold_instance :
 
 theorem other_adaptation_rejects_instance :
     selectLibrary ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩ = .none := by
-  native_decide
+  decide
 
 /-- Declaration priority: a library entry that fails its gates yields no
     target even when the operation scan would have matched — the scan is
@@ -431,7 +363,7 @@ theorem library_entry_never_scans_operations_instance :
     selectTarget (some ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩)
       ⟨some "<kswiftk-jvm>/text/Strings.kt", some "java/lang/String", false, "take", ["I"]⟩
       priorityTable = .none := by
-  native_decide
+  decide
 
 theorem full_operation_selection_instance :
     selectTarget none
