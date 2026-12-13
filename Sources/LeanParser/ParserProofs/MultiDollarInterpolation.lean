@@ -44,7 +44,7 @@ theorem bracedInterpolationStartsIffWidthIsSatisfied :
     (decideInterpolation requiredWidth runLength .braced).kind = .expression ↔
       0 < requiredWidth ∧ requiredWidth ≤ runLength := by
   by_cases valid : 0 < requiredWidth ∧ requiredWidth ≤ runLength
-  · simp [decideInterpolation, literalDecision, valid]
+  · simp [decideInterpolation, valid]
   · simp [decideInterpolation, literalDecision, valid]
 
 theorem simpleInterpolationStartsIffWidthIsSatisfied
@@ -54,11 +54,11 @@ theorem simpleInterpolationStartsIffWidthIsSatisfied
   rcases isSimple with backticked | identifier
   · subst following
     by_cases valid : 0 < requiredWidth ∧ requiredWidth ≤ runLength
-    · simp [decideInterpolation, literalDecision, valid]
+    · simp [decideInterpolation, valid]
     · simp [decideInterpolation, literalDecision, valid]
   · subst following
     by_cases valid : 0 < requiredWidth ∧ requiredWidth ≤ runLength
-    · simp [decideInterpolation, literalDecision, valid]
+    · simp [decideInterpolation, valid]
     · simp [decideInterpolation, literalDecision, valid]
 
 theorem interpolationPreservesExcessDollars

@@ -35,7 +35,7 @@ struct CodegenBackendSecondaryConstructorBackingFieldTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let sourceURL = repositoryRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu_2385_secondary_constructor_custom_getter_backing_field.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_2385_secondary_constructor_custom_getter_backing_field.kt"
         )
         return try String(contentsOf: sourceURL, encoding: .utf8)
     }

@@ -211,21 +211,20 @@ final class JVMConstantPool {
 
 
     func constant(_ constant: JVMConstant) throws -> UInt16 {
-        var entry = JVMBytes()
+        let input: (kind: LeanJVMConstantPool.EntryKind, bits: UInt64)
         switch constant {
         case .null: throw JVMEmissionError.limit("Null is an instruction, not a pool constant.")
-        case let .int(n): entry.u1(3); entry.u4(UInt32(bitPattern: n))
-        case let .long(n):
-            entry.u1(5); let bits = UInt64(bitPattern: n)
-            entry.u4(UInt32(truncatingIfNeeded: bits >> 32)); entry.u4(UInt32(truncatingIfNeeded: bits))
-        case let .float(n): entry.u1(4); entry.u4(n.bitPattern)
-        case let .double(n):
-            entry.u1(6); let bits = n.bitPattern
-            entry.u4(UInt32(truncatingIfNeeded: bits >> 32)); entry.u4(UInt32(truncatingIfNeeded: bits))
-        case let .string(s): return try single(8, utf8(s, kotlinLiteral: true))
-        case let .boolean(b): entry.u1(3); entry.u4(b ? 1 : 0)
+        case let .int(value): input = (.int, UInt64(UInt32(bitPattern: value)))
+        case let .float(value): input = (.float, UInt64(value.bitPattern))
+        case let .long(value): input = (.long, UInt64(bitPattern: value))
+        case let .double(value): input = (.double, value.bitPattern)
+        case let .boolean(value): input = (.boolean, value ? 1 : 0)
+        case let .string(value): input = (.string, UInt64(try utf8(value, kotlinLiteral: true)))
         }
-        return try intern(entry)
+        guard let bytes = LeanJVMConstantPool.encode(input.kind, bits: input.bits) else {
+            throw JVMEmissionError.constantPoolPlannerUnavailable
+        }
+        return try intern(JVMBytes(data: bytes))
     }
 
     func write(to bytes: inout JVMBytes) {

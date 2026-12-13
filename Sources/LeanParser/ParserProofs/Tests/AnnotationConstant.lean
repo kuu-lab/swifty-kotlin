@@ -11,25 +11,25 @@ open ParserProofs.GeneratedEnumCodes
 private def evaluate (node : Node) : Bool :=
   Id.run (isConstant (fun _ => pure node) (fun _ _ => pure 0) 0)
 
-example : evaluate .folded = true := by native_decide
-example : evaluate (.nameRef annotationSymbolKindField annotationSymbolKindEnumClass) = true := by native_decide
-example : evaluate (.nameRef annotationSymbolKindField annotationSymbolKindObject) = false := by native_decide
-example : evaluate (.nameRef annotationSymbolKindOther annotationSymbolKindEnumClass) = false := by native_decide
-example : evaluate (.call annotationSymbolKindField annotationSymbolKindEnumClass annotationSymbolKindOther annotationSymbolKindOther false false 0) = true := by native_decide
-example : evaluate (.call annotationSymbolKindField annotationSymbolKindEnumClass annotationSymbolKindOther annotationSymbolKindOther false false 1) = false := by native_decide
+example : evaluate .folded = true := by decide
+example : evaluate (.nameRef annotationSymbolKindField annotationSymbolKindEnumClass) = true := by decide
+example : evaluate (.nameRef annotationSymbolKindField annotationSymbolKindObject) = false := by decide
+example : evaluate (.nameRef annotationSymbolKindOther annotationSymbolKindEnumClass) = false := by decide
+example : evaluate (.call annotationSymbolKindField annotationSymbolKindEnumClass annotationSymbolKindOther annotationSymbolKindOther false false 0) = true := by decide
+example : evaluate (.call annotationSymbolKindField annotationSymbolKindEnumClass annotationSymbolKindOther annotationSymbolKindOther false false 1) = false := by decide
 
 example : [annotationSymbolKindClass, annotationSymbolKindInterface, annotationSymbolKindObject,
     annotationSymbolKindEnumClass, annotationSymbolKindAnnotationClass, annotationSymbolKindTypeAlias].all
-    (fun kind => evaluate (.callableRef true kind)) = true := by native_decide
-example : evaluate (.callableRef false annotationSymbolKindClass) = false := by native_decide
-example : evaluate (.callableRef true annotationSymbolKindField) = false := by native_decide
+    (fun kind => evaluate (.callableRef true kind)) = true := by decide
+example : evaluate (.callableRef false annotationSymbolKindClass) = false := by decide
+example : evaluate (.callableRef true annotationSymbolKindField) = false := by decide
 
-example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther true true 0) = true := by native_decide
-example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther false true 0) = false := by native_decide
-example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther true false 0) = false := by native_decide
-example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindConstructor annotationSymbolKindAnnotationClass false false 0) = true := by native_decide
-example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindConstructor annotationSymbolKindClass false false 0) = false := by native_decide
-example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindAnnotationClass false false 0) = false := by native_decide
+example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther true true 0) = true := by decide
+example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther false true 0) = false := by decide
+example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther true false 0) = false := by decide
+example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindConstructor annotationSymbolKindAnnotationClass false false 0) = true := by decide
+example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindConstructor annotationSymbolKindClass false false 0) = false := by decide
+example : evaluate (.call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindAnnotationClass false false 0) = false := by decide
 
 private def nested (leaf : Node) : Bool :=
   Id.run (isConstant
@@ -39,8 +39,8 @@ private def nested (leaf : Node) : Bool :=
       | _ => leaf))
     (fun id _ => pure (id + 1)) 0)
 
-example : nested (.callableRef true annotationSymbolKindTypeAlias) = true := by native_decide
-example : nested .invalid = false := by native_decide
+example : nested (.callableRef true annotationSymbolKindTypeAlias) = true := by decide
+example : nested .invalid = false := by decide
 
 private def depthTrace (leaf : UInt32) : Bool × Nat :=
   (isConstant (m := StateM Nat)
@@ -50,8 +50,8 @@ private def depthTrace (leaf : UInt32) : Bool × Nat :=
         else .call annotationSymbolKindOther annotationSymbolKindOther annotationSymbolKindConstructor annotationSymbolKindAnnotationClass false false 1)
     (fun id _ => pure (id + 1)) 0).run 0
 
-example : depthTrace 63 = (true, 64) := by native_decide
-example : depthTrace 64 = (false, 64) := by native_decide
+example : depthTrace 63 = (true, 64) := by decide +kernel
+example : depthTrace 64 = (false, 64) := by decide +kernel
 
 private inductive Read where
   | node (id : UInt32)
@@ -71,16 +71,16 @@ private def shortCircuit (first : Node) : Bool × List Read :=
       modify (· ++ [.argument id index])
       return UInt32.ofNat (index + 1)) 0).run []
 
-example : shortCircuit .invalid = (false, [.node 0, .argument 0 0, .node 1]) := by native_decide
+example : shortCircuit .invalid = (false, [.node 0, .argument 0 0, .node 1]) := by decide
 example : shortCircuit .folded =
-    (false, [.node 0, .argument 0 0, .node 1, .argument 0 1, .node 2]) := by native_decide
+    (false, [.node 0, .argument 0 0, .node 1, .argument 0 1, .node 2]) := by decide
 
 example : evaluate (decodeNode (UInt64.ofNat (
-    annotationNodeShapeCallableRef + annotationSymbolKindTypeAlias * 2^8 + 2^24))) = true := by native_decide
+    annotationNodeShapeCallableRef + annotationSymbolKindTypeAlias * 2^8 + 2^24))) = true := by decide
 example : evaluate (decodeNode (UInt64.ofNat (
-    annotationNodeShapeNameRef + annotationSymbolKindField * 2^8 + annotationSymbolKindEnumClass * 2^12))) = true := by native_decide
+    annotationNodeShapeNameRef + annotationSymbolKindField * 2^8 + annotationSymbolKindEnumClass * 2^12))) = true := by decide
 example : evaluate (decodeNode (UInt64.ofNat (
-    annotationNodeShapeCall + annotationSymbolKindConstructor * 2^16 + annotationSymbolKindAnnotationClass * 2^20))) = true := by native_decide
-example : evaluate (decodeNode (UInt64.ofNat (annotationNodeShapeCall + 2^24 + 2^25))) = true := by native_decide
+    annotationNodeShapeCall + annotationSymbolKindConstructor * 2^16 + annotationSymbolKindAnnotationClass * 2^20))) = true := by decide
+example : evaluate (decodeNode (UInt64.ofNat (annotationNodeShapeCall + 2^24 + 2^25))) = true := by decide
 
 end ParserProofs.Tests.AnnotationConstant

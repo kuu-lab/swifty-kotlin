@@ -163,45 +163,45 @@ theorem closing_outer_delimiter_returns_to_top_level_before_its_token :
 theorem repeat_scan_selects_the_later_duplicate :
     scan [modifier .other 7, modifier .other 7, plain .classKeyword 30] 0 =
       ⟨2, [0], [1], none⟩ := by
-  native_decide
+  decide
 
 theorem qualified_modifier_keywords_are_not_prefix_modifiers :
     scan [modifier .other 7, plain .dot, modifier .other 8, plain .classKeyword 30] 0 =
       ⟨3, [], [], none⟩ := by
-  native_decide
+  decide
 
 theorem nested_annotation_tokens_do_not_end_or_enter_the_prefix :
     scan [plain .openParen, modifier .other 7, plain .closeParen, modifier .other 8,
       plain .classKeyword 30] 0 =
       ⟨4, [3], [], none⟩ := by
-  native_decide
+  decide
 
 theorem fun_interface_inserts_fun_before_the_interface_boundary :
     scan [modifier .other 1, modifier .funKeyword 9, plain .interfaceKeyword 10] 0 =
       ⟨2, [0, 1], [], none⟩ := by
-  native_decide
+  decide
 
 theorem fun_before_another_keyword_is_a_boundary :
     scan [modifier .other 1, modifier .funKeyword 9, modifier .other 2, plain .interfaceKeyword 10] 0 =
       ⟨1, [0], [], none⟩ := by
-  native_decide
+  decide
 
 theorem target_matching_precedes_the_declaration_boundary :
     scan [modifier .other 7, plain .classKeyword 30] 30 =
       ⟨1, [0], [], some 1⟩ := by
-  native_decide
+  decide
 
 
 theorem target_lookup_does_not_use_the_fun_interface_continuation :
     scan [modifier .other 1, modifier .funKeyword 9, plain .interfaceKeyword 10,
       modifier .other 7] 7 =
       ⟨1, [0], [], none⟩ := by
-  native_decide
+  decide
 
 theorem tokens_without_keyword_identity_do_not_match_or_stop :
     scan [modifier .other 7, plain .interfaceKeyword 0, modifier .other 8] 30 =
       ⟨3, [0, 2], [], none⟩ := by
-  native_decide
+  decide
 
 end ParserProofs.ASTDeclarationModifierPrefix
 
@@ -214,7 +214,7 @@ namespace Modifier
 
 -- Codes 0–28 are bit positions in Swift's Modifiers. The two remaining codes
 -- represent the val/var keywords, which do not set bits in Modifiers.
-def public : Modifier := 0
+def «public» : Modifier := 0
 def internal : Modifier := 1
 def «private» : Modifier := 2
 def «protected» : Modifier := 3
@@ -278,8 +278,8 @@ structure Diagnostic where
 abbrev Occurrence := Modifier × Nat
 
 def conflictPairs : List (Modifier × Modifier) := [
-  (.private, .public), (.private, .internal), (.private, .protected),
-  (.public, .internal), (.public, .protected), (.internal, .protected),
+  (.private, .«public»), (.private, .internal), (.private, .protected),
+  (.«public», .internal), (.«public», .protected), (.internal, .protected),
   (.abstract, .final), (.sealed, .final), (.final, .open), (.sealed, .open), (.sealed, .inner),
   (.data, .inner), (.data, .open), (.data, .abstract), (.data, .sealed), (.data, .value),
   (.inline, .data), (.value, .inline), (.private, .open), (.private, .abstract),
@@ -294,10 +294,10 @@ theorem conflicts_symmetric (a b : Modifier) : conflicts a b = conflicts b a :=
 
 theorem conflicts_iff (a b : Modifier) :
     conflicts a b = true ↔ (a, b) ∈ conflictPairs ∨ (b, a) ∈ conflictPairs := by
-  simp [conflicts, List.contains_iff_mem]
+  simp [conflicts]
 
 def constructorPropertyModifiers : List Modifier := [
-  .public, .private, .internal, .protected, .open, .final, .override,
+  .«public», .private, .internal, .protected, .open, .final, .override,
   .actual, .external, .lateinit, .const
 ]
 
@@ -421,7 +421,7 @@ def localInterfaceRule (modifier : Modifier) : Option DiagnosticKind :=
   if [.private, .internal, .protected].contains modifier then some .localInterfaceFunctionInapplicable
   else if modifier == .external then some .localInterfaceClassInapplicable
   else if isPropertyMarker modifier ||
-      [.funModifier, .public, .open, .abstract, .sealed, .expect, .actual].contains modifier then none
+      [.funModifier, .«public», .open, .abstract, .sealed, .expect, .actual].contains modifier then none
   else some .localInterfaceInapplicable
 
 def localInterfacePlan (entries : List Occurrence) : List Diagnostic :=
@@ -460,7 +460,7 @@ theorem early_conflict_replaces_inapplicability (site : ParameterSite) (entries 
     parameterRules site entries firstInline (modifier, index) = [⟨index, .conflict partner.2⟩] := by
   unfold parameterRules
   simp only [notVararg, notInline, notLegal, notAbstract, earlier, Bool.false_eq_true,
-    if_false, Option.isNone, List.nil_append, conflictDiagnostic]
+    ite_false, Option.isNone, List.nil_append, conflictDiagnostic]
 
 theorem inline_gate_precedes_conflict (site : ParameterSite) (entries : List Occurrence)
     (modifier : Modifier) (index : Nat) (partner : Occurrence)
@@ -688,7 +688,7 @@ decreasing_by all_goals (simp_wf; omega)
 private theorem collectBounds (bytes : ByteArray) (position : Nat) (spans : Array (Nat × Nat))
     (valid : ∀ span ∈ spans, span.1 ≤ span.2 ∧ span.2 ≤ bytes.size) :
     ∀ span ∈ collect bytes position spans, span.1 ≤ span.2 ∧ span.2 ≤ bytes.size := by
-  fun_induction collect <;> rw [collect] <;> simp (config := { zetaDelta := true }) only [*, ↓reduceIte, Bool.false_eq_true]
+  fun_induction collect
   case case1 =>
     rename_i position spans inBounds byte quoted next close closes lower ih
     apply ih
@@ -907,7 +907,7 @@ theorem scanBoundaryBounds (startBefore : segmentStart ≤ index) (indexBefore :
           (labelColonIndex := observeLabelColon input index depth labelColonIndex) (by omega) (by omega)
         exact advanced
     · have atEnd : index = segmentEnd := by omega
-      simp [scanBoundary, beforeEnd, atEnd]
+      simp [scanBoundary, atEnd]
       have typeBounds := parameterTypeStartBounds input segmentStart segmentEnd labelColonIndex (by omega)
       omega
 
@@ -916,7 +916,7 @@ theorem nextBoundaryBounds (ordered : segmentStart ≤ segmentEnd)
     segmentStart ≤ result.separator ∧ result.separator ≤ segmentEnd ∧
       segmentStart ≤ result.typeStart ∧ result.typeStart ≤ result.separator := by
   unfold nextBoundary at boundary
-  simp only [if_pos ordered, Option.some.injEq] at boundary
+  simp only [ite_eq_left ordered, Option.some.injEq] at boundary
   subst result
   exact scanBoundaryBounds (input := input) (by omega) (by omega)
 
@@ -1062,7 +1062,7 @@ theorem defaultValueSeparatorHitInRange (ordered : segmentStart ≤ segmentEnd)
     (hit : defaultValueSeparator input segmentStart segmentEnd = some result) :
     segmentStart ≤ result ∧ result < segmentEnd := by
   unfold defaultValueSeparator at hit
-  simp only [if_pos ordered] at hit
+  simp only [ite_eq_left ordered] at hit
   exact scanDefaultValueSeparatorBounds input segmentEnd segmentStart {} (segmentEnd - segmentStart)
     result (by omega) hit
 

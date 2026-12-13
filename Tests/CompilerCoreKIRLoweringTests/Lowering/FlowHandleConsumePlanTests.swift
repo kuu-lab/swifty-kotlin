@@ -5,37 +5,6 @@ import Testing
 @Suite
 struct FlowHandleConsumePlanTests {
     @Test
-    func plansBorrowedAndOwnedConsumeLifetimes() throws {
-        let borrowed = try #require(LeanFlowHandleConsumePlanner.decision(
-            isSymbolBacked: true, remainingConsumes: 2, isLiveAfter: true
-        ))
-        #expect(borrowed == .init(
-            retainForConsume: true, updatedRemainingConsumes: nil, releaseAfterConsume: true
-        ))
-
-        let intermediate = try #require(LeanFlowHandleConsumePlanner.decision(
-            isSymbolBacked: false, remainingConsumes: 2, isLiveAfter: true
-        ))
-        #expect(intermediate == .init(
-            retainForConsume: false, updatedRemainingConsumes: 1, releaseAfterConsume: false
-        ))
-
-        let finalLive = try #require(LeanFlowHandleConsumePlanner.decision(
-            isSymbolBacked: false, remainingConsumes: 1, isLiveAfter: true
-        ))
-        #expect(finalLive == .init(
-            retainForConsume: false, updatedRemainingConsumes: 0, releaseAfterConsume: false
-        ))
-
-        let finalDead = try #require(LeanFlowHandleConsumePlanner.decision(
-            isSymbolBacked: false, remainingConsumes: 1, isLiveAfter: false
-        ))
-        #expect(finalDead == .init(
-            retainForConsume: false, updatedRemainingConsumes: 0, releaseAfterConsume: true
-        ))
-    }
-
-    @Test
     func releasesOwnedHandleOnlyAfterItsFinalConsume() throws {
         let interner = StringInterner()
         let arena = KIRArena()

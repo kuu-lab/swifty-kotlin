@@ -7,8 +7,6 @@ typedef struct {
     scope_query_fn query;
 } scope_callbacks;
 
-extern uint8_t kswiftk_lean_callable_invocation_scope_compute(size_t context, uint8_t is_local);
-
 size_t kswiftk_lean_callable_invocation_scope_query(size_t context, uint8_t kind, size_t index) {
     const scope_callbacks *callbacks = (const scope_callbacks *)context;
     return callbacks->query(callbacks->state, kind, index);

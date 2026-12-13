@@ -2,8 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_obj_res kswiftk_lean_diagnostic_json_quote(lean_obj_arg text);
-
 uint8_t *kswiftk_lean_parser_quote_diagnostic_json(
     const uint8_t *bytes, size_t count, size_t *written) {
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
