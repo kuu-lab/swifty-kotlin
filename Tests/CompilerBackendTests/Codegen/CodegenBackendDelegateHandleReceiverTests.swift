@@ -1,0 +1,60 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerBackend
+import Testing
+
+@Suite(.serialized)
+struct CodegenBackendDelegateHandleReceiverTests {
+    @Test
+    func delegatedGetAndSetUseOwnerStorageAtO0AndO2WithoutStdlib() throws {
+        let source = """
+        class MutableDelegate(private var current: Int) {
+            operator fun getValue(thisRef: Any?, property: Any?): Int = current
+            operator fun setValue(thisRef: Any?, property: Any?, value: Int) { current = value }
+        }
+
+        var topLevelValue: Int by MutableDelegate(1)
+        object Singleton { var value: Int by MutableDelegate(2) }
+        class Holder(initial: Int) { var value: Int by MutableDelegate(initial) }
+
+        fun requireValue(condition: Boolean) {
+            if (!condition) {
+                val failure: Any? = null
+                failure!!
+            }
+        }
+
+        fun main() {
+            val first = Holder(3)
+            val second = Holder(4)
+            first.value = 5
+            second.value = 6
+            requireValue(first.value == 5 && second.value == 6)
+
+            topLevelValue = 7
+            requireValue(topLevelValue == 7)
+            Singleton.value = 8
+            requireValue(Singleton.value == 8)
+
+            val firstObject = object { var value: Int by MutableDelegate(9) }
+            val secondObject = object { var value: Int by MutableDelegate(10) }
+            firstObject.value = 11
+            secondObject.value = 12
+            requireValue(firstObject.value == 11 && secondObject.value == 12)
+        }
+        """
+
+        for optLevel in [OptimizationLevel.O0, .O2] {
+            try assertKotlinOutput(
+                source,
+                moduleName: "DelegateHandleReceiverO\(optLevel.rawValue)",
+                expected: "",
+                optLevel: optLevel,
+                includeStdlib: false,
+                allowDefaultStdlibLibrary: false,
+                prepareTestStdlibCache: false
+            )
+        }
+    }
+}
+#endif

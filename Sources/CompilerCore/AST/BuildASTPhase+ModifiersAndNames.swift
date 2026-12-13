@@ -28,46 +28,26 @@ extension BuildASTPhase {
         diagnoseRepeats: Bool = true
     ) -> Modifiers {
         let tokens = collectTokens(from: nodeID, in: arena)
+        guard let scan = LeanParser.scanASTDeclarationModifierPrefix(tokens) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
+            return []
+        }
         var modifiers: Modifiers = []
-        var depth = BracketDepth()
-        var index = 0
-        while index < tokens.count {
-            let token = tokens[index]
-            depth.track(token.kind)
-            if depth.isAtTopLevel, case let .keyword(keyword) = token.kind {
-                switch keyword {
-                case .fun:
-                    if let nextKeywordIndex = firstTopLevelKeywordIndex(in: tokens, after: index),
-                       case .keyword(.interface) = tokens[nextKeywordIndex].kind {
-                        modifiers.insert(.funModifier)
-                        index += 1
-                        continue
-                    }
-                    return modifiers
-                case .class, .object, .interface, .val, .var, .typealias:
-                    return modifiers
-                default:
-                    break
-                }
+        for index in scan.modifierIndices {
+            if let modifier = modifier(from: tokens[index]) {
+                modifiers.insert(modifier)
             }
-            if depth.isAtTopLevel, let modifier = modifier(from: token) {
-                let isQualifiedNameSegment =
-                    (index > 0 && tokens[index - 1].kind == .symbol(.dot))
-                    || (index + 1 < tokens.count && tokens[index + 1].kind == .symbol(.dot))
-                if !isQualifiedNameSegment {
-                    let inserted = modifiers.insert(modifier).inserted
-                    if diagnoseRepeats, !inserted,
-                       case let .keyword(keyword) = token.kind
-                    {
-                        diagnostics?.error(
-                            "KSWIFTK-SEMA-0448",
-                            "repeated '\(keyword.rawValue)'.",
-                            range: token.range
-                        )
-                    }
-                }
+        }
+        if diagnoseRepeats {
+            for index in scan.repeatedIndices {
+                let token = tokens[index]
+                guard case let .keyword(keyword) = token.kind else { continue }
+                diagnostics?.error(
+                    "KSWIFTK-SEMA-0448",
+                    "repeated '\(keyword.rawValue)'.",
+                    range: token.range
+                )
             }
-            index += 1
         }
         return modifiers
     }
@@ -100,23 +80,11 @@ extension BuildASTPhase {
         matching target: Keyword
     ) -> SourceRange? {
         let tokens = collectTokens(from: nodeID, in: arena)
-        var depth = BracketDepth()
-        for index in tokens.indices {
-            let token = tokens[index]
-            depth.track(token.kind)
-            if depth.isAtTopLevel, case let .keyword(keyword) = token.kind {
-                if keyword == target {
-                    return token.range
-                }
-                switch keyword {
-                case .fun, .class, .object, .interface, .val, .var, .typealias:
-                    return nil
-                default:
-                    break
-                }
-            }
+        guard let scan = LeanParser.scanASTDeclarationModifierPrefix(tokens, target: target) else {
+            LeanParser.reportUnavailable(diagnostics, at: tokens.first?.range)
+            return nil
         }
-        return nil
+        return scan.targetIndex.map { tokens[$0].range }
     }
 
     func extractQualifiedPath(

@@ -15,7 +15,7 @@ extension BuildKIRRegressionTests {
         }
         fun read(): Long = 1L.scaled
         fun readNullable(value: Long?): Long? = value?.scaled
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let getter = try #require(findAllKIRFunctions(in: module).first {
@@ -61,7 +61,7 @@ extension BuildKIRRegressionTests {
             import factories.Factory.Companion.score
             fun main() { println(2.score) }
             """,
-        ])
+        ], includeStdlib: true)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let getter = try #require(findAllKIRFunctions(in: module).first {
@@ -93,7 +93,7 @@ extension BuildKIRRegressionTests {
                 set(value) { stored = value - this - offset }
             fun use() { 2.score = 10; 2.score += 3; println(2.score) }
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let functions = findAllKIRFunctions(in: module)
@@ -133,7 +133,7 @@ extension BuildKIRRegressionTests {
             val Int.score: Int get() = this + offset
             fun use(): Int { val block = { 3.score }; return block() }
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
         let getter = try #require(functions.first { $0.name == KnownCompilerNames(interner: ctx.interner).get })
@@ -164,7 +164,7 @@ extension BuildKIRRegressionTests {
             }
             oo.probe()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -198,7 +198,7 @@ extension BuildKIRRegressionTests {
         class Derived : Base() {
             override val Int.score: Int get() = this + 20
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let body = try findKIRFunctionBody(named: "use", in: module, interner: ctx.interner)
@@ -227,7 +227,7 @@ extension BuildKIRRegressionTests {
             fun Int.plusOffset(): Int = this + offset
             fun use(n: Int): Int = n.plusOffset()
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let function = try #require(findAllKIRFunctions(in: module).first {
             $0.name == ctx.interner.intern("plusOffset")
@@ -256,7 +256,7 @@ extension BuildKIRRegressionTests {
             fun Int.plusOffset(extra: Int = offset): Int = this + offset + extra
             fun use(n: Int): Int = n.plusOffset()
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let original = try findKIRFunction(named: "plusOffset", in: module, interner: ctx.interner)
         let stub = try #require(findAllKIRFunctions(in: module).first {
@@ -281,7 +281,7 @@ extension BuildKIRRegressionTests {
                 return block()
             }
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
         let member = try #require(functions.first {
@@ -303,7 +303,7 @@ extension BuildKIRRegressionTests {
         class C(private var offset: Int) {
             fun Int.capture(): () -> Int = { this + offset }
         }
-        """)
+        """, includeStdlib: true)
         _ = try #require(ctx.kir)
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first)
         #expect(lambda.params.count == 2)
@@ -323,7 +323,7 @@ extension BuildKIRRegressionTests {
         class C(private val offset: Int) {
             fun C.capture(): () -> Int = { offset + this@C.offset }
         }
-        """)
+        """, includeStdlib: true)
         _ = try #require(ctx.kir)
         let lambda = try #require(findKIRLambdaFunctions(in: ctx).first)
         #expect(lambda.params.count == 2)
@@ -345,7 +345,7 @@ extension BuildKIRRegressionTests {
             fun C.sum(): Int = offset + this@C.offset
             fun use(other: C): Int = other.sum()
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let function = try #require(findAllKIRFunctions(in: module).first {
             $0.name == KnownCompilerNames(interner: ctx.interner).sum
@@ -364,7 +364,7 @@ extension BuildKIRRegressionTests {
                 return helper()
             }
         }
-        """)
+        """, includeStdlib: true)
         let module = try #require(ctx.kir)
         let helper = try #require(findAllKIRFunctions(in: module).first {
             $0.name == ctx.interner.intern("helper")
@@ -393,7 +393,7 @@ extension BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -453,7 +453,7 @@ extension BuildKIRRegressionTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
@@ -501,7 +501,7 @@ extension BuildKIRRegressionTests {
 
 extension BuildKIRRegressionTests {
     @Test func testImplicitReceiverSyntheticMemberPropertyLowersToReceiverCall() throws {
-        let ctx = try kirContext(from: KotlinSourceFixtures.implicitReceiverSyntheticMemberProperty)
+        let ctx = try kirContext(from: KotlinSourceFixtures.implicitReceiverSyntheticMemberProperty, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let collections = [ctx.interner.intern("kotlin"), ctx.interner.intern("collections")]
@@ -535,7 +535,7 @@ extension BuildKIRRegressionTests {
             println(l.run { myProp })
             println(l.run { first })
         }
-        """)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let module = try #require(ctx.kir)
         let forbidden = Set(sema.symbols.lookupByShortName(

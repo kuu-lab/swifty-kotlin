@@ -14,7 +14,7 @@ import Testing
         "fun main() { println(try { 1 } finally { 2 } + 3) }",
     ])
     func acceptsTryExpressionsWithPostfixChaining(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -26,7 +26,7 @@ import Testing
         "fun main() { try { work() } finally { } garbage }",
     ])
     func rejectsInvalidTryExpressions(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)

@@ -35,6 +35,7 @@ struct FunInterfaceDelegateInferenceTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: useArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)
@@ -67,6 +68,7 @@ struct FunInterfaceDelegateInferenceTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: useArtifact ? .executable : .kirDump,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: useArtifact
             )
             try runSema(ctx)

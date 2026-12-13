@@ -41,7 +41,7 @@ struct CompilerPluginSamWithReceiverTests {
             }
         }
         """
-        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "sam-with-receiver lambda with `this.add(32)` must compile cleanly, got: \(errors.map(\.message))")
     }
@@ -70,7 +70,7 @@ struct CompilerPluginSamWithReceiverTests {
             }
         }
         """
-        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], emit: .kirDump, frontendFlags: [])
+        let ctx = try semaContext(from: [source], expecting: [.error(atLeast: true)], emit: .kirDump, frontendFlags: [], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(!errors.isEmpty, "Without sam-with-receiver plugin, `this.add(32)` must fail")
     }
@@ -99,7 +99,7 @@ struct CompilerPluginSamWithReceiverTests {
             }
         }
         """
-        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag])
+        let ctx = try loweringContext(from: [source], emit: .kirDump, frontendFlags: [pluginFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Multi-param sam-with-receiver must pass remaining args properly, got: \(errors.map(\.message))")
     }
@@ -138,7 +138,8 @@ struct CompilerPluginSamWithReceiverTests {
             let ctx = makeCompilationContext(
                 inputs: paths,
                 emit: .kirDump,
-                frontendFlags: flags
+                frontendFlags: flags,
+                includeStdlib: true
             )
             try runSema(ctx)
             let errors = diagnosticsForPath(paths[0], in: ctx).filter { $0.severity == .error }

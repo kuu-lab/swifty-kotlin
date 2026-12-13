@@ -142,53 +142,49 @@ package enum KlibVariance: Int { case `in` = 0, out = 1, invariant = 2 }
 /// is declaration-specific.
 package struct KlibIrFlags {
     package let raw: UInt64
+    private let decoded: KlibIrFlagsResult
 
-    package init(raw: UInt64) { self.raw = raw }
+    package init(raw: UInt64) {
+        self.raw = raw
+        self.decoded = requireLeanResult(LeanParser.klibIrFlags(raw: raw))
+    }
 
-    package var visibility: KlibVisibility { KlibVisibility(rawValue: field(1, width: 3)) ?? .public }
-    package var modality: KlibModality { KlibModality(rawValue: field(4, width: 2)) ?? .final }
+    package var visibility: KlibVisibility { KlibVisibility(rawValue: Int(decoded.visibility)) ?? .public }
+    package var modality: KlibModality { KlibModality(rawValue: Int(decoded.modality)) ?? .final }
 
-    package var classKind: KlibClassKind { KlibClassKind(rawValue: field(6, width: 3)) ?? .class }
-    package var isData: Bool { bit(10) }
-    package var isExpectClass: Bool { bit(12) }
-    package var isValueClass: Bool { bit(13) }
-    package var isFunInterface: Bool { bit(14) }
+    package var classKind: KlibClassKind { KlibClassKind(rawValue: Int(decoded.classKind)) ?? .class }
+    package var isData: Bool { decoded.isData }
+    package var isExpectClass: Bool { decoded.isExpectClass }
+    package var isValueClass: Bool { decoded.isValueClass }
+    package var isFunInterface: Bool { decoded.isFunInterface }
 
-    package var memberKind: KlibMemberKind { KlibMemberKind(rawValue: field(6, width: 2)) ?? .declaration }
-    package var isOperator: Bool { bit(8) }
-    package var isInfix: Bool { bit(9) }
-    package var isInline: Bool { bit(10) }
-    package var isTailrec: Bool { bit(11) }
-    package var isExternalFunction: Bool { bit(12) }
-    package var isSuspend: Bool { bit(13) }
-    package var isExpectFunction: Bool { bit(14) }
-    package var hasNonStableParameterNames: Bool { bit(15) }
+    package var memberKind: KlibMemberKind { KlibMemberKind(rawValue: Int(decoded.memberKind)) ?? .declaration }
+    package var isOperator: Bool { decoded.isOperator }
+    package var isInfix: Bool { decoded.isInfix }
+    package var isInline: Bool { decoded.isInline }
+    package var isTailrec: Bool { decoded.isTailrec }
+    package var isExternalFunction: Bool { decoded.isExternalFunction }
+    package var isSuspend: Bool { decoded.isSuspend }
+    package var isExpectFunction: Bool { decoded.isExpectFunction }
+    package var hasNonStableParameterNames: Bool { decoded.hasNonStableParameterNames }
     /// `IrFlags.IS_PRIMARY` for constructors (aliases the function's
     /// non-stable-names bit).
-    package var isPrimaryConstructor: Bool { bit(15) }
-    package var isVar: Bool { bit(8) }
-    package var isConst: Bool { bit(11) }
-    package var isExpectProperty: Bool { bit(16) }
-    package var isInlineAccessor: Bool { bit(8) }
+    package var isPrimaryConstructor: Bool { decoded.isPrimaryConstructor }
+    package var isVar: Bool { decoded.isVar }
+    package var isConst: Bool { decoded.isConst }
+    package var isExpectProperty: Bool { decoded.isExpectProperty }
+    package var isInlineAccessor: Bool { decoded.isInlineAccessor }
 
-    package var typeParameterVariance: KlibVariance { KlibVariance(rawValue: field(1, width: 2)) ?? .invariant }
-    package var isReified: Bool { bit(3) }
+    package var typeParameterVariance: KlibVariance { KlibVariance(rawValue: Int(decoded.typeParameterVariance)) ?? .invariant }
+    package var isReified: Bool { decoded.isReified }
 
-    package var isActual: Bool { bit(4) }
+    package var isActual: Bool { decoded.isActual }
 
-    package var isFinalField: Bool { bit(4) }
-    package var isStaticField: Bool { bit(6) }
-    package var isFakeOverrideField: Bool { bit(7) }
+    package var isFinalField: Bool { decoded.isFinalField }
+    package var isStaticField: Bool { decoded.isStaticField }
+    package var isFakeOverrideField: Bool { decoded.isFakeOverrideField }
 
-    package var isLocalVar: Bool { bit(1) }
-
-    private func bit(_ index: Int) -> Bool {
-        (raw >> index) & 1 == 1
-    }
-
-    private func field(_ offset: Int, width: Int) -> Int {
-        Int((raw >> offset) & ((1 << width) - 1))
-    }
+    package var isLocalVar: Bool { decoded.isLocalVar }
 }
 
 package enum KlibTypeNullability: Int {

@@ -70,7 +70,7 @@ struct BuildKIRRegressionTests {
             """,
         ]
 
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
 
         return ctx
@@ -114,7 +114,7 @@ struct BuildKIRRegressionTests {
             """,
         ]
 
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToLowering(ctx)
 
         return ctx
@@ -124,7 +124,7 @@ struct BuildKIRRegressionTests {
         try Self._sharedBuildKIRLoweredCtx.get()
     }
     @Test func testLoadSourcesPhaseReportsMissingInputsAndUnreadableFiles() {
-        let emptyCtx = makeCompilationContext(inputs: [])
+        let emptyCtx = makeCompilationContext(inputs: [], includeStdlib: true)
         #expect(throws: (any Error).self) { try LoadSourcesPhase().run(emptyCtx) }
         #expect(emptyCtx.diagnostics.diagnostics.last?.code == "KSWIFTK-SOURCE-0001")
 
@@ -132,7 +132,7 @@ struct BuildKIRRegressionTests {
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("kt")
             .path
-        let missingCtx = makeCompilationContext(inputs: [missingPath])
+        let missingCtx = makeCompilationContext(inputs: [missingPath], includeStdlib: true)
         #expect(throws: (any Error).self) { try LoadSourcesPhase().run(missingCtx) }
         #expect(missingCtx.diagnostics.diagnostics.last?.code == "KSWIFTK-SOURCE-0002")
     }
@@ -149,7 +149,7 @@ struct BuildKIRRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(module.executedLowerings == [
@@ -317,7 +317,7 @@ struct BuildKIRRegressionTests {
         }
         fun useOperator(a: Vec, b: Vec): Vec = a + b
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -386,7 +386,7 @@ struct BuildKIRRegressionTests {
         }
         fun useMemberCall(a: Vec, b: Vec): Vec = a.plus(b)
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -441,7 +441,7 @@ struct BuildKIRRegressionTests {
         }
         fun useUnary(a: Vec): Vec = -a
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
