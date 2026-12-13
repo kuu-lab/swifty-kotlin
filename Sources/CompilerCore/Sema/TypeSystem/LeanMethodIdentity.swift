@@ -69,11 +69,7 @@ enum LeanMethodIdentity {
         case kClass = 9
 
         func encoded(_ nullability: Nullability, suspend: Bool = false, hasReceiver: Bool = false) -> UInt64 {
-            let nullable: UInt64 = switch nullability {
-            case .nonNull: 0
-            case .nullable: 1
-            case .platformType: 2
-            }
+            let nullable = UInt64(nullability.transportOrdinal)
             return rawValue | (nullable << 8) | (suspend ? 1 << 10 : 0) | (hasReceiver ? 1 << 11 : 0)
         }
     }

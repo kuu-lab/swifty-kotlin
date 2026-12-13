@@ -30,6 +30,13 @@ public final class SourceManager: @unchecked Sendable {
 
     public init() {}
 
+    func makeSnapshotCopy() -> SourceManager {
+        let copy = SourceManager()
+        copy.files = files
+        copy.fileIDByPath = fileIDByPath
+        return copy
+    }
+
     public func addFile(path: String, contents: Data, origin: SourceOrigin = .user) -> FileID {
         if let existingID = fileIDByPath[path] {
             let index = Int(existingID.rawValue)

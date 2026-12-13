@@ -35,7 +35,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
                 marker = true
             }
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -57,7 +57,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
         class Box {
             constructor() { runPlain { return } }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -69,7 +69,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
         class Box {
             constructor() { run2 { return \(value) } }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], allowDefaultStdlibLibrary: false)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true, allowDefaultStdlibLibrary: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0042", in: ctx)
     }
 
@@ -85,7 +85,7 @@ struct SecondaryConstructorInlineNonLocalReturnTests {
                 value = 1
             }
         }
-        """, allowDefaultStdlibLibrary: false)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: false)
 
         try runSema(ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0424", in: ctx)
@@ -330,7 +330,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
             actual open class HeaderCtor(message: String): IP
             actual open class NoSupertype actual constructor(message: String)
             """,
-        ])
+        ], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected all matching expect/actual classes to pair, got: \(errors)")
@@ -364,7 +364,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
             actual interface Other
             actual class C actual constructor(message: String): Other
             """,
-        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)])
+        ], expecting: [.anySeverity("KSWIFTK-MPP-UNRESOLVED", atLeast: true)], includeStdlib: true)
 
         let errorCodes = ctx.diagnostics.diagnostics.compactMap { diagnostic -> String? in
             guard diagnostic.severity == .error else { return nil }
