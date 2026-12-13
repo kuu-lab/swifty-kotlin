@@ -23,7 +23,7 @@ func runtime_test_coroutine_scope_async20(_ continuation: Int, _ outThrown: Unsa
 
 /// Deterministic runtime-level regression for `coroutineScope { async { 10 }; async { 20 } }`.
 /// Uses the public C ABI for scope/async/await, mirroring the Kotlin diff case
-/// `Scripts/diff_cases/coroutine_scope.kt` without relying on the compiler or JVM.
+/// `Tests/SharedFixtures/Kotlin/coroutine_scope.kt` without relying on the compiler or JVM.
 @_cdecl("runtime_test_coroutine_scope_sum")
 func runtime_test_coroutine_scope_sum(_ continuation: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
     let scope = kk_coroutine_scope_new()

@@ -220,7 +220,7 @@ struct BundledStdlibTemplateTests {
     @Test
     func testBrokenTemplateEmits0102AndThrows() throws {
         try withStdlibResources(["kotlin/x/Foo.kt.tmpl": "//@ body\n"]) { root in
-            let ctx = makeCompilationContext(inputs: [])
+            let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
             #expect(throws: (any Error).self) {
                 try LoadSourcesPhase().injectBundledStdlib(into: ctx, resourcePath: root)
             }

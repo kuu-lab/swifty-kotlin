@@ -16,20 +16,24 @@ extension CallTypeChecker {
             return parameterType
         }
         let isConstructor = sema.symbols.symbol(candidate)?.kind == .constructor
-        let typeArgOffset: Int = if isConstructor,
-                                    let owner = sema.symbols.parentSymbol(for: candidate) {
-            sema.types.enclosingTypeParameterSymbols(for: owner).count
-        } else if isConstructor {
-            0
-        } else {
-            signature.classTypeParameterCount
+        let constructorOwner = isConstructor ? sema.symbols.parentSymbol(for: candidate) : nil
+        let enclosingOwnerTypeParameterCount = constructorOwner.map {
+            sema.types.enclosingTypeParameterSymbols(for: $0).count
+        } ?? 0
+        guard let assignmentTargets = LeanParser.explicitTypeArgumentAssignmentTargets(
+            argumentValidities: explicitTypeArgs.map { $0 != TypeID.invalid },
+            isConstructor: isConstructor,
+            hasConstructorOwner: constructorOwner != nil,
+            enclosingOwnerTypeParameterCount: enclosingOwnerTypeParameterCount,
+            memberClassTypeParameterCount: signature.classTypeParameterCount,
+            typeParameterCount: signature.typeParameterSymbols.count
+        ) else {
+            preconditionFailure("Lean explicit type argument assignment is unavailable")
         }
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
         var substitution: [TypeVarID: TypeID] = [:]
         for (idx, explicitTypeArg) in explicitTypeArgs.enumerated() {
-            guard explicitTypeArg != TypeID.invalid else { continue }
-            let symbolIndex = typeArgOffset + idx
-            guard symbolIndex < signature.typeParameterSymbols.count else { break }
+            guard let symbolIndex = assignmentTargets[idx] else { continue }
             let sym = signature.typeParameterSymbols[symbolIndex]
             if let typeVar = typeVarBySymbol[sym] {
                 substitution[typeVar] = explicitTypeArg

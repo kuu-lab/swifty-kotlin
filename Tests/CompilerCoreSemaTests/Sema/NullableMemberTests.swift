@@ -21,7 +21,7 @@ struct NullableUpperBoundMemberResolutionTests {
 
         fun <T : Number?> numberToIntWithoutNullCheck(value: T): Int = value.toInt()
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected only the unguarded call to fail: \(errors)")
@@ -80,7 +80,7 @@ struct NullableUpperBoundMemberResolutionTests {
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected nullable Comparable bound comparisons to resolve: \(errors)")
@@ -119,7 +119,7 @@ struct NullableUpperBoundMemberResolutionTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -142,7 +142,7 @@ struct NullableUpperBoundMemberResolutionTests {
             }
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: true)
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected only the mismatched stringText reference to fail: \(errors)")
@@ -299,7 +299,7 @@ struct NullableComparableSubtypeTests {
             val d: Comparable<in String>? = s
         }
         \(assignments)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -312,7 +312,7 @@ struct NullableComparableSubtypeTests {
         "fun bad(value: String?) { val result: Comparable<in String?>? = value }",
     ])
     func invalidComparableAssignmentsAreRejected(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468", "\(errors)")

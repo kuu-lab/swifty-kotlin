@@ -140,7 +140,7 @@ public final class LoadSourcesPhase: CompilerPhase {
             try validateStdlibLibraryPath(stdlibLibraryPath, ctx: ctx)
         }
 
-        if ctx.options.includeStdlib {
+        if ctx.options.includeStdlib && ctx.stdlibSemaSnapshot == nil {
             try injectBundledStdlib(into: ctx)
         }
 
@@ -223,7 +223,7 @@ public final class LexPhase: CompilerPhase {
 
     public func run(_ ctx: CompilationContext) throws {
         let fileIDs = ctx.sourceManager.fileIDs()
-            .filter { ctx.needsRecompilation(fileID: $0) }
+            .filter { ctx.needsRecompilation(fileID: $0) && ctx.stdlibSemaSnapshot?.contains($0) != true }
             .sorted(by: { $0.rawValue < $1.rawValue })
         let interner = ctx.interner
         let diagnostics = ctx.diagnostics
@@ -481,7 +481,7 @@ public final class BuildASTPhase: CompilerPhase {
     }
 
     private func makeArena(_ ctx: CompilationContext) -> ASTArena {
-        if let state = ctx.incrementalFrontendState {
+        if let state = ctx.stdlibSemaSnapshot?.frontendState ?? ctx.incrementalFrontendState {
             return ASTArena(snapshot: state.arenaSnapshot)
         }
         return ASTArena()
@@ -720,7 +720,7 @@ public final class BuildASTPhase: CompilerPhase {
         fileRangesByFile: [Int32: SourceRange?],
         allDeclsByFile: [Int32: [DeclID]]
     ) {
-        if let state = ctx.incrementalFrontendState {
+        if let state = ctx.stdlibSemaSnapshot?.frontendState ?? ctx.incrementalFrontendState {
             finalizeIncrementalAST(
                 ctx: ctx,
                 state: state,
@@ -800,7 +800,11 @@ public final class BuildASTPhase: CompilerPhase {
         }
 
         let reusedFiles = state.files.filter { !changedRawIDs.contains($0.fileID.rawValue) }
-        let files = (reusedFiles + changedFiles).sorted(by: { $0.fileID.rawValue < $1.fileID.rawValue })
+        let files = if ctx.stdlibSemaSnapshot != nil {
+            changedFiles + reusedFiles
+        } else {
+            (reusedFiles + changedFiles).sorted(by: { $0.fileID.rawValue < $1.fileID.rawValue })
+        }
         let currentRawIDs = Set(ctx.sourceManager.fileIDs().map(\.rawValue))
         activeDeclsByFile = activeDeclsByFile.filter { currentRawIDs.contains($0.key) }
         tokenCountsByFile = tokenCountsByFile.filter { currentRawIDs.contains($0.key) }

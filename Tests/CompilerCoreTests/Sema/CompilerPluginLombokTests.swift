@@ -96,7 +96,7 @@ struct CompilerPluginLombokTests {
         }
         """
 
-        let ctx = try semaContext(from: [lombokStubs, userSource], emit: .kirDump)
+        let ctx = try semaContext(from: [lombokStubs, userSource], emit: .kirDump, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
 
@@ -146,7 +146,7 @@ struct CompilerPluginLombokTests {
         }
         """
 
-        let ctx = try semaContext(from: [lombokStubs, slf4jStub, userSource], emit: .kirDump)
+        let ctx = try semaContext(from: [lombokStubs, slf4jStub, userSource], emit: .kirDump, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
 
@@ -195,7 +195,7 @@ struct CompilerPluginLombokTests {
         }
         """
 
-        let ctx = try semaContext(from: [lombokStubs, accessorsStub, userSource], emit: .kirDump, frontendFlags: ["plugin:org.jetbrains.kotlin.lombok:config=\(configPath)"])
+        let ctx = try semaContext(from: [lombokStubs, accessorsStub, userSource], emit: .kirDump, frontendFlags: ["plugin:org.jetbrains.kotlin.lombok:config=\(configPath)"], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected Sema errors: \(errors.map(\.message))")
 
