@@ -49,6 +49,8 @@ extension StdlibArtifactRegressionTests {
         class NonDefaultDerived : Base() {
             override fun setup() { value = 1 }
             var value = 42
+            var negativeFloat = -0.0f
+            var negativeDouble = -0.0
         }
 
         fun box(): String {
@@ -68,7 +70,10 @@ extension StdlibArtifactRegressionTests {
 
         fun main() {
             print(box())
-            if (NonDefaultDerived().value != 42) print("fail non-default initializer")
+            val nonDefault = NonDefaultDerived()
+            if (nonDefault.value != 42) print("fail non-default initializer")
+            if (nonDefault.negativeFloat.toRawBits() != (-0.0f).toRawBits()) print("fail negative Float zero")
+            if (nonDefault.negativeDouble.toRawBits() != (-0.0).toRawBits()) print("fail negative Double zero")
         }
         """
 
