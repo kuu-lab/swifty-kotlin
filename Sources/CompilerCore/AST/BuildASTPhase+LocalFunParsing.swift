@@ -206,31 +206,37 @@ extension BuildASTPhase {
 
         let receiverType = declarationReceiverType(from: funTokens, interner: interner, astArena: astArena)
 
+        let parameterEnd: Int
+        switch LeanParser.scanBalancedDelimiter(
+            in: funTokens, from: lParenIndex, open: .symbol(.lParen), close: .symbol(.rParen),
+            diagnostics: diagnostics
+        ) {
+        case let .matched(endIndex)?, let .exhausted(endIndex)?:
+            parameterEnd = endIndex
+        case .missingOpen?, nil:
+            return nil
+        }
+
         var valueParams: [ValueParamDecl] = []
         let parameterSite: ValueParameterSite = .function(
             inline: leadingModifiers.contains { $0.name == "inline" }
         )
-        var depth = BracketDepth()
-        var paramTokens: [Token] = []
-        var index = lParenIndex + 1
-        while index < funTokens.count {
-            let token = funTokens[index]
-            if token.kind == .symbol(.rParen), depth.paren == 0 {
-                break
+        var parameterStart = lParenIndex + 1
+        while parameterStart < parameterEnd {
+            guard let boundary = LeanParser.nextFunctionParameterBoundary(
+                in: funTokens, from: parameterStart, to: parameterEnd
+            ) else {
+                return nil
             }
-            depth.track(token.kind)
-            if token.kind == .symbol(.comma), depth.isAtTopLevel {
-                appendValueParameter(from: paramTokens, into: &valueParams, interner: interner, astArena: astArena,
-                                     allowsImplicitParameterTypes: isAnonymousFunction, site: parameterSite)
-                paramTokens.removeAll(keepingCapacity: true)
-            } else {
-                paramTokens.append(token)
-            }
-            index += 1
-        }
-        if !paramTokens.isEmpty {
-            appendValueParameter(from: paramTokens, into: &valueParams, interner: interner, astArena: astArena,
-                                 allowsImplicitParameterTypes: isAnonymousFunction, site: parameterSite)
+            appendValueParameter(
+                from: Array(funTokens[parameterStart..<boundary.separator]),
+                into: &valueParams,
+                interner: interner,
+                astArena: astArena,
+                allowsImplicitParameterTypes: isAnonymousFunction,
+                site: parameterSite
+            )
+            parameterStart = boundary.hasComma ? boundary.separator + 1 : parameterEnd
         }
         DeclarationPositionValidator.validateMultipleVarargParameters(
             valueParams,
@@ -238,10 +244,10 @@ extension BuildASTPhase {
             diagnostics: diagnostics
         )
 
-        guard index < funTokens.count, funTokens[index].kind == .symbol(.rParen) else {
+        guard parameterEnd < funTokens.endIndex else {
             return nil
         }
-        index += 1
+        var index = parameterEnd + 1
 
         if !isAnonymousFunction {
             for param in valueParams where param.type == nil {
@@ -281,38 +287,25 @@ extension BuildASTPhase {
             )
         }
 
+        guard let tail = LeanParser.localFunctionHeaderTail(
+            in: funTokens, from: index, allowsWhereClause: !typeParams.isEmpty, diagnostics: diagnostics
+        ) else {
+            return nil
+        }
         let returnType = parseReturnTypeAnnotation(
-            from: funTokens, index: &index, interner: interner, astArena: astArena,
-            allowsWhereClause: !typeParams.isEmpty
+            from: funTokens, start: index, end: tail.returnTypeEnd, interner: interner, astArena: astArena
         )
-
-        if !typeParams.isEmpty, index + 2 < funTokens.count,
-           funTokens[index].kind == .softKeyword(.where),
-           TypeRefParserCore.isTypeLikeNameToken(funTokens[index + 1].kind),
-           funTokens[index + 2].kind == .symbol(.colon)
-        {
-            var whereEnd = index + 1
-            var whereDepth = BracketDepth()
-            while whereEnd < funTokens.count {
-                let kind = funTokens[whereEnd].kind
-                if whereDepth.isAtTopLevel,
-                   kind == .symbol(.assign) || kind == .symbol(.lBrace) || kind == .symbol(.semicolon)
-                {
-                    break
-                }
-                whereDepth.track(kind)
-                whereEnd += 1
-            }
+        if tail.returnTypeEnd < tail.bodyStart {
             let clauses = parseWhereClauseEntries(
-                tokens: Array(funTokens[index ..< whereEnd]),
+                tokens: Array(funTokens[tail.returnTypeEnd ..< tail.bodyStart]),
                 startIndex: 0,
                 interner: interner,
                 astArena: astArena,
                 propertyAccessors: false
             )
             typeParams = applyWhereClauses(typeParams, whereClauses: clauses)
-            index = whereEnd
         }
+        index = tail.bodyStart
 
         let body: FunctionBody
         if let bodyOverride {
@@ -412,43 +405,19 @@ extension BuildASTPhase {
 
     private func parseReturnTypeAnnotation(
         from statementTokens: [Token],
-        index: inout Int,
+        start: Int,
+        end: Int,
         interner: StringInterner,
-        astArena: ASTArena,
-        allowsWhereClause: Bool = false
+        astArena: ASTArena
     ) -> TypeRefID? {
-        guard index < statementTokens.count, statementTokens[index].kind == .symbol(.colon) else {
-            return nil
-        }
-        let colonToken = statementTokens[index]
-        index += 1
-        var typeTokens: [Token] = []
-        var typeDepth = BracketDepth()
-        while index < statementTokens.count {
-            let token = statementTokens[index]
-            if typeDepth.isAtTopLevel {
-                if token.kind == .symbol(.lBrace) || token.kind == .symbol(.assign) {
-                    break
-                }
-                if allowsWhereClause,
-                   token.kind == .softKeyword(.where),
-                   index + 2 < statementTokens.count,
-                   TypeRefParserCore.isTypeLikeNameToken(statementTokens[index + 1].kind),
-                   statementTokens[index + 2].kind == .symbol(.colon)
-                {
-                    break
-                }
-            }
-            typeDepth.track(token.kind)
-            typeTokens.append(token)
-            index += 1
-        }
+        guard start < end else { return nil }
+        let typeTokens = Array(statementTokens[(start + 1) ..< end])
         guard let returnType = parseTypeRef(from: typeTokens, interner: interner, astArena: astArena) else {
-            let following = index < statementTokens.count ? statementTokens[index] : nil
+            let following = end < statementTokens.count ? statementTokens[end] : nil
             diagnostics?.error(
                 "KSWIFTK-PARSE-0020",
                 "Expected type after ':'.",
-                range: following?.range ?? colonToken.range
+                range: following?.range ?? statementTokens[start].range
             )
             return nil
         }

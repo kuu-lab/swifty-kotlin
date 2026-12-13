@@ -62,25 +62,16 @@ extension ExprLowerer {
             instructions.append(.copy(from: operandID, to: result))
             return result
         case .unaryMinus:
-            // IEEE floating-point negation must flip the sign bit so that
-            // `-(0.0) == -0.0`. Lowering it as `0.0 - x` is wrong because
-            // `0.0 - 0.0 == +0.0`. Use `x * -1.0`, which preserves the sign
-            // of zero, infinity and NaN. The result type of unary minus
-            // equals the operand type, so fall back to the operand's type
-            // when the unary expression itself has no recorded binding
-            // (e.g. inside expression-body function bodies).
             let negationType = boundType
                 ?? sema.bindings.exprTypes[operandExpr]
                 ?? arena.exprType(operandID)
             if let negationType,
                case let .primitive(primitiveKind, _) = sema.types.kind(of: negationType),
                primitiveKind == .double || primitiveKind == .float {
-                let negativeOne = arena.appendTemporary(type: negationType)
-                let literalValue: KIRExprKind = primitiveKind == .double ? .doubleLiteral(-1.0) : .floatLiteral(-1.0)
-                instructions.append(.constValue(result: negativeOne, value: literalValue))
-                let result = arena.appendTemporary(type: negationType)
-                instructions.append(.binary(op: .multiply, lhs: operandID, rhs: negativeOne, result: result))
-                return result
+                return emitFloatingPointNegation(
+                    operandID, primitive: primitiveKind, type: negationType,
+                    arena: arena, instructions: &instructions
+                )
             }
             let zero = arena.appendExpr(.intLiteral(0), type: intType)
             instructions.append(.constValue(result: zero, value: .intLiteral(0)))
@@ -94,6 +85,22 @@ extension ExprLowerer {
             instructions.append(.binary(op: .equal, lhs: operandID, rhs: falseValue, result: result))
             return result
         }
+    }
+
+    func emitFloatingPointNegation(
+        _ operand: KIRExprID,
+        primitive: PrimitiveType,
+        type: TypeID,
+        arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
+        // Subtracting from positive zero would turn -(+0.0) into +0.0.
+        let negativeOne = arena.appendTemporary(type: type)
+        let literal: KIRExprKind = primitive == .double ? .doubleLiteral(-1.0) : .floatLiteral(-1.0)
+        instructions.append(.constValue(result: negativeOne, value: literal))
+        let result = arena.appendTemporary(type: type)
+        instructions.append(.binary(op: .multiply, lhs: operand, rhs: negativeOne, result: result))
+        return result
     }
 
     func lowerIsCheckExpr(
@@ -146,11 +153,24 @@ extension ExprLowerer {
         guard negated else {
             return isResult
         }
+        return negateTypeTestResult(
+            isResult, boolType: boolType, resultType: boundType ?? boolType,
+            arena: arena, instructions: &instructions
+        )
+    }
+
+    func negateTypeTestResult(
+        _ value: KIRExprID,
+        boolType: TypeID,
+        resultType: TypeID,
+        arena: KIRArena,
+        instructions: inout [KIRInstruction]
+    ) -> KIRExprID {
         let falseValue = arena.appendExpr(.boolLiteral(false), type: boolType)
         instructions.append(.constValue(result: falseValue, value: .boolLiteral(false)))
-        let negatedResult = arena.appendTemporary(type: boundType ?? boolType)
-        instructions.append(.binary(op: .equal, lhs: isResult, rhs: falseValue, result: negatedResult))
-        return negatedResult
+        let result = arena.appendTemporary(type: resultType)
+        instructions.append(.binary(op: .equal, lhs: value, rhs: falseValue, result: result))
+        return result
     }
 
     private func checkableCastErasure(of type: TypeID, sema: SemaModule) -> TypeID? {

@@ -43,7 +43,7 @@ extension JVMProgramBuilder {
         }
         var keys: [String] = []
         var seen: Set<String> = []
-        for key in ownMethods.keys.sorted() + parentMaps.flatMap { $0.keys.sorted() } {
+        for key in ownMethods.keys.sorted() + parentMaps.flatMap({ $0.keys.sorted() }) {
             if seen.insert(key).inserted {
                 keys.append(key)
             }

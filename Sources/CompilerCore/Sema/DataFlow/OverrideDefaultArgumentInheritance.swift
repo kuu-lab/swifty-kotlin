@@ -48,10 +48,6 @@ extension DataFlowSemaPhase {
 
         var resolvedBase: [SymbolID: SymbolID] = [:]
 
-        func matchingOverrideCandidates(of id: SymbolID) -> [SymbolID] {
-            nearestOverriddenFunctionCandidates(of: id, symbols: symbols, types: types)
-        }
-
         var roots: [SymbolID] = []
         for sym in functionSymbols where sym.flags.contains(.overrideMember) && !sym.flags.contains(.importedLibrary) {
             guard defaultArgFunctionNames.contains(sym.name) else { continue }
@@ -88,7 +84,8 @@ extension DataFlowSemaPhase {
             let index = intern(id)
             nodeHasDefault[index] = hasOwnDefault(id)
             nodeIsOverride[index] = symbols.symbol(id)?.flags.contains(.overrideMember) ?? false
-            let candidates = matchingOverrideCandidates(of: id)
+            guard !nodeHasDefault[index] else { continue }
+            let candidates = nearestOverriddenFunctionCandidates(of: id, symbols: symbols, types: types)
             var indices: [Int] = []
             for candidate in candidates {
                 indices.append(intern(candidate))
@@ -147,13 +144,6 @@ extension DataFlowSemaPhase {
         }
     }
 
-    /// Kotlin's overridden-descriptor order: each supertype in declaration
-    /// order contributes its branch's *nearest* declaration of the member —
-    /// `class C : A2, B` where `A2 : A` and both `A` and `B` declare `f`
-    /// yields `[A.f, B.f]`, so the first supertype's inherited declaration
-    /// supplies default values (matching the JVM; KUU-2950). A match prunes
-    /// only that branch's deeper ancestors, which are earlier overrides of
-    /// the same logical member, not independent candidates.
     func nearestOverriddenFunctionCandidates(
         of id: SymbolID,
         symbols: SymbolTable,
@@ -165,48 +155,47 @@ extension DataFlowSemaPhase {
               let signature = symbols.functionSignature(for: id)
         else { return [] }
 
-        let paramCount = signature.parameterTypes.count
-        var visited: Set<SymbolID> = [ownerID]
-        var candidates: [SymbolID] = []
-        var stack = Array(symbols.directSupertypes(for: ownerID).reversed())
-        while let currentOwner = stack.popLast() {
-            guard visited.insert(currentOwner).inserted else { continue }
-            guard symbols.symbol(currentOwner) != nil else { continue }
+        let directParents = symbols.directSupertypes(for: ownerID)
+        guard !directParents.isEmpty else { return [] }
 
-            var matched = false
-            for candidateID in symbols.declaredChildren(of: currentOwner) {
-                guard let candidate = symbols.symbol(candidateID),
-                      candidate.kind == .function,
-                      candidate.name == sym.name,
-                      let candidateSig = symbols.functionSignature(for: candidateID),
-                      candidateSig.parameterTypes.count == paramCount,
-                      candidateSig.isSuspend == signature.isSuspend,
-                      methodUpperBoundsMatch(
-                          source: candidateSig,
-                          target: signature,
-                          sourceOwner: symbols.parentSymbol(for: candidateID),
-                          targetOwner: ownerID,
-                          types: types
-                      ),
-                      methodIdentityParameterTypesMatch(
-                          candidateParameterTypes: signature.parameterTypes,
-                          interfaceParameterTypes: alignedMethodParameterTypes(
-                              source: candidateSig,
-                              target: signature,
-                              sourceOwner: symbols.parentSymbol(for: candidateID),
-                              instanceOwner: ownerID,
-                              types: types
-                          ),
-                          types: types
-                      )
-                else { continue }
-                candidates.append(candidateID)
-                matched = true
+        let paramCount = signature.parameterTypes.count
+        return requireLeanResult(LeanParser.nearestOverrideCandidates(
+            owner: ownerID,
+            parents: { owner in
+                if owner == ownerID { return directParents }
+                guard symbols.symbol(owner) != nil else { return [] }
+                return symbols.directSupertypes(for: owner)
+            },
+            matches: { owner in
+                symbols.declaredChildren(of: owner).filter { candidateID in
+                    guard let candidate = symbols.symbol(candidateID),
+                          candidate.kind == .function,
+                          candidate.name == sym.name,
+                          let candidateSig = symbols.functionSignature(for: candidateID),
+                          candidateSig.parameterTypes.count == paramCount,
+                          candidateSig.isSuspend == signature.isSuspend
+                    else { return false }
+
+                    let candidateOwner = symbols.parentSymbol(for: candidateID)
+                    return methodUpperBoundsMatch(
+                        source: candidateSig,
+                        target: signature,
+                        sourceOwner: candidateOwner,
+                        targetOwner: ownerID,
+                        types: types
+                    ) && methodIdentityParameterTypesMatch(
+                        candidateParameterTypes: signature.parameterTypes,
+                        interfaceParameterTypes: alignedMethodParameterTypes(
+                            source: candidateSig,
+                            target: signature,
+                            sourceOwner: candidateOwner,
+                            instanceOwner: ownerID,
+                            types: types
+                        ),
+                        types: types
+                    )
+                }
             }
-            if !matched {
-                stack.append(contentsOf: symbols.directSupertypes(for: currentOwner).reversed())
-            }
-        }
-        return candidates
+        ))
     }
 }

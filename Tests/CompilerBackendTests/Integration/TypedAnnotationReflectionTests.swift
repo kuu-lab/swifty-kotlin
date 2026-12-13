@@ -11,7 +11,7 @@ struct TypedAnnotationReflectionTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/typed_annotation_reflection.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/TypedAnnotationReflection/typed_annotation_reflection.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
@@ -20,7 +20,7 @@ struct TypedAnnotationReflectionTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/kclass_annotations_typed.kt"
+            "Tests/SharedFixtures/Kotlin/kclass_annotations_typed.kt"
         ), encoding: .utf8)
         let input = directory.appendingPathComponent("reproducer.kt").path
         let output = directory.appendingPathComponent("reproducer").path
@@ -59,7 +59,7 @@ struct TypedAnnotationReflectionTests {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/annotation_reflection_tostring_proxy.kt"
+            "Tests/SharedFixtures/Kotlin/annotation_reflection_tostring_proxy.kt"
         ), encoding: .utf8)
         let input = directory.appendingPathComponent("proxy.kt").path
         let output = directory.appendingPathComponent("proxy").path

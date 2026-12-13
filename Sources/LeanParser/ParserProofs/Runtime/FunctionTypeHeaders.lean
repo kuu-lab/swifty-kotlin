@@ -196,7 +196,7 @@ theorem functionTypePrefixContextBoundaryBeforeSuspend
       closeParen + 1 + if hasTrailingSuspend then 1 else 0 := by
   have contextPath := findFunctionTypeParenCloseStopsAtPath
     (input := input) (start := start + 1) (close := closeParen) opening path within
-  simp [functionTypePrefixPlan, isFunctionTypeSuspend, context, opening, contextPath, trailing]
+  simp [functionTypePrefixPlan, isFunctionTypeSuspend, context, opening, contextPath]
   cases hasTrailingSuspend <;> simp_all [isFunctionTypeSuspend]
 
 inductive FunctionTypeParenHeader where

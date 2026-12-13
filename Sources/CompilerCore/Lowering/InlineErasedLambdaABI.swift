@@ -167,19 +167,21 @@ enum InlineErasedLambdaABI {
         ctx: KIRContext
     ) -> TypeID? {
         guard let types = ctx.sema?.types else { return nil }
-        let functionParameters = inlineTarget.params.filter {
-            if case .functionType = types.kind(of: $0.type) { return true }
-            return false
-        }
-        let parameter = functionParameters.first { $0.symbol == invokedParameter }
-            ?? (invokedParameter == nil && functionParameters.count == 1 ? functionParameters.first : nil)
-        if let parameter {
+        let candidates: [(symbol: UInt64, returnType: TypeID)] = inlineTarget.params.compactMap { parameter in
             guard case let .functionType(functionType) = types.kind(of: parameter.type) else {
                 return nil
             }
-            return typeSubstitution?.applying(to: functionType.returnType, in: ctx) ?? functionType.returnType
+            return (UInt64(UInt32(bitPattern: parameter.symbol.rawValue)), functionType.returnType)
         }
-        return nil
+        let selection = requireLeanResult(LeanParser.runScan(InlineLambdaReturnSelectionInput(
+            symbols: candidates.map(\.symbol),
+            hasInvokedSymbol: invokedParameter != nil,
+            invokedSymbol: invokedParameter.map { UInt64(UInt32(bitPattern: $0.rawValue)) } ?? 0
+        )))
+        guard selection.indexPlusOne != 0 else { return nil }
+        precondition(selection.indexPlusOne <= UInt64(candidates.count))
+        let returnType = candidates[Int(selection.indexPlusOne - 1)].returnType
+        return typeSubstitution?.applying(to: returnType, in: ctx) ?? returnType
     }
 
     static func usesErasedLambdaABI(_ inlineTarget: KIRFunction, ctx: KIRContext) -> Bool {
@@ -387,31 +389,12 @@ enum InlineErasedLambdaABI {
                 }
             }
         }
-        var value = argument
-        var visited: Set<KIRExprID> = []
-
-        while visited.insert(value).inserted {
-            let definition = body.reversed().first { instruction in
-                switch instruction {
-                case let .copy(_, to):
-                    return to == value
-                case let .call(_, _, _, result, _, _, _, _):
-                    return result == value
-                default:
-                    return false
-                }
-            }
-            guard let definition else { return false }
-            switch definition {
-            case let .copy(from, _):
-                value = from
-            case let .call(_, callee, _, _, _, _, _, _):
-                return primitiveUnboxCallees.contains(callee)
-            default:
-                return false
-            }
+        guard let alreadyUnboxed = LeanParser.inlineArgumentAlreadyUnboxed(
+            argument, in: body.instructions, unboxCallees: primitiveUnboxCallees
+        ) else {
+            preconditionFailure("Lean inline argument unboxing decision is unavailable or malformed")
         }
-        return false
+        return alreadyUnboxed
     }
 
     static func boxErasedLambdaResultIfNeeded(

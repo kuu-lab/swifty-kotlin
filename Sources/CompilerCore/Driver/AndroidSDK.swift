@@ -168,21 +168,20 @@ package enum AndroidSDKLocator {
                 candidates.append((version, jar))
             }
         }
-        if let compileSdk {
-            // Platform directory names vary ("android-36" vs "android-37.0"),
-            // so compare the numeric components rather than the raw string.
-            guard let match = candidates.first(where: {
-                platformVersionMatches($0.version, compileSdk)
-            }) else {
-                let installed = candidates.map(\.version).sorted(by: versionDescending)
-                throw AndroidSDKError.platformNotFound(
-                    "Requested compile SDK '\(compileSdk)' is not installed"
-                        + (installed.isEmpty ? "." : " (have: \(installed.joined(separator: ", "))).")
-                )
-            }
-            return match.jar.path
+        switch requireLeanResult(
+            LeanParser.androidSDKPlatformSelection(candidates.map(\.version), requested: compileSdk)
+        ) {
+        case .empty:
+            return nil
+        case let .selected(index):
+            return candidates[index].jar.path
+        case let .requestedMissing(requested, installed):
+            let versions = installed.map { candidates[$0].version }.joined(separator: ", ")
+            throw AndroidSDKError.platformNotFound(
+                "Requested compile SDK '\(requested)' is not installed"
+                    + (installed.isEmpty ? "." : " (have: \(versions)).")
+            )
         }
-        return candidates.max { versionAscending($0.version, $1.version) }?.jar.path
     }
 
     private static func toolPath(in directory: URL, named name: String) -> String {
@@ -192,10 +191,6 @@ package enum AndroidSDKLocator {
     private static func optionalToolPath(in directory: URL, named name: String) -> String? {
         let path = toolPath(in: directory, named: name)
         return FileManager.default.isExecutableFile(atPath: path) ? path : nil
-    }
-
-    private static func platformVersionMatches(_ lhs: String, _ rhs: String) -> Bool {
-        requireLeanResult(LeanParser.androidSDKPlatformVersionMatches(lhs, rhs))
     }
 
     private static func versionDescending(_ lhs: String, _ rhs: String) -> Bool {

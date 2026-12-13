@@ -1,5 +1,10 @@
 // swiftlint:disable file_length
 
+private struct DataClassArrayMemberPlan {
+    let route: LeanDataClassArrayMemberPlanner.Route
+    let contentSymbol: SymbolID?
+}
+
 extension DataEnumSealedSynthesisPass {
     func appendSyntheticDataCopyIfNeeded(
         name: InternedString,
@@ -758,19 +763,25 @@ extension DataEnumSealedSynthesisPass {
 
                 let propHashExpr = module.arena.appendTemporary(type: intType
                 )
-                if owner.kind == .annotationClass, isAnnotationArrayType(propType, sema: sema, interner: interner) {
+                let arrayHashPlan = dataClassArrayContentHashPlan(
+                    for: propType, ownerIsAnnotationClass: owner.kind == .annotationClass,
+                    sema: sema, interner: interner
+                )
+                switch arrayHashPlan.route {
+                case .annotationArray:
                     body.append(.call(
                         callee: interner.intern("__kk_array_contentDeepHashCode"),
                         arguments: [fieldValueExpr], result: propHashExpr,
                         canThrow: false
                     ))
-                } else if let arrayHashSymbol = dataClassArrayContentHashSymbol(
-                    for: propType, sema: sema, interner: interner
-                ) {
+                case .contentExtension:
+                    guard let arrayHashSymbol = arrayHashPlan.contentSymbol else {
+                        preconditionFailure("Lean selected a data class array hash overload without a resolved symbol")
+                    }
                     let callee = sema.symbols.externalLinkNameIfKnown(for: arrayHashSymbol)
                         .map(interner.intern) ?? interner.intern("contentHashCode")
                     body.append(.call(symbol: arrayHashSymbol, callee: callee, arguments: [fieldValueExpr], result: propHashExpr, canThrow: false))
-                } else {
+                case .fallback:
                     let tagValue = computeAnyFallbackTag(for: propType, sema: sema)
                     let tagExpr = module.arena.appendTemporary(type: intType)
                     body.append(.constValue(result: tagExpr, value: .intLiteral(tagValue)))
@@ -863,64 +874,90 @@ extension DataEnumSealedSynthesisPass {
         )
     }
 
-    private func dataClassArrayContentHashSymbol(
+    private func dataClassArrayContentHashPlan(
         for type: TypeID,
+        ownerIsAnnotationClass: Bool,
         sema: SemaModule,
         interner: StringInterner
-    ) -> SymbolID? {
-        guard let (arrayType, arraySymbol) = resolveClassTypeSymbol(
-            sema.types.makeNonNullable(type), sema: sema
-        ),
-            arraySymbol.fqName == [interner.intern("kotlin"), arraySymbol.name],
-            KnownCompilerNames(interner: interner).isArrayLikeName(arraySymbol.name)
-        else {
-            return nil
-        }
-        let fqName = [interner.intern("kotlin"), interner.intern("collections"), interner.intern("contentHashCode")]
-        return sema.symbols.lookupAll(fqName: fqName).first { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty,
-                  let receiverType = signature.receiverType,
-                  let (receiverClass, _) = resolveClassTypeSymbol(
-                      sema.types.makeNonNullable(receiverType), sema: sema
-                  )
-            else {
-                return false
-            }
-            return receiverClass.classSymbol == arrayType.classSymbol
-        }
+    ) -> DataClassArrayMemberPlan {
+        dataClassArrayContentMethodPlan(
+            for: type,
+            memberName: interner.intern("contentHashCode"),
+            ownerIsAnnotationClass: ownerIsAnnotationClass,
+            sema: sema,
+            interner: interner
+        )
     }
 
-    private func dataClassArrayContentToStringSymbol(
+    private func dataClassArrayContentToStringPlan(
         for type: TypeID,
+        ownerIsAnnotationClass: Bool,
         sema: SemaModule,
         interner: StringInterner
-    ) -> SymbolID? {
-        guard let (arrayType, arraySymbol) = resolveClassTypeSymbol(
-            sema.types.makeNonNullable(type), sema: sema
-        ),
-            arraySymbol.fqName == [interner.intern("kotlin"), arraySymbol.name],
-            KnownCompilerNames(interner: interner).isArrayLikeName(arraySymbol.name)
-        else {
-            return nil
-        }
-        let fqName = [
-            interner.intern("kotlin"),
-            interner.intern("collections"),
-            interner.intern("contentToString"),
-        ]
-        return sema.symbols.lookupAll(fqName: fqName).first { candidate in
-            guard let signature = sema.symbols.functionSignature(for: candidate),
-                  signature.parameterTypes.isEmpty,
-                  let receiverType = signature.receiverType,
-                  let (receiverClass, _) = resolveClassTypeSymbol(
-                      sema.types.makeNonNullable(receiverType), sema: sema
-                  )
-            else {
-                return false
+    ) -> DataClassArrayMemberPlan {
+        dataClassArrayContentMethodPlan(
+            for: type,
+            memberName: interner.intern("contentToString"),
+            ownerIsAnnotationClass: ownerIsAnnotationClass,
+            sema: sema,
+            interner: interner
+        )
+    }
+
+    private func dataClassArrayContentMethodPlan(
+        for type: TypeID,
+        memberName: InternedString,
+        ownerIsAnnotationClass: Bool,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> DataClassArrayMemberPlan {
+        let resolvedType = resolveClassTypeSymbol(sema.types.makeNonNullable(type), sema: sema)
+        let arrayType = resolvedType?.0
+        let arraySymbol = resolvedType?.1
+        let isArrayLike = arraySymbol.map { symbol in
+            symbol.fqName == [interner.intern("kotlin"), symbol.name]
+                && KnownCompilerNames(interner: interner).isArrayLikeName(symbol.name)
+        } ?? false
+
+        var candidates: [SymbolID] = []
+        var candidateReceiverClassSymbols: [SymbolID] = []
+        if isArrayLike, !ownerIsAnnotationClass {
+            let fqName = [
+                interner.intern("kotlin"),
+                interner.intern("collections"),
+                memberName,
+            ]
+            for candidate in sema.symbols.lookupAll(fqName: fqName) {
+                guard let signature = sema.symbols.functionSignature(for: candidate),
+                      signature.parameterTypes.isEmpty,
+                      let receiverType = signature.receiverType,
+                      let (receiverClass, _) = resolveClassTypeSymbol(
+                          sema.types.makeNonNullable(receiverType), sema: sema
+                      )
+                else {
+                    continue
+                }
+                candidates.append(candidate)
+                candidateReceiverClassSymbols.append(receiverClass.classSymbol)
             }
-            return receiverClass.classSymbol == arrayType.classSymbol
         }
+
+        let decision = LeanDataClassArrayMemberPlanner.authoritativeDecision(
+            isAnnotationClass: ownerIsAnnotationClass,
+            isArrayLike: isArrayLike,
+            arrayClassSymbol: arrayType?.classSymbol ?? .invalid,
+            candidateReceiverClassSymbols: candidateReceiverClassSymbols
+        )
+        let contentSymbol: SymbolID?
+        if decision.route == .contentExtension {
+            guard let index = Int(exactly: decision.candidateIndex), candidates.indices.contains(index) else {
+                preconditionFailure("Lean selected an invalid data class array content overload index")
+            }
+            contentSymbol = candidates[index]
+        } else {
+            contentSymbol = nil
+        }
+        return DataClassArrayMemberPlan(route: decision.route, contentSymbol: contentSymbol)
     }
 
     func appendSyntheticDataClassToStringIfNeeded(
@@ -1103,7 +1140,11 @@ extension DataEnumSealedSynthesisPass {
             // via resolveEnumOrdinalToNameCallee/resolveClassOwnToStringCallee
             // since this pass runs standalone, with no KIRLoweringDriver to
             // construct a CallLowerer).
-            if owner.kind == .annotationClass, isAnnotationArrayType(propType, sema: sema, interner: interner) {
+            let arrayToStringPlan = dataClassArrayContentToStringPlan(
+                for: propType, ownerIsAnnotationClass: owner.kind == .annotationClass,
+                sema: sema, interner: interner
+            )
+            if arrayToStringPlan.route == .annotationArray {
                 body.append(.call(
                     callee: interner.intern(proxyFormat
                         ? "__kk_annotation_proxy_array_to_string"
@@ -1121,9 +1162,10 @@ extension DataEnumSealedSynthesisPass {
                         : "__kk_annotation_jvm_class_tostring"),
                     arguments: [propValue], result: propStr, canThrow: false
                 ))
-            } else if let arrayToStringSymbol = dataClassArrayContentToStringSymbol(
-                for: propType, sema: sema, interner: interner
-            ) {
+            } else if arrayToStringPlan.route == .contentExtension {
+                guard let arrayToStringSymbol = arrayToStringPlan.contentSymbol else {
+                    preconditionFailure("Lean selected a data class array toString overload without a resolved symbol")
+                }
                 let callee = sema.symbols.externalLinkNameIfKnown(for: arrayToStringSymbol)
                     .map(interner.intern) ?? interner.intern("contentToString")
                 body.append(.call(symbol: arrayToStringSymbol, callee: callee, arguments: [propValue], result: propStr, canThrow: false))
@@ -1669,12 +1711,6 @@ extension DataEnumSealedSynthesisPass {
         )
     }
 
-    /// JVM `AnnotationInvocationHandler` member order for a proxy-rendered
-    /// annotation `toString`: `memberValues` is a `LinkedHashMap` seeded from
-    /// `AnnotationType.memberDefaults` (a `java.util.HashMap` holding only the
-    /// members that declare defaults), then explicit elements overwrite or
-    /// append. Defaulted members therefore keep the memberDefaults hash
-    /// iteration order and required members append in declaration order.
     private func jvmAnnotationProxyMemberOrder(
         properties: [SemanticSymbol],
         owner: SemanticSymbol,
@@ -1686,100 +1722,17 @@ extension DataEnumSealedSynthesisPass {
         else {
             return properties
         }
-        var hasDefaultByName: [String: Bool] = [:]
+
+        var hasDefaultByName: [InternedString: Bool] = [:]
         for (index, paramSymbol) in signature.valueParameterSymbols.enumerated() {
             guard let param = sema.symbols.symbol(paramSymbol) else { continue }
-            let hasDefault = index < signature.valueParameterHasDefaultValues.count
-                ? signature.valueParameterHasDefaultValues[index]
-                : false
-            hasDefaultByName[interner.resolve(param.name)] = hasDefault
+            hasDefaultByName[param.name] = index < signature.valueParameterHasDefaultValues.count
+                && signature.valueParameterHasDefaultValues[index]
         }
-        var defaulted: [SemanticSymbol] = []
-        var required: [SemanticSymbol] = []
-        for property in properties {
-            if hasDefaultByName[interner.resolve(property.name)] == true {
-                defaulted.append(property)
-            } else {
-                required.append(property)
-            }
+        let defaultedNames = properties.map { property in
+            hasDefaultByName[property.name] == true ? interner.resolve(property.name) : nil
         }
-        guard !defaulted.isEmpty else { return properties }
-        let orderedNames = jvmHashMapZeroIterationOrder(defaulted.map { interner.resolve($0.name) })
-        let defaultedByName = Dictionary(
-            uniqueKeysWithValues: defaulted.map { (interner.resolve($0.name), $0) }
-        )
-        return orderedNames.compactMap { defaultedByName[$0] } + required
+        let order = requireLeanResult(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: defaultedNames))
+        return order.map { properties[$0] }
     }
-
-    /// Iteration order of `java.util.HashMap` built with initial capacity 0
-    /// and the default 0.75 load factor — the structure behind
-    /// `AnnotationType.memberDefaults`. Faithfully reproduces the JDK resize
-    /// sequence (`tableSizeFor(0) == 1` threshold, power-of-two doubling with
-    /// `(int)(capacity * 0.75)` thresholds) and `String.hashCode` spread
-    /// `h ^ (h >>> 16)` bucketing. Insertion order is declaration order; JVM
-    /// `getDeclaredMethods` order can differ only for same-bucket collisions.
-    private func jvmHashMapZeroIterationOrder(_ keys: [String]) -> [String] {
-        guard !keys.isEmpty else { return [] }
-        var table: [[String]] = []
-        var capacity = 0
-        var threshold = 1
-        var size = 0
-
-        func jvmHash(_ string: String) -> Int32 {
-            var hash: Int32 = 0
-            for unit in string.utf16 {
-                hash = hash &* 31 &+ Int32(unit)
-            }
-            return hash
-        }
-        func spread(_ hash: Int32) -> Int32 {
-            let bits = UInt32(bitPattern: hash)
-            return Int32(bitPattern: bits ^ (bits >> 16))
-        }
-        func bucketIndex(_ key: String, capacity: Int) -> Int {
-            Int(spread(jvmHash(key)) & Int32(capacity - 1))
-        }
-        func resize() {
-            let oldCapacity = capacity
-            let oldThreshold = threshold
-            var newCapacity: Int
-            var newThreshold = 0
-            if oldCapacity > 0 {
-                newCapacity = oldCapacity << 1
-                if oldCapacity >= 16 {
-                    newThreshold = oldThreshold << 1
-                }
-            } else if oldThreshold > 0 {
-                newCapacity = oldThreshold
-            } else {
-                newCapacity = 16
-                newThreshold = 12
-            }
-            if newThreshold == 0 {
-                newThreshold = Int(Double(newCapacity) * 0.75)
-            }
-            threshold = newThreshold
-            capacity = newCapacity
-            var newTable = [[String]](repeating: [], count: newCapacity)
-            for bucket in table {
-                for key in bucket {
-                    newTable[bucketIndex(key, capacity: newCapacity)].append(key)
-                }
-            }
-            table = newTable
-        }
-
-        for key in keys {
-            if table.isEmpty {
-                resize()
-            }
-            table[bucketIndex(key, capacity: capacity)].append(key)
-            size += 1
-            if size > threshold {
-                resize()
-            }
-        }
-        return table.flatMap { $0 }
-    }
-
 }

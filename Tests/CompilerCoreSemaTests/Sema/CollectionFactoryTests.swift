@@ -49,7 +49,7 @@ struct BoundedLinkedHashMapConstructorInferenceTests {
 
         fun <T, C : MutableCollection<in T>> Iterable<T>.consumeCollection(destination: C): C = destination
         fun <T> Iterable<T>.arrayListControl() = consumeCollection(ArrayList())
-        """, expecting: [.error(count: 1)])
+        """, expecting: [.error(count: 1)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
 
         let sema = try #require(ctx.sema)
@@ -95,7 +95,7 @@ struct BoundedTypeParameterLambdaReturnInferenceTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
             assertNoDiagnostic("KSWIFTK-SEMA-INFER", in: ctx)
@@ -111,7 +111,7 @@ struct BoundedTypeParameterLambdaReturnInferenceTests {
             println(pick { "not a number" })
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected a diagnostic for a body outside R's upper bound")
     }
 }
@@ -130,7 +130,7 @@ struct TreeCollectionComparatorResolutionTests {
             println(tm.comparator())
         }
         """
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(context)
         try runSema(context)
 
@@ -152,7 +152,7 @@ struct DistinctSingletonIdentityTests {
             same \(op) first
             first == second
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Only distinct anonymous object types should be rejected: \(errors)")
@@ -172,7 +172,7 @@ struct DistinctSingletonIdentityTests {
         fun leftNullable(a: A?, b: B) = a \(op) b
         fun rightNullable(a: A, b: B?) = a \(op) b
         fun bothNullable(a: A?, b: B?) = a \(op) b
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
         let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 5, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" && $0.message.contains("unrelated singleton types") })
@@ -194,7 +194,7 @@ struct DistinctSingletonIdentityTests {
             if (a is A && b is B) return a \(op) b
             return false
         }
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
 }
@@ -306,7 +306,7 @@ struct HiddenDeprecationFactoryTests {
 struct AssociatePrivateSubclassPairInferenceTests {
     private func semaErrors(_ source: String, allowDefaultStdlibLibrary: Bool = false) throws -> [String] {
         if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = makeContextFromSource(source, emit: .executable, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let ctx = makeContextFromSource(source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
         if allowDefaultStdlibLibrary { #expect(ctx.options.stdlibLibraryPath != nil) }
         try runSema(ctx)
         return ctx.diagnostics.diagnostics
@@ -339,8 +339,8 @@ struct AssociatePrivateSubclassPairInferenceTests {
 
 @Suite
 struct ArrayMemberSourceBackedValidationTests {
-    private func runSemaOn(_ source: String) -> CompilationContext {
-        let ctx = makeContextFromSource(source)
+    private func runSemaOn(_ source: String, includeStdlib: Bool = true) -> CompilationContext {
+        let ctx = makeContextFromSource(source, includeStdlib: includeStdlib)
         do {
             try runSema(ctx)
         } catch {
@@ -425,5 +425,43 @@ struct ArrayMemberSourceBackedValidationTests {
             !ctx.diagnostics.hasError,
             "diagnostics: \(ctx.diagnostics.diagnostics)"
         )
+    }
+
+    @Test func fallbackCopyOfAndRangePreserveGenericAndPrimitiveArrayTypes() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>, numbers: IntArray) {
+            val genericCopy: Array<String> = strings.copyOf()
+            val genericRange: Array<String> = strings.copyOfRange(0, 1)
+            val primitiveCopy: IntArray = numbers.copyOf()
+            val primitiveRange: IntArray = numbers.copyOfRange(0, 1)
+        }
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func fallbackRejectsCopyOfSizeTypeMismatchWithoutBundledExtensions() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>) {
+            strings.copyOf("x")
+        }
+        """, includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func fallbackRejectsCopyOfRangeBoundTypeMismatchWithoutBundledExtensions() {
+        let ctx = runSemaOn("""
+        fun verify(strings: Array<String>) {
+            strings.copyOfRange("x", 1)
+        }
+        """, includeStdlib: false)
+        #expect(ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+    }
+
+    @Test func userDefinedCopyOfExtensionWinsOverArrayFallback() {
+        let ctx = runSemaOn("""
+        fun Array<String>.copyOf(label: String): String = label
+        fun verify(strings: Array<String>): String = strings.copyOf("user")
+        """, includeStdlib: false)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }

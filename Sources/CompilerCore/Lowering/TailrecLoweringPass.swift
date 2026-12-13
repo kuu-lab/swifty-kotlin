@@ -25,10 +25,10 @@ final class TailrecLoweringPass: LoweringPass {
         loweringName: String
     ) throws {
         var nextLoopLabel = tailrecLoopLabelBase
-        var planningFailed = false
+        var failure: CompilerPipelineError?
 
         module.arena.transformFunctions { function in
-            guard function.isTailrec, !planningFailed else { return function }
+            guard function.isTailrec, failure == nil else { return function }
 
             let maxExistingLabel = function.body.compactMap { instruction -> Int32? in
                 if case let .label(id) = instruction { return id }
@@ -41,19 +41,22 @@ final class TailrecLoweringPass: LoweringPass {
             guard let plans = TailrecLoweringPlanner.plan(
                 function: function, interner: interner, arena: module.arena
             ) else {
-                planningFailed = true
+                failure = .invalidInput("Unable to plan tailrec lowering with the bundled Lean library.")
                 return function
             }
             guard !plans.isEmpty else { return function }
 
-            var updated = function
-            let rewrittenBody = rewriteTailCalls(
+            guard let rewrittenBody = rewriteTailCalls(
                 body: function.body,
                 plans: plans,
                 params: function.params,
                 loopLabel: loopLabel,
                 arena: module.arena
-            )
+            ) else {
+                failure = .invalidInput("Unable to prune tailrec joins with the bundled Lean library.")
+                return function
+            }
+            var updated = function
             updated.replaceBody(
                 rewrittenBody,
                 locations: Array(repeating: function.sourceRange, count: rewrittenBody.count)
@@ -61,9 +64,7 @@ final class TailrecLoweringPass: LoweringPass {
             return updated
         }
 
-        guard !planningFailed else {
-            throw CompilerPipelineError.invalidInput("Unable to plan tailrec lowering with the bundled Lean library.")
-        }
+        if let failure { throw failure }
         module.recordLowering(loweringName)
     }
 
@@ -73,7 +74,7 @@ final class TailrecLoweringPass: LoweringPass {
         params: [KIRParameter],
         loopLabel: Int32,
         arena: KIRArena
-    ) -> [KIRInstruction] {
+    ) -> [KIRInstruction]? {
         var result = KIRLoweringEmitContext()
         result.instructions.reserveCapacity(body.count + 2)
         let loopInsertIndex = loopEntryIndex(body: body, params: params)
@@ -122,57 +123,7 @@ final class TailrecLoweringPass: LoweringPass {
                 break
             }
         }
-        return pruneUnreachableJoins(result.instructions)
-    }
-
-    private func pruneUnreachableJoins(_ instructions: [KIRInstruction]) -> [KIRInstruction] {
-        var current = instructions
-        var changed = true
-        while changed {
-            changed = false
-            var targets: Set<Int32> = []
-            for instruction in current {
-                switch instruction {
-                case let .jump(target), let .jumpIfEqual(_, _, target), let .jumpIfNotNull(_, target):
-                    targets.insert(target)
-                default:
-                    break
-                }
-            }
-            var pruned: [KIRInstruction] = []
-            pruned.reserveCapacity(current.count)
-            var isUnreachable = false
-            for instruction in current {
-                if isUnreachable {
-                    switch instruction {
-                    case let .label(id) where targets.contains(id):
-                        pruned.append(instruction)
-                        isUnreachable = false
-                    case .beginBlock, .endBlock:
-                        pruned.append(instruction)
-                    default:
-                        changed = true
-                    }
-                    continue
-                }
-
-                pruned.append(instruction)
-                if isTerminator(instruction) {
-                    isUnreachable = true
-                }
-            }
-            current = pruned
-        }
-        return current
-    }
-
-    private func isTerminator(_ instruction: KIRInstruction) -> Bool {
-        switch instruction {
-        case .jump, .returnValue, .returnUnit, .rethrow, .nonLocalReturn:
-            true
-        default:
-            false
-        }
+        return TailrecLoweringPlanner.pruneUnreachableJoins(result.instructions)
     }
 
     private func canonicalParameterExprs(

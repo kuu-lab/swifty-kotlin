@@ -12,6 +12,7 @@ extension NativeEmitter {
         let emitter: NativeEmitter
 
         let function: KIRFunction
+        let assignmentTargetPlan: LeanNativeAssignmentTargetPlan
         let llvmFunction: LLVMFunction
         let llvmModule: LLVMCAPIBindings.LLVMModuleRef
         let context: LLVMCAPIBindings.LLVMContextRef
@@ -80,6 +81,7 @@ extension NativeEmitter {
         ) {
             self.emitter = emitter
             self.function = function
+            assignmentTargetPlan = LeanNativeAssignmentTargetPlanner.plan(function.body)
             self.llvmFunction = llvmFunction
             self.llvmModule = llvmModule
             self.context = context

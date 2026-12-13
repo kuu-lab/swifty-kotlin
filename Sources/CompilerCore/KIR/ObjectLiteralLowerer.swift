@@ -751,6 +751,11 @@ final class ObjectLiteralLowerer {
         return nil
     }
 
+    private enum PropertyReceiver {
+        case expression(KIRExprID)
+        case companion(SymbolID)
+    }
+
     func implicitReceiverExprID(
         forProperty symbol: SymbolID,
         sema: SemaModule,
@@ -758,77 +763,61 @@ final class ObjectLiteralLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        // `field` is bound to its backing-field symbol, but its receiver is
-        // the instance whose getter owns that field. Prefer the captured owner
-        // value so a nested lambda's same-typed implicit receiver cannot
-        // redirect the read to another instance.
-        if sema.symbols.symbol(symbol)?.kind == .backingField,
-           let owner = sema.symbols.parentSymbol(for: symbol),
-           let receiver = driver.ctx.localValue(for: owner)
-        {
-            return receiver
-        }
-
-        let activeReceiverType = driver.ctx.activeImplicitReceiver().flatMap { receiver in
-            driver.ctx.localDeclaredType(for: receiver.symbol) ?? arena.exprType(receiver.exprID)
-        } ?? driver.ctx.currentFunctionSymbol.flatMap {
+        let context = driver.ctx
+        lazy var owner = sema.symbols.parentSymbol(for: symbol)
+        lazy var activeReceiver = context.activeImplicitReceiverExprID()
+        lazy var activeReceiverType = context.activeImplicitReceiver().flatMap { receiver in
+            context.localDeclaredType(for: receiver.symbol) ?? arena.exprType(receiver.exprID)
+        } ?? context.currentFunctionSymbol.flatMap {
             sema.symbols.functionSignature(for: $0)?.receiverType
         }
-        if let extensionType = sema.symbols.extensionPropertyReceiverType(for: symbol),
-           let activeReceiver = driver.ctx.activeImplicitReceiverExprID(),
-           let receiverType = activeReceiverType,
-           sema.types.isSubtype(
-               sema.types.makeNonNullable(receiverType),
-               sema.types.makeNonNullable(extensionType)
-           )
-        {
-            return activeReceiver
-        }
-        if let owner = sema.symbols.parentSymbol(for: symbol),
-           let activeReceiver = driver.ctx.activeImplicitReceiverExprID(),
-           let receiverType = activeReceiverType,
-           case let .classType(classType) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
-           sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: owner)
-        {
-            return activeReceiver
-        }
-        if let owner = sema.symbols.parentSymbol(for: symbol),
-           let receiver = driver.ctx.capturedOuterReceiverExprID(for: owner)
-               ?? driver.ctx.capturedOuterReceiverExprID(reaching: owner, sema: sema)
-        {
-            return receiver
-        }
-        if let propertyOwner = sema.symbols.parentSymbol(for: symbol),
-           let functionSymbol = driver.ctx.currentFunctionSymbol,
-           let objectOwner = sema.symbols.parentSymbol(for: functionSymbol),
-           let capturedReceiver = sema.bindings.objectLiteralCapturedReceiver(for: objectOwner)
-        {
-            var visited: Set<SymbolID> = []
-            var pending = [capturedReceiver.ownerSymbol]
-            while let owner = pending.popLast() {
-                guard visited.insert(owner).inserted else { continue }
-                if owner == propertyOwner,
-                   let receiverExprID = driver.ctx.capturedOuterReceiverExprID(for: capturedReceiver.ownerSymbol)
-                {
-                    return receiverExprID
-                }
-                pending.append(contentsOf: sema.symbols.directSupertypes(for: owner))
+
+        let selected: PropertyReceiver? = LeanParser.selectImplicitPropertyReceiver { candidate in
+            switch candidate {
+            case .backingFieldOwner:
+                guard sema.symbols.symbol(symbol)?.kind == .backingField else { return nil }
+                return owner.flatMap { context.localValue(for: $0) }.map(PropertyReceiver.expression)
+            case .extensionReceiver:
+                guard let extensionType = sema.symbols.extensionPropertyReceiverType(for: symbol),
+                      let activeReceiver,
+                      let receiverType = activeReceiverType,
+                      sema.types.isSubtype(
+                          sema.types.makeNonNullable(receiverType),
+                          sema.types.makeNonNullable(extensionType)
+                      )
+                else { return nil }
+                return .expression(activeReceiver)
+            case .nominalOwner:
+                guard let owner,
+                      let activeReceiver,
+                      let receiverType = activeReceiverType,
+                      case let .classType(classType) = sema.types.kind(of: sema.types.makeNonNullable(receiverType)),
+                      sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: owner)
+                else { return nil }
+                return .expression(activeReceiver)
+            case .capturedOwner:
+                return owner.flatMap { context.capturedOuterReceiverExprID(for: $0) }.map(PropertyReceiver.expression)
+            case .capturedSubtype:
+                return owner.flatMap { context.capturedOuterReceiverExprID(reaching: $0, sema: sema) }
+                    .map(PropertyReceiver.expression)
+            case .objectLiteralCapture:
+                return owner.flatMap { objectLiteralCapturedReceiver(reaching: $0, sema: sema) }
+                    .map(PropertyReceiver.expression)
+            case .inheritedCompanion:
+                guard let owner,
+                      let ownerKind = sema.symbols.symbol(owner)?.kind,
+                      ownerKind == .class || ownerKind == .interface
+                else { return nil }
+                return inheritedCompanionMemberReceiver(forMemberOwner: owner, sema: sema)
+                    .map(PropertyReceiver.companion)
+            case .activeReceiver:
+                return activeReceiver.map(PropertyReceiver.expression)
             }
         }
-        // A bare member read inside a class body can resolve through the
-        // implicit companion scope to a member the companion inherits; the
-        // bound symbol's owner is the companion's supertype while the
-        // receiver must be the companion singleton (KUU-3153). Implicit
-        // receivers (`this` and captured outer receivers above) beat the
-        // lexical companion scope, so this check runs last.
-        if let owner = sema.symbols.parentSymbol(for: symbol),
-           let ownerKind = sema.symbols.symbol(owner)?.kind,
-           ownerKind == .class || ownerKind == .interface,
-           let companion = inheritedCompanionMemberReceiver(
-               forMemberOwner: owner,
-               sema: sema
-           )
-        {
+        switch selected {
+        case let .expression(receiver):
+            return receiver
+        case let .companion(companion):
             driver.emitObjectLazyInitGuardIfNeeded(
                 objectSymbol: companion,
                 arena: arena,
@@ -844,8 +833,26 @@ final class ObjectLiteralLowerer {
             let receiver = arena.appendExpr(.symbolRef(companion), type: companionType)
             instructions.append(.constValue(result: receiver, value: .symbolRef(companion)))
             return receiver
+        case nil:
+            return nil
         }
-        return driver.ctx.activeImplicitReceiverExprID()
+    }
+
+    private func objectLiteralCapturedReceiver(reaching propertyOwner: SymbolID, sema: SemaModule) -> KIRExprID? {
+        guard let functionSymbol = driver.ctx.currentFunctionSymbol,
+              let objectOwner = sema.symbols.parentSymbol(for: functionSymbol),
+              let capturedReceiver = sema.bindings.objectLiteralCapturedReceiver(for: objectOwner)
+        else { return nil }
+        var visited: Set<SymbolID> = []
+        var pending = [capturedReceiver.ownerSymbol]
+        while let owner = pending.popLast() {
+            guard visited.insert(owner).inserted else { continue }
+            if owner == propertyOwner {
+                return driver.ctx.capturedOuterReceiverExprID(for: capturedReceiver.ownerSymbol)
+            }
+            pending.append(contentsOf: sema.symbols.directSupertypes(for: owner))
+        }
+        return nil
     }
 
     private func ensureObjectLiteralNominalDecl(
