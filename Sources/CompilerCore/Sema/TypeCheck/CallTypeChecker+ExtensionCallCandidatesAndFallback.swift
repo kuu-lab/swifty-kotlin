@@ -346,21 +346,6 @@ extension CallTypeChecker {
         _ candidates: [SymbolID],
         sema: SemaModule
     ) -> [SymbolID] {
-        func sameCallableSignature(_ lhs: SymbolID, _ rhs: SymbolID) -> Bool {
-            guard let lhsSymbol = sema.symbols.symbol(lhs),
-                  let rhsSymbol = sema.symbols.symbol(rhs),
-                  lhsSymbol.fqName == rhsSymbol.fqName,
-                  let lhsSignature = sema.symbols.functionSignature(for: lhs),
-                  let rhsSignature = sema.symbols.functionSignature(for: rhs)
-            else {
-                return false
-            }
-            return lhsSignature.receiverType == rhsSignature.receiverType
-                && lhsSignature.parameterTypes == rhsSignature.parameterTypes
-                && lhsSignature.returnType == rhsSignature.returnType
-                && lhsSignature.typeParameterSymbols.count == rhsSignature.typeParameterSymbols.count
-                && lhsSignature.isSuspend == rhsSignature.isSuspend
-        }
         func isBundledStdlibDecl(_ symbol: SymbolID) -> Bool {
             if sema.symbols.isImportedStdlibSymbol(symbol) {
                 return true
@@ -370,16 +355,46 @@ extension CallTypeChecker {
             }
             return driver.sourceManager?.origin(of: file)?.isBundledStdlib == true
         }
-        return candidates.filter { candidate in
-            guard isBundledStdlibDecl(candidate) else {
-                return true
+        let indices = requireLeanResult(leanShadowFilteredSurvivorIndices(
+            candidates,
+            sema: sema,
+            isBundled: isBundledStdlibDecl
+        ))
+        return indices.map { candidates[$0] }
+    }
+
+    private func leanShadowFilteredSurvivorIndices(
+        _ candidates: [SymbolID],
+        sema: SemaModule,
+        isBundled: (SymbolID) -> Bool
+    ) -> [Int]? {
+        var interner: [AnyHashable: UInt64] = [:]
+        func token(for value: AnyHashable) -> UInt64 {
+            if let existing = interner[value] {
+                return existing
             }
-            return !candidates.contains { other in
-                other != candidate
-                    && !isBundledStdlibDecl(other)
-                    && sameCallableSignature(candidate, other)
-            }
+            let next = UInt64(interner.count)
+            interner[value] = next
+            return next
         }
+        var rows: [LeanParser.ExtensionShadowCandidateRow] = []
+        rows.reserveCapacity(candidates.count)
+        for candidate in candidates {
+            let symbol = sema.symbols.symbol(candidate)
+            let signature = sema.symbols.functionSignature(for: candidate)
+            rows.append(LeanParser.ExtensionShadowCandidateRow(
+                id: token(for: candidate),
+                fqName: token(for: symbol.map { $0.fqName }),
+                receiver: token(for: signature.map { $0.receiverType }),
+                params: token(for: signature.map { $0.parameterTypes }),
+                returnType: token(for: signature.map { $0.returnType }),
+                typeParamArity: UInt64(signature?.typeParameterSymbols.count ?? 0),
+                isSuspend: signature?.isSuspend ?? false,
+                isBundled: isBundled(candidate),
+                signaturePresent: symbol != nil && signature != nil
+            ))
+        }
+        return LeanParser.shadowFilteredExtensionSurvivorIndices(rows: rows)
     }
 
     func tryBindShadowedExtensionCallFallback(

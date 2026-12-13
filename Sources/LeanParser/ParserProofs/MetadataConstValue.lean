@@ -35,10 +35,10 @@ def splitTag : List UInt8 → Option (Tag × List UInt8)
 
 def byteArray (bytes : List UInt8) : ByteArray := ⟨bytes.toArray⟩
 
-def UTF8 := { bytes : List UInt8 // String.validateUTF8 (byteArray bytes) }
+def UTF8 := { bytes : List UInt8 // ByteArray.validateUTF8 (byteArray bytes) }
 
 def UTF8.validate (bytes : List UInt8) : Option UTF8 :=
-  if h : String.validateUTF8 (byteArray bytes) then some ⟨bytes, h⟩ else none
+  if h : ByteArray.validateUTF8 (byteArray bytes) then some ⟨bytes, h⟩ else none
 
 -- Legacy readers strip one leading UTF-8 BOM. Double it when U+FEFF is part of the value.
 private def writeText : List UInt8 → List UInt8
@@ -130,7 +130,8 @@ theorem decode_payload_encode (value : Value) :
     change (UTF8.validate (readText (writeText value.val))).map Value.string = _
     rw [readText_writeText]
     rcases value with ⟨bytes, valid⟩
-    simp [UTF8.validate, valid]
+    simp only [UTF8.validate, valid, ↓reduceDIte]
+    rfl
 
 theorem decode_encode (value : Value) : decode (encode value) = some value := by
   simp [decode, encode, splitTag_prefix, decode_payload_encode]

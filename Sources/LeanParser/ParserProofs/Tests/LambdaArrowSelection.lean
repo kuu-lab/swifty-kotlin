@@ -1,4 +1,4 @@
-import ParserProofs.LambdaArrowSelection
+import ParserProofs.LambdaParameters
 
 set_option warningAsError true
 
