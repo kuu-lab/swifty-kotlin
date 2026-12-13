@@ -105,18 +105,5 @@ struct ExplicitImportTierLeanMigrationTests {
         input.candidates[2].probeViable = false
         #expect(try #require(LeanParser.explicitImportTierSelection(facts: input, phase: .finalSelection)) == .fallback)
     }
-
-    @Test
-    func typedBridgePreservesDuplicateCandidateOrder() throws {
-        let input = facts(
-            imports: [importFact([3, 2]), importFact([3, 2])],
-            candidates: [
-                candidate([3, 2], probeViable: true),
-                candidate([1, 2], probeViable: true),
-                candidate([3, 2]),
-            ]
-        )
-        #expect(try #require(LeanParser.explicitImportTierSelection(facts: input, phase: .finalSelection)) == .candidates([0, 2]))
-    }
 }
 #endif

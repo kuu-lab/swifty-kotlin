@@ -120,83 +120,89 @@ extension CollectionLiteralConstructionLoweringPass {
         }
     }
 
-    if callee == lookup.reversedName || callee == lookup.asReversedName, arguments.count == 1 {
-        let receiverID = arguments[0]
-        if callee == lookup.reversedName, state.rangeExprIDs.contains(receiverID.rawValue) {
-            if state.ulongRangeExprIDs.contains(receiverID.rawValue) {
-                return false
-            }
-            let transformResult = module.arena.appendTemporary(type: nil
-            )
-            let reversedName = lookup.kkRangeReversedName
-            loweredBody.append(.call(callee: reversedName, arguments: [receiverID], result: transformResult, canThrow: false))
-            if let result {
-                state.rangeExprIDs.insert(result.rawValue)
-                state.rangeExprIDs.insert(transformResult.rawValue)
-                if state.ulongRangeExprIDs.contains(receiverID.rawValue) {
-                    state.ulongRangeExprIDs.insert(transformResult.rawValue)
-                    state.ulongRangeExprIDs.insert(result.rawValue)
-                }
-                loweredBody.append(.copy(from: transformResult, to: result))
-            }
-            return true
-        }
-    }
-
-    if callee == lookup.toListName, arguments.count == 1 {
-        let receiverID = arguments[0]
-        if state.sequenceExprIDs.contains(receiverID.rawValue),
-           !state.arrayExprIDs.contains(receiverID.rawValue)
-        {
-            appendCallWithTrackedResult(
-                callee: lookup.kkSequenceToListName,
-                arguments: [receiverID],
-                result: result,
-                canThrow: true,
-                thrownResult: nil,
-                trackedAs: .list,
-                module: module,
-                state: &state,
-                loweredBody: &loweredBody
-            )
-            return true
-        }
-        if state.arrayExprIDs.contains(receiverID.rawValue) {
-            appendCallWithTrackedResult(
-                callee: lookup.kkArrayToListName,
-                arguments: [receiverID],
-                result: result,
-                canThrow: false,
-                thrownResult: nil,
-                trackedAs: .list,
-                module: module,
-                state: &state,
-                loweredBody: &loweredBody
-            )
-            return true
-        }
-        if state.rangeExprIDs.contains(receiverID.rawValue) {
-            if state.ulongRangeExprIDs.contains(receiverID.rawValue) {
-                return false
-            }
-            let toListResult = module.arena.appendTemporary(type: nil
-            )
-            let rangeToListCallee: InternedString
-            if state.charRangeExprIDs.contains(receiverID.rawValue) {
-                rangeToListCallee = lookup.kkCharRangeToListName
-            } else {
-                rangeToListCallee = lookup.kkRangeToListName
-            }
-            loweredBody.append(.call(callee: rangeToListCallee, arguments: [receiverID], result: toListResult, canThrow: false))
-            if let result {
-                state.listExprIDs.insert(result.rawValue)
-                state.listExprIDs.insert(toListResult.rawValue)
-                loweredBody.append(.copy(from: toListResult, to: result))
-            }
-            return true
-        }
-    }
-
+    let terminalOperation: UInt8
+    if callee == lookup.toListName {
+        terminalOperation = 1
+    } else if callee == lookup.reversedName {
+        terminalOperation = 2
+    } else if callee == lookup.asReversedName {
+        terminalOperation = 3
+    } else {
         return false
+    }
+    guard arguments.count == 1 else { return false }
+
+    let receiverID = arguments[0]
+    let plan = requireLeanResult(LeanParser.sequenceTerminalRewrite(
+        operation: terminalOperation,
+        sequenceReceiver: state.sequenceExprIDs.contains(receiverID.rawValue),
+        arrayReceiver: state.arrayExprIDs.contains(receiverID.rawValue),
+        rangeReceiver: state.rangeExprIDs.contains(receiverID.rawValue),
+        ulongRangeReceiver: state.ulongRangeExprIDs.contains(receiverID.rawValue),
+        charRangeReceiver: state.charRangeExprIDs.contains(receiverID.rawValue)
+    ))
+
+    switch plan.action {
+    case .sequenceToList:
+        guard plan.tracksList else { return false }
+        appendCallWithTrackedResult(
+            callee: lookup.kkSequenceToListName,
+            arguments: [receiverID],
+            result: result,
+            canThrow: true,
+            thrownResult: nil,
+            trackedAs: .list,
+            module: module,
+            state: &state,
+            loweredBody: &loweredBody
+        )
+        return true
+    case .arrayToList:
+        guard plan.tracksList else { return false }
+        appendCallWithTrackedResult(
+            callee: lookup.kkArrayToListName,
+            arguments: [receiverID],
+            result: result,
+            canThrow: false,
+            thrownResult: nil,
+            trackedAs: .list,
+            module: module,
+            state: &state,
+            loweredBody: &loweredBody
+        )
+        return true
+    case .rangeToList, .charRangeToList:
+        guard plan.tracksList else { return false }
+        let toListResult = module.arena.appendTemporary(type: nil)
+        let callee = plan.action == .charRangeToList ? lookup.kkCharRangeToListName : lookup.kkRangeToListName
+        loweredBody.append(.call(callee: callee, arguments: [receiverID], result: toListResult, canThrow: false))
+        if let result {
+            state.listExprIDs.insert(result.rawValue)
+            state.listExprIDs.insert(toListResult.rawValue)
+            loweredBody.append(.copy(from: toListResult, to: result))
+        }
+        return true
+    case .rangeReversed:
+        guard plan.tracksRange else { return false }
+        let transformResult = module.arena.appendTemporary(type: nil)
+        loweredBody.append(.call(
+            callee: lookup.kkRangeReversedName,
+            arguments: [receiverID],
+            result: transformResult,
+            canThrow: false
+        ))
+        if let result {
+            state.rangeExprIDs.insert(result.rawValue)
+            state.rangeExprIDs.insert(transformResult.rawValue)
+            if plan.tracksCharRange {
+                state.charRangeExprIDs.insert(result.rawValue)
+                state.charRangeExprIDs.insert(transformResult.rawValue)
+            }
+            loweredBody.append(.copy(from: transformResult, to: result))
+        }
+        return true
+    case .none:
+        return false
+    }
     }
 }

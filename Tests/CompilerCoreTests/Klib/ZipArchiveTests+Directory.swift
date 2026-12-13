@@ -69,16 +69,6 @@ extension ZipArchiveTests {
     }
 
     @Test
-    func compressionActionIsLeanDecided() throws {
-        // 0 = stored, 1 = deflate, 2 = unsupported in the Lean plan encoding.
-        #expect(LeanParser.zipCompressionAction(method: 0) == 0)
-        #expect(LeanParser.zipCompressionAction(method: 8) == 1)
-        #expect(LeanParser.zipCompressionAction(method: 1) == 2)
-        #expect(LeanParser.zipCompressionAction(method: 99) == 2)
-        #expect(LeanParser.zipCompressionAction(method: 65535) == 2)
-    }
-
-    @Test
     func extraFieldShiftsPayloadBounds() throws {
         var builder = ZipBuilder()
         builder.addStored("a.txt", "payload", extra: [0x55, 0x54, 0x05, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05])

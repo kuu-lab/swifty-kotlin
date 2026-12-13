@@ -140,14 +140,14 @@ theorem pts_tail_declaration_stop_instance :
       shouldStop := true
       genuineDeclarationBoundary := true
     } = .break := by
-  native_decide
+  decide
 
 theorem pts_tail_newline_stop_instance :
     ptsPostAction { nextLeadingNewline := true } = .break := by
-  native_decide
+  decide
 
 theorem pts_tail_progress_instance :
     ptsActionMakesProgress (ptsFinalAction {}) := by
-  native_decide
+  decide
 
 end ParserProofs

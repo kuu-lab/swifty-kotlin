@@ -58,6 +58,12 @@ source_fingerprint() {
     {
         uname -sm
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
+        "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
+            Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
+            Sources/CompilerCore/Sema/NameMangler.swift \
+            Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
+            Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
+            Sources/CompilerCore/Parser/LeanParser.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
@@ -123,15 +129,18 @@ fi
 
 lean_lib="$lean_prefix/lib/lean"
 if [[ "$library" == *.dylib ]]; then
-    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
+    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_lib/libcadical.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
 else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
 
 ir_compile_flags=(-fPIC -O2 -I "$lean_prefix/include")
 ir_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include")
-bridge_compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir")
-bridge_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir")
+# Bridges see the Lean FFI prototypes through GeneratedLeanFFI.h, written below from the Lean IR.
+ffi_include_dir="$source_dir/.lake/build/kswiftk-ffi"
+ffi_header="$ffi_include_dir/GeneratedLeanFFI.h"
+bridge_compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir" -I "$ffi_include_dir")
+bridge_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir" -I "$ffi_include_dir")
 if [[ $(uname -s) == Darwin ]]; then
     ir_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
     ir_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
@@ -182,7 +191,22 @@ fi
 
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT
+generate_enum_codes() {
+    python3 -B "$binding_tools/Generate.py" --enum-codes \
+        "$PWD/Sources/CompilerCore/Sema/Models/SemanticsModels.swift" \
+        "$PWD/Sources/CompilerCore/AST/ASTModels.swift" \
+        "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
+        "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanParser.swift" \
+        "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
+        "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
+        "$PWD/Sources/CompilerCore/AST/ASTExprModels.swift" \
+        "$build_dir"
+    binding_output GeneratedEnumCodes.lean "$source_dir/ParserProofs/GeneratedEnumCodes.lean"
+}
 generate_bindings() {
+    generate_enum_codes
     local runtime_dir="$source_dir/ParserProofs/Runtime"
     local modules=()
     local describes=()
@@ -234,7 +258,7 @@ generate_bindings() {
     } > "$schema_source"
     (cd "$source_dir" && "$lean_prefix/bin/lake" env "$lean_prefix/bin/lean" "$schema_source") > "$build_dir/schema.jsonl"
     python3 -B "$binding_tools/Generate.py" "$build_dir" < "$build_dir/schema.jsonl"
-    cat "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
+    cat "$build_dir/GeneratedEnumCodes.swift" "$build_dir/Generated.swift" "$build_dir/Scalar.swift" > "$build_dir/GeneratedLeanBindings.swift"
 }
 binding_output() {
     # Generated bindings are build artifacts: always install the fresh output.
@@ -243,6 +267,10 @@ binding_output() {
     fi
 }
 binding_mode=${1:-}
+if [[ "$binding_mode" == --generate-enum-codes ]]; then
+    generate_enum_codes
+    exit 0
+fi
 if [[ "$binding_mode" != --generate-bindings ]]; then compiled_sources=$(source_fingerprint); fi
 generate_bindings
 rm -f "$source_dir/ParserProofs/Runtime/TypedDispatch.lean"
@@ -271,6 +299,8 @@ fi
 # objects can be reused across builds; only this generator writes that path.
 object_cache_root="$source_dir/.lake/build/kswiftk-obj"
 mkdir -p "$object_cache_root"
+# Bridges take their kswiftk_lean_* prototypes from the C that Lean emitted.
+python3 -B "$binding_tools/FFIHeader.py" --output "$ffi_header" "${generated[@]}"
 runtime_modules="$object_cache_root/runtime_modules.c"
 runtime_modules_tmp="$build_dir/runtime_modules.c"
 {
@@ -281,19 +311,19 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
             echo "error: Lean runtime module name must be alphanumeric: $module" >&2
             exit 1
         fi
-        printf 'extern lean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world);\n' "$name"
+        printf 'extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin);\n' "$name"
     done
     # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
     while read -r previous current; do
-        printf '\nlean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world) {\n' "$previous"
-        printf '    return initialize_ParserProofs_Runtime_%s(builtin, world);\n}\n' "$current"
+        printf '\nlean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin) {\n' "$previous"
+        printf '    return initialize_leanParserProofs_ParserProofs_Runtime_%s(builtin);\n}\n' "$current"
     done <<'EOF'
 WasmBranchDepth WasmLoweringRuntime
 WasmStaticDataLayoutFFI WasmSectionsRuntime
 EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
-        printf '    result = initialize_ParserProofs_Runtime_%s(1, lean_io_mk_world());\n' "$(basename "$module" .lean)"
+        printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"
         printf '    if (!lean_io_result_is_ok(result)) {\n        lean_dec_ref(result);\n        return 0;\n    }\n'
         printf '    lean_dec_ref(result);\n'
     done
@@ -328,7 +358,7 @@ compile_triples="$build_dir/compile_triples.nul"
 object_plan="$build_dir/object_plan.tsv"
 : > "$compile_triples"
 missing_count=0
-python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "${#bridge_sources[@]}" \
+python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "$ffi_header" "${#bridge_sources[@]}" \
     "${bridge_sources[@]}" "${generated[@]}" > "$object_plan" <<'PY'
 import hashlib
 import os
@@ -336,8 +366,10 @@ import sys
 
 bridge_dir = sys.argv[1]
 ir_dir = sys.argv[2]
-bridge_count = int(sys.argv[3])
-all_sources = sys.argv[4:]
+with open(sys.argv[3], "rb") as header:
+    ffi_header = header.read()
+bridge_count = int(sys.argv[4])
+all_sources = sys.argv[5:]
 wanted_by_dir = {bridge_dir: set(), ir_dir: set()}
 
 for index, src in enumerate(all_sources):
@@ -347,6 +379,9 @@ for index, src in enumerate(all_sources):
     h.update(f"{len(src)}:{src}\0".encode())
     with open(src, "rb") as f:
         h.update(f.read())
+    if kind == "bridge":
+        # Every bridge includes the generated header, so its prototypes are part of the input.
+        h.update(b"\0ffi\0" + ffi_header)
     obj = os.path.join(obj_dir, f"{h.hexdigest()}.o")
     wanted_by_dir[obj_dir].add(obj)
     missing = "0" if (os.path.isfile(obj) and os.path.getsize(obj) > 0) else "1"

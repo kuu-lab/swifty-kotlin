@@ -788,7 +788,7 @@ private def scan (fuel : Nat) (chars : List Char) (seen : Std.HashSet String)
       match afterClassSuffix suffix with
       | none => scan fuel suffix seen names
       | some tail =>
-        let name := String.mk (char :: continuation)
+        let name := String.ofList (char :: continuation)
         if seen.contains name then scan fuel tail seen names
         else scan fuel tail (seen.insert name) (names.push name)
     else
@@ -852,7 +852,7 @@ theorem memCandidates {call : Call} {symbol : UInt64} :
       call.isSafe = false ∧ ∃ effect ∈ call.effects, symbol ∈ effect.initializedSymbols call := by
   cases safe : call.isSafe <;>
     simp [candidates, safe, Std.HashSet.mem_iff_contains,
-      Std.HashSet.contains_ofList, List.contains_iff_mem]
+      Std.HashSet.contains_ofList]
 
 theorem candidatesNodup (call : Call) : (candidates call).Nodup := by
   unfold candidates
@@ -932,7 +932,7 @@ def omittedIndices (bytes : List UInt8) (threshold : Nat) : List Nat :=
   omittedFrom bytes threshold 0
 
 def containsNat (values : List Nat) (needle : Nat) : Bool :=
-  values.any (· == needle)
+  values.contains needle
 
 def keptFrom (bytes : List UInt8) (omitted : List Nat) (index : Nat) : List Nat :=
   match bytes with
@@ -964,12 +964,8 @@ def overloadPlans (bytes : List UInt8) : List ParameterPlan :=
 def encodePlan (plan : ParameterPlan) : List Nat :=
   [plan.kept.length, plan.omitted.length] ++ plan.kept ++ plan.omitted
 
-def flatten : List (List Nat) → List Nat
-  | [] => []
-  | x :: rest => x ++ flatten rest
-
 def encodePlans (plans : List ParameterPlan) : List Nat :=
-  [plans.length] ++ flatten (plans.map encodePlan)
+  [plans.length] ++ (plans.map encodePlan).flatten
 
 def encodeOverloadPlans (bytes : List UInt8) : List Nat :=
   encodePlans (overloadPlans bytes)
