@@ -2,8 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_declaration_identifier_spans(lean_obj_arg bytes);
-
 size_t *kswiftk_lean_parser_declaration_identifier_spans(const uint8_t *bytes, size_t count,
                                                         size_t *span_count) {
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;

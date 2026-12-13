@@ -2,7 +2,7 @@
 // directions — companion members may read instance private properties and
 // call instance private functions, and instance members may read companion
 // private members. Execution is covered by
-// Scripts/diff_cases/companion_private_access.kt.
+
 package golden.sema
 
 class Database {

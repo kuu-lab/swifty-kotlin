@@ -377,104 +377,23 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
         guard let classType = resolveClassType(classRefTargetType, sema: sema) else {
             return
         }
         let classSymbol = classType.classSymbol
-        guard let symbol = sema.symbols.symbol(classSymbol),
-              visitedClassSymbols.insert(classSymbol).inserted else {
-            return
-        }
-
-        emitKClassMetadataCall(
-            for: symbol, classLiteralType: classRefTargetType, typeTokenExpr: typeTokenExpr,
-            sema: sema, arena: arena, interner: interner, instructions: &instructions
-        )
-        emitClassTypeParameterMetadataRegistration(
-            for: classSymbol,
-            typeTokenExpr: typeTokenExpr,
+        let actions = requireLeanResult(LeanKClassAncestorRegistrationPlanner.plan(
+            root: classSymbol,
+            mode: .fullVisit,
+            initialVisited: visitedClassSymbols,
             sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        emitClassEnclosingMetadataRegistration(
-            for: classSymbol,
-            typeTokenExpr: typeTokenExpr,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        emitKClassDisplayNameRegistration(
-            symbol: classSymbol, typeTokenExpr: typeTokenExpr,
-            sema: sema, arena: arena, interner: interner, instructions: &instructions
-        )
-        emitKClassCastNameRegistration(
-            symbol: classSymbol, typeTokenExpr: typeTokenExpr,
-            sema: sema, arena: arena, interner: interner, instructions: &instructions
-        )
-        emitKClassCompanionAndNestedRegistration(
-            classSymbol: classSymbol, typeTokenExpr: typeTokenExpr,
-            sema: sema, arena: arena, interner: interner, instructions: &instructions
-        )
-
-        emitTransitiveSupertypeKClassMetadataRegistrations(
-            for: classSymbol,
+            interner: interner
+        ))
+        executeLeanKClassAncestorRegistrationPlan(
+            actions,
+            rootSymbol: classSymbol,
+            rootType: classRefTargetType,
+            rootTokenExpr: typeTokenExpr,
             visitedClassSymbols: &visitedClassSymbols,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-
-        if symbol.flags.contains(.sealedType) {
-            let subclasses = sema.symbols.sealedSubclasses(for: classSymbol)
-                ?? sema.symbols.directSubtypes(of: classSymbol)
-            for subclass in subclasses {
-                let subclassType = sema.types.make(.classType(ClassType(
-                    classSymbol: subclass, args: [], nullability: .nonNull
-                )))
-                let token = RuntimeTypeCheckToken.encode(type: subclassType, sema: sema, interner: interner)
-                let tokenExpr = arena.appendExpr(.intLiteral(token), type: intType)
-                instructions.append(.constValue(result: tokenExpr, value: .intLiteral(token)))
-                emitClassLiteralMetadataRegistrationImpl(
-                    classRefTargetType: subclassType, typeTokenExpr: tokenExpr,
-                    visitedClassSymbols: &visitedClassSymbols,
-                    sema: sema, arena: arena, interner: interner, instructions: &instructions
-                )
-                let name = interner.intern(RuntimeTypeCheckToken.simpleName(of: subclassType, sema: sema, interner: interner) ?? "")
-                let nameExpr = arena.appendExpr(.stringLiteral(name), type: sema.types.stringType)
-                instructions.append(.constValue(result: nameExpr, value: .stringLiteral(name)))
-                instructions.append(.call(
-                    callee: interner.intern("__kk_kclass_register_sealed_subclass"),
-                    arguments: [typeTokenExpr, tokenExpr, nameExpr],
-                    result: arena.appendTemporary(type: intType), canThrow: false
-                ))
-            }
-        }
-
-        emitKClassAnnotationRegistration(
-            objectSymbol: classSymbol,
-            typeTokenExpr: typeTokenExpr,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-
-        emitJavaClassDeclaredMethodsRegistration(
-            for: classSymbol,
-            typeTokenExpr: typeTokenExpr,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        emitJavaClassDeclaredFieldsRegistration(
-            for: classSymbol,
-            typeTokenExpr: typeTokenExpr,
             sema: sema,
             arena: arena,
             interner: interner,
@@ -482,7 +401,7 @@ extension CallLowerer {
         )
     }
 
-    private func emitJavaClassDeclaredMethodsRegistration(
+    func emitJavaClassDeclaredMethodsRegistration(
         for classSymbol: SymbolID,
         typeTokenExpr: KIRExprID,
         sema: SemaModule,
@@ -608,7 +527,7 @@ extension CallLowerer {
         }
     }
 
-    private func emitClassTypeParameterMetadataRegistration(
+    func emitClassTypeParameterMetadataRegistration(
         for classSymbol: SymbolID,
         typeTokenExpr: KIRExprID,
         sema: SemaModule,
@@ -885,7 +804,7 @@ extension CallLowerer {
         }
     }
 
-    private func emitJavaClassDeclaredFieldsRegistration(
+    func emitJavaClassDeclaredFieldsRegistration(
         for classSymbol: SymbolID,
         typeTokenExpr: KIRExprID,
         sema: SemaModule,
@@ -936,28 +855,24 @@ extension CallLowerer {
         interner: StringInterner,
         instructions: inout [KIRInstruction]
     ) {
-        let intType = sema.types.make(.primitive(.int, .nonNull))
-        for superSymbolID in sema.symbols.directSupertypes(for: classSymbol)
-        where !visitedClassSymbols.contains(superSymbolID) {
-            let superType = sema.types.make(.classType(ClassType(
-                classSymbol: superSymbolID, args: [], nullability: .nonNull
-            )))
-            let superToken = RuntimeTypeCheckToken.encode(type: superType, sema: sema, interner: interner)
-            guard superToken & RuntimeTypeCheckToken.baseMask == RuntimeTypeCheckToken.nominalBase else {
-                continue
-            }
-            let superTokenExpr = arena.appendExpr(.intLiteral(superToken), type: intType)
-            instructions.append(.constValue(result: superTokenExpr, value: .intLiteral(superToken)))
-            emitClassLiteralMetadataRegistrationImpl(
-                classRefTargetType: superType,
-                typeTokenExpr: superTokenExpr,
-                visitedClassSymbols: &visitedClassSymbols,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
+        let actions = requireLeanResult(LeanKClassAncestorRegistrationPlanner.plan(
+            root: classSymbol,
+            mode: .transitiveOnly,
+            initialVisited: visitedClassSymbols,
+            sema: sema,
+            interner: interner
+        ))
+        executeLeanKClassAncestorRegistrationPlan(
+            actions,
+            rootSymbol: classSymbol,
+            rootType: nil,
+            rootTokenExpr: nil,
+            visitedClassSymbols: &visitedClassSymbols,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &instructions
+        )
     }
 
     /// member-call lowering fires for both forms. Without the `.classType` arm,
