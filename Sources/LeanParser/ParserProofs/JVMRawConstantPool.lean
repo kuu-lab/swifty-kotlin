@@ -80,7 +80,7 @@ theorem indirectUTF8_eq_some (pool : Array UInt64) (index result : Nat) (expecte
     indirectUTF8 pool index expectedTag = some result ↔
       ∃ header, taggedEntry pool index expectedTag = some header ∧
         utf8 pool (firstIndex header) = some result := by
-  exact Option.bind_eq_some
+  exact Option.bind_eq_some_iff
 
 theorem member_eq_some (pool : Array UInt64) (index : Nat) (result : Member) :
     member pool index = some result ↔
@@ -90,11 +90,11 @@ theorem member_eq_some (pool : Array UInt64) (index : Nat) (result : Member) :
         utf8 pool (firstIndex nameAndType) = some result.name ∧
         utf8 pool (secondIndex nameAndType) = some result.descriptor := by
   unfold member
-  rw [show (entry pool index >>= _) = (entry pool index).bind _ from rfl, Option.bind_eq_some]
+  rw [show (entry pool index >>= _) = (entry pool index).bind _ from rfl, Option.bind_eq_some_iff]
   refine exists_congr fun reference => ?_
   by_cases accepted : memberTag (tag reference) = true
   · cases result
-    simp [accepted, Option.bind_eq_some, and_assoc, and_left_comm]
+    simp [accepted, Option.bind_eq_some_iff, and_left_comm]
   · simp [Bool.eq_false_iff.mpr accepted]
 
 end ParserProofs.JVMRawConstantPool

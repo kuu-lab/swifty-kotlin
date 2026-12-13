@@ -380,7 +380,7 @@ theorem retainedTopLevelSemicolonIndicesInOrder :
     rw [List.range'_succ, retainedTopLevelSemicolonIndices]
     split
     · exact .cons _ ih
-    · exact .cons₂ _ ih
+    · exact .cons_cons _ ih
 
 theorem topLevelSemicolonSpanReplaysFilter :
     let stop := topLevelSemicolonSpanEnd input index depth fuel

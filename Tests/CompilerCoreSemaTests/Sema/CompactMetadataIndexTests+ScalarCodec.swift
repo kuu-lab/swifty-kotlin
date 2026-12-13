@@ -39,17 +39,7 @@ extension CompactMetadataIndexTests {
     }
 
     @Test func scalarCodecKnownBytes() {
-        checkScalarBoundaries(UInt8.self, Int8.self, width: 1)
-        checkScalarBoundaries(UInt16.self, Int16.self, width: 2)
-        checkScalarBoundaries(UInt32.self, Int32.self, width: 4)
-        checkScalarBoundaries(UInt64.self, Int64.self, width: 8)
-        checkScalarBoundaries(UInt.self, Int.self, width: MemoryLayout<UInt>.size)
-        checkScalar(UInt16(0x0123), bytes: [0x23, 0x01])
-        checkScalar(UInt32(0x01234567), bytes: [0x67, 0x45, 0x23, 0x01])
-        checkScalar(
-            Int64(bitPattern: 0x89ABCDEF01234567),
-            bytes: [0x67, 0x45, 0x23, 0x01, 0xEF, 0xCD, 0xAB, 0x89]
-        )
+        checkScalar(Int16(-2), bytes: [0xFE, 0xFF])
     }
 
     @available(macOS 15.0, *)

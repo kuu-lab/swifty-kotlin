@@ -21,6 +21,8 @@ final class WasmFunctionEmission {
         self.function = function
     }
 
+    private static let lazyTypeID = WasmRuntimeHelpers.stableNominalTypeID("kotlin.Lazy")
+
     private var arena: KIRArena { ctx.kir.arena }
 
     func emitBody() throws -> [UInt8] {
@@ -44,7 +46,7 @@ final class WasmFunctionEmission {
                 let programCounterLocal = nextLocal
                 nextLocal += 1
                 try emitDispatcherBody(programCounterLocal: programCounterLocal)
-            case .leanBranchDepthUnavailable:
+            case .leanBranchDepthUnavailable, .leanVirtualCallPlanUnavailable:
                 throw error
             }
         } catch {
@@ -585,7 +587,7 @@ final class WasmFunctionEmission {
             )
 
         case let .virtualCall(_, _, receiver, arguments, result, canThrow, thrownResult, dispatch):
-            emitVirtualCall(
+            try emitVirtualCall(
                 receiver: receiver,
                 arguments: arguments,
                 result: result,
@@ -789,33 +791,30 @@ final class WasmFunctionEmission {
         canThrow: Bool,
         thrownResult: KIRExprID?,
         dispatch: KIRDispatchKind
-    ) {
+    ) throws {
+        guard let plan = LeanWasmVirtualCallPlanner.plan(
+            dispatch, argumentCount: arguments.count, lazyTypeID: Self.lazyTypeID
+        ) else {
+            throw WasmEmitterError.leanVirtualCallPlanUnavailable(ctx.interner.resolve(function.name))
+        }
         resolveValue(receiver)
         for argument in arguments { resolveValue(argument) }
 
-        switch dispatch {
+        switch plan {
         case let .vtable(slot):
             emitVtableIndex(receiver: receiver, slot: slot)
-        case let .itable(interfaceSlot, methodSlot):
+        case let .fixedItable(interfaceSlot, methodSlot):
             emitItableIndex(
                 receiver: receiver,
                 interfaceSlot: interfaceSlot,
                 methodSlot: methodSlot
             )
-        case let .itableDynamic(interfaceTypeID, methodSlot):
-            // `Lazy.isInitialized` / `Lazy.value` — the member bodies live in
-            // the kklib and are not materializable into this module, so the
-            // caller-side itable entries resolve to dead extern slots. Route
-            // the interface dispatch straight to the emitted lazy helpers;
-            // they implement the same field protocol on the LazyImpl layout.
-            if interfaceTypeID == WasmRuntimeHelpers.stableNominalTypeID("kotlin.Lazy"),
-               arguments.isEmpty, methodSlot <= 1 {
-                let helper = methodSlot == 0
-                    ? "kk_lazy_is_initialized" : "kk_lazy_get_value"
-                code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
-                emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
-                return
-            }
+        case let .lazyHelper(helper):
+            // The kklib member bodies are unavailable here, leaving dead extern slots in the caller's itable.
+            code.call(ctx.emittedHelperIndex(for: helper, argumentCount: 1))
+            emitCallResult(result: result, canThrow: canThrow, thrownResult: thrownResult)
+            return
+        case let .dynamicItable(interfaceTypeID, methodSlot):
             // Resolve the interface slot from the object's iface map. A
             // lookup miss yields table index 0 — trap rather than call
             // whatever funcref happens to live there (native's
