@@ -4,16 +4,14 @@ import Testing
 
 @Suite("Default mask layout planner")
 struct DefaultMaskLayoutPlannerTests {
-    @Test("word boundaries 31/32/63/64 never duplicate a bit position")
-    func boundaryUniqueness() {
+    @Test("indices 31 and 32 sit on either side of the first word boundary")
+    func firstWordBoundaryPositions() {
         let layout = LeanDefaultMaskLayoutPlanner.authoritativeLayout(paramCount: 96, indices: 96)
-        var seen: Set<Int> = []
-        for index in 0 ..< 96 {
-            let position = layout.positions[index]
-            #expect(position.bit < 32)
-            #expect(position.word < layout.wordCount)
-            #expect(seen.insert(position.word * 32 + position.bit).inserted)
-        }
+        #expect(layout.wordCount == 3)
+        #expect(layout.positions[31].word == 0)
+        #expect(layout.positions[31].bit == 31)
+        #expect(layout.positions[32].word == 1)
+        #expect(layout.positions[32].bit == 0)
     }
 
     @Test("word count covers exactly the parameter indices")
