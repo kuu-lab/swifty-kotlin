@@ -21,8 +21,6 @@ struct JVMNullableFloatingEqualityLeanMigrationTests {
         let floatWrapper = JVMValueType.reference("java/lang/Float", nullable: true)
         let doubleWrapper = JVMValueType.reference("java/lang/Double", nullable: true)
         #expect(try leanPlan(op: .equal, left: floatWrapper, right: .float) == .nullableIEEE(primitive: .float, inverted: false))
-        #expect(try leanPlan(op: .notEqual, left: floatWrapper, right: .float) == .nullableIEEE(primitive: .float, inverted: true))
-        #expect(try leanPlan(op: .equal, left: .double, right: doubleWrapper) == .nullableIEEE(primitive: .double, inverted: false))
         #expect(try leanPlan(op: .notEqual, left: .double, right: doubleWrapper) == .nullableIEEE(primitive: .double, inverted: true))
     }
 

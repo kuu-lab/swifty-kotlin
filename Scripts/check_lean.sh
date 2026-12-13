@@ -26,6 +26,25 @@ case "$check_scope" in
         ;;
 esac
 
+shard_index="${LEAN_CHECK_SHARD_INDEX:-}"
+shard_count="${LEAN_CHECK_SHARD_COUNT:-}"
+shard_enabled=0
+if [[ -n "$shard_index" || -n "$shard_count" ]]; then
+    if [[ -z "$shard_index" || -z "$shard_count" ]]; then
+        echo "error: LEAN_CHECK_SHARD_INDEX and LEAN_CHECK_SHARD_COUNT must both be set when sharding is enabled (got index='${shard_index}', count='${shard_count}')." >&2
+        exit 2
+    fi
+    if ! [[ "$shard_count" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: LEAN_CHECK_SHARD_COUNT must be an integer >= 1 (got: $shard_count)." >&2
+        exit 2
+    fi
+    if ! [[ "$shard_index" =~ ^[1-9][0-9]*$ ]] || (( shard_index < 1 || shard_index > shard_count )); then
+        echo "error: LEAN_CHECK_SHARD_INDEX must be an integer between 1 and $shard_count (got: $shard_index)." >&2
+        exit 2
+    fi
+    shard_enabled=1
+fi
+
 build_parser=true
 for argument in "$@"; do
     if [[ "$argument" == --skip-build ]]; then
@@ -86,6 +105,9 @@ ensure_oracle_modules_built() {
     [[ "$dry_run" == "1" ]] && return 0
     local stamp="$work_dir/.oracle-modules-built"
     [[ -f "$stamp" ]] && return 0
+    if [[ "$build_parser" == false ]]; then
+        LEAN="$lean_bin" bash Scripts/build_lean.sh --generate-enum-codes
+    fi
     local lean_prefix lake_bin
     lean_prefix=$(cd Sources/LeanParser && "$lean_bin" --print-prefix)
     lake_bin="$lean_prefix/bin/lake"
@@ -171,20 +193,50 @@ for registration in "${registrations[@]}"; do
     )
 done
 
+# Deduplicate identical checks, sort deterministically by check_name and filter,
+# and optionally slice by round-robin shard before grouping. Slicing must happen
+# on individual checks before merged_filter grouping so a single-module target
+# such as CompilerCoreSemaTests distributes evenly across shards.
+dedup_manifest="$work_dir/checks-dedup.tsv"
+: > "$dedup_manifest"
+declare -A seen_checks=()
+while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
+    [[ -z "$filter" ]] && continue
+    seen_key="$module"$'\x1e'"$envsig"$'\x1e'"$extrasig"$'\x1e'"$filter"
+    [[ -z "${seen_checks[$seen_key]+x}" ]] || continue
+    seen_checks[$seen_key]=1
+    printf '%s\x1e%s\x1e%s\x1e%s\x1e%s\n' \
+        "$check_name" "$module" "$envsig" "$extrasig" "$filter" >> "$dedup_manifest"
+done < "$manifest"
+
+sorted_manifest="$work_dir/checks-sorted.tsv"
+LC_ALL=C sort -t $'\x1e' -k1,1 -k5,5 -k2,2 -k3,3 -k4,4 "$dedup_manifest" > "$sorted_manifest"
+
+selected_manifest="$sorted_manifest"
+if (( shard_enabled )); then
+    selected_manifest="$work_dir/checks-shard.tsv"
+    : > "$selected_manifest"
+    row_index=0
+    while IFS= read -r row; do
+        [[ -z "$row" ]] && continue
+        if (( (row_index % shard_count) + 1 == shard_index )); then
+            printf '%s\n' "$row" >> "$selected_manifest"
+        fi
+        row_index=$((row_index + 1))
+    done < "$sorted_manifest"
+fi
+
 # Group checks that share module, environment requirements, and forwarded
 # arguments. `swift test` holds an exclusive lock on .build for its entire
 # run, so separate invocations can never overlap; merging lets one SwiftPM
 # startup cover many registrations. Filters are joined verbatim with `|`:
 # each keeps its own `^` anchor inside the alternation, which is exactly the
 # union the separate invocations used to compute.
-declare -A group_filter=() group_names=() group_module=() group_env=() group_extra=() seen_checks=()
+declare -A group_filter=() group_names=() group_module=() group_env=() group_extra=()
 group_order=()
 while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
     [[ -z "$filter" ]] && continue
     group_key="$module"$'\x1e'"$envsig"$'\x1e'"$extrasig"
-    seen_key="$group_key"$'\x1e'"$filter"
-    [[ -z "${seen_checks[$seen_key]+x}" ]] || continue
-    seen_checks[$seen_key]=1
     if [[ -z "${group_names[$group_key]+x}" ]]; then
         group_order+=("$group_key")
         group_names[$group_key]="$check_name"
@@ -196,7 +248,7 @@ while IFS=$'\x1e' read -r check_name module envsig extrasig filter; do
         group_filter[$group_key]+="|$filter"
         group_names[$group_key]+=", $check_name"
     fi
-done < "$manifest"
+done < "$selected_manifest"
 
 # swiftbuild creates per-test-target products, so groups need an explicit
 # product selection; mirror swift_test.sh's own build-system detection. The
