@@ -141,45 +141,29 @@ def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
 
 def readFlags (bytes : List UInt8) (pos : Nat) : Nat → Option (List Bool × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readBool bytes pos with
-    | none => none
-    | some (flag, next) =>
-      match readFlags bytes next count with
-      | none => none
-      | some (flags, finish) => some (flag :: flags, finish)
+  | count + 1 => do
+    let (flag, next) ← readBool bytes pos
+    let (flags, finish) ← readFlags bytes next count
+    some (flag :: flags, finish)
 
-def readCtor (bytes : List UInt8) (pos : Nat) : Option (ConstructorInput × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (parameterCount, afterCount) =>
-    match readU64 bytes afterCount with
-    | none => none
-    | some (flagCount, afterFlagCount) =>
-      match readFlags bytes afterFlagCount flagCount with
-      | none => none
-      | some (flags, afterFlags) =>
-        match readBool bytes afterFlags with
-        | none => none
-        | some (isPrimary, finish) => some (⟨parameterCount, flags, isPrimary⟩, finish)
+def readCtor (bytes : List UInt8) (pos : Nat) : Option (ConstructorInput × Nat) := do
+  let (parameterCount, afterCount) ← readU64 bytes pos
+  let (flagCount, afterFlagCount) ← readU64 bytes afterCount
+  let (flags, afterFlags) ← readFlags bytes afterFlagCount flagCount
+  let (isPrimary, finish) ← readBool bytes afterFlags
+  some (⟨parameterCount, flags, isPrimary⟩, finish)
 
 def readCtors (bytes : List UInt8) (pos : Nat) : Nat → Option (List ConstructorInput × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readCtor bytes pos with
-    | none => none
-    | some (ctor, next) =>
-      match readCtors bytes next count with
-      | none => none
-      | some (ctors, finish) => some (ctor :: ctors, finish)
+  | count + 1 => do
+    let (ctor, next) ← readCtor bytes pos
+    let (ctors, finish) ← readCtors bytes next count
+    some (ctor :: ctors, finish)
 
-def parseInput (bytes : List UInt8) : Option (List ConstructorInput) :=
-  match readU64 bytes 0 with
-  | none => none
-  | some (count, afterCount) =>
-    match readCtors bytes afterCount count with
-    | none => none
-    | some (ctors, finish) => if finish == bytes.length then some ctors else none
+def parseInput (bytes : List UInt8) : Option (List ConstructorInput) := do
+  let (count, afterCount) ← readU64 bytes 0
+  let (ctors, finish) ← readCtors bytes afterCount count
+  if finish == bytes.length then some ctors else none
 
 -- @describe word ParserProofs.Runtime.NoArgOverlap.run
 def run (input : ScanInput) : ScanResult :=

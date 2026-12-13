@@ -316,7 +316,7 @@ struct SealedResultWhenJoinTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: root.appendingPathComponent("Scripts/diff_cases/\(fixture)"), encoding: .utf8)
+        let source = try String(contentsOf: root.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(fixture)"), encoding: .utf8)
         let ctx = context(source)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

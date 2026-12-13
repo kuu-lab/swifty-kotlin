@@ -52,6 +52,27 @@ package enum LeanJVMClassfileScalar {
 }
 
 package enum LeanJVMConstantPool {
+    package enum EntryKind: UInt8 {
+        case int = 1
+        case float = 2
+        case long = 3
+        case double = 4
+        case boolean = 5
+        case string = 6
+    }
+
+    package static func encode(_ kind: EntryKind, bits: UInt64) -> Data? {
+        let input = JVMConstantEntryInput(kind: kind.rawValue, bits: bits)
+        guard let result = try? LeanParser.wordTransport?.call(input),
+              (1 ... MemoryLayout<UInt64>.size).contains(Int(result.payloadSize))
+        else { return nil }
+        var bytes = Data([result.tag])
+        withUnsafeBytes(of: result.payload.littleEndian) { payload in
+            bytes.append(contentsOf: payload.prefix(Int(result.payloadSize)))
+        }
+        return bytes
+    }
+
     package enum Placement {
         case reuse(UInt16)
         case insert(UInt16, reservesSlot: Bool)
@@ -116,22 +137,7 @@ package enum LeanJVMNumericConversion {
     }
 
     private static func tag(_ type: JVMValueType) -> UInt8? {
-        switch type {
-        case .int: 0
-        case .long: 1
-        case .float: 2
-        case .double: 3
-        case .boolean: 4
-        case .byte: 5
-        case .short: 6
-        case .char: 7
-        case .uint: 8
-        case .ulong: 9
-        case .ubyte: 10
-        case .ushort: 11
-        case .unit: 12
-        case .string, .reference, .unsignedArray: nil
-        }
+        type.leanNumericConversionCode
     }
 
     package static func plan(from source: JVMValueType, to target: JVMValueType) -> (supported: Bool, steps: [Step])? {
@@ -211,19 +217,10 @@ package enum LeanJVMScalarConstant {
     }
 
     private static func type(tag: UInt8) -> JVMValueType? {
-        switch tag {
-        case 0: .int
-        case 1: .long
-        case 2: .float
-        case 3: .double
-        case 5: .byte
-        case 6: .short
-        case 7: .char
-        case 8: .uint
-        case 9: .ulong
-        case 10: .ubyte
-        case 11: .ushort
-        default: nil
+        guard let type = JVMValueType.fromLeanNumericConversionCode(tag) else { return nil }
+        switch type {
+        case .boolean, .unit: return nil
+        default: return type
         }
     }
 

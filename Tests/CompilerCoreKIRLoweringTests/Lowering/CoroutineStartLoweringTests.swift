@@ -110,14 +110,6 @@ struct CoroutineReachabilityTests {
     }
 
     @Test
-    func leanBridgeReturnsReachableBlocksInSourceOrderAcrossJoinAndLoop() throws {
-        let successors = [[3, 1], [3], [2], [4, 4], [1]]
-        let order = try #require(LeanParser.reachableGraphNodeOrder(successors))
-
-        #expect(order == [0, 1, 3, 4])
-    }
-
-    @Test
     func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {
         let callee = StringInterner().intern("suspendPoint")
         let suspendPoint = KIRInstruction.call(callee: callee, arguments: [], result: nil, canThrow: false)

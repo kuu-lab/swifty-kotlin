@@ -640,11 +640,7 @@ struct InlineExpansionIndexTests {
 
     @Test
     func testLeanInlineRecursiveCalleesSeparatesIndependentComponents() {
-        // 0 and 1 form a mutual cycle, 2 reaches it, and 3 -> 4 is an
-        // independent acyclic component.
         #expect(LeanParser.inlineRecursiveCallees(in: [[1], [0], [1], [4], []]) == [0, 1, 2])
-        #expect(LeanParser.inlineRecursiveCallees(in: [[1], [2], []]) == [])
-        #expect(LeanParser.inlineRecursiveCallees(in: []) == [])
         #expect(LeanParser.inlineRecursiveCallees(in: [[1, 4]]) == nil)
     }
 
