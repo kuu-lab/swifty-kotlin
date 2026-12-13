@@ -68,6 +68,43 @@ public enum SyntheticSymbolScheme {
     ]
 
     private static func makeSymbol(kind: Kind, original: SymbolID) -> SymbolID {
+        if let encoded = makeSymbolWithLean(kind: kind, original: original) {
+            return encoded
+        }
+        return makeSymbolLegacy(kind: kind, original: original)
+    }
+
+    private static func makeSymbolWithLean(kind: Kind, original: SymbolID) -> SymbolID? {
+        let raw = original.rawValue
+        let sign = raw >= 0 ? 0 : 1
+        let magnitude = raw >= 0 ? UInt64(raw) : Int64(raw).magnitude
+        guard let encodedMagnitude = LeanParser.syntheticSymbolEncode(
+            kind: Int(kind.rawValue),
+            originalSign: sign,
+            magnitude: magnitude
+        ) else { return nil }
+        return SymbolID(rawValue: -Int32(encodedMagnitude))
+    }
+
+    private static func decode(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
+        if let decoded = decodeWithLean(symbol) {
+            return decoded
+        }
+        return decodeLegacy(symbol)
+    }
+
+    private static func decodeWithLean(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
+        let raw = symbol.rawValue
+        let sign = raw < 0 ? 1 : 0
+        let magnitude = raw < 0 ? Int64(raw).magnitude : UInt64(raw)
+        guard let decoded = LeanParser.syntheticSymbolDecode(sign: sign, magnitude: magnitude),
+              let kind = Kind(rawValue: Int32(decoded.kind))
+        else { return nil }
+        let signedMagnitude = decoded.originalSign == 0 ? decoded.magnitude : -decoded.magnitude
+        return (kind, SymbolID(rawValue: Int32(signedMagnitude)))
+    }
+
+    private static func makeSymbolLegacy(kind: Kind, original: SymbolID) -> SymbolID {
         let raw = original.rawValue
         // Leaving a band would silently alias an unrelated symbol and miscompile
         // the call it names, so fail where the cause is still visible.
@@ -92,7 +129,7 @@ public enum SyntheticSymbolScheme {
         return SymbolID(rawValue: -(mirrorBandBase + kindCount * Int32(magnitude) + kind.rawValue))
     }
 
-    private static func decode(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
+    private static func decodeLegacy(_ symbol: SymbolID) -> (kind: Kind, original: SymbolID)? {
         let raw = symbol.rawValue
         if raw <= -accessorReceiverBandBase, raw > -mirrorBandBase {
             return (.receiver, SymbolID(rawValue: -(overflowBandBase + (-raw - accessorReceiverBandBase))))

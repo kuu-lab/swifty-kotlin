@@ -1,8 +1,6 @@
 #include "../BridgeSupport.h"
 #include <string.h>
 
-extern lean_object *kswiftk_lean_normalize_raw_string_line_endings(lean_obj_arg bytes);
-
 // The caller supplies space for count output bytes. Normalization can only shrink the input.
 size_t kswiftk_lean_parser_normalize_raw_string_line_endings(
     const uint8_t *bytes, size_t count, uint8_t *output
