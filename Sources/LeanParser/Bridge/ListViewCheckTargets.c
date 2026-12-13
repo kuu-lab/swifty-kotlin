@@ -1,9 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint8_t kswiftk_lean_list_view_member_needs_check(lean_obj_arg owner, lean_obj_arg member);
-extern uint8_t kswiftk_lean_list_view_bridge_checks_itself(lean_obj_arg bridge);
-extern uint8_t kswiftk_lean_list_view_argument_needs_check(lean_obj_arg parameter);
-
 static lean_object *list_view_name(const uint8_t *bytes, size_t count) {
     return lean_mk_string_from_bytes_unchecked(count == 0 ? "" : (const char *)bytes, count);
 }

@@ -160,7 +160,7 @@ struct ReturnInExpressionBodyTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             // 0-5: every `return` prohibited in an expression body without a
@@ -245,7 +245,7 @@ struct LabeledReturnReachabilityTests {
             println("after conditional")
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0096", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0096", atLeast: true)], includeStdlib: true)
 
         let diagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         let unreachableDiagnostics = diagnostics.filter { $0.code == "KSWIFTK-SEMA-0096" }
@@ -262,7 +262,7 @@ struct LabeledReturnReachabilityTests {
             println("after")
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let diagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         #expect(!diagnostics.contains { $0.code == "KSWIFTK-SEMA-0096" }, "Got: \(diagnostics)")
@@ -274,7 +274,7 @@ struct LabeledReturnReachabilityTests {
             run { return }
             println("unreachable")
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0096", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0096", atLeast: true)], includeStdlib: true)
 
         let diagnostics = diagnosticsForPath(ctx.options.inputs[0], in: ctx)
         #expect(diagnostics.contains { $0.code == "KSWIFTK-SEMA-0096" }, "Got: \(diagnostics)")
@@ -460,7 +460,7 @@ struct NegatedBooleanContractTests {
             "package negatedContract\(index)\n" + declarations + "\nfun probe(x: String?) { \(body) }"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths.prefix(positive.count) {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }

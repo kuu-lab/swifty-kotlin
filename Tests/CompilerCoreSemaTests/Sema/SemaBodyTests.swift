@@ -458,7 +458,7 @@ struct InfixCallLambdaImplicitLabelSemaTests {
             myMap(0)
             return "OK"
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected both infix lambda returns to resolve locally, got: \(errors)")
@@ -472,7 +472,7 @@ struct InfixCallLambdaImplicitLabelSemaTests {
         fun enclosing() {
             0 myMap { return@enclosing }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], includeStdlib: true)
 
         let diagnostic = ctx.diagnostics.diagnostics.first {
             $0.code == "KSWIFTK-SEMA-0042"
@@ -489,7 +489,7 @@ struct InfixCallLambdaImplicitLabelSemaTests {
         fun explicitLabelControl() {
             0 myMap action@{ return@action }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected the explicit lambda label to remain valid, got: \(errors)")

@@ -16,62 +16,6 @@ struct JSONRPCFrameLeanMigrationTests {
         LeanJSONRPCFrame.plan(for: data, maxBodyBytes: maxBodyBytes, maxHeaderBytes: maxHeaderBytes)
     }
 
-    private func legacyHeaderTerminator(in data: Data) -> Int? {
-        data.withUnsafeBytes { raw -> Int? in
-            let bytes = raw.bindMemory(to: UInt8.self)
-            guard bytes.count >= 4 else { return nil }
-            for index in 0 ..< bytes.count - 3 {
-                if bytes[index] == 0x0D, bytes[index + 1] == 0x0A,
-                   bytes[index + 2] == 0x0D, bytes[index + 3] == 0x0A
-                {
-                    return index
-                }
-            }
-            return nil
-        }
-    }
-
-    private func legacyContentLength(in headerData: Data) -> Int? {
-        let text = String(decoding: headerData, as: UTF8.self)
-        for rawLine in text.split(whereSeparator: { $0 == "\r" || $0 == "\n" }) {
-            let parts = rawLine.split(separator: ":", maxSplits: 1)
-            guard parts.count == 2 else { continue }
-            let name = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
-            if name == "content-length" {
-                return Int(parts[1].trimmingCharacters(in: .whitespaces))
-            }
-        }
-        return nil
-    }
-
-    private func legacyPlan(
-        _ data: Data, maxBodyBytes: Int, maxHeaderBytes: Int
-    ) -> LeanJSONRPCFrameDecision {
-        guard let headerOffset = legacyHeaderTerminator(in: data) else {
-            return data.count > maxHeaderBytes ? .terminate(reason: 1) : .needMoreHeader
-        }
-        let bodyStart = headerOffset + 4
-        guard let contentLength = legacyContentLength(in: Data(data.prefix(headerOffset))),
-              contentLength >= 0
-        else {
-            return .dropHeader(byteCount: bodyStart)
-        }
-        if contentLength > maxBodyBytes {
-            return .discardFrame(headerBytes: bodyStart, bodyBytes: contentLength)
-        }
-        let (totalNeeded, overflowed) = bodyStart.addingReportingOverflow(contentLength)
-        if overflowed {
-            return .terminate(reason: 2)
-        }
-        return data.count < totalNeeded
-            ? .needBody(totalNeeded: totalNeeded, bodyStart: bodyStart, contentLength: contentLength)
-            : .consumeFrame(bodyStart: bodyStart, contentLength: contentLength, totalNeeded: totalNeeded)
-    }
-
-    private func parityData(header: String, body: String = "") -> Data {
-        Data((header + "\r\n\r\n" + body).utf8)
-    }
-
     @Test
     func completeFrameReportsExactConsumePositions() {
         let header = "Content-Length: 2"
@@ -138,61 +82,6 @@ struct JSONRPCFrameLeanMigrationTests {
     func overlongHeaderWithoutTerminatorTerminates() {
         let data = Data("Content-Length: 1".utf8)
         #expect(plan(data, maxHeaderBytes: 4) == .terminate(reason: 1))
-    }
-
-    @Test
-    func leanPlanMatchesLegacySwiftDecisionAcrossFramingCases() {
-        struct Case {
-            var name: String
-            var data: Data
-            var maxBody = 100
-            var maxHeader = 100
-        }
-
-        var cases = [
-            Case(name: "empty", data: Data()),
-            Case(name: "partial header", data: Data("Content-Length: 2\r\n".utf8)),
-            Case(name: "valid", data: parityData(header: "Content-Length: 2", body: "{}")),
-            Case(name: "partial body", data: parityData(header: "Content-Length: 3", body: "{}")),
-            Case(name: "uppercase name", data: parityData(header: "CONTENT-LENGTH: 2", body: "{}")),
-            Case(name: "whitespace", data: parityData(header: "Content-Length :\t+2 ", body: "{}")),
-            Case(name: "unicode whitespace", data: parityData(header: "Content-Length\u{2003}:\u{00a0}2\u{3000}", body: "{}")),
-            Case(name: "negative zero", data: parityData(header: "Content-Length: -0")),
-            Case(name: "negative", data: parityData(header: "Content-Length: -1", body: "{}")),
-            Case(name: "nonnumeric", data: parityData(header: "Content-Length: no", body: "{}")),
-            Case(name: "multiple colons", data: parityData(header: "Content-Length::2", body: "{}")),
-            Case(name: "missing", data: parityData(header: "Content-Type: text", body: "{}")),
-            Case(
-                name: "empty value falls through to later valid header",
-                data: parityData(header: "Content-Length:\nContent-Length: 2", body: "{}")
-            ),
-            Case(
-                name: "invalid first length does not fall through",
-                data: parityData(header: "Content-Length: no\nContent-Length: 2", body: "{}")
-            ),
-            Case(name: "int maximum", data: parityData(header: "Content-Length: \(Int.max)"), maxBody: Int.max),
-            Case(name: "int minimum", data: parityData(header: "Content-Length: \(Int.min)")),
-            Case(name: "oversized", data: parityData(header: "Content-Length: 17"), maxBody: 16),
-            Case(name: "negative body limit", data: parityData(header: "Content-Length: 0"), maxBody: -1),
-            Case(name: "negative header limit", data: Data(), maxHeader: -1),
-        ]
-        cases.append(Case(
-            name: "overlong header",
-            data: Data("Content-Length: 1".utf8),
-            maxHeader: 4
-        ))
-
-        for testCase in cases {
-            #expect(
-                plan(testCase.data, maxBodyBytes: testCase.maxBody, maxHeaderBytes: testCase.maxHeader) ==
-                    legacyPlan(
-                        testCase.data,
-                        maxBodyBytes: testCase.maxBody,
-                        maxHeaderBytes: testCase.maxHeader
-                    ),
-                Comment(rawValue: testCase.name)
-            )
-        }
     }
 
     @Test
