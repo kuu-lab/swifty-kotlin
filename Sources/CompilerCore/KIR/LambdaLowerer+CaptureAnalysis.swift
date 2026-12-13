@@ -6,47 +6,42 @@ extension LambdaLowerer {
         lambdaParamCount: Int,
         sema: SemaModule
     ) -> Bool {
-        if symbol == SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambdaExprID) {
-            return false
+        let ownParameters: ClosedRange<Int32>?
+        if lambdaParamCount > 0 {
+            let first = syntheticLambdaParamSymbol(lambdaExprID: lambdaExprID, paramIndex: 0)
+            let last = syntheticLambdaParamSymbol(lambdaExprID: lambdaExprID, paramIndex: lambdaParamCount - 1)
+            ownParameters = last.rawValue ... first.rawValue
+        } else {
+            ownParameters = nil
         }
-        if (0 ..< lambdaParamCount).contains(where: { index in
-            symbol == syntheticLambdaParamSymbol(lambdaExprID: lambdaExprID, paramIndex: index)
-        }) {
-            return false
-        }
-        if driver.ctx.localValue(for: symbol) != nil {
-            return true
-        }
-        if driver.ctx.localDelegateStorage(for: symbol) != nil {
-            return true
-        }
-        if driver.ctx.capturedOuterReceiverExprID(for: symbol) != nil {
-            return true
-        }
-        if symbol == driver.ctx.activeImplicitReceiverSymbol(),
-           driver.ctx.activeImplicitReceiverExprID() != nil
-        {
-            return true
-        }
-        if activeImplicitReceiverValue(forCapturedReceiver: symbol, sema: sema) != nil {
-            return true
-        }
-        if canLoadCapturedLocalFromEnclosingInnerInstance(symbol, sema: sema) {
-            return true
-        }
-        guard let semanticSymbol = sema.symbols.symbol(symbol) else {
-            return false
-        }
-        if semanticSymbol.kind == .typeParameter,
-           semanticSymbol.flags.contains(.reifiedTypeParameter)
-        {
-            let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: symbol)
-            return driver.ctx.localValue(for: tokenSymbol) != nil
-        }
-        if sema.bindings.isContractCallsInPlaceInitializedSymbol(symbol) {
-            return true
-        }
-        return false
+        let activeReceiver = driver.ctx.activeImplicitReceiver()
+        return LeanLambdaCaptureEligibility.canCapture(
+            candidate: symbol,
+            ownReceiver: SyntheticSymbolScheme.lambdaReceiverSymbol(for: lambdaExprID),
+            ownParameters: ownParameters,
+            hasLocalValue: driver.ctx.localValue(for: symbol) != nil,
+            hasDelegateStorage: driver.ctx.localDelegateStorage(for: symbol) != nil,
+            hasOuterReceiver: driver.ctx.capturedOuterReceiverExprID(for: symbol) != nil,
+            hasActiveReceiver: activeReceiver?.symbol == symbol,
+            sameOwnerReceiver: {
+                activeReceiver != nil && activeImplicitReceiverValue(forCapturedReceiver: symbol, sema: sema) != nil
+            },
+            enclosingInnerInstance: {
+                canLoadCapturedLocalFromEnclosingInnerInstance(symbol, sema: sema)
+            },
+            semanticKind: {
+                guard let semanticSymbol = sema.symbols.symbol(symbol) else { return .missing }
+                return semanticSymbol.kind == .typeParameter && semanticSymbol.flags.contains(.reifiedTypeParameter)
+                    ? .reifiedTypeParameter : .ordinary
+            },
+            reifiedToken: {
+                let tokenSymbol = SyntheticSymbolScheme.reifiedTypeTokenSymbol(for: symbol)
+                return driver.ctx.localValue(for: tokenSymbol) != nil
+            },
+            contractInitialization: {
+                sema.bindings.isContractCallsInPlaceInitializedSymbol(symbol)
+            }
+        )
     }
 
     private func canLoadCapturedLocalFromEnclosingInnerInstance(
