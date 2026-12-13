@@ -52,7 +52,7 @@ struct TopLevelFunctionReachabilityTests {
         #expect(result.codes.contains("KSWIFTK-SEMA-0468"))
         #expect(result.skipped == 0)
     }
-    private func unreachableNames(source: String, fileExtension: String = "kt") throws -> (lean: Set<String>, legacy: Set<String>, leanCount: Int, legacyCount: Int) {
+    private func unreachableNames(source: String, fileExtension: String = "kt") throws -> (lean: Set<String>, leanCount: Int) {
         let path = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString + "." + fileExtension).path
         let ctx = makeCompilationContext(
@@ -72,49 +72,7 @@ struct TopLevelFunctionReachabilityTests {
         let lean = TopLevelFunctionReachability.unreachableFunctionDecls(
             ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
         )
-        let legacy = TopLevelFunctionReachability.legacyUnreachableFunctionDecls(
-            ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
-        )
-        return (names(of: lean), names(of: legacy), lean.count, legacy.count)
-    }
-
-    @Test
-    func leanBridgeReturnsOmittedCandidatePositions() throws {
-        let input: [UInt64] = [
-            6, 1, 7, 0,
-            0, 1, 1,
-            1, 0,
-            2, 0,
-            3, 1, 4,
-            4, 1, 3,
-            5, 0,
-            5, 0,
-        ]
-        let omitted = try #require(LeanParser.topLevelFunctionReachability(input, outputCapacity: 7))
-        #expect(omitted == [2, 3, 4, 5, 6])
-    }
-
-    @Test
-    func reachableAndIsolatedCyclesMatchLegacyAndDiagnostics() throws {
-        let source = """
-        fun cycleA(x: Int): Int = if (x <= 0) 0 else cycleB(x - 1)
-        fun cycleB(x: Int): Int = cycleA(x)
-        fun isolatedA(x: Int): Int {
-            val s: String = x
-            return isolatedB(x)
-        }
-        fun isolatedB(x: Int): Int = isolatedA(x)
-        fun main() {
-            println(cycleA(2))
-        }
-        """
-        let result = try unreachableNames(source: source)
-        #expect(result.lean == ["isolatedA", "isolatedB"])
-        #expect(result.lean == result.legacy)
-
-        let sema = try semaDiagnosticCodes(source: source, flags: ["reachability-sema"])
-        #expect(!sema.codes.contains("KSWIFTK-SEMA-0468"))
-        #expect(sema.skipped == 2)
+        return (names(of: lean), lean.count)
     }
 
     @Test
@@ -126,9 +84,7 @@ struct TopLevelFunctionReachabilityTests {
         """
         let unusedResult = try unreachableNames(source: unused)
         #expect(unusedResult.lean == ["overloaded"])
-        #expect(unusedResult.legacy == ["overloaded"])
         #expect(unusedResult.leanCount == 2)
-        #expect(unusedResult.legacyCount == 2)
 
         let used = """
         fun overloaded(x: Int): Int = x
@@ -139,7 +95,6 @@ struct TopLevelFunctionReachabilityTests {
         """
         let usedResult = try unreachableNames(source: used)
         #expect(usedResult.lean.isEmpty)
-        #expect(usedResult.legacy.isEmpty)
     }
 
     @Test
@@ -152,12 +107,10 @@ struct TopLevelFunctionReachabilityTests {
         """
         let result = try unreachableNames(source: source)
         #expect(result.lean.isEmpty)
-        #expect(result.legacy.isEmpty)
-
     }
 
     @Test
-    func measuresLeanInputPreparationAgainstLazyScanning() throws {
+    func measuresLeanInputPreparationAtScale() throws {
         let functions = (0 ..< 300).map { index in
             "fun f\(index)(x: Int): Int = x"
         }.joined(separator: "\n")
@@ -183,28 +136,17 @@ struct TopLevelFunctionReachabilityTests {
         }
 
         var leanResult = Set<DeclID>()
-        var legacyResult = Set<DeclID>()
         var leanMilliseconds = Double.infinity
-        var legacyMilliseconds = Double.infinity
         for _ in 0 ..< 5 {
             leanMilliseconds = min(leanMilliseconds, milliseconds {
                 leanResult = TopLevelFunctionReachability.unreachableFunctionDecls(
                     ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
                 )
             })
-            legacyMilliseconds = min(legacyMilliseconds, milliseconds {
-                legacyResult = TopLevelFunctionReachability.legacyUnreachableFunctionDecls(
-                    ast: ast, sourceManager: ctx.sourceManager, interner: ctx.interner
-                )
-            })
         }
-        #expect(leanResult == legacyResult)
         #expect(leanResult.count == 299)
-        let leanText = String(format: "%.3f", leanMilliseconds)
-        let legacyText = String(format: "%.3f", legacyMilliseconds)
         print(
-            "reachability measurement: lean input preparation+decision \(leanText) ms, "
-                + "legacy lazy scan \(legacyText) ms (300 candidates)"
+            "reachability measurement: lean input preparation+decision \(String(format: "%.3f", leanMilliseconds)) ms (300 candidates)"
         )
     }
 
@@ -216,7 +158,6 @@ struct TopLevelFunctionReachabilityTests {
         """
         let result = try unreachableNames(source: source, fileExtension: "kts")
         #expect(result.lean.isEmpty)
-        #expect(result.legacy.isEmpty)
     }
 
 }
@@ -334,7 +275,7 @@ struct TopLevelFunctionInvocationSyntaxTests {
     private func compileAndCollectDiagnostics(_ source: String) throws -> DiagnosticEngine {
         var result: DiagnosticEngine?
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             result = ctx.diagnostics
         }

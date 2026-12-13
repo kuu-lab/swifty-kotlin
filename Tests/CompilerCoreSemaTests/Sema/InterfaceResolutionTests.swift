@@ -25,7 +25,7 @@ import Testing
             object NestedObject : Child<Int> by Impl()
             companion object : Child<Int> by Impl()
         }
-        """)
+        """, includeStdlib: true)
         return ctx
     }
 
@@ -52,7 +52,7 @@ import Testing
             ImmutableSet<E>, ImmutableCollectionAdapter<E>(impl) {
             override fun containsAll(elements: Collection<E>): Boolean = impl.containsAll(elements)
         }
-        """)
+        """, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -72,7 +72,7 @@ import Testing
             ReabstractedSet<E>, ImmutableCollectionAdapter<E>(impl)
         class MissingUnrelatedMember(impl: Set<Int>) :
             ImmutableSet<Int>, ImmutableCollectionAdapter<Int>(impl), NeedsValue
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 2, "Got: \(abstractErrors)")
@@ -136,7 +136,7 @@ import Testing
         object WrongType : Child by 1
         open class Base
         object WrongSupertype : Base by Base()
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 4, "Got: \(abstractErrors)")
@@ -154,7 +154,7 @@ import Testing
         class C(val d: Indexed) : Indexed by d
         fun use(c: C): Int = c[3]
         fun has(c: C, x: Int): Boolean = x in c
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -166,7 +166,7 @@ import Testing
             fun qux() = foo() + bar()
         }
         fun directCall(complex: ComplexClass): String = complex.foo()
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -218,7 +218,7 @@ import Testing
             val literal = object : A by Impl(), B {}
             return literal.foo()
         }
-        """)
+        """, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -248,7 +248,7 @@ import Testing
         class VarWideZ(private val a: VarPropA) : VarPropA by a, VarWideB
         class NoImpl(val x: Int) : B2
         interface B2 { fun bar(): Int }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 7, "Got: \(abstractErrors)")
@@ -265,7 +265,7 @@ import Testing
         val inferred: Parent<Int> = Outer.Nested(Impl())
         val explicit: Parent<Int> = Outer.Nested<Int>(Impl())
         val empty: Outer.Empty<Int> = Outer.Empty<Int>()
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -285,7 +285,7 @@ import Testing
             fun readThisProperty(): String = this.label
         }
         """
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -323,7 +323,7 @@ import Testing
             override val label: String get() = "BOTH"
             fun read(): String = super.label
         }
-        """], expecting: [.error("KSWIFTK-SEMA-0056")])
+        """], expecting: [.error("KSWIFTK-SEMA-0056")], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0056")
@@ -342,7 +342,7 @@ import Testing
                 val x = object : A by super<Base>@Derived1.a {}
             }
         }
-        """])
+        """], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -392,7 +392,7 @@ import Testing
     ]
 
     private static let _sharedRejectCtx = Result {
-        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)])
+        try semaContext(from: rejectSources, expecting: [.anySeverity("KSWIFTK-SEMA-0306", atLeast: true)], includeStdlib: true)
     }
 
     private func sharedRejectCtx() throws -> CompilationContext {
@@ -429,7 +429,7 @@ import Testing
     ]
 
     private static let _sharedAcceptCtx = Result {
-        try semaContext(from: acceptSources)
+        try semaContext(from: acceptSources, includeStdlib: true)
     }
 
     private func sharedAcceptCtx() throws -> CompilationContext {
@@ -449,7 +449,7 @@ import Testing
         let ctx = try semaContext(from: ["""
         class A { fun s() = super }
         fun main() {}
-        """], expecting: [.error("KSWIFTK-SEMA-0057")])
+        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
@@ -461,7 +461,7 @@ import Testing
         let ctx = try semaContext(from: ["""
         open class Base { open fun f() = 1 }
         class A : Base() { fun s() = super() }
-        """], expecting: [.error("KSWIFTK-SEMA-0057")])
+        """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
@@ -476,7 +476,7 @@ import Testing
         class A : Base<String>() {
             fun indexed() = super["x"]
         }
-        """])
+        """], includeStdlib: true)
     }
 
     @Test func acceptsSuperAsAReceiver() throws {
@@ -495,7 +495,7 @@ import Testing
             fun indexed() = super[0]
             fun containsSuper() = 1 in super
         }
-        """])
+        """], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")

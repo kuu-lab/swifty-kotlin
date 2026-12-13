@@ -1,4 +1,4 @@
-import ParserProofs.KlibDependencyOrder
+import ParserProofs.KlibLinkage
 
 open ParserProofs.KlibDependencyOrder
 

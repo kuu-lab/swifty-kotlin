@@ -12,7 +12,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.time.TimedValue
 
-// KUU-1597 Sema owner: pin experimental time API cross-type assignments; identity and epoch behavior stays in Scripts/diff_cases/stdlib_kotlin_time_n_n.kt.
+// KUU-1597 Sema owner: pin experimental time API cross-type assignments.
 @OptIn(ExperimentalTime::class)
 private class DoubleProbe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS) {
     override fun read(): Double = 1.0

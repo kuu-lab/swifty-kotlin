@@ -13,7 +13,7 @@ import Testing
         "annotation class A\nclass Validator(@A vararg private val values: Int)",
     ])
     func acceptsPrimaryConstructorPropertyModifierOrders(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
@@ -26,7 +26,7 @@ import Testing
         "class Validator(vararg)",
     ])
     func rejectsMalformedPrimaryConstructorPropertyPrefixes(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)
@@ -38,7 +38,7 @@ import Testing
         "annotation class A\nclass Validator(vararg @A private val values: Int)",
     ])
     func rejectsPrimaryConstructorPropertyAnnotationsAfterModifiers(source: String) throws {
-        let context = makeContextFromSource(source, emit: .jvmJar)
+        let context = makeContextFromSource(source, emit: .jvmJar, includeStdlib: true)
         try LexPhase().run(context)
         try JVMSourceValidationPhase().run(context)
         #expect(context.diagnostics.hasError)

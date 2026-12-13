@@ -9,9 +9,6 @@ typedef struct {
     read_compatibility_fn compatibility;
 } constructor_facts;
 
-extern uint8_t kswiftk_lean_klib_external_constructor_argument_storage(uint8_t, uint8_t);
-extern uint64_t kswiftk_lean_klib_external_constructor_select(size_t, uint64_t, uint64_t);
-
 uint64_t kswiftk_lean_klib_external_constructor_read_arity(size_t context, uint64_t candidate) {
     constructor_facts *facts = (constructor_facts *)context;
     return facts->arity(facts->state, candidate);
