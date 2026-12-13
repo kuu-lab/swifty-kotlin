@@ -17,7 +17,7 @@ structure Result where
   nodes : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
   (List.range count).map fun index => (inputAt values (start + index)).toNat
@@ -36,9 +36,9 @@ private partial def decodeRows (values : Array UInt64) (nodeCount cursor : Nat)
       let target := (inputAt values cur).toNat
       if target >= nodeCount then none
       else go n (cur + 1) (target :: row)
-  match go count cursor [] with
-  | none => none
-  | some (row, cursor') => decodeRows values nodeCount cursor' (rows.push row.reverse)
+  do
+    let (row, cursor') ← go count cursor []
+    decodeRows values nodeCount cursor' (rows.push row.reverse)
 
 -- @describe word
 def run (input : Input) : Result :=

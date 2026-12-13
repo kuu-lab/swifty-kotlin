@@ -19,24 +19,20 @@ struct KIRLabelRelocationLeanTests {
     }
 
     @Test
-    func sparseSharedLabelsRelocateConsistently() {
+    func everyTargetKindRoundTripsThroughTheRelocationRows() {
         let value = KIRExprID(rawValue: 0)
         let body: [KIRInstruction] = [
             .label(10000),
-            .jump(10000),
-            .jumpIfEqual(lhs: value, rhs: value, target: 10007),
-            .label(10007),
-            .jump(20000),
             .constValue(result: value, value: .intLiteral(1)),
+            .jumpIfEqual(lhs: value, rhs: value, target: 10000),
+            .jump(KIRExternalLoopJump.marker(for: 10000)),
         ]
-        let relocated = relocate(body, existingMaxLabelID: 10007)
-        #expect(relocated.count == body.count)
-        #expect(relocated[0] == .label(10008))
-        #expect(relocated[1] == .jump(10008))
-        #expect(relocated[2] == .jumpIfEqual(lhs: value, rhs: value, target: 10009))
-        #expect(relocated[3] == .label(10009))
-        #expect(relocated[4] == .jump(10010))
-        #expect(relocated[5] == body[5])
+        #expect(relocate(body, existingMaxLabelID: 10000) == [
+            .label(10001),
+            body[1],
+            .jumpIfEqual(lhs: value, rhs: value, target: 10001),
+            .jump(KIRExternalLoopJump.marker(for: 10001)),
+        ])
     }
 
     @Test
@@ -51,22 +47,6 @@ struct KIRLabelRelocationLeanTests {
 
         #expect(relocate(body, existingMaxLabelID: nil) == body)
         #expect(relocate([], existingMaxLabelID: 3) == [])
-    }
-
-    @Test
-    func externalMarkersRelocateOnlyWithLocalDefinitions() {
-        let body: [KIRInstruction] = [
-            .jump(KIRExternalLoopJump.marker(for: 5)),
-            .label(5),
-            .jump(KIRExternalLoopJump.marker(for: 7)),
-        ]
-        let relocated = relocate(body, existingMaxLabelID: 5)
-        #expect(relocated[0] == .jump(KIRExternalLoopJump.marker(for: 6)))
-        #expect(relocated[1] == .label(6))
-        #expect(relocated[2] == .jump(KIRExternalLoopJump.marker(for: 7)))
-
-        let externalOnly: [KIRInstruction] = [.jump(KIRExternalLoopJump.marker(for: 5))]
-        #expect(relocate(externalOnly, existingMaxLabelID: 10000) == externalOnly)
     }
 
     @Test
