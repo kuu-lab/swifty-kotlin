@@ -924,6 +924,17 @@ enum LeanParser {
         )?.indices.map { Int($0) }
     }
 
+    private static let jvmTailrecCandidateScalarBinding = JVMTailrecCandidateScalar(resolve: resolveFeatureSymbol)
+    private static let jvmTailrecDefaultsScalarBinding = JVMTailrecDefaultsScalar(resolve: resolveFeatureSymbol)
+
+    static func isJVMTailrecCandidate(_ input: JVMTailrecCandidateInput) -> Bool {
+        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible != 0
+    }
+
+    static func allowsJVMTailrecDefaults(_ input: JVMTailrecDefaultsInput) -> Bool {
+        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible != 0
+    }
+
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
         JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
     }()
@@ -1001,6 +1012,11 @@ enum LeanParser {
         case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
     }
 
+    enum AnnotationUseSiteTargetCode: UInt8 {
+        case unsupported = 0, property = 1, field = 2, delegate = 3
+        case getter = 4, setter = 5, receiver = 6
+    }
+
     static func explicitAnnotationUsageSite(
         _ target: String,
         on category: AnnotationDeclCategory,
@@ -1008,16 +1024,16 @@ enum LeanParser {
         at range: SourceRange?
     ) -> ExplicitAnnotationUsageSite? {
         let targetCode: UInt8 = switch target.lowercased() {
-        case "property": 1
-        case "field": 2
-        case "delegate": 3
-        case "get": 4
-        case "set": 5
-        case "receiver": 6
-        default: 0
+        case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
+        case "field": AnnotationUseSiteTargetCode.field.transportOrdinal
+        case "delegate": AnnotationUseSiteTargetCode.delegate.transportOrdinal
+        case "get": AnnotationUseSiteTargetCode.getter.transportOrdinal
+        case "set": AnnotationUseSiteTargetCode.setter.transportOrdinal
+        case "receiver": AnnotationUseSiteTargetCode.receiver.transportOrdinal
+        default: AnnotationUseSiteTargetCode.unsupported.transportOrdinal
         }
         guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.rawValue, target: targetCode)
+            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: targetCode)
         )?.site else {
             reportUnavailable(diagnostics, at: range)
             return nil
@@ -1319,6 +1335,13 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
+    }
+
+    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+        guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
+            preconditionFailure("Lean stdlib comparison call classification is unavailable")
+        }
+        return result.kind
     }
 
     static func gcFrameExitPlan(_ input: [UInt64]) -> [UInt64]? {
@@ -2464,8 +2487,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
         case constructorDelegationKeyword, nonToken
         case ifKeyword, forKeyword, whileKeyword, doKeyword
+        case backtickedIdentifier = 85
         case thisKeyword = 86, superKeyword
+        case booleanLiteral = 88, nullLiteral
         case tryKeyword = 90
+        case suspendModifier
     }
 
     private enum StringTokenCode {
@@ -2606,11 +2632,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
 
     private static func pendingInfixTokenCode(_ kind: TokenKind) -> UInt32 {
         let code: UInt32 = switch kind {
-        case .backtickedIdentifier: 85
+        case .backtickedIdentifier: TokenCode.backtickedIdentifier.rawValue
         case .keyword(.this): TokenCode.thisKeyword.rawValue
         case .keyword(.super): TokenCode.superKeyword.rawValue
-        case .keyword(.true), .keyword(.false): 88
-        case .keyword(.null): 89
+        case .keyword(.true), .keyword(.false): TokenCode.booleanLiteral.rawValue
+        case .keyword(.null): TokenCode.nullLiteral.rawValue
         case .keyword(.if), .keyword(.when), .keyword(.for), .keyword(.while), .keyword(.do):
             controlFlowTokenCode(kind).rawValue
         default: tokenCode(kind).rawValue

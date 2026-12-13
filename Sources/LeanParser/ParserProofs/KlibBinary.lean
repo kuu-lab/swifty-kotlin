@@ -51,29 +51,29 @@ def decodeTypeProjection (code : UInt64) : TypeProjection :=
     let ordinal := if low == 0 then 2 else (low - 1).toUInt32
     ⟨false, ordinal, (code >>> 2).toUInt32⟩
 
-example : decodeLattice 0 = ⟨0, 0⟩ := by native_decide
-example : decodeLattice 1 = ⟨1, 0⟩ := by native_decide
-example : decodeLattice 2 = ⟨0, 1⟩ := by native_decide
-example : decodeLattice 0xFFFFFFFFFFFFFFFF = ⟨0xFFFFFFFF, 0xFFFFFFFF⟩ := by native_decide
-example : decodeCoordinates 0 false = ⟨0, 0⟩ := by native_decide
-example : zigzagDecode32 0 = 0 := by native_decide
-example : zigzagDecode32 1 = 0xFFFFFFFF := by native_decide
-example : zigzagDecode32 2 = 1 := by native_decide
-example : zigzagDecode32 3 = 0xFFFFFFFE := by native_decide
+example : decodeLattice 0 = ⟨0, 0⟩ := by decide
+example : decodeLattice 1 = ⟨1, 0⟩ := by decide
+example : decodeLattice 2 = ⟨0, 1⟩ := by decide
+example : decodeLattice 0xFFFFFFFFFFFFFFFF = ⟨0xFFFFFFFF, 0xFFFFFFFF⟩ := by decide
+example : decodeCoordinates 0 false = ⟨0, 0⟩ := by decide
+example : zigzagDecode32 0 = 0 := by decide
+example : zigzagDecode32 1 = 0xFFFFFFFF := by decide
+example : zigzagDecode32 2 = 1 := by decide
+example : zigzagDecode32 3 = 0xFFFFFFFE := by decide
 
 
-example : decodeTypeProjection 0 = ⟨true, 2, 0⟩ := by native_decide
-example : decodeTypeProjection 1 = ⟨false, 0, 0⟩ := by native_decide
-example : decodeTypeProjection 2 = ⟨false, 1, 0⟩ := by native_decide
-example : decodeTypeProjection 3 = ⟨false, 2, 0⟩ := by native_decide
-example : decodeTypeProjection 4 = ⟨false, 2, 1⟩ := by native_decide
-example : decodeTypeProjection 8 = ⟨false, 2, 2⟩ := by native_decide
-example : decodeTypeProjection 21 = ⟨false, 0, 5⟩ := by native_decide
-example : decodeTypeProjection 22 = ⟨false, 1, 5⟩ := by native_decide
-example : decodeTypeProjection 23 = ⟨false, 2, 5⟩ := by native_decide
-example : decodeTypeProjection 0xFFFFFFFFFFFFFFFF = ⟨false, 2, 0xFFFFFFFF⟩ := by native_decide
-example : decodeTypeProjection 0x8000000000000000 = ⟨false, 2, 0⟩ := by native_decide
-example : decodeTypeProjection 0x8000000000000003 = ⟨false, 2, 0⟩ := by native_decide
+example : decodeTypeProjection 0 = ⟨true, 2, 0⟩ := by decide
+example : decodeTypeProjection 1 = ⟨false, 0, 0⟩ := by decide
+example : decodeTypeProjection 2 = ⟨false, 1, 0⟩ := by decide
+example : decodeTypeProjection 3 = ⟨false, 2, 0⟩ := by decide
+example : decodeTypeProjection 4 = ⟨false, 2, 1⟩ := by decide
+example : decodeTypeProjection 8 = ⟨false, 2, 2⟩ := by decide
+example : decodeTypeProjection 21 = ⟨false, 0, 5⟩ := by decide
+example : decodeTypeProjection 22 = ⟨false, 1, 5⟩ := by decide
+example : decodeTypeProjection 23 = ⟨false, 2, 5⟩ := by decide
+example : decodeTypeProjection 0xFFFFFFFFFFFFFFFF = ⟨false, 2, 0xFFFFFFFF⟩ := by decide
+example : decodeTypeProjection 0x8000000000000000 = ⟨false, 2, 0⟩ := by decide
+example : decodeTypeProjection 0x8000000000000003 = ⟨false, 2, 0⟩ := by decide
 
 end ParserProofs.KlibBinaryEncoding
 
@@ -127,36 +127,27 @@ def dclExpand (target position previous symbol extra : Nat) : DclExpansion :=
 
 theorem dclExpand16_at_start_rejected (target previous extra : Nat) :
     dclExpand target 0 previous 16 extra = .error .repeatWithNoPreviousLength := by
-  unfold dclExpand
-  have notLiteral : ¬ 16 ≤ 15 := by omega
-  simp [notLiteral]
+  grind [dclExpand]
+
 
 theorem dclExpand16_success_exact_output
     {target position previous extra : Nat} {appended : List Nat}
     (expanded : dclExpand target position previous 16 extra = .success appended) :
     appended = List.replicate (extra + 3) previous := by
-  by_cases atStart : position = 0
-  · simp [dclExpand, atStart] at expanded
-  · by_cases fits : position + (extra + 3) ≤ target
-    · simp [dclExpand, atStart, fits] at expanded
-      exact expanded.symm
-    · simp [dclExpand, atStart, fits] at expanded
+  grind [dclExpand]
+
 
 theorem dclExpand17_success_exact_output {target position previous extra : Nat} {appended : List Nat}
     (expanded : dclExpand target position previous 17 extra = .success appended) :
     appended = List.replicate (extra + 3) 0 := by
-  by_cases fits : position + (extra + 3) ≤ target
-  · simp [dclExpand, fits] at expanded
-    exact expanded.symm
-  · simp [dclExpand, fits] at expanded
+  grind [dclExpand]
+
 
 theorem dclExpand18_success_exact_output {target position previous extra : Nat} {appended : List Nat}
     (expanded : dclExpand target position previous 18 extra = .success appended) :
     appended = List.replicate (extra + 11) 0 := by
-  by_cases fits : position + (extra + 11) ≤ target
-  · simp [dclExpand, fits] at expanded
-    exact expanded.symm
-  · simp [dclExpand, fits] at expanded
+  grind [dclExpand]
+
 
 /-- A successful token expansion never carries the intermediate output position
     beyond the declared literal+distance length count. Literal tokens rely on
@@ -167,38 +158,8 @@ theorem dclExpand_success_within_target
     (positionWithin : position < target)
     (expanded : dclExpand target position previous symbol extra = .success appended) :
     position + appended.length ≤ target := by
-  by_cases literal : symbol ≤ 15
-  · simp [dclExpand, literal] at expanded
-    rw [← expanded]
-    simp
-    omega
-  · by_cases is16 : symbol = 16
-    · subst symbol
-      by_cases atStart : position = 0
-      · simp [dclExpand, atStart] at expanded
-      · by_cases fits : position + (extra + 3) ≤ target
-        · simp [dclExpand, atStart, fits] at expanded
-          rw [← expanded]
-          simp
-          exact fits
-        · simp [dclExpand, atStart, fits] at expanded
-    · by_cases is17 : symbol = 17
-      · subst symbol
-        by_cases fits : position + (extra + 3) ≤ target
-        · simp [dclExpand, fits] at expanded
-          rw [← expanded]
-          simp
-          exact fits
-        · simp [dclExpand, fits] at expanded
-      · by_cases is18 : symbol = 18
-        · subst symbol
-          by_cases fits : position + (extra + 11) ≤ target
-          · simp [dclExpand, fits] at expanded
-            rw [← expanded]
-            simp
-            exact fits
-          · simp [dclExpand, fits] at expanded
-        · simp [dclExpand, literal, is16, is17, is18] at expanded
+  grind [dclExpand]
+
 
 /-- Applying a token to a forward-order length vector is exactly expansion of
     that token followed by concatenation. -/
@@ -213,17 +174,8 @@ theorem dclApplyToken_success_within_target
     (positionWithin : lengths.length < target)
     (applied : dclApplyToken target lengths symbol extra = .ok next) :
     next.length ≤ target := by
-  unfold dclApplyToken at applied
-  cases expansion : dclExpand target lengths.length (lengths.getLast?.getD 0) symbol extra with
-  | success appended =>
-    rw [expansion] at applied
-    cases applied
-    have within := dclExpand_success_within_target positionWithin expansion
-    simp [List.length_append]
-    omega
-  | error error =>
-    rw [expansion] at applied
-    cases applied
+  grind [dclApplyToken, → dclExpand_success_within_target]
+
 
 /-- Batch specification used by proofs: processing stops as soon as the target
     length is reached, reports incomplete input when tokens run out early, and
@@ -255,30 +207,13 @@ theorem dclRunTokens_complete_length
     (ran : dclRunTokens target tokens lengths = .complete final) :
     final.length = target := by
   induction tokens generalizing lengths with
-  | nil =>
-    rw [dclRunTokens] at ran
-    by_cases atTarget : lengths.length = target
-    · simp [atTarget] at ran
-      rw [← ran]
-      exact atTarget
-    · simp [atTarget] at ran
+  | nil => grind [dclRunTokens]
   | cons token rest ih =>
-    rw [dclRunTokens] at ran
-    by_cases atTarget : lengths.length = target
-    · simp [atTarget] at ran
-      rw [← ran]
-      exact atTarget
-    · simp [atTarget] at ran
-      obtain ⟨symbol, extra⟩ := token
-      cases expansion : dclApplyToken target lengths symbol extra with
-      | ok next =>
-        rw [expansion] at ran
-        have ltTarget : lengths.length < target := by omega
-        have nextWithin := dclApplyToken_success_within_target ltTarget expansion
-        exact ih nextWithin ran
-      | error error =>
-        rw [expansion] at ran
-        cases ran
+    by_cases h : lengths.length = target
+    · grind [dclRunTokens]
+    · have : lengths.length < target := by omega
+      grind [dclRunTokens, → dclApplyToken_success_within_target]
+
 
 /-- The zero-repeat examples pin down the RFC 1951 repeat widths. -/
 theorem dcl_zero_repeat_widths :
@@ -286,7 +221,7 @@ theorem dcl_zero_repeat_widths :
     dclExpand 140 0 0 17 7 = .success (List.replicate 10 0) ∧
     dclExpand 140 0 0 18 0 = .success (List.replicate 11 0) ∧
     dclExpand 140 0 0 18 127 = .success (List.replicate 138 0) := by
-  native_decide
+  decide
 
 /-- Boundary-sized expansions succeed and a one-element-larger expansion is
     rejected before exceeding the output table. -/
@@ -295,7 +230,7 @@ theorem dcl_repeat_boundary_examples :
     dclExpand 5 2 4 16 1 = .error .repeatOverflow ∧
     dclExpand 5 2 4 17 0 = .success [0, 0, 0] ∧
     dclExpand 5 2 4 17 1 = .error .zeroOverflow := by
-  native_decide
+  decide
 
 end ParserProofs.KlibDynamicCodeLengths
 
@@ -412,12 +347,12 @@ theorem ocPlan_success_within_limit
 theorem ocCopy_overlap_examples :
     ocCopy #[65] 4 1 = #[65, 65, 65, 65] ∧
     ocCopy #[65, 66] 5 2 = #[65, 66, 65, 66, 65] := by
-  native_decide
+  decide
 
 theorem ocPlan_error_examples :
     ocPlan 3 4 20 #[65, 66] = .error .distanceExceedsOutput ∧
     ocPlan 5 2 4 #[65, 66] = .error .outputLimit := by
-  native_decide
+  decide
 
 end ParserProofs.KlibOverlapCopy
 
@@ -655,12 +590,12 @@ theorem supplementary_scalar_becomes_surrogate_pair (scalar : Nat)
 /-- The WobblyTF8 three-byte representation of the first high surrogate is
     preserved as that exact UTF-16 unit. -/
 theorem isolated_high_surrogate_roundtrips :
-    decodesTo [0xED, 0xA0, 0x80] [0xD800] = true := by native_decide
+    decodesTo [0xED, 0xA0, 0x80] [0xD800] = true := by decide
 
 /-- The WobblyTF8 three-byte representation of the last low surrogate is
     preserved as that exact UTF-16 unit. -/
 theorem isolated_low_surrogate_roundtrips :
-    decodesTo [0xED, 0xBF, 0xBF] [0xDFFF] = true := by native_decide
+    decodesTo [0xED, 0xBF, 0xBF] [0xDFFF] = true := by decide
 
 def threeByteEncoding (scalar : Nat) : List Nat :=
   [0xE0 + scalar / 0x1000, 0x80 + (scalar / 0x40) % 0x40, 0x80 + scalar % 0x40]
@@ -681,7 +616,7 @@ theorem all_isolated_surrogates_roundtrip :
 theorem supplementary_plane_examples :
     decodesTo [0xF0, 0x90, 0x80, 0x80] [0xD800, 0xDC00] = true ∧
     decodesTo [0xF0, 0x9F, 0x98, 0x80] [0xD83D, 0xDE00] = true ∧
-    decodesTo [0xF4, 0x8F, 0xBF, 0xBF] [0xDBFF, 0xDFFF] = true := by native_decide
+    decodesTo [0xF4, 0x8F, 0xBF, 0xBF] [0xDBFF, 0xDFFF] = true := by decide
 
 /-- Boundary malformed inputs are rejected with the same first-failure
     classification as the production decoder. -/
@@ -690,6 +625,6 @@ theorem malformed_boundary_examples :
     failsWith [0xC0, 0x80] .invalidLeadingByte = true ∧
     failsWith [0xED, 0xA0] .truncated = true ∧
     failsWith [0xE2, 0x41, 0xAC] .invalidContinuationByte = true ∧
-    failsWith [0xF4, 0x90, 0x80, 0x80] .invalidCodePoint = true := by native_decide
+    failsWith [0xF4, 0x90, 0x80, 0x80] .invalidCodePoint = true := by decide
 
 end ParserProofs.KlibWobblyTF8

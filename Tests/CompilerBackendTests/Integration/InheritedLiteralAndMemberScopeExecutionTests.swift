@@ -28,8 +28,8 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
     func sourceAndLibraryExecutionKeepOverloadAndReceiverPriority(library: Bool, optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = library ? try stdlib() : nil
-        let source = try fixture("Scripts/diff_cases/inherited_literal_member_scope.kt")
-        let expected = try fixture("Scripts/diff_cases/inherited_literal_member_scope.expected")
+        let source = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")
+        let expected = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.expected")
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         var completed = false
@@ -69,7 +69,7 @@ struct InheritedLiteralAndMemberScopeExecutionTests {
     func independentProducerAndConsumerPreserveImportedMemberContracts(optimization: Int) throws {
         let level = try #require(OptimizationLevel(rawValue: optimization))
         let artifact = try stdlib()
-        let source = try fixture("Scripts/diff_cases/inherited_literal_member_scope.kt")
+        let source = try fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")
         let consumer = Data("""
         import collisioncontract.*
         fun Collision.consumerGate(): String = gate(true) { "message" }

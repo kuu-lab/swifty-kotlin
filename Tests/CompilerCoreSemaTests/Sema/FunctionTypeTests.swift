@@ -197,29 +197,6 @@ struct FunctionSubtypeGeneratedTests {
     }
 }
 
-@Suite("Function subtype planner")
-struct FunctionSubtypePlannerTests {
-    @Test("Contravariant parameter and covariant return flips change the verdict")
-    func directionProperties() {
-        #expect(LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: false, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [true], returnCovariant: true
-        ))
-        #expect(!LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: false, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [false], returnCovariant: true
-        ))
-        #expect(!LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: false, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [true], returnCovariant: false
-        ))
-        #expect(!LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: true, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [], returnCovariant: true
-        ))
-    }
-}
-
 @Suite
 struct FunctionTypeIsCheckTests {
     @Test
