@@ -65,7 +65,7 @@ theorem getD_set {α : Type} (values : Array α) (index target : Nat) (value fal
     (values.set index value hIndex).getD target fallback =
       if index = target then value else values.getD target fallback := by
   by_cases hTarget : target < values.size
-  · simp [Array.getD, hTarget, Array.getElem_set, hIndex]
+  · simp [Array.getD, hTarget, Array.getElem_set]
   · have hNe : index ≠ target := by
       intro hEq
       subst target
@@ -144,7 +144,7 @@ theorem stateLe_antisymm (program : Program) {left right : State program}
       have hBA := hRight instruction hInstruction value hValue
       cases hLeftBit : stateBit left.val instruction value <;>
         cases hRightBit : stateBit right.val instruction value <;>
-        simp_all [stateBit, hInstruction, hValue]
+        simp_all [stateBit]
 
 theorem transferBit_mono (program : Program) {left right : State program}
     (hLeft : stateLe program left right) (instruction value : Nat)
@@ -152,7 +152,7 @@ theorem transferBit_mono (program : Program) {left right : State program}
     (hLive : transferBit program left.val instruction value = true) :
     transferBit program right.val instruction value = true := by
   unfold transferBit at hLive ⊢
-  simp only [Bool.or_eq_true, Bool.and_eq_true, Bool.not_eq_true] at hLive ⊢
+  simp only [Bool.or_eq_true, Bool.and_eq_true] at hLive ⊢
   rcases hLive with hUse | ⟨hNotDef, hOutLeft⟩
   · exact Or.inl hUse
   · right
@@ -287,24 +287,28 @@ theorem mark_decreases {visited : Array Bool} {block : Nat}
     (bound : block < visited.size) (unseen : visited[block] = false) :
     (visited.set block true).count false < visited.count false := by
   have positive : 1 ≤ visited.count false := by
-    simpa only [unseen, beq_self_eq_true, if_true] using Array.boole_getElem_le_count (a := false) bound
+    simpa only [unseen, beq_self_eq_true, ite_true] using Array.boole_getElem_le_count (a := false) bound
   rw [Array.count_set bound]
   change visited.count false - (if (visited[block] == false) then 1 else 0) + 0 < visited.count false
-  simp only [unseen, beq_self_eq_true, if_true, Nat.add_zero]
+  simp only [unseen, beq_self_eq_true, ite_true, Nat.add_zero]
   omega
 
 -- Expanding a block removes one false mark. Skipping a repeat removes one work item.
-private def visit (graph : Graph) (pending : List Nat) (visited : Array Bool) : Array Bool :=
+private def visit (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
+    (visited : Array Bool) : Array Bool × Option Nat :=
   match pending with
-  | [] => visited
+  | [] => (visited, none)
   | block :: rest =>
     if bound : block < visited.size then
       if unseen : visited[block] = false then
-        visit graph (successors graph block ++ rest) (visited.set block true)
+        if accepts block then
+          (visited, some block)
+        else
+          visit graph accepts (successors graph block ++ rest) (visited.set block true)
       else
-        visit graph rest visited
+        visit graph accepts rest visited
     else
-      visit graph rest visited
+      visit graph accepts rest visited
 termination_by (visited.count false, pending.length)
 decreasing_by
   · exact Prod.Lex.left _ _ (mark_decreases bound unseen)
@@ -370,22 +374,45 @@ private theorem Invariant.skip {graph : Graph} {block : Nat} {rest : List Nat} {
     exact discard valid (inv.closed marked edge valid)
 
 private theorem visit_invariant (graph : Graph) (pending : List Nat) (visited : Array Bool) :
-    Invariant graph pending visited → Invariant graph [] (visit graph pending visited) := by
+    Invariant graph pending visited → Invariant graph [] (visit graph (fun _ => false) pending visited).1 := by
   fun_induction visit with
-  | case1 visited => simpa only [visit] using id
-  | case2 visited block rest bound unseen ih =>
+  | case1 visited => exact id
+  | case2 visited block rest bound unseen matched =>
+    simp at matched
+  | case3 visited block rest bound unseen _ ih =>
     intro inv
-    rw [visit, dif_pos bound, dif_pos unseen]
     exact ih (inv.expand bound)
-  | case3 visited block rest bound seen ih =>
+  | case4 visited block rest bound seen ih =>
     intro inv
-    rw [visit, dif_pos bound, dif_neg seen]
     have marked := Bool.of_not_eq_false seen
     exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked))
-  | case4 visited block rest bound ih =>
+  | case5 visited block rest bound ih =>
     intro inv
-    rw [visit, dif_neg bound]
     exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim))
+
+private theorem visit_selected (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
+    (visited : Array Bool) (selected : Nat) :
+    Invariant graph pending visited →
+    (visit graph accepts pending visited).2 = some selected →
+    Reachable graph selected ∧ accepts selected = true := by
+  fun_induction visit with
+  | case1 visited => simp
+  | case2 visited block rest bound unseen accepted =>
+    intro inv found
+    have equal : block = selected := by
+      simpa using found
+    subst selected
+    exact ⟨inv.sound (Or.inr (by simp)) (inv.size ▸ bound), accepted⟩
+  | case3 visited block rest bound unseen rejected ih =>
+    intro inv found
+    exact ih (inv.expand bound) found
+  | case4 visited block rest bound seen ih =>
+    intro inv found
+    have marked := Bool.of_not_eq_false seen
+    exact ih (inv.skip (fun _ => by simpa [Marked, bound] using marked)) found
+  | case5 visited block rest bound ih =>
+    intro inv found
+    exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim)) found
 
 private def initial (graph : Graph) : Array Bool :=
   Array.replicate graph.size false
@@ -401,8 +428,17 @@ private theorem initial_invariant (graph : Graph) : Invariant graph [0] (initial
   · intro source target marked
     by_cases valid : source < graph.size <;> simp [Marked, initial, valid] at marked
 
+def firstDepthFirstMatch (graph : Graph) (accepts : Nat → Bool) : Option Nat :=
+  (visit graph accepts [0] (initial graph)).2
+
+theorem firstDepthFirstMatch_selected {graph : Graph} {accepts : Nat → Bool} {selected : Nat}
+    (found : firstDepthFirstMatch graph accepts = some selected) :
+    Reachable graph selected ∧ accepts selected = true :=
+  visit_selected graph accepts [0] (initial graph) selected (initial_invariant graph) found
+
 def reachableMask (graph : Graph) (roots : List Nat) : Array Bool :=
-  visit graph roots (initial graph)
+  (visit graph (fun _ => false) roots (initial graph)).1
+
 
 -- Resume labels follow the original CFG numbering.
 def blockOrder (graph : Graph) : List Nat :=
@@ -410,18 +446,19 @@ def blockOrder (graph : Graph) : List Nat :=
   (List.range graph.size).filter fun block => visited[block]?.getD false
 
 theorem mem_blockOrder {graph : Graph} {block : Nat} : block ∈ blockOrder graph ↔ Reachable graph block := by
-  have inv := visit_invariant graph [0] (initial graph) (initial_invariant graph)
+  have inv : Invariant graph [] (reachableMask graph [0]) :=
+    visit_invariant graph [0] (initial graph) (initial_invariant graph)
   have mark_iff {i : Nat} (valid : i < graph.size) :
-      (visit graph [0] (initial graph))[i]?.getD false = true ↔
-      Marked (visit graph [0] (initial graph)) i := by
-    simp [Marked, show i < (visit graph [0] (initial graph)).size from inv.size.symm ▸ valid]
+      (reachableMask graph [0])[i]?.getD false = true ↔
+      Marked (reachableMask graph [0]) i := by
+    simp [Marked, show i < (reachableMask graph [0]).size from inv.size.symm ▸ valid]
   simp only [blockOrder, reachableMask, List.mem_filter, List.mem_range]
   constructor
   · rintro ⟨valid, mark⟩
     exact inv.sound (Or.inl ((mark_iff valid).mp mark)) valid
   · intro reached
     have closed {i : Nat} (h : Reachable graph i) :
-        i < graph.size ∧ Marked (visit graph [0] (initial graph)) i := by
+        i < graph.size ∧ Marked (reachableMask graph [0]) i := by
       induction h with
       | entry valid => exact ⟨valid, by simpa [Covered] using inv.entry valid⟩
       | edge _ edge valid ih => exact ⟨valid, by simpa [Covered] using inv.closed ih.2 edge valid⟩
@@ -570,7 +607,7 @@ theorem decode_encode_input_roundtrip (input : ResumeInput) :
   cases input with
   | mk f t r m o p =>
     cases f <;> cases t <;> cases r <;> cases m <;> cases o <;> cases p <;>
-      native_decide
+      decide
 
 end ParserProofs
 
@@ -776,12 +813,12 @@ theorem frame_leave_count_matches_exit_count (rootFrameInstalled handoffReturn e
 theorem frame_leave_before_shadow_pop (handoffReturn exceptional : Bool) :
     (plan true handoffReturn exceptional).events.idxOf .frameLeave <
       (plan true handoffReturn exceptional).events.idxOf .shadowPop := by
-  native_decide +revert
+  decide +revert
 
 theorem shadow_pop_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .shadowPop <
       (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .returnValue := by
-  cases rootFrameInstalled <;> native_decide +revert
+  cases rootFrameInstalled <;> decide +revert
 
 theorem root_frame_exit_count_matches_frame_presence (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).rootFrameExitCount =
@@ -1015,13 +1052,13 @@ theorem later_suspend_overrides_earlier_boundary :
     allowsSuspension false [
       { suppliesSuspension := false, inheritsInline := false },
       { suppliesSuspension := true, inheritsInline := false }
-    ] = true := by native_decide
+    ] = true := by decide
 
 theorem later_boundary_overrides_earlier_suspend :
     allowsSuspension true [
       { suppliesSuspension := true, inheritsInline := false },
       { suppliesSuspension := false, inheritsInline := false }
-    ] = false := by native_decide
+    ] = false := by decide
 
 theorem inline_boundary_inherits_current_state :
     allowsSuspension true [
@@ -1029,7 +1066,7 @@ theorem inline_boundary_inherits_current_state :
     ] = true ∧
     allowsSuspension false [
       { suppliesSuspension := false, inheritsInline := true }
-    ] = false := by native_decide
+    ] = false := by decide
 
 end ParserProofs.SuspensionContexts
 

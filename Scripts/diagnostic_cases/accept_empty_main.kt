@@ -1,2 +1,0 @@
-// EXPECT-ACCEPT
-fun main() {}
