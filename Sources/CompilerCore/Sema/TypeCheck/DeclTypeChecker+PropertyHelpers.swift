@@ -776,6 +776,78 @@ extension DeclTypeChecker {
         }
     }
 
+    private func propertyDelegateOwnerInfo(
+        for propertySymbol: SymbolID,
+        sema: SemaModule
+    ) -> (owner: SymbolID?, kind: LeanPropertyDelegateOwnerKind) {
+        guard let owner = sema.symbols.parentSymbol(for: propertySymbol),
+              let ownerSymbol = sema.symbols.symbol(owner)
+        else {
+            return (nil, .none)
+        }
+        let kind: LeanPropertyDelegateOwnerKind = switch ownerSymbol.kind {
+        case .class: .classOwner
+        case .interface: .interface
+        case .object: .object
+        case .enumClass: .enumClass
+        default: .other
+        }
+        return (owner, kind)
+    }
+
+    private func materializePropertyDelegateThisRef(
+        plan: LeanPropertyDelegateThisRefPlan,
+        owner: SymbolID?,
+        extensionReceiverType: TypeID?,
+        implicitReceiverType: TypeID?,
+        ownerTypeArguments: [TypeArg]? = nil,
+        dispatchReceiverTypes: [TypeID],
+        sema: SemaModule
+    ) -> TypeID {
+        switch plan.route {
+        case .nullableAny:
+            return sema.types.nullableAnyType
+        case .extensionReceiver:
+            guard let extensionReceiverType else {
+                preconditionFailure("The Lean delegate receiver plan requires an extension receiver")
+            }
+            return extensionReceiverType
+        case .implicitReceiver:
+            guard let implicitReceiverType else {
+                preconditionFailure("The Lean delegate receiver plan requires an implicit receiver")
+            }
+            return implicitReceiverType
+        case .ownerTypeEmptyArgs:
+            guard let owner else {
+                preconditionFailure("The Lean delegate receiver plan requires a dispatch owner")
+            }
+            return sema.types.make(.classType(ClassType(
+                classSymbol: owner,
+                args: [],
+                nullability: .nonNull
+            )))
+        case .ownerTypeTypeParameterArgs:
+            guard let owner else {
+                preconditionFailure("The Lean delegate receiver plan requires a dispatch owner")
+            }
+            let ownerTypeArgs = ownerTypeArguments ?? sema.types.nominalTypeParameterSymbols(for: owner).map {
+                TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0))))
+            }
+            return sema.types.make(.classType(ClassType(
+                classSymbol: owner,
+                args: ownerTypeArgs,
+                nullability: .nonNull
+            )))
+        case .dispatchReceiver:
+            guard let receiverIndex = plan.receiverIndex,
+                  dispatchReceiverTypes.indices.contains(receiverIndex)
+            else {
+                preconditionFailure("The Lean delegate receiver plan requires a valid dispatch receiver index")
+            }
+            return dispatchReceiverTypes[receiverIndex]
+        }
+    }
+
     func propertyDelegateAccessorArgumentTypes(
         for propertySymbol: SymbolID,
         valueType: TypeID?,
@@ -811,32 +883,50 @@ extension DeclTypeChecker {
         ctx: TypeInferenceContext
     ) -> [TypeID] {
         let sema = ctx.sema
-        let thisRefType: TypeID
-        if sema.symbols.symbol(propertySymbol)?.kind == .local {
-            thisRefType = sema.types.nullableAnyType
-        } else if let owner = sema.symbols.parentSymbol(for: propertySymbol),
-                  let ownerSymbol = sema.symbols.symbol(owner),
-                  [.class, .interface, .object, .enumClass].contains(ownerSymbol.kind)
-        {
-            let dispatchReceiver = ctx.implicitReceiverMemberLookupEntries().first { entry in
+        let ownerInfo = propertyDelegateOwnerInfo(for: propertySymbol, sema: sema)
+        let propertyIsLocal = sema.symbols.symbol(propertySymbol)?.kind == .local
+        let useDispatchOwner = !propertyIsLocal && ownerInfo.kind.isDispatchOwner
+        let implicitReceiverEntries = useDispatchOwner
+            ? ctx.implicitReceiverMemberLookupEntries()
+            : []
+        let receiverSubtypes: [Bool]
+        let ownerTypeArguments: [TypeArg]?
+        if useDispatchOwner, let owner = ownerInfo.owner {
+            receiverSubtypes = implicitReceiverEntries.map { entry in
                 guard case let .classType(receiverClass) = sema.types.kind(
                     of: sema.types.makeNonNullable(entry.type)
                 ) else {
                     return false
                 }
                 return sema.types.isNominalSubtypeSymbol(receiverClass.classSymbol, of: owner)
-            }?.type
-            let ownerTypeArgs = sema.types.nominalTypeParameterSymbols(for: owner).map {
+            }
+            // Preserve the pre-migration interning order: these argument types
+            // were constructed even when an ordered dispatch receiver won.
+            ownerTypeArguments = sema.types.nominalTypeParameterSymbols(for: owner).map {
                 TypeArg.invariant(sema.types.make(.typeParam(TypeParamType(symbol: $0))))
             }
-            thisRefType = dispatchReceiver ?? sema.types.make(.classType(ClassType(
-                classSymbol: owner,
-                args: ownerTypeArgs,
-                nullability: .nonNull
-            )))
         } else {
-            thisRefType = propertyDelegateThisRefType(for: propertySymbol, ctx: ctx)
+            receiverSubtypes = []
+            ownerTypeArguments = nil
         }
+        let extensionReceiverType = sema.symbols.extensionPropertyReceiverType(for: propertySymbol)
+        let plan = requireLeanResult(LeanParser.propertyDelegateThisRefPlan(
+            operation: .provideDelegate,
+            propertyIsLocal: propertyIsLocal,
+            hasExtensionReceiver: extensionReceiverType != nil,
+            ownerKind: ownerInfo.kind,
+            hasImplicitReceiver: ctx.implicitReceiverType != nil,
+            receiverSubtypes: receiverSubtypes
+        ))
+        let thisRefType = materializePropertyDelegateThisRef(
+            plan: plan,
+            owner: ownerInfo.owner,
+            extensionReceiverType: extensionReceiverType,
+            implicitReceiverType: ctx.implicitReceiverType,
+            ownerTypeArguments: ownerTypeArguments,
+            dispatchReceiverTypes: implicitReceiverEntries.map(\.type),
+            sema: sema
+        )
         let kPropertyType: TypeID = if let kPropertySymbol = sema.symbols.lookup(fqName: [
             ctx.interner.intern("kotlin"),
             ctx.interner.intern("reflect"),
@@ -897,26 +987,24 @@ extension DeclTypeChecker {
         ctx: TypeInferenceContext
     ) -> TypeID {
         let sema = ctx.sema
-        if sema.symbols.symbol(propertySymbol)?.kind == .local {
-            return sema.types.nullableAnyType
-        }
-        if let extensionReceiver = sema.symbols.extensionPropertyReceiverType(for: propertySymbol) {
-            return extensionReceiver
-        }
-        if let owner = sema.symbols.parentSymbol(for: propertySymbol),
-           let ownerSymbol = sema.symbols.symbol(owner),
-           [.class, .interface, .object, .enumClass].contains(ownerSymbol.kind)
-        {
-            if let implicitReceiver = ctx.implicitReceiverType {
-                return implicitReceiver
-            }
-            return sema.types.make(.classType(ClassType(
-                classSymbol: owner,
-                args: [],
-                nullability: .nonNull
-            )))
-        }
-        return sema.types.nullableAnyType
+        let ownerInfo = propertyDelegateOwnerInfo(for: propertySymbol, sema: sema)
+        let extensionReceiverType = sema.symbols.extensionPropertyReceiverType(for: propertySymbol)
+        let plan = requireLeanResult(LeanParser.propertyDelegateThisRefPlan(
+            operation: .accessor,
+            propertyIsLocal: sema.symbols.symbol(propertySymbol)?.kind == .local,
+            hasExtensionReceiver: extensionReceiverType != nil,
+            ownerKind: ownerInfo.kind,
+            hasImplicitReceiver: ctx.implicitReceiverType != nil,
+            receiverSubtypes: []
+        ))
+        return materializePropertyDelegateThisRef(
+            plan: plan,
+            owner: ownerInfo.owner,
+            extensionReceiverType: extensionReceiverType,
+            implicitReceiverType: ctx.implicitReceiverType,
+            dispatchReceiverTypes: [],
+            sema: sema
+        )
     }
 
     private func resolvedDelegateCallSignature(
