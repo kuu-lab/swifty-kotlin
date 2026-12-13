@@ -17,7 +17,7 @@ struct BareGenericCastTests {
                 defaultValue?.toList()
                 1
             }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -33,7 +33,7 @@ struct BareGenericCastTests {
         fun nullable(x: Base<Int, String>?) = x as Child?
         fun explicit(x: Base<Int, String>) = x as Child<Int, String>
         fun projected(x: Base<Int, String>) = x as Child<*, *>
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -100,7 +100,7 @@ struct BareGenericCastTests {
         let ctx = try semaContext(from: """
         class Box<T>(val value: T)
         fun probe(x: Any) = x as Box
-        """)
+        """, includeStdlib: true)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let cast = try #require(firstExprID(in: ast) { id, expr in
@@ -132,7 +132,7 @@ struct BareGenericCastTests {
             finishRemove(next)
             finishRemove(removed)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -148,7 +148,7 @@ struct BareGenericCastTests {
             z?.let { (y as Node) }
             finishRemove(y)
         }
-        """, expecting: [.error(count: 1)])
+        """, expecting: [.error(count: 1)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -380,13 +380,13 @@ struct BareCollectionFactoryInferenceTests {
     }
 
     private func makeTestContext(_ source: String, fromSource: Bool) throws -> CompilationContext {
-        if fromSource { return makeContextFromSource(source) }
+        if fromSource { return makeContextFromSource(source, includeStdlib: true) }
         TestStdlibCache.shared.prepare()
         let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
         try #require(FileManager.default.fileExists(atPath: manifest.path), "Shared stdlib artifact must have a manifest")
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return ctx
     }
@@ -399,7 +399,7 @@ struct BareObjectCompoundAssignTests {
         let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Int) {} }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -427,7 +427,7 @@ struct BareObjectCompoundAssignTests {
         let ctx = try kirContext(from: """
         fun mutate() { X += 1 }
         object X { operator fun plusAssign(value: Any) = Unit }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -440,7 +440,7 @@ struct BareObjectCompoundAssignTests {
             operator fun plus(value: Int): X = this
         }
         fun mutate() { var alias = X; alias += 1 }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0302" })
@@ -455,7 +455,7 @@ struct BareObjectCompoundAssignTests {
             operator fun plus(value: Int): X = this
         }
         fun mutate() { X += 1 }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0014" })

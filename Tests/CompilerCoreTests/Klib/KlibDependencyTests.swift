@@ -151,7 +151,8 @@ struct KlibDependencyTests {
                 inputs: [path],
                 moduleName: "KlibDepApp",
                 emit: .kirDump,
-                searchPaths: [dir.path]
+                searchPaths: [dir.path],
+                includeStdlib: true
             )
             let diagnostics = DiagnosticEngine()
             _ = DataFlowSemaPhase().loadImportedLibrarySymbols(

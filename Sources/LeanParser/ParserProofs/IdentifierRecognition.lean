@@ -23,7 +23,7 @@ theorem scanEnd_stopsAtFirstNonIdentifier (read : Nat → UInt8) (start fuel : N
   | succ fuel ih =>
     cases h : isContinue (read start)
     · simp [scanEnd, h] <;> omega
-    · rw [scanEnd, if_pos h]
+    · rw [scanEnd, ite_eq_left h]
       obtain ⟨lower, upper, consumed, stopped⟩ := ih (start + 1)
       refine ⟨by omega, by omega, ?_, fun beforeEnd => stopped (by omega)⟩
       intro index atOrAfterStart beforeStop
@@ -106,7 +106,7 @@ private theorem matchSpelling_eq_find (word : String) (entries : List (String ×
   induction entries with
   | nil => rfl
   | cons entry rest ih =>
-    cases h : entry.1 == word <;> simp [matchSpelling, List.find?_cons, h, ih]
+    cases h : entry.1 == word <;> simp [matchSpelling, h, ih]
 
 private theorem matchesInBucket (word : String) (entries : List (String × UInt8)) :
     (entries.filter fun entry => bucket entry.1 == bucket word).find? (fun entry => entry.1 == word) =

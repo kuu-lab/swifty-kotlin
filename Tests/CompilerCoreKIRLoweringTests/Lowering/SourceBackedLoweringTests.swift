@@ -157,7 +157,7 @@ struct SourceBackedCallPreservationPolicyTests {
             println(Bag(listOf(1, 2)).count())
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "SourceBackedPreservationShadowing", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "SourceBackedPreservationShadowing", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)
@@ -238,7 +238,7 @@ struct BuilderDSLLoweringRoutingTests {
     /// the bundled `CollectionBuilders.kt` body is what the backend inlines.
     @Test
     func sourceBackedBuilderCallsSurviveCollectionLiteralLowering() throws {
-        let ctx = try kirContext(from: Self.builderDSLSource, moduleName: "BuilderDSLRouting", emit: .kirDump)
+        let ctx = try kirContext(from: Self.builderDSLSource, moduleName: "BuilderDSLRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -301,7 +301,7 @@ struct BuilderDSLLoweringRoutingTests {
 
     /// User functions that merely share the DSL names — including the receiver
     /// lambda shape that would collide with the rewrite's `arguments.count == 2`
-    /// capacity mapping — must be left alone.  `Scripts/diff_cases/builder_dsl_shadowing.kt`
+    /// capacity mapping — must be left alone.  `Tests/SharedFixtures/Kotlin/builder_dsl_shadowing.kt`
     /// only covers the `Int -> Int` shape, which never reaches the mapping.
     @Test
     func userDefinedBuilderNamedFunctionsAreNotRewritten() throws {
@@ -323,7 +323,7 @@ struct BuilderDSLLoweringRoutingTests {
             val b = buildSet { add(9) }
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "BuilderDSLShadowing", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "BuilderDSLShadowing", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)

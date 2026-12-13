@@ -6,7 +6,7 @@ import kotlin.time.Duration
 import kotlin.time.DurationUnit
 import kotlin.time.ExperimentalTime
 
-// KUU-1597 Sema owner: pin AbstractDoubleTimeSource override, inherited unit, and mark types; elapsed values stay in Scripts/diff_cases/stdlib_kotlin_time_AbstractDoubleTimeSource_AbstractDoubleTimeSource_n.kt.
+// KUU-1597 Sema owner: pin AbstractDoubleTimeSource override, inherited unit, and mark types.
 @OptIn(ExperimentalTime::class)
 private class Probe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS) {
     override fun read(): Double = 12.5
