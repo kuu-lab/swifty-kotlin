@@ -140,7 +140,7 @@ struct LocalNamedNominalTypingTests {
     func testLocalClassDefaultAndDelegationCapture(_ declaration: String) throws {
         let source = KotlinSourceFixtures.localNamedNominalTypingSource(declaration: declaration)
         try withTemporaryFiles(contents: [source]) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             #expect(!diagnosticsForPath(paths[0], in: ctx).contains { $0.severity == .error },
                     "Unexpected diagnostics: \(renderDiagnostics(ctx))")
@@ -213,7 +213,7 @@ struct LocalNamedNominalTypingTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)

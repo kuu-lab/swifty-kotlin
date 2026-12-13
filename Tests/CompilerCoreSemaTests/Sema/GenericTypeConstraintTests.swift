@@ -12,7 +12,7 @@ struct GenericGetterNullableTraversalTests {
         val list:List<T> get(){val nodes=mutableListOf<T>();var node=head;while(node!=null){val value=node.value();if(value!=null)nodes.add(value);node=node.next()};return nodes}
         class Node<T>(private var value:T?=null,private var previous:Node<T>?=null,private var next:Node<T>?=null){fun next()=next;fun previous()=previous;fun value()=value}}
         fun main(){val tail=Chain.Node(value=2);val head=Chain.Node(value=1,next=tail);println(Chain(head).list)}
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -179,7 +179,7 @@ struct GenericInterfaceInheritanceTests {
         if let cached = Self._sharedSema { return cached }
         var result: (SemaModule, StringInterner)?
         try withTemporaryFile(contents: Self.sharedSource) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
             #expect(!(ctx.diagnostics.hasError), Comment(rawValue: "Expected clean resolution, got: \(diagnostics)"))
@@ -338,7 +338,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
             val value: Comparable<Char> = 'z'
             return value.compareTo('a')
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -365,7 +365,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
             val missing: String? = null
             println(missing?.length)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -376,7 +376,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
             val integer: Any = 42
             return character.code + integer.compareTo(0)
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -395,7 +395,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
                 println(myElementAt(listOf(1, 2, 3), 1))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -420,7 +420,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
                 println(myFirst(listOf(1, 2, 3)))
             }
             """
-        ])
+        ], includeStdlib: true)
         assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
@@ -470,7 +470,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
                 return SharingConfig(this, 0, 0, Any())
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -491,7 +491,7 @@ struct GenericSupertypeSmartCastNarrowingTests {
                 println(describe("hi"))
             }
             """
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics)")
     }
 }
