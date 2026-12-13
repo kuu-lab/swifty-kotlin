@@ -43,7 +43,10 @@ public final class CompilerDriver {
     }
 
     func runForTesting(options: CompilerOptions) -> (exitCode: Int, diagnostics: [Diagnostic]) {
-        runInternal(options: options, printDiagnostics: false)
+        if jvmClasspathArchiveCache == nil {
+            jvmClasspathArchiveCache = .shared
+        }
+        return runInternal(options: options, printDiagnostics: false)
     }
 
     static func fallbackDiagnostic(for error: Error) -> (code: String, message: String)? {
