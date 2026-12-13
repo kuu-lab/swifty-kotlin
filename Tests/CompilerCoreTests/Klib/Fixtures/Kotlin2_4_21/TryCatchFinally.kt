@@ -54,3 +54,53 @@ fun loopExits(): Int {
     }
     return i
 }
+
+fun nestedReturn(): Int {
+    try {
+        try {
+            return 17
+        } finally {
+            println("return inner")
+        }
+    } finally {
+        println("return outer")
+    }
+}
+
+fun nestedBreak(): Int {
+    try {
+        while (true) {
+            try {
+                try {
+                    break
+                } finally {
+                    println("break inner")
+                }
+            } finally {
+                println("break middle")
+            }
+        }
+        println("after break")
+    } finally {
+        println("break outer")
+    }
+    return 23
+}
+
+fun cleanupThrow(): Int {
+    try {
+        try {
+            return 31
+        } catch (error: IllegalStateException) {
+            return 32
+        } finally {
+            println("throw inner")
+            check(false)
+        }
+    } catch (error: IllegalStateException) {
+        println("caught outside cleanup")
+        return 33
+    } finally {
+        println("throw outer")
+    }
+}

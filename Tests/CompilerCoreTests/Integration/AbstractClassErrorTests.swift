@@ -14,7 +14,7 @@ import Testing
             abstract val value: Int
             abstract var mutable: Int
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: true)
 
         for name in ["f", "value", "mutable"] {
             #expect(ctx.diagnostics.diagnostics.contains {
@@ -35,7 +35,7 @@ import Testing
             println(C().f())
             println(C().g())
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-MODIFIER-CONFLICT"
@@ -51,7 +51,7 @@ import Testing
                 abstract fun f(): Int
             }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-MODIFIER-CONFLICT", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-MODIFIER-CONFLICT"
@@ -68,7 +68,7 @@ import Testing
             abstract val value: Int
             abstract var mutable: Int
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -82,7 +82,7 @@ import Testing
             };
             abstract override fun f()
         }
-        """)
+        """, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -96,7 +96,7 @@ import Testing
             };
             abstract fun f(): Int
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError)
     }
@@ -116,7 +116,7 @@ import Testing
         interface T {
             fun f()
         }
-        """)
+        """, includeStdlib: true)
 
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT-OVERRIDE", in: ctx)
         #expect(!ctx.diagnostics.hasError)
@@ -130,7 +130,7 @@ import Testing
             MISSING;
             abstract override fun f()
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-ABSTRACT"
@@ -157,7 +157,7 @@ import Testing
         }
 
         enum class OwnAbstract { A, B; abstract fun code(): Int }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.severity == .error
@@ -196,7 +196,7 @@ import Testing
             A { override val label = "ok" };
             abstract val label: String
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.severity == .error
@@ -265,7 +265,7 @@ import Testing
     ]
 
     private static let _sharedCtx = Result {
-        try semaContext(from: abstractErrorSources, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        try semaContext(from: abstractErrorSources, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
     }
 
     @Test func testInvalidAbstractDeclarationsStillError() throws {
@@ -307,7 +307,7 @@ import Testing
         """,
     ])
     func testAbstractClassWithoutAbstractMembersDoesNotWarn(source: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runSema(ctx)
 
         #expect(ctx.diagnostics.diagnostics.isEmpty)
@@ -319,7 +319,7 @@ import Testing
         fun main() {
             val instance = PlainAbstract()
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         assertHasDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
         #expect(
@@ -372,7 +372,7 @@ import Testing
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             for path in paths.prefix(4) {
@@ -406,7 +406,7 @@ import Testing
             abstract val x: Int get() = 1
             abstract var y: Int get() = 2 set(v) {}
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let messages = ctx.diagnostics.diagnostics
             .filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
@@ -428,7 +428,7 @@ import Testing
             abstract val v = 1
             abstract fun f() {}
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let abstractDiags = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractDiags.contains { $0.message == "function 'f' with a body cannot be abstract." })
@@ -441,7 +441,7 @@ import Testing
             abstract val v = 1
             abstract val w by lazy { 1 }
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.code == "KSWIFTK-SEMA-ABSTRACT" && $0.message == "property with initializer cannot be abstract."

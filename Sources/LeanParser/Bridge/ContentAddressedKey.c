@@ -1,8 +1,6 @@
 #include "../BridgeSupport.h"
 #include <string.h>
 
-extern lean_object *kswiftk_lean_content_addressed_key_encode(lean_obj_arg parts);
-
 typedef void (*emit_material_fn)(void *, const uint8_t *, size_t);
 
 // The offsets table has one entry per part and ends with the total byte count.
