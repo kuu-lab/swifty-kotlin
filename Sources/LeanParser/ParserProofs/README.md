@@ -47,7 +47,7 @@ The Maven version comparison is the reference example.
 | --- | --- | --- |
 | Proof | `ParserProofs/<Feature>.lean` | Definitions and theorems. |
 | Lean export | `ParserProofs/Runtime/<Feature>FFI.lean` | `@[export]` entry points and `@[extern]` callbacks. Use an alphanumeric file name. |
-| C bridge | `Bridge/<Feature>.c` | Include `../BridgeSupport.h`. Call `kswiftk_lean_bridge_prepare_thread()` before Lean code, and use `kswiftk_lean_bridge_unpack_uint64` or `kswiftk_lean_bridge_run_batch` for results. |
+| C bridge | `Bridge/<Feature>.c` | Include `../BridgeSupport.h`. Do not declare `kswiftk_lean_*` prototypes: `Scripts/build_lean.sh` generates them from the Lean IR into `GeneratedLeanFFI.h`, which `BridgeSupport.h` includes. Call `kswiftk_lean_bridge_prepare_thread()` before Lean code, and use `kswiftk_lean_bridge_unpack_uint64` or `kswiftk_lean_bridge_run_batch` for results. |
 | Swift | `Sources/CompilerCore/Parser/LeanFeatures/LeanParser+<Feature>.swift` | Declare the `@convention(c)` type and resolve it once with `LeanParser.featureSymbol(_:as:)`. |
 | Test | A Swift test suite for the feature | Register it in `Scripts/check_lean.sh` when CI must run it with the Lean runner. |
 

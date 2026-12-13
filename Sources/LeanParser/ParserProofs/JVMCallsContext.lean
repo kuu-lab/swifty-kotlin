@@ -201,7 +201,7 @@ def resolve [Monad m] (probe : Query → m Bool) (hasBoundSymbol : Bool)
 theorem boundReceiverWins (probe : Query → Bool) (scopeCount implicitCount : Nat)
     (available : probe .boundReceiver = true) :
     resolve (m := Id) probe true scopeCount implicitCount = true := by
-  simp [resolve, available]
+  simp [resolve, available, bind, pure]
 
 theorem absentSymbolSkipsBoundLookup (probe : Query → Bool) (scopeCount implicitCount : Nat) :
     resolve (m := Id) probe false scopeCount implicitCount =
@@ -281,7 +281,7 @@ theorem explicit_iff (contextCount sourceCount : Nat) (hasReceiver : Bool) (sign
   by_cases zero : signature.contextCount = 0 <;>
     by_cases arity : signature.parameterCount = sourceCount + contextCount + (if hasReceiver then 1 else 0) <;>
     by_cases compatible : signature.contextCount = contextCount ∧ signature.hasContextMapping = false <;>
-    simp only [classify, zero, arity, compatible, if_true, if_false] <;> simp_all
+    simp only [classify, zero, arity, compatible, ite_true, ite_false] <;> simp_all
 
 theorem implicit_iff (contextCount sourceCount : Nat) (hasReceiver : Bool) (signature : Signature) :
     classify contextCount sourceCount hasReceiver signature = .implicit ↔
@@ -290,7 +290,7 @@ theorem implicit_iff (contextCount sourceCount : Nat) (hasReceiver : Bool) (sign
   by_cases zero : signature.contextCount = 0 <;>
     by_cases arity : signature.parameterCount = sourceCount + contextCount + (if hasReceiver then 1 else 0) <;>
     by_cases compatible : signature.contextCount = contextCount ∧ signature.hasContextMapping = false <;>
-    simp only [classify, zero, arity, compatible, if_true, if_false] <;> simp_all
+    simp only [classify, zero, arity, compatible, ite_true, ite_false] <;> simp_all
 
 end ParserProofs.JVMImportedContextArguments
 
@@ -522,12 +522,12 @@ theorem call_site_order_precedes_declaration_order_defaults :
         [⟨0, 2, .inlineLiteral⟩, ⟨1, 0, .ordinaryValue⟩],
         [⟨1, .inlineLiteral⟩]
       ⟩ := by
-  native_decide
+  decide
 
 theorem default_steps_skip_supplied_parameters :
     defaultStepsFrom [⟨false, false, false, true, true⟩, ⟨false, false, false, true, false⟩, ⟨false, false, false, true, true⟩] 0 [1] =
       [⟨0, .inlineLiteral⟩, ⟨2, .inlineLiteral⟩] := by
-  native_decide
+  decide
 
 end ParserProofs.JVMInlineArgumentPlan
 
@@ -733,7 +733,7 @@ theorem skipped_rows_compact_capture_indices :
       includedPlan (capturableFacts true true false false) 1,
       includedPlan (capturableFacts false false true false) 2
     ] := by
-  native_decide
+  decide
 
 end ParserProofs.JVMNominalCaptureStorage
 
@@ -826,7 +826,7 @@ theorem annotation_names_accept_only_short_or_qualified_forms :
     isJvmSyntheticName "JvmSynthetic" = true ∧
     isJvmSyntheticName "kotlin.jvm.JvmSynthetic" = true ∧
     isJvmSyntheticName "kotlin.JvmSynthetic" = false := by
-  native_decide
+  decide
 
 theorem generation_is_symbol_lookup_plus_static_annotation
     (ownerIsInterface : Bool) (candidate : Candidate) :
@@ -870,7 +870,7 @@ theorem access_truth_table :
       else
         accessBitsFromFlags ownerIsInterface isPrivate isProtected isSynthetic &&&
           syntheticAccessBit = 0) := by
-  native_decide
+  decide
 
 theorem policy_access_uses_access_flags
     (ownerIsInterface : Bool) (candidate : Candidate) :
@@ -896,7 +896,7 @@ theorem suspend_unit_order_and_annotation_policy_instance :
       ⟨true, 0x101C, true, false, true, false, true, false⟩,
       ⟨false, 0x0019, true, true, false, false, true, false⟩
     ] := by
-  native_decide
+  decide
 
 theorem interface_access_order_instance :
     policiesFor true [
@@ -906,6 +906,6 @@ theorem interface_access_order_instance :
       ⟨true, 0x0009, false, true, false, false, true, false⟩,
       ⟨true, 0x100A, false, false, true, false, true, false⟩
     ] := by
-  native_decide
+  decide
 
 end ParserProofs.JVMStaticMembers

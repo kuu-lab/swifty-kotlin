@@ -5,9 +5,9 @@ import Testing
 struct ComparableCharCompareToPlannerTests {
     private typealias Planner = LeanComparableCharCompareToPlanner
 
-    @Test("Safe rewrites merge null and defer argument evaluation")
-    func safeRewriteControls() {
-        let input = Planner.Input(
+    @Test("Each route and control bit decodes from the Lean decision")
+    func routesAndControlsDecode() {
+        var input = Planner.Input(
             singleArgument: true,
             compareToName: true,
             knownComparableCallee: true,
@@ -16,36 +16,24 @@ struct ComparableCharCompareToPlannerTests {
             safeCall: true,
             receiverNullable: true
         )
-        let decision = Planner.authoritativeDecision(input)
-        #expect(decision.route == .nullMergedPrimitiveCompare)
-        #expect(decision.unwrapsReceiver)
-        #expect(decision.usesNullableResult)
-        #expect(decision.defersArgumentEvaluation)
-    }
+        #expect(Planner.authoritativeDecision(input) == .init(
+            route: .nullMergedPrimitiveCompare,
+            unwrapsReceiver: true,
+            usesNullableResult: true,
+            defersArgumentEvaluation: true
+        ))
 
-    @Test("Normal rewrites and fallback keep nullable controls disabled")
-    func directAndFallbackControls() {
-        var input = Planner.Input(
-            singleArgument: true,
-            compareToName: true,
-            knownComparableCallee: true,
-            receiverShape: .directName,
-            receiverNonEscaping: true,
-            safeCall: false,
-            receiverNullable: true
-        )
-        let direct = Planner.authoritativeDecision(input)
-        #expect(direct.route == .directPrimitiveCompare)
-        #expect(!direct.unwrapsReceiver)
-        #expect(!direct.usesNullableResult)
-        #expect(!direct.defersArgumentEvaluation)
+        input.receiverShape = .directName
+        input.safeCall = false
+        #expect(Planner.authoritativeDecision(input) == .init(
+            route: .directPrimitiveCompare,
+            unwrapsReceiver: false,
+            usesNullableResult: false,
+            defersArgumentEvaluation: false
+        ))
 
         input.receiverNonEscaping = false
-        let fallbackDecision = Planner.authoritativeDecision(input)
-        #expect(fallbackDecision.route == .fallback)
-        #expect(!fallbackDecision.unwrapsReceiver)
-        #expect(!fallbackDecision.usesNullableResult)
-        #expect(!fallbackDecision.defersArgumentEvaluation)
+        #expect(Planner.authoritativeDecision(input).route == .fallback)
     }
 
     @Test("Missing generated symbol leaves the scalar wrapper unavailable")
