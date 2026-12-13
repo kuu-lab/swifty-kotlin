@@ -58,7 +58,7 @@ struct CodegenBackendAbstractListOpenMemberTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixture = root.appendingPathComponent("Scripts/diff_cases/stdlib_kotlin_collections_AbstractList_AbstractList_n.kt")
+        let fixture = root.appendingPathComponent("Tests/SharedFixtures/Kotlin/stdlib_kotlin_collections_AbstractList_AbstractList_n.kt")
         let source = try String(contentsOf: fixture, encoding: .utf8)
         try assertKotlinOutput(
             source,

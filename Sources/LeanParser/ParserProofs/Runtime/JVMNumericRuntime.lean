@@ -254,26 +254,21 @@ the unconsumed tail. -/
 def readComponents (count : Nat) (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) :=
   match count with
   | 0 => some ([], bytes)
-  | count + 1 =>
-    match readU32BE bytes with
-    | none => none
-    | some (size, rest) =>
-      if rest.length < size then none
-      else
-        let component := rest.take size
-        match readComponents count (rest.drop size) with
-        | none => none
-        | some (components, tail) => some (component :: components, tail)
+  | count + 1 => do
+    let (size, rest) ← readU32BE bytes
+    if rest.length < size then none
+    else
+      let component := rest.take size
+      do
+        let (components, tail) ← readComponents count (rest.drop size)
+        some (component :: components, tail)
 termination_by count
 
 /-- Decode the frame into the receiver components and the member name. -/
-def decodeFrame (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) :=
-  match readU32BE bytes with
-  | none => none
-  | some (count, rest) =>
-    match readComponents count rest with
-    | none => none
-    | some (components, member) => some (components, member)
+def decodeFrame (bytes : List UInt8) : Option (List (List UInt8) × List UInt8) := do
+  let (count, rest) ← readU32BE bytes
+  let (components, member) ← readComponents count rest
+  some (components, member)
 
 def formTag : Form → UInt8
   | .int32 => 1

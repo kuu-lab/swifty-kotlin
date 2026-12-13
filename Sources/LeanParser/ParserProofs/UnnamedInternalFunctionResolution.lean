@@ -20,21 +20,21 @@ def select (arguments : Array (Option UInt64)) (candidates : Array (Array UInt64
     none
 
 theorem uniqueExactCandidateIsSelected :
-    select #[some 2] #[#[1], #[2]] = some 1 := by decide
+    select #[some 2] #[#[1], #[2]] = some 1 := by decide +kernel
 
 theorem soleCandidateIsFallback :
-    select #[none] #[#[2]] = some 0 := by decide
+    select #[none] #[#[2]] = some 0 := by decide +kernel
 
 theorem soleCandidateFallsBackWhenTypeDiffers :
-    select #[some 1] #[#[2]] = some 0 := by decide
+    select #[some 1] #[#[2]] = some 0 := by decide +kernel
 
 theorem multipleUnknownCandidatesAreAmbiguous :
-    select #[none] #[#[1], #[2]] = none := by decide
+    select #[none] #[#[1], #[2]] = none := by decide +kernel
 
 theorem multipleExactCandidatesAreAmbiguous :
-    select #[some 1] #[#[1], #[1]] = none := by decide
+    select #[some 1] #[#[1], #[1]] = none := by decide +kernel
 
 theorem noCandidatesRemainUnresolved :
-    select #[some 1] #[] = none := by decide
+    select #[some 1] #[] = none := by decide +kernel
 
 end ParserProofs.UnnamedInternalFunctionResolution

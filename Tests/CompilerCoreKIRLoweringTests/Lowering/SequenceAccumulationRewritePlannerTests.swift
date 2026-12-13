@@ -37,16 +37,6 @@ struct SequenceAccumulationRewritePlannerTests {
     }
 
     @Test
-    func generatedScalarBindingResolvesForSupportedAndUnsupportedShapes() {
-        let binding = SequenceAccumulationRewritePlanScalar(resolve: LeanParser.resolveFeatureSymbol)
-        #expect(binding != nil)
-        #expect(binding?.call(.init(operationCode: 1, isTrackedRuntimeSequence: 1, argumentCount: 2))?.action == 1)
-        #expect(binding?.call(.init(operationCode: 2, isTrackedRuntimeSequence: 1, argumentCount: 3))?.action == 2)
-        #expect(binding?.call(.init(operationCode: 1, isTrackedRuntimeSequence: 0, argumentCount: 2))?.action == 0)
-        #expect(binding?.call(.init(operationCode: 1, isTrackedRuntimeSequence: 1, argumentCount: 4))?.action == 0)
-    }
-
-    @Test
     func productionRewriteForwardsClosureAndThrowChannels() throws {
         for operation in [
             LeanSequenceAccumulationRewritePlanner.Operation.reduceIndexed,

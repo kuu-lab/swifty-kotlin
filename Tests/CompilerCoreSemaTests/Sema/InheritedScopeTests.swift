@@ -76,7 +76,7 @@ struct InheritedLiteralAndMemberScopeTests {
 
     @Test(arguments: [false, true])
     func sameNameFallbackKeepsApplicableMembersExtensionsAndOuterReceiver(library: Bool) throws {
-        let ctx = try context([fixture("Scripts/diff_cases/inherited_literal_member_scope.kt")], library: library)
+        let ctx = try context([fixture("Tests/SharedFixtures/Kotlin/inherited_literal_member_scope.kt")], library: library)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
