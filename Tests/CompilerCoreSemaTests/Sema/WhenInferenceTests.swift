@@ -272,15 +272,27 @@ struct WhenConditionKeyTests {
         }
     }
 
-    private func key(for id: ExprID, in ctx: CompilationContext) throws -> String? {
-        whenConditionKey(
-            for: id, ast: try #require(ctx.ast), sema: try #require(ctx.sema), interner: ctx.interner
+    private func subject(for condition: ExprID, in ast: ASTModule) -> ExprID? {
+        for case let .whenExpr(subject, branches, _, _) in ast.arena.exprs
+            where branches.contains(where: { $0.conditions.contains(condition) })
+        {
+            return subject
+        }
+        return nil
+    }
+
+    private func key(for id: ExprID, in ctx: CompilationContext) throws -> WhenConditionKey? {
+        let ast = try #require(ctx.ast)
+        return whenConditionKey(
+            for: id, subject: subject(for: id, in: ast), ast: ast, sema: try #require(ctx.sema)
         )
     }
 
     private func deduplicated(_ conditions: [ExprID], in ctx: CompilationContext) throws -> [ExprID] {
-        deduplicateWhenConditions(
-            conditions, ast: try #require(ctx.ast), sema: try #require(ctx.sema), interner: ctx.interner
+        let ast = try #require(ctx.ast)
+        return deduplicateWhenConditions(
+            conditions, subject: conditions.first.flatMap { subject(for: $0, in: ast) },
+            ast: ast, sema: try #require(ctx.sema)
         )
     }
 
@@ -301,7 +313,8 @@ struct WhenConditionKeyTests {
             M.Get.value, M.Post.value -> true
             else -> false
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
+
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -334,7 +347,8 @@ struct WhenConditionKeyTests {
             left.method.value, right.method.value -> 1
             else -> 0
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
+
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -359,7 +373,7 @@ struct WhenConditionKeyTests {
             M.Get.value -> 2
             else -> 0
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -400,9 +414,18 @@ struct WhenConditionKeyTests {
             else -> 0
         }
         """,
+        """
+        package codes
+        const val ready: String = "ready"
+        fun classify(x: String): Int = when (x) {
+            codes.ready, ready -> 1
+            codes.ready -> 2
+            else -> 0
+        }
+        """,
     ])
     func qualifiedAndImportedSingletonValuesKeepSymbolIdentity(source: String) throws {
-        let ctx = makeContextFromSource(source, includeStdlib: true)
+        let ctx = makeContextFromSource(source, includeStdlib: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
@@ -410,7 +433,8 @@ struct WhenConditionKeyTests {
 
         let conditions = try #require(conditionLists(in: ctx).first)
         #expect(conditions.count == 3)
-        #expect(try deduplicated(conditions, in: ctx) == [conditions[0]])
+        let keys = try conditions.map { try #require(try key(for: $0, in: ctx)) }
+        #expect(Set(keys).count == 1)
     }
 
     @Test func arbitraryReceiverExpressionsAndCallsHaveNoCanonicalKey() throws {
@@ -425,7 +449,8 @@ struct WhenConditionKeyTests {
             Factory.next(), Factory.next() -> 2
             else -> 0
         }
-        """, includeStdlib: true)
+        """, includeStdlib: false)
+
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
@@ -436,6 +461,83 @@ struct WhenConditionKeyTests {
             #expect(try key(for: condition, in: ctx) == nil)
         }
         #expect(try deduplicated(conditions, in: ctx) == conditions)
+    }
+
+    @Test func typeTestsUseResolvedTypeAndPolarity() throws {
+        let ctx = try semaContext(from: """
+        typealias Text = String
+        fun classify(x: Any): Int = when (x) {
+            is String, is Text, !is String -> 1
+            else -> 0
+        }
+        """, includeStdlib: false)
+        let conditions = try #require(conditionLists(in: ctx).first)
+        try #require(conditions.count == 3)
+        let keys = try conditions.map { try #require(try key(for: $0, in: ctx)) }
+        #expect(keys[0] == keys[1])
+        #expect(keys[0] != keys[2])
+        #expect(try deduplicated(conditions, in: ctx) == [conditions[0], conditions[2]])
+        assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
+    }
+
+    @Test func repeatedReadsWithGettersAndDelegatesStayInEvaluationOrder() throws {
+        let ctx = try kirContext(from: """
+        class Counter {
+            var count = 0
+            val next: Int get() = ++count
+        }
+        class Delegate(val counter: Counter) {
+            operator fun getValue(thisRef: Any?, property: Any?): Int = counter.next
+        }
+        val counter = Counter()
+        val next: Int get() = counter.next
+        fun classify(x: Int, counter: Counter): Int {
+            val delegated by Delegate(counter)
+            return when (x) {
+                counter.next, next, delegated, counter.next, next, delegated -> 1
+                else -> 0
+            }
+        }
+        """, includeStdlib: false)
+        let conditions = try #require(conditionLists(in: ctx).first)
+        #expect(conditions.count == 6)
+        for condition in conditions {
+            #expect(try key(for: condition, in: ctx) == nil)
+        }
+        #expect(try deduplicated(conditions, in: ctx) == conditions)
+        assertNoDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
+
+        let module = try #require(ctx.kir)
+        let body = try findKIRFunctionBody(named: "classify", in: module, interner: ctx.interner)
+        #expect(body.count { if case .binary(op: .equal, _, _, _) = $0 { true } else { false } } == 6)
+    }
+
+    @Test func distinctUTF16StringsAndOpaqueSubjectEqualityArePreserved() throws {
+        let ctx = try kirContext(from: #"""
+        fun strings(x: String): Int = when (x) {
+            "\u00e9", "e\u0301", "\u00e9" -> 1
+            else -> 0
+        }
+        fun opaque(x: Any, other: Any): Int = when (x) {
+            other, other -> 1
+            else -> 0
+        }
+        """#, includeStdlib: false)
+        let lists = try conditionLists(in: ctx)
+        try #require(lists.count == 2)
+        let strings = try #require(lists.first { $0.count == 3 })
+        let opaque = try #require(lists.first { $0.count == 2 })
+        let keys = try strings.map { try #require(try key(for: $0, in: ctx)) }
+        #expect(keys[0] != keys[1])
+        #expect(keys[0] == keys[2])
+        #expect(try deduplicated(strings, in: ctx) == Array(strings.prefix(2)))
+        #expect(try deduplicated(opaque, in: ctx) == opaque)
+
+        let module = try #require(ctx.kir)
+        for name in ["strings", "opaque"] {
+            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
+            #expect(body.count { if case .binary(op: .equal, _, _, _) = $0 { true } else { false } } == 2)
+        }
     }
 }
 

@@ -62,7 +62,7 @@ extension ControlFlowLowerer {
         for (index, branch) in branches.enumerated() {
             if branch.conditions.count > 1 {
                 let deduplicatedConditions = deduplicateWhenConditions(
-                    branch.conditions, ast: ast, sema: sema, interner: interner
+                    branch.conditions, subject: subject, ast: ast, sema: sema
                 )
                 let bodyLabel: Int32 = driver.ctx.makeLoopLabel()
                 let hoistedTrueID = arena.appendExpr(.boolLiteral(true), type: boolType)

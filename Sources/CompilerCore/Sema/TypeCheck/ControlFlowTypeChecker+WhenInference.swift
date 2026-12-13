@@ -290,7 +290,7 @@ extension ControlFlowTypeChecker {
             var hasFalseCase = false
             var allBranchLocals: [LocalBindings] = []
             let subjectNominalSymbol = driver.helpers.nominalSymbol(of: subjectType, types: sema.types)
-            var allSeenConditionKeys: Set<String> = []
+            var allSeenConditionKeys: Set<WhenConditionKey> = []
             var nextBranchFlowState = ctx.flowState.includingMembers(from: locals)
 
             func isNullCondition(_ conditionID: ExprID) -> Bool {
@@ -442,7 +442,7 @@ extension ControlFlowTypeChecker {
                 branchCtx.isConditionallyEvaluated = false
                 var trueFlowStates: [DataFlowState] = []
                 var cumulativeFalseState = nextBranchFlowState
-                var branchConditionKeys: Set<String> = []
+                var branchConditionKeys: Set<WhenConditionKey> = []
 
                 for cond in branch.conditions {
                     var conditionCtx = ctx.copying(flowState: cumulativeFalseState)
@@ -491,7 +491,7 @@ extension ControlFlowTypeChecker {
                     }
                     recordCoverage(for: cond, conditionType: condType, isGuarded: branch.guard_ != nil)
 
-                    if let key = whenConditionKey(for: cond, ast: ast, sema: sema, interner: interner) {
+                    if let key = whenConditionKey(for: cond, subject: subjectID, ast: ast, sema: sema) {
                         if !branchConditionKeys.insert(key).inserted {
                             ctx.sema.diagnostics.warning(
                                 "KSWIFTK-SEMA-0072",
