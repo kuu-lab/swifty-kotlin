@@ -1,5 +1,5 @@
 import Lean
-import ParserProofs.FunctionParameterBoundaries
+import ParserProofs.FrontendDeclarations
 
 set_option warningAsError true
 

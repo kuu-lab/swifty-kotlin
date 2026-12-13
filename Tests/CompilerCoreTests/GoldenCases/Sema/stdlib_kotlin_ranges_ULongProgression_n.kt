@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin ULongProgression properties, first/last, and nullable first/last return types; empty/boundary behavior stays in Scripts/diff_cases/stdlib_kotlin_ranges_ULongProgression_n.kt.
+// KUU-1597 Sema owner: pin ULongProgression properties, first/last, and nullable first/last return types.
 private fun inspect(progression: ULongProgression) {
     val firstProperty: ULong = progression.first
     val lastProperty: ULong = progression.last
