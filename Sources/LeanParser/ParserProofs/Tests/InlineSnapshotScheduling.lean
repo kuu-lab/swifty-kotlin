@@ -1,4 +1,4 @@
-import ParserProofs.InlineSnapshotScheduling
+import ParserProofs.InlineAnalysis
 
 namespace ParserProofs.InlineSnapshotScheduling
 

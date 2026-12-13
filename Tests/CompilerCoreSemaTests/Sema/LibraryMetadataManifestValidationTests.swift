@@ -75,7 +75,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "NoManifestApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -107,7 +108,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "InvalidJsonApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -145,7 +147,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "NoMetaFieldApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -184,7 +187,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "EmptyCVApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -221,7 +225,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "BadCVTypeApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -259,7 +264,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "GoodCVApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -288,7 +294,8 @@ struct LibraryMetadataManifestValidationTests {
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ManifestSymlinkApp", emit: .kirDump, searchPaths: [libDir.path]
+                inputs: [path], moduleName: "ManifestSymlinkApp", emit: .kirDump, searchPaths: [libDir.path],
+                                                                                  includeStdlib: true
             )
             try runToKIR(ctx)
             assertHasDiagnostic("KSWIFTK-LIB-0018", in: ctx)
@@ -315,7 +322,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "TraversalApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -342,7 +350,8 @@ struct LibraryMetadataManifestValidationTests {
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "MetadataSymlinkApp", emit: .kirDump, searchPaths: [libDir.path]
+                inputs: [path], moduleName: "MetadataSymlinkApp", emit: .kirDump, searchPaths: [libDir.path],
+                                                                                  includeStdlib: true
             )
             try runToKIR(ctx)
             assertHasDiagnostic("KSWIFTK-LIB-0018", in: ctx)
@@ -375,7 +384,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "ObjTraversalApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -404,7 +414,8 @@ struct LibraryMetadataManifestValidationTests {
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ObjectSymlinkApp", emit: .kirDump, searchPaths: [libDir.path]
+                inputs: [path], moduleName: "ObjectSymlinkApp", emit: .kirDump, searchPaths: [libDir.path],
+                                                                                includeStdlib: true
             )
             try runToKIR(ctx)
             assertHasDiagnostic("KSWIFTK-LIB-0018", in: ctx)
@@ -430,7 +441,8 @@ struct LibraryMetadataManifestValidationTests {
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
             let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ObjectFIFOApp", emit: .kirDump, searchPaths: [libDir.path]
+                inputs: [path], moduleName: "ObjectFIFOApp", emit: .kirDump, searchPaths: [libDir.path],
+                                                                             includeStdlib: true
             )
             try runToKIR(ctx)
             assertHasDiagnostic("KSWIFTK-LIB-0014", in: ctx)
@@ -463,7 +475,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "InlineTraversalApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -499,7 +512,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "BadObjectsApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 
@@ -546,7 +560,8 @@ struct LibraryMetadataManifestValidationTests {
                 inputs: [path],
                 moduleName: "FullValidApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             try runToKIR(ctx)
 

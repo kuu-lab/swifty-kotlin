@@ -1,0 +1,170 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/test-lean-runtime-targets.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# 1. Verify RuntimeModules.py excludes proof-only / test / contract modules in the real repo.
+modules_out="$TMP_DIR/repo_modules.txt"
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/RuntimeModules.py" \
+  --source-dir "$REPO_ROOT/Sources/LeanParser" \
+  --exclude-generated \
+  --format modules > "$modules_out"
+
+if ! grep -qx 'ParserProofs\.MethodDescriptor' "$modules_out"; then
+  echo "FAIL: ParserProofs.MethodDescriptor must be included in ParserRuntime modules" >&2
+  exit 1
+fi
+if ! grep -q '^ParserProofs\.Runtime\.' "$modules_out"; then
+  echo "FAIL: ParserProofs.Runtime.* modules must be included in ParserRuntime modules" >&2
+  exit 1
+fi
+if grep -q '^ParserProofs\.Tests\.' "$modules_out"; then
+  echo "FAIL: ParserProofs.Tests.* must not be included in ParserRuntime modules" >&2
+  exit 1
+fi
+if grep -q '^ParserProofs\.Contracts\.' "$modules_out"; then
+  echo "FAIL: ParserProofs.Contracts.* must not be included in ParserRuntime modules" >&2
+  exit 1
+fi
+if grep -qx 'ParserProofs\.CleanupObservationalEquiv' "$modules_out"; then
+  echo "FAIL: unimported proof module ParserProofs.CleanupObservationalEquiv must not be included in ParserRuntime modules" >&2
+  exit 1
+fi
+
+# 2. Verify build_lean.sh --print-source-fingerprint ignores proof-only edits/additions
+#    and invalidates on runtime or transitively imported definition edits.
+fake_repo="$TMP_DIR/repo"
+mkdir -p \
+  "$fake_repo/Scripts/lean_bindings" \
+  "$fake_repo/Sources/CompilerCore/Sema/Models" \
+  "$fake_repo/Sources/CompilerCore/AST" \
+  "$fake_repo/Sources/CompilerCore/Sema/TypeSystem" \
+  "$fake_repo/Sources/CompilerCore/Sema/DataFlow" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures" \
+  "$fake_repo/Sources/CompilerCore/Parser" \
+  "$fake_repo/Sources/LeanParser/ParserProofs/Runtime" \
+  "$fake_repo/Sources/LeanParser/ParserProofs/Tests" \
+  "$fake_repo/Sources/LeanParser/Bridge"
+
+cp "$REPO_ROOT/Scripts/build_lean.sh" "$fake_repo/Scripts/build_lean.sh"
+cp "$REPO_ROOT/Scripts/lean_bindings/RuntimeModules.py" "$fake_repo/Scripts/lean_bindings/RuntimeModules.py"
+cp "$REPO_ROOT/Scripts/lean_bindings/Describe.lean" "$fake_repo/Scripts/lean_bindings/Describe.lean"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/Models/SemanticsModels.swift" "$fake_repo/Sources/CompilerCore/Sema/Models/SemanticsModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/AST/ASTModels.swift" "$fake_repo/Sources/CompilerCore/AST/ASTModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" "$fake_repo/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/NameMangler.swift" "$fake_repo/Sources/CompilerCore/Sema/NameMangler.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
+  "$fake_repo/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
+  "$fake_repo/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift"
+cp "$REPO_ROOT/Sources/CompilerCore/Parser/LeanParser.swift" "$fake_repo/Sources/CompilerCore/Parser/LeanParser.swift"
+cp "$REPO_ROOT/Sources/LeanParser/lakefile.toml" "$fake_repo/Sources/LeanParser/lakefile.toml"
+cp "$REPO_ROOT/Sources/LeanParser/lake-manifest.json" "$fake_repo/Sources/LeanParser/lake-manifest.json"
+cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$fake_repo/Sources/LeanParser/lean-toolchain"
+printf '/* bridge */\n' > "$fake_repo/Sources/LeanParser/Bridge.c"
+printf '/* header */\n' > "$fake_repo/Sources/LeanParser/BridgeSupport.h"
+printf 'def sharedVal : Nat := 1\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
+printf 'def mdVal : Nat := 2\n' > "$fake_repo/Sources/LeanParser/ParserProofs/MethodDescriptor.lean"
+printf '/- leading comment -/\n-- line comment\nimport ParserProofs.Shared\ndef runVal : Nat := sharedVal + 1\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Run.lean"
+printf 'import ParserProofs.Shared\ntheorem t : sharedVal = 1 := rfl\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
+
+fp_base="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+
+printf 'import ParserProofs.Shared\ntheorem t2 : sharedVal = 1 := rfl\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"
+printf 'import ParserProofs.Shared\ntheorem t3 : sharedVal = 1 := rfl\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/Tests/NewTest.lean"
+printf '\ntheorem extra : sharedVal = 1 := rfl\n' >> "$fake_repo/Sources/LeanParser/ParserProofs/ProofOnly.lean"
+
+fp_after_proofs="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" != "$fp_after_proofs" ]]; then
+  echo "FAIL: adding/editing proof-only modules must not change build_lean.sh source fingerprint" >&2
+  exit 1
+fi
+
+printf 'def sharedVal : Nat := 2\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
+fp_after_shared="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" == "$fp_after_shared" ]]; then
+  echo "FAIL: editing a transitively imported definition must change build_lean.sh source fingerprint" >&2
+  exit 1
+fi
+
+printf 'def sharedVal : Nat := 1\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Shared.lean"
+printf 'def extraRun : Nat := 3\n' > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Extra.lean"
+fp_after_runtime="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" == "$fp_after_runtime" ]]; then
+  echo "FAIL: adding a runtime module must change build_lean.sh source fingerprint" >&2
+  exit 1
+fi
+rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Extra.lean"
+
+printf 'import Batteries.Data.List.Basic\ndef chunked : Nat := ([1, 2, 3].toChunks 2).length\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/UsesBatteries.lean"
+if ! python3 -B "$fake_repo/Scripts/lean_bindings/RuntimeModules.py" --source-dir "$fake_repo/Sources/LeanParser" \
+    --format modules | grep -qx 'Batteries\.Data\.List\.Basic'; then
+  echo "FAIL: RuntimeModules.py must follow runtime imports into Batteries" >&2
+  exit 1
+fi
+rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/UsesBatteries.lean"
+
+printf 'import ParserProofs.Shared\ntheorem viaMathlib : sharedVal = 1 := rfl\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.lean"
+printf 'import Mathlib.Tactic.Linarith\n' | cat - "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.lean" \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.tmp"
+mv "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.tmp" "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.lean"
+fp_after_mathlib_proof="$(bash "$fake_repo/Scripts/build_lean.sh" --print-source-fingerprint)"
+if [[ "$fp_base" != "$fp_after_mathlib_proof" ]]; then
+  echo "FAIL: proof-only modules may import Mathlib without changing the runtime fingerprint" >&2
+  exit 1
+fi
+printf 'import ParserProofs.UsesMathlib\ndef leaked : Nat := 0\n' \
+  > "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Leak.lean"
+if python3 -B "$fake_repo/Scripts/lean_bindings/RuntimeModules.py" --source-dir "$fake_repo/Sources/LeanParser" \
+    --format modules >/dev/null 2>&1; then
+  echo "FAIL: RuntimeModules.py must reject Mathlib reachable from ParserRuntime" >&2
+  exit 1
+fi
+rm -f "$fake_repo/Sources/LeanParser/ParserProofs/Runtime/Leak.lean" "$fake_repo/Sources/LeanParser/ParserProofs/UsesMathlib.lean"
+
+# 3. Verify Lake builds ParserRuntime independently of ParserProofs.
+if command -v lake >/dev/null 2>&1; then
+  if [[ -d "$REPO_ROOT/Sources/LeanParser/.lake/packages" ]]; then
+    mkdir -p "$fake_repo/Sources/LeanParser/.lake"
+    ln -s "$REPO_ROOT/Sources/LeanParser/.lake/packages" "$fake_repo/Sources/LeanParser/.lake/packages"
+  fi
+  printf 'import ParserProofs.Shared\ntheorem broken : sharedVal = 999 := rfl\n' \
+    > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"
+
+  (cd "$fake_repo/Sources/LeanParser" && lake build ParserRuntime >/dev/null)
+
+  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Shared.c" ]]; then
+    echo "FAIL: lake build ParserRuntime must emit IR for imported ParserProofs.Shared" >&2
+    exit 1
+  fi
+  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Runtime/Run.c" ]]; then
+    echo "FAIL: lake build ParserRuntime must emit IR for ParserProofs.Runtime.Run" >&2
+    exit 1
+  fi
+  if [[ -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/ProofOnly.c" || \
+        -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/NewProof.c" || \
+        -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Tests/NewTest.c" ]]; then
+    echo "FAIL: lake build ParserRuntime must not build proof-only or test modules" >&2
+    exit 1
+  fi
+
+  printf 'import ParserProofs.Shared\ntheorem fixed : sharedVal = 1 := rfl\n' \
+    > "$fake_repo/Sources/LeanParser/ParserProofs/NewProof.lean"
+  (cd "$fake_repo/Sources/LeanParser" && lake build ParserProofs >/dev/null)
+
+  if [[ ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/ProofOnly.c" || \
+        ! -f "$fake_repo/Sources/LeanParser/.lake/build/ir/ParserProofs/Tests/NewTest.c" ]]; then
+    echo "FAIL: lake build ParserProofs must build proof and test modules" >&2
+    exit 1
+  fi
+fi
+
+echo "PASS: Lake ParserRuntime/ParserProofs separation verified"

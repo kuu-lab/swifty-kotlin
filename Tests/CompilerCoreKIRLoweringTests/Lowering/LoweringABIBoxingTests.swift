@@ -145,7 +145,7 @@ extension LoweringABIAndPropertyRegressionTests {
             return result
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "NarrowedIntCopy", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "NarrowedIntCopy", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)

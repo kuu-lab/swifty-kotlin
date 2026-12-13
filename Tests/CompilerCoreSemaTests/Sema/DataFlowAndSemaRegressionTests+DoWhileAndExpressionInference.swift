@@ -121,7 +121,7 @@ extension DataFlowAndSemaRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             let sema = try #require(ctx.sema)
             let interner = ctx.interner
@@ -401,7 +401,7 @@ extension DataFlowAndSemaRegressionTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
 
             try runToKIR(ctx)
 
