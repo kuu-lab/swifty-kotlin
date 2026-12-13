@@ -29,7 +29,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsUsesCanonicalDoubleEquality() throws {
         let context = try loweringContext(from: """
         data class D(val x: Double)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -45,7 +45,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsUsesCanonicalFloatEquality() throws {
         let context = try loweringContext(from: """
         data class F(val x: Float)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -61,7 +61,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsKeepsOpEqForIntegerProperties() throws {
         let context = try loweringContext(from: """
         data class M(val i: Int, val l: Long, val d: Double)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -104,7 +104,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsUsesNullAwareCanonicalDoubleEquality() throws {
         let context = try loweringContext(from: """
         data class D(val x: Double?)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -120,7 +120,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsUsesNullAwareCanonicalFloatEquality() throws {
         let context = try loweringContext(from: """
         data class F(val x: Float?)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -136,7 +136,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsUsesStructuralEqualityForOtherNullablePrimitives() throws {
         let context = try loweringContext(from: """
         data class M(val i: Int?, val l: Long?, val b: Boolean?)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -152,7 +152,7 @@ extension BuildKIRRegressionTests {
     func dataClassEqualsMixesNullAndNonNullFloatingCallees() throws {
         let context = try loweringContext(from: """
         data class X(val a: Double, val b: Double?, val c: Int)
-        """)
+        """, includeStdlib: true)
         #expect(!context.diagnostics.hasError)
         let sema = try #require(context.sema)
         let module = try #require(context.kir)
@@ -299,7 +299,7 @@ extension BuildKIRRegressionTests {
             fun test() = Nested().foo().toString()
         }
         fun main() { println(Outer().test()) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
@@ -338,7 +338,7 @@ extension BuildKIRRegressionTests {
             println(a.equals(e))
             println(b.hashCode())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
@@ -381,7 +381,7 @@ extension BuildKIRRegressionTests {
             val f = F { 1 }
             println(f.invoke())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
@@ -404,7 +404,7 @@ extension BuildKIRRegressionTests {
             val o = SomeFun { "O" }
             println(o.toString())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)
@@ -461,7 +461,7 @@ extension BuildKIRRegressionTests {
             println(c.toString())
             println(f.toString())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "got: \(ctx.diagnostics.diagnostics.map(\.code))")
 
         let module = try #require(ctx.kir)

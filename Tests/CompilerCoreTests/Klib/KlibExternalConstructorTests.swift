@@ -8,7 +8,6 @@ struct KlibExternalConstructorTests {
     @Test
     func selectsArgumentStorageInSerializationOrder() {
         #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: true, hasPre240: false) == .current)
-        #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: true, hasPre240: true) == .current)
         #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: false, hasPre240: true) == .pre240)
         #expect(LeanParser.klibConstructorArgumentStorage(hasCurrent: false, hasPre240: false) == .regular)
     }

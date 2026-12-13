@@ -23,6 +23,9 @@ extension JVMBackendTests {
             }
             try writeTool("aapt2", #"""
                 operation=$1; shift
+                if [ "$operation" = link ]; then
+                    printf '%s\n' "$@" > "$(dirname "$0")/link-args.txt"
+                fi
                 while [ "$#" -gt 0 ]; do
                     case "$1" in
                         -o) output=$2; shift ;;
@@ -89,6 +92,13 @@ extension JVMBackendTests {
             )
             let result = CompilerDriver(backendPhases: makeBackendPhases).runForTesting(options: options)
             try #require(result.exitCode == 0, "\(result.diagnostics.map(\.message))")
+            let link = try String(contentsOf: tools.appendingPathComponent("link-args.txt"), encoding: .utf8)
+                .split(separator: "\n").map(String.init)
+            // Without library overlays the app archive is the positional base
+            // input, immediately before the generated-R output option.
+            #expect(!link.contains("-R"))
+            let resourceIndex = try #require(link.firstIndex { $0.hasSuffix("res.zip") })
+            #expect(resourceIndex + 1 < link.count && link[resourceIndex + 1] == "--java")
             let apk = try ZipArchive(data: Data(contentsOf: output))
             #expect(Set(apk.entries.map(\.name)) == ["AndroidManifest.xml", "classes.dex"])
             let program = tools.appendingPathComponent("program.jar")

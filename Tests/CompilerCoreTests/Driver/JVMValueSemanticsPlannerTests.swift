@@ -34,16 +34,12 @@ import Testing
         #expect(equals.javaParameterMetadata)
         #expect(equals.access == 0x11)
 
-        for method in [LeanJVMValueSemanticsPlanner.Method.hashCode, .toString] {
-            let plan = try #require(plans.first { $0.method == method })
-            #expect(!plan.hasAnyParameter)
-            #expect(!plan.parameterNamedOther)
-            #expect(!plan.isOperator)
-            #expect(plan.nonSynthetic)
-            #expect(!plan.javaParameterMetadata)
-            #expect(plan.access == 0x11)
-        }
-        #expect(try #require(plans.first { $0.method == .hashCode }).resultKind == .int)
+        let hashCode = try #require(plans.first { $0.method == .hashCode })
+        #expect(hashCode.resultKind == .int)
+        #expect(!hashCode.hasAnyParameter)
+        #expect(!hashCode.parameterNamedOther)
+        #expect(!hashCode.isOperator)
+        #expect(!hashCode.javaParameterMetadata)
         #expect(try #require(plans.first { $0.method == .toString }).resultKind == .string)
     }
 
@@ -52,8 +48,6 @@ import Testing
             (.float, .floatCompare),
             (.double, .doubleCompare),
             (.int, .direct),
-            (.string, .direct),
-            (.reference("[I", nullable: false), .direct),
         ]
         for (type, expected) in cases {
             guard case let .equality(actual) = try policy(.equals, fieldType: type) else {

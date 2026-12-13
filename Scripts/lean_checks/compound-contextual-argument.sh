@@ -1,1 +1,2 @@
-run_lean_check '^CompilerCoreSemaTests\.(CompoundAssignContextualArgumentTests|CompoundContextualArgumentPlannerTests)/' "$@"
+run_lean_check '^CompilerCoreSemaTests\.CompoundContextualArgumentPlannerTests/(malformedPlanInputIsRejected)' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.CompoundAssignContextualArgumentTests/(emptyMapUsesReceiverElementType|incompatibleMapIsRejected|incompatibleConcreteMapKeepsItsTypeAndIsDiagnosed|concreteArgumentsRetainOverloadSelection|conflictingExpectedTypesAreNotChosenArbitrarily)|^CompilerCoreSemaTests\.CompoundContextualArgumentPlannerTests/(retryGateConditions|expectedTypeConvergence|projectionCompatibility|errorOriginalBypassesProjectionMatch|diagnosticRestoreConditions)' "$@"
