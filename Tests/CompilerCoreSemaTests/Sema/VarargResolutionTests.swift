@@ -221,7 +221,7 @@ struct VarargCallArgumentResolutionTests {
             h("s", 1, 2, t = 5)
             h("s", xs = intArrayOf(7), t = 1)
         }
-        """)
+        """, includeStdlib: true)
 
         let hasError = ctx.diagnostics.hasError
         #expect(!hasError, "Expected compatible vararg array arguments to resolve")
@@ -245,7 +245,7 @@ struct VarargCallArgumentResolutionTests {
         @A(1, 2, 3) fun positional() = 1
         @A(v = [4, 5]) fun named() = 2
         fun main() { println(positional() + named()) }
-        """, allowDefaultStdlibLibrary: useLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
 
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -267,7 +267,7 @@ struct VarargCallArgumentResolutionTests {
             println(vi(*ia))
             println(vi(*listOf(1).toIntArray()))
         }
-        """)
+        """, includeStdlib: true)
 
         let hasError = ctx.diagnostics.hasError
         #expect(!hasError, "Expected primitive IntArray spreads to be accepted")
@@ -282,7 +282,7 @@ struct VarargCallArgumentResolutionTests {
             vi(*ai)
             vi(*arrayOf(1))
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         let hasError = ctx.diagnostics.hasError
         #expect(hasError, "Expected Array<Int> to be rejected for vararg Int")
@@ -298,7 +298,7 @@ struct VarargCallArgumentResolutionTests {
             let ctx = try semaContext(from: """
             fun g(vararg xs: Int) = xs.size
             fun invalid() = g(\(argument))
-            """, expecting: [.error(atLeast: true)])
+            """, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError, "Expected \(argument) to be rejected")
         }
     }

@@ -528,7 +528,7 @@ struct TailrecLoweringTests {
         fun main() = notRecursive(5)
         """
 
-        let ctx = try semaContext(from: source, moduleName: "SemaTailrecWarn")
+        let ctx = try semaContext(from: source, moduleName: "SemaTailrecWarn", includeStdlib: true)
 
         let hasTailrecWarning = ctx.diagnostics.diagnostics.contains { diag in
             diag.code == "KSWIFTK-SEMA-TAILREC" && diag.severity == .warning
@@ -546,7 +546,7 @@ struct TailrecLoweringTests {
         fun main(): Int = fact(100000)
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "TailrecE2E", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "TailrecE2E", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
 
@@ -632,7 +632,7 @@ struct TailrecLoweringTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "TailrecWrappedCalls", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "TailrecWrappedCalls", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         #expect(!ctx.diagnostics.hasError, "The tailrec regression source should type-check")
@@ -695,7 +695,7 @@ struct TailrecLoweringTests {
         _ source: String, function name: String, module moduleName: String
     ) throws -> (hasSelfCall: Bool, hasLoopJump: Bool, hasSemaTailrecWarning: Bool, hasError: Bool) {
         var outcome = (hasSelfCall: false, hasLoopJump: false, hasSemaTailrecWarning: false, hasError: false)
-        let ctx = try loweringContext(from: source, moduleName: moduleName, emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: moduleName, emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: name, in: module, interner: ctx.interner)
         let selfName = ctx.interner.intern(name)

@@ -326,6 +326,7 @@ public final class ASTArena: @unchecked Sendable {
         _loopLabels = snapshot.loopLabels
         _whenSubjectVarNames = snapshot.whenSubjectVarNames
         _whenSubjectTypeRefs = snapshot.whenSubjectTypeRefs
+        _forVariableTypeRefs = snapshot.forVariableTypeRefs
         _lambdaParamTypeRefs = snapshot.lambdaParamTypeRefs
         _callableRefReceiverTypeRefs = snapshot.callableRefReceiverTypeRefs
         _infixCallExpressions = snapshot.infixCallExpressions

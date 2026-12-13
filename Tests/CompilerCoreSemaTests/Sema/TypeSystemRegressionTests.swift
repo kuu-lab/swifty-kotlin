@@ -90,7 +90,7 @@ struct DisjointEqualityTypeTests {
             }
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
         let invalid = diagnosticsForPath(ctx.inputPath(), in: ctx)
         #expect(invalid.filter { $0.code == "KSWIFTK-SEMA-0471" }.count == 6)
@@ -114,7 +114,7 @@ struct DisjointEqualityTypeTests {
         fun contextualSet(): Set<Int> = emptySet()
         fun contextualMap(): Map<Int, String> = emptyMap()
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 9, "Only untyped equality operands should be rejected: \(errors)")
@@ -150,7 +150,7 @@ struct DisjointEqualityTypeTests {
             }
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
         let valid = diagnosticsForPath(ctx.inputPath(), in: ctx)
         #expect(valid.isEmpty, "Smart-cast lambda parameters should use their declared types: \(valid)")
@@ -187,7 +187,7 @@ struct DisjointEqualityTypeTests {
             fun floatingRange() = (1.0..2.0) == 1.0
             """,
         ]
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
         let valid = diagnosticsForPath(ctx.inputPath(), in: ctx)
         #expect(valid.isEmpty, "Range operands should use their source-level types: \(valid)")
@@ -293,7 +293,7 @@ extension ReifiedEnumValuesTests {
         "enum class E { A }; fun invalid(): Array<E> = enumValues<E, E>()",
     ])
     func rejectsInvalidInferredEnumValues(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-0002"
@@ -308,7 +308,8 @@ extension ReifiedEnumValuesTests {
         enum class F { B }
         fun invalid(): Array<E> = enumValues<F>()
         """,
-            expecting: [.error(atLeast: true)]
+            expecting: [.error(atLeast: true)],
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
@@ -367,7 +368,7 @@ extension ReifiedEnumValuesTests {
 }
 
 private func makeExpectedEnumValuesContext(sources: [String]) throws -> CompilationContext {
-    return try semaContext(from: sources)
+    return try semaContext(from: sources, includeStdlib: true)
 }
 
 private func userEnumValuesCalls(_ ctx: CompilationContext) throws -> [ExprID: CallBinding] {
