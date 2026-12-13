@@ -20,11 +20,11 @@ def decodeUnsigned : List Nat → Nat
 theorem decodeUnsigned_encodeUnsigned (n : Nat) : decodeUnsigned (encodeUnsigned n) = n := by
   induction n using encodeUnsigned.induct with
   | case1 n copy small =>
-    rw [encodeUnsigned.eq_1, if_pos small]
+    rw [encodeUnsigned.eq_1, ite_eq_left small]
     simp [decodeUnsigned]
     omega
   | case2 n copy large ih =>
-    rw [encodeUnsigned.eq_1, if_neg large]
+    rw [encodeUnsigned.eq_1, ite_eq_right large]
     simp [decodeUnsigned]
     rw [ih]
     omega
@@ -41,20 +41,20 @@ def CanonicalUnsigned : List Nat → Prop
 theorem encodeUnsigned_ne_nil (n : Nat) : encodeUnsigned n ≠ [] := by
   induction n using encodeUnsigned.induct with
   | case1 n copy small =>
-    rw [encodeUnsigned.eq_1, if_pos small]
+    rw [encodeUnsigned.eq_1, ite_eq_left small]
     simp
   | case2 n copy large ih =>
-    rw [encodeUnsigned.eq_1, if_neg large]
+    rw [encodeUnsigned.eq_1, ite_eq_right large]
     simp
 
 theorem encodeUnsigned_canonical (n : Nat) : CanonicalUnsigned (encodeUnsigned n) := by
   induction n using encodeUnsigned.induct with
   | case1 n copy small =>
-    rw [encodeUnsigned.eq_1, if_pos small]
+    rw [encodeUnsigned.eq_1, ite_eq_left small]
     simp [CanonicalUnsigned]
     omega
   | case2 n copy large ih =>
-    rw [encodeUnsigned.eq_1, if_neg large]
+    rw [encodeUnsigned.eq_1, ite_eq_right large]
     simp [CanonicalUnsigned]
     refine ⟨by omega, encodeUnsigned_ne_nil (n / 128), ?_, ih⟩
     rw [decodeUnsigned_encodeUnsigned]
@@ -80,7 +80,7 @@ theorem encodeUnsigned_length_bounded (k n : Nat)
     intro n upper
     induction n using encodeUnsigned.induct with
     | case1 n copy small =>
-      rw [encodeUnsigned.eq_1, if_pos small]
+      rw [encodeUnsigned.eq_1, ite_eq_left small]
       simp
     | case2 n copy large ih =>
       simp [unsignedMagnitude] at upper
@@ -89,10 +89,10 @@ theorem encodeUnsigned_length_bounded (k n : Nat)
     intro n upper
     induction n using encodeUnsigned.induct with
     | case1 n copy small =>
-      rw [encodeUnsigned.eq_1, if_pos small]
+      rw [encodeUnsigned.eq_1, ite_eq_left small]
       simp
     | case2 n copy large ih =>
-      rw [encodeUnsigned.eq_1, if_neg large]
+      rw [encodeUnsigned.eq_1, ite_eq_right large]
       simp
       have nextUpper : n / 128 < unsignedMagnitude k := by
         simp [unsignedMagnitude] at upper
@@ -103,7 +103,7 @@ theorem encodeUnsigned_uint64_length_le_ten (n : Nat)
     (upper : n < 2^64) :
     (encodeUnsigned n).length ≤ 10 := by
   apply encodeUnsigned_length_bounded 9
-  have magnitude : unsignedMagnitude 9 = 128^10 := by native_decide
+  have magnitude : unsignedMagnitude 9 = 128^10 := by decide
   rw [magnitude]
   omega
 
@@ -145,11 +145,11 @@ def decodeSigned : List Nat → Int
 theorem decodeSigned_encodeSigned (n : Int) : decodeSigned (encodeSigned n) = n := by
   induction n using encodeSigned.induct with
   | case1 n copy chunk next terminal =>
-    rw [encodeSigned.eq_1, if_pos terminal]
+    rw [encodeSigned.eq_1, ite_eq_left terminal]
     simp [decodeSigned]
     omega
   | case2 n copy chunk next nonterminal ih =>
-    rw [encodeSigned.eq_1, if_neg nonterminal]
+    rw [encodeSigned.eq_1, ite_eq_right nonterminal]
     simp [decodeSigned]
     rw [ih]
     omega
@@ -168,20 +168,20 @@ def CanonicalSigned : List Nat → Prop
 theorem encodeSigned_ne_nil (n : Int) : encodeSigned n ≠ [] := by
   induction n using encodeSigned.induct with
   | case1 n copy chunk next terminal =>
-    rw [encodeSigned.eq_1, if_pos terminal]
+    rw [encodeSigned.eq_1, ite_eq_left terminal]
     simp
   | case2 n copy chunk next nonterminal ih =>
-    rw [encodeSigned.eq_1, if_neg nonterminal]
+    rw [encodeSigned.eq_1, ite_eq_right nonterminal]
     simp
 
 theorem encodeSigned_canonical (n : Int) : CanonicalSigned (encodeSigned n) := by
   induction n using encodeSigned.induct with
   | case1 n copy chunk next terminal =>
-    rw [encodeSigned.eq_1, if_pos terminal]
+    rw [encodeSigned.eq_1, ite_eq_left terminal]
     simp [CanonicalSigned]
     omega
   | case2 n copy chunk next nonterminal ih =>
-    rw [encodeSigned.eq_1, if_neg nonterminal]
+    rw [encodeSigned.eq_1, ite_eq_right nonterminal]
     simp [CanonicalSigned]
     refine ⟨by omega, encodeSigned_ne_nil next, ih, ?_⟩
     rw [decodeSigned_encodeSigned]
@@ -209,7 +209,7 @@ theorem encodeSigned_length_bounded (k : Nat) (n : Int)
     intro n lower upper
     induction n using encodeSigned.induct with
     | case1 n copy chunk next terminal =>
-      rw [encodeSigned.eq_1, if_pos terminal]
+      rw [encodeSigned.eq_1, ite_eq_left terminal]
       simp
     | case2 n copy chunk next nonterminal ih =>
       simp [signedMagnitude] at lower upper
@@ -218,10 +218,10 @@ theorem encodeSigned_length_bounded (k : Nat) (n : Int)
     intro n lower upper
     induction n using encodeSigned.induct with
     | case1 n copy chunk next terminal =>
-      rw [encodeSigned.eq_1, if_pos terminal]
+      rw [encodeSigned.eq_1, ite_eq_left terminal]
       simp
     | case2 n copy chunk next nonterminal ih =>
-      rw [encodeSigned.eq_1, if_neg nonterminal]
+      rw [encodeSigned.eq_1, ite_eq_right nonterminal]
       simp
       have nextLower : -signedMagnitude k ≤ next := by
         simp [signedMagnitude] at lower
@@ -235,10 +235,10 @@ theorem encodeSigned_int64_length_le_ten (n : Int)
     (lower : -(2^63) ≤ n) (upper : n < 2^63) :
     (encodeSigned n).length ≤ 10 := by
   apply encodeSigned_length_bounded 9
-  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by native_decide
+  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by decide
     rw [magnitude]
     omega
-  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by native_decide
+  · have magnitude : signedMagnitude 9 = 590295810358705651712 := by decide
     rw [magnitude]
     omega
 

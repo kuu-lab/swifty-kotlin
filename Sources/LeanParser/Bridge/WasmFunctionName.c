@@ -7,8 +7,6 @@ typedef struct {
     wasm_function_name_query_fn query;
 } wasm_function_name_context;
 
-extern uint64_t kswiftk_lean_wasm_function_name_end(size_t context, uint64_t end_offset);
-
 KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_wasm_function_name_query(
     size_t context, uint8_t kind, uint64_t end_offset) {
     const wasm_function_name_context *callbacks = (const wasm_function_name_context *)context;

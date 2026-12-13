@@ -15,6 +15,8 @@ private def describeRecord (name : Name) : MetaM Json := do
     | .app (.const arr _) (.const elem []) =>
       if arr == ``Array && elem == ``UInt64 then
         return Json.arr #[toJson field.toString, toJson "Array UInt64"]
+      else if arr == ``List && elem == ``Nat then
+        return Json.arr #[toJson field.toString, toJson "List Nat"]
       else throwError "unsupported field {field}: {type}"
     | _ => throwError "unsupported field {field}: {type}"
   if fields.isEmpty then throwError "empty record {name}"
@@ -22,8 +24,13 @@ private def describeRecord (name : Name) : MetaM Json := do
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
     | throwError "expected one record parameter and one record result"
-  let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+  let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
+  let schema := Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]
   IO.println schema.compress

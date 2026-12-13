@@ -19,7 +19,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println(A().foo()) }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
         let diamondConflicts = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0171"
@@ -42,7 +42,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         class F : I1, I2 { override fun g() = 3 }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
         let conflicts = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0171"
@@ -61,7 +61,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         """
 
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
 
             #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
@@ -83,7 +83,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         interface Resolved : I1, I2 { override fun g(): Int }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
         let conflicts = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0171"
@@ -103,7 +103,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         class Outer { object Inner : I1, I2 }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
         let conflicts = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0171"
@@ -128,7 +128,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
@@ -147,7 +147,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
@@ -167,7 +167,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
@@ -181,7 +181,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
@@ -198,7 +198,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         fun main() { println("ok") }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
         let conflicts = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0171"
@@ -223,7 +223,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         class E : P, Q
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         #expect(!ctx.diagnostics.diagnostics.contains(where: { $0.code == "KSWIFTK-SEMA-0171" }))
     }
@@ -240,7 +240,7 @@ struct KUU3521InterfaceDiamondSemaTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0171", atLeast: true)], includeStdlib: true)
 
         let conflicts = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0171"

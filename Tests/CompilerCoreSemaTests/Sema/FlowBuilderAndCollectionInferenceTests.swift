@@ -17,7 +17,7 @@ struct FlowBuilderInferenceTests {
         }
         """
         if !fromSource { TestStdlibCache.shared.prepare() }
-        let ctx = try semaContext(from: source, stdlibLibraryPath: fromSource ? nil : CompilerOptions.defaultStdlibLibraryPath, allowDefaultStdlibLibrary: !fromSource)
+        let ctx = try semaContext(from: source, includeStdlib: true, stdlibLibraryPath: fromSource ? nil : CompilerOptions.defaultStdlibLibraryPath, allowDefaultStdlibLibrary: !fromSource)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -45,7 +45,7 @@ struct FlowBuilderInferenceTests {
             val result = flowOf(1, 2).transform { emit(it) }
             val checked: Flow<Int> = result
         }
-        """)
+        """, includeStdlib: true)
         let diagnostics = ctx.diagnostics.diagnostics.map { "\($0.code): \($0.message)" }.joined(separator: "\n")
         #expect(!ctx.diagnostics.hasError, "Diagnostics: \(diagnostics)")
     }
@@ -70,7 +70,7 @@ struct FlowBuilderInferenceTests {
         class Sink { fun emit(value: String) {} }
         fun <T> identity(value: T): T = value
         fun main() = runBlocking { \(statement) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -80,7 +80,7 @@ struct FlowBuilderInferenceTests {
         import kotlinx.coroutines.flow.*
         fun result() = flow { emit(1) }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -113,7 +113,7 @@ struct FlowBuilderInferenceTests {
         fun acceptNullableString(value: String?) {}
         fun acceptAny(value: Any) {}
         fun main() = runBlocking { \(statement) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -130,7 +130,7 @@ struct FlowBuilderInferenceTests {
         import kotlinx.coroutines.runBlocking
         fun accept(value: Int) {}
         fun main() = runBlocking { \(statement); Unit }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected incompatible Flow element diagnostic")
     }
 
@@ -143,7 +143,7 @@ struct FlowBuilderInferenceTests {
         fun main() = runBlocking {
             flow<Long> { emit(1) }.collect { accept(it) }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -157,7 +157,7 @@ struct FlowBuilderInferenceTests {
             fun f() = flow { emit(1) }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -183,7 +183,7 @@ struct FlowBuilderInferenceTests {
             result.collect { accept(it) }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -226,7 +226,7 @@ struct FlowBuilderInferenceTests {
             fun g() = flow { this@S.emit(100); emit(3) }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -262,7 +262,7 @@ struct FlowBuilderInferenceTests {
         fun emit(v: Int) {}
         fun f() = flow { emit(1) }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -289,7 +289,7 @@ struct ContinuationFactoryTypeInferenceTests {
             s.startCoroutine(Continuation(EmptyCoroutineContext) { result = it })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
@@ -327,7 +327,7 @@ struct ContinuationSourceContractTests {
             override val context = EmptyCoroutineContext
         }
         """
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -344,7 +344,7 @@ struct ContinuationSourceContractTests {
             continuation.resumeWithException(IllegalStateException("failed"))
         }
         """
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -373,6 +373,7 @@ struct SelectChannelFactoryVisibilityTests {
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         let unresolvedChannelCalls = ctx.diagnostics.diagnostics.filter {
@@ -404,6 +405,7 @@ struct SelectChannelFactoryVisibilityTests {
         }
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -505,7 +507,7 @@ struct FlowMemberAvailabilityTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -555,7 +557,7 @@ struct FlowMemberAvailabilityTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
             #expect(errors.isEmpty, "Expected valid Flow calls to keep resolving: \(errors)")
@@ -585,7 +587,7 @@ struct FoldUninferredAccumulatorInferenceTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             assertNoDiagnostic("KSWIFTK-TYPE-0001", in: ctx)
             #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
@@ -600,7 +602,7 @@ struct FoldUninferredAccumulatorInferenceTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError, "Expected List<Int> accumulator to be rejected for List<String>")
         }
@@ -614,7 +616,7 @@ struct FoldUninferredAccumulatorInferenceTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError, "kotlinc rejects fold(emptyList()) with no expected type")
         }
