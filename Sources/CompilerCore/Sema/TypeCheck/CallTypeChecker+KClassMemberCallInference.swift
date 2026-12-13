@@ -72,7 +72,7 @@ extension CallTypeChecker {
         }
         // KSP-496: `properties` (unlike memberProperties/declaredMemberProperties)
         // stays a compiler special case — it isn't a real kotlin-stdlib name, and
-        // Scripts/diff_cases/kclass_interface_handles.kt relies on freely shadowing
+        // Tests/SharedFixtures/Kotlin/kclass_interface_handles.kt relies on freely shadowing
         // it with a real user-declared extension for kotlinc portability.
         if calleeName == knownNames.propertiesName, args.isEmpty {
             let listType = makeSyntheticListType(
