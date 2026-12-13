@@ -29,7 +29,7 @@ struct GenericSuspendNullableReturnInferenceTests {
             val wrapped = wrap { "x" }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -66,7 +66,7 @@ struct GenericSuspendNullableReturnInferenceTests {
             val nullable: String? = withContext(Dispatchers.Default) { null as String? }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -108,7 +108,7 @@ struct GenericSuspendNullableReturnInferenceTests {
             \(statement)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "Expected rejection of \(statement)")
     }
 }

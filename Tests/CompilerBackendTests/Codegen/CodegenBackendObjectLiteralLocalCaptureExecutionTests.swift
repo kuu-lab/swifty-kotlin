@@ -45,7 +45,7 @@ struct CodegenBackendObjectLiteralLocalCaptureExecutionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "ObjectLiteralReifiedTypeTokenCaptureKIR", emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try loweringContext(from: source, moduleName: "ObjectLiteralReifiedTypeTokenCaptureKIR", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
         let module = try #require(ctx.kir)
         let references = findAllKIRFunctions(in: module).filter {
             ctx.interner.resolve($0.name) == "reference"

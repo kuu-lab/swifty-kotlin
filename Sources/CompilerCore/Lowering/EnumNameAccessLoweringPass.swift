@@ -168,30 +168,17 @@ final class EnumNameAccessLoweringPass: LoweringPass {
                   arena: arena,
                   instructions: precedingInstructions
               ),
-              let classSym = sema.symbols.symbol(classSymbol)
+              let classSym = sema.symbols.symbol(classSymbol),
+              let target = enumStringConversionTarget(
+                  for: classSym, symbols: sema.symbols, interner: interner, allowingOrdinalFallback: true
+              )
         else {
             return nil
         }
 
-        let helperName: InternedString
-        let helperSymbol: SymbolID?
-        if let override = enumToStringOverrideHelper(for: classSym, symbols: sema.symbols, interner: interner) {
-            helperName = override.name
-            helperSymbol = override.symbol
-        } else {
-            let fallbackName = NameMangler.enumOrdinalToNameHelperName(for: classSym, interner: interner)
-            guard let fallbackSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [fallbackName]).first(where: { id in
-                sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-            }) else {
-                return nil
-            }
-            helperName = fallbackName
-            helperSymbol = fallbackSymbol
-        }
-
         return [.call(
-            symbol: helperSymbol,
-            callee: helperName,
+            symbol: target.symbol,
+            callee: target.name,
             arguments: [arguments[0]],
             result: result,
             canThrow: false,
@@ -205,54 +192,74 @@ final class EnumNameAccessLoweringPass: LoweringPass {
         arena: KIRArena,
         interner: StringInterner
     ) -> [KIRInstruction]? {
-        guard case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction,
-              symbol == nil
-        else {
+        guard case let .call(symbol, callee, arguments, result, _, _, _, _) = instruction else {
             return nil
         }
-        let calleeName = interner.resolve(callee)
-        let prefix: String
-        if arguments.count == 1, calleeName.hasPrefix(EnumPropertyHelperNames.getterPrefix) {
-            prefix = EnumPropertyHelperNames.getterPrefix
-        } else if arguments.count == 2, calleeName.hasPrefix(EnumPropertyHelperNames.setterPrefix) {
-            prefix = EnumPropertyHelperNames.setterPrefix
-        } else {
-            return nil
+        guard let parseOutcome = LeanParser.enumConstructorPropertyParse(
+            callee: interner.resolve(callee),
+            argumentCount: arguments.count,
+            symbolIsNil: symbol == nil
+        ) else {
+            preconditionFailure("Lean enum constructor-property parser did not return a valid result")
         }
-
-        let remainder = String(interner.resolve(callee).dropFirst(prefix.count))
-        guard let separatorIndex = remainder.firstIndex(of: "$"),
-              let classID = Int32(remainder[..<separatorIndex]),
-              !remainder[remainder.index(after: separatorIndex)...].isEmpty
-        else {
-            return nil
-        }
-        let propertyName = interner.intern(String(remainder[remainder.index(after: separatorIndex)...]))
-        let classSymbol = SymbolID(rawValue: classID)
-        guard let classSym = sema.symbols.symbol(classSymbol),
-              classSym.kind == .enumClass
-        else {
+        guard case let .match(placeholder) = parseOutcome else {
             return nil
         }
 
-        let propSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [propertyName])
-            .first { id in
-                sema.symbols.symbol(id).map { $0.kind == .property } ?? false
+        let classSymbol = SymbolID(rawValue: Int32(bitPattern: placeholder.classIDBits))
+        let classSym = sema.symbols.symbol(classSymbol)
+        let classIsEnum = classSym?.kind == .enumClass
+        let propertyName = interner.intern(placeholder.propertyName)
+        let helperName = interner.intern(placeholder.helperName)
+        var propertyTypeAvailable = false
+        var propertyType = sema.types.anyType
+        var helperSymbol: SymbolID?
+
+        if classIsEnum, let classSym {
+            let propSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [propertyName])
+                .first { id in
+                    sema.symbols.symbol(id).map { $0.kind == .property } ?? false
+                }
+            if let propSymbol, let resolvedPropertyType = sema.symbols.propertyType(for: propSymbol) {
+                propertyTypeAvailable = true
+                propertyType = resolvedPropertyType
             }
-        let propType = propSymbol.flatMap { sema.symbols.propertyType(for: $0) } ?? sema.types.anyType
+            helperSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [helperName])
+                .first { id in
+                    sema.symbols.symbol(id).map { $0.kind == .function } ?? false
+                }
+        }
 
         // The placeholder callee embeds the caller-side class symbol rawValue,
-        // which is re-assigned across .kklib boundaries. The synthesized helper
-        // is registered under a stable, ID-free name scoped by the enum fqName.
-        let helperName = interner.intern("\(prefix)\(interner.resolve(propertyName))")
-        let helperSymbol = sema.symbols.lookupAll(fqName: classSym.fqName + [helperName])
-            .first { id in
-                sema.symbols.symbol(id).map { $0.kind == .function } ?? false
-            }
-        guard let helperSymbol else { return nil }
+        // which is re-assigned across .kklib boundaries. Lean parses that ID
+        // only for the local lookup and emits the stable, ID-free helper name
+        // scoped by the enum fqName. Missing owner/helper resolution is a
+        // proven no-rewrite plan, so the original instruction is preserved.
+        guard let plan = LeanParser.enumConstructorPropertyRewritePlan(
+            access: placeholder.access,
+            classIsEnum: classIsEnum,
+            helperFound: helperSymbol != nil,
+            resultExists: result != nil,
+            propertyTypeAvailable: propertyTypeAvailable,
+            propertyType: propertyType,
+            anyType: sema.types.anyType,
+            unitType: sema.types.unitType
+        ) else {
+            preconditionFailure("Lean enum constructor-property planner did not return a valid result")
+        }
+        guard plan.rewrite, let helperSymbol else { return nil }
 
-        let isSetter = prefix == EnumPropertyHelperNames.setterPrefix
-        let targetResult = result ?? arena.appendTemporary(type: isSetter ? sema.types.unitType : propType)
+        let targetResult: KIRExprID
+        if plan.useExistingResult {
+            guard let result else {
+                preconditionFailure("Lean enum constructor-property planner selected a missing result")
+            }
+            targetResult = result
+        } else {
+            targetResult = arena.appendTemporary(
+                type: TypeID(rawValue: Int32(bitPattern: plan.resultTypeBits))
+            )
+        }
         return [.call(
             symbol: helperSymbol,
             callee: helperName,
@@ -345,47 +352,55 @@ func enumToStringOverrideHelper(
     symbols: SymbolTable,
     interner: StringInterner
 ) -> (symbol: SymbolID, name: InternedString)? {
+    enumStringConversionTarget(for: classSym, symbols: symbols, interner: interner, allowingOrdinalFallback: false)
+}
+
+private func enumStringConversionTarget(
+    for classSym: SemanticSymbol,
+    symbols: SymbolTable,
+    interner: StringInterner,
+    allowingOrdinalFallback: Bool
+) -> (symbol: SymbolID, name: InternedString)? {
+    func lookupHelper(_ name: InternedString) -> (symbol: SymbolID, name: InternedString)? {
+        symbols.lookupAll(fqName: classSym.fqName + [name]).first {
+            symbols.symbol($0)?.kind == .function
+        }.map { ($0, name) }
+    }
+
+    func dispatchHelper(for member: SemanticSymbol) -> (symbol: SymbolID, name: InternedString)? {
+        lookupHelper(NameMangler.enumEntryDispatchHelperName(for: member, interner: interner))
+    }
+
     let toStringName = interner.intern("toString")
-    // A direct, non-synthetic `toString()` on the class body itself is the
-    // *default* implementation entries fall through to -- but when some
-    // entry bodies ALSO override toString(), `EnumEntryBodyHeaders` keys
-    // their dispatch helper off this class-level symbol (not
-    // `kotlin.Enum.toString`, since `duplicatesDirectMember` prefers the
-    // direct member as the dispatch base). Prefer that helper when present:
-    // it already runs the per-entry switch and falls back to this same
-    // class-level symbol for every non-overriding entry, so returning the
-    // plain override here instead would silently ignore an entry's own
-    // override (`enum class X { A { override fun toString() = "a!" }, B;
-    // override fun toString() = "x-" + name }` must print "a!" then "x-B").
-    if let directOverride = symbols.lookupAll(fqName: classSym.fqName + [toStringName]).first(where: { id in
-        guard let info = symbols.symbol(id),
-              info.kind == .function,
-              !info.flags.contains(.synthetic)
-        else {
-            return false
+    let directOverride = symbols.lookupAll(fqName: classSym.fqName + [toStringName]).lazy
+        .compactMap { id -> SemanticSymbol? in
+            guard let info = symbols.symbol(id),
+                  info.kind == .function,
+                  !info.flags.contains(.synthetic),
+                  symbols.parentSymbol(for: id) == classSym.id
+            else { return nil }
+            return info
         }
-        return symbols.parentSymbol(for: id) == classSym.id
-    }), let directOverrideInfo = symbols.symbol(directOverride) {
-        let dispatchHelperName = NameMangler.enumEntryDispatchHelperName(for: directOverrideInfo, interner: interner)
-        if let dispatchSymbol = symbols.lookupAll(fqName: classSym.fqName + [dispatchHelperName]).first(where: { id in
-            symbols.symbol(id).map { $0.kind == .function } ?? false
-        }) {
-            return (dispatchSymbol, dispatchHelperName)
-        }
-        return (directOverride, toStringName)
-    }
-    guard let enumBaseToString = symbols.lookup(
+        .first
+    // EnumEntryBodyHeaders keys dispatch on the class member when it exists.
+    let classDispatch = directOverride.flatMap { dispatchHelper(for: $0) }
+    let baseDispatch = symbols.lookup(
         fqName: [interner.intern("kotlin"), interner.intern("Enum"), toStringName]
-    ),
-    let enumBaseToStringInfo = symbols.symbol(enumBaseToString)
-    else {
-        return nil
+    ).flatMap { symbols.symbol($0) }.flatMap { dispatchHelper(for: $0) }
+    let ordinalFallback = allowingOrdinalFallback
+        ? lookupHelper(NameMangler.enumOrdinalToNameHelperName(for: classSym, interner: interner))
+        : nil
+
+    switch LeanParser.enumStringConversionTarget(
+        hasClassDispatch: classDispatch != nil,
+        hasDirectOverride: directOverride != nil,
+        hasBaseDispatch: baseDispatch != nil,
+        hasOrdinalFallback: ordinalFallback != nil
+    ) {
+    case .classDispatch: return classDispatch
+    case .directOverride: return directOverride.map { ($0.id, toStringName) }
+    case .baseDispatch: return baseDispatch
+    case .ordinalFallback: return ordinalFallback
+    case .unchanged: return nil
     }
-    let dispatchHelperName = NameMangler.enumEntryDispatchHelperName(for: enumBaseToStringInfo, interner: interner)
-    guard let dispatchSymbol = symbols.lookupAll(fqName: classSym.fqName + [dispatchHelperName]).first(where: { id in
-        symbols.symbol(id).map { $0.kind == .function } ?? false
-    }) else {
-        return nil
-    }
-    return (dispatchSymbol, dispatchHelperName)
 }

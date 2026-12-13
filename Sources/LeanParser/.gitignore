@@ -1,4 +1,6 @@
 /.lake/
-/ParserProofs/Runtime/TypedDispatch.lean
+/ParserProofs/GeneratedEnumCodes.lean
+/ParserProofs/Runtime/TypedDispatch*.lean
 /ParserProofs/Runtime/TypedScalar.lean
+/Bridge/TypedDispatch.c
 /Bridge/TypedScalar.c

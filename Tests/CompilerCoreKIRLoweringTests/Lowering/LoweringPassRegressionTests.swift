@@ -685,7 +685,7 @@ struct LoweringPassRegressionTests {
             """
         ]
 
-        let ctx = try loweringContext(from: sources, emit: .kirDump)
+        let ctx = try loweringContext(from: sources, emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let allFunctions = findAllKIRFunctions(in: module)
         let allCallees = allFunctions.flatMap { function in
@@ -837,7 +837,7 @@ struct LoweringPassRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
+            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump, includeStdlib: true)
             try runToKIR(ctx)
             let module = try #require(ctx.kir)
 
@@ -863,7 +863,7 @@ struct LoweringPassRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, emit: .object)
+        let ctx = try loweringContext(from: source, emit: .object, includeStdlib: true)
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
 

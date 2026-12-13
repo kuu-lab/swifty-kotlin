@@ -25,7 +25,7 @@ struct TopLevelDelegateThrowRoutingTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "top-level delegated read in try should compile: \(diagnosticMessages)")
@@ -79,7 +79,7 @@ struct TopLevelDelegateThrowRoutingTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let diagnosticMessages = ctx.diagnostics.diagnostics.map(\.message)
         #expect(!(ctx.diagnostics.hasError), "top-level delegated write in try should compile: \(diagnosticMessages)")
@@ -136,7 +136,7 @@ struct TopLevelDelegateThrowRoutingTests {
             }
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let mainBody = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -185,7 +185,7 @@ struct TopLevelDelegateThrowRoutingTests {
 struct TopLevelInitializerLabelKIRTests {
     private func mainLabelIDs(in source: String) throws -> [Int32] {
         var labels: [Int32] = []
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!(ctx.diagnostics.hasError),
                 "source should compile without errors: \(ctx.diagnostics.diagnostics.map(\.message))")
@@ -255,7 +255,7 @@ struct TopLevelStartupIsolationTests {
             package helpers
             fun main() {}
             """,
-        ])
+        ], includeStdlib: true)
         var options = base.options
         options.entryPointFQName = entry
         options.emit = emit
@@ -332,7 +332,7 @@ struct HiddenObjectLibraryInitializationTests {
             \(visibility)object Hidden
             fun hiddenValue(): Any = Hidden
             """,
-        ])
+        ], includeStdlib: true)
         var options = base.options
         options.emit = .library
         let ctx = CompilationContext(options: options, sourceManager: base.sourceManager,
