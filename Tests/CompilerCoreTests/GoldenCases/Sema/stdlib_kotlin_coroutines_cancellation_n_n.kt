@@ -1,6 +1,6 @@
 import kotlin.coroutines.cancellation.CancellationException
 
-// KUU-1597 Sema owner: pin CancellationException constructor overloads and supertypes; message/cause values stay in Scripts/diff_cases/stdlib_kotlin_coroutines_cancellation_n_n.kt.
+// KUU-1597 Sema owner: pin CancellationException constructor overloads and supertypes.
 fun main() {
     val noArg: CancellationException = CancellationException()
     val message: CancellationException = CancellationException("message")

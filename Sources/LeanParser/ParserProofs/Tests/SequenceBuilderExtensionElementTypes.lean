@@ -1,4 +1,4 @@
-import ParserProofs.SequenceBuilderExtensionElementTypes
+import ParserProofs.Sequence
 
 namespace ParserProofs.Tests.SequenceBuilderExtensionElementTypes
 

@@ -73,7 +73,7 @@ extension StdlibArtifactRegressionTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_flow_share_surface.kt"
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_share_surface.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath, expected: """
             collector=1
@@ -229,7 +229,7 @@ extension StdlibArtifactRegressionTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_produce_actor_basic.kt"
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_produce_actor_basic.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath,
                                     expected: "produced total: 60\ncaptured: 2\nlooped last: 9\nactor got: 107\nactor got: 108\ndone\n")
@@ -241,7 +241,7 @@ extension StdlibArtifactRegressionTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kuu1127_produce_actor_stored_blocks.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1127_produce_actor_stored_blocks.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath,
                                     expected: "uncaptured: 3\nsingle: 6\ncaptured: 9\nforwarded: 15\nactor: 33\n")
@@ -334,7 +334,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu1296_mutable_flow_hierarchy.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1296_mutable_flow_hierarchy.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -386,7 +386,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu1465_mutable_shared_flow_subscription_count.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1465_mutable_shared_flow_subscription_count.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -829,7 +829,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu2685_mutable_state_flow_concurrency.kt"
+            "Tests/SharedFixtures/Kotlin/kuu2685_mutable_state_flow_concurrency.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath, expected: """
             false

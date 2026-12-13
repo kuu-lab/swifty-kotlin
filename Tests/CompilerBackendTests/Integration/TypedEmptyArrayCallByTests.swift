@@ -9,7 +9,7 @@ struct TypedEmptyArrayCallByTests {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Scripts/diff_cases/reflection_typed_empty_array.kt")
+        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/reflection_typed_empty_array.kt")
         let source = try String(contentsOf: fixture, encoding: .utf8)
         let expected = try String(contentsOf: fixture.deletingPathExtension().appendingPathExtension("expected"), encoding: .utf8)
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

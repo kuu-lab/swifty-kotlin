@@ -995,7 +995,7 @@ struct CodegenBackendSequenceLazyEdgeCasesTests {
         fun normalize(input: Sequence<Int>?): Sequence<Int> = input.orEmpty()
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "SequenceRegistrationKIR", emit: .kirDump, allowDefaultStdlibLibrary: false)
+        let ctx = try loweringContext(from: source, moduleName: "SequenceRegistrationKIR", emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: false)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "normalize", in: module, interner: ctx.interner)
