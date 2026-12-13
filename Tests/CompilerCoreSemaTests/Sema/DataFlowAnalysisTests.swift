@@ -410,7 +410,7 @@ extension DataFlowAndSemaRegressionTests {
         if let cached = Self._sharedCtx { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -434,7 +434,7 @@ extension DataFlowAndSemaRegressionTests {
     // - sample1: the same bug via a data-class `copy()` named argument with no
     //   intermediate local, matching the exact shape that reaches
     //   `PluginRegistry.update`'s lambda body in
-    //   Scripts/diff_cases/compiler_plugin_api.kt (`m.registeredExtensions +
+    //   Tests/SharedFixtures/Kotlin/compiler_plugin_api.kt (`m.registeredExtensions +
     //   "$kind:$name"`, `m.generatedModules + moduleName`, etc.).
     // - sample2: control — plain `String + String` concatenation must keep
     //   inferring String; the fix only reorders the check relative to

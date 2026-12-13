@@ -1,4 +1,4 @@
-import ParserProofs.InlineCopyTargetTypeUpdate
+import ParserProofs.InlineLowering
 
 namespace ParserProofs.Tests.InlineCopyTargetTypeUpdate
 
