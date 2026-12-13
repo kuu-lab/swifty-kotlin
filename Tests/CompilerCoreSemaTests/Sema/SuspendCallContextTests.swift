@@ -380,7 +380,7 @@ struct SuspendCallContextTests {
             list.map { direct { it.await() } }
             iterable.map { direct { it.await() } }
         }
-        """)
+        """, includeStdlib: true)
         let hasErrors = ctx.diagnostics.hasError
         #expect(!hasErrors, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -512,7 +512,7 @@ struct SuspendCallContextTests {
                 combineInternal(flows, { null }, { transform(it) })
             }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
