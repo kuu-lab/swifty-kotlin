@@ -267,7 +267,7 @@ Reproduce with separate before/after compiler binaries and fresh artifacts:
 
 ```bash
 <compiler> --stdlib-only --emit library -o /tmp/stdlib-<variant>
-<compiler> Scripts/diff_cases/hello.kt --stdlib-library /tmp/stdlib-<variant>.kklib \
+<compiler> Scripts/measurement_cases/hello.kt --stdlib-library /tmp/stdlib-<variant>.kklib \
   -Xfrontend time-phases -o /tmp/hello-<variant>
 /tmp/hello-<variant>
 ```
@@ -311,6 +311,6 @@ establish a release-mode or LSP latency speedup.
 Reproduce with separate before/after compiler binaries sharing one artifact:
 
 ```bash
-<compiler> Scripts/diff_cases/hello.kt --no-stdlib \
+<compiler> Scripts/measurement_cases/hello.kt --no-stdlib \
   --stdlib-library /tmp/stdlib.kklib -Xfrontend time-phases -o /tmp/hello
 ```

@@ -21,38 +21,44 @@ extension JVMFunctionBuilder {
               let semanticReceiver = signature.receiverType,
               let declared = program.sema.symbols.symbol(symbol) else { return nil }
         if let entry = program.textLibraryMethods[symbol] {
-            if entry.adaptation == "charIteratorNext" {
-                return .charIteratorNext(entry.method)
-            }
             let method = entry.method
-            guard entry.adaptation == nil, entry.extensionReceiver != nil, method.isStatic, !method.isConstructor,
-                  !method.isSuspend, method.owner.hasPrefix("kotlin/text/"), !method.name.contains("$"),
-                  !entry.declarations.contains(where: \.isVararg) else { return nil }
-            return .facade(method, entry.declarations)
+            let facts = LeanTextReferenceTargetPlanner.LibraryFacts(
+                adaptation: entry.adaptation == nil ? 0 : (entry.adaptation == "charIteratorNext" ? 1 : 2),
+                hasExtensionReceiver: entry.extensionReceiver != nil,
+                methodIsStatic: method.isStatic,
+                methodIsConstructor: method.isConstructor,
+                methodIsSuspend: method.isSuspend,
+                owner: method.owner,
+                name: method.name,
+                anyVarargDeclarations: entry.declarations.contains(where: \.isVararg)
+            )
+            let query = LeanTextReferenceTargetPlanner.Query(
+                sourcePath: nil, receiverReferenceName: nil, receiverIsNullable: false,
+                functionName: "", parameterDescriptors: []
+            )
+            switch LeanTextReferenceTargetPlanner.authoritativeSelect(library: facts, query: query) {
+            case .charIteratorNext: return .charIteratorNext(method)
+            case .facade: return .facade(method, entry.declarations)
+            case .none, .operation: return nil
+            }
         }
+        // Input preparation keeps the original ordering: the declaration-site
+        // gate runs before any type resolution, so foreign receivers never
+        // resolve types (or note their function arities) on this path.
         guard let site = declared.declSite, context.sourceManager.path(of: site.start.file).hasPrefix("<kswiftk-jvm>/text") else { return nil }
         let receiver = try program.type(semanticReceiver)
-        let receiverName: String
-        switch receiver.referenceName {
-        case "[C": receiverName = "CharArray"
-        case "java/lang/CharSequence": receiverName = receiver.isNullable ? "CharSequence?" : "CharSequence"
-        case "java/lang/String": receiverName = receiver.isNullable ? "String?" : "String"
-        default: return nil
-        }
-        let name = context.interner.resolve(declared.name)
         let parameterTypes = try signature.parameterTypes.map(program.type)
-        let operation = JVMTextOperation.operations.first { op in
-            guard op.name == name, op.receiver == receiverName, op.parameters.count == parameterTypes.count else { return false }
-            return zip(parameterTypes, op.parameters).allSatisfy { actual, parameter in
-                actual.descriptor == parameter.type.descriptor || parameter.variadic && actual.descriptor == "[" + parameter.type.descriptor
-            }
+        let query = LeanTextReferenceTargetPlanner.Query(
+            sourcePath: context.sourceManager.path(of: site.start.file),
+            receiverReferenceName: receiver.referenceName,
+            receiverIsNullable: receiver.isNullable,
+            functionName: context.interner.resolve(declared.name),
+            parameterDescriptors: parameterTypes.map(\.descriptor)
+        )
+        switch LeanTextReferenceTargetPlanner.authoritativeSelect(library: nil, query: query) {
+        case .operation(let index): return .operation(JVMTextOperation.operations[index])
+        case .none, .charIteratorNext, .facade: return nil
         }
-        let defaultedTail = operation == nil ? JVMTextOperation.operations.first { op in
-            guard op.name == name, op.receiver == receiverName, op.parameters.count > parameterTypes.count else { return false }
-            return zip(parameterTypes, op.parameters).allSatisfy { $0.descriptor == $1.type.descriptor && !$1.variadic }
-                && op.parameters.dropFirst(parameterTypes.count).allSatisfy { $0.fallback != nil }
-        } : nil
-        return (operation ?? defaultedTail).map(JVMTextReferenceTarget.operation)
     }
 
     func textReference(_ id: ExprID, symbol: SymbolID, receiver: ExprID?, unbound: Bool) throws -> JVMValue? {

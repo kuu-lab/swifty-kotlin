@@ -147,7 +147,7 @@ struct LambdaArityMatchTests {
         if let cached = Self._rejectShared { return cached }
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.rejectSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -160,7 +160,7 @@ struct LambdaArityMatchTests {
         if let cached = Self._acceptShared { return cached }
         var result: (ctx: CompilationContext, paths: [String])?
         try withTemporaryFiles(contents: Self.acceptSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -324,7 +324,7 @@ struct LambdaDestructuringInferenceTests {
             """,
         ]
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             let ast = try #require(ctx.ast)
             let sema = try #require(ctx.sema)
@@ -356,7 +356,7 @@ struct LambdaDestructuringInferenceTests {
             return result
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -384,7 +384,7 @@ struct LambdaDestructuringInferenceTests {
         data class Point(val x:Int){operator fun plus(p:Point)=Point(x+p.x);operator fun times(n:Int)=Point(x*n)}
         fun main(){println(listOf(Point(2) to 3).runningFold(Point(0)){acc,(direction,distance)->acc+direction*distance}.last().x)}
         """
-        let ctx = try semaContext(from: [source])
+        let ctx = try semaContext(from: [source], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
@@ -467,7 +467,7 @@ struct LambdaDestructuringInferenceTests {
             "package sample\(index)\nfun main() { println(\(expression)) }"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -490,7 +490,7 @@ struct LambdaDestructuringInferenceTests {
             "package sample\(index)\nfun main() { println(\(testCase.0)) }"
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }

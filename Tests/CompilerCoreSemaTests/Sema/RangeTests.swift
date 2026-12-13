@@ -57,7 +57,7 @@ struct RangeForEachNonLocalReturnTests {
     @Test
     func rangeAndProgressionForEachAllowNonLocalReturn() throws {
         let source = try diffCaseSource("int_range_foreach_non_local_return.kt", file: #filePath)
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -86,7 +86,7 @@ struct RangeGenericArgumentInferenceTests {
             acceptULong(1uL..10uL)
             Acceptor().acceptMember(1..10)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -126,7 +126,7 @@ struct RangeGenericArgumentInferenceTests {
             choose(1..3)
             withLambda(1..3) { it + 1 }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -164,7 +164,7 @@ struct RangeGenericArgumentInferenceTests {
             fun greater(): String = Rule.of('>', 10).target
             fun literal(): String = Rule.literal().target
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
@@ -211,7 +211,7 @@ struct RangeGenericArgumentInferenceTests {
         "fun <R> accept(range: R) where R : ClosedRange<Int>, R : Iterable<Int> {}\nfun test(range: IntRange?) { accept(range) }"
     ])
     func incompatibleBoundsAndScalarArgumentsRemainRejected(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -244,7 +244,7 @@ struct RangeIsCheckTests {
             ints is LongRange
             ints is List<*>
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0415", atLeast: true)], includeStdlib: true)
 
         let alwaysFalseDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0415"
@@ -265,7 +265,7 @@ struct RangeJoinToStringPairCaptureTests {
                 (0..4).joinToString("?") { input.first } to (0..4).flatMap { input.second }
         }
         fun main() { println(Solver().join("abc" to listOf(1, 2))) }
-        """)
+        """, includeStdlib: true)
 
         let userFiles = ctx.sourceManager.fileIDs().filter {
             ctx.sourceManager.origin(of: $0) == .user
@@ -340,7 +340,7 @@ struct RangeNothingOperandTests {
         fun returnRangeUntilArgument() {
             val range = 1..<return
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
@@ -437,7 +437,7 @@ struct RangeUserExtensionResolutionTests {
             ints.scalarOrRange()
             1.scalarOrRange()
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty)
         let sema = try #require(ctx.sema)
@@ -468,7 +468,7 @@ struct RangeUserExtensionResolutionTests {
         "fun IntRange.onlyRange() {}\nfun test(range: IntRange?) { range.onlyRange() }"
     ])
     func incompatibleReceiversRemainRejected(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -481,7 +481,7 @@ struct RangeUserExtensionResolutionTests {
             val inferred: Flow<Int> = ints.asFlow()
             val literal: Flow<Int> = (1..3).asFlow()
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { "\($0.code): \($0.message)" }
         #expect(errors.isEmpty)
     }
