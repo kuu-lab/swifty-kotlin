@@ -200,7 +200,7 @@ struct BuildASTBodyParsingRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
 
             for path in paths {
@@ -387,7 +387,7 @@ struct BuildASTBodyParsingRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
 
             for path in paths {
@@ -491,7 +491,7 @@ struct BuildASTBodyParsingRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(ctx)
 
             for path in paths {

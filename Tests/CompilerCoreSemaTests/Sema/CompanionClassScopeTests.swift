@@ -26,7 +26,7 @@ struct CompanionClassScopeTests {
             private fun closed(cause: Throwable?) =
                 if (cause != null) Slot.Closed(cause) else Slot.CLOSED
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Got: \(errors)")
 
@@ -66,7 +66,7 @@ struct CompanionClassScopeTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Got: \(errors)")
 
@@ -91,7 +91,7 @@ struct CompanionClassScopeTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Got: \(errors)")
         _ = try #require(ctx.sema)
@@ -116,7 +116,7 @@ struct CompanionClassScopeTests {
             }
             fun value() = Slot.CLOSED
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0468" })
     }
 
@@ -129,7 +129,7 @@ struct CompanionClassScopeTests {
                 private fun helper(s: String): Int = s.length
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -160,7 +160,7 @@ struct CompanionClassScopeTests {
             }
         }
         fun outside(): Int = M.helper("blocked")
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0040" })
@@ -185,7 +185,7 @@ struct CompanionClassScopeTests {
             }
         }
         fun outside() = A.xs.size + A.text.length
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -216,7 +216,7 @@ struct CompanionClassScopeTests {
                 val result = listOf(1)
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -228,7 +228,7 @@ struct CompanionClassScopeTests {
                 fun missing() = unknown()
             }
         }
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -248,7 +248,7 @@ struct CompanionClassScopeTests {
                 fun choose() = "companion"
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -264,7 +264,7 @@ struct CompanionClassScopeTests {
         }
         fun Foo.Companion.min(a: Int, b: Int) = if (a < b) a else b
         fun Foo.Companion.max(a: Int, b: Int) = if (a > b) a else b
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -277,7 +277,7 @@ struct CompanionClassScopeTests {
                 fun getXs() = xs
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 

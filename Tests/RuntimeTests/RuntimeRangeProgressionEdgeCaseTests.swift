@@ -495,7 +495,7 @@ struct RuntimeRangeProgressionEdgeCaseTests {
     // Runtime bridges were deleted — the edge cases those tests covered
     // (empty range, single element, downTo + step alignment, reversed,
     // values near UInt.MAX_VALUE) are now exercised at the compiler level
-    // via Scripts/diff_cases/uint_range.kt and the kklib-mode self-contained
+    // via Tests/SharedFixtures/Kotlin/uint_range.kt and the kklib-mode self-contained
     // check, per stdlib-pipeline.md §13-4's dual-oracle requirement — not by
     // calling the removed bridges directly.
 

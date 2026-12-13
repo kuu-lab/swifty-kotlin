@@ -26,7 +26,7 @@ struct CollectionContainsAllReceiverTests {
             val widened: Iterable<Int> = listOf(1, 2, 3)
             println(widened.containsAll(listOf(1, 2)))
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(diagnostics.count == 12, "\(ctx.diagnostics.diagnostics)")
@@ -52,7 +52,7 @@ struct CollectionContainsAllReceiverTests {
             println(listOf(1, 2).containsAll(listOf(1)))
             println(setOf(1, 2).containsAll(emptyList<Int>()))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -75,7 +75,7 @@ struct CollectionContainsAllReceiverTests {
             val ints: List<Int> = listOf(1)
             println(ints.containsAll(emptyList()))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -102,7 +102,7 @@ struct CollectionContainsAllReceiverTests {
         fun main() {
             println(sequenceOf(1).containsAll(listOf(1)))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -152,7 +152,7 @@ struct CollectionCountPredicateResolutionTests {
             println(\(expression))
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(!errors.isEmpty)
         #expect(errors.contains {
@@ -196,7 +196,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             #expect(
                 !ctx.diagnostics.hasError,
@@ -240,7 +240,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             #expect(
                 !ctx.diagnostics.hasError,
@@ -262,7 +262,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
         """
         try withTemporaryFile(contents: source) { path in
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
-            let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             #expect(
                 ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" },
@@ -307,7 +307,7 @@ struct CollectionHOFManifestDecodeErrorTests {
 
         try withTemporaryFiles(contents: sources) { paths in
 
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
 
             try runSema(ctx)
 
@@ -446,7 +446,7 @@ struct CollectionPrimitiveArrayConversionTests {
             val arrayShorts = arrayOf(1.toShort(), 2.toShort()).toShortArray()
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 }
