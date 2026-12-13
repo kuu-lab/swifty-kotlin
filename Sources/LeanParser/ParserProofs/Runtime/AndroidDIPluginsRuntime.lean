@@ -81,7 +81,7 @@ structure ScanResult where
   modelPlusOne : UInt64
   observations : UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -200,7 +200,7 @@ structure ScanResult where
   wellFormed : UInt8
   version : UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -248,7 +248,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -258,82 +258,52 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
     some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
   else none
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else none
+def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64 bytes pos
+  if afterLength + count <= bytes.length then do
+    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+    some (text, afterLength + count)
+  else none
 
 def readNats (bytes : List UInt8) (pos : Nat) : Nat → Option (List Nat × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readU64 bytes pos with
-    | none => none
-    | some (value, next) =>
-      match readNats bytes next count with
-      | none => none
-      | some (values, finish) => some (value :: values, finish)
+  | count + 1 => do
+    let (value, next) ← readU64 bytes pos
+    let (values, finish) ← readNats bytes next count
+    some (value :: values, finish)
 
-def readMethod (bytes : List UInt8) (pos : Nat) : Option (MethodInput × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (id, afterId) =>
-    match readString bytes afterId with
-    | none => none
-    | some (key, afterKey) =>
-      match readU64 bytes afterKey with
-      | none => none
-      | some (flags, afterFlags) =>
-        match readU64 bytes afterFlags with
-        | none => none
-        | some (parameterCount, finish) =>
-          some (⟨id, key, (flags / 1) % 2 == 1, (flags / 2) % 2 == 1, parameterCount, (flags / 4) % 2 == 1⟩, finish)
+def readMethod (bytes : List UInt8) (pos : Nat) : Option (MethodInput × Nat) := do
+  let (id, afterId) ← readU64 bytes pos
+  let (key, afterKey) ← readString bytes afterId
+  let (flags, afterFlags) ← readU64 bytes afterKey
+  let (parameterCount, finish) ← readU64 bytes afterFlags
+  some (⟨id, key, (flags / 1) % 2 == 1, (flags / 2) % 2 == 1, parameterCount, (flags / 4) % 2 == 1⟩, finish)
 
 def readMethods (bytes : List UInt8) (pos : Nat) : Nat → Option (List MethodInput × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readMethod bytes pos with
-    | none => none
-    | some (method, next) =>
-      match readMethods bytes next count with
-      | none => none
-      | some (methods, finish) => some (method :: methods, finish)
+  | count + 1 => do
+    let (method, next) ← readMethod bytes pos
+    let (methods, finish) ← readMethods bytes next count
+    some (method :: methods, finish)
 
-def readOwner (bytes : List UInt8) (pos : Nat) : Option (OwnerInput × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (interfaceCount, afterInterfaces) =>
-    match readNats bytes afterInterfaces interfaceCount with
-    | none => none
-    | some (interfaces, afterInterfaceList) =>
-      match readU64 bytes afterInterfaceList with
-      | none => none
-      | some (methodCount, afterMethods) =>
-        match readMethods bytes afterMethods methodCount with
-        | none => none
-        | some (methods, finish) => some (⟨interfaces, methods⟩, finish)
+def readOwner (bytes : List UInt8) (pos : Nat) : Option (OwnerInput × Nat) := do
+  let (interfaceCount, afterInterfaces) ← readU64 bytes pos
+  let (interfaces, afterInterfaceList) ← readNats bytes afterInterfaces interfaceCount
+  let (methodCount, afterMethods) ← readU64 bytes afterInterfaceList
+  let (methods, finish) ← readMethods bytes afterMethods methodCount
+  some (⟨interfaces, methods⟩, finish)
 
 def readOwners (bytes : List UInt8) (pos : Nat) : Nat → Option (List OwnerInput × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readOwner bytes pos with
-    | none => none
-    | some (owner, next) =>
-      match readOwners bytes next count with
-      | none => none
-      | some (owners, finish) => some (owner :: owners, finish)
+  | count + 1 => do
+    let (owner, next) ← readOwner bytes pos
+    let (owners, finish) ← readOwners bytes next count
+    some (owner :: owners, finish)
 
-def parseInput (bytes : List UInt8) : Option (List OwnerInput) :=
-  match readU64 bytes 0 with
-  | none => none
-  | some (ownerCount, afterCount) =>
-    match readOwners bytes afterCount ownerCount with
-    | none => none
-    | some (owners, finish) => if finish == bytes.length then some owners else none
+def parseInput (bytes : List UInt8) : Option (List OwnerInput) := do
+  let (ownerCount, afterCount) ← readU64 bytes 0
+  let (owners, finish) ← readOwners bytes afterCount ownerCount
+  if finish == bytes.length then some owners else none
 
 def packSuccess (methods : List MethodInput) : Array UInt64 :=
   methods.foldl (fun acc method => acc.push (UInt64.ofNat method.id)) #[1, UInt64.ofNat methods.length]
@@ -482,10 +452,9 @@ def parseMethod (bytes : List UInt8) : Option (MethodFacts × List UInt8) := do
 
 def parseMethods : Nat → List UInt8 → List MethodFacts → Option (List MethodFacts × List UInt8)
   | 0, bytes, reversed => some (reversed.reverse, bytes)
-  | count + 1, bytes, reversed =>
-      match parseMethod bytes with
-      | none => none
-      | some (method, rest) => parseMethods count rest (method :: reversed)
+  | count + 1, bytes, reversed => do
+    let (method, rest) ← parseMethod bytes
+    parseMethods count rest (method :: reversed)
 
 def parseDefaultMethod (bytes : List UInt8) : Option (DefaultMethodFacts × List UInt8) := do
   let (name, afterName) ← readFrame bytes
@@ -494,10 +463,9 @@ def parseDefaultMethod (bytes : List UInt8) : Option (DefaultMethodFacts × List
 
 def parseDefaultMethods : Nat → List UInt8 → List DefaultMethodFacts → Option (List DefaultMethodFacts × List UInt8)
   | 0, bytes, reversed => some (reversed.reverse, bytes)
-  | count + 1, bytes, reversed =>
-      match parseDefaultMethod bytes with
-      | none => none
-      | some (method, rest) => parseDefaultMethods count rest (method :: reversed)
+  | count + 1, bytes, reversed => do
+    let (method, rest) ← parseDefaultMethod bytes
+    parseDefaultMethods count rest (method :: reversed)
 
 def parseInput (bytes : List UInt8) : Option (List MethodFacts × List DefaultMethodFacts) := do
   let (ordinaryCount, afterOrdinaryCount) ← readUInt32LE bytes

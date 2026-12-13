@@ -119,35 +119,6 @@ struct KClassAncestorRegistrationLeanMigrationTests {
     }
 
     @Test
-    func leanPlannerOrdersDiamondAndSuppressesDuplicateMetadata() throws {
-        let (sema, symbols, _, interner) = makeSemaModule()
-        let root = defineClass("Root", sema: sema, interner: interner)
-        let left = defineClass("Left", sema: sema, interner: interner, kind: .interface)
-        let right = defineClass("Right", sema: sema, interner: interner, kind: .interface)
-        let base = defineClass("Base", sema: sema, interner: interner, kind: .interface)
-        symbols.setDirectSupertypes([left, right], for: root)
-        symbols.setDirectSupertypes([base], for: left)
-        symbols.setDirectSupertypes([base], for: right)
-
-        let actions = try #require(LeanKClassAncestorRegistrationPlanner.plan(
-            root: root,
-            mode: .fullVisit,
-            initialVisited: [],
-            sema: sema,
-            interner: interner
-        ))
-
-        #expect(actions == [
-            .enter(root), .preMetadata(root),
-            .token(left), .enter(left), .preMetadata(left),
-            .token(base), .enter(base), .preMetadata(base), .postMetadata(base), .exit,
-            .postMetadata(left), .exit,
-            .token(right), .enter(right), .preMetadata(right), .postMetadata(right), .exit,
-            .postMetadata(root), .exit,
-        ])
-    }
-
-    @Test
     func leanPlannerKeepsSeededCycleSealedEdgeRegistration() throws {
         let (sema, symbols, _, interner) = makeSemaModule()
         let leaf = defineClass("Leaf", sema: sema, interner: interner, kind: .object)

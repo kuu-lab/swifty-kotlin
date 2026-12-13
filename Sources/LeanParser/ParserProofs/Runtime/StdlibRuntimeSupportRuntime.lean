@@ -1,4 +1,4 @@
-import ParserProofs.JVMConstantPool
+import ParserProofs.JVMClassfile
 import ParserProofs.PhysicalTypeLowering
 import ParserProofs.StdlibRuntimeSupport
 
@@ -37,10 +37,9 @@ def takeBytes (bytes : List UInt8) : Nat → Option (Text × List UInt8)
   | 0 => some ([], bytes)
   | count + 1 =>
       match bytes with
-      | byte :: rest =>
-          match takeBytes rest count with
-          | none => none
-          | some (taken, remaining) => some (byte :: taken, remaining)
+      | byte :: rest => do
+        let (taken, remaining) ← takeBytes rest count
+        some (byte :: taken, remaining)
       | [] => none
 
 def readText (bytes : List UInt8) : Option (Text × List UInt8) := do
@@ -320,7 +319,7 @@ structure Result where
 -- @describe scalar ParserProofs.Runtime.PoolPlacement.run
 def run (request : Request) : Result :=
   let hit := if request.existing == 0 then none else some request.existing.toNat
-  match inline (ParserProofs.JVMConstantPool.place request.occupied.toNat hit request.tag) with
+  match ParserProofs.JVMConstantPool.place request.occupied.toNat hit request.tag with
   | .full => ⟨0, 0⟩
   | .reuse index => ⟨index.toUInt16, 0⟩
   | .insert index slots => ⟨index.toUInt16, slots.toUInt8⟩
@@ -901,11 +900,9 @@ private def parseStringBytes (words : List UInt64) (wordCount : Nat) :
 private def parseStringsRev : Nat → List UInt64 → Nat → List SPBytes →
     Option (List SPBytes × List UInt64 × Nat)
   | 0, rest, wordCount, acc => some (acc.reverse, rest, wordCount)
-  | count + 1, words, wordCount, acc =>
-    match parseStringBytes words wordCount with
-    | none => none
-    | some (bytes, rest, restCount) =>
-      parseStringsRev count rest restCount (bytes :: acc)
+  | count + 1, words, wordCount, acc => do
+    let (bytes, rest, restCount) ← parseStringBytes words wordCount
+    parseStringsRev count rest restCount (bytes :: acc)
 
 private def parseStrings (count : Nat) (words : List UInt64) (wordCount : Nat) :
     Option (List SPBytes × List UInt64 × Nat) :=
@@ -913,22 +910,18 @@ private def parseStrings (count : Nat) (words : List UInt64) (wordCount : Nat) :
 
 private def parseConfig (words : List UInt64) : Option (SPInput × List UInt64) :=
   match words with
-  | profileWord :: exactCountWord :: rest =>
-    match parseStrings exactCountWord.toNat rest (words.length - 2) with
-    | none => none
-    | some (exact, afterExact, exactRemaining) =>
-      match afterExact with
-      | [] => none
-      | prefixCountWord :: afterPrefixCount =>
-        match parseStrings prefixCountWord.toNat afterPrefixCount (exactRemaining - 1) with
-        | none => none
-        | some (prefixes, payload, _) =>
-          some ({
-            profile := profileWord.toNat,
-            exactExcluded := exact,
-            prefixExcluded := prefixes,
-            packages := []
-          }, payload)
+  | profileWord :: exactCountWord :: rest => do
+    let (exact, afterExact, exactRemaining) ← parseStrings exactCountWord.toNat rest (words.length - 2)
+    match afterExact with
+    | [] => none
+    | prefixCountWord :: afterPrefixCount => do
+      let (prefixes, payload, _) ← parseStrings prefixCountWord.toNat afterPrefixCount (exactRemaining - 1)
+      some ({
+        profile := profileWord.toNat,
+        exactExcluded := exact,
+        prefixExcluded := prefixes,
+        packages := []
+      }, payload)
   | _ => none
 
 -- @describe word ParserProofs.Runtime.StdlibPackageInclusion.run

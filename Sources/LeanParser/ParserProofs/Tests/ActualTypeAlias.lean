@@ -31,9 +31,9 @@ example : Id.run (targetClass lookup 6) = none := by native_decide
 example : Id.run (targetClass lookup 7) = none := by native_decide
 example : Id.run (targetClass { lookup with actual := fun _ => some 1 } 1) = some 3 := by native_decide
 example : Id.run (memberOwner lookup 5) = some 4 := by native_decide
-example : Id.run (memberOwner lookup 3) = none := by native_decide
-example : Id.run (memberMatches lookup 4 7 10 7) = true := by native_decide
-example : Id.run (memberMatches lookup 3 7 10 7) = false := by native_decide
-example : Id.run (memberMatches lookup 4 7 10 9) = false := by native_decide
+example : Id.run (memberOwner lookup 3) = none := by decide
+example : Id.run (memberMatches lookup 4 7 10 7) = true := by decide
+example : Id.run (memberMatches lookup 3 7 10 7) = false := by decide
+example : Id.run (memberMatches lookup 4 7 10 9) = false := by decide
 
 end ParserProofs.Tests.ActualTypeAlias

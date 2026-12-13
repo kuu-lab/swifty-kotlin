@@ -185,7 +185,7 @@ struct GenericNumericInputLiteralTests {
 
     @Test(arguments: [false, true], [false, true])
     func concreteInputsContextualizeSignedAndUnsignedLiterals(library: Bool, cache: Bool) throws {
-        let ctx = try context(sourceFixture("Scripts/diff_cases/generic_numeric_input_literals.kt"), library: library, cache: cache)
+        let ctx = try context(sourceFixture("Tests/SharedFixtures/Kotlin/generic_numeric_input_literals.kt"), library: library, cache: cache)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -434,7 +434,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
 
     @Test
     func unsignedLiteralUsesTheOnlyUnsignedPrimitiveUpperBound() throws {
-        let source = try sourceFixture("Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound.kt")
+        let source = try sourceFixture("Tests/SharedFixtures/Kotlin/kuu_2462_generic_unsigned_upper_bound.kt")
         try #require(FileFingerprint.sha256Hex(source)
                      == "081298d6e0a89d16722c41906cb59ba4940e03aed9f1de95d8b59f5540637396")
         let ctx = try semaContext(from: String(decoding: source, as: UTF8.self), includeStdlib: true)
@@ -463,7 +463,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
     @Test
     func existingUnsignedLiteralContextsRemainValid() throws {
         let source = try sourceFixture(
-            "Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound_positive_controls.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_2462_generic_unsigned_upper_bound_positive_controls.kt"
         )
         try #require(FileFingerprint.sha256Hex(source)
                      == "e32a333f7225b1e8ead1e3b1f8b907fa063210634ba9ec1cef54cba11a740ef9")
