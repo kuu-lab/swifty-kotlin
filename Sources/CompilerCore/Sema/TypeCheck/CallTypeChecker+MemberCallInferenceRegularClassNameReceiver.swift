@@ -45,31 +45,102 @@ extension CallTypeChecker {
            let owner = request.sema.symbols.symbol(ownerSymbol)
         {
             let staticMethodFQName = owner.fqName + [request.calleeName]
-            var staticMethodCandidates = request.sema.symbols.lookupAll(fqName: staticMethodFQName).filter { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol,
-                      let signature = request.sema.symbols.functionSignature(for: candidate)
-                else {
-                    return false
-                }
-                return signature.receiverType == nil
-            }
-            if staticMethodCandidates.isEmpty {
-                staticMethodCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                    guard let symbol = request.sema.symbols.symbol(candidate),
-                          symbol.kind == .function,
-                          request.sema.symbols.parentSymbol(for: candidate) == ownerSymbol,
-                          let signature = request.sema.symbols.functionSignature(for: candidate)
-                    else {
-                        return false
+            let ownerWord = LeanParser.staticMethodSymbolWord(ownerSymbol)
+
+            // Hydrate transport facts at the same lazy metadata boundaries as
+            // the legacy guard. Lean remains authoritative for composing those
+            // facts into the owner/signature/receiver predicate and tier plan.
+            func hydrateStaticMethodFacts(_ candidates: [SymbolID]) -> [LeanStaticMethodCandidateFacts] {
+                candidates.map { candidate in
+                    var symbolPresent = false
+                    var isFunction = false
+                    var parentPresent = false
+                    var parentWord: UInt64 = 0
+                    var hasSignature = false
+                    var receiverTypeAbsent = false
+                    if let symbol = request.sema.symbols.symbol(candidate) {
+                        symbolPresent = true
+                        isFunction = symbol.kind == .function
+                        if symbol.kind == .function,
+                           let parent = request.sema.symbols.parentSymbol(for: candidate)
+                        {
+                            parentPresent = true
+                            parentWord = LeanParser.staticMethodSymbolWord(parent)
+                            if parent == ownerSymbol,
+                               let signature = request.sema.symbols.functionSignature(for: candidate)
+                            {
+                                hasSignature = true
+                                receiverTypeAbsent = signature.receiverType == nil
+                            }
+                        }
                     }
-                    return signature.receiverType == nil
+                    return LeanStaticMethodCandidateFacts(
+                        symbolPresent: symbolPresent,
+                        isFunction: isFunction,
+                        parentPresent: parentPresent,
+                        parent: parentWord,
+                        hasSignature: hasSignature,
+                        receiverTypeAbsent: receiverTypeAbsent
+                    )
                 }
             }
+
+            func plannedStaticMethods(
+                tier: LeanStaticMethodLookupTier,
+                lookup: [SymbolID]
+            ) -> (plan: LeanStaticMethodCandidatePlan, candidates: [SymbolID]) {
+                let plan = requireLeanResult(LeanParser.staticMethodCandidatePlan(
+                    tier: tier,
+                    owner: ownerWord,
+                    candidates: hydrateStaticMethodFacts(lookup)
+                ))
+                guard case let .candidates(indices) = plan else {
+                    return (plan, [])
+                }
+                return (plan, indices.map { lookup[$0] })
+            }
+
+            var staticMethodCandidates: [SymbolID] = []
+            let qualifiedLookup = request.sema.symbols.lookupAll(fqName: staticMethodFQName)
+            let qualifiedPlan = plannedStaticMethods(tier: .qualified, lookup: qualifiedLookup)
+            switch qualifiedPlan.plan {
+            case .candidates:
+                staticMethodCandidates = qualifiedPlan.candidates
+            case .shortNameFallback:
+                let shortNameLookup = request.sema.symbols.lookupByShortName(request.calleeName)
+                let shortNamePlan = plannedStaticMethods(tier: .shortName, lookup: shortNameLookup)
+                switch shortNamePlan.plan {
+                case .candidates:
+                    staticMethodCandidates = shortNamePlan.candidates
+                case .noCandidates:
+                    break
+                case .shortNameFallback:
+                    preconditionFailure("Lean static-method planning requested a second short-name fallback")
+                }
+            case .noCandidates:
+                preconditionFailure("Lean static-method planning made the qualified tier terminal")
+            }
+
             if !staticMethodCandidates.isEmpty {
-                let (visibleStaticMethods, invisibleStaticMethods) = request.ctx.filterByVisibility(staticMethodCandidates)
-                if let firstInvisible = invisibleStaticMethods.first {
+                let visibilityPartition = request.ctx.filterByVisibility(staticMethodCandidates)
+                let visibleIDs = Set(visibilityPartition.visible)
+                let invisibleIDs = Set(visibilityPartition.invisible.map(\.id))
+                let outcomes = staticMethodCandidates.map { candidate -> LeanStaticMethodVisibilityOutcome in
+                    if visibleIDs.contains(candidate) {
+                        return .visible
+                    }
+                    if invisibleIDs.contains(candidate) {
+                        return .invisible
+                    }
+                    return .elided
+                }
+                var visibleStaticMethods: [SymbolID] = []
+                switch requireLeanResult(LeanParser.staticMethodVisibilityPlan(outcomes: outcomes)) {
+                case let .diagnoseInvisible(index):
+                    let invisibleID = staticMethodCandidates[index]
+                    guard let firstInvisible = visibilityPartition.invisible.first(where: { $0.id == invisibleID }) else {
+                        preconditionFailure("Lean static-method visibility plan referenced a missing invisible symbol")
+                    }
                     driver.helpers.emitVisibilityError(
                         for: firstInvisible,
                         name: request.interner.resolve(request.calleeName),
@@ -77,6 +148,10 @@ extension CallTypeChecker {
                         diagnostics: request.ctx.sema.diagnostics
                     )
                     return driver.helpers.bindAndReturnErrorType(request.id, sema: request.sema)
+                case let .resolveVisible(indices):
+                    visibleStaticMethods = indices.map { staticMethodCandidates[$0] }
+                case .fallThrough:
+                    break
                 }
                 if !visibleStaticMethods.isEmpty {
                     let callArgs = zip(request.args, argTypes).map { arg, type in

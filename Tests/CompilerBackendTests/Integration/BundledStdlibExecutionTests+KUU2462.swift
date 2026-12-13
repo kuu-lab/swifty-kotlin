@@ -10,7 +10,7 @@ extension BundledStdlibExecutionTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let minimumPath = root.appendingPathComponent(
-            "Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_2462_generic_unsigned_upper_bound.kt"
         )
         let publicPath = root.appendingPathComponent(
             "Tests/CompilerBackendTests/Fixtures/KUU2462/smartCastOnBothEndsGeneric.kt"

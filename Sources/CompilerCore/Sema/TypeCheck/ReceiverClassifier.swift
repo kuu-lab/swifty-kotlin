@@ -106,36 +106,7 @@ struct ReceiverClassifier {
             return nil
         }
 
-        var visitedTypeParameters: Set<SymbolID> = []
-        func findChannelBound(_ candidate: TypeID) -> TypeID? {
-            let readable = sema.types.makeNonNullable(sema.types.capturedReadableUpperBound(of: candidate))
-            switch sema.types.kind(of: readable) {
-            case let .classType(classType):
-                guard sema.types.isNominalSubtypeSymbol(classType.classSymbol, of: channelSymbol) else {
-                    return nil
-                }
-                return readable
-            case let .intersection(parts):
-                for part in parts {
-                    if let match = findChannelBound(part) { return match }
-                }
-                return nil
-            case let .typeParam(parameter):
-                guard visitedTypeParameters.insert(parameter.symbol).inserted else {
-                    return nil
-                }
-                let bounds = parameter.capture.map { [$0.upper] }
-                    ?? sema.types.declaredUpperBounds(for: parameter.symbol)
-                for bound in bounds {
-                    if let match = findChannelBound(bound) { return match }
-                }
-                return nil
-            default:
-                return nil
-            }
-        }
-
-        return findChannelBound(type)
+        return LeanParser.channelUpperBound(of: type, channel: channelSymbol, types: sema.types)
     }
 
     func isKotlinxCoroutinesChannelType(_ type: TypeID) -> Bool {
