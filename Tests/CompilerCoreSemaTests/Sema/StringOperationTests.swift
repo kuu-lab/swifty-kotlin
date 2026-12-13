@@ -9,7 +9,7 @@ struct StringReplaceFirstCharOverloadTests {
 
     @Test
     func declarationsExposeBothTransformReturnTypes() throws {
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let diagnosticSummary = ctx.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
             .joined(separator: "; ")
@@ -74,7 +74,7 @@ struct StringReplaceFirstCharOverloadTests {
         fun lowercaseChar(value: String): String = value.replaceFirstChar { it.lowercaseChar() }
         fun multiChar(value: String): String = value.replaceFirstChar { "YY" }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let diagnosticSummary = ctx.diagnostics.diagnostics
             .map { "\($0.code): \($0.message)" }
             .joined(separator: "; ")
@@ -171,7 +171,7 @@ struct StringPlusReceiverTests {
         fun sequence(s: CharSequence) = \(lhs) + s
         fun nullableSequence(s: CharSequence?) = \(lhs) + s
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0002" && $0.message.contains("operator 'plus'")
         }
@@ -202,7 +202,7 @@ struct StringPlusReceiverTests {
         operator fun Int.plus(s: String): String = s
         fun extension(n: Int, s: String): String = n + s
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -211,7 +211,7 @@ struct StringPlusReceiverTests {
         let ctx = try semaContext(from: """
         operator fun String?.plus(other: String): String = "CUSTOM"
         fun combine(left: String?, right: String): String = left + right
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -247,7 +247,7 @@ struct StringBuilderParityTests {
             builder.append(null as CharArray?)
             builder.append(charArrayOf('x', 'y'))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -262,7 +262,7 @@ struct StringBuilderParityTests {
             NullableOverloads().append(null)
             StringBuilder().append(null)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
@@ -280,7 +280,7 @@ struct StringBuilderParityTests {
         fun parity() {
             NullableOverloads().accept(null)
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
@@ -305,7 +305,7 @@ struct StringMapIndexedNotNullMixedResultTests {
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -338,7 +338,7 @@ struct StringCollectionIteratorVisibilityTests {
             }
             return count + value.toList().size + value.asIterable().toList().size + value.asSequence().toList().size
         }
-        """)
+        """, includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -366,7 +366,7 @@ struct StringReplaceOverloadShapeTests {
         fun invalid(): String = "aXb".replace('X', "Y")
         fun replaceStrings(): String = "aXb".replace("X", "Y")
         fun replaceChars(): String = "aXb".replace('X', 'Y')
-        """, expecting: [.error(count: 1)])
+        """, expecting: [.error(count: 1)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty, "Expected replace(Char, String) to be rejected")

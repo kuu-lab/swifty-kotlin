@@ -2,9 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_metadata_const_encode(uint8_t tag, uint64_t word, lean_obj_arg bytes);
-extern lean_object *kswiftk_lean_metadata_const_decode(lean_obj_arg bytes);
-
 static lean_object *metadata_const_input(const uint8_t *input, size_t count) {
     lean_object *bytes = lean_alloc_sarray(1, count, count);
     if (count != 0) memcpy(lean_sarray_cptr(bytes), input, count);
