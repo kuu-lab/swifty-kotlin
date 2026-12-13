@@ -15,7 +15,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/private_nested_contains_fold.kt"
+            "Tests/SharedFixtures/Kotlin/private_nested_contains_fold.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -32,7 +32,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/list_binary_search_by_generic_selector.kt"
+            "Tests/SharedFixtures/Kotlin/list_binary_search_by_generic_selector.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -51,7 +51,7 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/array_require_no_nulls.kt"
+            "Tests/SharedFixtures/Kotlin/array_require_no_nulls.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -190,8 +190,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         )
     }
 
-    @Test
-    func codegenListBinarySearchUsesSourceImplementation() throws {
+    @Test(arguments: [false, true])
+    func codegenListBinarySearchUsesSourceImplementation(useArtifact: Bool) throws {
         let source = """
         fun main() {
             val nums = listOf(1, 3, 5, 7, 9)
@@ -202,6 +202,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
             println(nums.binarySearchBy(7) { it })
             val natural = naturalOrder<Int>()
             println(nums.binarySearch(6, natural))
+            println(nums.binarySearch(3, natural, fromIndex = 2))
+            println(nums.binarySearch(9, natural, toIndex = 4))
             println(nums.binarySearch(6, natural, toIndex = 4))
             println(nums.binarySearch(6, natural, fromIndex = 1, toIndex = 4))
         }
@@ -210,7 +212,8 @@ struct CodegenBackendCollectionSearchHOFRegressionTests {
         try assertKotlinOutput(
             source,
             moduleName: "ListBinarySearchSource",
-            expected: "2\n-3\n2\n3\n3\n-4\n-4\n-4\n"
+            expected: "2\n-3\n2\n3\n3\n-4\n-3\n-5\n-4\n-4\n",
+            allowDefaultStdlibLibrary: useArtifact
         )
     }
 }

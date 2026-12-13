@@ -1,10 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint64_t kswiftk_lean_jvm_enum_entry_plan(uint64_t owner, uint64_t name, uint64_t body_owner,
-                                                uint64_t body_name, uint64_t bound, uint64_t primary,
-                                                lean_object *declared);
-extern uint8_t kswiftk_lean_jvm_enum_entry_needs_default_arguments(lean_object *masks);
-
 uint64_t kswiftk_lean_parser_jvm_enum_entry_plan(uint64_t owner, uint64_t name, uint64_t body_owner,
                                                uint64_t body_name, uint64_t bound, uint64_t primary,
                                                const uint64_t *declared, size_t count) {

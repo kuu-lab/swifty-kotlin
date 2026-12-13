@@ -136,15 +136,18 @@ fi
 
 lean_lib="$lean_prefix/lib/lean"
 if [[ "$library" == *.dylib ]]; then
-    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
+    runtime_link=("$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" "$lean_lib/libcadical.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
 else
     runtime_link=(-L "$lean_lib" -lleanshared "-Wl,-rpath,\$ORIGIN")
 fi
 
 ir_compile_flags=(-fPIC -O2 -I "$lean_prefix/include")
 ir_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include")
-bridge_compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir")
-bridge_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir")
+# Bridges see the Lean FFI prototypes through GeneratedLeanFFI.h, written below from the Lean IR.
+ffi_include_dir="$source_dir/.lake/build/kswiftk-ffi"
+ffi_header="$ffi_include_dir/GeneratedLeanFFI.h"
+bridge_compile_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$source_dir" -I "$ffi_include_dir")
+bridge_compile_key_flags=(-fPIC -O2 -I "<lean_prefix>/include" -I "$source_dir" -I "$ffi_include_dir")
 if [[ $(uname -s) == Darwin ]]; then
     ir_compile_flags+=(-isysroot "$sdk_root" -mmacosx-version-min=12.0)
     ir_compile_key_flags+=(-isysroot "<sdk_root>" -mmacosx-version-min=12.0)
@@ -303,6 +306,8 @@ fi
 # objects can be reused across builds; only this generator writes that path.
 object_cache_root="$source_dir/.lake/build/kswiftk-obj"
 mkdir -p "$object_cache_root"
+# Bridges take their kswiftk_lean_* prototypes from the C that Lean emitted.
+python3 -B "$binding_tools/FFIHeader.py" --output "$ffi_header" "${generated[@]}"
 runtime_modules="$object_cache_root/runtime_modules.c"
 runtime_modules_tmp="$build_dir/runtime_modules.c"
 {
@@ -313,19 +318,19 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
             echo "error: Lean runtime module name must be alphanumeric: $module" >&2
             exit 1
         fi
-        printf 'extern lean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world);\n' "$name"
+        printf 'extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin);\n' "$name"
     done
     # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
     while read -r previous current; do
-        printf '\nlean_object *initialize_ParserProofs_Runtime_%s(uint8_t builtin, lean_object *world) {\n' "$previous"
-        printf '    return initialize_ParserProofs_Runtime_%s(builtin, world);\n}\n' "$current"
+        printf '\nlean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin) {\n' "$previous"
+        printf '    return initialize_leanParserProofs_ParserProofs_Runtime_%s(builtin);\n}\n' "$current"
     done <<'EOF'
 WasmBranchDepth WasmLoweringRuntime
 WasmStaticDataLayoutFFI WasmSectionsRuntime
 EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
-        printf '    result = initialize_ParserProofs_Runtime_%s(1, lean_io_mk_world());\n' "$(basename "$module" .lean)"
+        printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"
         printf '    if (!lean_io_result_is_ok(result)) {\n        lean_dec_ref(result);\n        return 0;\n    }\n'
         printf '    lean_dec_ref(result);\n'
     done
@@ -360,7 +365,7 @@ compile_triples="$build_dir/compile_triples.nul"
 object_plan="$build_dir/object_plan.tsv"
 : > "$compile_triples"
 missing_count=0
-python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "${#bridge_sources[@]}" \
+python3 -B - "$bridge_obj_dir" "$ir_obj_dir" "$ffi_header" "${#bridge_sources[@]}" \
     "${bridge_sources[@]}" "${generated[@]}" > "$object_plan" <<'PY'
 import hashlib
 import os
@@ -368,8 +373,10 @@ import sys
 
 bridge_dir = sys.argv[1]
 ir_dir = sys.argv[2]
-bridge_count = int(sys.argv[3])
-all_sources = sys.argv[4:]
+with open(sys.argv[3], "rb") as header:
+    ffi_header = header.read()
+bridge_count = int(sys.argv[4])
+all_sources = sys.argv[5:]
 wanted_by_dir = {bridge_dir: set(), ir_dir: set()}
 
 for index, src in enumerate(all_sources):
@@ -379,6 +386,9 @@ for index, src in enumerate(all_sources):
     h.update(f"{len(src)}:{src}\0".encode())
     with open(src, "rb") as f:
         h.update(f.read())
+    if kind == "bridge":
+        # Every bridge includes the generated header, so its prototypes are part of the input.
+        h.update(b"\0ffi\0" + ffi_header)
     obj = os.path.join(obj_dir, f"{h.hexdigest()}.o")
     wanted_by_dir[obj_dir].add(obj)
     missing = "0" if (os.path.isfile(obj) and os.path.getsize(obj) > 0) else "1"

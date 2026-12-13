@@ -296,7 +296,7 @@ struct LocalLateinitTests {
     private func fixture(_ name: String) throws -> String {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        return try String(contentsOf: root.appendingPathComponent("Scripts/diff_cases/" + name), encoding: .utf8)
+        return try String(contentsOf: root.appendingPathComponent("Tests/SharedFixtures/Kotlin/" + name), encoding: .utf8)
     }
 
     @Test func preservesLateinitInBlockAndLambdaASTAndDefaultsOrdinaryLocalToFalse() throws {
