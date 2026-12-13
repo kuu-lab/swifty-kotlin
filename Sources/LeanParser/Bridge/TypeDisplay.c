@@ -2,8 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_type_display_compute(lean_obj_arg nodes, lean_obj_arg names);
-
 uint8_t *kswiftk_lean_type_display(const uint64_t *nodes, size_t node_word_count,
                                  const uint8_t *names, size_t name_size, size_t *output_size) {
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;

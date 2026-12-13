@@ -53,6 +53,33 @@ extension JVMBackendTests {
             <packaging>aar</packaging></project>
             """.write(to: repository.appendingPathComponent("widget-1.0.pom"), atomically: true, encoding: .utf8)
 
+            // Additional resource libraries exercise dependency-input order,
+            // package sorting, duplicate removal, and application-package
+            // exclusion in the aapt2 overlay plan.
+            func publishResourceLibrary(artifact: String, package: String) throws {
+                let staging = root.appendingPathComponent("\(artifact)-aar", isDirectory: true)
+                try fileManager.createDirectory(
+                    at: staging.appendingPathComponent("res/values"), withIntermediateDirectories: true
+                )
+                try "<resources><string name=\"\(artifact)\">\(artifact)</string></resources>"
+                    .write(to: staging.appendingPathComponent("res/values/strings.xml"), atomically: true, encoding: .utf8)
+                try """
+                <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="\(package)" />
+                """.write(to: staging.appendingPathComponent("AndroidManifest.xml"), atomically: true, encoding: .utf8)
+                let artifactRepository = root.appendingPathComponent("repo/org/example/\(artifact)/1.0", isDirectory: true)
+                try fileManager.createDirectory(at: artifactRepository, withIntermediateDirectories: true)
+                let archive = artifactRepository.appendingPathComponent("\(artifact)-1.0.aar")
+                _ = try jvmTool("jar", ["cfM", archive.path, "-C", staging.path, "."], root: root)
+                try """
+                <project><groupId>org.example</groupId><artifactId>\(artifact)</artifactId><version>1.0</version>
+                <packaging>aar</packaging></project>
+                """.write(to: artifactRepository.appendingPathComponent("\(artifact)-1.0.pom"), atomically: true, encoding: .utf8)
+            }
+            try publishResourceLibrary(artifact: "zlib", package: "z.lib")
+            try publishResourceLibrary(artifact: "alib", package: "a.lib")
+            try publishResourceLibrary(artifact: "widgetduplicate", package: "lib.widget")
+            try publishResourceLibrary(artifact: "appnamespace", package: "app")
+
             func writeTool(_ name: String, _ body: String) throws {
                 let path = tools.appendingPathComponent(name)
                 try ("#!/bin/sh\nset -eu\n" + body + "\n").write(to: path, atomically: true, encoding: .utf8)
@@ -119,9 +146,20 @@ extension JVMBackendTests {
             AndroidBuildInputs.runtimeJarProvider = nil
             let output = root.appendingPathComponent("app.apk")
             let selectedDependency = "org.example:widget:1.0"
+            let appResources = root.appendingPathComponent("app-res", isDirectory: true)
+            try fileManager.createDirectory(
+                at: appResources.appendingPathComponent("values"), withIntermediateDirectories: true
+            )
+            try "<resources><string name=\"app_title\">App</string></resources>"
+                .write(to: appResources.appendingPathComponent("values/strings.xml"), atomically: true, encoding: .utf8)
             let cacheDirectory = root.appendingPathComponent("maven-cache").path
             var android = AndroidOptions(sdkPath: root.path, manifestPath: manifest.path, keystorePath: keystore.path)
-            android.dependencies = ["org.example:widget:1.0-rc01", selectedDependency]
+            android.resourcePath = appResources.path
+            android.dependencies = [
+                "org.example:widget:1.0-rc01", selectedDependency,
+                "org.example:zlib:1.0", "org.example:alib:1.0",
+                "org.example:widgetduplicate:1.0", "org.example:appnamespace:1.0",
+            ]
             android.mavenRepositories = [root.appendingPathComponent("repo").absoluteString]
             android.mavenCachePath = cacheDirectory
             android.namespace = "app"
@@ -140,10 +178,23 @@ extension JVMBackendTests {
                 .split(separator: "\n").map(String.init)
             #expect(link.contains("--auto-add-overlay"))
             #expect(link.contains("--debug-mode"))
-            #expect(zip(link, link.dropFirst()).contains { $0 == ("--extra-packages", "lib.widget") })
+            // Lean's overlay plan reverses dependency input order (dependencies
+            // before dependents), places the application resources last, sorts
+            // package names for stable output, removes duplicates, and excludes
+            // the application package from --extra-packages.
+            #expect(zip(link, link.dropFirst()).contains { $0 == ("--extra-packages", "a.lib:lib.widget:z.lib") })
             #expect(zip(link, link.dropFirst()).contains { $0 == ("--target-sdk-version", "34") })
             #expect(zip(link, link.dropFirst()).contains { $0 == ("--rename-manifest-package", "app.debug") })
-            #expect(zip(link, link.dropFirst()).contains { $0.0 == "-R" && $0.1.hasSuffix("library-res-0.zip") })
+            #expect(zip(link, link.dropFirst()).contains { $0.0 == "--java" && !$0.1.isEmpty })
+            let resourceInputs = link.indices.compactMap { index in
+                link[index] == "-R" && index + 1 < link.count
+                    ? URL(fileURLWithPath: link[index + 1]).lastPathComponent
+                    : nil
+            }
+            #expect(resourceInputs == [
+                "library-res-4.zip", "library-res-3.zip", "library-res-2.zip",
+                "library-res-1.zip", "library-res-0.zip", "res.zip",
+            ])
             let merged = try String(contentsOf: tools.appendingPathComponent("merged.xml"), encoding: .utf8)
             #expect(merged.contains("package=\"app\""))
             #expect(merged.contains("android:name=\"lib.widget.WidgetProvider\""))

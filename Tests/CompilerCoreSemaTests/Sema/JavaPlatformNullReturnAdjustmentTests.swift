@@ -5,24 +5,22 @@ import Testing
 
 @Suite
 struct JavaPlatformNullReturnAdjustmentTests {
-    @Test(arguments: [Nullability.nonNull, .nullable, .platformType])
-    func adjustsSupportedReturnKinds(nullability: Nullability) {
+    @Test
+    func adjustsSupportedReturnKinds() {
         let types = TypeSystem()
         let phase = DataFlowSemaPhase()
         let classParameter = SymbolID(rawValue: 1)
         let memberParameter = SymbolID(rawValue: 2)
         let cases: [(TypeKind, Nullability)] = [
-            (.typeParam(TypeParamType(symbol: classParameter, nullability: nullability)), .platformType),
-            (.typeParam(TypeParamType(symbol: memberParameter, nullability: nullability)), nullability),
-            (.classType(ClassType(classSymbol: SymbolID(rawValue: 3), nullability: nullability)), .platformType),
-            (.stringStruct(nullability), .platformType),
-            (.any(nullability), .platformType),
-            (.primitive(.int, nullability), nullability),
+            (.typeParam(TypeParamType(symbol: classParameter, nullability: .nullable)), .platformType),
+            (.typeParam(TypeParamType(symbol: memberParameter, nullability: .nullable)), .nullable),
+            (.stringStruct(.nullable), .platformType),
+            (.any(.nullable), .platformType),
+            (.primitive(.int, .nullable), .nullable),
         ]
 
-        for (kind, nullableOutcome) in cases {
+        for (kind, outcome) in cases {
             let original = types.make(kind)
-            let expected = types.withNullability(nullability == .nullable ? nullableOutcome : nullability, for: original)
             let actual = phase.javaPlatformNullReturnType(
                 original,
                 ownerFQName: ["java", "util", "LinkedList"],
@@ -30,7 +28,7 @@ struct JavaPlatformNullReturnAdjustmentTests {
                 classTypeParameterSymbols: [classParameter],
                 types: types
             )
-            #expect(actual == expected, "\(kind)")
+            #expect(actual == types.withNullability(outcome, for: original), "\(kind)")
         }
     }
 

@@ -93,6 +93,23 @@ extension JVMBackendTests {
     }
 
     @Test
+    func classpathReifiedAnalysisReadsKotlincSites() throws {
+        try withWorkspace { root in
+            let library = try reifiedLibraryJar(root, name: "Reified", source: Self.reifiedLibrary)
+            let archive = try ZipArchive(data: Data(contentsOf: library))
+            let entry = try #require(archive.entries.first { $0.name == "fixture/ReifiedKt.class" })
+            var reader = JVMClassReader(bytes: try archive.contents(of: entry))
+            let owner = try reader.read()
+            let body = try #require(owner.methods.first { $0.name == "two" }?.reifiedBody)
+            let sites = try body.analyze().sites
+            #expect(sites.map(\.identifier) == ["T", "R"])
+            #expect(sites.map(\.operation) == [3, 4])
+            try #require(sites.count == 2)
+            #expect(sites[0].end <= sites[1].start)
+        }
+    }
+
+    @Test
     func classpathReifiedInlineBodiesMatchKotlinc() throws {
         try withWorkspace { root in
             let library = try reifiedLibraryJar(root, name: "Reified", source: Self.reifiedLibrary)
