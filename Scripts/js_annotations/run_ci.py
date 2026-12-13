@@ -34,7 +34,7 @@ def main(argv: list[str] | None = None) -> int:
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ") + "-" + uuid.uuid4().hex[:8]
     directory = args.artifact_root.resolve() / run_id
     directory.mkdir(parents=True, exist_ok=False)
-    origin = ROOT / "Scripts/diff_cases/js_annotations.kt"
+    origin = ROOT / "docs/fixtures/js_annotations/evidence/kuu-1480-diff-case-before-removal.kt"
     inputs = {
         "pythonVersion": sys.version,
         "runnerSha256": {path.name: candidate.sha256_file(path)

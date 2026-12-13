@@ -13,7 +13,7 @@ import Testing
             val o = object : Greeter by Impl() {}
             println(o.greet())
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -60,7 +60,7 @@ import Testing
             }
             return o.foo()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertNoDiagnostic("KSWIFTK-SEMA-ABSTRACT", in: ctx)
     }
@@ -80,7 +80,7 @@ import Testing
             val value: Int = o.value
             o.value = value + o.read()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -106,7 +106,7 @@ import Testing
             val wrongType = object : Greeter by 1 {}
             val wrongSupertype = object : Base by Base() {}
         }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 2, "Got: \(abstractErrors)")
@@ -128,7 +128,7 @@ import Testing
             val number: Int = o.echo(1)
             val text: String = o.echo("x")
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -159,7 +159,7 @@ import Testing
             val number: Int = o.echo(1)
             val text: String = o.echo("x")
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -188,7 +188,7 @@ import Testing
             }
             return o.left() + o.right() + o.marker()
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let declID = try #require(ast.arena.exprs.compactMap { expr -> DeclID? in

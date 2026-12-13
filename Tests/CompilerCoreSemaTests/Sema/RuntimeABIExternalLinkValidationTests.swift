@@ -51,7 +51,7 @@ struct RuntimeABIExternalLinkValidationTests {
     }
 
     @Test func testRegisteredSemaExternalLinkNamesExistInRuntimeABI() throws {
-        let ctx = try semaContext(from: "fun noop() {}")
+        let ctx = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(ctx.sema)
         let runtimeABINames = Set(RuntimeABISpec.allFunctions.map(\.name))
         let platform = ctx.interner.intern("platform")
@@ -323,7 +323,7 @@ struct RuntimeABIExternalLinkValidationTests {
     }
 
     @Test func testBundledKsSymbolNameAnnotationsPropagateToSemaExternalLinks() throws {
-        let context = try semaContext(from: "fun noop() {}")
+        let context = try semaContext(from: "fun noop() {}", includeStdlib: true)
         let sema = try #require(context.sema)
 
         let annotatedSymbols = sema.symbols.allSymbols().filter { symbol in

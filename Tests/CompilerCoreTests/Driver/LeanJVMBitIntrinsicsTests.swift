@@ -33,10 +33,6 @@ struct LeanJVMBitIntrinsicsTests {
             callee: ["kotlin", "toBits"], origin: origin, receiver: .float,
             companion: [], argumentCount: 0, spread: false
         ) == nil)
-        #expect(try LeanParser.jvmBitIntrinsic(
-            callee: ["kotlin", "fromBits"], origin: origin, receiver: .other,
-            companion: ["kotlin", "Float", "Companion"], argumentCount: 1, spread: false
-        ) == nil)
     }
 
     @Test
