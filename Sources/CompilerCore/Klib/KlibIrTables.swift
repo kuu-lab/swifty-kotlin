@@ -17,13 +17,23 @@ import Foundation
 
 package enum KlibChunkIO {
     package static func readInt32(_ bytes: [UInt8], at offset: Int) throws -> Int32 {
-        guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else {
+        let start = min(max(offset, 0), bytes.count)
+        var source = bytes[start...].makeIterator()
+        let input = KlibChunkInt32Input(
+            byteCount: UInt64(bytes.count),
+            offsetBits: UInt64(bitPattern: Int64(offset)),
+            first: source.next() ?? 0,
+            second: source.next() ?? 0,
+            third: source.next() ?? 0,
+            fourth: source.next() ?? 0
+        )
+        guard let result = try? LeanParser.wordTransport?.call(input) else {
+            throw KlibFormatError.corruptChunk("Lean IR table Int32 decoding unavailable")
+        }
+        guard result.valid else {
             throw KlibFormatError.corruptChunk("truncated Int32 at offset \(offset)")
         }
-        return Int32(bitPattern: UInt32(bytes[offset]) << 24
-            | UInt32(bytes[offset + 1]) << 16
-            | UInt32(bytes[offset + 2]) << 8
-            | UInt32(bytes[offset + 3]))
+        return Int32(bitPattern: result.bits)
     }
 
     package static func readUVarint(_ bytes: [UInt8], at offset: Int, end: Int? = nil) throws -> (value: UInt32, next: Int) {

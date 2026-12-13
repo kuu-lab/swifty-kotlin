@@ -170,7 +170,7 @@ struct CoroutineOptInMarkerTests {
             #expect(FileManager.default.fileExists(atPath: artifactPath),
                     "TestStdlibCache should produce a fresh bundled .kklib before importing it")
         }
-        let context = makeContextFromSource(source, allowDefaultStdlibLibrary: usingFreshKklib)
+        let context = makeContextFromSource(source, includeStdlib: true, allowDefaultStdlibLibrary: usingFreshKklib)
         do {
             try runSema(context)
         } catch {
@@ -228,7 +228,7 @@ struct CoroutineProduceArgumentApplicabilityTests {
             return path.path
         }
         let ctx = makeCompilationContext(
-            inputs: inputs, emit: .executable, allowDefaultStdlibLibrary: fromArtifact
+            inputs: inputs, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: fromArtifact
         )
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError,
@@ -250,7 +250,7 @@ struct CoroutineProduceArgumentApplicabilityTests {
         import kotlinx.coroutines.runBlocking
         fun CoroutineScope.produce(required: String): Int = required.length
         fun main() { runBlocking { val channel = produce { send(7) }; println(channel) } }
-        """, emit: .executable, allowDefaultStdlibLibrary: fromArtifact)
+        """, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: fromArtifact)
         try runSema(ctx)
         #expect(ctx.diagnostics.hasError, "The unimported builder must remain unavailable")
         // kotlinc resolves the nearer `produce(required: String)` and reports
@@ -273,7 +273,7 @@ struct CoroutineProduceScopeTests {
             for (i in from..to) send(i)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
         #expect(ctx.diagnostics.hasError, "The unimported builder must remain unavailable")
     }
 }
@@ -304,7 +304,7 @@ struct CoroutineProduceVisibilityTests {
         ]
         for testCase in cases {
             try withTemporaryFile(contents: testCase.source) { path in
-                let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library,
+                let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library,
                                                  allowDefaultStdlibLibrary: false)
                 try runSema(ctx)
                 #expect(ctx.diagnostics.hasError == testCase.error,
@@ -384,7 +384,7 @@ struct CoroutineLauncherFunctionValueTests {
             val wrong: String = withContext(Dispatchers.Default, block = block)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -398,7 +398,7 @@ struct CoroutineLauncherFunctionValueTests {
             val result: String = runBlocking(block = block)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -440,7 +440,7 @@ struct CoroutineLauncherFunctionValueTests {
             }
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

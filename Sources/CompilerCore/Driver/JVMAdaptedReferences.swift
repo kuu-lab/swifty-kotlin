@@ -10,14 +10,47 @@ extension JVMFunctionBuilder {
         let collectionMethod = program.collectionInterfaceMethods[symbol]
         let supportedCollectionReference = collectionMethod?.owner == "java/util/Map" && collectionMethod?.name == "putIfAbsent"
         let sourceBacked = program.textLibraryMethods[symbol].flatMap { $0.adaptation == nil ? $0 : nil }
-        let method = program.methods[symbol] ?? (supportedCollectionReference ? collectionMethod : nil) ?? context.jvmImports?.method(for: symbol) ?? sourceBacked?.method, ref = program.references[symbol]
-        guard method != nil || ref != nil else { throw fail("Missing JVM adapted reference target.", id) }
-        let constructor = method?.isConstructor == true, extensionMember = program.extensionSymbols.contains(symbol) || context.jvmImports?.extensionSymbols.contains(symbol) == true || sourceBacked?.extensionReceiver != nil
-        let member = method?.isStatic == false && !constructor
-        let plan = method.flatMap { m in program.classes.values.first { $0.name == m.owner } }
-        let innerConstructor = constructor && plan?.isInner == true
-        let bound = unbound || (!member && !extensionMember && !innerConstructor) ? nil : try receiver.map(requireValue) ?? instance(id)
-        let dispatch = member && extensionMember ? try instance(id) : nil
+        let sourceMethod = program.methods[symbol]
+        // The import lookup can trigger lazy classpath injection, so it keeps
+        // the legacy evaluation order: it is skipped exactly when a
+        // higher-priority candidate is present, in which case the Lean
+        // selection cannot pick the foreign target and the facts are dead.
+        let foreignMethod = sourceMethod == nil && !supportedCollectionReference ? context.jvmImports?.method(for: symbol) : nil
+        func candidateFacts(_ method: JVMForeignMethod?) -> LeanAdaptedReferenceTargetPlanner.CandidateFacts {
+            var facts = LeanAdaptedReferenceTargetPlanner.CandidateFacts()
+            facts.present = method != nil
+            facts.isConstructor = method?.isConstructor == true
+            facts.isStatic = method?.isStatic == true
+            facts.ownerIsInner = method.flatMap { m in program.classes.values.first { $0.name == m.owner } }?.isInner == true
+            return facts
+        }
+        var facts = LeanAdaptedReferenceTargetPlanner.Facts()
+        facts.source = candidateFacts(sourceMethod)
+        facts.collection = candidateFacts(collectionMethod)
+        facts.collectionSupported = supportedCollectionReference
+        facts.foreign = candidateFacts(foreignMethod)
+        facts.text = candidateFacts(sourceBacked?.method)
+        facts.hasReference = program.references[symbol] != nil
+        facts.extensionInProgram = program.extensionSymbols.contains(symbol)
+        facts.extensionInImports = context.jvmImports?.extensionSymbols.contains(symbol) == true
+        facts.textExtensionReceiver = sourceBacked?.extensionReceiver != nil
+        facts.unbound = unbound
+        let capturePlan = LeanAdaptedReferenceTargetPlanner.authoritativePlan(facts: facts)
+        let method: JVMForeignMethod?
+        switch capturePlan.target {
+        case .source: method = sourceMethod
+        case .collectionMap: method = collectionMethod
+        case .foreign: method = foreignMethod
+        case .text: method = sourceBacked?.method
+        case .none: method = nil
+        }
+        let ref = program.references[symbol]
+        guard !capturePlan.missingTarget else { throw fail("Missing JVM adapted reference target.", id) }
+        let constructor = capturePlan.constructor, extensionMember = capturePlan.extensionMember
+        let member = capturePlan.member
+        let innerConstructor = capturePlan.innerConstructor
+        let bound = capturePlan.needsBound ? try receiver.map(requireValue) ?? instance(id) : nil
+        let dispatch = capturePlan.needsDispatch ? try instance(id) : nil
         let captures = [bound, dispatch].compactMap { $0 }
         let inputTypes = try ([function.receiver].compactMap { $0 } + function.params).map(program.type)
         let resultType = try program.type(function.returnType)

@@ -63,163 +63,39 @@ extension KotlinLexer {
     }
 
     func scanCharLiteral(leadingTrivia: [TriviaPiece], start: Int) -> Token {
-        offset += 1
-        if offset >= byteCount() {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated character literal.",
-                range: makeRange(start: start, end: byteCount())
-            )
-            return Token(kind: .charLiteral(0), range: makeRange(start: start, end: byteCount()), leadingTrivia: leadingTrivia)
+        guard let scan = LeanParser.scanCharacterLiteral(bytes, at: start) else {
+            return unavailableToken(start: start, leadingTrivia: leadingTrivia)
         }
-
-        var value: UInt32 = 0
-        var emittedContentError = false
-        if byte(at: offset) == 0x27 {
-            diagnostics.error(
-                "KSWIFTK-LEX-0003",
-                "Empty character literal.",
-                range: makeRange(start: start, end: min(start + 2, byteCount()))
-            )
-            offset += 1
-            return Token(kind: .charLiteral(0), range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
+        for diagnostic in scan.diagnostics {
+            let (code, message) = characterLiteralDiagnostic(diagnostic.problem)
+            diagnostics.error(code, message, range: makeRange(start: diagnostic.start, end: diagnostic.end))
         }
-        if byte(at: offset) == 0x0A || byte(at: offset) == 0x0D {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated character literal.",
-                range: makeRange(start: start, end: offset)
-            )
-            return Token(kind: .charLiteral(0), range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
-        }
-        if byte(at: offset) == 0x5C {
-            if offset + 1 >= byteCount() {
-                diagnostics.error(
-                    "KSWIFTK-LEX-0002",
-                    "Invalid escape sequence in character literal.",
-                    range: makeRange(start: start, end: byteCount())
-                )
-                return Token(kind: .charLiteral(0), range: makeRange(start: start, end: byteCount()), leadingTrivia: leadingTrivia)
-            }
-            let escape = byte(at: offset + 1)
-            if escape == 0x75 {
-                switch scanUnicodeEscape(escapeStart: offset + 1) {
-                case let .success(unicode):
-                    value = unicode.scalar
-                    offset += 1 + unicode.length
-                case .invalidInput:
-                    let missingEnd = min(offset + 6, byteCount())
-                    diagnostics.error(
-                        "KSWIFTK-LEX-0003",
-                        "Invalid unicode escape in character literal.",
-                        range: makeRange(start: offset, end: missingEnd)
-                    )
-                    offset += 2
-                    emittedContentError = true
-                case .unavailable:
-                    reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 6, byteCount())))
-                    offset += 2
-                    emittedContentError = true
-                }
-            } else if let scalar = scalarValue(forEscape: escape) {
-                value = scalar
-                offset += 2
-            } else {
-                diagnostics.error(
-                    "KSWIFTK-LEX-0003",
-                    "Invalid escape sequence in character literal.",
-                    range: makeRange(start: offset, end: min(offset + 2, byteCount()))
-                )
-                offset += 2
-                emittedContentError = true
-            }
-        } else {
-            switch decodeUTF8Scalar(at: offset) {
-            case let .success(decoded):
-                value = decoded.scalar
-                offset += decoded.length
-            case .invalidInput:
-                diagnostics.error(
-                    "KSWIFTK-LEX-0003",
-                    "Invalid UTF-8 sequence in character literal.",
-                    range: makeRange(start: offset, end: min(offset + 1, byteCount()))
-                )
-                offset += 1
-                emittedContentError = true
-            case .unavailable:
-                reportUnavailableLeanLexer(at: makeRange(start: offset, end: min(offset + 1, byteCount())))
-                offset += 1
-                emittedContentError = true
-            }
-        }
-
-        if value > 0xFFFF {
-            diagnostics.error(
-                "KSWIFTK-LEX-0003",
-                "Character literal must contain exactly one UTF-16 code unit.",
-                range: makeRange(start: start, end: min(offset + 1, byteCount()))
-            )
-            value = 0
-            emittedContentError = true
-        }
-
-        if offset >= byteCount() {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated character literal.",
-                range: makeRange(start: start, end: byteCount())
-            )
-            return Token(kind: .charLiteral(value), range: makeRange(start: start, end: byteCount()), leadingTrivia: leadingTrivia)
-        }
-
-        if byte(at: offset) == 0x27 {
-            offset += 1
-            return Token(kind: .charLiteral(value), range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
-        }
-
-        if byte(at: offset) == 0x0A || byte(at: offset) == 0x0D {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated character literal.",
-                range: makeRange(start: start, end: offset)
-            )
-            return Token(kind: .charLiteral(value), range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
-        }
-
-        if !emittedContentError {
-            diagnostics.error(
-                "KSWIFTK-LEX-0003",
-                "Character literal must contain exactly one character.",
-                range: makeRange(start: start, end: min(offset + 1, byteCount()))
-            )
-        }
-
-        let closed = consumeUntilCharacterLiteralClosingQuote()
-        if !closed, !stoppedForUnavailableScanner {
-            diagnostics.error(
-                "KSWIFTK-LEX-0002",
-                "Unterminated character literal.",
-                range: makeRange(start: start, end: min(offset + 1, byteCount()))
-            )
-        }
-        return Token(kind: .charLiteral(value), range: makeRange(start: start, end: offset), leadingTrivia: leadingTrivia)
+        offset = scan.cursor
+        return Token(
+            kind: .charLiteral(scan.value),
+            range: makeRange(start: start, end: scan.tokenEnd),
+            leadingTrivia: leadingTrivia
+        )
     }
 
-    private func consumeUntilCharacterLiteralClosingQuote() -> Bool {
-        guard let recovery = LeanParser.recoverCharacterLiteral(bytes, at: offset) else {
-            stopForUnavailableScanner(at: offset)
-            return false
+    private func characterLiteralDiagnostic(_ problem: LeanParser.CharacterLiteralProblem) -> (String, String) {
+        switch problem {
+        case .unterminated:
+            ("KSWIFTK-LEX-0002", "Unterminated character literal.")
+        case .empty:
+            ("KSWIFTK-LEX-0003", "Empty character literal.")
+        case .incompleteEscape:
+            ("KSWIFTK-LEX-0002", "Invalid escape sequence in character literal.")
+        case .invalidEscape:
+            ("KSWIFTK-LEX-0003", "Invalid escape sequence in character literal.")
+        case .invalidUnicode:
+            ("KSWIFTK-LEX-0003", "Invalid unicode escape in character literal.")
+        case .invalidUTF8:
+            ("KSWIFTK-LEX-0003", "Invalid UTF-8 sequence in character literal.")
+        case .nonBMP:
+            ("KSWIFTK-LEX-0003", "Character literal must contain exactly one UTF-16 code unit.")
+        case .surplus:
+            ("KSWIFTK-LEX-0003", "Character literal must contain exactly one character.")
         }
-        offset = recovery.end
-        return recovery.closed
-    }
-
-    func decodeUTF8Scalar(at start: Int) -> LeanByteScanResult<(scalar: UInt32, length: Int)> {
-        guard start >= 0, start < byteCount() else { return .invalidInput }
-        let first = byte(at: start)
-        if first < 0x80 {
-            return .success((scalar: UInt32(first), length: 1))
-        }
-        return LeanParser.scanUTF8Scalar(smallByteSlice(at: start, maximumCount: 4))
     }
 }
