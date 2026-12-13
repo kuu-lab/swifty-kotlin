@@ -14,7 +14,7 @@ struct ReflectFindAnnotationImportTests {
             ("metadata_api", "User\ntrue\n1\n1\ntrue\n"),
         ] {
             let source = try String(contentsOf: root.appendingPathComponent(
-                "Scripts/diff_cases/\(name).kt"
+                "Tests/SharedFixtures/Kotlin/\(name).kt"
             ), encoding: .utf8)
             try assertKotlinOutput(source, moduleName: "FindAnnotation_\(name)", expected: expected,
                                   allowDefaultStdlibLibrary: useArtifact)

@@ -7,8 +7,6 @@ typedef struct {
     method_identity_read_fn read;
 } method_identity_input;
 
-extern uint8_t kswiftk_lean_method_identity_compute(size_t, uint8_t, uint32_t, uint32_t);
-
 uint64_t kswiftk_lean_method_identity_read(size_t context, uint8_t field, uint32_t id,
                                           uint32_t peer, size_t index) {
     const method_identity_input *input = (const method_identity_input *)context;

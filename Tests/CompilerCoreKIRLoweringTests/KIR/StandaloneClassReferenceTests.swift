@@ -11,7 +11,7 @@ struct StandaloneClassReferenceTests {
         package Sample.deep
         class Outer { class Nested(val value: Int) { class Deep(val value: Int) } }
         fun main() { println(Outer.Nested.Deep::class) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -37,7 +37,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -56,7 +56,7 @@ struct StandaloneClassReferenceTests {
                 println(kc)
             }
             """
-            let ctx = try kirContext(from: source)
+            let ctx = try kirContext(from: source, includeStdlib: true)
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -81,7 +81,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -107,7 +107,7 @@ struct StandaloneClassReferenceTests {
                 println(kc)
             }
             """
-            let ctx = try kirContext(from: source)
+            let ctx = try kirContext(from: source, includeStdlib: true)
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -129,7 +129,7 @@ struct StandaloneClassReferenceTests {
         let source = """
         fun main() = println(Array<Int>::class.simpleName)
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -151,7 +151,7 @@ struct StandaloneClassReferenceTests {
         inline fun <reified T> typeNameOf(): String = T::class.simpleName ?: "unknown"
         fun main() = println(typeNameOf<Int>())
         """
-        let ctx = try loweringContext(from: source)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -176,7 +176,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -207,7 +207,7 @@ struct StandaloneClassReferenceTests {
                 println(kc)
             }
             """,
-        ])
+        ], includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let sema = try #require(ctx.sema)
@@ -241,7 +241,7 @@ struct StandaloneClassReferenceTests {
             println(associated)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -262,7 +262,7 @@ struct StandaloneClassReferenceTests {
             println(f.getKClass())
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "getKClass", in: module, interner: ctx.interner)
@@ -287,7 +287,7 @@ struct StandaloneClassReferenceTests {
             println("x"::class.simpleName)
             println(makeFoo()::class.simpleName)
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -304,7 +304,7 @@ struct StandaloneClassReferenceTests {
         fun nullClass() = null::class
         fun <T> unconstrainedClass(value: T) = value::class
         fun <T : Any?> nullableBoundClass(value: T) = value::class
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-CLASS-REF-NULLABLE", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-CLASS-REF-NULLABLE", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-CLASS-REF-NULLABLE"
@@ -334,7 +334,7 @@ struct StandaloneClassReferenceTests {
             println(kc)
         }
         """
-        let ctx = try kirContext(from: source)
+        let ctx = try kirContext(from: source, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
@@ -355,7 +355,7 @@ struct StandaloneClassReferenceTests {
         extensionName: String,
         runtimeCallee: KIRRuntimeFunction
     ) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 

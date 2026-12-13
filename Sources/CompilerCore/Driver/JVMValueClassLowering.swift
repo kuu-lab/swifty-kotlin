@@ -337,9 +337,18 @@ extension JVMProgramBuilder {
                 let base = String(f.reference.name.dropLast(8))
                 let target = functions.first { candidate in
                     guard candidate.reference.name == base else { return false }
-                    let dispatch = (candidate.access ?? (fileFacades.contains(owner) ? 8 : 0)) & 8 == 0 ? 1 : 0
                     let parameters = candidate.reference.parameters
-                    return f.reference.parameters.count == dispatch + parameters.count + (candidate.isSuspend ? 1 : 0) + (parameters.count - (candidate.kotlinReceiver == nil ? 0 : 1) + 31) / 32 + 1 && Array(f.reference.parameters.dropFirst(dispatch).prefix(parameters.count)) == parameters
+                    let input = JVMDefaultCallableShapeInput(
+                        parameterCount: UInt64(parameters.count),
+                        defaultParameterCount: UInt64(f.reference.parameters.count),
+                        hasDispatch: (candidate.access ?? (fileFacades.contains(owner) ? 8 : 0)) & 8 == 0 ? 1 : 0,
+                        hasExtension: candidate.kotlinReceiver == nil ? 0 : 1,
+                        isSuspend: candidate.isSuspend ? 1 : 0
+                    )
+                    let shape = requireLeanResult(LeanParser.runWordBatch([input])?.first)
+                    guard shape.parameterStartPlusOne != 0 else { return false }
+                    let start = Int(shape.parameterStartPlusOne) - 1
+                    return f.reference.parameters.dropFirst(start).prefix(parameters.count).elementsEqual(parameters)
                 }
                 var bridged = try bridge(f, owner: owner, properties: properties, baseName: target.flatMap { defaultNames[$0.reference.name + $0.reference.descriptor] })
                 if let target, target.isSuspend, physical(target.reference.result) != target.reference.result,
