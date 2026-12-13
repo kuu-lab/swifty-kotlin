@@ -19,7 +19,7 @@ struct EnumSetFacadeTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let behavior = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/java_enum_set_none_of.kt"
+            "Tests/SharedFixtures/Kotlin/java_enum_set_none_of.kt"
         ), encoding: .utf8)
         let expected = """
         0

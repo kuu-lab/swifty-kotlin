@@ -232,7 +232,9 @@ private theorem Valid.finish {parents : Nat → List Nat} {s : State}
       (Or.imp_left (List.mem_cons_of_mem _))
   · refine ⟨ok.ordered, ?_⟩
     intro parent hparent
-    simpa [hp] using ok.accounted frame (hs ▸ List.mem_cons_self ..) parent hparent
+    have h := ok.accounted frame (hs ▸ List.mem_cons_self ..) parent hparent
+    simp [hp] at h
+    exact h
 
 private theorem Valid.dropEdge {parents : Nat → List Nat} {s : State}
     (ok : Valid parents s) (frame : Frame) (rest : List Frame) (parent : Nat)
@@ -270,7 +272,9 @@ private theorem Valid.dropAtLimit {parents : Nat → List Nat} {s : State}
     (kind : IssueKind) (limitKind : kind = .depth ∨ kind = .count) :
     Valid parents ({s with stack := { frame with pending := siblings } :: rest}.report kind parent) := by
   have limited : (s.report kind parent).limited := by
-    rcases limitKind with rfl | rfl <;> simp [State.report, State.hasReported, State.limited] <;> split <;> simp_all
+    rcases limitKind with rfl | rfl
+    · by_cases h : s.depthReported = true <;> simp [State.report, State.hasReported, State.limited, h]
+    · by_cases h : s.countReported = true <;> simp [State.report, State.hasReported, State.limited, h]
   have next := (ok.report kind parent).dropEdge frame rest parent siblings
     (by simpa using hs) hp (Or.inr (Or.inr limited))
   rcases limitKind with rfl | rfl
@@ -289,19 +293,19 @@ private theorem walk_valid (parents : Nat → List Nat) (maxDepth : Nat) (s : St
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hr.symm.trans hPending
-    simp only [Id.bind_eq, seen, if_true]
+    simp only [Bind.bind, seen, ite_true]
     exact ih (ok.withRoots rest)
   | case3 s hs node rest hr seen exhausted =>
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hr.symm.trans hPending
-    simp only [Id.bind_eq, seen, if_false, exhausted, ↓reduceDIte]
+    simp only [Bind.bind, seen, exhausted, ↓reduceDIte]
     exact ok.report .count node
   | case4 s hs node rest hr next seen budget ih =>
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hr.symm.trans hPending
-    simp only [Id.bind_eq, seen, if_false, budget, ↓reduceDIte]
+    simp only [Bind.bind, seen, budget, ↓reduceDIte]
     have rootsValid : Valid parents next := ok.withRoots rest
     have fresh : ¬next.active.contains node = true := by
       simp [next, ok.active, hs]
@@ -315,7 +319,7 @@ private theorem walk_valid (parents : Nat → List Nat) (maxDepth : Nat) (s : St
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hp.symm.trans hPending
-    simp only [Id.bind_eq, active, if_true]
+    simp only [Bind.bind, active, ite_true]
     have active := (ok.active parent).mp active
     simp only [hs, List.map_cons, List.mem_cons] at active
     have path : Reaches parents parent frame.node := by
@@ -328,26 +332,26 @@ private theorem walk_valid (parents : Nat → List Nat) (maxDepth : Nat) (s : St
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hp.symm.trans hPending
-    simp only [Id.bind_eq, active, seen, if_false, if_true]
+    simp only [Bind.bind, active, seen, ite_true]
     exact ih (ok.dropEdge frame rest parent siblings hs hp (Or.inl ((ok.finished parent).mp seen)))
   | case8 s frame rest hs parent siblings hp next active seen deep ih =>
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hp.symm.trans hPending
-    simp only [Id.bind_eq, active, seen, deep, if_false, if_true]
+    simp only [Bind.bind, active, seen, deep, ite_true]
     exact ih (ok.dropAtLimit frame rest parent siblings hs hp .depth (Or.inl rfl))
   | case9 s frame rest hs parent siblings hp next active seen deep exhausted ih =>
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hp.symm.trans hPending
-    simp only [Id.bind_eq, active, seen, deep, exhausted, Bool.false_eq_true, if_false, ↓reduceDIte]
+    simp only [Bind.bind, active, seen, deep, exhausted, Bool.false_eq_true, ite_false, ↓reduceDIte]
     simpa only [next, exhausted] using
       ih (ok.dropAtLimit frame rest parent siblings hs hp .count (Or.inr rfl))
   | case10 s frame rest hs parent siblings hp active seen deep budget ih =>
     rw [walk]
     split <;> rename_i hStack <;> cases hs.symm.trans hStack
     split <;> rename_i hPending <;> cases hp.symm.trans hPending
-    simp only [Id.bind_eq, active, seen, deep, budget, if_false, ↓reduceDIte]
+    simp only [Bind.bind, active, seen, deep, budget, ite_false, ↓reduceDIte]
     apply ih (parents parent)
     apply ok.push parent active seen
     have edge := ok.pendingEdges frame (hs ▸ List.mem_cons_self ..) parent (hp ▸ List.mem_cons_self ..)

@@ -55,44 +55,57 @@ extension LambdaLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> String {
-        guard case let .functionType(function) = sema.types.kind(of: type) else {
-            return "fun \(interner.resolve(name))()"
+        let functionType: FunctionType? = if case let .functionType(function) = sema.types.kind(of: type) {
+            function
+        } else {
+            nil
         }
         let signature = targetSymbol.flatMap { sema.symbols.functionSignature(for: $0) }
-        let isConstructor = targetSymbol.flatMap { sema.symbols.symbol($0)?.kind } == .constructor
-        let innerConstructorOuterClass = targetSymbol
-            .flatMap { sema.symbols.parentSymbol(for: $0) }
-            .flatMap { owner -> SymbolID? in
-                guard sema.symbols.symbol(owner)?.flags.contains(.innerClass) == true else {
-                    return nil
-                }
-                return sema.symbols.parentSymbol(for: owner)
-            }
-        let receiver = signature?.receiverType ?? targetSymbol.flatMap {
-            sema.symbols.parentSymbol(for: $0)
-        }.flatMap { owner -> TypeID? in
+        let targetInfo = targetSymbol.flatMap { sema.symbols.symbol($0) }
+        let parentSymbol = targetSymbol.flatMap { sema.symbols.parentSymbol(for: $0) }
+        let ownerReceiverTypeName = parentSymbol.flatMap { owner -> String? in
             guard let symbol = sema.symbols.symbol(owner),
                   symbol.kind == .class || symbol.kind == .interface || symbol.kind == .enumClass
             else { return nil }
-            return sema.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull)))
+            return reflectionTypeName(
+                sema.types.make(.classType(ClassType(classSymbol: owner, args: [], nullability: .nonNull))),
+                sema: sema,
+                interner: interner
+            )
         }
-        let receiverText: String
-        if isConstructor {
-            receiverText = innerConstructorOuterClass.map {
-                reflectionTypeName(
-                    sema.types.make(.classType(ClassType(classSymbol: $0, args: [], nullability: .nonNull))),
-                    sema: sema, interner: interner
-                ) + "."
-            } ?? ""
-        } else {
-            receiverText = receiver.map { reflectionTypeName($0, sema: sema, interner: interner) + "." } ?? ""
+        let innerConstructorOuterTypeName = parentSymbol.flatMap { owner -> String? in
+            guard sema.symbols.symbol(owner)?.flags.contains(.innerClass) == true,
+                  let outerClass = sema.symbols.parentSymbol(for: owner)
+            else { return nil }
+            return reflectionTypeName(
+                sema.types.make(.classType(ClassType(classSymbol: outerClass, args: [], nullability: .nonNull))),
+                sema: sema,
+                interner: interner
+            )
         }
-        let params = (signature?.parameterTypes ?? function.params)
-            .map { reflectionTypeName($0, sema: sema, interner: interner) }.joined(separator: ", ")
-        let result = reflectionTypeName(signature?.returnType ?? function.returnType, sema: sema, interner: interner)
-        let prefix = function.isSuspend ? "suspend fun " : "fun "
-        let renderedName = isConstructor ? "`\(interner.resolve(name))`" : interner.resolve(name)
-        return "\(prefix)\(receiverText)\(renderedName)(\(params)): \(result)"
+        return LeanParser.renderFunctionReferenceDescription(
+            name: interner.resolve(name),
+            targetKind: targetInfo.map {
+                $0.kind == .constructor ? .constructor : .other
+            } ?? .missing,
+            targetIsMemberExtension: targetInfo?.flags.contains(.memberExtension) == true,
+            callableType: functionType.map {
+                LeanFunctionTypeDescriptionFacts(
+                    parameterTypeNames: $0.params.map { reflectionTypeName($0, sema: sema, interner: interner) },
+                    returnTypeName: reflectionTypeName($0.returnType, sema: sema, interner: interner),
+                    isSuspend: $0.isSuspend
+                )
+            },
+            signature: signature.map {
+                LeanFunctionSignatureDescriptionFacts(
+                    receiverTypeName: $0.receiverType.map { reflectionTypeName($0, sema: sema, interner: interner) },
+                    parameterTypeNames: $0.parameterTypes.map { reflectionTypeName($0, sema: sema, interner: interner) },
+                    returnTypeName: reflectionTypeName($0.returnType, sema: sema, interner: interner)
+                )
+            },
+            ownerReceiverTypeName: ownerReceiverTypeName,
+            innerConstructorOuterTypeName: innerConstructorOuterTypeName
+        )
     }
 
     func propertyReferenceDescription(
@@ -103,34 +116,34 @@ extension LambdaLowerer {
         sema: SemaModule,
         interner: StringInterner
     ) -> String {
-        let keyword = isMutable ? "var" : "val"
-        let ownerText = propertyReferenceOwnerPrefix(propertySymbol: propertySymbol, sema: sema, interner: interner)
-        let typeName = reflectionTypeName(returnType, sema: sema, interner: interner)
-        return "\(keyword) \(ownerText)\(interner.resolve(memberName)): \(typeName)"
-    }
-
-    private func propertyReferenceOwnerPrefix(
-        propertySymbol: SymbolID?,
-        sema: SemaModule,
-        interner: StringInterner
-    ) -> String {
-        guard let propertySymbol else { return "" }
-        let extensionReceiver = sema.symbols.extensionPropertyReceiverType(for: propertySymbol)
-        let ownerName = sema.symbols.parentSymbol(for: propertySymbol).flatMap { owner -> String? in
-            guard let info = sema.symbols.symbol(owner),
-                  [.class, .interface, .object, .enumClass, .annotationClass].contains(info.kind)
-            else { return nil }
-            let fqName = info.fqName.map { interner.resolve($0) }.joined(separator: ".")
-            return fqName.isEmpty ? nil : fqName
-        }
-        if let extensionReceiver {
-            let receiverName = reflectionTypeName(extensionReceiver, sema: sema, interner: interner)
-            if let ownerName {
-                return "\(ownerName).(\(receiverName).)"
+        let ownerInfo = propertySymbol
+            .flatMap { sema.symbols.parentSymbol(for: $0) }
+            .flatMap { sema.symbols.symbol($0) }
+        let ownerKind: LeanPropertyReferenceOwnerKind = if let ownerInfo {
+            switch ownerInfo.kind {
+            case .class: .class
+            case .interface: .interface
+            case .object: .object
+            case .enumClass: .enumClass
+            case .annotationClass: .annotationClass
+            default: .other
             }
-            return "\(receiverName)."
+        } else {
+            .none
         }
-        return ownerName.map { "\($0)." } ?? ""
+        let ownerQualifiedName = ownerInfo?.fqName.map { interner.resolve($0) }.joined(separator: ".") ?? ""
+        let extensionReceiverTypeName = propertySymbol
+            .flatMap { sema.symbols.extensionPropertyReceiverType(for: $0) }
+            .map { reflectionTypeName($0, sema: sema, interner: interner) }
+        return LeanParser.renderPropertyReferenceDescription(
+            memberName: interner.resolve(memberName),
+            isMutable: isMutable,
+            returnTypeName: reflectionTypeName(returnType, sema: sema, interner: interner),
+            hasPropertySymbol: propertySymbol != nil,
+            ownerKind: ownerKind,
+            ownerQualifiedName: ownerQualifiedName,
+            extensionReceiverTypeName: extensionReceiverTypeName
+        )
     }
 
     func functionTypeDescription(
