@@ -12,7 +12,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let fixture = root.appendingPathComponent(
-            "Scripts/diff_cases/mutable_set_addall_source_dispatch"
+            "Tests/SharedFixtures/Kotlin/mutable_set_addall_source_dispatch"
         )
         let source = try String(contentsOf: fixture.appendingPathExtension("kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixture.appendingPathExtension("expected.stdout"), encoding: .utf8)
@@ -24,7 +24,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
             allowDefaultStdlibLibrary: artifact
         )
         let priorityFixture = root.appendingPathComponent(
-            "Scripts/diff_cases/mutable_set_addall_user_priority"
+            "Tests/SharedFixtures/Kotlin/mutable_set_addall_user_priority"
         )
         try assertKotlinOutput(
             String(contentsOf: priorityFixture.appendingPathExtension("kt"), encoding: .utf8),
@@ -40,7 +40,7 @@ struct CodegenBackendMutableSetBulkDispatchTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/ksp1077_custom_mutable_set_bulk.kt"
+            "Tests/SharedFixtures/Kotlin/ksp1077_custom_mutable_set_bulk.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

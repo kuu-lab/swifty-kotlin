@@ -604,7 +604,6 @@ package struct KnownCompilerNames {
     let kotlinJvmJvmRecordFQName: [InternedString]
     let kotlinSuppressFQName: [InternedString]
     let kotlinOptInFQName: [InternedString]
-    let kotlinAnnotationAnnotationRetentionFQName: [InternedString]
     let javaUtilCollectionsPackageFQName: [InternedString]
     let javaUtilCollectionsNewSetFromMapFQName: [InternedString]
     let javaUtilCollectionsCheckedListFQName: [InternedString]
@@ -1248,7 +1247,6 @@ package struct KnownCompilerNames {
         kotlinJvmJvmRecordFQName = ["kotlin", "jvm", "JvmRecord"].map(interner.intern)
         kotlinSuppressFQName = ["kotlin", "Suppress"].map(interner.intern)
         kotlinOptInFQName = ["kotlin", "OptIn"].map(interner.intern)
-        kotlinAnnotationAnnotationRetentionFQName = ["kotlin", "annotation", "AnnotationRetention"].map(interner.intern)
         javaUtilCollectionsPackageFQName = ["java", "util", "Collections"].map(interner.intern)
         javaUtilCollectionsNewSetFromMapFQName = ["java", "util", "Collections", "newSetFromMap"].map(interner.intern)
         javaUtilCollectionsCheckedListFQName = ["java", "util", "Collections", "checkedList"].map(interner.intern)

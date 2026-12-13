@@ -148,7 +148,7 @@ struct AnonymousObjectMemberExtensionReceiverTests {
                 }
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -161,7 +161,8 @@ struct AnonymousExtensionFunctionTests {
             from: """
         fun probe(): Int.() -> String = fun Int.(): String { return "OK" }
         fun control(): Int.() -> String = { "OK" }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
@@ -187,7 +188,8 @@ struct AnonymousExtensionFunctionTests {
         fun box(): String {
             return A().test()
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
     }
