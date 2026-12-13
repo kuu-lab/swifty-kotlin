@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin ULongProgression.fromClosedRange overloads and result type; equality, iteration, and formatting stay in Scripts/diff_cases/stdlib_kotlin_ranges_ULongProgression_ULongProgression_n.kt.
+// KUU-1597 Sema owner: pin ULongProgression.fromClosedRange overloads and result type.
 fun main() {
     val positive: ULongProgression = ULongProgression.fromClosedRange(2uL, 11uL, 3L)
     val samePositive: ULongProgression = ULongProgression.fromClosedRange(2uL, 11uL, 3L)
