@@ -261,7 +261,7 @@ struct LibraryMetadataSignatureParsingTests {
         try manifest.write(to: libDir.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], moduleName: "Consumer", emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], moduleName: "Consumer", emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -318,7 +318,7 @@ struct LibraryMetadataSignatureParsingTests {
         try metadata.write(to: libDir.appendingPathComponent("metadata.bin"), atomically: true, encoding: .utf8)
 
         try withTemporaryFile(contents: "fun main() = 0") { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, searchPaths: [libDir.path])
+            let ctx = makeCompilationContext(inputs: [path], emit: .kirDump, searchPaths: [libDir.path], includeStdlib: true)
             let symbols = SymbolTable()
             let types = TypeSystem()
             let diagnostics = DiagnosticEngine()
@@ -372,7 +372,8 @@ struct LibraryMetadataSignatureParsingTests {
                 inputs: [path],
                 moduleName: "DeepNestApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             let symbols = SymbolTable()
             let types = TypeSystem()
@@ -425,7 +426,8 @@ struct LibraryMetadataSignatureParsingTests {
                 inputs: [path],
                 moduleName: "ValueClassDeepNestApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             let symbols = SymbolTable()
             let types = TypeSystem()
@@ -475,7 +477,8 @@ struct LibraryMetadataSignatureParsingTests {
                 inputs: [path],
                 moduleName: "AtDepthLimitApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             let symbols = SymbolTable()
             let types = TypeSystem()
@@ -527,7 +530,8 @@ struct LibraryMetadataSignatureParsingTests {
                 inputs: [path],
                 moduleName: "ByteShortSigApp",
                 emit: .kirDump,
-                searchPaths: [libDir.path]
+                searchPaths: [libDir.path],
+                includeStdlib: true
             )
             let symbols = SymbolTable()
             let types = TypeSystem()

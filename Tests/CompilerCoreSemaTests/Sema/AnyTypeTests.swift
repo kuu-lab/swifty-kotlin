@@ -18,7 +18,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Empty factories must use the delegated parameter type: \(errors)")
@@ -36,7 +36,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "super() must substitute Base<T> with Base<U>: \(errors)")
@@ -54,7 +54,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "A String overload must not block contextual inference: \(errors)")
@@ -73,7 +73,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(!errors.isEmpty, "Conflicting expected types must not pick an arbitrary overload")
@@ -90,7 +90,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Named delegation must use parameter mapping: \(errors)")
@@ -108,7 +108,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" })
@@ -154,7 +154,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Generic delegations should resolve: \(errors)")
@@ -183,7 +183,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
         #expect(
@@ -202,7 +202,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Implicit Any should resolve bare super(), got: \(errors)")
@@ -221,7 +221,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Interface-only class should delegate to implicit Any, got: \(errors)")
@@ -239,7 +239,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
         let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
         #expect(
@@ -260,7 +260,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0054", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0054", atLeast: true)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(
@@ -279,7 +279,7 @@ struct AnyConstructorRegressionTests {
         }
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let codes = ctx.diagnostics.diagnostics.map(\.code)
         #expect(
@@ -298,7 +298,7 @@ struct AnyOperandContainsTests {
             operator fun contains(x: Any?): Boolean = false
         }
         fun check(values: Bucket): Boolean = 1 in values
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -329,7 +329,7 @@ struct AnyOperandContainsTests {
             when (x) { in 1..3 -> true; else -> false }
             "custom" in 1..3
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -340,7 +340,7 @@ struct AnyOperandContainsTests {
             value in range
             value in 'a'..'z'
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -360,7 +360,7 @@ struct AnyOperandContainsTests {
         fun suffixedLongOverload(): Boolean = 5L in IntOrLong()
         fun explicitInt(value: Int): Boolean = value in IntOrLong()
         fun directCall(): Boolean = LongR().contains(5)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -394,7 +394,7 @@ struct AnyOperandContainsTests {
             operator fun contains(value: Long): Boolean = value == 5L
         }
         fun check(value: Int): Boolean = value in LongR()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
@@ -404,7 +404,7 @@ struct AnyOperandContainsTests {
             operator fun contains(value: Long): Boolean = value == 5L
         }
         fun check(): Boolean = 5.0 in LongR()
-        """, expecting: [.error(atLeast: true)])
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
@@ -422,7 +422,7 @@ struct AnyOperandContainsTests {
                 else -> false
             }
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -453,7 +453,7 @@ struct AnyOperandContainsTests {
             "fun bad(x: String): Boolean = x in listOf(1, 2, 3)",
             "fun bad(x: String): Boolean = when (x) { in 1..3 -> true; else -> false }"
         ] {
-            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+            let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
             #expect(ctx.diagnostics.hasError, "\(source)")
         }
     }
@@ -507,7 +507,7 @@ struct AnyTypeFallbackTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let ast = try #require(ctx.ast)

@@ -36,7 +36,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         let sources = consumerFirst
             ? [Self.useGrammar, Self.libGrammar]
             : [Self.libGrammar, Self.useGrammar]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the earlier-file reader to see the inferred Grammar type, got: \(ctx.diagnostics.diagnostics)"
@@ -53,7 +53,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.match(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected the same-file forward reference to see Grammar, got: \(ctx.diagnostics.diagnostics)"
@@ -77,7 +77,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun joined(): String = ROOT.joinToString()
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected listOf/setOf initializers to publish their inferred types, got: \(ctx.diagnostics.diagnostics)"
@@ -100,7 +100,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun second(): Int = p.second
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected Pair(\"k\", 1) to publish Pair<String, Int>, got: \(ctx.diagnostics.diagnostics)"
@@ -214,7 +214,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         }
         """
         let sources = consumerFirst ? [use, lib] : [lib, use]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected earlier-file readers to see the delegated formats' inferred types, got: \(ctx.diagnostics.diagnostics)"
@@ -234,7 +234,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.match(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0307", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0307" })
     }
@@ -250,7 +250,7 @@ struct InferredTopLevelPropertyForwardReferenceTests {
         fun hostIsIp(host: String): Boolean = SPECIAL.missing(host)
         internal val SPECIAL = Grammar() or Grammar()
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
     }
 }
@@ -262,7 +262,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         abstract class A { abstract fun a(); fun b() = "b" }
         class B : A() { override fun a() = "a" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -285,7 +285,7 @@ struct InferredOverrideReturnTypeTests {
             override fun value() = "child"
             override fun action() = Unit
         }
-        """)
+        """, includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -302,7 +302,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class A { open fun f() = 5 }
         class B : A() { override fun f(): String = "s" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -315,7 +315,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class A { open fun f() = "x" }
         class B : A() { override fun f(): String = "y" }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }
@@ -325,7 +325,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val p = object : B() { override fun g() = "s" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -338,7 +338,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         val q = object : B() { override fun g(): String = "s" }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -351,7 +351,7 @@ struct InferredOverrideReturnTypeTests {
         let ctx = try semaContext(from: """
         open class B { open fun g() = 5 }
         fun f() { class L : B() { override fun g() = 1.5 } }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE-RETURN", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-SEMA-OVERRIDE-RETURN"
@@ -365,7 +365,7 @@ struct InferredOverrideReturnTypeTests {
         open class B { open fun g() = 5 }
         val p = object : B() { override fun g() = 7 }
         fun f() { class L : B() { override fun g() = 9 } }
-        """)
+        """, includeStdlib: true)
 
         #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
     }

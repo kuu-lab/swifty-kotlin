@@ -30,7 +30,7 @@ extension AnnotationSemanticTests {
         class ExplicitParamExample(@param:ParamOnly \(propertyKind) x: Int)
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter(isError)
         #expect(errors.isEmpty, "Constructor \(propertyKind) annotations should be accepted: \(errors)")
     }
@@ -68,7 +68,7 @@ extension AnnotationSemanticTests {
         }
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for path in paths {
                 let diagnostics = diagnosticsForPath(path, in: ctx)
@@ -175,7 +175,7 @@ extension AnnotationSemanticTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-ANNOTATION-TARGET", atLeast: true)], includeStdlib: true)
 
         do {
             let samplePath = ctx.inputPath()
@@ -297,7 +297,7 @@ extension AnnotationSemanticTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let goodDiagnostics = diagnosticsForPath(paths[0], in: ctx)
@@ -461,7 +461,7 @@ struct AnnotationBundledSourceSupertypeTests {
         annotation class Marker
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let sema = try #require(ctx.sema)
         let annotationSym = try #require(ctx.symbol("kotlin.Annotation"))
@@ -490,7 +490,7 @@ struct AnnotationBundledSourceSupertypeTests {
         fun annotationEquals(a: Annotation, b: Annotation?): Boolean = a.equals(b)
         """
 
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let userDiagnostics = ctx.diagnostics.diagnostics.filter { diagnostic in
             guard let file = diagnostic.primaryRange?.start.file else { return true }

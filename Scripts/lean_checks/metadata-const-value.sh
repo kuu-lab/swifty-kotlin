@@ -1,2 +1,2 @@
-run_lean_check '^CompilerCoreSemaTests\.MetadataConstValueCoderTests/' "$@"
-run_lean_check '^CompilerCoreSemaTests\.ImportedConstProducerContractTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.MetadataConstValueCoderTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.ImportedConstProducerContractTests/' "$@"
