@@ -28,7 +28,7 @@ def encodeKind : ParserProofs.RouteKind → UInt64
   | .unfilled => 4
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 -- @describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
 def run (input : Input) : Result :=
@@ -196,35 +196,27 @@ private def parsePath (words : List UInt64) : Option (List Nat × List UInt64) :
 
 private def parseImports : Nat → List UInt64 → Option (List ImportFact × List UInt64)
   | 0, rest => some ([], rest)
-  | count + 1, flags :: aliasWord :: rest =>
-    match parsePath rest with
-    | none => none
-    | some (path, remainingAfterPath) =>
-      match parseImports count remainingAfterPath with
-      | none => none
-      | some (imports, remaining) =>
-        some ({
-          path := path
-          aliasName := if bit1 flags then some aliasWord.toNat else none
-          isWildcard := bit0 flags
-        } :: imports, remaining)
+  | count + 1, flags :: aliasWord :: rest => do
+    let (path, remainingAfterPath) ← parsePath rest
+    let (imports, remaining) ← parseImports count remainingAfterPath
+    some ({
+      path := path
+      aliasName := if bit1 flags then some aliasWord.toNat else none
+      isWildcard := bit0 flags
+    } :: imports, remaining)
   | _ + 1, _ => none
 
 private def parseCandidates : Nat → List UInt64 → Option (List CandidateFact × List UInt64)
   | 0, rest => some ([], rest)
-  | count + 1, flags :: rest =>
-    match parsePath rest with
-    | none => none
-    | some (fqName, remainingAfterPath) =>
-      match parseCandidates count remainingAfterPath with
-      | none => none
-      | some (candidates, remaining) =>
-        some ({
-          fqName := fqName
-          isTopLevelNonExtensionFunction := bit0 flags
-          functionalLiteralFit := bit1 flags
-          probeViable := bit2 flags
-        } :: candidates, remaining)
+  | count + 1, flags :: rest => do
+    let (fqName, remainingAfterPath) ← parsePath rest
+    let (candidates, remaining) ← parseCandidates count remainingAfterPath
+    some ({
+      fqName := fqName
+      isTopLevelNonExtensionFunction := bit0 flags
+      functionalLiteralFit := bit1 flags
+      probeViable := bit2 flags
+    } :: candidates, remaining)
   | _ + 1, _ => none
 
 private def decodeFacts (words : Array UInt64) : Option Facts :=
@@ -238,21 +230,19 @@ private def decodeFacts (words : Array UInt64) : Option Facts :=
       | some (packagePath, importCountWord :: afterImportCount) =>
         match parseImports importCountWord.toNat afterImportCount with
         | none => none
-        | some (imports, candidateCountWord :: afterCandidateCount) =>
-          match parseCandidates candidateCountWord.toNat afterCandidateCount with
-          | none => none
-          | some (candidates, remaining) =>
-            if remaining.isEmpty then
-              some {
-                packagePath := packagePath
-                calleeName := if bit0 flags then some calleeWord.toNat else none
-                hasApplicableImplicitMembers := bit1 flags
-                hasFunctionalLiteralArgs := bit2 flags
-                imports := imports
-                candidates := candidates
-              }
-            else
-              none
+        | some (imports, candidateCountWord :: afterCandidateCount) => do
+          let (candidates, remaining) ← parseCandidates candidateCountWord.toNat afterCandidateCount
+          if remaining.isEmpty then
+            some {
+              packagePath := packagePath
+              calleeName := if bit0 flags then some calleeWord.toNat else none
+              hasApplicableImplicitMembers := bit1 flags
+              hasFunctionalLiteralArgs := bit2 flags
+              imports := imports
+              candidates := candidates
+            }
+          else
+            none
         | some (_, []) => none
       | some (_, []) => none
   | _ => none
@@ -461,7 +451,7 @@ structure ScanResult where
   decision : UInt64
   operationIndexPlusOne : UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -471,156 +461,88 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
     some ((((bytes.drop pos).take 8).zipIdx.foldl (fun acc pair => acc + pair.1.toNat * 256 ^ pair.2) 0), pos + 8)
   else none
 
-def readFlag (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (value, next) => some (value != 0, next)
+def readFlag (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) := do
+  let (value, next) ← readU64 bytes pos
+  some (value != 0, next)
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else none
+def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64 bytes pos
+  if afterLength + count <= bytes.length then do
+    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+    some (text, afterLength + count)
+  else none
 
 def readStrings (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readString bytes pos with
-    | none => none
-    | some (text, next) =>
-      match readStrings bytes next count with
-      | none => none
-      | some (texts, finish) => some (text :: texts, finish)
+  | count + 1 => do
+    let (text, next) ← readString bytes pos
+    let (texts, finish) ← readStrings bytes next count
+    some (text :: texts, finish)
 
-def readOptionalString (bytes : List UInt8) (pos : Nat) : Option (Option String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (present, afterFlag) =>
-    match readString bytes afterFlag with
-    | none => none
-    | some (text, next) =>
-      some (if present != 0 then some text else none, next)
+def readOptionalString (bytes : List UInt8) (pos : Nat) : Option (Option String × Nat) := do
+  let (present, afterFlag) ← readU64 bytes pos
+  let (text, next) ← readString bytes afterFlag
+  some (if present != 0 then some text else none, next)
 
 /-- Reads the eight library-entry fields; only consumed when the entry flag
     was set, so a missing tail fails the whole parse. -/
-def readLibraryFacts (bytes : List UInt8) (pos : Nat) : Option (LibraryFacts × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (adaptation, afterAdaptation) =>
-    match readFlag bytes afterAdaptation with
-    | none => none
-    | some (hasExtensionReceiver, afterReceiver) =>
-      match readFlag bytes afterReceiver with
-      | none => none
-      | some (methodIsStatic, afterStatic) =>
-        match readFlag bytes afterStatic with
-        | none => none
-        | some (methodIsConstructor, afterConstructor) =>
-          match readFlag bytes afterConstructor with
-          | none => none
-          | some (methodIsSuspend, afterSuspend) =>
-            match readString bytes afterSuspend with
-            | none => none
-            | some (owner, afterOwner) =>
-              match readString bytes afterOwner with
-              | none => none
-              | some (name, afterName) =>
-                match readFlag bytes afterName with
-                | none => none
-                | some (anyVarargDeclarations, finish) =>
-                  some (⟨adaptation, hasExtensionReceiver, methodIsStatic, methodIsConstructor,
-                    methodIsSuspend, owner, name, anyVarargDeclarations⟩, finish)
+def readLibraryFacts (bytes : List UInt8) (pos : Nat) : Option (LibraryFacts × Nat) := do
+  let (adaptation, afterAdaptation) ← readU64 bytes pos
+  let (hasExtensionReceiver, afterReceiver) ← readFlag bytes afterAdaptation
+  let (methodIsStatic, afterStatic) ← readFlag bytes afterReceiver
+  let (methodIsConstructor, afterConstructor) ← readFlag bytes afterStatic
+  let (methodIsSuspend, afterSuspend) ← readFlag bytes afterConstructor
+  let (owner, afterOwner) ← readString bytes afterSuspend
+  let (name, afterName) ← readString bytes afterOwner
+  let (anyVarargDeclarations, finish) ← readFlag bytes afterName
+  some (⟨adaptation, hasExtensionReceiver, methodIsStatic, methodIsConstructor,
+    methodIsSuspend, owner, name, anyVarargDeclarations⟩, finish)
 
-def readParameter (bytes : List UInt8) (pos : Nat) : Option (CandidateParameter × Nat) :=
-  match readString bytes pos with
-  | none => none
-  | some (descriptor, afterDescriptor) =>
-    match readFlag bytes afterDescriptor with
-    | none => none
-    | some (variadic, afterVariadic) =>
-      match readFlag bytes afterVariadic with
-      | none => none
-      | some (hasFallback, finish) =>
-        some (⟨descriptor, variadic, hasFallback⟩, finish)
+def readParameter (bytes : List UInt8) (pos : Nat) : Option (CandidateParameter × Nat) := do
+  let (descriptor, afterDescriptor) ← readString bytes pos
+  let (variadic, afterVariadic) ← readFlag bytes afterDescriptor
+  let (hasFallback, finish) ← readFlag bytes afterVariadic
+  some (⟨descriptor, variadic, hasFallback⟩, finish)
 
 def readParameters (bytes : List UInt8) (pos : Nat) : Nat → Option (List CandidateParameter × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readParameter bytes pos with
-    | none => none
-    | some (parameter, next) =>
-      match readParameters bytes next count with
-      | none => none
-      | some (parameters, finish) => some (parameter :: parameters, finish)
+  | count + 1 => do
+    let (parameter, next) ← readParameter bytes pos
+    let (parameters, finish) ← readParameters bytes next count
+    some (parameter :: parameters, finish)
 
-def readCandidate (bytes : List UInt8) (pos : Nat) : Option (Candidate × Nat) :=
-  match readString bytes pos with
-  | none => none
-  | some (name, afterName) =>
-    match readString bytes afterName with
-    | none => none
-    | some (receiver, afterReceiver) =>
-      match readU64 bytes afterReceiver with
-      | none => none
-      | some (parameterCount, afterCount) =>
-        match readParameters bytes afterCount parameterCount with
-        | none => none
-        | some (parameters, finish) =>
-          some (⟨name, receiver, parameters⟩, finish)
+def readCandidate (bytes : List UInt8) (pos : Nat) : Option (Candidate × Nat) := do
+  let (name, afterName) ← readString bytes pos
+  let (receiver, afterReceiver) ← readString bytes afterName
+  let (parameterCount, afterCount) ← readU64 bytes afterReceiver
+  let (parameters, finish) ← readParameters bytes afterCount parameterCount
+  some (⟨name, receiver, parameters⟩, finish)
 
 def readCandidates (bytes : List UInt8) (pos : Nat) : Nat → Option (List Candidate × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readCandidate bytes pos with
-    | none => none
-    | some (candidate, next) =>
-      match readCandidates bytes next count with
-      | none => none
-      | some (candidates, finish) => some (candidate :: candidates, finish)
+  | count + 1 => do
+    let (candidate, next) ← readCandidate bytes pos
+    let (candidates, finish) ← readCandidates bytes next count
+    some (candidate :: candidates, finish)
 
-def parseInput (bytes : List UInt8) : Option (Option LibraryFacts × Query × List Candidate) :=
-  match readU64 bytes 0 with
-  | none => none
-  | some (hasLibraryEntry, afterEntry) =>
-    match (if hasLibraryEntry != 0 then
-        match readLibraryFacts bytes afterEntry with
-        | none => none
-        | some (facts, next) => some (some facts, next)
-      else some (none, afterEntry)) with
-    | none => none
-    | some (libraryEntry, afterLibrary) =>
-      match readOptionalString bytes afterLibrary with
-      | none => none
-      | some (sourcePath, afterPath) =>
-        match readOptionalString bytes afterPath with
-        | none => none
-        | some (receiverReferenceName, afterReceiverName) =>
-          match readFlag bytes afterReceiverName with
-          | none => none
-          | some (receiverIsNullable, afterNullable) =>
-            match readString bytes afterNullable with
-            | none => none
-            | some (functionName, afterFunction) =>
-              match readU64 bytes afterFunction with
-              | none => none
-              | some (parameterCount, afterParameterCount) =>
-                match readStrings bytes afterParameterCount parameterCount with
-                | none => none
-                | some (parameterDescriptors, afterDescriptors) =>
-                  match readU64 bytes afterDescriptors with
-                  | none => none
-                  | some (operationCount, afterOperationCount) =>
-                    match readCandidates bytes afterOperationCount operationCount with
-                    | none => none
-                    | some (candidates, finish) =>
-                      if finish == bytes.length then
-                        some (libraryEntry, ⟨sourcePath, receiverReferenceName, receiverIsNullable,
-                          functionName, parameterDescriptors⟩, candidates)
-                      else none
+def parseInput (bytes : List UInt8) : Option (Option LibraryFacts × Query × List Candidate) := do
+  let (hasLibraryEntry, afterEntry) ← readU64 bytes 0
+  let (libraryEntry, afterLibrary) ← if hasLibraryEntry != 0 then do
+      let (facts, next) ← readLibraryFacts bytes afterEntry
+      pure (some facts, next)
+    else pure (none, afterEntry)
+  let (sourcePath, afterPath) ← readOptionalString bytes afterLibrary
+  let (receiverReferenceName, afterReceiverName) ← readOptionalString bytes afterPath
+  let (receiverIsNullable, afterNullable) ← readFlag bytes afterReceiverName
+  let (functionName, afterFunction) ← readString bytes afterNullable
+  let (parameterCount, afterParameterCount) ← readU64 bytes afterFunction
+  let (parameterDescriptors, afterDescriptors) ← readStrings bytes afterParameterCount parameterCount
+  let (operationCount, afterOperationCount) ← readU64 bytes afterDescriptors
+  let (candidates, finish) ← readCandidates bytes afterOperationCount operationCount
+  if finish == bytes.length then
+    some (libraryEntry, ⟨sourcePath, receiverReferenceName, receiverIsNullable,
+      functionName, parameterDescriptors⟩, candidates)
+  else none
 
 def encodeDecision : Target → Nat × Nat
   | .none => (0, 0)

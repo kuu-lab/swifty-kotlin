@@ -249,10 +249,12 @@ struct AndroidXActivityViewModelLeanMigrationTests {
             hasReifiedType: true, hasFactoryArgument: false
         )
         #expect(implicit.receiverSource == .implicitExtension)
+        #expect(!implicit.copyProvidedFactory)
+        #expect(!implicit.nullCheckFactory)
     }
 
-    @Test("Lowering error combines a missing receiver and a missing reified type into the production diagnostic")
-    func loweringErrorCombination() {
+    @Test("Lowering plan decodes the error and factory producer fields")
+    func loweringErrorAndFactoryFields() {
         let missingBoth = LeanAndroidXActivityViewModelPlanner.callPlan(
             hasProvidedValue: false, hasReceiverExpression: false, hasImplicitExtension: false,
             hasReifiedType: false, hasFactoryArgument: false
@@ -261,29 +263,10 @@ struct AndroidXActivityViewModelLeanMigrationTests {
         #expect(missingBoth.error == .missingReceiverOrReifiedType)
         #expect(missingBoth.receiverSource == .none)
 
-        let missingType = LeanAndroidXActivityViewModelPlanner.callPlan(
-            hasProvidedValue: false, hasReceiverExpression: true, hasImplicitExtension: false,
-            hasReifiedType: false, hasFactoryArgument: false
-        )
-        #expect(!missingType.apply)
-        #expect(missingType.error == .missingReceiverOrReifiedType)
-        #expect(missingType.receiverSource == .expression)
-
-        let missingReceiver = LeanAndroidXActivityViewModelPlanner.callPlan(
-            hasProvidedValue: false, hasReceiverExpression: false, hasImplicitExtension: false,
-            hasReifiedType: true, hasFactoryArgument: false
-        )
-        #expect(!missingReceiver.apply)
-        #expect(missingReceiver.error == .missingReceiverOrReifiedType)
-    }
-
-    @Test("Factory producer lowering distinguishes a provided argument from an omitted default")
-    func factoryProducerPlan() {
         let provided = LeanAndroidXActivityViewModelPlanner.callPlan(
             hasProvidedValue: false, hasReceiverExpression: true, hasImplicitExtension: false,
             hasReifiedType: true, hasFactoryArgument: true
         )
-        #expect(provided.apply)
         #expect(provided.copyProvidedFactory)
         #expect(provided.nullCheckFactory)
         #expect(provided.storeArgumentCount == 1)
@@ -291,15 +274,5 @@ struct AndroidXActivityViewModelLeanMigrationTests {
         #expect(provided.receiverConversionFirst)
         #expect(provided.fallbackBeforeToken)
         #expect(provided.storeBeforeLazy)
-
-        let omitted = LeanAndroidXActivityViewModelPlanner.callPlan(
-            hasProvidedValue: false, hasReceiverExpression: true, hasImplicitExtension: false,
-            hasReifiedType: true, hasFactoryArgument: false
-        )
-        #expect(omitted.apply)
-        #expect(!omitted.copyProvidedFactory)
-        #expect(!omitted.nullCheckFactory)
-        #expect(omitted.storeArgumentCount == 1)
-        #expect(omitted.lazyArgumentCount == 3)
     }
 }

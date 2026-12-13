@@ -1,5 +1,5 @@
 // KSP-1004: Map.contains is the key-membership operator and explicit extension call.
-// KUU-1597 Sema owner: pin Map.contains/in key binding, nullable key types, and delegated Map resolution; membership results stay in Scripts/diff_cases/stdlib_kotlin_collections_Map_contains.kt.
+// KUU-1597 Sema owner: pin Map.contains/in key binding, nullable key types, and delegated Map resolution.
 private data class EqualKey(val value: Int)
 
 private class CustomMap(private val backing: Map<String, Int?>) : Map<String, Int?> by backing
