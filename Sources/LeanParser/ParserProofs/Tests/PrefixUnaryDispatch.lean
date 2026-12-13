@@ -20,6 +20,6 @@ def bit (n : Nat) : Nat := 2 ^ n
 
 theorem plusplus_selects_prefix_mutation :
     puDispatch (bit 5) 0 = puActionPrefixMutation := by
-  native_decide
+  decide
 
 end ParserProofs.Tests.PrefixUnaryDispatch

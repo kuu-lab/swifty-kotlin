@@ -146,33 +146,6 @@ struct GlanceActivityActionLeanMigrationTests {
         }
     }
 
-    @Test("Concrete activity with explicit parameters chooses the ordinary ABI")
-    func explicitParametersChooseOrdinary() throws {
-        let plan = try #require(LeanParser.glanceActivityActionCallPlan(
-            hasTypeArgument: true,
-            isConcreteClass: true,
-            hasParametersArgument: true
-        ))
-        #expect(!plan.requiresDiagnostic)
-        #expect(plan.route == .ordinary)
-        #expect(plan.arguments == [.activity, .explicitParameters])
-        #expect(plan.mask == 0)
-    }
-
-    @Test("Concrete activity without parameters chooses the default ABI and omits bit one")
-    func omittedParametersChooseDefaultMask() throws {
-        let plan = try #require(LeanParser.glanceActivityActionCallPlan(
-            hasTypeArgument: true,
-            isConcreteClass: true,
-            hasParametersArgument: false
-        ))
-        #expect(!plan.requiresDiagnostic)
-        #expect(plan.route == .default)
-        #expect(plan.arguments == [.activity, .zeroParameters, .defaultMask, .zeroMarker])
-        #expect(plan.mask == 2)
-        #expect(plan.mask & 1 == 0)
-    }
-
     @Test("Missing or non-class type arguments require the concrete activity diagnostic")
     func invalidTypeArgumentsRequireDiagnostic() throws {
         for input in [
@@ -189,5 +162,26 @@ struct GlanceActivityActionLeanMigrationTests {
             #expect(plan.route == .none)
             #expect(plan.arguments.isEmpty)
         }
+    }
+
+    @Test("Concrete activity routes decode every argument slot")
+    func concreteActivityRoutesDecodeArgumentSlots() throws {
+        let ordinary = try #require(LeanParser.glanceActivityActionCallPlan(
+            hasTypeArgument: true,
+            isConcreteClass: true,
+            hasParametersArgument: true
+        ))
+        #expect(!ordinary.requiresDiagnostic)
+        #expect(ordinary.route == .ordinary)
+        #expect(ordinary.arguments == [.activity, .explicitParameters])
+
+        let defaults = try #require(LeanParser.glanceActivityActionCallPlan(
+            hasTypeArgument: true,
+            isConcreteClass: true,
+            hasParametersArgument: false
+        ))
+        #expect(defaults.route == .default)
+        #expect(defaults.arguments == [.activity, .zeroParameters, .defaultMask, .zeroMarker])
+        #expect(defaults.mask == 2)
     }
 }

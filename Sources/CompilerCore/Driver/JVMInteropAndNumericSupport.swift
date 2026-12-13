@@ -258,20 +258,17 @@ extension JVMFunctionBuilder {
 
 extension JVMProgramBuilder {
     func charSequenceInteropMethods(_ plan: JVMClassPlan, existing: [JVMFunction]) throws -> [JVMFunction] {
-        var visited: Set<SymbolID> = []
-        func inheritsCharSequence(_ symbol: SymbolID) -> Bool {
-            guard visited.insert(symbol).inserted else { return false }
-            for parent in sema.symbols.directSupertypes(for: symbol) {
-                if (try? className(parent)) == "kotlin/CharSequence" || inheritsCharSequence(parent) {
-                    return true
-                }
-            }
-            return false
-        }
-        guard inheritsCharSequence(plan.symbol) else { return [] }
+        guard !plan.methods.isEmpty || !plan.properties.isEmpty else { return [] }
+        let methods = plan.methods.map(\.1)
+        let properties = plan.properties.map { (name: $0.2.name, getter: $0.2.getter) }
+        let forwarders = try JVMCharSequenceInteropPlan.forwarders(
+            graph: charSequenceSupertypeGraph(root: plan.symbol),
+            isInterface: plan.isInterface,
+            methods: methods,
+            properties: properties,
+            existing: existing.map(\.reference)
+        )
 
-        var signatures = Set(existing.map { $0.reference.name + $0.reference.descriptor })
-        var functions: [JVMFunction] = []
         func forward(_ target: JVMForeignMethod, as name: String) throws -> JVMFunction {
             let builder = try nominalBuilder(plan, name: name, parameters: target.parameters, result: target.result)
             let arguments = Array(builder.locals.dropFirst().prefix(target.parameters.count))
@@ -285,21 +282,31 @@ extension JVMProgramBuilder {
             return function
         }
 
-        if let target = plan.methods.map(\.1).first(where: {
-            $0.name == "get" && $0.parameters == [.int] && $0.result == .char
-        }), !(plan.isInterface && target.isAbstract),
-           signatures.insert("charAt" + target.descriptor).inserted {
-            functions.append(try forward(target, as: "charAt"))
+        return try forwarders.map { forwarder in
+            let target = switch forwarder.bridge {
+            case .charAt: methods[forwarder.targetIndex]
+            case .length: properties[forwarder.targetIndex].getter
+            }
+            return try forward(target, as: forwarder.bridge.rawValue)
         }
+    }
 
-        if let target = plan.properties.map({ $0.2 }).first(where: {
-            $0.name == "length" && $0.getter.parameters.isEmpty && $0.getter.result == .int
-        })?.getter, !(plan.isInterface && target.isAbstract),
-           signatures.insert("length" + target.descriptor).inserted {
-            functions.append(try forward(target, as: "length"))
+    private func charSequenceSupertypeGraph(root: SymbolID) -> [JVMCharSequenceInteropPlan.SupertypeNode] {
+        var symbols = [root]
+        var indices = [root: 0]
+        var graph: [JVMCharSequenceInteropPlan.SupertypeNode] = []
+        while graph.count < symbols.count {
+            let symbol = symbols[graph.count]
+            let parents = sema.symbols.directSupertypes(for: symbol).map { parent in
+                if let index = indices[parent] { return index }
+                let index = symbols.count
+                indices[parent] = index
+                symbols.append(parent)
+                return index
+            }
+            graph.append(.init(isCharSequence: (try? className(symbol)) == "kotlin/CharSequence", parents: parents))
         }
-
-        return functions
+        return graph
     }
 }
 

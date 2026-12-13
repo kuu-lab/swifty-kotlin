@@ -19,7 +19,7 @@ example : plan (.parameter .primaryProperty) [.private, .abstract, .open, .val] 
     [⟨0, .conflict 1⟩, ⟨1, .abstractProperty⟩, ⟨1, .conflict 0⟩, ⟨2, .conflict 0⟩] := by
   decide
 
-example : plan (.parameter .primaryParameter) [.public, .vararg] =
+example : plan (.parameter .primaryParameter) [.«public», .vararg] =
     [⟨0, .parameterInapplicable⟩] := by decide
 
 example : plan (.parameter .inlineFunction) [.crossinline, .noinline] =
@@ -33,7 +33,7 @@ example : plan (.parameter .secondaryConstructor) [.var, .noinline, .vararg] =
     [⟨0, .valVar⟩, ⟨1, .inlineOnly⟩] := by decide
 
 example : plan .localInterface
-    [.funModifier, .public, .open, .abstract, .sealed, .expect, .actual, .val, .var] = [] := by decide
+    [.funModifier, .«public», .open, .abstract, .sealed, .expect, .actual, .val, .var] = [] := by decide
 
 example : plan .localInterface [.private, .external, .open, .inner, .internal, .protected, .private] =
     [⟨0, .localInterfaceFunctionInapplicable⟩, ⟨1, .localInterfaceClassInapplicable⟩,

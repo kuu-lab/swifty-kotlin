@@ -409,7 +409,7 @@ import Testing
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(
-            contentsOf: root.appendingPathComponent("Scripts/diff_cases/array_components.kt"),
+            contentsOf: root.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_components.kt"),
             encoding: .utf8
         )
         let expected = """
