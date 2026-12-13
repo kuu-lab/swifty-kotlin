@@ -13,7 +13,7 @@ struct CodegenBackendDataClassDoubleHashTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let source = root.appendingPathComponent("Scripts/diff_cases/data_class_double_hash_signed_zero.kt")
+        let source = root.appendingPathComponent("Tests/SharedFixtures/Kotlin/data_class_double_hash_signed_zero.kt")
         let output = FileManager.default.temporaryDirectory
             .appendingPathComponent("data-class-double-hash-\(UUID().uuidString)").path
         defer { try? FileManager.default.removeItem(atPath: output) }

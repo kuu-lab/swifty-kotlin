@@ -426,7 +426,8 @@ struct OverloadedGenericCallExpectedTypeTests {
         fun safeMemberMap(box: Box<String>?): String = box?.mapLike { it } ?: ""
         fun runBox(): String = runFoo("OK")
         fun box(): String = foo("OK")
-        """
+        """,
+            includeStdlib: true
         )
         #expect(
             !ctx.diagnostics.hasError,
@@ -442,7 +443,8 @@ struct OverloadedGenericCallExpectedTypeTests {
         fun <R> ambiguous(block: () -> R, marker: Int): R = block()
         val result: String = ambiguous({ "OK" }, TODO())
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)]
+            expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)],
+            includeStdlib: true
         )
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0003" },
@@ -462,7 +464,8 @@ struct OverloadedGenericCallExpectedTypeTests {
         fun kc(declaration: Decl): String = "nongeneric"
         fun <T : Any> kc(appDeclaration: Decl? = null): Int = 2
         fun test(): Any = kc { }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(
             !ctx.diagnostics.hasError,
@@ -496,7 +499,8 @@ struct OverloadedGenericCallExpectedTypeTests {
         fun <T : Any> baz(d: (() -> Unit)? = null): Int = 2
         fun test(): Int = baz { }
         """,
-            expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)]
+            expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)],
+            includeStdlib: true
         )
         #expect(
             ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-INFER" },
@@ -536,7 +540,8 @@ struct OverloadedGenericCallExpectedTypeTests {
                 cont.resume(ChannelResult.success(element))
             }
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(
             !ctx.diagnostics.hasError,

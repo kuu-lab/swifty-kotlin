@@ -1,8 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern lean_object *kswiftk_lean_klib_dependency_order(lean_object *words, size_t empty_name,
-                                                     size_t stdlib_name, uint8_t stdlib_present);
-
 size_t kswiftk_lean_parser_klib_dependency_order(const size_t *words, size_t count, size_t empty_name,
                                                size_t stdlib_name, uint8_t stdlib_present,
                                                size_t *output, size_t capacity) {
