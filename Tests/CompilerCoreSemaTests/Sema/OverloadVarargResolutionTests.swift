@@ -435,7 +435,7 @@ struct OverloadedConstructorSAMContextTests {
         fun interface Ordering<T> { fun compare(a: T, b: T): Int }
         \(holderDeclaration(comparatorPrimary: comparatorPrimary, capacityOverload: capacityOverload))
         \(body)
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
         return ctx
     }

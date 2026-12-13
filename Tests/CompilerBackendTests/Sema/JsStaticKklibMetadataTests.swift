@@ -25,7 +25,7 @@
                 }
             }
             """
-            let sourceInjected = try semaContext(from: librarySource + "\nfun use(): String = StaticHolder.message() + StaticHolder.computed", expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)])
+            let sourceInjected = try semaContext(from: librarySource + "\nfun use(): String = StaticHolder.message() + StaticHolder.computed", expecting: [.anySeverity("KSWIFTK-SEMA-OPT-IN", atLeast: true)], includeStdlib: true)
             let sourceWarnings = sourceInjected.diagnostics.diagnostics.filter {
                 $0.code == "KSWIFTK-SEMA-OPT-IN"
             }.map { "\($0.code):\($0.severity)" }.sorted()

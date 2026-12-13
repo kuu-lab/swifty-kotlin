@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.CollectionFallbackElementTypeTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.CollectionFallbackElementTypeTests/' "$@"
