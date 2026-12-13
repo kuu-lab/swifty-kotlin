@@ -4,7 +4,7 @@
 // Collection. KSwiftK used to expose these as synthetic/source-backed range
 // members anyway (a KSwiftK-only superset never re-examined across the
 // KSP-453/1529/1530 "Kotlinize" migrations). Correct usage goes through
-// toList() first -- see Scripts/diff_cases/range_basic.kt.
+
 
 fun main() {
     // ERROR: no direct toIntArray() on IntRange

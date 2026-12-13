@@ -15,7 +15,7 @@ struct DestinationCollectionHOFBoundsTests {
             listOf(1, 2).associateTo(mutableListOf()) { it to it * 3 }
             listOf(1, 2).filterTo(mutableMapOf<Int, Int>()) { it > 0 }
         }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
@@ -38,7 +38,7 @@ struct DestinationCollectionHOFBoundsTests {
             listOf(1, 2).associateTo(mutableMapOf<Int, Int>()) { it to it * 3 }
             mapOf(1 to 2).filterTo(mutableMapOf<Int, Int>()) { it.value > 0 }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected valid destination overloads to type-check, got: \(errors)")
@@ -56,7 +56,7 @@ struct DestinationCollectionHOFBoundsTests {
             listOf("a").mapTo(ArrayList<String>(5)) { it.length }
             mapOf(1 to "a").filterTo(mutableMapOf<Int, Int>()) { true }
         }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
@@ -84,7 +84,7 @@ struct DestinationCollectionHOFBoundsTests {
             listOf("a").associateTo(mutableMapOf<CharSequence, Number>()) { it to it.length }
             sequenceOf("x").filterNotTo(ArrayList<CharSequence>()) { true }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected supertype destinations to type-check, got: \(errors)")
@@ -99,7 +99,7 @@ struct DestinationCollectionHOFBoundsTests {
         fun <T> genericViolation(list: List<T>, dest: ArrayList<Int>) {
             list.filterTo(dest) { true }
         }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.message.contains("destination has type")
@@ -130,7 +130,8 @@ struct DestinationCollectionHOFBoundsTests {
                 }
             }
         }
-        """
+        """,
+            includeStdlib: true
         )
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
@@ -172,7 +173,8 @@ struct DestinationCollectionHOFBoundsTests {
             val stringDestination: MutableCollection<String> =
                 listOf("a", "b").filterTo(ArrayList(1)) { it.isNotEmpty() }
         }
-        """
+        """,
+            includeStdlib: true
         )
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
@@ -218,7 +220,7 @@ struct DestinationCollectionHOFBoundsTests {
             users.groupByTo(mutableMapOf<String, ArrayList<User>>()) { it.name }
             users.groupByTo(mutableMapOf<String, MutableList<String>>(), { it.name }, { it.age })
         }
-        """)
+        """, includeStdlib: true)
         try runSema(ctx)
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
@@ -253,7 +255,7 @@ struct DestinationCollectionHOFBoundsTests {
             users.groupByTo(mutableMapOf(), { it.name }, { it.age })
             users.associateByTo(LinkedHashMap<String, Any>()) { it.name }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected valid aggregate destinations to type-check, got: \(errors)")
@@ -277,7 +279,7 @@ struct DestinationCollectionHOFBoundsTests {
             scores.mapKeysTo(mutableMapOf()) { it.key + "!" }
             scores.mapValuesTo(mutableMapOf()) { it.value * 2 }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected deferred destination factories to type-check, got: \(errors)")
@@ -310,7 +312,7 @@ struct DestinationCollectionHOFBoundsTests {
             val d6 = mutableMapOf<Any, Number>()
             users.associateTo(d6) { it to it.length }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected supertype destinations on a custom List subtype to type-check, got: \(errors)")
@@ -327,7 +329,7 @@ struct DestinationCollectionHOFBoundsTests {
         fun violation(users: StringList) {
             users.associateWithTo(mutableMapOf<Int, Int>()) { it.length }
         }
-        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
         let boundErrors = ctx.diagnostics.diagnostics.filter {
             $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001"
@@ -345,7 +347,7 @@ struct DestinationCollectionHOFBoundsTests {
         fun pick() {
             listOf("a", "b").filterTo(ArrayList(1)) { it.length > 1 }
         }
-        """)
+        """, includeStdlib: true)
 
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected filterTo with ArrayList destination to type-check, got: \(errors)")
@@ -426,7 +428,7 @@ struct DestinationHOFRequiredLambdaTests {
             \(call)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(count: 1)])
+        let ctx = try semaContext(from: source, expecting: [.error(count: 1)], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.count == 1, "Expected exactly one rejection for \(call), got \(errors)")
         // SEMA-0002 when same-named overloads exist but none accepts the
@@ -451,7 +453,7 @@ struct DestinationHOFRequiredLambdaTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
             #expect(!errors.isEmpty, "Expected bad-arity destination calls to be rejected")
@@ -487,7 +489,7 @@ struct DestinationHOFRequiredLambdaTests {
             sq.filterNotNullTo(mutableListOf())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected well-formed destination calls to type-check, got \(errors)")
     }
@@ -529,7 +531,7 @@ struct SetDestinationHOFBindingTests {
             \(call)
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected \(call) to type-check, got \(errors)")
 
@@ -568,7 +570,7 @@ struct SetDestinationHOFBindingTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
             let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
             // Each call reports the bare-factory inference failure

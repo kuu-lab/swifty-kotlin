@@ -54,7 +54,7 @@ extension CompilerCoreTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0023", atLeast: true)], includeStdlib: true)
 
         // testInvokeOperatorResolvesForTopLevelPropertyCallee
 
@@ -158,7 +158,7 @@ extension CompilerCoreTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
 
         // testInvokeMemberCallOnBareFunctionType
         do {
