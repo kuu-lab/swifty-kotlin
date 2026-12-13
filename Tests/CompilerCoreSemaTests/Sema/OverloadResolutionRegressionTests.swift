@@ -199,7 +199,7 @@ struct OverloadResolutionByLambdaReturnTypeTests {
             """
         ]
 
-        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)])
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
         // testUnannotatedLambdaReturnTypeOverloadsRemainAmbiguous
         do {
@@ -322,7 +322,7 @@ struct OverloadResolutionByLambdaReturnTypeTests {
 
 
 
-    // Fixed (DEBT-SEMA-004, migrated from Scripts/diff_cases/error_type_inference.kt / DEBT-DIFF-006):
+    // Fixed (DEBT-SEMA-004, migrated from Tests/SharedFixtures/Kotlin/error_type_inference.kt / DEBT-DIFF-006):
     // Neither candidate is annotated with @OverloadResolutionByLambdaReturnType, and the lambda body
     // only reads the implicit `it` parameter, so its shape can't be fixed before an overload is picked.
     // kotlinc 2.4.0 rejects this with:
