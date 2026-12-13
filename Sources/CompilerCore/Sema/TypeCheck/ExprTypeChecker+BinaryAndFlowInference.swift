@@ -1612,28 +1612,7 @@ extension ExprTypeChecker {
     }
 
     func hasInvalidBuiltinCharArithmetic(op: BinaryOp, lhs: TypeID, rhs: TypeID, sema: SemaModule) -> Bool {
-        guard sema.types.makeNonNullable(lhs) == sema.types.charType
-            || sema.types.makeNonNullable(rhs) == sema.types.charType
-        else { return false }
-        switch op {
-        case .add:
-            let rhsIsNonNullNothing: Bool = {
-                if case .nothing(.nonNull) = sema.types.kind(of: rhs) {
-                    return true
-                }
-                return false
-            }()
-            return !(lhs == sema.types.charType
-                && (rhs == sema.types.intType || rhsIsNonNullNothing
-                    || (sema.types.isString(rhs) && sema.types.isDefinitelyNonNull(rhs))))
-                && !sema.types.isString(lhs)
-        case .subtract:
-            return !(lhs == sema.types.charType && (rhs == sema.types.intType || rhs == sema.types.charType))
-        case .multiply, .divide, .modulo:
-            return true
-        default:
-            return false
-        }
+        BuiltinCompoundAssignmentPolicy.invalidCharArithmetic(op: op, lhs: lhs, rhs: rhs, types: sema.types)
     }
 
     private func isStepReceiverType(
