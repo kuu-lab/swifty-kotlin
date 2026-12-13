@@ -571,44 +571,74 @@ extension NativeEmitter {
             }
             return state.zeroValue
         case let .symbolRef(symbol):
-            if let parameter = parameterValues[symbol] {
-                return parameter
-            }
-            if let internalFunction = internalFunctions[symbol],
-               let functionPointer = bindings.buildPtrToInt(
-                   state.builder,
-                   value: internalFunction.value,
-                   type: state.int64Type,
-                   name: nameCounter.nextName("fn_ptr_")
-               )
-            {
-                return functionPointer
-            }
-            if let globalPtr = globalVariables[symbol] {
-                guard let loaded = bindings.buildLoad(
-                    state.builder,
-                    type: state.int64Type,
-                    pointer: globalPtr,
-                    name: nameCounter.nextName("global_load_")
-                ) else {
+            var hasInternalFunction = internalFunctions[symbol] != nil
+            var hasGlobal = globalVariables[symbol] != nil
+            var hasExternalFunction = true
+            while true {
+                let plan = LeanNativeSymbolRefResolutionPlanner.authoritativePlan(
+                    hasParameter: parameterValues[symbol] != nil,
+                    hasInternalFunction: hasInternalFunction,
+                    hasGlobal: hasGlobal,
+                    hasExternalFunction: hasExternalFunction
+                )
+                switch plan.candidate {
+                case .parameter:
+                    return parameterValues[symbol] ?? state.zeroValue
+                case .internalFunction:
+                    if let internalFunction = internalFunctions[symbol],
+                       let functionPointer = bindings.buildPtrToInt(
+                           state.builder,
+                           value: internalFunction.value,
+                           type: state.int64Type,
+                           name: nameCounter.nextName("fn_ptr_")
+                       )
+                    {
+                        return functionPointer
+                    }
+                    if plan.failureAction == .continueSearch {
+                        hasInternalFunction = false
+                        continue
+                    }
+                    return state.zeroValue
+                case .global:
+                    guard let globalPtr = globalVariables[symbol],
+                          let loaded = bindings.buildLoad(
+                              state.builder,
+                              type: state.int64Type,
+                              pointer: globalPtr,
+                              name: nameCounter.nextName("global_load_")
+                          )
+                    else {
+                        if plan.failureAction == .continueSearch {
+                            hasGlobal = false
+                            continue
+                        }
+                        return state.zeroValue
+                    }
+                    return bridgeRuntimeRawToStringAggregateIfNeeded(
+                        loaded,
+                        suffix: nameCounter.nextName("global_")
+                    ) ?? loaded
+                case .externalFunction:
+                    if let externFn = declareExternalSymbolFunction(symbol),
+                       let functionPointer = bindings.buildPtrToInt(
+                           state.builder,
+                           value: externFn.value,
+                           type: state.int64Type,
+                           name: nameCounter.nextName("extern_fn_ptr_")
+                       )
+                    {
+                        return functionPointer
+                    }
+                    if plan.failureAction == .continueSearch {
+                        hasExternalFunction = false
+                        continue
+                    }
+                    return state.zeroValue
+                case .zero:
                     return state.zeroValue
                 }
-                return bridgeRuntimeRawToStringAggregateIfNeeded(
-                    loaded,
-                    suffix: nameCounter.nextName("global_")
-                ) ?? loaded
             }
-            if let externFn = declareExternalSymbolFunction(symbol),
-               let functionPointer = bindings.buildPtrToInt(
-                   state.builder,
-                   value: externFn.value,
-                   type: state.int64Type,
-                   name: nameCounter.nextName("extern_fn_ptr_")
-               )
-            {
-                return functionPointer
-            }
-            return state.zeroValue
         case let .temporary(raw):
             return bindings.constInt(
                 state.int64Type,

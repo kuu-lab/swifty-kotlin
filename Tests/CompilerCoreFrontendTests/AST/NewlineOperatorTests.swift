@@ -5,6 +5,17 @@ import Testing
 
 @Suite
 struct NewlineOperatorTests {
+    @Test func generatedContinuationBoundaryHandlesMissingAndPresentNextToken() throws {
+        let boundary = try #require(LeanParser.runScan(ContinuationBoundaryInput(
+            previous: [], nextFirst: 0, nextSecond: 0, oracle: 0
+        )))
+        let continuation = try #require(LeanParser.runScan(ContinuationBoundaryInput(
+            previous: [], nextFirst: 6, nextSecond: 0, oracle: 0
+        )))
+        #expect(!boundary.continues)
+        #expect(continuation.continues)
+    }
+
     @Test(arguments: ["return@action total", "if (ready) return@action total", "return@action left plus right"])
     func labeledReturnDoesNotAbsorbFollowingStatement(source: String) {
         let previous = lex(source).tokens.dropLast()
@@ -72,6 +83,9 @@ struct NewlineOperatorTests {
         let labeledPrevious = lex("loop@ do { value = \"x\" }").tokens.dropLast()
         #expect(BuildASTPhase.isContinuationBoundary(previousTail: labeledPrevious, nextHead: next))
 
+        let multipleLabeledPrevious = lex("outer@ loop@ do { value = \"x\" }").tokens.dropLast()
+        #expect(BuildASTPhase.isContinuationBoundary(previousTail: multipleLabeledPrevious, nextHead: next))
+
         let unrelatedBlock = lex("if (ready) { value = \"x\" }").tokens.dropLast()
         #expect(!BuildASTPhase.isContinuationBoundary(previousTail: unrelatedBlock, nextHead: next))
     }
@@ -119,7 +133,7 @@ struct NewlineOperatorTests {
             \(op) 2
             println(n)
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(context.ast)
@@ -149,7 +163,7 @@ struct NewlineOperatorTests {
             "fun main() { val f = {\n var n = 1\n \(tail)\n n\n} }",
             "fun main() { fun local() {\n var n = 1\n \(tail)\n println(n)\n} }",
         ] {
-            let context = makeContextFromSource(source)
+            let context = makeContextFromSource(source, includeStdlib: true)
             try runFrontend(context)
             #expect(context.diagnostics.hasError, "Expected a parse error for \(tail)")
         }
@@ -266,7 +280,7 @@ struct NewlineOperatorTests {
                     -> 3
             }
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
     }
@@ -345,7 +359,7 @@ struct NewlineOperatorTests {
             {}
             return "OK"
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(context.ast)
@@ -403,7 +417,7 @@ struct NewlineOperatorTests {
             val y = rootSize() shr local
             return x + y
         }
-        """)
+        """, includeStdlib: true)
         try runFrontend(context)
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics.map(\.message))")
         let ast = try #require(context.ast)

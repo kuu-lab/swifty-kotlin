@@ -57,13 +57,13 @@ extension CallTypeChecker {
         interner: StringInterner,
         allowSyntacticRangeExpression: Bool = false
     ) -> TypeID? {
-        guard let rangeKind = sourceLevelRangeMemberReceiverKind(
+        guard let rangeKind = leanRangeSourceMemberResolution(
             receiverExpr: receiverExpr,
             receiverType: receiverType,
             sema: sema,
             interner: interner,
             allowSyntacticRangeExpression: allowSyntacticRangeExpression
-        ) else {
+        ).lookupTypeKind else {
             return nil
         }
 
@@ -113,54 +113,59 @@ extension CallTypeChecker {
         interner: StringInterner,
         allowSyntacticRangeExpression: Bool = false
     ) -> MemberDispatchReceiverKind? {
-        let kind = sourceLevelRangeMemberMarkerKind(
+        leanRangeSourceMemberResolution(
             receiverExpr: receiverExpr,
             receiverType: receiverType,
             sema: sema,
             interner: interner,
             allowSyntacticRangeExpression: allowSyntacticRangeExpression
-        )
-        return MemberRuntimeDispatch.memberCallReceiverKind(
-            kind,
-            receiverExpr: receiverExpr,
-            ast: driver.ast
-        )
+        ).receiverKind
     }
 
-    private func sourceLevelRangeMemberMarkerKind(
+    private func leanRangeSourceMemberResolution(
         receiverExpr: ExprID,
         receiverType: TypeID,
         sema: SemaModule,
         interner: StringInterner,
-        allowSyntacticRangeExpression: Bool = false
-    ) -> MemberDispatchReceiverKind? {
+        allowSyntacticRangeExpression: Bool
+    ) -> LeanRangeSourceMemberResolution {
         let nonNullReceiverType = sema.types.makeNonNullable(receiverType)
+        var hasClassType = false
+        var nominalKind: MemberDispatchReceiverKind?
         if let (_, symbol) = resolveClassTypeSymbol(nonNullReceiverType, sema: sema) {
-            return MemberRuntimeDispatch.rangeReceiverKind(forClassSymbol: symbol, interner: interner)
+            hasClassType = true
+            nominalKind = MemberRuntimeDispatch.rangeReceiverKind(forClassSymbol: symbol, interner: interner)
         }
-
-        guard sema.bindings.isRangeExpr(receiverExpr) || allowSyntacticRangeExpression else {
-            return nil
-        }
-        if sema.bindings.isFloatingPointRangeExpr(receiverExpr) {
-            return nil
-        }
-        if sema.bindings.isCharRangeExpr(receiverExpr) {
-            return .charRange
-        }
-        if sema.bindings.isULongRangeExpr(receiverExpr) || nonNullReceiverType == sema.types.ulongType {
-            return .ulongRange
-        }
-        if sema.bindings.isUIntRangeExpr(receiverExpr) || nonNullReceiverType == sema.types.uintType {
-            return .uintRange
-        }
-        if nonNullReceiverType == sema.types.longType {
-            return .longRange
-        }
+        let primitiveType: LeanRangeSourceMemberResolutionPlanner.PrimitiveType
         if nonNullReceiverType == sema.types.intType {
-            return .intRange
+            primitiveType = .int
+        } else if nonNullReceiverType == sema.types.longType {
+            primitiveType = .long
+        } else if nonNullReceiverType == sema.types.uintType {
+            primitiveType = .uint
+        } else if nonNullReceiverType == sema.types.ulongType {
+            primitiveType = .ulong
+        } else {
+            primitiveType = .none
         }
-        return nil
+        let isDownTo: Bool = {
+            guard case let .binary(op, _, _, _) = driver.ast.arena.expr(receiverExpr), op == .downTo else {
+                return false
+            }
+            return true
+        }()
+        return LeanRangeSourceMemberResolutionPlanner.resolve(
+            hasClassType: hasClassType,
+            nominalKind: nominalKind,
+            isRangeExpr: sema.bindings.isRangeExpr(receiverExpr),
+            allowSyntacticRangeExpression: allowSyntacticRangeExpression,
+            isFloatingPointRangeExpr: sema.bindings.isFloatingPointRangeExpr(receiverExpr),
+            isCharRangeExpr: sema.bindings.isCharRangeExpr(receiverExpr),
+            isULongRangeExpr: sema.bindings.isULongRangeExpr(receiverExpr),
+            isUIntRangeExpr: sema.bindings.isUIntRangeExpr(receiverExpr),
+            primitiveType: primitiveType,
+            isDownTo: isDownTo
+        )
     }
 
     func collectRangeSourceExtensionCandidates(

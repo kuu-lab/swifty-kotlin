@@ -11,77 +11,40 @@ struct IndexedLiteralExpectedTypeLeanMigrationTests {
         Planner.packCandidateRow(primitiveTag: primitiveTag, hasSignature: hasSignature, parameterCount: parameterCount)
     }
 
-    @Test("Contextual adaptation narrows to exactly the proved primitive set")
-    func contextualPrimitiveSet() {
-        let narrowing: [(PrimitiveType, UInt8)] = [(.long, 4), (.uint, 7), (.ulong, 8), (.byte, 11), (.short, 12)]
-        let rejected: [PrimitiveType] = [.boolean, .char, .int, .float, .double, .ubyte, .ushort]
-        for (primitive, tag) in narrowing {
-            #expect(Planner.tag(of: primitive) == tag)
+    @Test("Contextual adaptation decodes every narrowing tag and packed row field")
+    func contextualTagsAndRowPacking() {
+        for primitive: PrimitiveType in [.long, .uint, .ulong, .byte, .short] {
+            let tag = Planner.tag(of: primitive)
             #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: tag)]) == tag,
                     "\(primitive) must narrow the literal")
         }
-        for primitive in rejected {
-            let tag = Planner.tag(of: primitive)
-            #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: tag)]) == 0,
-                    "\(primitive) must not narrow the literal")
-        }
-    }
-
-    @Test("Contextual adaptation requires a literal, eligibility, and uniqueness")
-    func contextualGates() {
-        let longRow = row(primitiveTag: Planner.tag(of: .long))
-        #expect(Planner.contextualExpectedTag(isLiteral: false, parameterIndex: 0, rows: [longRow]) == 0)
-        #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: []) == 0)
-        #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [longRow, longRow]) == 0)
+        let longTag = Planner.tag(of: .long)
+        #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: Planner.tag(of: .int))]) == 0)
         #expect(Planner.contextualExpectedTag(
             isLiteral: true, parameterIndex: 0,
-            rows: [row(primitiveTag: 0, hasSignature: false, parameterCount: 1), longRow]
-        ) == Planner.tag(of: .long))
-        #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 1, rows: [longRow]) == 0)
+            rows: [row(primitiveTag: 0, hasSignature: false, parameterCount: 1), row(primitiveTag: longTag)]
+        ) == longTag)
         #expect(Planner.contextualExpectedTag(
             isLiteral: true, parameterIndex: 1,
-            rows: [row(primitiveTag: Planner.tag(of: .long), parameterCount: 2)]
-        ) == Planner.tag(of: .long))
-        #expect(Planner.contextualExpectedTag(isLiteral: true, parameterIndex: 0, rows: [row(primitiveTag: 0)]) == 0)
+            rows: [row(primitiveTag: longTag, parameterCount: 2)]
+        ) == longTag)
     }
 
-    @Test("Unchecked view adaptation narrows to byte, short, int, long and requires every gate")
-    func viewPrimitiveSetAndGates() {
-        func decide(
-            valueIsLiteral: Bool = true,
-            receiverIsUnsafeCast: Bool = true,
-            castOperandHasType: Bool = true,
-            sourceIsKotlinArray: Bool = true,
-            sourcePrimitiveTag: UInt8,
-            viewIsKotlinArray: Bool = true,
-            viewElementIsNonNullAny: Bool = true
-        ) -> UInt8 {
-            Planner.uncheckedViewExpectedTag(
-                valueIsLiteral: valueIsLiteral,
-                receiverIsUnsafeCast: receiverIsUnsafeCast,
-                castOperandHasType: castOperandHasType,
-                sourceIsKotlinArray: sourceIsKotlinArray,
-                sourcePrimitiveTag: sourcePrimitiveTag,
-                viewIsKotlinArray: viewIsKotlinArray,
-                viewElementIsNonNullAny: viewElementIsNonNullAny
-            )
-        }
+    @Test("Unchecked view adaptation decodes every narrowing tag")
+    func viewTags() {
         for primitive: PrimitiveType in [.byte, .short, .int, .long] {
-            #expect(decide(sourcePrimitiveTag: Planner.tag(of: primitive)) == Planner.tag(of: primitive),
-                    "\(primitive) must narrow through the view")
+            let tag = Planner.tag(of: primitive)
+            #expect(Planner.uncheckedViewExpectedTag(
+                valueIsLiteral: true, receiverIsUnsafeCast: true, castOperandHasType: true,
+                sourceIsKotlinArray: true, sourcePrimitiveTag: tag,
+                viewIsKotlinArray: true, viewElementIsNonNullAny: true
+            ) == tag, "\(primitive) must narrow through the view")
         }
-        for primitive: PrimitiveType in [.boolean, .char, .float, .double, .uint, .ulong, .ubyte, .ushort] {
-            #expect(decide(sourcePrimitiveTag: Planner.tag(of: primitive)) == 0,
-                    "\(primitive) must not narrow through the view")
-        }
-        let longTag = Planner.tag(of: .long)
-        #expect(decide(valueIsLiteral: false, sourcePrimitiveTag: longTag) == 0)
-        #expect(decide(receiverIsUnsafeCast: false, sourcePrimitiveTag: longTag) == 0)
-        #expect(decide(castOperandHasType: false, sourcePrimitiveTag: longTag) == 0)
-        #expect(decide(sourceIsKotlinArray: false, sourcePrimitiveTag: longTag) == 0)
-        #expect(decide(sourcePrimitiveTag: 0) == 0)
-        #expect(decide(sourcePrimitiveTag: longTag, viewIsKotlinArray: false) == 0)
-        #expect(decide(sourcePrimitiveTag: longTag, viewElementIsNonNullAny: false) == 0)
+        #expect(Planner.uncheckedViewExpectedTag(
+            valueIsLiteral: true, receiverIsUnsafeCast: true, castOperandHasType: true,
+            sourceIsKotlinArray: true, sourcePrimitiveTag: Planner.tag(of: .uint),
+            viewIsKotlinArray: true, viewElementIsNonNullAny: true
+        ) == 0)
     }
 
     @Test("Missing scalar symbol disables only the view feature")

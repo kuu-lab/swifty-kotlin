@@ -28,15 +28,6 @@ struct BundledPredeclareRow {
     var shells: [String] = []
     var firstShellTypeParameter: String?
 
-    func nominalName(of decl: Decl) -> InternedString? {
-        switch decl {
-        case let .classDecl(decl): kind == .interfaceOnly ? nil : decl.name
-        case let .interfaceDecl(decl): kind == .classOnly ? nil : decl.name
-        case let .objectDecl(decl): kind == .any ? decl.name : nil
-        case let .typeAliasDecl(decl): kind == .any ? decl.name : nil
-        case .funDecl, .propertyDecl, .enumEntryDecl: nil
-        }
-    }
 }
 
 extension BundledPredeclareRow {
@@ -112,6 +103,66 @@ extension BundledPredeclareRow {
     ]
 }
 
+private func leanBundledPredeclareRowKind(_ kind: BundledPredeclareRow.DeclKind) -> LeanBundledPredeclareRowKind {
+    switch kind {
+    case .classOnly: .classOnly
+    case .interfaceOnly: .interfaceOnly
+    case .classOrInterface: .classOrInterface
+    case .any: .any
+    }
+}
+
+private func leanBundledPredeclareInput(
+    rows: [BundledPredeclareRow],
+    ast: ASTModule,
+    fileScopes: [Int32: FileScope],
+    sourceManager: SourceManager,
+    interner: StringInterner
+) -> (rows: [LeanBundledPredeclareRowInput], files: [LeanBundledPredeclareFileInput]) {
+    let inputRows = rows.map { row in
+        LeanBundledPredeclareRowInput(
+            packageFQName: row.packageFQName,
+            kind: leanBundledPredeclareRowKind(row.kind),
+            names: row.names,
+            paths: row.paths,
+            basenameNominals: row.basenameNominals
+                .map { LeanBundledPredeclareBasenameNominal(basename: $0.key, nominal: $0.value) }
+                .sorted { $0.basename < $1.basename },
+            bundledStdlibOnly: row.bundledStdlibOnly,
+            skipFileIfDefined: row.skipFileIfDefined,
+            skipSweepIfDefined: row.skipSweepIfDefined,
+            shells: row.shells,
+            firstShellTypeParameter: row.firstShellTypeParameter
+        )
+    }
+    let inputFiles = ast.sortedFiles.map { file in
+        var decls: [LeanBundledPredeclareDeclInput] = []
+        for declID in file.topLevelDecls {
+            guard let decl = ast.arena.decl(declID) else { continue }
+            switch decl {
+            case let .classDecl(declaration):
+                decls.append(LeanBundledPredeclareDeclInput(kind: .class, name: interner.resolve(declaration.name)))
+            case let .interfaceDecl(declaration):
+                decls.append(LeanBundledPredeclareDeclInput(kind: .interface, name: interner.resolve(declaration.name)))
+            case let .objectDecl(declaration):
+                decls.append(LeanBundledPredeclareDeclInput(kind: .object, name: interner.resolve(declaration.name)))
+            case let .typeAliasDecl(declaration):
+                decls.append(LeanBundledPredeclareDeclInput(kind: .typeAlias, name: interner.resolve(declaration.name)))
+            case .funDecl, .propertyDecl, .enumEntryDecl:
+                break
+            }
+        }
+        return LeanBundledPredeclareFileInput(
+            packageFQName: file.packageFQName.map { interner.resolve($0) },
+            path: sourceManager.path(of: file.fileID),
+            isBundledStdlib: sourceManager.origin(of: file.fileID)?.isBundledStdlib == true,
+            hasFileScope: fileScopes[file.fileID.rawValue] != nil,
+            decls: decls
+        )
+    }
+    return (inputRows, inputFiles)
+}
+
 extension DataFlowSemaPhase {
     func predeclareNominalTypeHeaders(
         file: ASTFile,
@@ -161,54 +212,61 @@ extension DataFlowSemaPhase {
         func intern(_ names: [String]) -> [InternedString] {
             names.map { interner.intern($0) }
         }
-        for row in BundledPredeclareRow.early {
+
+        let input = leanBundledPredeclareInput(
+            rows: BundledPredeclareRow.early,
+            ast: ast,
+            fileScopes: fileScopes,
+            sourceManager: sourceManager,
+            interner: interner
+        )
+        let plan = requireLeanResult(LeanParser.bundledPredeclarePlan(rows: input.rows, files: input.files))
+        // Lean supplies the static row/file schedule. Symbol lookups stay at their original
+        // execution points because they can materialize lazy imports and allocate SymbolIDs.
+        for (row, rowPlan) in zip(input.rows, plan.rows) {
             let packageFQName = intern(row.packageFQName)
-            let rowTargets = Set(intern(row.names))
+            _ = intern(row.names)
             let skipFileFQName = intern(row.skipFileIfDefined)
-            let ownedBeforeSweep = !row.skipSweepIfDefined.isEmpty
-                && symbols.lookup(fqName: intern(row.skipSweepIfDefined)) != nil
-            for file in ast.sortedFiles where !ownedBeforeSweep {
-                guard packageFQName.isEmpty || file.packageFQName == packageFQName,
-                      !row.bundledStdlibOnly || sourceManager.origin(of: file.fileID)?.isBundledStdlib == true
-                else { continue }
-                var targets = rowTargets
-                var ownerFQName = skipFileFQName
-                if !row.paths.isEmpty || !row.basenameNominals.isEmpty {
-                    let path = sourceManager.path(of: file.fileID)
-                    guard row.paths.isEmpty || row.paths.contains(path) else { continue }
-                    if !row.basenameNominals.isEmpty {
-                        let basename = path.split(separator: "/").last.map(String.init) ?? ""
-                        guard let nominal = row.basenameNominals[basename] else { continue }
-                        let nominalName = interner.intern(nominal)
-                        targets = [nominalName]
+            let skipSweepFQName = row.skipSweepIfDefined.isEmpty ? [] : intern(row.skipSweepIfDefined)
+            let ownedBeforeSweep = rowPlan.hasSkipSweepQuery && symbols.lookup(fqName: skipSweepFQName) != nil
+            let fileActions = Dictionary(uniqueKeysWithValues: rowPlan.fileActions.map { ($0.fileIndex, $0) })
+            let basenameInternActions = Dictionary(uniqueKeysWithValues: rowPlan.basenameNominalInternActions.map {
+                ($0.fileIndex, $0.basenameNominalIndex)
+            })
+            if !ownedBeforeSweep {
+                var internedBasenameNominals: [Int: InternedString] = [:]
+                for fileIndex in ast.sortedFiles.indices {
+                    let file = ast.sortedFiles[fileIndex]
+                    if let basenameNominalIndex = basenameInternActions[fileIndex] {
+                        internedBasenameNominals[basenameNominalIndex] = interner.intern(
+                            row.basenameNominals[basenameNominalIndex].nominal
+                        )
+                    }
+                    guard let action = fileActions[fileIndex] else { continue }
+                    guard let fileScope = fileScopes[file.fileID.rawValue] else { continue }
+                    var ownerFQName = skipFileFQName
+                    if action.ownerKind == .basenameNominal, let basenameNominalIndex = action.basenameNominalIndex,
+                       let nominalName = internedBasenameNominals[basenameNominalIndex] {
                         ownerFQName = packageFQName + [nominalName]
                     }
+                    if !ownerFQName.isEmpty, symbols.lookup(fqName: ownerFQName) != nil {
+                        continue
+                    }
+                    predeclareNominalTypeHeaders(
+                        file: file, ast: ast, symbols: symbols, scope: fileScope,
+                        sourceManager: sourceManager, diagnostics: diagnostics,
+                        interner: interner, into: &predeclared
+                    )
                 }
-                guard let fileScope = fileScopes[file.fileID.rawValue],
-                      targets.isEmpty || file.topLevelDecls.contains(where: { declID in
-                          guard let decl = ast.arena.decl(declID), let name = row.nominalName(of: decl) else {
-                              return false
-                          }
-                          return targets.contains(name)
-                      })
-                else { continue }
-                if !ownerFQName.isEmpty, symbols.lookup(fqName: ownerFQName) != nil {
-                    continue
-                }
-                predeclareNominalTypeHeaders(
-                    file: file, ast: ast, symbols: symbols, scope: fileScope,
-                    sourceManager: sourceManager, diagnostics: diagnostics,
-                    interner: interner, into: &predeclared
-                )
             }
-            for (index, name) in row.shells.enumerated() {
-                let shellName = interner.intern(name)
+            for shellAction in rowPlan.shellActions {
+                let shellName = interner.intern(row.shells[shellAction.shellIndex])
                 let fqName = packageFQName + [shellName]
                 let shell = symbols.lookup(fqName: fqName) ?? symbols.define(
                     kind: .class, name: shellName, fqName: fqName,
                     declSite: nil, visibility: .public, flags: [.synthetic]
                 )
-                guard index == 0, let typeParameter = row.firstShellTypeParameter,
+                guard shellAction.hasTypeParameter, let typeParameter = row.firstShellTypeParameter,
                       types.nominalTypeParameterSymbols(for: shell).isEmpty
                 else { continue }
                 let parameterName = interner.intern(typeParameter)
