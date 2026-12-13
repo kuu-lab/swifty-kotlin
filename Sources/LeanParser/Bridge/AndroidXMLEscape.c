@@ -2,8 +2,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-extern lean_object *kswiftk_lean_android_xml_escape_compute(lean_obj_arg input);
-
 uint8_t *kswiftk_lean_parser_android_xml_escape(const uint8_t *bytes, size_t count,
                                                size_t *output_count) {
     if (!kswiftk_lean_bridge_prepare_thread()) return NULL;
