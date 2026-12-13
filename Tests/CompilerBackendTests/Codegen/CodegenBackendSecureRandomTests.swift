@@ -12,7 +12,7 @@ struct CodegenBackendSecureRandomTests {
     // convenience overload — real Java/Kotlin's SecureRandom.getInstance always requires an
     // algorithm name argument, so the JVM kotlinc reference can never compile this case (it
     // fails with "none of the following candidates is applicable"). Moved from
-    // Scripts/diff_cases/secure_random.kt (DEBT-DIFF-005).
+    // Tests/SharedFixtures/Kotlin/secure_random.kt (DEBT-DIFF-005).
     @Test
     func testCodegenCompilesSecureRandomNoArgGetInstance() throws {
         let source = """

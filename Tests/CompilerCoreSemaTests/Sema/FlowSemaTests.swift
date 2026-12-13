@@ -198,14 +198,14 @@ struct FlowSemaTests {
 
     private func cleanCtx() throws -> CompilationContext {
         if let cached = Self._cleanCtx { return cached }
-        let ctx = try semaContext(from: Self.cleanSources)
+        let ctx = try semaContext(from: Self.cleanSources, includeStdlib: true)
         Self._cleanCtx = ctx
         return ctx
     }
 
     private func errorCtx() throws -> CompilationContext {
         if let cached = Self._errorCtx { return cached }
-        let ctx = try semaContext(from: Self.errorSources, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: Self.errorSources, expecting: [.error(atLeast: true)], includeStdlib: true)
         Self._errorCtx = ctx
         return ctx
     }
@@ -352,7 +352,8 @@ struct FlowSemaTests {
             val ch = produce { source.collect { v -> send(v) } }
             val implicit = produce { source.collect { send(it) } }
         }
-        """
+        """,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -396,7 +397,8 @@ struct FlowSemaTests {
                 }
             }
             """
-        ]
+        ],
+            includeStdlib: true
         )
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0024", in: ctx)
@@ -429,7 +431,8 @@ struct FlowSemaTests {
                 }
             }
             """
-        ]
+        ],
+            includeStdlib: true
         )
         assertNoDiagnostic("KSWIFTK-SEMA-0002", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0023", in: ctx)
@@ -466,7 +469,7 @@ struct FlowSemaTests {
             }
             """
         ]
-        let ctx = try semaContext(from: sources, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        let ctx = try semaContext(from: sources, includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 

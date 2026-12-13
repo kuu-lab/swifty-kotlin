@@ -1,4 +1,4 @@
-import ParserProofs.TailrecPlan
+import ParserProofs.KIRCore
 
 set_option warningAsError true
 
