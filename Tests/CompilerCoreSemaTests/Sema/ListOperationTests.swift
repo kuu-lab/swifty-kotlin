@@ -39,7 +39,7 @@ struct ListOfExpectedTypeTests {
                 .replacingOccurrences(of: "take", with: "take\(index)") + "\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         for (input, range) in zip(invalidSources, ranges) {
             #expect(errors.contains {
@@ -86,13 +86,13 @@ struct ListOfExpectedTypeTests {
             input.replacingOccurrences(of: "good", with: "good\(index)")
                 .replacingOccurrences(of: "take", with: "take\(index)")
         }.joined(separator: "\n")
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(source): \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func explicitTypeArgumentPreservesCallResultAndBinding() throws {
-        let ctx = try semaContext(from: "fun good(): List<Any> = listOf<String>(\"x\")")
+        let ctx = try semaContext(from: "fun good(): List<Any> = listOf<String>(\"x\")", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -125,7 +125,7 @@ struct ListOfExpectedTypeTests {
         fun spread(xs: Array<String>): List<String> = listOf(*xs)
         fun named(xs: Array<String>): List<String> = listOf(elements = xs)
         fun scalar(xs: Array<String>): List<Array<String>> = listOf(element = xs)
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         for name in ["spread", "named", "scalar"] {
@@ -176,7 +176,7 @@ struct ListReduceApplicabilityTests {
         fun implicit(values: List<Leaf>): Base = values.reduce { acc: Base, item: Leaf -> item.combine(acc) }
         fun mutable(values: MutableList<Leaf>): Base = values.reduce<Base, Leaf> { acc, item -> item.combine(acc) }
         fun nullable(values: List<Leaf>?): Base? = values?.reduce<Base, Leaf> { acc, item -> item.combine(acc) }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -214,7 +214,7 @@ struct ListReduceApplicabilityTests {
         "fun result(values: List<Leaf>): Leaf = values.reduce(*{ _, item -> item })",
     ])
     func invalidCallsAreRejected(source: String) throws {
-        let ctx = try semaContext(from: Self.declarations + "\n" + source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: Self.declarations + "\n" + source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains {
             $0.severity == .error && ($0.code.hasPrefix("KSWIFTK-SEMA-") || $0.code.hasPrefix("KSWIFTK-TYPE-"))
         }, "Expected reduce applicability rejection: \(ctx.diagnostics.diagnostics)")
@@ -226,7 +226,7 @@ struct ListReduceApplicabilityTests {
         package fixture
         fun List<Int>.reduce(): String = "user"
         fun result(values: List<Int>): Int = values.reduce { acc, item -> acc + item }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -249,7 +249,7 @@ struct ListReduceApplicabilityTests {
         fun <T> List<T>.reduce(operation: (T, T) -> T): T = this[0]
         fun result(values: List<Int>): Int = values.reduce<Int> { acc, item -> acc + item }
         fun implicit(values: List<Int>): Int = values.reduce { acc, item -> acc + item }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -269,7 +269,7 @@ struct ListReduceApplicabilityTests {
         let ctx = try semaContext(from: [
             "package fixture; private fun <T> List<T>.reduce(operation: (T, T) -> T): T = this[0]",
             "package fixture; fun result(values: List<Int>): Int = values.reduce<Int> { acc, item -> acc + item }",
-        ], expecting: [.error(atLeast: true)])
+        ], expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 }
@@ -294,7 +294,7 @@ struct ListSumOfSelectorTypeTests {
             println(values.sumOf(selector))
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0024"
@@ -321,7 +321,7 @@ struct ListSumOfSelectorTypeTests {
             println(listOf(1, 2, 3).sumOf { it.toDouble() })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "Expected supported sumOf selectors to resolve, got \(ctx.diagnostics.diagnostics)"
@@ -354,7 +354,7 @@ struct ListSumOfSelectorTypeTests {
             println(values.sumOf { x -> run { x } })
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
 
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -393,7 +393,7 @@ struct ListToIntArrayResolutionTests {
             val fromCollection: IntArray = collection.toIntArray()
             val fromArray: IntArray = arrayOf(1).toIntArray()
         }
-        """, emit: useArtifact ? .executable : .kirDump, allowDefaultStdlibLibrary: useArtifact)
+        """, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
         if useArtifact {
             #expect(ctx.options.stdlibLibraryPath != nil)
         }
