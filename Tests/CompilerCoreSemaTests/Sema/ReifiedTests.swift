@@ -40,7 +40,7 @@ struct ReifiedCallableReferenceTests {
     @Test(arguments: [false, true])
     func referencesStoreDeclarationOrderTypeArgumentsAndOuterTokens(fromSource: Bool) throws {
         let source = try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/callable_reference_reified_tokens.kt"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/callable_reference_reified_tokens.kt"), encoding: .utf8)
         let context = try frontend([source], fromSource: fromSource)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)

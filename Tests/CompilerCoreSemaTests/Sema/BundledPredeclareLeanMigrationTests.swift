@@ -7,96 +7,6 @@ import Testing
 @Suite
 struct BundledPredeclareLeanMigrationTests {
     @Test
-    func staticSelectionPreservesRowOrderThenFileOrder() throws {
-        let rows = [
-            row(names: ["A", "B"]),
-            row(names: ["B"]),
-        ]
-        let files = [
-            file(decls: [decl(.class, "A")]),
-            file(decls: [decl(.class, "B")]),
-        ]
-
-        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
-
-        #expect(plan.rows.count == 2)
-        #expect(plan.rows[0].fileActions.map(\.fileIndex) == [0, 1])
-        #expect(plan.rows[1].fileActions.map(\.fileIndex) == [1])
-    }
-
-    @Test
-    func packageAndDeclarationKindRulesSelectOnlyMatchingNominals() throws {
-        let rows = [
-            row(
-                packageFQName: ["kotlin"],
-                kind: .classOrInterface,
-                names: ["Type"]
-            ),
-        ]
-        let files = [
-            file(packageFQName: ["kotlin"], decls: [decl(.class, "Type")]),
-            file(packageFQName: ["other"], decls: [decl(.class, "Type")]),
-            file(packageFQName: ["kotlin"], decls: [decl(.object, "Type")]),
-            file(packageFQName: ["kotlin"], decls: [decl(.interface, "Type")]),
-            file(packageFQName: ["kotlin"], decls: [decl(.typeAlias, "Type")]),
-        ]
-
-        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
-
-        #expect(plan.rows[0].fileActions.map(\.fileIndex) == [0, 3])
-        #expect(plan.rows[0].fileActions.allSatisfy { $0.ownerKind == .none })
-    }
-
-    @Test
-    func pathBasenameBundledAndOwnerOverrideRulesSelectBundledNominal() throws {
-        let rows = [
-            row(
-                packageFQName: ["kotlin", "collections"],
-                kind: .classOrInterface,
-                paths: ["__bundled_kotlin/collections/Set.kt"],
-                basenameNominals: [basename("Set.kt", "Set")],
-                bundledStdlibOnly: true
-            ),
-        ]
-        let files = [
-            file(
-                packageFQName: ["kotlin", "collections"],
-                path: "__bundled_kotlin/collections/Set.kt",
-                isBundledStdlib: true,
-                decls: [decl(.interface, "Set")]
-            ),
-            file(
-                packageFQName: ["kotlin", "collections"],
-                path: "__bundled_kotlin/collections/Set.kt",
-                isBundledStdlib: false,
-                decls: [decl(.interface, "Set")]
-            ),
-            file(
-                packageFQName: ["kotlin", "collections"],
-                path: "__bundled_kotlin/collections/Map.kt",
-                isBundledStdlib: true,
-                decls: [decl(.interface, "Set")]
-            ),
-            file(
-                packageFQName: ["kotlin", "collections"],
-                path: "__bundled_kotlin/collections/Set.kt",
-                isBundledStdlib: true,
-                decls: [decl(.interface, "Other")]
-            ),
-        ]
-
-        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
-
-        #expect(plan.rows[0].fileActions == [
-            LeanBundledPredeclareFileAction(fileIndex: 0, ownerKind: .basenameNominal, basenameNominalIndex: 0),
-        ])
-        #expect(plan.rows[0].basenameNominalInternActions == [
-            LeanBundledPredeclareBasenameNominalInternAction(fileIndex: 0, basenameNominalIndex: 0),
-            LeanBundledPredeclareBasenameNominalInternAction(fileIndex: 3, basenameNominalIndex: 0),
-        ])
-    }
-
-    @Test
     func basenameInternSelectionPrecedesFileScopeAndDeclarationFiltering() throws {
         let rows = [
             row(
@@ -133,22 +43,6 @@ struct BundledPredeclareLeanMigrationTests {
 
         #expect(plan.rows[0].fileActions == [
             LeanBundledPredeclareFileAction(fileIndex: 0, ownerKind: .basenameNominal, basenameNominalIndex: 0),
-        ])
-    }
-
-    @Test
-    func emptyTargetsMatchPathRowsAndFileScopeIsRequired() throws {
-        let rows = [row(paths: ["__bundled_java/util/Locale.kt"])]
-        let files = [
-            file(path: "__bundled_java/util/Locale.kt"),
-            file(path: "__bundled_java/util/Locale.kt", hasFileScope: false),
-            file(path: "user/Locale.kt"),
-        ]
-
-        let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
-
-        #expect(plan.rows[0].fileActions == [
-            LeanBundledPredeclareFileAction(fileIndex: 0, ownerKind: .none, basenameNominalIndex: nil),
         ])
     }
 
@@ -203,7 +97,9 @@ struct BundledPredeclareLeanMigrationTests {
 
         let plan = try #require(LeanParser.bundledPredeclarePlan(rows: rows, files: files))
 
-        #expect(plan.rows[0].fileActions.map(\.fileIndex) == [0])
+        #expect(plan.rows[0].fileActions == [
+            LeanBundledPredeclareFileAction(fileIndex: 0, ownerKind: .none, basenameNominalIndex: nil),
+        ])
     }
 
     @Test

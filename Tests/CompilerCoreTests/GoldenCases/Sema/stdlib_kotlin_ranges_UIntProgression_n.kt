@@ -1,4 +1,4 @@
-// KUU-1597 Sema owner: pin UIntProgression constructor/operator, first/last, and nullable return types; empty/boundary behavior stays in Scripts/diff_cases/stdlib_kotlin_ranges_UIntProgression_n.kt.
+// KUU-1597 Sema owner: pin UIntProgression constructor/operator, first/last, and nullable return types.
 private fun inspect(progression: UIntProgression) {
     val firstProperty: UInt = progression.first
     val lastProperty: UInt = progression.last

@@ -126,7 +126,7 @@ struct CodegenBackendIntegerOverflowTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/byte_short_bitwise_extensions.kt"
+            "Tests/SharedFixtures/Kotlin/byte_short_bitwise_extensions.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

@@ -538,17 +538,15 @@ private def readBytesV (vals : Array UInt64) (total start length : Nat) : Option
     if bytes.any (· > 255) then none
     else some ((bytes.map (·.toUInt8)), start + length)
 
-private def readStringV (vals : Array UInt64) (total index : Nat) : Option (NMBytes × Nat) :=
-  match readNatV vals total index with
-  | none => none
-  | some length => readBytesV vals total (index + 1) length
+private def readStringV (vals : Array UInt64) (total index : Nat) : Option (NMBytes × Nat) := do
+  let length ← readNatV vals total index
+  readBytesV vals total (index + 1) length
 
 private def readComponentV (vals : Array UInt64) (total index : Nat) : Option (NMComponent × Nat) :=
   match readNatV vals total index, readNatV vals total (index + 1) with
-  | some characterCount, some byteCount =>
-    match readBytesV vals total (index + 2) byteCount with
-    | none => none
-    | some (bytes, next) => some (⟨bytes, characterCount⟩, next)
+  | some characterCount, some byteCount => do
+    let (bytes, next) ← readBytesV vals total (index + 2) byteCount
+    some (⟨bytes, characterCount⟩, next)
   | _, _ => none
 
 -- @describe word ParserProofs.Runtime.NativeNameMangling.run
@@ -564,10 +562,9 @@ def run (input : Input) : Result :=
       let rec readComponents (index : Nat) (remaining : Nat) (acc : List NMComponent) : Option (List NMComponent × Nat) :=
         match remaining with
         | 0 => some (acc.reverse, index)
-        | n + 1 =>
-          match readComponentV vals total index with
-          | none => none
-          | some (component, next) => readComponents next n (component :: acc)
+        | n + 1 => do
+          let (component, next) ← readComponentV vals total index
+          readComponents next n (component :: acc)
       termination_by remaining
       match readComponents (componentCountIndex + 1) componentCount [] with
       | none => ⟨0, #[]⟩

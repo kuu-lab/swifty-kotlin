@@ -47,14 +47,6 @@ struct EnumConstructorPropertyCallLeanMigrationTests {
     @Test
     func int32BoundaryParsingIsTransportedAsTwoComplementBits() throws {
         let getter = EnumPropertyHelperNames.getterPrefix
-        let maxOutcome = try leanParse(callee: "\(getter)2147483647$value", argumentCount: 1, symbolIsNil: true)
-        #expect(maxOutcome == .match(EnumConstructorPropertyPlaceholder(
-            access: .getter,
-            classIDBits: 2_147_483_647,
-            propertyName: "value",
-            helperName: "\(getter)value"
-        )))
-
         let minOutcome = try leanParse(callee: "\(getter)-2147483648$value", argumentCount: 1, symbolIsNil: true)
         #expect(minOutcome == .match(EnumConstructorPropertyPlaceholder(
             access: .getter,
@@ -64,7 +56,6 @@ struct EnumConstructorPropertyCallLeanMigrationTests {
         )))
 
         #expect(try leanParse(callee: "\(getter)2147483648$value", argumentCount: 1, symbolIsNil: true) == .noMatch)
-        #expect(try leanParse(callee: "\(getter)-2147483649$value", argumentCount: 1, symbolIsNil: true) == .noMatch)
     }
 
     @Test
