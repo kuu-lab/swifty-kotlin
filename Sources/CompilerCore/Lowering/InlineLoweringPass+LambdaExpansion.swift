@@ -8,25 +8,44 @@ extension InlineLoweringPass {
         into body: inout KIRLoweringEmitContext
     ) -> [KIRExprID] {
         let callable = InlineExprAliasing.resolveAlias(of: callableExpr, aliases: aliases)
-        let captures = lambdaCaptureArgsByExpr[callable]
-            ?? arena.lambdaCaptureArgsBySymbol[symbol] ?? []
+        let expressionCaptures = lambdaCaptureArgsByExpr[callable]
+        let symbolCaptures = arena.lambdaCaptureArgsBySymbol[symbol]
+        let decision = LeanInlineLambdaCapturePlanner.authoritativeDecision(
+            expressionCaptureCount: expressionCaptures?.count,
+            symbolCaptureCount: symbolCaptures?.count,
+            hasClosureParameter: arena.callableValueInfo(for: callable)?.hasClosureParam == true
+        )
+        let captures: [KIRExprID]
+        switch decision.captureSource {
+        case .expression:
+            captures = expressionCaptures ?? []
+        case .symbol:
+            captures = symbolCaptures ?? []
+        case .none:
+            captures = []
+        }
+        precondition(captures.count == decision.captureCount)
         let resolved = captures.map { InlineExprAliasing.resolveAlias(of: $0, aliases: aliases) }
-        guard resolved.count >= 2,
-              arena.callableValueInfo(for: callable)?.hasClosureParam == true,
+        guard decision.packsEnvironment,
               let types = ctx.sema?.types else { return resolved }
-        // A runtime HOF lambda receives one packed environment parameter,
-        // although its callable metadata lists the individual captured values.
-        // Splicing those values as separate parameters would bind the final
-        // capture (often a String message) as the environment object.
-        let count = arena.appendExpr(.intLiteral(Int64(resolved.count + 2)), type: types.intType)
+        // A HOF closure parameter receives one environment; passing its captured fields separately binds the final capture as that environment.
+        let layout = LeanClosureCapturePlanner.authoritativeDecision(
+            captureCount: resolved.count,
+            captureIndex: 0
+        )
+        let count = arena.appendExpr(.intLiteral(layout.slotCount), type: types.intType)
         let classID = arena.appendExpr(.intLiteral(0), type: types.intType)
-        body.append(.constValue(result: count, value: .intLiteral(Int64(resolved.count + 2))))
+        body.append(.constValue(result: count, value: .intLiteral(layout.slotCount)))
         body.append(.constValue(result: classID, value: .intLiteral(0)))
         let environment = arena.appendTemporary(type: types.anyType)
         body.append(.call(callee: ctx.interner.intern("kk_object_new"), arguments: [count, classID], result: environment, canThrow: false))
         for (index, capture) in resolved.enumerated() {
-            let offset = arena.appendExpr(.intLiteral(Int64(index + 2)), type: types.intType)
-            body.append(.constValue(result: offset, value: .intLiteral(Int64(index + 2))))
+            let fieldOffset = LeanClosureCapturePlanner.authoritativeDecision(
+                captureCount: resolved.count,
+                captureIndex: index
+            ).fieldOffset
+            let offset = arena.appendExpr(.intLiteral(fieldOffset), type: types.intType)
+            body.append(.constValue(result: offset, value: .intLiteral(fieldOffset)))
             body.append(.call(callee: ctx.interner.intern("kk_array_set"), arguments: [environment, offset, capture], result: nil, canThrow: false))
         }
         return [environment]
@@ -40,10 +59,23 @@ extension InlineLoweringPass {
         arena: KIRArena
     ) {
         guard case let .symbolRef(symbol) = value else { return }
-        // Captures belong to this reference, not to the shared lambda symbol:
-        // later rounds and snapshot clones must retain this expansion's slots.
-        let captures = lambdaCaptureArgsByExpr[source]
-            ?? arena.lambdaCaptureArgsBySymbol[symbol] ?? []
+        let expressionCaptures = lambdaCaptureArgsByExpr[source]
+        let symbolCaptures = arena.lambdaCaptureArgsBySymbol[symbol]
+        let decision = LeanInlineLambdaCapturePlanner.authoritativeDecision(
+            expressionCaptureCount: expressionCaptures?.count,
+            symbolCaptureCount: symbolCaptures?.count,
+            hasClosureParameter: arena.callableValueInfo(for: source)?.hasClosureParam == true
+        )
+        let captures: [KIRExprID]
+        switch decision.captureSource {
+        case .expression:
+            captures = expressionCaptures ?? []
+        case .symbol:
+            captures = symbolCaptures ?? []
+        case .none:
+            captures = []
+        }
+        precondition(captures.count == decision.captureCount)
         guard !captures.isEmpty else { return }
         let clonedCaptures = captures.map {
             InlineExprAliasing.resolveAlias(of: $0, aliases: aliases)
