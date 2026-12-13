@@ -214,13 +214,11 @@ struct ControlFlowBlockPlannerTests {
 
 @Suite("Spill slot layout planner")
 struct SpillSlotLayoutPlannerTests {
-    @Test("Slots cover every position exactly once")
-    func coverageAndDistinctness() {
-        let slots = LeanSpillSlotLayoutPlanner.slots(count: 7) ?? []
-        #expect(slots.count == 7)
-        #expect(Set(slots).count == 7)
-        #expect(slots == (0..<7).map { Int64($0) })
+    @Test("Slots decode from the Lean layout")
+    func slotsDecode() {
+        #expect(LeanSpillSlotLayoutPlanner.slots(count: 3) == [0, 1, 2])
     }
+
     @Test("Generated scan resolves variable-length output through the typed dispatch")
     func directGeneratedScan() {
         let result = LeanParser.runScan(SpillSlotLayoutInput(words: [3, 1, 2, 3]))
@@ -236,41 +234,24 @@ struct SpillSlotLayoutPlannerTests {
 
 @Suite("Null assert planner")
 struct NullAssertPlannerTests {
-    @Test("non-nullable operand skips the throwing probe")
-    func nonNullableOperandSkipsProbe() {
-        let input = LeanNullAssertPlanner.Input(
-            probeCannotBeNull: true, hasMessage: true, hasPrimitiveUnbox: false, hasValueClassUnbox: false
-        )
-        #expect(LeanNullAssertPlanner.authoritativeDecision(input).probeRoute == .skipProbe)
-    }
-
-    @Test("nullable operand always routes through a throwing probe")
-    func nullableOperandEmitsThrowingProbe() {
-        for hasMessage in [false, true] {
-            let input = LeanNullAssertPlanner.Input(
-                probeCannotBeNull: false, hasMessage: hasMessage, hasPrimitiveUnbox: false, hasValueClassUnbox: false
-            )
-            let route = LeanNullAssertPlanner.authoritativeDecision(input).probeRoute
-            #expect(route == .notnull || route == .notnullMsg)
-            #expect((route == .notnullMsg) == hasMessage)
+    @Test("Every probe and result route decodes from the Lean decision")
+    func routesDecode() {
+        func decision(
+            cannotBeNull: Bool, message: Bool, primitive: Bool, valueClass: Bool
+        ) -> LeanNullAssertPlanner.Decision {
+            LeanNullAssertPlanner.authoritativeDecision(.init(
+                probeCannotBeNull: cannotBeNull, hasMessage: message,
+                hasPrimitiveUnbox: primitive, hasValueClassUnbox: valueClass
+            ))
         }
+        #expect(decision(cannotBeNull: true, message: true, primitive: false, valueClass: true)
+            == .init(probeRoute: .skipProbe, resultRoute: .valueClassUnbox))
+        #expect(decision(cannotBeNull: false, message: false, primitive: true, valueClass: true)
+            == .init(probeRoute: .notnull, resultRoute: .primitiveUnbox))
+        #expect(decision(cannotBeNull: false, message: true, primitive: false, valueClass: false)
+            == .init(probeRoute: .notnullMsg, resultRoute: .copyOperand))
     }
 
-    @Test("primitive unbox wins over value class unbox and copy")
-    func primitiveUnboxWins() {
-        let input = LeanNullAssertPlanner.Input(
-            probeCannotBeNull: false, hasMessage: false, hasPrimitiveUnbox: true, hasValueClassUnbox: true
-        )
-        #expect(LeanNullAssertPlanner.authoritativeDecision(input).resultRoute == .primitiveUnbox)
-    }
-
-    @Test("plain copy when no unbox applies")
-    func plainCopyWithoutUnboxes() {
-        let input = LeanNullAssertPlanner.Input(
-            probeCannotBeNull: false, hasMessage: false, hasPrimitiveUnbox: false, hasValueClassUnbox: false
-        )
-        #expect(LeanNullAssertPlanner.authoritativeDecision(input).resultRoute == .copyOperand)
-    }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
         var resolutions = 0
