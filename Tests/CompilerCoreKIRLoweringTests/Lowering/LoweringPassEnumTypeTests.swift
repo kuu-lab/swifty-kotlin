@@ -32,7 +32,7 @@ extension LoweringPassRegressionTests {
             println(Op.TIMES.apply(2, 3))
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBody", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBody", emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "enum entry body references should resolve: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -81,7 +81,7 @@ extension LoweringPassRegressionTests {
         }
         fun main() { println(Test.A.n == Test.B.n) }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumSecondaryConstructorBodyVal")
+        let ctx = try loweringContext(from: source, moduleName: "EnumSecondaryConstructorBodyVal", includeStdlib: true)
 
         #expect(
             !ctx.diagnostics.hasError,
@@ -118,7 +118,7 @@ extension LoweringPassRegressionTests {
             println(E.Y.f())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBodyInterface", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryBodyInterface", emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "interface-inherited enum entry overrides should resolve: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -150,7 +150,7 @@ extension LoweringPassRegressionTests {
             println(E.Y.test())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumImplicitThisInterfaceDispatch", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumImplicitThisInterfaceDispatch", emit: .kirDump, includeStdlib: true)
         #expect(
             !ctx.diagnostics.hasError,
             "implicit-this interface call in enum member should lower: \(ctx.diagnostics.diagnostics.map(\.message))"
@@ -224,7 +224,7 @@ extension LoweringPassRegressionTests {
             abstract val value: String
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumEntryNestedInnerClass", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumEntryNestedInnerClass", emit: .kirDump, includeStdlib: true)
         let diagnosticSummary = ctx.diagnostics.diagnostics.map { $0.message }.joined(separator: ", ")
         #expect(
             !ctx.diagnostics.hasError,
@@ -266,7 +266,7 @@ extension LoweringPassRegressionTests {
         fun concreteOrdinal(value: E): Int = value.ordinal
         fun main() { println(enumName(E.A)) }
         """
-        let ctx = try loweringContext(from: source, moduleName: "GenericEnumProperties", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "GenericEnumProperties", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         for name in ["enumName", "implicitName", "baseName", "enumOrdinal"] {
@@ -294,7 +294,7 @@ extension LoweringPassRegressionTests {
             printName(Direction.NORTH)
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumNameDynamicParam", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumNameDynamicParam", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -326,7 +326,7 @@ extension LoweringPassRegressionTests {
             printOrdinal(Direction.SOUTH)
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumOrdinalDynamicParam", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumOrdinalDynamicParam", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -353,7 +353,7 @@ extension LoweringPassRegressionTests {
             listOf(Direction.NORTH, Direction.SOUTH).forEach { d -> println(d.name) }
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumNameHOFLambdaParam", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumNameHOFLambdaParam", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -375,7 +375,7 @@ extension LoweringPassRegressionTests {
             println(Direction.NORTH.name)
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumNameLiteralConstFold", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumNameLiteralConstFold", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -412,7 +412,7 @@ extension LoweringPassRegressionTests {
         fun box() = if (E.OK.name != "OK") "Fail 1" else result
         fun main() { println(box()) }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumNameNoInit", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumNameNoInit", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -451,7 +451,7 @@ extension LoweringPassRegressionTests {
         fun box() = if (E.OK.ordinal != 0) "Fail 1" else result
         fun main() { println(box()) }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumOrdinalKeepsInit", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumOrdinalKeepsInit", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -472,7 +472,7 @@ extension LoweringPassRegressionTests {
         }
         fun main() { println(box()) }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumLocalEntryInit", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumLocalEntryInit", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -490,7 +490,7 @@ extension LoweringPassRegressionTests {
             println(Dir.N.greet())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumNameImplicitReceiver", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumNameImplicitReceiver", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -511,7 +511,7 @@ extension LoweringPassRegressionTests {
             println(Dir.S.index())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumOrdinalImplicitReceiver", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumOrdinalImplicitReceiver", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)
@@ -535,7 +535,7 @@ extension LoweringPassRegressionTests {
             println(Color.RED.hex())
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "EnumConstructorPropertyImplicitReceiver", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "EnumConstructorPropertyImplicitReceiver", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
 
         let module = try #require(ctx.kir)

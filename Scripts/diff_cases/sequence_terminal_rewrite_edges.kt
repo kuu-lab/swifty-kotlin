@@ -1,0 +1,17 @@
+fun main() {
+    println("sequence-empty=${emptySequence<Int>().toList()}")
+    println("sequence-single=${sequenceOf(7).toList()}")
+    println("array-empty=${emptyArray<Int>().toList()}")
+    println("array-single=${arrayOf("x").toList()}")
+    println("list-as-reversed=${listOf(1, 2, 3).asReversed()}")
+    println("empty-list-as-reversed=${emptyList<Int>().asReversed()}")
+    println("range-empty=${(3..1).toList()}")
+    println("range-endpoints=${(Int.MIN_VALUE..Int.MIN_VALUE).toList()} ${(Int.MAX_VALUE..Int.MAX_VALUE).toList()}")
+    println("range-reversed=${(1..3).reversed().toList()}")
+    println("descending-reversed=${(3 downTo 1).reversed().toList()}")
+    println("char-endpoints=${(Char.MAX_VALUE..Char.MAX_VALUE).toList()}")
+    println("char-reversed=${('a'..'c').reversed().toList()}")
+    println("ulong-range=${(1uL..3uL).toList()}")
+    println("ulong-reversed=${(1uL..3uL).reversed().toList()}")
+    println("ulong-endpoint=${(ULong.MAX_VALUE..ULong.MAX_VALUE).toList()}")
+}

@@ -55,7 +55,7 @@ struct MapMemberAvailabilityTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             for (index, path) in paths.enumerated() {
                 let errors = diagnosticsForPath(path, in: ctx).filter { $0.severity == .error }
@@ -113,7 +113,7 @@ struct MapMemberAvailabilityTests {
             val removed = mm.remove("a")
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Expected valid Map calls: \(errors)")
     }
@@ -127,6 +127,7 @@ struct MapEntrySourceContractTests {
         let ctx = try semaContext(
             from: ["fun key(entry: Map.Entry<String, Int>): String = entry.key"],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -168,6 +169,7 @@ struct MapEntrySourceContractTests {
             """,
         ],
             emit: useArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useArtifact
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -195,7 +197,7 @@ struct MapEntrySourceContractTests {
             interface Host { interface Child<T : Limit> { val value: T } }
             """,
         ]
-        let ctx = try semaContext(from: sources)
+        let ctx = try semaContext(from: sources, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let child = try #require(ctx.symbol("Host.Child"))
@@ -241,7 +243,7 @@ struct MapFallbackArgumentConformanceTests {
             println(map.plus("x"))
             println(map.plus(1))
         }
-        """, expecting: [.error(count: 14)])
+        """, expecting: [.error(count: 14)], includeStdlib: true)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.count == 14, "\(ctx.diagnostics.diagnostics)")
@@ -282,7 +284,7 @@ struct MapFallbackArgumentConformanceTests {
             // kotlinc accepts these: V/K widen to Any through inference.
             println(map.getOrDefault(1, 2))
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -300,7 +302,7 @@ struct MapOfOverloadResolutionTests {
             val multiple = mapOf(pair, pair)
             println(singleton.size + multiple.size)
         }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let ast = try #require(ctx.ast)
@@ -355,7 +357,7 @@ struct MapOfOverloadResolutionTests {
             val projected: Map<Any?, Number?> = mapOf<Any?, Number?>("a" to 1, null to null)
             println(projected)
         }
-        """)
+        """, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
     }
 }
@@ -393,7 +395,7 @@ struct MapFactorySpreadInferenceTests {
         fun direct(): String = \(factory)(Desc(null, "x") to 0).iterator().next().key.fullName
         fun stringKeys(): Int = \(factory)(*arrayOf("x" to 0)).iterator().next().key.length
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
@@ -452,7 +454,7 @@ struct MapIndexedWriteKeyTypeTests {
         "fun probe() { class Box(var v: Int); val b = Box(1); b[0] += 2 }",
     ])
     func wrongKeyTypeOrMissingSetIsRejected(source: String) throws {
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)])
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
     }
 
@@ -469,7 +471,7 @@ struct MapIndexedWriteKeyTypeTests {
             val l = mutableListOf(1); l[0] = 2; l[0] += 3
             val arr = arrayOf(1, 2); arr[1] += 4
         }
-        """)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

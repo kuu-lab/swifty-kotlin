@@ -107,6 +107,7 @@ struct BundledStdlibExtensionVisibilityTests {
         fun probe(result: ChannelResult<Int>): Boolean = result.holdsValue
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -128,6 +129,7 @@ struct BundledStdlibExtensionVisibilityTests {
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
@@ -147,7 +149,8 @@ struct BundledStdlibExtensionVisibilityTests {
         }
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
-            emit: .executable
+            emit: .executable,
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
                 "\(ctx.diagnostics.diagnostics)")
@@ -165,6 +168,7 @@ struct BundledStdlibExtensionVisibilityTests {
         fun probe(): Int = Channel.CONFLATED
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -177,7 +181,8 @@ struct BundledStdlibExtensionVisibilityTests {
             "internal val String.secretTag: Int get() = length",
             "fun probe(): Int = \"ab\".secretTag",
         ],
-            emit: .executable
+            emit: .executable,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
@@ -192,6 +197,7 @@ struct BundledStdlibExtensionVisibilityTests {
         """) { path in
             let ctx = makeCompilationContext(
                 inputs: [path], emit: .executable,
+                includeStdlib: true,
                 allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
             )
             try runSema(ctx)
@@ -207,7 +213,7 @@ struct BundledStdlibExtensionVisibilityTests {
         try withTemporaryFile(contents: """
         fun probe(x: Int): Int = x.reverseBytes()
         """) { path in
-            let ctx = makeCompilationContext(inputs: [path], emit: .executable)
+            let ctx = makeCompilationContext(inputs: [path], emit: .executable, includeStdlib: true)
             try runSema(ctx)
             #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
                     "\(ctx.diagnostics.diagnostics)")
@@ -232,6 +238,7 @@ struct BundledStdlibExtensionVisibilityTests {
         }
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -423,6 +430,7 @@ struct BundledStdlibWildcardVisibilityTests {
         fun probe(): Int = minOf(5, 3)
         """,
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect((ctx.options.stdlibLibraryPath != nil) == allowDefaultStdlibLibrary)
@@ -463,6 +471,7 @@ struct BundledStdlibWildcardVisibilityTests {
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
             emit: .executable,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
@@ -476,7 +485,8 @@ struct BundledStdlibWildcardVisibilityTests {
             "package helper\ninternal fun minOf(a: Long, b: Long): Long = 42L",
             "import helper.*\nfun probe(): Long = minOf(5L, 3L)",
         ],
-            emit: .executable
+            emit: .executable,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -499,7 +509,8 @@ struct BundledStdlibWildcardVisibilityTests {
             fun take(flow: ChannelFlowImpl<*>): String = "ok"
             """,
         ],
-            emit: .executable
+            emit: .executable,
+            includeStdlib: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -519,7 +530,8 @@ struct BundledStdlibWildcardVisibilityTests {
         class ChannelAsFlow<T> : ChannelFlowImpl<T>()
         """,
             expecting: [.anySeverity("KSWIFTK-SEMA-0044", atLeast: true)],
-            emit: .executable
+            emit: .executable,
+            includeStdlib: true
         )
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0044" },
                 "\(ctx.diagnostics.diagnostics)")
