@@ -57,7 +57,7 @@ struct DelegatedPropertyExtensionGetValueTests {
             fun box(): String = Klass().enumeration.toString()
             """,
         ]
-        let ctx = try semaContext(from: sources, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         let hasErrors = ctx.diagnostics.hasError
@@ -102,7 +102,7 @@ struct DelegatedPropertyExtensionGetValueTests {
         fun box(): String = C().s + C().t + local()
         """
 
-        let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: useArtifact)
+        let ctx = try semaContext(from: source, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
@@ -140,7 +140,7 @@ struct DelegatedPropertyExtensionGetValueTests {
         let ctx = makeContextFromSource("""
         object Values : MutableList<Any> by mutableListOf()
         fun check() { Values.containsAll(\(argument)) }
-        """, emit: .jvmJar)
+        """, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         let sema = try #require(ctx.sema)
@@ -175,7 +175,7 @@ struct DelegatedPropertyExtensionGetValueTests {
             }
             return null
         }
-        """, emit: .jvmJar)
+        """, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -187,7 +187,7 @@ struct DelegatedPropertyExtensionGetValueTests {
         class ArrayView(delegate: List<Int>) : List<Int> by delegate {
             override fun iterator(): Iterator<Int> = listOf(8, 9).iterator()
         }
-        """, emit: .jvmJar)
+        """, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -200,7 +200,7 @@ struct DelegatedPropertyExtensionGetValueTests {
         class Strings : Sink<String> { override fun accept(value: String): String = value }
         class Forward<T>(target: Sink<T>) : Sink<T> by target
         fun check(): String = Forward(Strings()).accept("one")
-        """, emit: .jvmJar)
+        """, emit: .jvmJar, includeStdlib: true)
         try JVMPreparationPhase().run(ctx)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -326,7 +326,7 @@ struct LazyOfDelegateTypeInferenceTests {
                 val l by lazyOf(7)
                 println(l)
             }
-            """)
+            """, includeStdlib: true)
 
         #expect(ctx.diagnostics.diagnostics.allSatisfy { $0.severity != .error })
         let sema = try #require(ctx.sema)
@@ -392,6 +392,7 @@ struct MultilinePropertyDelegateTests {
             from: source,
             expecting: [.anySeverity("KSWIFTK-SEMA-0424", atLeast: true)],
             emit: useStdlibArtifact ? .executable : .kirDump,
+            includeStdlib: true,
             allowDefaultStdlibLibrary: useStdlibArtifact
         )
 

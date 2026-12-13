@@ -298,7 +298,7 @@ struct SemanticsAndUtilitiesRegressionTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runToKIR(ctx)
 
             let ast = try #require(ctx.ast)

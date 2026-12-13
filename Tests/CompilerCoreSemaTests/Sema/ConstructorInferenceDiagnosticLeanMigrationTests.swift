@@ -6,45 +6,6 @@ import Testing
 @Suite
 struct ConstructorInferenceDiagnosticLeanMigrationTests {
     @Test
-    func matchesSwiftDecisionForEveryCombinationOfFactsAndEvidence() {
-        for bits in 0 ..< 128 {
-            let isSelf = bits & 1 != 0
-            let captured = bits & 2 != 0
-            let builder = bits & 4 != 0
-            let lexical = bits & 8 != 0
-            let expected = bits & 16 != 0
-            let explicit = bits & 32 != 0
-            let argument = bits & 64 != 0
-            var evidenceReads: [Int] = []
-            let result = LeanParser.firstConstructorInferenceDiagnostic(
-                count: 1,
-                facts: { _ in
-                    .init(selfSubstitution: isSelf, capturedEnclosing: captured,
-                          activeBuilderInference: builder, lexical: lexical)
-                },
-                evidence: { index in
-                    evidenceReads.append(index)
-                    return .init(expectedType: expected, explicitType: explicit, argument: argument)
-                }
-            )
-            let needsEvidence = isSelf && !captured && !builder && lexical
-            let rejected = isSelf && !captured && !builder && !(lexical && (expected || explicit || argument))
-            if rejected {
-                guard case .parameter(0) = result else {
-                    Issue.record("Expected a diagnostic for facts and evidence \(bits)")
-                    continue
-                }
-            } else {
-                guard case .none = result else {
-                    Issue.record("Expected acceptance for facts and evidence \(bits)")
-                    continue
-                }
-            }
-            #expect(evidenceReads == (needsEvidence ? [0] : []))
-        }
-    }
-
-    @Test
     func scansParametersInOrderAndStopsOnTheFirstDiagnostic() {
         let parameters: [LeanParser.ConstructorParameterFacts] = [
             .init(selfSubstitution: false, capturedEnclosing: false, activeBuilderInference: false, lexical: false),

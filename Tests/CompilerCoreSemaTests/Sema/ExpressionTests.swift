@@ -208,7 +208,7 @@ struct ExpressionBodyNullableInferredReturnTests {
         of name: String,
         in source: String
     ) throws -> (TypeID, SemaModule, CompilationContext) {
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let fqName = [ctx.interner.intern(name)]
         let symbol = try #require(sema.symbols.lookupAll(fqName: fqName).first)
@@ -275,7 +275,7 @@ struct ExpressionBodyNullableInferredReturnTests {
         let ctx = makeContextFromSource("""
         fun f(): Any? = null
         fun g(): Any = f()
-        """)
+        """, includeStdlib: true)
         try? runSema(ctx)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
@@ -356,7 +356,7 @@ struct ExpressionSetterElvisTests {
         sources.append("""
         fun <T : Any> f(p: T?): Unit = p?.let { println(it) } ?: run { println("null") }
         """)
-        _ = try SemaFixture(surface: "expression setter Elvis").make(sources: sources)
+        _ = try SemaFixture(surface: "expression setter Elvis", includeStdlib: true).make(sources: sources)
     }
 }
 

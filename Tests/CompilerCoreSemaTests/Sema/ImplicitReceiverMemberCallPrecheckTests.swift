@@ -25,7 +25,7 @@ import TestStdlibCache
 struct ImplicitReceiverMemberCallPrecheckTests {
     private func semaContext(sources: [String], useLibrary: Bool) throws -> CompilationContext {
         if useLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = try CompilerTestSupport.semaContext(from: sources, allowDefaultStdlibLibrary: useLibrary)
+        let ctx = try CompilerTestSupport.semaContext(from: sources, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
         return ctx
     }
 
