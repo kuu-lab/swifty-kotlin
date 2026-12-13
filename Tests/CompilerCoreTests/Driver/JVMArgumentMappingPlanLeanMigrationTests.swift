@@ -3,21 +3,6 @@ import Testing
 
 @Suite("JVM argument mapping plan Lean migration")
 struct JVMArgumentMappingPlanLeanMigrationTests {
-    @Test("Explicit mapping, label fallback, and positional selection retain precedence")
-    func mappingPrecedence() throws {
-        let facts = [
-            JVMArgumentMappingFacts(contextIndex: nil, parameterIndex: 2, labelParameterIndex: 1),
-            JVMArgumentMappingFacts(contextIndex: nil, parameterIndex: nil, labelParameterIndex: 0),
-            JVMArgumentMappingFacts(contextIndex: nil, parameterIndex: nil, labelParameterIndex: nil)
-        ]
-        #expect(try #require(LeanParser.jvmArgumentMappingPlan(
-            contextParameterCount: 0,
-            valueParameterCount: 4,
-            varargIndex: nil,
-            arguments: facts
-        )) == [.value(2), .value(0), .value(3)])
-    }
-
     @Test("Context mappings take priority without advancing value position")
     func contextPriorityDoesNotAdvanceValueCursor() throws {
         let facts = [

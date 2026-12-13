@@ -13,7 +13,7 @@ example (kind : Kind) (simpleName : String) (entries : List Entry) :
     displayNames kind "kotlin.Any" simpleName entries = [] := rfl
 
 example : joined .annotationClass "example.Tag" "Tag" [parent] =
-    "kotlin.Annotation|kotlin.Any" := by native_decide
+    "kotlin.Annotation|kotlin.Any" := by decide
 
 example : joined .enumClass "" "Choice" [anyEntry, generic] =
     "kotlin.Enum<Choice>|example.Generic<kotlin.String>|kotlin.Any" := by native_decide
@@ -30,7 +30,7 @@ example : joined .other "example.Child" "Child" [anyEntry, parent, generic] =
     "example.Parent|example.Generic<kotlin.String>" := by native_decide
 
 example : joined .other "example.Child" "Child" [⟨"", "", "", true⟩] =
-    "kotlin.Any" := by native_decide
+    "kotlin.Any" := by decide
 
 example :
     displayNames .other "example.Child" "Child"

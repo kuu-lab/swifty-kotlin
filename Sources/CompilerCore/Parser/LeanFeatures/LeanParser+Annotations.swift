@@ -31,18 +31,14 @@ extension LeanParser {
         case invalid = 0, folded, nameRef, callableRef, call
     }
 
+    private enum AnnotationNodeSymbolKindCode: UInt64 {
+        case other = 0
+        case field = 1, constructor = 2, `class` = 3, interface = 4
+        case object = 5, enumClass = 6, annotationClass = 7, typeAlias = 8
+    }
+
     private static func annotationSymbolKindCode(_ kind: SymbolKind?) -> UInt64 {
-        switch kind {
-        case .field: 1
-        case .constructor: 2
-        case .class: 3
-        case .interface: 4
-        case .object: 5
-        case .enumClass: 6
-        case .annotationClass: 7
-        case .typeAlias: 8
-        default: 0
-        }
+        kind?.annotationNodeSymbolKindCode ?? AnnotationNodeSymbolKindCode.other.rawValue
     }
 
     private static let readAnnotationNode: ReadAnnotationNode = { state, rawID in

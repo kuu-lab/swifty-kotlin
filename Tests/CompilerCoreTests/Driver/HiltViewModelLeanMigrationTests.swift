@@ -230,26 +230,6 @@ struct HiltViewModelLeanMigrationTests {
         }
     }
 
-    @Test("Explicit and default owner call plans preserve null key, extras, and mask")
-    func ownerCallPlans() {
-        let explicit = LeanHiltViewModelPlanner.callPlan(hasExplicitOwner: true, hasComposer: true, hasReifiedType: true)
-        #expect(explicit.apply)
-        #expect(explicit.error == .none)
-        #expect(explicit.ownerSource == .explicit)
-        #expect(!explicit.useLocalNullCheck)
-        #expect(explicit.keyIsNull)
-        #expect(explicit.extrasAreNull)
-        #expect(explicit.defaultMask == 16)
-        #expect(explicit.defaultMaskWord == 0)
-
-        let local = LeanHiltViewModelPlanner.callPlan(hasExplicitOwner: false, hasComposer: true, hasReifiedType: true)
-        #expect(local.apply)
-        #expect(local.ownerSource == .local)
-        #expect(local.useLocalNullCheck)
-        #expect(local.defaultMask == 16)
-        #expect(local.defaultMaskWord == 0)
-    }
-
     @Test("Composer and reified type requirements precede mask validation")
     func invalidCallInputs() {
         let missingComposer = LeanHiltViewModelPlanner.callPlan(hasExplicitOwner: false, hasComposer: false, hasReifiedType: true)

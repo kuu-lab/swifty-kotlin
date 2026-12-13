@@ -125,7 +125,7 @@ structure Result where
   eligibleRoots : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def readIndices (values : Array UInt64) (size cursor count upperBound : Nat) :
     Option (Array Nat × Nat) := do
