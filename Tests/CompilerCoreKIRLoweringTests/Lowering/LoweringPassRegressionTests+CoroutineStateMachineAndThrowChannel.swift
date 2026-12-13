@@ -22,7 +22,7 @@ extension LoweringPassRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "CoroutineBuilderCPS", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CoroutineBuilderCPS", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -72,7 +72,7 @@ extension LoweringPassRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "SequenceBuilderYieldAllLegacy", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "SequenceBuilderYieldAllLegacy", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -97,7 +97,7 @@ extension LoweringPassRegressionTests {
             println(seq.toList())
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let functions = findAllKIRFunctions(in: try #require(ctx.kir))
         let calls = functions.flatMap { function in
@@ -125,7 +125,7 @@ extension LoweringPassRegressionTests {
         }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "SequenceBuilderRangeLoopCPS", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "SequenceBuilderRangeLoopCPS", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let functions = findAllKIRFunctions(in: module)
@@ -263,7 +263,7 @@ extension LoweringPassRegressionTests {
         fun main(): Any? = runBlocking(probe)
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "CoroutineIntrinsicRewrite", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CoroutineIntrinsicRewrite", emit: .kirDump, includeStdlib: true)
 
         let module = try #require(ctx.kir)
         let loweredProbe = try loweredSuspendFunction(originalNamed: "probe", in: module, interner: ctx.interner)
@@ -475,7 +475,7 @@ extension LoweringPassRegressionTests {
             invokeSuspending { delay(1); throw failure }
         }
         """
-        let ctx = try loweringContext(from: source, emit: .kirDump)
+        let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let types = try #require(ctx.sema).types
@@ -517,7 +517,7 @@ extension LoweringPassRegressionTests {
         fun main(): Int = runBlocking { probe() }
         """
 
-        let ctx = try loweringContext(from: source, moduleName: "SuspendCoroutineLowering", emit: .executable)
+        let ctx = try loweringContext(from: source, moduleName: "SuspendCoroutineLowering", emit: .executable, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "Diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try #require(ctx.kir)

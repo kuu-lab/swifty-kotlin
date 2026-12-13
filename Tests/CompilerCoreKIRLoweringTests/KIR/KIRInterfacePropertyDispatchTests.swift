@@ -6,7 +6,7 @@ import Testing
 struct KIRInterfacePropertyDispatchTests {
     @Test
     func continuationContextRetainsRuntimeFallbackGetterSlot() throws {
-        let ctx = try semaContext(from: "import kotlin.coroutines.*\nfun read(c: Continuation<Int>): CoroutineContext = c.context\n")
+        let ctx = try semaContext(from: "import kotlin.coroutines.*\nfun read(c: Continuation<Int>): CoroutineContext = c.context\n", includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let sema = try #require(ctx.sema)
         let continuationName = ["kotlin", "coroutines", "Continuation"].map(ctx.interner.intern)

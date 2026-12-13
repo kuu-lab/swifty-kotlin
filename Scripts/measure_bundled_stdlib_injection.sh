@@ -5,7 +5,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 KSWIFTC="${KSWIFTC:-$ROOT_DIR/.build/debug/kswiftc}"
 INJECTION_KT="${INJECTION_KT:-$ROOT_DIR/Scripts/measurement_cases/bundled_stdlib_injection.kt}"
-HELLO_KT="${HELLO_KT:-$ROOT_DIR/Scripts/diff_cases/hello.kt}"
+HELLO_KT="${HELLO_KT:-$ROOT_DIR/Scripts/measurement_cases/hello.kt}"
 
 if [[ ! -x "$KSWIFTC" ]]; then
     echo "kswiftc not found or not executable: $KSWIFTC" >&2
