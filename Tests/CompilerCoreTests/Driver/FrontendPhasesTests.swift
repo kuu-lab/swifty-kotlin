@@ -10,7 +10,7 @@ struct FrontendPhasesTests {
 
     @Test
     func testLoadSourcesWithNoInputsEmitsDiagnosticAndThrows() {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         #expect(throws: (any Error).self, "LoadSourcesPhase should throw when no inputs") { try LoadSourcesPhase().run(ctx) }
         assertHasDiagnostic("KSWIFTK-SOURCE-0001", in: ctx)
     }
@@ -21,7 +21,7 @@ struct FrontendPhasesTests {
             .appendingPathComponent(UUID().uuidString)
             .appendingPathExtension("kt")
             .path
-        let ctx = makeCompilationContext(inputs: [missingPath])
+        let ctx = makeCompilationContext(inputs: [missingPath], includeStdlib: true)
         #expect(throws: (any Error).self, "LoadSourcesPhase should throw for missing file") { try LoadSourcesPhase().run(ctx) }
         assertHasDiagnostic("KSWIFTK-SOURCE-0002", in: ctx)
     }
@@ -29,7 +29,7 @@ struct FrontendPhasesTests {
     @Test
     func testLoadSourcesWithValidFileSucceeds() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(ctx) }
             #expect(!(ctx.diagnostics.hasError), "No errors expected for valid input file")
             #expect(!(ctx.sourceManager.fileIDs().isEmpty), "Source manager should have loaded the file")
@@ -62,10 +62,10 @@ struct FrontendPhasesTests {
     @Test
     func testLoadSourcesSkipsDuplicatePaths() throws {
         try withTemporaryFile(contents: "fun main() {}") { path in
-            let ctx = makeCompilationContext(inputs: [path, path])
+            let ctx = makeCompilationContext(inputs: [path, path], includeStdlib: true)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(ctx) }
             // File should be loaded only once — verify by loading a single file and comparing
-            let singleCtx = makeCompilationContext(inputs: [path])
+            let singleCtx = makeCompilationContext(inputs: [path], includeStdlib: true)
             #expect(throws: Never.self) { try LoadSourcesPhase().run(singleCtx) }
             #expect(ctx.sourceManager.fileIDs().count == singleCtx.sourceManager.fileIDs().count, "Duplicate paths should be loaded only once (+ bundled stdlib)")
         }
@@ -73,7 +73,7 @@ struct FrontendPhasesTests {
 
     @Test
     func testBundledStdlibMissingResourcePathEmits0101AndThrows() {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         #expect(throws: (any Error).self) {
             try LoadSourcesPhase().injectBundledStdlib(into: ctx, resourcePath: nil)
         }
@@ -82,7 +82,7 @@ struct FrontendPhasesTests {
 
     @Test
     func testBundledStdlibMissingStdlibDirEmits0101AndThrows() {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         let resourcePath = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString)
             .path
@@ -95,7 +95,7 @@ struct FrontendPhasesTests {
 
     @Test
     func testBundledStdlibUnreadableSourceEmits0102AndThrows() throws {
-        let ctx = makeCompilationContext(inputs: [])
+        let ctx = makeCompilationContext(inputs: [], includeStdlib: true)
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let stdlibDir = tempDir.appendingPathComponent("Stdlib")
         try FileManager.default.createDirectory(at: stdlibDir, withIntermediateDirectories: true)
@@ -118,7 +118,7 @@ struct FrontendPhasesTests {
     @Test
     func testLexPhasePopulatesTokens() throws {
         let source = "fun main() { println(42) }"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         #expect(throws: Never.self) { try LexPhase().run(ctx) }
         #expect(!(ctx.tokens.isEmpty), "LexPhase should populate ctx.tokens")
     }
@@ -126,7 +126,7 @@ struct FrontendPhasesTests {
     @Test
     func testLexPhasePopulatesTokensByFile() throws {
         let source = "fun main() {}"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         #expect(throws: Never.self) { try LexPhase().run(ctx) }
         let (_, fileTokens) = try #require(ctx.tokensByFile.first)
         #expect(!(fileTokens.isEmpty), "LexPhase should populate per-file tokens")
@@ -135,7 +135,7 @@ struct FrontendPhasesTests {
     @Test
     func testLexPhaseProducesEOFTokenLast() throws {
         let source = "val x = 1"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         #expect(throws: Never.self) { try LexPhase().run(ctx) }
         #expect(!(ctx.tokens.isEmpty))
         let fileTokens = ctx.tokensByFile.first?.1
@@ -170,13 +170,13 @@ struct FrontendPhasesTests {
             "fun kept(): String = \"kept\"",
             "fun oldChanged(): String = kept()",
         ]) { paths in
-            let initialCtx = makeCompilationContext(inputs: paths)
+            let initialCtx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runFrontend(initialCtx)
             let cachedState = try #require(IncrementalFrontendState(context: initialCtx, buildConfigurationHash: "test"))
 
             try "fun newChanged(): String = kept()".write(toFile: paths[1], atomically: true, encoding: .utf8)
 
-            let incrementalCtx = makeCompilationContext(inputs: paths)
+            let incrementalCtx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try LoadSourcesPhase().run(incrementalCtx)
             incrementalCtx.interner.preload(cachedState.internerValues)
             incrementalCtx.setIncrementalRecompileSet([paths[1]])
@@ -219,7 +219,7 @@ struct FrontendPhasesTests {
     @Test
     func testParsePhasePopulatesSyntaxTrees() throws {
         let source = "fun main() {}"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try LexPhase().run(ctx)
         #expect(throws: Never.self) { try ParsePhase().run(ctx) }
         #expect(!(ctx.syntaxTrees.isEmpty), "ParsePhase should populate syntaxTrees")
@@ -228,7 +228,7 @@ struct FrontendPhasesTests {
     @Test
     func testParsePhasePopulatesSyntaxArenaPerFile() throws {
         let source = "fun main() {}"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try LexPhase().run(ctx)
         #expect(throws: Never.self) { try ParsePhase().run(ctx) }
         let (_, arena, root) = try #require(ctx.syntaxTrees.first)
@@ -242,7 +242,7 @@ struct FrontendPhasesTests {
             fun bar(): Int = 42
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try LexPhase().run(ctx)
         #expect(throws: Never.self) { try ParsePhase().run(ctx) }
         #expect(!(ctx.diagnostics.hasError), "Valid Kotlin source should parse without errors")
@@ -253,7 +253,7 @@ struct FrontendPhasesTests {
     @Test
     func testBuildASTProducesASTModule() throws {
         let source = "fun main() {}"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try LexPhase().run(ctx)
         try ParsePhase().run(ctx)
         #expect(throws: Never.self) { try BuildASTPhase().run(ctx) }
@@ -266,7 +266,7 @@ struct FrontendPhasesTests {
         fun foo() {}
         fun bar() {}
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try LexPhase().run(ctx)
         try ParsePhase().run(ctx)
         try BuildASTPhase().run(ctx)
@@ -278,7 +278,7 @@ struct FrontendPhasesTests {
     @Test
     func testBuildASTHandlesScriptMode() throws {
         let source = "val x = 42"
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try LexPhase().run(ctx)
         try ParsePhase().run(ctx)
         // Script mode may produce diagnostics but should not crash
@@ -296,7 +296,7 @@ struct FrontendPhasesTests {
             val result = add(1, 2)
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         #expect(throws: Never.self) { try runFrontend(ctx) }
         #expect(ctx.ast != nil, "Full frontend pipeline should produce an ASTModule")
         #expect(!(ctx.diagnostics.hasError), "Valid Kotlin source should not produce errors")

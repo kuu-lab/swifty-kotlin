@@ -185,7 +185,7 @@ struct BlockExpressionTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
             let foundBlockExpr = ast.arena.exprs.contains { expr in
@@ -247,7 +247,7 @@ struct BlockExpressionTests {
     ) throws -> (body: FunctionBody, ast: ASTModule, ctx: CompilationContext) {
         var extracted: (body: FunctionBody, ast: ASTModule, ctx: CompilationContext)?
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
 
@@ -355,7 +355,7 @@ struct BlockExpressionTests {
         fun main() = compute()
         """
         try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path])
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runFrontend(ctx)
             let ast = try #require(ctx.ast)
             var foundMultiStmtBlock = false

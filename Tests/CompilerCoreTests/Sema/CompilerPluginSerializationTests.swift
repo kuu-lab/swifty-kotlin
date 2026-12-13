@@ -63,7 +63,7 @@ struct CompilerPluginSerializationTests {
 
     @Test
     func testGeneratesSerializerAndCompanion() throws {
-        let ctx = try semaContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump)
+        let ctx = try semaContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "serialization plugin must not produce errors for valid @Serializable: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -91,7 +91,7 @@ struct CompilerPluginSerializationTests {
 
     @Test
     func testGeneratedSerializerReachesKIR() throws {
-        let ctx = try kirContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump)
+        let ctx = try kirContext(from: [serializationStubSource, validSerializableSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "KIR lowering must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -118,7 +118,7 @@ struct CompilerPluginSerializationTests {
         @Serializable
         class Box<T>(val item: T)
         """
-        let ctx = try semaContext(from: [serializationStubSource, genericSource], emit: .kirDump)
+        let ctx = try semaContext(from: [serializationStubSource, genericSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty, "generic @Serializable must succeed: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
 
@@ -142,7 +142,7 @@ struct CompilerPluginSerializationTests {
 
         class PlainUser(val name: String)
         """
-        let ctx = try semaContext(from: [serializationStubSource, plainSource], emit: .kirDump)
+        let ctx = try semaContext(from: [serializationStubSource, plainSource], emit: .kirDump, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
         let classFQName = [interner.intern("com"), interner.intern("example"), interner.intern("PlainUser")]
@@ -163,7 +163,7 @@ struct CompilerPluginSerializationTests {
         @Serializable
         annotation class Bar
         """
-        let ctx = try semaContext(from: [serializationStubSource, invalidKindSource], expecting: [.anySeverity("KSWIFTK-SEMA-0487", atLeast: true)], emit: .kirDump)
+        let ctx = try semaContext(from: [serializationStubSource, invalidKindSource], expecting: [.anySeverity("KSWIFTK-SEMA-0487", atLeast: true)], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         let kindErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0487" }
         #expect(kindErrors.count >= 2, "expected KSWIFTK-SEMA-0487 for interface/annotation, got: \(errors.map { "\($0.code): \($0.message)" }.joined(separator: " | "))")
@@ -181,7 +181,7 @@ struct CompilerPluginSerializationTests {
             inner class InnerUser(val x: Int)
         }
         """
-        let ctx = try semaContext(from: [serializationStubSource, innerSource], expecting: [.anySeverity("KSWIFTK-SEMA-0488", atLeast: true)], emit: .kirDump)
+        let ctx = try semaContext(from: [serializationStubSource, innerSource], expecting: [.anySeverity("KSWIFTK-SEMA-0488", atLeast: true)], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0488" },
@@ -203,7 +203,7 @@ struct CompilerPluginSerializationTests {
             }
         }
         """
-        let ctx = try semaContext(from: [serializationStubSource, existingCompanionSource], emit: .kirDump)
+        let ctx = try semaContext(from: [serializationStubSource, existingCompanionSource], emit: .kirDump, includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty)
 
@@ -226,7 +226,7 @@ struct CompilerPluginSerializationTests {
         let ctx = try semaContext(from: [
             enumSerializerStubSource,
             validSerializableEnumSource,
-        ])
+        ], includeStdlib: true)
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
         let enumFQName = [interner.intern("com"), interner.intern("example"), interner.intern("Color")]
@@ -246,7 +246,7 @@ struct CompilerPluginSerializationTests {
         let ctx = try kirContext(from: [
             enumSerializerStubSource,
             validSerializableEnumSource,
-        ])
+        ], includeStdlib: true)
         let kir = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -286,7 +286,7 @@ struct CompilerPluginSerializationTests {
         class CustomUser(val id: Int)
         """
         let customFlag = "plugin:org.jetbrains.kotlinx.serialization:additionalAnnotation=com.example.MySerializable"
-        let ctx = try semaContext(from: [serializationStubSource, customSource], emit: .kirDump, frontendFlags: [customFlag])
+        let ctx = try semaContext(from: [serializationStubSource, customSource], emit: .kirDump, frontendFlags: [customFlag], includeStdlib: true)
         let errors = diagnosticsForPath(ctx.inputPath(1), in: ctx).filter { $0.severity == .error }
         #expect(errors.isEmpty)
 

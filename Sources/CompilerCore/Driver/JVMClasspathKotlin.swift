@@ -51,19 +51,19 @@ extension JVMClasspathIndex {
     }
 
     func isComposeMemberABI(_ method: JVMForeignMethod, function: JVMKotlinFunctionInfo, parameterCount: Int) -> Bool {
-        guard !method.isStatic, !function.isSuspend,
-              method.annotations.contains(where: { $0.descriptor == "Landroidx/compose/runtime/Composable;" })
-        else { return false }
-        let hiddenCount = method.parameters.count - parameterCount
-        guard hiddenCount > 1 else { return false }
-        let suffix = method.parameters.suffix(hiddenCount)
-        guard suffix.first?.referenceName == JVMCompose.composer else { return false }
-        let expectedChangeMasks = max(1, (parameterCount + 10) / 10)
-        let expectedDefaultMasks = function.parameters.contains(where: \.hasDefault)
-            ? (function.parameters.count + 30) / 31 : 0
-        let expectedMasks = expectedChangeMasks + expectedDefaultMasks
+        let suffix = method.parameters.dropFirst(parameterCount)
         let masks = suffix.dropFirst()
-        return masks.count == expectedMasks && masks.allSatisfy({ $0 == .int })
+        return LeanParser.isComposeMemberABI(ComposeMemberABIInput(
+            sourceParamCount: UInt64(parameterCount),
+            valueParamCount: UInt64(function.parameters.count),
+            maskCount: UInt64(masks.count),
+            hasDefault: function.parameters.contains(where: \.hasDefault) ? 1 : 0,
+            isStatic: method.isStatic ? 1 : 0,
+            isSuspend: function.isSuspend ? 1 : 0,
+            hasAnnotation: method.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" } ? 1 : 0,
+            hasComposer: suffix.first?.referenceName == JVMCompose.composer ? 1 : 0,
+            masksAreInt: masks.allSatisfy { $0 == .int } ? 1 : 0
+        ))
     }
 
     func composeCallbackParameters(_ method: JVMForeignMethod, descriptorTypes: [JVMValueType]) -> Set<Int>? {

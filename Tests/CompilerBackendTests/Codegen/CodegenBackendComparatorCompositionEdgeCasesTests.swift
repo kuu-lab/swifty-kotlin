@@ -13,7 +13,7 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu_1283_comparator_factories.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_1283_comparator_factories.kt"
         ), encoding: .utf8)
 
         try assertKotlinOutput(
@@ -32,7 +32,7 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/comparator_then_comparing.kt"
+            "Tests/SharedFixtures/Kotlin/comparator_then_comparing.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,
@@ -49,7 +49,7 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu_1209_compareby_data_class.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_1209_compareby_data_class.kt"
         ), encoding: .utf8)
 
         try assertKotlinOutput(

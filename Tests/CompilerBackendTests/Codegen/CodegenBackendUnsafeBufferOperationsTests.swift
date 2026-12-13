@@ -15,7 +15,7 @@ struct CodegenBackendUnsafeBufferOperationsTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         return try String(
-            contentsOf: repositoryRoot.appendingPathComponent("Scripts/diff_cases/\(filename)"),
+            contentsOf: repositoryRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(filename)"),
             encoding: .utf8
         )
     }

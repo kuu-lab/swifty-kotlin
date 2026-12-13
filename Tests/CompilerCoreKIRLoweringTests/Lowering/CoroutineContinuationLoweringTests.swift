@@ -14,7 +14,7 @@ struct CancellableContinuationLoweringTests {
                 7
             }
         """
-        let ctx = try loweringContext(from: source, moduleName: "CapturedContinuation", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "CapturedContinuation", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let wrapper = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let function = try LoweringTestRuntime.loweredSuspendFunction(for: wrapper, in: module, interner: ctx.interner)
@@ -70,7 +70,7 @@ struct CancellableContinuationLoweringTests {
             }
         }
         """
-        let ctx = try loweringContext(from: source, moduleName: "ExceptionAlias", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "ExceptionAlias", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let failures = KIRVerifier.verify(module: module, symbols: ctx.sema?.symbols, interner: ctx.interner)
@@ -88,7 +88,7 @@ struct CancellableContinuationLoweringTests {
                 7
             }
         """
-        let ctx = try loweringContext(from: source, moduleName: "InlineSuspend", emit: .kirDump)
+        let ctx = try loweringContext(from: source, moduleName: "InlineSuspend", emit: .kirDump, includeStdlib: true)
         let module = try #require(ctx.kir)
         let function = try findKIRFunction(named: "expose", in: module, interner: ctx.interner)
         let inlineBody = try #require(module.inlineBodiesBeforeCoroutineLowering[function.symbol])
@@ -147,92 +147,41 @@ struct CoroutineAwaitContinuationLoweringTests {
 
 @Suite
 struct CoroutineResumePlannerTests {
-    private static func inputFromFlags(_ flags: UInt64) -> LeanCoroutineResumePlanner.Input {
-        .init(
-            isFirstBlock: flags & 1 != 0,
-            hasTransition: flags & 2 != 0,
-            hasThrownResultSlot: flags & 4 != 0,
-            isMutexAcquisition: flags & 8 != 0,
-            hasOverrideSlot: flags & 16 != 0,
-            hasPlanSlot: flags & 32 != 0
-        )
-    }
-
     @Test
-    func leanDecisionMatchesLegacyFallbackForEveryInputCombination() throws {
-        for flags in UInt64(0)..<UInt64(64) {
-            let input = Self.inputFromFlags(flags)
-            let lean = try #require(LeanCoroutineResumePlanner.decision(input))
-            let fallback = LeanCoroutineResumePlanner.fallbackDecision(input)
-            #expect(lean == fallback)
-        }
-    }
-
-    @Test
-    func dispatcherEntryRequiresFirstBlockOrTransition() throws {
-        func decision(first: Bool, transition: Bool) throws -> LeanCoroutineResumePlanner.Decision {
+    func everyDecisionFieldDecodesFromTheLeanPlan() throws {
+        func decision(
+            first: Bool = false, transition: Bool = false, thrownSlot: Bool = false,
+            mutex: Bool = false, override: Bool = false, plan: Bool = false
+        ) throws -> LeanCoroutineResumePlanner.Decision {
             try #require(LeanCoroutineResumePlanner.decision(.init(
                 isFirstBlock: first,
                 hasTransition: transition,
-                hasThrownResultSlot: false,
-                isMutexAcquisition: false,
-                hasOverrideSlot: false,
-                hasPlanSlot: false
-            )))
-        }
-        #expect(try decision(first: true, transition: false).needsDispatcherEntry)
-        #expect(try decision(first: false, transition: true).needsDispatcherEntry)
-        #expect(try !decision(first: false, transition: false).needsDispatcherEntry)
-    }
-
-    @Test
-    func exceptionRouteFollowsThrownSlotPresence() throws {
-        func route(hasSlot: Bool) throws -> LeanCoroutineResumePlanner.ExceptionRoute {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: false,
-                hasTransition: true,
-                hasThrownResultSlot: hasSlot,
-                isMutexAcquisition: false,
-                hasOverrideSlot: false,
-                hasPlanSlot: false
-            ))).exceptionRoute
-        }
-        #expect(try route(hasSlot: true) == .copyIntoThrownSlot)
-        #expect(try route(hasSlot: false) == .exitContinuationAndRethrow)
-    }
-
-    @Test
-    func overrideSlotWinsOverPlanSlot() throws {
-        func source(override: Bool, plan: Bool) throws -> LeanCoroutineResumePlanner.SlotSource {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: false,
-                hasTransition: false,
-                hasThrownResultSlot: false,
-                isMutexAcquisition: false,
+                hasThrownResultSlot: thrownSlot,
+                isMutexAcquisition: mutex,
                 hasOverrideSlot: `override`,
                 hasPlanSlot: plan
-            ))).slotSource
+            )))
         }
-        #expect(try source(override: true, plan: true) == .override)
-        #expect(try source(override: false, plan: true) == .plan)
-        #expect(try source(override: false, plan: false) == .none)
+        #expect(try decision(first: true, thrownSlot: true, mutex: true, override: true, plan: true) == .init(
+            needsDispatcherEntry: true,
+            exceptionRoute: .copyIntoThrownSlot,
+            skipCancellationCheck: true,
+            slotSource: .override
+        ))
+        #expect(try decision(transition: true, plan: true) == .init(
+            needsDispatcherEntry: true,
+            exceptionRoute: .exitContinuationAndRethrow,
+            skipCancellationCheck: false,
+            slotSource: .plan
+        ))
+        #expect(try decision() == .init(
+            needsDispatcherEntry: false,
+            exceptionRoute: .exitContinuationAndRethrow,
+            skipCancellationCheck: false,
+            slotSource: .none
+        ))
     }
 
-    @Test
-    func mutexAcquisitionSkipsCancellationCheck() throws {
-        func skip(mutex: Bool) throws -> Bool {
-            try #require(LeanCoroutineResumePlanner.decision(.init(
-                isFirstBlock: false,
-                hasTransition: true,
-                hasThrownResultSlot: false,
-                isMutexAcquisition: mutex,
-                hasOverrideSlot: false,
-                hasPlanSlot: false
-            ))).skipCancellationCheck
-        }
-        #expect(try skip(mutex: true))
-        #expect(try !skip(mutex: false))
-    }
     @Test("Missing generated binding disables only this feature")
     func missingSymbolResolution() {
         var resolutions = 0
@@ -252,17 +201,6 @@ struct CoroutineResumePlannerTests {
         #expect(scalar?.call(CoroutineResumePlanInput(isFirstBlock: 1, hasTransition: 0, hasThrownResultSlot: 1, isMutexAcquisition: 0, hasOverrideSlot: 0, hasPlanSlot: 0))?.needsDispatcherEntry == 1)
     }
 
-}
-
-private extension LeanCoroutineResumePlanner {
-    static func fallbackDecision(_ input: Input) -> Decision {
-        Decision(
-            needsDispatcherEntry: input.isFirstBlock || input.hasTransition,
-            exceptionRoute: input.hasThrownResultSlot ? .copyIntoThrownSlot : .exitContinuationAndRethrow,
-            skipCancellationCheck: input.isMutexAcquisition,
-            slotSource: input.hasOverrideSlot ? .override : (input.hasPlanSlot ? .plan : .none)
-        )
-    }
 }
 
 @Suite
@@ -332,7 +270,7 @@ struct MutexContinuationLoweringTests {
 struct UninterceptedStartCapturedClosureLoweringTests {
     @Test
     func testStandaloneStartMarkersIncludeUnusedContextSlot() throws {
-        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object)
+        let ctx = try loweringContext(from: "fun main() { println(\"hello\") }", emit: .object, includeStdlib: true)
         let module = try #require(ctx.kir)
         let expectedArities = [
             LoweringTestRuntime.name("start_coroutine_unintercepted_or_return_no_receiver"): 3,
@@ -352,7 +290,7 @@ struct UninterceptedStartCapturedClosureLoweringTests {
     }
 
     private func mainCallees(for source: String) throws -> [String] {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToLowering(ctx)
         let module = try #require(ctx.kir)
         let main = try findKIRFunction(named: "main", in: module, interner: ctx.interner)

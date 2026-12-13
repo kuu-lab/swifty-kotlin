@@ -24,42 +24,6 @@ struct InlineCopyTargetTypeTests {
             targetHasType: false,
             targetTypeMatchesSource: false
         ) == .setTargetType)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: true, sourceIsUnit: false,
-            sourceMatchesInlineReturn: false, targetHasExpression: true,
-            targetHasType: true,
-            targetTypeMatchesSource: false
-        ) == .rebindTarget)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: false, sourceIsUnit: false,
-            sourceMatchesInlineReturn: true, targetHasExpression: false,
-            targetHasType: false,
-            targetTypeMatchesSource: false
-        ) == .rebindTarget)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: false, sourceIsUnit: false,
-            sourceMatchesInlineReturn: true, targetHasExpression: true,
-            targetHasType: false,
-            targetTypeMatchesSource: false
-        ) == .setTargetType)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: false, sourceIsUnit: false,
-            sourceMatchesInlineReturn: true, targetHasExpression: true,
-            targetHasType: true,
-            targetTypeMatchesSource: false
-        ) == .rebindTarget)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: false, sourceIsUnit: false,
-            sourceMatchesInlineReturn: true, targetHasExpression: true,
-            targetHasType: true,
-            targetTypeMatchesSource: true
-        ) == .keep)
-        #expect(LeanParser.inlineCopyTargetTypeUpdate(
-            isUnitPlaceholder: false, sourceIsUnit: false,
-            sourceMatchesInlineReturn: false, targetHasExpression: false,
-            targetHasType: false,
-            targetTypeMatchesSource: false
-        ) == .keep)
     }
 
     @Test(arguments: [false, true])

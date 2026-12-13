@@ -46,7 +46,7 @@ struct LocalClassInterfaceDelegationTests {
         fun incomplete(delegate: P) {
             class Partial : P by delegate, Required
         }
-        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)])
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
         let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
         #expect(abstractErrors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
@@ -106,7 +106,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
         let context = makeContextFromSources([
             source,
             "package shadowed\nclass Int",
-        ], allowDefaultStdlibLibrary: !fromSource)
+        ], includeStdlib: true, allowDefaultStdlibLibrary: !fromSource)
         if fromSource {
             #expect(context.options.stdlibLibraryPath == nil && context.options.includeStdlib)
         } else {
@@ -189,7 +189,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
             class Holder(vararg val values: Int)
             val wrong: Array<out Int> = Holder(1).values
         }
-        """, allowDefaultStdlibLibrary: !fromSource)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: !fromSource)
         if fromSource {
             #expect(context.options.stdlibLibraryPath == nil && context.options.includeStdlib)
         } else {
@@ -218,7 +218,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
             """
         }
         if !fromSource { TestStdlibCache.shared.prepare() }
-        let context = makeContextFromSources(sources, allowDefaultStdlibLibrary: !fromSource)
+        let context = makeContextFromSources(sources, includeStdlib: true, allowDefaultStdlibLibrary: !fromSource)
         if fromSource {
             #expect(context.options.stdlibLibraryPath == nil && context.options.includeStdlib)
         } else {
@@ -252,7 +252,7 @@ struct LocalClassGenericCallInferenceTests {
             return identity(Local())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
 
         let sema = try #require(ctx.sema)
@@ -285,7 +285,7 @@ struct LocalDataClassTests {
             println(value.component2())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owner = try #require(sema.symbols.allSymbols().first {
@@ -309,7 +309,7 @@ struct LocalDataClassTests {
             println(value.toString())
         }
         """
-        let ctx = try semaContext(from: source)
+        let ctx = try semaContext(from: source, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
         let owner = try #require(sema.symbols.allSymbols().first {
