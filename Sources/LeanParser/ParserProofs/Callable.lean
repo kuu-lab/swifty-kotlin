@@ -149,11 +149,11 @@ def selectInvokeABI (shape : InvokeShape) : InvokeSelection :=
 
 theorem value_arity_counts_receivers_before_parameters :
     valueArity ⟨2, 3, true, false⟩ = 6 := by
-  native_decide
+  decide
 
 theorem value_arity_ignores_the_callable_object :
     valueArity ⟨0, 0, false, false⟩ = 0 := by
-  native_decide
+  decide
 
 theorem value_arity_matches_legacy_component_sum (shape : InvokeShape) :
     valueArity shape =
@@ -178,7 +178,7 @@ theorem regular_selection_is_in_range {shape : InvokeShape} {arity : Nat}
   by_cases suspend : shape.isSuspend = true
   · simp [suspend] at selected
     split at selected <;> contradiction
-  · have isFalse : shape.isSuspend = false := eq_false_of_ne_true suspend
+  · have isFalse : shape.isSuspend = false := Bool.eq_false_of_ne_true suspend
     simp [isFalse] at selected
     by_cases inRange : valueArity shape ≤ 22
     · simp [inRange] at selected
@@ -197,7 +197,7 @@ theorem suspend_selection_is_in_range {shape : InvokeShape} {arity : Nat}
       cases selected
       exact ⟨suspend, inRange⟩
     · simp [inRange] at selected
-  · have isFalse : shape.isSuspend = false := eq_false_of_ne_true suspend
+  · have isFalse : shape.isSuspend = false := Bool.eq_false_of_ne_true suspend
     simp [isFalse] at selected
     split at selected <;> contradiction
 
@@ -213,24 +213,24 @@ theorem suspend_above_limit_falls_back (shape : InvokeShape)
 
 theorem regular_boundary_is_selected :
     selectInvokeABI ⟨0, 22, false, false⟩ = .regular 22 := by
-  native_decide
+  decide
 
 theorem regular_above_boundary_falls_back :
     selectInvokeABI ⟨0, 23, false, false⟩ = .fallback := by
-  native_decide
+  decide
 
 theorem suspend_boundary_is_selected :
     selectInvokeABI ⟨0, 6, false, true⟩ = .suspend 6 := by
-  native_decide
+  decide
 
 theorem suspend_above_boundary_falls_back :
     selectInvokeABI ⟨0, 7, false, true⟩ = .fallback := by
-  native_decide
+  decide
 
 theorem mixed_context_extension_and_parameters_share_one_arity :
     selectInvokeABI ⟨2, 3, true, false⟩ = .regular 6 ∧
       selectInvokeABI ⟨2, 3, true, true⟩ = .suspend 6 := by
-  native_decide
+  decide
 
 end ParserProofs.CallableInvokeABI
 
@@ -306,10 +306,9 @@ def commaJoin : List String → String
   | [] => ""
   | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
 
-def signatureReceiverTypeName (facts : FunctionReferenceFacts) : Option String :=
-  match facts.signature with
-  | some signature => signature.receiverTypeName
-  | none => none
+def signatureReceiverTypeName (facts : FunctionReferenceFacts) : Option String := do
+  let signature ← facts.signature
+  signature.receiverTypeName
 
 def valueReceiverTypeName (facts : FunctionReferenceFacts) : Option String :=
   match signatureReceiverTypeName facts with
@@ -425,7 +424,7 @@ private def functionFixture : FunctionReferenceFacts :=
 theorem signature_receiver_precedes_owner_receiver :
     renderFunctionReference functionFixture =
       "fun sample.Holder.member(kotlin.Long): kotlin.String" := by
-  native_decide
+  decide
 
 theorem inner_constructor_uses_outer_owner_and_backticks :
     renderFunctionReference
@@ -437,7 +436,7 @@ theorem inner_constructor_uses_outer_owner_and_backticks :
         ownerReceiverTypeName := some "sample.Outer.Inner"
         innerConstructorOuterTypeName := some "sample.Outer" } =
       "fun sample.Outer.`<init>`(kotlin.Int): sample.Outer.Inner" := by
-  native_decide
+  decide
 
 theorem plain_constructor_has_no_owner_prefix :
     renderFunctionReference
@@ -449,7 +448,7 @@ theorem plain_constructor_has_no_owner_prefix :
         ownerReceiverTypeName := some "sample.Holder"
         innerConstructorOuterTypeName := none } =
       "fun `<init>`(): sample.Holder" := by
-  native_decide
+  decide
 
 theorem missing_function_type_uses_fallback_shape :
     renderFunctionReference
@@ -461,7 +460,7 @@ theorem missing_function_type_uses_fallback_shape :
         ownerReceiverTypeName := some "sample.Owner"
         innerConstructorOuterTypeName := none } =
       "fun opaque()" := by
-  native_decide
+  decide
 
 theorem suspend_prefix_comes_from_callable_type :
     renderFunctionReference
@@ -473,7 +472,7 @@ theorem suspend_prefix_comes_from_callable_type :
         ownerReceiverTypeName := none
         innerConstructorOuterTypeName := none } =
       "suspend fun load(kotlin.Int): kotlin.String" := by
-  native_decide
+  decide
 
 theorem member_extension_is_semantically_distinct_with_same_receiver_shape :
     functionForm
@@ -493,7 +492,7 @@ theorem member_extension_is_semantically_distinct_with_same_receiver_shape :
         ownerReceiverTypeName := some "sample.Holder"
         innerConstructorOuterTypeName := none } =
       "fun kotlin.String.extend(): kotlin.String" := by
-  native_decide
+  decide
 
 theorem mutable_member_extension_property_shape :
     renderPropertyReference
@@ -505,7 +504,7 @@ theorem mutable_member_extension_property_shape :
         ownerQualifiedName := "sample.Holder"
         extensionReceiverTypeName := some "kotlin.String" } =
       "var sample.Holder.(kotlin.String.)score: kotlin.Int" := by
-  native_decide
+  decide
 
 theorem immutable_member_property_shape :
     renderPropertyReference
@@ -517,7 +516,7 @@ theorem immutable_member_property_shape :
         ownerQualifiedName := "sample.Holder"
         extensionReceiverTypeName := none } =
       "val sample.Holder.name: kotlin.String" := by
-  native_decide
+  decide
 
 theorem unsupported_or_empty_owner_is_not_a_member_prefix :
     renderPropertyReference
@@ -536,7 +535,7 @@ theorem unsupported_or_empty_owner_is_not_a_member_prefix :
         ownerKind := .class
         ownerQualifiedName := ""
         extensionReceiverTypeName := none } = "var top: kotlin.Int" := by
-  native_decide
+  decide
 
 theorem receiver_only_extension_property_shape :
     renderPropertyReference
@@ -548,7 +547,7 @@ theorem receiver_only_extension_property_shape :
         ownerQualifiedName := ""
         extensionReceiverTypeName := some "kotlin.String" } =
       "val kotlin.String.size: kotlin.Int" := by
-  native_decide
+  decide
 
 end ParserProofs.CallableReferenceDescription
 

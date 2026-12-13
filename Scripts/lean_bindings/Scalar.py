@@ -2,7 +2,6 @@
 import hashlib
 import json
 
-
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
 
 
