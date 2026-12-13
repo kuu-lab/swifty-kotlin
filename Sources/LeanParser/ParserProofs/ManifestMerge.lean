@@ -34,7 +34,7 @@ def mmMergeAttrs (existing : List (Nat × Nat)) (additions : List (Nat × Nat)) 
 
 /-- Path membership test. Paths are encoded as lists of key ids. -/
 def mmPathIn (path : List Nat) (removals : List (List Nat)) : Bool :=
-  removals.any (fun r => r == path)
+  removals.contains path
 
 /-- Boolean equality over trees, bounded by fuel (structural mutual
     recursion is not accepted directly; fuel always suffices in practice). -/

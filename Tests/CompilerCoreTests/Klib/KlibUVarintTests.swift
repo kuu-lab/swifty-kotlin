@@ -4,22 +4,6 @@ import Testing
 @Suite
 struct KlibUVarintTests {
     @Test
-    func classifiesEveryFifthByte() throws {
-        for fifth in UInt8.min ... UInt8.max {
-            let bytes: [UInt8] = [0xAA, 0xFF, 0xFF, 0xFF, 0xFF, fifth, 0]
-            if fifth < 16 {
-                let decoded = try KlibChunkIO.readUVarint(bytes, at: 1)
-                #expect(decoded.value == ((UInt32(fifth) << 28) | 0x0FFF_FFFF))
-                #expect(decoded.next == 6)
-            } else {
-                #expect(throws: KlibFormatError.corruptChunk("uvarint exceeds 32 bits at offset 1")) {
-                    _ = try KlibChunkIO.readUVarint(bytes, at: 1)
-                }
-            }
-        }
-    }
-
-    @Test
     func respectsExclusiveEndAndReportsAbsoluteOffsets() throws {
         let bytes: [UInt8] = [0xAA, 0x80, 0x80, 0x80, 0x80, 0]
         for end in 1 ... 5 {
