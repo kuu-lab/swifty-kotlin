@@ -117,9 +117,9 @@ struct IOFileFamilyExecutionTests {
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         print("KUU1761_RUNTIME_DIRECTORY \(root.path)")
-        let fixtures = ["Scripts/diff_cases/kotlinx_io_file_api_supplements.kt",
-                        "Scripts/diff_cases/kotlinx_io_file_lifecycle_contracts.kt",
-                        "Scripts/diff_cases/kotlinx_io_file_legacy_suppressed.kt",
+        let fixtures = ["Tests/SharedFixtures/Kotlin/kotlinx_io_file_api_supplements.kt",
+                        "Tests/SharedFixtures/Kotlin/kotlinx_io_file_lifecycle_contracts.kt",
+                        "Tests/SharedFixtures/Kotlin/kotlinx_io_file_legacy_suppressed.kt",
                         "Tests/CompilerBackendTests/Fixtures/IOFileFamily/PosixAdapterControls.kt"]
         var paths: [String] = []
         var expected = ""

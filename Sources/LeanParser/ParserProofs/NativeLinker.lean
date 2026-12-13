@@ -141,14 +141,12 @@ def swiftIntNegativeLimit : Nat := 9223372036854775808
 def scanSlotMagnitude (bytes : ByteInput) (pos finish limit accumulated : Nat) : Nat → Option Nat
   | 0 => none
   | fuel + 1 =>
-    if pos < finish then
-      match decimalDigitValue (bytes.read pos).toNat with
-      | none => none
-      | some digit =>
-        if accumulated > (limit - digit) / 10 then
-          none
-        else
-          scanSlotMagnitude bytes (pos + 1) finish limit (accumulated * 10 + digit) fuel
+    if pos < finish then do
+      let digit ← decimalDigitValue (bytes.read pos).toNat
+      if accumulated > (limit - digit) / 10 then
+        none
+      else
+        scanSlotMagnitude bytes (pos + 1) finish limit (accumulated * 10 + digit) fuel
     else
       some accumulated
 
@@ -238,7 +236,7 @@ def parseKeySlots (bytes : ByteInput) (separator : UInt8) : KeySlotPlan :=
 
 theorem split_empty_is_empty :
     parseKeySlots ⟨0, fun _ => 0⟩ 0x2C = emptyPlan := by
-  native_decide
+  decide
 
 end ParserProofs.LayoutKeySlots
 
@@ -300,11 +298,11 @@ theorem lfKept_arguments_preserve_input_order (arguments : List LFArgument) :
   | case4 path tail notFlag ih =>
       cases tail with
       | nil =>
-          rw [lfPlan.eq_2, if_neg notFlag]
+          rw [lfPlan.eq_2, ite_eq_right notFlag]
           simp [lfPlan]
       | cons path₁ tail₁ =>
-          rw [lfPlan.eq_3, if_neg notFlag]
-          exact .cons₂ path ih
+          rw [lfPlan.eq_3, ite_eq_right notFlag]
+          exact .cons_cons path ih
 
 theorem lfEmpty_arguments_are_valid :
     lfPlan [] = ⟨true, [], []⟩ := by
@@ -644,14 +642,14 @@ private def sanitize (scalars : List NameScalar) : String :=
       if first.isLetter || first.char == '_' then [first.char]
       else if first.isAlphanumeric then ['_', first.char]
       else ['_']
-    String.mk (leading ++ rest.map fun scalar =>
+    String.ofList (leading ++ rest.map fun scalar =>
       if scalar.isAlphanumeric || scalar.char == '_' then scalar.char else '_')
 
 private def hexDigit (value : Nat) : Char :=
   Char.ofNat (if value < 10 then 48 + value else 87 + value)
 
 def encodeNamespaceComponent (bytes : List UInt8) : String :=
-  toString bytes.length ++ "x" ++ String.mk (bytes.flatMap fun byte =>
+  toString bytes.length ++ "x" ++ String.ofList (bytes.flatMap fun byte =>
     [hexDigit (byte.toNat / 16), hexDigit (byte.toNat % 16)])
 
 def cFunctionSymbol (id : Int32) (declaredName jvmName facade : List NameScalar)

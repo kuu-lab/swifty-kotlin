@@ -283,16 +283,14 @@ private def fastClassify (superclassMembers : List Nat) (uncovered : List Interf
     Option Conflict :=
   if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
     some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
-  else
-    match (uncovered.map (·.depth)).min? with
-    | none => none
-    | some depth =>
-      let nearest := uncovered.filter (·.depth == depth)
-      let branches := uniqueNatsInOrder (nearest.map (·.directInterface))
-      let implementations := uniqueNatsInOrder (nearest.map (·.implementation))
-      if nearest.any (·.isConcrete) && 1 < implementations.length && 1 < branches.length then
-        some (.interfaces (branches.mergeSort (· ≤ ·)))
-      else none
+  else do
+    let depth ← (uncovered.map (·.depth)).min?
+    let nearest := uncovered.filter (·.depth == depth)
+    let branches := uniqueNatsInOrder (nearest.map (·.directInterface))
+    let implementations := uniqueNatsInOrder (nearest.map (·.implementation))
+    if nearest.any (·.isConcrete) && 1 < implementations.length && 1 < branches.length then
+      some (.interfaces (branches.mergeSort (· ≤ ·)))
+    else none
 
 private def fastDecide (ancestors : Std.HashMap Nat (Std.HashSet Nat)) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=

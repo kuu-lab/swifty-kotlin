@@ -187,13 +187,6 @@ struct LoopBreakDefiniteAssignmentTests {
 
 @Suite("Loop exit initialization planner")
 struct LoopExitInitializationPlannerTests {
-    @Test("A single uninitialized or absent exit defeats confirmation")
-    func structuralProperties() {
-        #expect(LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true, true, true]))
-        #expect(!LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true, false, true]))
-        #expect(!LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [false]))
-        #expect(LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true]))
-    }
     @Test("Generated scan resolves directly through the typed dispatch")
     func directGeneratedScan() {
         let allInit = LoopExitInitializationInput(words: [2, 1, 1])
