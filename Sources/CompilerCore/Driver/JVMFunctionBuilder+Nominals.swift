@@ -158,11 +158,13 @@ extension JVMFunctionBuilder {
                 guard !argument.isSpread, let target = binding.parameterMapping[i], props.indices.contains(target) else { throw fail("Unsupported JVM copy arguments.", id) }
                 ordered[target] = try requireValue(argument.expr)
             }
-            var values: [JVMValue] = [], masks = Array(repeating: UInt32(0), count: (props.count + 31) / 32)
+            let maskLayout = LeanDefaultMaskLayoutPlanner.authoritativeLayout(paramCount: props.count, indices: props.count)
+            var values: [JVMValue] = [], masks = Array(repeating: UInt32(0), count: maskLayout.wordCount)
             for (i, property) in props.enumerated() {
                 if let supplied = ordered[i] { values.append(try convert(supplied, to: property.type)) }
                 else {
-                    masks[i / 32] |= UInt32(1) << UInt32(i % 32)
+                    let position = maskLayout.positions[i]
+                    masks[position.word] |= UInt32(1) << UInt32(position.bit)
                     let zero: JVMConstant
                     switch property.type {
                     case .long, .ulong: zero = .long(0)
@@ -176,11 +178,9 @@ extension JVMFunctionBuilder {
                 }
             }
             if masks.contains(where: { $0 != 0 }) {
-                var arguments = [object] + values
-                for mask in masks { arguments.append(try constant(.int(Int32(bitPattern: mask)), .int)) }
-                arguments.append(try constant(.null, .reference("java/lang/Object", nullable: true)))
-                let params = [JVMValueType.reference(plan.name, nullable: false)] + method.parameters + Array(repeating: JVMValueType.int, count: masks.count) + [.reference("java/lang/Object", nullable: true)]
-                return JVMIntrinsicResult(value: try jdkCall(plan.name, "copy$default", params, method.result, arguments: arguments, resolved: program.expressionType(id)))
+                let layout = try program.dataCopyDefaultLayout(owner: plan.name, parameters: method.parameters, propertyCount: props.count)
+                let arguments = [object] + values + (try maskArguments(masks, constructor: false))
+                return JVMIntrinsicResult(value: try jdkCall(plan.name, "copy$default", layout.parameters, method.result, arguments: arguments, resolved: program.expressionType(id)))
             }
             return JVMIntrinsicResult(value: try jdkCall(plan.name, "copy", method.parameters, method.result, receiver: object, arguments: values, resolved: program.expressionType(id)))
         }
