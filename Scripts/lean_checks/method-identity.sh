@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.MethodIdentityTests/' "$@"
+run_lean_integration_check '^CompilerCoreSemaTests\.MethodIdentityTests/' "$@"
