@@ -1,7 +1,5 @@
 #include "../BridgeSupport.h"
 
-extern uint64_t kswiftk_lean_lexer_trivia_scan(size_t base, size_t count, size_t start);
-
 uint8_t kswiftk_lean_lexer_trivia_byte(size_t base, size_t count, size_t index) {
     return index < count ? ((const uint8_t *)base)[index] : 0;
 }

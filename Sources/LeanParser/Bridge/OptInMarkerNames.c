@@ -1,8 +1,6 @@
 #include "../BridgeSupport.h"
 #include <string.h>
 
-extern lean_object *kswiftk_lean_opt_in_marker_names(lean_obj_arg text);
-
 size_t kswiftk_lean_parser_scan_opt_in_marker_names(const uint8_t *input, size_t length,
                                                    uint8_t *output) {
     if (!kswiftk_lean_bridge_prepare_thread()) return SIZE_MAX;

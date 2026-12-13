@@ -88,7 +88,7 @@ struct MapHOFLoweringRoutingTests {
             m.forEach(::visit)
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "MapForEachArity", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "MapForEachArity", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -124,13 +124,13 @@ struct MapHOFLoweringRoutingTests {
             m.forEach \(callback)
         }
         """
-        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], moduleName: "MapForEachInvalid", emit: .kirDump)
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], moduleName: "MapForEachInvalid", emit: .kirDump, includeStdlib: true)
         #expect(ctx.diagnostics.hasError, "incompatible callback must not reach codegen")
     }
 
     @Test
     func sourceBackedMapHOFCallsSurviveCollectionLiteralLowering() throws {
-        let ctx = try kirContext(from: Self.mapHOFSource, moduleName: "MapHOFRouting", emit: .kirDump)
+        let ctx = try kirContext(from: Self.mapHOFSource, moduleName: "MapHOFRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
@@ -188,7 +188,7 @@ struct MapHOFLoweringRoutingTests {
             println(m.mapValues("m"))
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "MapHOFShadowing", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "MapHOFShadowing", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -232,7 +232,7 @@ struct MapHOFLoweringRoutingTests {
             println(holder.useIt())
         }
         """
-        let ctx = try kirContext(from: source, moduleName: "MapHOFVirtualDispatch", emit: .kirDump)
+        let ctx = try kirContext(from: source, moduleName: "MapHOFVirtualDispatch", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let module = try runCollectionLiteralPassOnly(ctx)
@@ -296,7 +296,7 @@ struct MapCountLoweringRoutingTests {
 
     @Test
     func mapCountPredicateSurvivesAsSourceCallOnEveryMapReceiverShape() throws {
-        let ctx = try kirContext(from: Self.mapCountSource, moduleName: "MapCountRouting", emit: .kirDump)
+        let ctx = try kirContext(from: Self.mapCountSource, moduleName: "MapCountRouting", emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
         let sema = try #require(ctx.sema)
