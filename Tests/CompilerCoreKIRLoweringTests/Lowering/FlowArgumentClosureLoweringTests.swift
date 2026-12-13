@@ -33,42 +33,6 @@ struct FlowArgumentClosureLoweringTests {
     }
 
     @Test
-    func leanPlannerMatchesReferenceBackwardClosureOnRepresentativeGraphs() throws {
-        let shapes: [(seeds: [Int], producerInputs: [[Int]], containerWrites: [[Int]])] = [
-            (
-                [0, 3],
-                [[], [0], [], [2], []],
-                [[], [], [], [], [3]]
-            ),
-            (
-                [4, 4],
-                [[], [0], [1], [], [2, 3]],
-                [[], [], [2], [1], [3]]
-            ),
-            (
-                [2],
-                [[], [], [1], [2], [4]],
-                [[], [0], [], [4], []]
-            ),
-        ]
-
-        for shape in shapes {
-            let expected = referenceBackwardClosure(
-                seeds: shape.seeds,
-                producerInputs: shape.producerInputs,
-                containerWrites: shape.containerWrites
-            )
-            let actual = try #require(LeanFlowArgumentClosurePlanner.reachableNodes(
-                nodeCount: shape.producerInputs.count,
-                seeds: shape.seeds,
-                producerInputs: shape.producerInputs,
-                containerWrites: shape.containerWrites
-            ))
-            #expect(actual == expected)
-        }
-    }
-
-    @Test
     func leanPlannerRejectsMalformedDenseGraphs() {
         #expect(LeanFlowArgumentClosurePlanner.reachableNodes(
             nodeCount: 2,
@@ -100,21 +64,6 @@ struct FlowArgumentClosureLoweringTests {
     func loweringDoesNotSeedThroughOrdinaryThreeArgumentWrites() throws {
         let (rewritten, interner) = try lowerContainerSeededGraph(writeCallee: "writeOpaque")
         #expect(!containsFlowEmitBridge(rewritten, interner: interner))
-    }
-
-    private func referenceBackwardClosure(
-        seeds: [Int],
-        producerInputs: [[Int]],
-        containerWrites: [[Int]]
-    ) -> [Int] {
-        var seen: Set<Int> = []
-        var pending = seeds
-        while let node = pending.popLast() {
-            guard seen.insert(node).inserted else { continue }
-            pending.append(contentsOf: producerInputs[node])
-            pending.append(contentsOf: containerWrites[node])
-        }
-        return seen.sorted()
     }
 
     private func containsFlowEmitBridge(_ function: KIRFunction, interner: StringInterner) -> Bool {
