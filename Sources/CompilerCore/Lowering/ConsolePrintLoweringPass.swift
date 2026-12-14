@@ -4,6 +4,8 @@ final class ConsolePrintLoweringPass: LoweringPass {
     static let requiredStage: KIRStage = .propertyLowered
     static let producedStage: KIRStage = .propertyLowered
 
+    private static let rewriteBinding = ConsolePrintRewriteScalar(resolve: LeanParser.resolveFeatureSymbol)
+
     func shouldRun(module: KIRModule, ctx: KIRContext) -> Bool {
         _ = module
         _ = ctx
@@ -14,6 +16,9 @@ final class ConsolePrintLoweringPass: LoweringPass {
         guard let sema = ctx.sema else {
             module.recordLowering(Self.name)
             return
+        }
+        guard let rewriteBinding = Self.rewriteBinding else {
+            throw CompilerPipelineError.invalidInput("Lean console print rewrite planner is unavailable.")
         }
         let rawPrintCallee = ctx.interner.intern("__kk_print_raw")
         let intType = sema.types.intType
@@ -39,7 +44,8 @@ final class ConsolePrintLoweringPass: LoweringPass {
                     : nil
                 switch instruction {
                 case let .call(symbol, callee, arguments, result, _, _, _, _):
-                    if let printKind = Self.consolePrintKind(
+                    if let rewrite = Self.consolePrintRewrite(
+                        binding: rewriteBinding,
                         symbol: symbol,
                         callee: callee,
                         arguments: arguments,
@@ -50,8 +56,8 @@ final class ConsolePrintLoweringPass: LoweringPass {
                         printName: printName
                     ),
                        self.rewritePrintCall(
-                           isPrintln: printKind == .println,
-                           arguments: arguments,
+                           isPrintln: rewrite.isPrintln,
+                           argument: rewrite.argument,
                            result: result,
                            arena: module.arena,
                            sema: sema,
@@ -76,12 +82,16 @@ final class ConsolePrintLoweringPass: LoweringPass {
         module.recordLowering(Self.name)
     }
 
-    private enum PrintKind {
-        case print
-        case println
+    private enum PrintRewrite: UInt8 {
+        case keep = 0
+        case printEmpty = 1
+        case printlnEmpty = 2
+        case printValue = 3
+        case printlnValue = 4
     }
 
-    private static func consolePrintKind(
+    private static func consolePrintRewrite(
+        binding: ConsolePrintRewriteScalar,
         symbol: SymbolID?,
         callee: InternedString,
         arguments: [KIRExprID],
@@ -90,38 +100,36 @@ final class ConsolePrintLoweringPass: LoweringPass {
         ioName: InternedString,
         printlnName: InternedString,
         printName: InternedString
-    ) -> PrintKind? {
-        guard arguments.count <= 1 else { return nil }
-
-        // A member function can share `print` or `println`; prefer its resolved
-        // symbol over the source-name fallback used for unresolved console calls.
-        if let symbol, symbol != .invalid {
-            guard let sym = sema.symbols.symbol(symbol) else {
-                return nil
-            }
-
-            let isConsoleName = sym.name == printlnName || sym.name == printName
-            let isConsolePackage = sym.fqName.count == 3
-                && sym.fqName[0] == kotlinName
-                && sym.fqName[1] == ioName
-            guard isConsoleName && isConsolePackage else {
-                return nil
-            }
-            return sym.name == printlnName ? .println : .print
+    ) -> (argument: KIRExprID?, isPrintln: Bool)? {
+        let resolvedID = symbol.flatMap { $0 == .invalid ? nil : $0 }
+        let resolvedSymbol = resolvedID.flatMap(sema.symbols.symbol)
+        let qualifiedName = resolvedSymbol?.fqName ?? []
+        let input = ConsolePrintRewriteInput(
+            argumentCount: UInt64(arguments.count),
+            hasResolvedSymbol: resolvedID == nil ? 0 : 1,
+            qualifiedNameCount: UInt64(qualifiedName.count),
+            hasKotlinPrefix: qualifiedName.first == kotlinName ? 1 : 0,
+            hasIoPrefix: qualifiedName.dropFirst().first == ioName ? 1 : 0,
+            resolvedName: UInt32(bitPattern: (resolvedSymbol?.name ?? .invalid).rawValue),
+            callee: UInt32(bitPattern: callee.rawValue),
+            printName: UInt32(bitPattern: printName.rawValue),
+            printlnName: UInt32(bitPattern: printlnName.rawValue)
+        )
+        guard let result = binding.call(input), let rewrite = PrintRewrite(rawValue: result.action) else {
+            preconditionFailure("Invalid Lean console print rewrite plan")
         }
-
-        if callee == printlnName {
-            return .println
+        return switch rewrite {
+        case .keep: nil
+        case .printEmpty: (nil, false)
+        case .printlnEmpty: (nil, true)
+        case .printValue: (arguments[0], false)
+        case .printlnValue: (arguments[0], true)
         }
-        if callee == printName {
-            return .print
-        }
-        return nil
     }
 
     private func rewritePrintCall(
         isPrintln: Bool,
-        arguments: [KIRExprID],
+        argument: KIRExprID?,
         result: KIRExprID?,
         arena: KIRArena,
         sema: SemaModule,
@@ -132,7 +140,7 @@ final class ConsolePrintLoweringPass: LoweringPass {
         newBody: inout KIRLoweringEmitContext,
         allocateLabel: () -> Int32
     ) -> Bool {
-        if arguments.isEmpty {
+        guard let argument else {
             if isPrintln {
                 let newline = appendStringLiteralConst("\n", arena: arena, interner: interner, stringType: stringType, to: &newBody)
                 appendPrintRaw(newline, rawPrintCallee: rawPrintCallee, to: &newBody)
@@ -140,8 +148,6 @@ final class ConsolePrintLoweringPass: LoweringPass {
             appendUnitResult(result, to: &newBody)
             return true
         }
-
-        let argument = arguments[0]
 
         if let stringExpr = primitiveToStringExpression(
             argument: argument,
@@ -277,12 +283,9 @@ final class ConsolePrintLoweringPass: LoweringPass {
         intType: TypeID,
         newBody: inout KIRLoweringEmitContext
     ) -> KIRExprID? {
-        let argType = arena.exprType(argument) ?? inferPrimitiveType(
-            argument: argument,
-            sema: sema,
-            interner: interner,
-            newBody: newBody.instructions
-        )
+        let argType = arena.exprType(argument) ?? LeanParser.consolePrintPrimitive(
+            for: argument, in: newBody.instructions, interner: interner
+        ).map { sema.types.make(.primitive($0, .nonNull)) } ?? sema.types.anyType
         let nonNullType = sema.types.makeNonNullable(argType)
         let kind = sema.types.kind(of: nonNullType)
 
@@ -346,68 +349,6 @@ final class ConsolePrintLoweringPass: LoweringPass {
         let result = arena.appendTemporary(type: stringType)
         newBody.append(.call(callee: anyToStringCallee, arguments: [argument, tagExpr], result: result, canThrow: false, isSuperCall: false))
         return result
-    }
-
-    private func inferPrimitiveType(
-        argument: KIRExprID,
-        sema: SemaModule,
-        interner: StringInterner,
-        newBody: [KIRInstruction]
-    ) -> TypeID {
-        for instruction in newBody.reversed() {
-            switch instruction {
-            case let .copy(from, to):
-                if to == argument {
-                    return inferPrimitiveType(
-                        argument: from,
-                        sema: sema,
-                        interner: interner,
-                        newBody: newBody
-                    )
-                }
-            case let .call(_, callee, _, result, _, _, _, _):
-                if result == argument {
-                    let calleeName = interner.resolve(callee)
-                    if let primitive = primitiveType(forRuntimeCallee: calleeName) {
-                        return sema.types.make(.primitive(primitive, .nonNull))
-                    }
-                }
-            default:
-                break
-            }
-        }
-        return sema.types.anyType
-    }
-
-    private func primitiveType(forRuntimeCallee calleeName: String) -> PrimitiveType? {
-        let unboxMapping: [String: PrimitiveType] = [
-            "kk_unbox_char": .char,
-            "kk_char_sequence_get": .char,
-            "kk_unbox_bool": .boolean,
-            "kk_unbox_int": .int,
-            "kk_unbox_long": .long,
-            "kk_unbox_ulong": .ulong,
-            "kk_unbox_float": .float,
-            "kk_unbox_double": .double,
-        ]
-        if let primitive = unboxMapping[calleeName] {
-            return primitive
-        }
-        let boxMapping: [String: PrimitiveType] = [
-            "kk_box_char": .char,
-            "kk_box_bool": .boolean,
-            "kk_box_int": .int,
-            "kk_box_byte": .byte,
-            "kk_box_short": .short,
-            "kk_box_long": .long,
-            "kk_box_long_nonnull": .long,
-            "kk_box_ulong": .ulong,
-            "kk_box_ulong_nonnull": .ulong,
-            "kk_box_float": .float,
-            "kk_box_double": .double,
-            "kk_box_double_nonnull": .double,
-        ]
-        return boxMapping[calleeName]
     }
 
     private struct KIRExprWithInstructions {

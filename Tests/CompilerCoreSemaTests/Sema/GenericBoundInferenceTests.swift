@@ -304,7 +304,12 @@ struct SubstituteNullabilityPlannerTests {
     func directGeneratedBinding() {
         let scalar = SubstituteNullabilityScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(SubstituteNullabilityInput(hasCapture: 0, hasEntry: 1, nullability: 0, concreteNullable: 0))?.outcome == 1)
+        #expect(scalar?.call(SubstituteNullabilityInput(
+            hasCapture: false,
+            hasEntry: true,
+            nullability: .nullable,
+            concreteNullable: false
+        ))?.outcome == .wrapNullable)
     }
 
 }

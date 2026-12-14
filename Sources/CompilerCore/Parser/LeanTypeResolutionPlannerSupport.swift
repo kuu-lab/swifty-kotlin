@@ -192,13 +192,24 @@ public enum LeanSubstituteNullabilityPlanner {
         hasCapture: Bool, hasEntry: Bool,
         nullability: ParamNullability, concreteNullable: Bool
     ) -> Outcome {
-        if let outcome = LeanParser.substituteNullabilityDecision(
-            hasCapture: hasCapture ? 1 : 0, hasEntry: hasEntry ? 1 : 0,
-            nullability: UInt8(nullability.rawValue), concreteNullable: concreteNullable ? 1 : 0
-        ), let parsed = Outcome(rawValue: UInt64(outcome)) {
-            return parsed
+        let leanNullability: LeanBindings.ParamNullability = switch nullability {
+        case .nullable: .nullable
+        case .platformType: .platformType
+        case .nonNull: .nonNull
         }
-        preconditionFailure("LeanSubstituteNullabilityPlanner did not return a valid result")
+        guard let outcome = LeanParser.substituteNullabilityDecision(
+            hasCapture: hasCapture, hasEntry: hasEntry,
+            nullability: leanNullability, concreteNullable: concreteNullable
+        ) else {
+            preconditionFailure("LeanSubstituteNullabilityPlanner did not return a valid result")
+        }
+        return switch outcome {
+        case .original: .original
+        case .wrapNullable: .wrapNullable
+        case .useConcretePlain: .useConcretePlain
+        case .adjustToPlatform: .adjustToPlatform
+        case .useConcreteNonNull: .useConcreteNonNull
+        }
     }
 }
 
@@ -218,12 +229,23 @@ public enum LeanSubtypeDecompositionPlanner {
     }
 
     public static func decide(rightIsNullable: Bool, shape: SubtypeShape) -> Decomposition {
-        if let tag = LeanParser.subtypeDecompositionDecision(
-            rightIsNullable: rightIsNullable ? 1 : 0, shape: UInt8(shape.rawValue)
-        ), let decomposition = Decomposition(rawValue: UInt64(tag)) {
-            return decomposition
+        let leanShape: LeanBindings.SubtypeShape = switch shape {
+        case .typeParamNonNull: .typeParamNonNull
+        case .typeParamOther: .typeParamOther
+        case .nothingNullable: .nothingNullable
+        case .other: .other
         }
-        preconditionFailure("LeanSubtypeDecompositionPlanner did not return a valid result")
+        guard let decomposition = LeanParser.subtypeDecompositionDecision(
+            rightIsNullable: rightIsNullable, shape: leanShape
+        ) else {
+            preconditionFailure("LeanSubtypeDecompositionPlanner did not return a valid result")
+        }
+        return switch decomposition {
+        case .varToVar: .varToVar
+        case .nothingToVar: .nothingToVar
+        case .nonNullSubtypeToVar: .nonNullSubtypeToVar
+        case .subtypeToVar: .subtypeToVar
+        }
     }
 }
 

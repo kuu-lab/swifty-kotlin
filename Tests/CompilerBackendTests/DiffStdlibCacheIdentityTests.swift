@@ -10,9 +10,11 @@ struct DiffStdlibCacheIdentityTests {
         let initial = try #require(DiffStdlibCache.currentFingerprint())
         let executable = try #require(Bundle.main.executableURL?.path)
         let libraries = try #require(DiffLoadedLibraries.current(excluding: executable))
-        #expect(libraries.contains { path, _ in
+        let hasLeanParser = libraries.contains { path, _ in
             path.hasSuffix("/liblean_parser.dylib") || path.hasSuffix("/liblean_parser.so")
-        })
+        }
+        let libraryNames = libraries.map { URL(fileURLWithPath: $0.0).lastPathComponent }
+        #expect(hasLeanParser, "Loaded library names: \(libraryNames.joined(separator: ", "))")
         let plan = try #require(LeanGCRootFramePlanner.slots(parameterIndices: [], expressionIDs: [0]))
         #expect(plan.expressionSlots == [0])
         #expect(DiffStdlibCache.currentFingerprint() == initial)
@@ -29,6 +31,50 @@ struct DiffStdlibCacheIdentityTests {
         #expect(DiffLoadedLibraries.linuxMappedPaths(maps) == [
             "/tmp/lib with spaces.so", "/tmp/old.so (deleted)",
         ])
+    }
+
+    @Test
+    func linuxMappingsAcceptKernelPaddingAndKeepTheWholePath() {
+        let paths = [
+            "/opt/z lib.so",
+            "/tmp/日本語\tlib  name.so  ",
+            "/opt/z lib.so",
+            "/tmp/old.so (deleted)",
+            "/tmp/newline\\012lib.so",
+        ]
+        let maps = [
+            "",
+            "7f6199f08000-7f619a05d000 r-xp 00026000 08:01 1234           \(paths[0])",
+            "3000-4000\t--xs\t00000000\t00:00\t7\t  \(paths[1])",
+            "4000-5000 r-xp 00001000 00:00 1 \(paths[2])",
+            "5000-6000 r-xp 00000000 00:00 2    \(paths[3])",
+            "",
+            "6000-7000 r-xp 00000000 00:00 3 \(paths[4])",
+        ].joined(separator: "\n")
+
+        #expect(DiffLoadedLibraries.linuxMappedPaths(maps) == paths)
+    }
+
+    @Test
+    func linuxMappingsSkipIncompleteAndNonExecutableRecords() {
+        let maps = """
+        1000-2000 r-xp 00000000 00:00 /tmp/missing-inode.so
+        2000-3000 r-xp 00000000 00:00 1
+        3000-4000 r--p 00000000 00:00 1 /tmp/x-in-path-only.so
+        4000-5000 rw-p 00000000 00:00 1 /tmp/no-execute.so
+        5000-6000 r-xp 00000000 00:00 1 relative/path.so
+        6000-7000 r-xp 00000000 00:00 1 [anon: /tmp/lib.so]
+        """
+
+        #expect(DiffLoadedLibraries.linuxMappedPaths(maps).isEmpty)
+        #expect(DiffLoadedLibraries.linuxMappedPaths("").isEmpty)
+        #expect(DiffLoadedLibraries.linuxMappedPaths("\n\n").isEmpty)
+    }
+
+    @Test
+    func linuxMappingsReturnAllRangesForDenseInput() {
+        let maps = String(repeating: "a x b c d /\n", count: 256)
+        #expect(DiffLoadedLibraries.linuxMappedPaths(maps) == Array(repeating: "/", count: 256))
     }
 
     @Test

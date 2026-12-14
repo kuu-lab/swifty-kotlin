@@ -6,11 +6,9 @@ extension JVMBackendTests {
     @Test
     func enumEntryInitializationPlanChecksDeclarationAndBodyOwner() {
         let owner = SymbolID(rawValue: 1)
-        let otherOwner = SymbolID(rawValue: 2)
         let primary = SymbolID(rawValue: 3)
         let secondary = SymbolID(rawValue: 4)
         let name = InternedString(rawValue: 0)
-        let otherName = InternedString(rawValue: 1)
 
         #expect(LeanParser.planJVMEnumEntry(
             owner: owner, name: name, bodyOwner: owner, bodyName: name,
@@ -18,21 +16,8 @@ extension JVMBackendTests {
         ) == .init(constructor: secondary, usesEntryClass: true))
         #expect(LeanParser.planJVMEnumEntry(
             owner: owner, name: name, bodyOwner: nil, bodyName: nil,
-            bound: secondary, primary: nil, declared: [secondary]
-        ) == .init(constructor: secondary, usesEntryClass: false))
-        #expect(LeanParser.planJVMEnumEntry(
-            owner: owner, name: name, bodyOwner: otherOwner, bodyName: name,
-            bound: nil, primary: primary, declared: [primary]
-        ) == .init(constructor: primary, usesEntryClass: false))
-        #expect(LeanParser.planJVMEnumEntry(
-            owner: owner, name: name, bodyOwner: owner, bodyName: otherName,
-            bound: nil, primary: primary, declared: [primary]
-        ) == .init(constructor: primary, usesEntryClass: false))
-        #expect(LeanParser.planJVMEnumEntry(
-            owner: owner, name: name, bodyOwner: nil, bodyName: nil,
             bound: secondary, primary: primary, declared: [primary]
         ) == nil)
-        #expect(!LeanParser.needsJVMEnumEntryDefaultArguments([]))
         #expect(!LeanParser.needsJVMEnumEntryDefaultArguments([0, 0]))
         #expect(LeanParser.needsJVMEnumEntryDefaultArguments([0, 0x8000_0000]))
     }

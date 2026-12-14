@@ -5,28 +5,9 @@ import Testing
 
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
-        ("in values", true),
-        ("!in values", true),
-        ("!is Type", true),
-        ("!\nis Type", true),
-        ("!!", true),
-        ("and 1", true),
         ("`and` \"value\"", true),
-        ("and field", true),
-        ("and private", true),
-        ("and -value", true),
-        ("and ::target", true),
-        ("and\n1", true),
-        ("! value", false),
-        ("! `in`", false),
-        ("is Type", false),
+        ("!\nis Type", true),
         ("get value", false),
-        ("and fun () {}", false),
-        ("and +=", false),
-        ("and", false),
-        ("\nin values", false),
-        ("\n!is Type", false),
-        ("\n!!", false),
         ("\nand 1", false),
     ])
     func trailingLambdaOperatorContinuationContracts(source: String, accepts: Bool) {

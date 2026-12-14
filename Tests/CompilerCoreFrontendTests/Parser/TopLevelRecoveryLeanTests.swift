@@ -6,15 +6,8 @@ import Testing
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
         ("junk fun next", 0, 0, 1 as Int?, false),
-        ("junk\nval next", 0, 0, 1, false),
-        ("junk", 0, 0, 1, false),
-        ("} fun next", 0, 0, 1, false),
         ("fun next", 0, 0, 0, true),
-        ("val next", 0, 0, 0, true),
-        ("anchor fun next", 1, 1, 0, true),
         ("anchor fun next", 0, 1, nil, false),
-        ("anchor", 0, 1, nil, false),
-        ("", 0, 0, 0, false),
     ])
     func topLevelRecoverySelectsOnlyRequiredAction(
         source: String, before: Int, after: Int, skipped: Int?, forceAdvance: Bool

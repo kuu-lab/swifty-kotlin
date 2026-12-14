@@ -743,7 +743,7 @@ def normalizeExprEvents : List Nat → List Nat → List NormalizedExpr
   | raw :: rest, seen =>
     if raw == 4294967295 then
       ⟨true, 0, false⟩ :: normalizeExprEvents rest seen
-    else if seen.any (· == raw) then
+    else if seen.contains raw then
       ⟨false, seen.idxOf raw, false⟩ :: normalizeExprEvents rest seen
     else
       ⟨false, seen.length, true⟩ :: normalizeExprEvents rest (seen ++ [raw])
@@ -751,7 +751,7 @@ def normalizeExprEvents : List Nat → List Nat → List NormalizedExpr
 def normalizeLabelEvents : List Nat → List Nat → List NormalizedLabel
   | [], _ => []
   | raw :: rest, seen =>
-    if seen.any (· == raw) then
+    if seen.contains raw then
       ⟨seen.idxOf raw, false⟩ :: normalizeLabelEvents rest seen
     else
       ⟨seen.length, true⟩ :: normalizeLabelEvents rest (seen ++ [raw])

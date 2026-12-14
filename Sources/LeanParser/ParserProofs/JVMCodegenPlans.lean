@@ -556,10 +556,8 @@ def plan
     (receiver : Receiver)
     (literalType : LiteralType)
     (valueType : ValueType)
-    (valueBits : UInt64) : Option Plan :=
-  match selectProgression receiver with
-  | none => none
-  | some progression =>
+    (valueBits : UInt64) : Option Plan := do
+    let progression ← selectProgression receiver
     let stepType := progressionStepType progression
     some ⟨progression, stepType, selectArgumentAction stepType literalType valueType valueBits⟩
 

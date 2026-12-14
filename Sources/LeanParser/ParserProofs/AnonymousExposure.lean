@@ -95,52 +95,114 @@ theorem private_root_precedes_every_node_policy
       symbolIsObjectLiteral, supertypes, nullability⟩ = .keepPrivate := by
   simp [decide]
 
-theorem private_fact_is_root_only_instance :
-    decide ⟨true, false, false, false, false, false, [], .nonNull⟩ = .descend := by
-  decide
+private theorem filterMap_zipIdx_all_any
+    (supertypes : List Supertype) (start : Nat)
+    (hAllAny : ∀ s ∈ supertypes, s.isAny = true) :
+    (supertypes.zipIdx start).filterMap (fun (supertype, index) =>
+      if supertype.isAny then none else some index) = [] := by
+  induction supertypes generalizing start with
+  | nil => rfl
+  | cons s rest ih =>
+    have hs : s.isAny = true := hAllAny s (by simp)
+    have hRest : ∀ x ∈ rest, x.isAny = true := fun x hx => hAllAny x (by simp [hx])
+    simp [List.zipIdx_cons, hs, ih (start + 1) hRest]
 
-theorem private_root_beats_multiple_supertypes_instance :
-    decide ⟨true, true, true, true, true, true,
-      [plainSupertype, plainSupertype], .nonNull⟩ = .keepPrivate := by
-  decide
+private theorem nonAnySupertypeIndices_all_any
+    (supertypes : List Supertype) (hAllAny : ∀ s ∈ supertypes, s.isAny = true) :
+    nonAnySupertypeIndices supertypes = [] := by
+  exact filterMap_zipIdx_all_any supertypes 0 hAllAny
 
-theorem non_class_root_descends_before_object_identity_instance :
-    decide ⟨false, true, false, true, true, true,
-      [plainSupertype, plainSupertype], .nonNull⟩ = .descend := by
-  decide
+private theorem nonAnySupertypeIndices_single_non_any
+    (prefixAny suffixAny : List Supertype)
+    (hPrefix : ∀ s ∈ prefixAny, s.isAny = true)
+    (hSuffix : ∀ s ∈ suffixAny, s.isAny = true) :
+    nonAnySupertypeIndices (prefixAny ++ [plainSupertype] ++ suffixAny) = [prefixAny.length] := by
+  unfold nonAnySupertypeIndices
+  rw [List.append_assoc, List.zipIdx_append, List.filterMap_append]
+  rw [filterMap_zipIdx_all_any prefixAny 0 hPrefix]
+  simp [plainSupertype, List.zipIdx_cons,
+    filterMap_zipIdx_all_any suffixAny (prefixAny.length + 1) hSuffix]
 
-theorem object_literal_identification_requires_all_three_facts_instance :
-    decide ⟨false, false, true, false, true, true,
-      [plainSupertype, plainSupertype], .nonNull⟩ = .keepNominal ∧
-    decide ⟨false, false, true, true, false, true,
-      [plainSupertype, plainSupertype], .nonNull⟩ = .keepNominal ∧
-    decide ⟨false, false, true, true, true, false,
-      [plainSupertype, plainSupertype], .nonNull⟩ = .keepNominal := by
-  decide
+theorem private_fact_is_root_only
+    (ownerIsPrivate symbolIsClass symbolIsSynthetic symbolIsObjectLiteral : Bool)
+    (supertypes : List Supertype) (nullability : Nullability) :
+    decide ⟨ownerIsPrivate, false, false, symbolIsClass, symbolIsSynthetic,
+      symbolIsObjectLiteral, supertypes, nullability⟩ = .descend := by
+  simp [decide]
 
-theorem any_rows_are_ignored_and_original_index_is_kept_instance :
-    decide (objectQuery [anySupertype, plainSupertype] .nonNull) = .exposeSupertype 1 := by
-  decide
+theorem private_root_beats_multiple_supertypes
+    (supertypes : List Supertype) (nullability : Nullability) :
+    decide ⟨true, true, true, true, true, true, supertypes, nullability⟩ = .keepPrivate := by
+  simp [decide]
 
-theorem zero_non_any_supertypes_expose_any_instance :
-    decide (objectQuery [anySupertype, anySupertype] .nonNull) = .exposeAny ∧
-    decide (objectQuery [] .nonNull) = .exposeAny := by
-  decide
+theorem non_class_root_descends_before_object_identity
+    (isRoot symbolIsClass symbolIsSynthetic symbolIsObjectLiteral : Bool)
+    (supertypes : List Supertype) (nullability : Nullability) :
+    decide ⟨false, isRoot, false, symbolIsClass, symbolIsSynthetic,
+      symbolIsObjectLiteral, supertypes, nullability⟩ = .descend := by
+  simp [decide]
 
-theorem multiple_non_any_supertypes_reject_instance :
-    decide (objectQuery [plainSupertype, anySupertype, plainSupertype] .nonNull) =
-      .rejectMultipleSupertypes := by
-  decide
+theorem object_literal_identification_requires_all_three_facts
+    (query : Query)
+    (hNotPrivateRoot : (query.isRoot && query.ownerIsPrivate) = false)
+    (hClass : query.nodeIsClass = true)
+    (hMissingFact :
+      query.symbolIsClass = false ∨
+      query.symbolIsSynthetic = false ∨
+      query.symbolIsObjectLiteralSynthetic = false) :
+    decide query = .keepNominal := by
+  rcases hMissingFact with h | h | h <;>
+    simp [decide, isSyntheticObjectLiteral, hNotPrivateRoot, hClass, h]
 
-theorem selected_supertype_preserves_exact_nullability_instance :
-    replacementNullability (objectQuery [plainSupertype] .nullable) = .nullable ∧
-    replacementNullability (objectQuery [plainSupertype] .platformType) = .platformType := by
-  decide
+theorem any_rows_are_ignored_and_original_index_is_kept
+    (prefixAny suffixAny : List Supertype) (nullability : Nullability)
+    (hPrefix : ∀ s ∈ prefixAny, s.isAny = true)
+    (hSuffix : ∀ s ∈ suffixAny, s.isAny = true) :
+    decide (objectQuery (prefixAny ++ [plainSupertype] ++ suffixAny) nullability) =
+      .exposeSupertype prefixAny.length := by
+  unfold decide objectQuery isSyntheticObjectLiteral
+  simp only [Bool.and_false, Bool.false_eq_true, ↓reduceIte, Bool.not_true, Bool.and_true]
+  rw [nonAnySupertypeIndices_single_non_any prefixAny suffixAny hPrefix hSuffix]
 
-theorem any_fallback_nullability_matches_legacy_widening_instance :
-    replacementNullability (objectQuery [anySupertype] .nonNull) = .nonNull ∧
-    replacementNullability (objectQuery [anySupertype] .nullable) = .nullable ∧
-    replacementNullability (objectQuery [anySupertype] .platformType) = .nullable := by
-  decide
+theorem zero_non_any_supertypes_expose_any
+    (supertypes : List Supertype) (nullability : Nullability)
+    (hAllAny : ∀ s ∈ supertypes, s.isAny = true) :
+    decide (objectQuery supertypes nullability) = .exposeAny := by
+  simp [decide, objectQuery, isSyntheticObjectLiteral,
+    nonAnySupertypeIndices_all_any supertypes hAllAny]
+
+theorem multiple_non_any_supertypes_reject
+    (supertypes : List Supertype) (nullability : Nullability)
+    (hMany : 2 ≤ (nonAnySupertypeIndices supertypes).length) :
+    decide (objectQuery supertypes nullability) = .rejectMultipleSupertypes := by
+  unfold decide
+  simp only [objectQuery, isSyntheticObjectLiteral, Bool.and_false, Bool.false_eq_true, ↓reduceIte,
+    Bool.not_true, Bool.and_true]
+  cases hIdx : nonAnySupertypeIndices supertypes with
+  | nil =>
+    rw [hIdx] at hMany
+    simp at hMany
+  | cons a rest =>
+    cases rest with
+    | nil =>
+      rw [hIdx] at hMany
+      simp at hMany
+    | cons b tail =>
+      rfl
+
+theorem selected_supertype_preserves_exact_nullability
+    (query : Query) (index : Nat)
+    (hExpose : decide query = .exposeSupertype index) :
+    replacementNullability query = query.nullability := by
+  simp [replacementNullability, hExpose]
+
+theorem any_fallback_nullability_matches_legacy_widening
+    (query : Query)
+    (hExpose : decide query = .exposeAny) :
+    replacementNullability query =
+      match query.nullability with
+      | .nonNull => .nonNull
+      | .nullable | .platformType => .nullable := by
+  simp [replacementNullability, hExpose]
 
 end ParserProofs.AnonymousExposure

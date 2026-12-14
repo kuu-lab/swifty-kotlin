@@ -154,9 +154,8 @@ private def decode (vals : Array UInt64) : Option (List DGDecl × List Nat) :=
             let identifiers := (List.range identCount).map fun offset => wordAt (cursor + 3 + offset)
             go (cursor + 3 + identCount) n ({ id := id, name := name, identifiers := identifiers } :: acc)
     termination_by remaining
-    match go 1 declarationCount [] with
-    | none => none
-    | some (declarations, index) =>
+    do
+      let (declarations, index) ← go 1 declarationCount []
       if index >= total then none
       else
         let conventionCount := wordAt index
@@ -211,15 +210,13 @@ private def readFileRecord (vals : Array UInt64) (cursor symbolCount packageCoun
   if cursor >= inputCount then none
   else
     let providedCount := wordAt cursor
-    match readNatList vals (cursor + 1) providedCount symbolCount inputCount with
-    | none => none
-    | some (provided, afterProvided) =>
+    do
+      let (provided, afterProvided) ← readNatList vals (cursor + 1) providedCount symbolCount inputCount
       if afterProvided >= inputCount then none
       else
         let dependedCount := wordAt afterProvided
-        match readNatList vals (afterProvided + 1) dependedCount symbolCount inputCount with
-        | none => none
-        | some (depended, afterDepended) =>
+        do
+          let (depended, afterDepended) ← readNatList vals (afterProvided + 1) dependedCount symbolCount inputCount
           if afterDepended >= inputCount then none
           else
             let hasPackage := wordAt afterDepended
@@ -240,9 +237,8 @@ where
     if next >= inputCount then none
     else
       let wildcardCount := wordAt next
-      match readNatList vals (next + 1) wildcardCount packageCount inputCount with
-      | none => none
-      | some (wildcards, afterWildcards) =>
+      do
+        let (wildcards, afterWildcards) ← readNatList vals (next + 1) wildcardCount packageCount inputCount
         some ({ provided := provided, depended := depended, package := package,
                 wildcards := wildcards }, afterWildcards)
 
@@ -258,27 +254,21 @@ private def readInputData (vals : Array UInt64) :
     let changedCount := wordAt 3
     let allCount := wordAt 4
     if packageCount == 0 then none
-    else
-      match readNatList vals 5 changedCount fileCount inputCount with
-      | none => none
-      | some (changed, afterChanged) =>
-        match readNatList vals afterChanged allCount fileCount inputCount with
-        | none => none
-        | some (allFilesList, afterAll) =>
-          let rec goFiles (cursor : Nat) (remaining : Nat) (files : Array DGFile) : Option (Array DGFile × Nat) :=
-            match remaining with
-            | 0 => some (files, cursor)
-            | n + 1 =>
-              match readFileRecord vals cursor symbolCount packageCount inputCount with
-              | none => none
-              | some (record, afterRecord) => goFiles afterRecord n (files.push record)
-          termination_by remaining
-          match goFiles afterAll fileCount (Array.mkEmpty fileCount) with
-          | none => none
-          | some (files, finalCursor) =>
-            if finalCursor == inputCount then
-              some (files, symbolCount, packageCount, changed, allFilesList.toArray)
-            else none
+    else do
+      let (changed, afterChanged) ← readNatList vals 5 changedCount fileCount inputCount
+      let (allFilesList, afterAll) ← readNatList vals afterChanged allCount fileCount inputCount
+      let rec goFiles (cursor : Nat) (remaining : Nat) (files : Array DGFile) : Option (Array DGFile × Nat) :=
+        match remaining with
+        | 0 => some (files, cursor)
+        | n + 1 => do
+          let (record, afterRecord) ← readFileRecord vals cursor symbolCount packageCount inputCount
+          goFiles afterRecord n (files.push record)
+      termination_by remaining
+      do
+        let (files, finalCursor) ← goFiles afterAll fileCount (Array.mkEmpty fileCount)
+        if finalCursor == inputCount then
+          some (files, symbolCount, packageCount, changed, allFilesList.toArray)
+        else none
 
 -- @describe word ParserProofs.Runtime.DependencyRecompilation.run
 def run (input : Input) : Result :=

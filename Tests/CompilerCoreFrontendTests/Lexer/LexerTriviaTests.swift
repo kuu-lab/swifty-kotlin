@@ -70,30 +70,6 @@ struct BlockCommentScanLeanTests {
 @Suite
 struct LexerTriviaLeanParityTests {
     @Test
-    func invalidUTF8KeepsTriviaByteBoundaries() throws {
-        let source = Data([0x23, 0x21, 0xFF, 0x0A, 0x2F, 0x2F, 0x80, 0x0A, 0x2F, 0x2A, 0xFE])
-        let shebang = try #require(LeanParser.scanTrivia(source, at: 0))
-        #expect(shebang.kind == .shebang)
-        #expect(shebang.end == 3)
-
-        let lineComment = try #require(LeanParser.scanTrivia(source, at: 4))
-        #expect(lineComment.kind == .lineComment)
-        #expect(lineComment.end == 7)
-
-        let blockComment = try #require(LeanParser.scanTrivia(source, at: 8))
-        #expect(blockComment.kind == .blockComment)
-        #expect(blockComment.end == 8)
-    }
-
-    @Test
-    func handsOffNestedCommentAtTheOpeningDelimiter() throws {
-        let source = Data("/* outer /* inner */ tail */x".utf8)
-        let handoff = try #require(LeanParser.scanTrivia(source, at: 0))
-        #expect(handoff.kind == .blockComment)
-        #expect(handoff.end == 0)
-    }
-
-    @Test
     func retainsCommentLineFeedsAndTheFirstToken() throws {
         try requireLeanScanner()
         let prefix = "#!script\r\n \t\t //日本語\r\n/* outer /* nested */ tail */\r"

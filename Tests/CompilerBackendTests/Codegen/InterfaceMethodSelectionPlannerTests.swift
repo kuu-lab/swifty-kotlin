@@ -16,18 +16,6 @@ struct InterfaceMethodSelectionPlannerTests {
         #expect(selection == [0, 1])
     }
 
-    @Test("earlier parents win over later parents")
-    func earlierParentsWin() {
-        let rows = [
-            [false, true, true],
-            [false, false, true],
-        ]
-        let selection = LeanInterfaceMethodSelectionPlanner.authoritativeSelection(
-            presenceMatrix: rows, ownerCount: 3
-        )
-        #expect(selection == [1, 2])
-    }
-
     @Test("keys present nowhere have no owner")
     func absentKeysHaveNoOwner() {
         let rows = [

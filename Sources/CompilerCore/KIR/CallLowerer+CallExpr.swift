@@ -141,17 +141,17 @@ extension CallLowerer {
             return id
         }
 
-        let deferCompanionInitialization = shouldDeferCompanionInitializationUntilArgumentsAreEvaluated(
+        let companionGuard = companionConstructorGuard(
             exprID: exprID,
             args: args,
             sema: sema,
             interner: interner
         )
-        if !deferCompanionInitialization {
-            emitCompanionInitializationForConstructorCall(
-                exprID: exprID,
-                sema: sema,
+        if let companionGuard, !companionGuard.afterArguments {
+            driver.emitObjectLazyInitGuardIfNeeded(
+                objectSymbol: companionGuard.companion,
                 arena: arena,
+                sema: sema,
                 interner: interner,
                 instructions: &instructions
             )
@@ -499,11 +499,11 @@ extension CallLowerer {
                 ? freezeEvaluationOrderOperand(rawArgID, arena: arena, instructions: &instructions)
                 : rawArgID
         }
-        if deferCompanionInitialization {
-            emitCompanionInitializationForConstructorCall(
-                exprID: exprID,
-                sema: sema,
+        if let companionGuard, companionGuard.afterArguments {
+            driver.emitObjectLazyInitGuardIfNeeded(
+                objectSymbol: companionGuard.companion,
                 arena: arena,
+                sema: sema,
                 interner: interner,
                 instructions: &instructions
             )

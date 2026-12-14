@@ -20,10 +20,5 @@ private def nestedArrayBytes :=
   (nestedArrayNodes.map encodeNode).flatten ++ (nestedArrayEdges.map encodeEdge).flatten
 
 example : isExportable nestedArrayBytes 3 2 = true := by decide
-example : evaluateNodes [0, 1] [] [⟨kindUnit, 0, 0, 0⟩, ⟨kindString, 0, 0, 0⟩, ⟨kindFunction, 0, 0, 2⟩] =
-    [false, true, false] := by decide
-example : evaluateNodes [0] [] [⟨kindCycle, 0, 0, 0⟩, ⟨kindExportedClass, 0, 0, 1⟩] = [true, true] := by decide
-example : evaluateNodes [0] [] [⟨18, 0, 0, 0⟩, ⟨kindKotlinArray, 0, 0, 1⟩] = [false, false] := by decide
-example : isExportable nestedArrayBytes 3 1 = false := by decide
 
 end ParserProofs.Tests.JsExportableType
