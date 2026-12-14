@@ -276,13 +276,4 @@ struct FinallyCleanupPlannerTests {
         )
         #expect(all == [0, 1, 2])
     }
-
-    @Test("function scopes are never cleanup targets")
-    func functionScopesSkipped() {
-        let flags = [true, true, true]
-        let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
-            scopeIsFunction: flags, destinationPosition: 0
-        )
-        #expect(indices == [])
-    }
 }

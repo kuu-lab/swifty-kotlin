@@ -98,94 +98,64 @@ extension DataFlowSemaPhase {
             }) else {
                 return
             }
-            validateJsStaticReceiver(
-                isMember: isMember,
-                isClassCompanionMember: isClassCompanionMember,
-                range: function.range,
-                diagnostics: diagnostics
-            )
             let functionVisibility = bindings.declSymbols[declID]
                 .flatMap { symbols.symbol($0)?.visibility }
                 ?? visibility(from: function.modifiers)
-            if functionVisibility != .public {
-                diagnostics.error(
-                    "KSWIFTK-SEMA-JS-STATIC-ON-NON-PUBLIC-MEMBER",
-                    "Only public members of class companion objects can be annotated with '@JsStatic'.",
-                    range: function.range
-                )
+            if let plan = LeanParser.jsStaticPlan(
+                origin: .function,
+                isMember: isMember,
+                inCompanion: isClassCompanionMember,
+                visibility: functionVisibility,
+                diagnostics: diagnostics,
+                at: function.range
+            ) {
+                emitJsStaticDiagnostics(plan, at: function.range, diagnostics: diagnostics)
             }
 
         case let .propertyDecl(property):
             let propertySymbol = bindings.declSymbols[declID]
             let propertyVisibility = propertySymbol.flatMap { symbols.symbol($0)?.visibility }
                 ?? visibility(from: property.modifiers)
-
-            var usages: [(annotation: AnnotationNode, site: JsStaticAnnotationSite)] = []
-            for annotation in property.annotations {
-                let site: JsStaticAnnotationSite?
-                switch annotation.useSiteTarget?.lowercased() {
-                case nil, "property": site = .property
-                case "get": site = .getter
-                case "set": site = .setter
-                default: site = nil
-                }
-                if let site, !usages.contains(where: { $0.annotation == annotation && $0.site == site }) {
-                    usages.append((annotation, site))
-                }
+            var candidates: [(AnnotationNode, LeanParser.JsStaticOrigin)] = property.annotations.map {
+                ($0, .property)
             }
             for accessor in [property.getter, property.setter].compactMap({ $0 }) {
-                let site: JsStaticAnnotationSite = accessor.kind == .getter ? .getter : .setter
-                for annotation in accessor.annotations where !usages.contains(where: {
-                    $0.annotation == annotation && $0.site == site
-                }) {
-                    usages.append((annotation, site))
-                }
+                let origin: LeanParser.JsStaticOrigin = accessor.kind == .getter ? .getter : .setter
+                candidates.append(contentsOf: accessor.annotations.map { ($0, origin) })
             }
 
-            for usage in usages where isJsStaticAnnotation(
-                usage.annotation,
+            var reported: [(AnnotationNode, LeanParser.JsStaticPlan.Site)] = []
+            let isConst = property.modifiers.contains(.const)
+            for (annotation, origin) in candidates where isJsStaticAnnotation(
+                annotation,
                 in: file,
                 symbols: symbols,
                 interner: interner
             ) {
-                let range: SourceRange
-                let annotatedVisibility: Visibility
-                switch usage.site {
-                case .property:
-                    range = property.range
-                    annotatedVisibility = minimumVisibility(
-                        propertyVisibility,
-                        getter: property.getter?.visibility,
-                        setter: property.setter?.visibility
-                    )
-                case .getter:
-                    range = property.getter?.range ?? property.range
-                    annotatedVisibility = property.getter?.visibility ?? propertyVisibility
-                case .setter:
-                    range = property.setter?.range ?? property.range
-                    annotatedVisibility = property.setter?.visibility ?? propertyVisibility
+                guard let plan = LeanParser.jsStaticPlan(
+                    origin: origin,
+                    useSiteTarget: annotation.useSiteTarget,
+                    isMember: isMember,
+                    inCompanion: isClassCompanionMember,
+                    visibility: propertyVisibility,
+                    getter: property.getter?.visibility,
+                    setter: property.setter?.visibility,
+                    isConst: isConst,
+                    diagnostics: diagnostics,
+                    at: property.range
+                ), !reported.contains(where: { $0 == (annotation, plan.site) }) else {
+                    continue
                 }
 
-                validateJsStaticReceiver(
-                    isMember: isMember,
-                    isClassCompanionMember: isClassCompanionMember,
-                    range: range,
-                    diagnostics: diagnostics
-                )
-                if annotatedVisibility != .public {
-                    diagnostics.error(
-                        "KSWIFTK-SEMA-JS-STATIC-ON-NON-PUBLIC-MEMBER",
-                        "Only public members of class companion objects can be annotated with '@JsStatic'.",
-                        range: range
-                    )
+                let range: SourceRange
+                switch plan.site {
+                case .ignored: continue
+                case .declaration: range = property.range
+                case .getter: range = property.getter?.range ?? property.range
+                case .setter: range = property.setter?.range ?? property.range
                 }
-                if usage.site == .property, property.modifiers.contains(.const) {
-                    diagnostics.error(
-                        "KSWIFTK-SEMA-JS-STATIC-ON-CONST",
-                        "'@JsStatic' annotation is useless for const.",
-                        range: range
-                    )
-                }
+                reported.append((annotation, plan.site))
+                emitJsStaticDiagnostics(plan, at: range, diagnostics: diagnostics)
             }
 
         case let .classDecl(classDecl):
@@ -331,20 +301,32 @@ extension DataFlowSemaPhase {
         }
     }
 
-    private func validateJsStaticReceiver(
-        isMember: Bool,
-        isClassCompanionMember: Bool,
-        range: SourceRange,
+    private func emitJsStaticDiagnostics(
+        _ plan: LeanParser.JsStaticPlan,
+        at range: SourceRange,
         diagnostics: DiagnosticEngine
     ) {
-        guard isMember, !isClassCompanionMember else {
-            return
+        if plan.outsideCompanion {
+            diagnostics.error(
+                "KSWIFTK-SEMA-JS-STATIC-NOT-IN-CLASS-COMPANION",
+                "Only members of class companion objects can be annotated with '@JsStatic'.",
+                range: range
+            )
         }
-        diagnostics.error(
-            "KSWIFTK-SEMA-JS-STATIC-NOT-IN-CLASS-COMPANION",
-            "Only members of class companion objects can be annotated with '@JsStatic'.",
-            range: range
-        )
+        if plan.nonPublic {
+            diagnostics.error(
+                "KSWIFTK-SEMA-JS-STATIC-ON-NON-PUBLIC-MEMBER",
+                "Only public members of class companion objects can be annotated with '@JsStatic'.",
+                range: range
+            )
+        }
+        if plan.constProperty {
+            diagnostics.error(
+                "KSWIFTK-SEMA-JS-STATIC-ON-CONST",
+                "'@JsStatic' annotation is useless for const.",
+                range: range
+            )
+        }
     }
 
     private func isJsStaticAnnotation(
@@ -407,18 +389,4 @@ extension DataFlowSemaPhase {
             )
         }
     }
-
-    private func minimumVisibility(
-        _ visibility: Visibility,
-        getter: Visibility?,
-        setter: Visibility?
-    ) -> Visibility {
-        [visibility, getter ?? visibility, setter ?? visibility].first(where: { $0 != .public }) ?? .public
-    }
-}
-
-private enum JsStaticAnnotationSite: Equatable {
-    case property
-    case getter
-    case setter
 }

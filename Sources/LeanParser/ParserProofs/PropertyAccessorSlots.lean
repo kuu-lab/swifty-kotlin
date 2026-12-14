@@ -98,4 +98,74 @@ theorem plan_next_eq_start_plus_fresh_count : (inputs : List AccessorInput) → 
         assign_one_next_eq_add_fresh_count]
       simp [totalFreshCount, Nat.add_assoc]
 
+namespace Interface
+
+inductive Owner where
+  | other | collection | map | closedFloatingPointRange | continuation | sendChannel
+  deriving BEq
+
+inductive Name where
+  | other | size | entries | keys | values | start | endInclusive | context | isClosedForSend
+  deriving BEq
+
+structure Candidate where
+  index : Nat
+  name : Name
+  nameOrder : Nat
+  symbolOrder : Nat
+  isPrivate : Bool
+  isDeclared : Bool
+  runtimeLinked : Bool
+  mutable : Bool
+
+def usesCollectionSlot (owner : Owner) (name : Name) : Bool :=
+  match owner, name with
+  | .collection, .size | .map, .size | .map, .entries | .map, .keys | .map, .values => true
+  | _, _ => false
+
+def acceptsBridge (owner : Owner) (name : Name) : Bool :=
+  usesCollectionSlot owner name ||
+    (owner == .continuation && name == .context) ||
+    (owner == .sendChannel && name == .isClosedForSend)
+
+def eligible (owner : Owner) (candidate : Candidate) : Bool :=
+  !candidate.isPrivate &&
+    (!candidate.runtimeLinked || acceptsBridge owner candidate.name) &&
+    (candidate.isDeclared || usesCollectionSlot owner candidate.name ||
+      (owner == .closedFloatingPointRange &&
+        (candidate.name == .start || candidate.name == .endInclusive)))
+
+def orderedCandidates (owner : Owner) (sizeOrder : Nat) (candidates : List Candidate) :
+    List Candidate :=
+  let getters := candidates.filter (eligible owner)
+  let getters :=
+    if usesCollectionSlot owner .size && !(getters.any (fun row => row.name == .size)) then
+      { index := candidates.length, name := .size, nameOrder := sizeOrder, symbolOrder := 0,
+        isPrivate := false, isDeclared := false, runtimeLinked := false, mutable := false } :: getters
+    else getters
+  getters.mergeSort fun a b =>
+    a.nameOrder < b.nameOrder || (a.nameOrder == b.nameOrder && a.symbolOrder ≤ b.symbolOrder)
+
+def planSlots (base : Nat) (getters : List Candidate) : List (Nat × AccessorAssignment) :=
+  let getterPlan := plan (getters.map fun _ => ⟨none, none, false⟩) base
+  let setterInputs := getters.zipWith (fun candidate getter =>
+    ⟨some getter.getterSlot, none, candidate.mutable⟩) getterPlan.assignments
+  getters.zipWith (fun candidate assignment => (candidate.index, assignment))
+    (plan setterInputs getterPlan.nextSlot).assignments
+
+def planInterface (owner : Owner) (base sizeOrder : Nat) (candidates : List Candidate) :
+    List (Nat × AccessorAssignment) :=
+  planSlots base (orderedCandidates owner sizeOrder candidates)
+
+theorem private_never_eligible (owner : Owner) (candidate : Candidate)
+    (h : candidate.isPrivate = true) : eligible owner candidate = false := by
+  simp [eligible, h]
+
+theorem bridge_without_fallback_never_eligible (owner : Owner) (candidate : Candidate)
+    (linked : candidate.runtimeLinked = true) (noFallback : acceptsBridge owner candidate.name = false) :
+    eligible owner candidate = false := by
+  simp [eligible, linked, noFallback]
+
+end Interface
+
 end ParserProofs.PropertyAccessorSlots

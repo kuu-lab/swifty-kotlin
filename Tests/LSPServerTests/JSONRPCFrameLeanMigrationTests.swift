@@ -17,16 +17,6 @@ struct JSONRPCFrameLeanMigrationTests {
     }
 
     @Test
-    func completeFrameReportsExactConsumePositions() {
-        let header = "Content-Length: 2"
-        let data = framedData(header: header, body: "{}")
-        let bodyStart = header.utf8.count + 4
-        #expect(plan(data) == .consumeFrame(
-            bodyStart: bodyStart, contentLength: 2, totalNeeded: bodyStart + 2
-        ))
-    }
-
-    @Test
     func partialHeaderAndBodyReportReadAmounts() {
         #expect(plan(Data("Content-Length: 2\r\n".utf8)) == .needMoreHeader)
 

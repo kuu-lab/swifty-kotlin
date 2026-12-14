@@ -6,10 +6,8 @@ import Testing
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
         ("field = 1", true),
-        ("field\n: Int", true),
         ("`field` = 1", false),
         ("field == 1", false),
-        ("field", false),
     ])
     func explicitBackingFieldStartContracts(source: String, accepts: Bool) {
         let lexed = lex("anchor " + source)

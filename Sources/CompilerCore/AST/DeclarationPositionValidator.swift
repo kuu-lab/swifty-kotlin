@@ -344,22 +344,15 @@ struct DeclarationPositionValidator {
         }
 
         if modifiers.contains(.const) {
-            let constAllowed: Bool = switch site {
-            case .file:
-                true
-            case .function:
-                false
-            case .nominal(let nominal):
-                nominal.kind == .object || nominal.kind == .companionObject
-            }
-            if !constAllowed {
+            let plan = LeanParser.constPropertyPosition(site: site, isVar: decl.isVar)
+            if plan.invalidPosition != 0 {
                 diagnostics?.error(
                     "KSWIFTK-SEMA-0403",
                     "const 'val' is only allowed on top level, in named objects, in companion objects or companion blocks.",
                     range: decl.range
                 )
             }
-            if decl.isVar {
+            if plan.mutableProperty != 0 {
                 emitNotApplicable("const", to: "vars", range: decl.range)
             }
         }

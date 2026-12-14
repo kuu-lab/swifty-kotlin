@@ -82,58 +82,40 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
     none
 
 def byteArrayOf (bytes : List UInt8) : ByteArray :=
-  ByteArray.mk bytes.toArray
+  bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
 
-def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) :=
-  match readU64 bytes pos with
-  | none => none
-  | some (count, afterLength) =>
-    if afterLength + count <= bytes.length then
-      match stringOfBytes ((bytes.drop afterLength).take count) with
-      | some text => some (text, afterLength + count)
-      | none => none
-    else
-      none
+def readString (bytes : List UInt8) (pos : Nat) : Option (String × Nat) := do
+  let (count, afterLength) ← readU64 bytes pos
+  if afterLength + count <= bytes.length then do
+    let text ← stringOfBytes ((bytes.drop afterLength).take count)
+    some (text, afterLength + count)
+  else
+    none
 
 def readPrefixes (bytes : List UInt8) (pos : Nat) : Nat → Option (List String × Nat)
   | 0 => some ([], pos)
-  | count + 1 =>
-    match readString bytes pos with
-    | none => none
-    | some (pfx, next) =>
-      match readPrefixes bytes next count with
-      | none => none
-      | some (prefixes, finish) => some (pfx :: prefixes, finish)
+  | count + 1 => do
+    let (pfx, next) ← readString bytes pos
+    let (prefixes, finish) ← readPrefixes bytes next count
+    some (pfx :: prefixes, finish)
 
 def readBool (bytes : List UInt8) (pos : Nat) : Option (Bool × Nat) :=
   if pos < bytes.length then some (bytes.getD pos 0 != 0, pos + 1) else none
 
-def parseInput (bytes : List UInt8) : Option AccessorInput :=
-  match readString bytes 0 with
-  | none => none
-  | some (propertyName, afterName) =>
-    match readU64 bytes afterName with
-    | none => none
-    | some (prefixCount, afterCount) =>
-      match readPrefixes bytes afterCount prefixCount with
-      | none => none
-      | some (prefixes, afterPrefixes) =>
-        match readBool bytes afterPrefixes with
-        | none => none
-        | some (isBoolean, afterBoolean) =>
-          match readBool bytes afterBoolean with
-          | none => none
-          | some (fluent, afterFluent) =>
-            match readBool bytes afterFluent with
-            | none => none
-            | some (noIsPrefix, finish) =>
-              if finish == bytes.length then
-                some ⟨propertyName, prefixes, isBoolean, fluent, noIsPrefix⟩
-              else
-                none
+def parseInput (bytes : List UInt8) : Option AccessorInput := do
+  let (propertyName, afterName) ← readString bytes 0
+  let (prefixCount, afterCount) ← readU64 bytes afterName
+  let (prefixes, afterPrefixes) ← readPrefixes bytes afterCount prefixCount
+  let (isBoolean, afterBoolean) ← readBool bytes afterPrefixes
+  let (fluent, afterFluent) ← readBool bytes afterBoolean
+  let (noIsPrefix, finish) ← readBool bytes afterFluent
+  if finish == bytes.length then
+    some ⟨propertyName, prefixes, isBoolean, fluent, noIsPrefix⟩
+  else
+    none
 
 theorem overlapping_prefixes_use_first_success
     (name pfx : String) (rest : List String) (stripped : String)
@@ -242,18 +224,16 @@ def boolValue (text : String) (current : Bool) : Bool :=
 def splitPlusEq : List Char → Option (List Char × List Char)
   | [] => none
   | '+' :: '=' :: rest => some ([], rest)
-  | char :: rest =>
-    match splitPlusEq rest with
-    | none => none
-    | some (before, after) => some (char :: before, after)
+  | char :: rest => do
+    let (before, after) ← splitPlusEq rest
+    some (char :: before, after)
 
 def splitEq : List Char → Option (List Char × List Char)
   | [] => none
   | '=' :: rest => some ([], rest)
-  | char :: rest =>
-    match splitEq rest with
-    | none => none
-    | some (before, after) => some (char :: before, after)
+  | char :: rest => do
+    let (before, after) ← splitEq rest
+    some (char :: before, after)
 
 def applyAssignment (config : Config) (keyText valueText : String) : Config :=
   let key := trim keyText
@@ -377,74 +357,60 @@ def readU64 (bytes : List UInt8) (pos : Nat) : Nat :=
 def readU64At (bytes : List UInt8) (pos : Nat) : Option (Nat × Nat) :=
   if pos + 8 > bytes.length then none else some (readU64 bytes pos, pos + 8)
 
-def readFrame (bytes : List UInt8) (pos : Nat) : Option (List UInt8 × Nat) :=
-  match readU64At bytes pos with
-  | none => none
-  | some (length, start) =>
-    if length <= bytes.length - start then
-      some ((bytes.drop start).take length, start + length)
-    else
-      none
+def readFrame (bytes : List UInt8) (pos : Nat) : Option (List UInt8 × Nat) := do
+  let (length, start) ← readU64At bytes pos
+  if length <= bytes.length - start then
+    some ((bytes.drop start).take length, start + length)
+  else
+    none
 
 def parsePropertiesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List PropertyInput) : Nat → Option (List PropertyInput × Nat)
   | 0 => none
   | fuel + 1 =>
     if remaining == 0 then
       some (acc, pos)
-    else
-      match readFrame bytes pos with
-      | none => none
-      | some (name, afterName) =>
-        if afterName + 3 > bytes.length then
-          none
-        else
-          parsePropertiesLoop bytes (afterName + 3) (remaining - 1) (acc ++ [{
-            name := name
-            includeAnnotated := bytes.getD afterName 0 != 0
-            excludeAnnotated := bytes.getD (afterName + 1) 0 != 0
-            valid := bytes.getD (afterName + 2) 0 != 0
-          }]) fuel
+    else do
+      let (name, afterName) ← readFrame bytes pos
+      if afterName + 3 > bytes.length then
+        none
+      else
+        parsePropertiesLoop bytes (afterName + 3) (remaining - 1) (acc ++ [{
+          name := name
+          includeAnnotated := bytes.getD afterName 0 != 0
+          excludeAnnotated := bytes.getD (afterName + 1) 0 != 0
+          valid := bytes.getD (afterName + 2) 0 != 0
+        }]) fuel
 
 def parseNamesLoop (bytes : List UInt8) (pos remaining : Nat) (acc : List (List UInt8)) : Nat → Option (List (List UInt8) × Nat)
   | 0 => none
   | fuel + 1 =>
     if remaining == 0 then
       some (acc, pos)
-    else
-      match readFrame bytes pos with
-      | none => none
-      | some (name, next) => parseNamesLoop bytes next (remaining - 1) (acc ++ [name]) fuel
+    else do
+      let (name, next) ← readFrame bytes pos
+      parseNamesLoop bytes next (remaining - 1) (acc ++ [name]) fuel
 
-def parseNames (bytes : List UInt8) (pos : Nat) : Option (List (List UInt8) × Nat) :=
-  match readU64At bytes pos with
-  | none => none
-  | some (count, start) => parseNamesLoop bytes start count [] (count + 1)
+def parseNames (bytes : List UInt8) (pos : Nat) : Option (List (List UInt8) × Nat) := do
+  let (count, start) ← readU64At bytes pos
+  parseNamesLoop bytes start count [] (count + 1)
 
-def parseInput (bytes : List UInt8) : Option PlanInput :=
-  match readU64At bytes 0 with
-  | none => none
-  | some (propertyCount, afterCount) =>
-    match parsePropertiesLoop bytes afterCount propertyCount [] (propertyCount + 1) with
-    | none => none
-    | some (properties, afterProperties) =>
-      match parseNames bytes afterProperties with
-      | none => none
-      | some (ofNames, afterOf) =>
-        match parseNames bytes afterOf with
-        | none => none
-        | some (excludedNames, afterExcluded) =>
-          if afterExcluded + 1 == bytes.length then
-            some {
-              properties := properties
-              ofNames := ofNames
-              excludedNames := excludedNames
-              onlyExplicitlyIncluded := bytes.getD afterExcluded 0 != 0
-            }
-          else
-            none
+def parseInput (bytes : List UInt8) : Option PlanInput := do
+  let (propertyCount, afterCount) ← readU64At bytes 0
+  let (properties, afterProperties) ← parsePropertiesLoop bytes afterCount propertyCount [] (propertyCount + 1)
+  let (ofNames, afterOf) ← parseNames bytes afterProperties
+  let (excludedNames, afterExcluded) ← parseNames bytes afterOf
+  if afterExcluded + 1 == bytes.length then
+    some {
+      properties := properties
+      ofNames := ofNames
+      excludedNames := excludedNames
+      onlyExplicitlyIncluded := bytes.getD afterExcluded 0 != 0
+    }
+  else
+    none
 
 def containsName (names : List (List UInt8)) (name : List UInt8) : Bool :=
-  names.any (· == name)
+  names.contains name
 
 def selectIndexes (input : PlanInput) : List Nat :=
   (input.properties.zipIdx.filterMap fun pair =>

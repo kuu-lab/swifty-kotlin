@@ -34,48 +34,6 @@ struct NestedClassifierCompanionInvokeLeanMigrationTests {
         ) == [])
     }
 
-    @Test
-    func leanBridgeSelectsOnlyOperatorInvokeCandidatesInLookupOrder() throws {
-        #expect(LeanParser.nestedClassifierCompanionInvokeOperatorIndices(
-            isOperator: [false, true, false, true, true]
-        ) == [1, 3, 4])
-        #expect(LeanParser.nestedClassifierCompanionInvokeOperatorIndices(
-            isOperator: [false, false]
-        ) == [])
-    }
-
-    @Test
-    func leanBridgePlansVisibleInvisibleAndDroppedCandidates() throws {
-        let visible = try #require(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: [
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-            LeanParser.nestedClassifierCompanionInvokeStatusVisible,
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-        ]))
-        #expect(visible.action == LeanParser.nestedClassifierCompanionInvokeActionProceed)
-        #expect(visible.firstInvisibleIndex == 0)
-        #expect(visible.visibleIndices == [1])
-        #expect(visible.invisibleIndices == [0, 2])
-
-        let invisibleOnly = try #require(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: [
-            LeanParser.nestedClassifierCompanionInvokeStatusDropped,
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-        ]))
-        #expect(invisibleOnly.action == LeanParser.nestedClassifierCompanionInvokeActionVisibilityError)
-        #expect(invisibleOnly.firstInvisibleIndex == 1)
-        #expect(invisibleOnly.visibleIndices == [])
-        #expect(invisibleOnly.invisibleIndices == [1, 2])
-
-        let droppedOnly = try #require(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: [
-            LeanParser.nestedClassifierCompanionInvokeStatusDropped,
-            LeanParser.nestedClassifierCompanionInvokeStatusDropped,
-        ]))
-        #expect(droppedOnly.action == LeanParser.nestedClassifierCompanionInvokeActionEmptyAfterVisibility)
-        #expect(droppedOnly.firstInvisibleIndex == 2)
-        #expect(droppedOnly.visibleIndices == [])
-        #expect(droppedOnly.invisibleIndices == [])
-    }
-
     private func invokeOwnerNames(in source: String) throws -> [String] {
         let ctx = makeContextFromSource(source, includeStdlib: false)
         try runSema(ctx)

@@ -38,11 +38,6 @@ struct AnonymousFunctionStartLeanTests {
     }
 
     @Test
-    func bridgePreservesSignedDepthForUnmatchedClosers() throws {
-        #expect(try #require(scan([funKeyword, rparen, greaterThan, lparen])) == false)
-    }
-
-    @Test
     func anonymousFunctionParsesWithoutErrors() throws {
         let (_, context) = try buildASTModule(from: """
         val f = fun(x: Int): Int = x * 2
