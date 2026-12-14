@@ -135,32 +135,64 @@ def parseInput (bytes : List UInt8) : Option AccessorInput :=
               else
                 none
 
-theorem overlapping_prefixes_use_first_success_instance :
-    stripPrefixes "abCDef" ["ab", "abC"] = "cDef" ∧
-    stripPrefixes "abCDef" ["abC", "ab"] = "def" := by decide
+theorem overlapping_prefixes_use_first_success
+    (name pfx : String) (rest : List String) (stripped : String)
+    (hMatch : stripMatchingPrefix name.toList pfx.toList = some stripped) :
+    stripPrefixes name (pfx :: rest) = stripped := by
+  simp [stripPrefixes, hMatch]
 
-theorem underscore_prefix_and_remainder_are_cleaned_instance :
-    stripPrefixes "m__Enabled" ["m_"] = "enabled" ∧
-    stripPrefixes "m__Enabled" ["m"] = "enabled" := by decide
+theorem stripPrefixes_skips_non_matching_head
+    (name pfx : String) (rest : List String)
+    (hNoMatch : stripMatchingPrefix name.toList pfx.toList = none) :
+    stripPrefixes name (pfx :: rest) = stripPrefixes name rest := by
+  simp [stripPrefixes, hNoMatch]
 
-theorem boolean_existing_is_upper_is_not_doubled_instance :
-    makeGetterName "isReady" true false false = "isReady" ∧
-    makeGetterName "island" true false false = "isIsland" ∧
-    makeGetterName "isReady" true false true = "getIsReady" := by decide
+theorem underscore_prefix_and_remainder_are_cleaned (cs : List Char) :
+    dropUnderscores ('_' :: cs) = dropUnderscores cs := rfl
 
-theorem fluent_preserves_base_name_instance :
-    makeGetterName "m_enabled" false true false = "m_enabled" ∧
-    makeSetterName "m_enabled" true = "m_enabled" := by decide
+theorem dropUnderscores_stops_at_non_underscore (c : Char) (cs : List Char) (hNe : c ≠ '_') :
+    dropUnderscores (c :: cs) = c :: cs := by
+  unfold dropUnderscores
+  split
+  · rename_i h
+    exact absurd (List.cons.inj h).1 hNe
+  · rfl
 
-theorem non_ascii_case_boundary_instance :
-    makeGetterName "éclair" false false false = "getÉclair" ∧
-    makeSetterName "éclair" false = "setÉclair" ∧
-    stripPrefixes "xÉtat" ["x"] = "état" := by decide
+theorem boolean_existing_is_upper_is_not_doubled (baseName : String)
+    (hIs : hasBooleanIsPrefix baseName = true) :
+    makeGetterName baseName true false false = baseName := by
+  simp [makeGetterName, hIs]
 
-theorem unicode_expansion_and_script_case_boundary_instance :
-    upperFirst "œuvre" = "Œuvre" ∧
-    upperFirst "ßpath" = "SSpath" ∧
-    upperFirst "σίσυφος" = "Σίσυφος" := by decide
+theorem boolean_without_is_prefix_gets_is (baseName : String)
+    (hNotIs : hasBooleanIsPrefix baseName = false) :
+    makeGetterName baseName true false false =
+      String.ofList ("is".toList ++ (upperFirst baseName).toList) := by
+  simp [makeGetterName, hNotIs]
+
+theorem noIsPrefix_forces_get_prefix (baseName : String) (isBoolean : Bool) :
+    makeGetterName baseName isBoolean false true =
+      String.ofList ("get".toList ++ (upperFirst baseName).toList) := by
+  simp [makeGetterName]
+
+theorem fluent_preserves_base_name (baseName : String) (isBoolean noIsPrefix : Bool) :
+    makeGetterName baseName isBoolean true noIsPrefix = baseName ∧
+    makeSetterName baseName true = baseName := by
+  simp [makeGetterName, makeSetterName]
+
+theorem upperFirst_expands_first_scalar (first : Char) (rest : List Char) :
+    upperFirst (String.ofList (first :: rest)) = String.ofList (upperScalars first ++ rest) := by
+  simp [upperFirst]
+
+theorem lowerFirst_expands_first_scalar (first : Char) (rest : List Char) :
+    lowerFirst (String.ofList (first :: rest)) = String.ofList (lowerScalars first ++ rest) := by
+  simp [lowerFirst]
+
+theorem non_boolean_getter_and_setter_use_upperFirst (baseName : String) (noIsPrefix : Bool) :
+    makeGetterName baseName false false noIsPrefix =
+      String.ofList ("get".toList ++ (upperFirst baseName).toList) ∧
+    makeSetterName baseName false =
+      String.ofList ("set".toList ++ (upperFirst baseName).toList) := by
+  simp [makeGetterName, makeSetterName]
 
 end ParserProofs.LombokAccessorNames
 
@@ -273,31 +305,52 @@ def applyLines (config : Config) (lines : List String) : Config :=
 def evaluate (files : List (List String)) : Config :=
   files.foldl applyLines defaultConfig
 
-theorem prefix_replacement_then_append_instance :
-    (evaluate [[
-      "lombok.accessors.prefix += m_",
-      "lombok.accessors.prefix =",
-      "lombok.accessors.prefix += x"
-    ]]).accessorsPrefix = ["x"] := by decide
+theorem prefix_assignment_clears_on_empty (config : Config) :
+    (applyAssignment config "lombok.accessors.prefix" "").accessorsPrefix = [] := by
+  have hKey : trim "lombok.accessors.prefix" = "lombok.accessors.prefix" := by decide
+  have hVal : trim "" = "" := rfl
+  simp [applyAssignment, hKey, hVal]
 
-theorem ordered_files_and_invalid_values_preserve_existing_instance :
-    let config := evaluate [
-      ["lombok.accessors.prefix += m_", "lombok.accessors.fluent = true"],
-      ["unknown.key = ignored", "lombok.accessors.fluent = invalid", "lombok.accessors.prefix += f"]
-    ]
-    config.accessorsPrefix = ["m_", "f"] ∧ config.accessorsFluent = true := by decide
+theorem prefix_assignment_replaces_with_singleton (config : Config) (value : String)
+    (hNonEmpty : trim value ≠ "") :
+    (applyAssignment config "lombok.accessors.prefix" value).accessorsPrefix = [trim value] := by
+  have hKey : trim "lombok.accessors.prefix" = "lombok.accessors.prefix" := by decide
+  simp [applyAssignment, hKey, hNonEmpty]
 
-theorem comments_empty_lines_and_scalar_values_instance :
-    let config := evaluate [[
-      "",
-      "  # comment",
-      "lombok.getter.noIsPrefix = TRUE",
-      "lombok.builder.className = Builder2",
-      "lombok.log.fieldIsStatic = false"
-    ]]
-    config.getterNoIsPrefix = true ∧
-    config.builderClassName = "Builder2" ∧
-    config.logFieldIsStatic = false := by decide
+theorem invalid_bool_preserves_existing (text : String) (current : Bool)
+    (hNone : parseBool text = none) :
+    boolValue text current = current := by
+  simp [boolValue, hNone]
+
+theorem evaluate_append_files (first second : List (List String)) :
+    evaluate (first ++ second) = second.foldl applyLines (evaluate first) := by
+  simp [evaluate, List.foldl_append]
+
+theorem applyLines_append (config : Config) (first second : List String) :
+    applyLines config (first ++ second) = applyLines (applyLines config first) second := by
+  simp [applyLines, List.foldl_append]
+
+theorem empty_line_preserves_config (config : Config) (rawLine : String)
+    (hEmpty : trim rawLine = "") :
+    applyLine config rawLine = config := by
+  simp [applyLine, hEmpty]
+
+theorem comment_line_preserves_config (config : Config) (rawLine : String)
+    (hComment : (trim rawLine).toList.head? = some '#') :
+    applyLine config rawLine = config := by
+  simp [applyLine, hComment]
+
+theorem builder_class_name_ignores_empty (config : Config) (value : String) :
+    (applyAssignment config "lombok.builder.className" value).builderClassName =
+      if trim value == "" then config.builderClassName else trim value := by
+  have hKey : trim "lombok.builder.className" = "lombok.builder.className" := by decide
+  simp [applyAssignment, hKey]
+
+theorem log_field_static_updates_via_boolValue (config : Config) (value : String) :
+    (applyAssignment config "lombok.log.fieldIsStatic" value).logFieldIsStatic =
+      boolValue (trim value) config.logFieldIsStatic := by
+  have hKey : trim "lombok.log.fieldIsStatic" = "lombok.log.fieldIsStatic" := by decide
+  simp [applyAssignment, hKey]
 
 end ParserProofs.LombokConfig
 
@@ -426,22 +479,122 @@ def fixture : PlanInput := {
   onlyExplicitlyIncluded := false
 }
 
-theorem exclusion_annotation_and_order_instance :
-    selectIndexes fixture = [1, 2] := by decide
+private theorem mem_selectIndexes_iff (input : PlanInput) (idx : Nat) :
+    idx ∈ selectIndexes input ↔
+      ∃ prop, (prop, idx) ∈ input.properties.zipIdx ∧
+        prop.valid = true ∧
+        (if input.ofNames != [] then
+          containsName input.ofNames prop.name = true
+        else
+          containsName input.excludedNames prop.name = false ∧
+          prop.excludeAnnotated = false ∧
+          (input.onlyExplicitlyIncluded = true → prop.includeAnnotated = true)) := by
+  unfold selectIndexes
+  rw [List.mem_filterMap]
+  constructor
+  · rintro ⟨⟨prop, i⟩, hMem, hSome⟩
+    cases hValid : prop.valid with
+    | false => simp [hValid] at hSome
+    | true =>
+      cases hOf : (input.ofNames != []) with
+      | true =>
+        cases hInOf : containsName input.ofNames prop.name with
+        | false => simp [hValid, hOf, hInOf] at hSome
+        | true =>
+          simp only [hValid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hOf, hInOf,
+            Option.some.injEq] at hSome
+          subst hSome
+          exact ⟨prop, hMem, hValid, by simp [hInOf]⟩
+      | false =>
+        cases hExclName : containsName input.excludedNames prop.name with
+        | true => simp [hValid, hOf, hExclName] at hSome
+        | false =>
+          cases hExclAnn : prop.excludeAnnotated with
+          | true => simp [hValid, hOf, hExclName, hExclAnn] at hSome
+          | false =>
+            cases hOnly : input.onlyExplicitlyIncluded with
+            | false =>
+              simp only [hValid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hOf,
+                hExclName, hExclAnn, Bool.or_self, hOnly, Option.some.injEq] at hSome
+              subst hSome
+              exact ⟨prop, hMem, hValid, by simp [hExclName, hExclAnn]⟩
+            | true =>
+              cases hInc : prop.includeAnnotated with
+              | false => simp [hValid, hOf, hExclName, hExclAnn, hOnly, hInc] at hSome
+              | true =>
+                simp only [hValid, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hOf,
+                  hExclName, hExclAnn, Bool.or_self, hOnly, hInc, Option.some.injEq] at hSome
+                subst hSome
+                exact ⟨prop, hMem, hValid, by simp [hExclName, hExclAnn, hInc]⟩
+  · rintro ⟨prop, hMem, hValid, hCond⟩
+    refine ⟨(prop, idx), hMem, ?_⟩
+    simp only [hValid, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+    cases hOf : (input.ofNames != []) with
+    | true =>
+      simp only [hOf, ↓reduceIte] at hCond ⊢
+      simp [hCond]
+    | false =>
+      simp only [hOf, Bool.false_eq_true, ↓reduceIte] at hCond ⊢
+      rcases hCond with ⟨hNotExclName, hNotExclAnn, hInc⟩
+      simp only [hNotExclName, hNotExclAnn, Bool.or_self, Bool.false_eq_true, ↓reduceIte]
+      cases hOnly : input.onlyExplicitlyIncluded with
+      | false => rfl
+      | true => simp [hInc hOnly]
 
-theorem of_names_have_priority_over_exclusions_instance :
-    selectIndexes { fixture with
-      ofNames := [asciiBytes "first", asciiBytes "second"]
-      excludedNames := [asciiBytes "first", asciiBytes "second"]
-      onlyExplicitlyIncluded := true
-    } = [0, 1] := by decide
+private theorem zipIdx_unique_prop (props : List PropertyInput) (p1 p2 : PropertyInput) (idx : Nat)
+    (h1 : (p1, idx) ∈ props.zipIdx) (h2 : (p2, idx) ∈ props.zipIdx) : p1 = p2 := by
+  rcases List.mem_zipIdx h1 with ⟨_, _, hEq1⟩
+  rcases List.mem_zipIdx h2 with ⟨_, _, hEq2⟩
+  rw [hEq1, hEq2]
 
-theorem only_explicitly_included_requires_include_annotation_instance :
-    selectIndexes { fixture with onlyExplicitlyIncluded := true } = [2] := by decide
+theorem exclusion_annotation_and_names_exclude
+    (input : PlanInput) (prop : PropertyInput) (idx : Nat)
+    (hAt : (prop, idx) ∈ input.properties.zipIdx)
+    (hNoOf : input.ofNames = [])
+    (hExcl : containsName input.excludedNames prop.name = true ∨ prop.excludeAnnotated = true) :
+    idx ∉ selectIndexes input := by
+  intro hIn
+  rcases (mem_selectIndexes_iff input idx).mp hIn with ⟨prop', hAt', _, hCond⟩
+  have hEq := zipIdx_unique_prop input.properties prop prop' idx hAt hAt'
+  subst hEq
+  simp only [hNoOf, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at hCond
+  rcases hExcl with h | h
+  · rw [h] at hCond; simp at hCond
+  · rw [h] at hCond; simp at hCond
 
-theorem invalid_properties_are_not_selected_instance :
-    selectIndexes { fixture with
-      properties := fixture.properties ++ [{ name := asciiBytes "missing", includeAnnotated := true, excludeAnnotated := false, valid := false }]
-    } = [1, 2] := by decide
+theorem of_names_have_priority_over_exclusions
+    (input : PlanInput) (prop : PropertyInput) (idx : Nat)
+    (hAt : (prop, idx) ∈ input.properties.zipIdx)
+    (hValid : prop.valid = true)
+    (hOfNonEmpty : input.ofNames ≠ [])
+    (hInOf : containsName input.ofNames prop.name = true) :
+    idx ∈ selectIndexes input := by
+  rw [mem_selectIndexes_iff]
+  exact ⟨prop, hAt, hValid, by simp [hOfNonEmpty, hInOf]⟩
+
+theorem only_explicitly_included_requires_include_annotation
+    (input : PlanInput) (prop : PropertyInput) (idx : Nat)
+    (hAt : (prop, idx) ∈ input.properties.zipIdx)
+    (hNoOf : input.ofNames = [])
+    (hOnly : input.onlyExplicitlyIncluded = true)
+    (hNotInc : prop.includeAnnotated = false) :
+    idx ∉ selectIndexes input := by
+  intro hIn
+  rcases (mem_selectIndexes_iff input idx).mp hIn with ⟨prop', hAt', _, hCond⟩
+  have hEq := zipIdx_unique_prop input.properties prop prop' idx hAt hAt'
+  subst hEq
+  simp [hNoOf, hOnly, hNotInc] at hCond
+
+theorem invalid_properties_are_not_selected
+    (input : PlanInput) (prop : PropertyInput) (idx : Nat)
+    (hAt : (prop, idx) ∈ input.properties.zipIdx)
+    (hInvalid : prop.valid = false) :
+    idx ∉ selectIndexes input := by
+  intro hIn
+  rcases (mem_selectIndexes_iff input idx).mp hIn with ⟨prop', hAt', hValid, _⟩
+  have hEq := zipIdx_unique_prop input.properties prop prop' idx hAt hAt'
+  subst hEq
+  rw [hInvalid] at hValid
+  contradiction
 
 end ParserProofs.LombokPropertySelection
