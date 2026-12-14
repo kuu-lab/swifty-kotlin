@@ -1075,7 +1075,7 @@ enum LeanParser {
     private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
 
     static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
-        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid == 1
+        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid
     }
 
     static func propagateConstraintBounds(

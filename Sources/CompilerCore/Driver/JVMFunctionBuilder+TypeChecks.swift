@@ -99,14 +99,14 @@ extension JVMFunctionBuilder {
     func instanceCheckValue(_ raw: JVMValue, semantic: TypeID, negated: Bool, id: ExprID) throws -> JVMValue {
         let actual = program.specialized(semantic)
         let collection = mutableCollectionKind(actual)
-        let collectionSelection = collection.flatMap { LeanParser.JVMMutableCollectionSelection(kind: $0) } ?? .none
-        let nullableTarget: UInt8 = program.sema.types.nullability(of: actual) != .nonNull ? 1 : 0
+        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionKind($0) }
+        let nullableTarget = program.sema.types.nullability(of: actual) != .nonNull
         var input = JVMInstanceCheckSelectionInput(
-            runtimeTokenAvailable: runtimeReifiedTokenAvailable(semantic) ? 1 : 0,
-            inlineReifiedAvailable: program.reifiedUse(semantic) == nil ? 0 : 1,
-            mutableCollection: collectionSelection.rawValue,
-            referenceFactsKnown: 0,
-            referenceTargetSupported: 0,
+            runtimeTokenAvailable: runtimeReifiedTokenAvailable(semantic),
+            inlineReifiedAvailable: program.reifiedUse(semantic) != nil,
+            mutableCollection: collectionSelection,
+            referenceFactsKnown: false,
+            referenceTargetSupported: false,
             nullableTarget: nullableTarget
         )
         var selection = LeanParser.jvmInstanceCheckSelection(input)
@@ -118,8 +118,8 @@ extension JVMFunctionBuilder {
                 runtimeTokenAvailable: input.runtimeTokenAvailable,
                 inlineReifiedAvailable: input.inlineReifiedAvailable,
                 mutableCollection: input.mutableCollection,
-                referenceFactsKnown: 1,
-                referenceTargetSupported: referenceTargetName == nil ? 0 : 1,
+                referenceFactsKnown: true,
+                referenceTargetSupported: referenceTargetName != nil,
                 nullableTarget: input.nullableTarget
             )
             selection = LeanParser.jvmInstanceCheckSelection(input)

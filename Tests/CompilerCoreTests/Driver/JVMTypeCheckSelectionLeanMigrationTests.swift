@@ -48,28 +48,28 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
     private func instanceInput(
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: UInt8,
+        mutableCollection: LeanJVMTypeCheckSelectionMutableCollectionKind?,
         referenceKnown: Bool,
         referenceSupported: Bool,
         nullableTarget: Bool
     ) -> JVMInstanceCheckSelectionInput {
         JVMInstanceCheckSelectionInput(
-            runtimeTokenAvailable: runtimeToken ? 1 : 0,
-            inlineReifiedAvailable: inlineReified ? 1 : 0,
+            runtimeTokenAvailable: runtimeToken,
+            inlineReifiedAvailable: inlineReified,
             mutableCollection: mutableCollection,
-            referenceFactsKnown: referenceKnown ? 1 : 0,
-            referenceTargetSupported: referenceSupported ? 1 : 0,
-            nullableTarget: nullableTarget ? 1 : 0
+            referenceFactsKnown: referenceKnown,
+            referenceTargetSupported: referenceSupported,
+            nullableTarget: nullableTarget
         )
     }
 
     private func legacyInstance(_ row: JVMInstanceCheckSelectionInput) -> (route: UInt8, nullIsInstance: Bool) {
-        if row.runtimeTokenAvailable != 0 { return (0, false) }
-        if row.inlineReifiedAvailable != 0 { return (1, false) }
-        if row.referenceFactsKnown == 0 { return (2, false) }
-        if row.referenceTargetSupported == 0 { return (5, false) }
-        let nullable = row.nullableTarget != 0
-        return row.mutableCollection != 0 ? (3, nullable) : (4, nullable)
+        if row.runtimeTokenAvailable { return (0, false) }
+        if row.inlineReifiedAvailable { return (1, false) }
+        if !row.referenceFactsKnown { return (2, false) }
+        if !row.referenceTargetSupported { return (5, false) }
+        let nullable = row.nullableTarget
+        return row.mutableCollection != nil ? (3, nullable) : (4, nullable)
     }
 
     @Test("cast priority and nullability matrix matches the legacy decision")
@@ -112,7 +112,9 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
     func instanceBoundaryMatrix() {
         for runtimeToken in [false, true] {
             for inlineReified in [false, true] {
-                for mutableCollection: UInt8 in 0...6 {
+                let collections: [LeanJVMTypeCheckSelectionMutableCollectionKind?] =
+                    [nil] + LeanJVMTypeCheckSelectionMutableCollectionKind.allCases.map(Optional.some)
+                for mutableCollection in collections {
                     for referenceKnown in [false, true] {
                         for referenceSupported in [false, true] {
                             for nullableTarget in [false, true] {
@@ -158,7 +160,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         let runtime = LeanParser.jvmInstanceCheckSelection(instanceInput(
             runtimeToken: true,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             referenceKnown: false,
             referenceSupported: false,
             nullableTarget: true
@@ -169,7 +171,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         let inline = LeanParser.jvmInstanceCheckSelection(instanceInput(
             runtimeToken: false,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             referenceKnown: false,
             referenceSupported: false,
             nullableTarget: true
@@ -183,7 +185,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         let selected = LeanParser.jvmInstanceCheckSelection(instanceInput(
             runtimeToken: false,
             inlineReified: false,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             referenceKnown: true,
             referenceSupported: false,
             nullableTarget: true
