@@ -24,6 +24,8 @@ struct VerifyLeanParser: BuildToolPlugin {
             "Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift",
             "Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift",
             "Sources/CompilerCore/Parser/LeanParser.swift",
+            "Sources/CompilerCore/Driver/JVMProgram.swift",
+            "Sources/CompilerCore/AST/ASTExprModels.swift",
         ].map { root.appendingPathComponent($0) }
         let runtimeLeanFiles = Self.resolveRuntimeLeanFiles(sourceDir: source)
         let bridgeFiles = FileManager.default.enumerator(at: bridges, includingPropertiesForKeys: nil)?
