@@ -9,40 +9,40 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         semantic: Bool,
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: UInt8,
+        mutableCollection: LeanJVMTypeCheckSelectionMutableCollectionKind?,
         targetNullable: Bool,
         objectNullable: Bool,
         referenceSupported: Bool
     ) -> JVMCastSelectionInput {
         JVMCastSelectionInput(
-            safe: safe ? 1 : 0,
-            hasSemanticTarget: semantic ? 1 : 0,
-            runtimeTokenAvailable: runtimeToken ? 1 : 0,
-            inlineReifiedAvailable: inlineReified ? 1 : 0,
+            safe: safe,
+            hasSemanticTarget: semantic,
+            runtimeTokenAvailable: runtimeToken,
+            inlineReifiedAvailable: inlineReified,
             mutableCollection: mutableCollection,
-            targetNullable: targetNullable ? 1 : 0,
-            objectNullable: objectNullable ? 1 : 0,
-            referenceTargetSupported: referenceSupported ? 1 : 0
+            targetNullable: targetNullable,
+            objectNullable: objectNullable,
+            referenceTargetSupported: referenceSupported
         )
     }
 
     private func legacyCast(_ row: JVMCastSelectionInput) -> (route: UInt8, inlineOperation: UInt8) {
-        let semantic = row.hasSemanticTarget != 0
+        let semantic = row.hasSemanticTarget
         let route: UInt8
-        if semantic && row.runtimeTokenAvailable != 0 {
+        if semantic && row.runtimeTokenAvailable {
             route = 0
-        } else if semantic && row.inlineReifiedAvailable != 0 {
+        } else if semantic && row.inlineReifiedAvailable {
             route = 1
-        } else if semantic && row.mutableCollection != 0 {
-            if row.safe != 0 { route = 4 }
-            else if row.targetNullable != 0 { route = 2 }
+        } else if semantic && row.mutableCollection != nil {
+            if row.safe { route = 4 }
+            else if row.targetNullable { route = 2 }
             else { route = 3 }
-        } else if row.safe == 0 {
-            route = row.targetNullable == 0 && row.objectNullable != 0 && semantic ? 5 : 6
+        } else if !row.safe {
+            route = !row.targetNullable && row.objectNullable && semantic ? 5 : 6
         } else {
-            route = row.referenceTargetSupported != 0 ? 7 : 8
+            route = row.referenceTargetSupported ? 7 : 8
         }
-        return (route, route == 1 ? (row.safe != 0 ? 2 : 1) : 0)
+        return (route, route == 1 ? (row.safe ? 2 : 1) : 0)
     }
 
     private func instanceInput(
@@ -78,7 +78,9 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             for semantic in [false, true] {
                 for runtimeToken in [false, true] {
                     for inlineReified in [false, true] {
-                        for mutableCollection: UInt8 in 0...6 {
+                        let collections: [LeanJVMTypeCheckSelectionMutableCollectionKind?] =
+                            [nil] + LeanJVMTypeCheckSelectionMutableCollectionKind.allCases.map(Optional.some)
+                        for mutableCollection in collections {
                             for targetNullable in [false, true] {
                                 for objectNullable in [false, true] {
                                     for referenceSupported in [false, true] {
@@ -141,7 +143,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             semantic: false,
             runtimeToken: true,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             targetNullable: false,
             objectNullable: true,
             referenceSupported: true
@@ -197,7 +199,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             semantic: true,
             runtimeToken: false,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             targetNullable: false,
             objectNullable: true,
             referenceSupported: true
@@ -207,7 +209,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             semantic: true,
             runtimeToken: false,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             targetNullable: true,
             objectNullable: true,
             referenceSupported: false

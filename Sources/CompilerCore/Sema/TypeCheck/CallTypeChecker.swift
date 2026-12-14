@@ -79,53 +79,52 @@ extension CallTypeChecker {
             }
         }
 
-        let operation: UInt8 = switch ctx.interner.resolve(calleeName) {
-        case "maxOf": 1
-        case "minOf": 2
-        default: 0
+        let operation: LeanStdlibComparisonCallOperation? = switch ctx.interner.resolve(calleeName) {
+        case "maxOf": .maxOf
+        case "minOf": .minOf
+        default: nil
         }
         let types = ctx.sema.types
-        let numericType: UInt8 = switch resolvedParamType {
-        case types.intType: 1
-        case types.longType: 2
-        case types.doubleType: 3
-        case types.floatType: 4
-        case types.byteType: 5
-        case types.shortType: 6
-        default: 0
+        let numericType: LeanStdlibComparisonCallNumericType? = switch resolvedParamType {
+        case types.intType: .int
+        case types.longType: .long
+        case types.doubleType: .double
+        case types.floatType: .float
+        case types.byteType: .byte
+        case types.shortType: .short
+        default: nil
         }
 
         let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
-            shadowed: locals[calleeName] != nil ? 1 : 0,
-            hasStdlibCandidate: hasStdlibCandidate ? 1 : 0,
-            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate ? 1 : 0,
+            shadowed: locals[calleeName] != nil,
+            hasStdlibCandidate: hasStdlibCandidate,
+            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate,
             operation: operation,
             numericType: numericType,
             arity: UInt64(argCount)
         ))
+        guard let kind else { return nil }
         switch kind {
-        case 0: return nil
-        case 1: return .maxOfInt
-        case 2: return .maxOfLong
-        case 3: return .maxOfDouble
-        case 4: return .maxOfFloat
-        case 5: return .maxOfInt3
-        case 6: return .maxOfLong3
-        case 7: return .maxOfDouble3
-        case 8: return .maxOfFloat3
-        case 9: return .minOfInt
-        case 10: return .minOfLong
-        case 11: return .minOfDouble
-        case 12: return .minOfFloat
-        case 13: return .minOfByte
-        case 14: return .minOfShort
-        case 15: return .minOfInt3
-        case 16: return .minOfLong3
-        case 17: return .minOfDouble3
-        case 18: return .minOfFloat3
-        case 19: return .minOfByte3
-        case 20: return .minOfShort3
-        default: preconditionFailure("Invalid Lean stdlib comparison call kind: \(kind)")
+        case .maxOfInt: return .maxOfInt
+        case .maxOfLong: return .maxOfLong
+        case .maxOfDouble: return .maxOfDouble
+        case .maxOfFloat: return .maxOfFloat
+        case .maxOfInt3: return .maxOfInt3
+        case .maxOfLong3: return .maxOfLong3
+        case .maxOfDouble3: return .maxOfDouble3
+        case .maxOfFloat3: return .maxOfFloat3
+        case .minOfInt: return .minOfInt
+        case .minOfLong: return .minOfLong
+        case .minOfDouble: return .minOfDouble
+        case .minOfFloat: return .minOfFloat
+        case .minOfByte: return .minOfByte
+        case .minOfShort: return .minOfShort
+        case .minOfInt3: return .minOfInt3
+        case .minOfLong3: return .minOfLong3
+        case .minOfDouble3: return .minOfDouble3
+        case .minOfFloat3: return .minOfFloat3
+        case .minOfByte3: return .minOfByte3
+        case .minOfShort3: return .minOfShort3
         }
     }
 }

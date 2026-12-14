@@ -6,17 +6,17 @@ extension JVMFunctionBuilder {
         let semantic = program.sema.bindings.castTargetType(for: id)
         let reifiedName = semantic.flatMap { program.reifiedUse($0) }
         let collection = semantic.flatMap { mutableCollectionKind($0) }
-        let collectionSelection = collection.flatMap { LeanParser.JVMMutableCollectionSelection(kind: $0) } ?? .none
+        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionKind($0) }
         let referenceTargetName = JVMClasspathIndex.boxed(type).referenceName
         let selection = LeanParser.jvmCastSelection(JVMCastSelectionInput(
-            safe: safe ? 1 : 0,
-            hasSemanticTarget: semantic == nil ? 0 : 1,
-            runtimeTokenAvailable: semantic.map { runtimeReifiedTokenAvailable($0) } == true ? 1 : 0,
-            inlineReifiedAvailable: reifiedName == nil ? 0 : 1,
-            mutableCollection: collectionSelection.rawValue,
-            targetNullable: type.isNullable ? 1 : 0,
-            objectNullable: object.type.isNullable ? 1 : 0,
-            referenceTargetSupported: referenceTargetName == nil ? 0 : 1
+            safe: safe,
+            hasSemanticTarget: semantic != nil,
+            runtimeTokenAvailable: semantic.map { runtimeReifiedTokenAvailable($0) } == true,
+            inlineReifiedAvailable: reifiedName != nil,
+            mutableCollection: collectionSelection,
+            targetNullable: type.isNullable,
+            objectNullable: object.type.isNullable,
+            referenceTargetSupported: referenceTargetName != nil
         ))
 
         switch selection.route {

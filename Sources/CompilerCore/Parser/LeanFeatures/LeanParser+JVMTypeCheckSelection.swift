@@ -21,16 +21,18 @@ extension LeanParser {
         }
     }
 
-    enum JVMCastSelectionRoute: UInt8 {
-        case runtimeToken = 0
-        case inlineReified = 1
-        case mutableUnsafeNullable = 2
-        case mutableUnsafeNonNull = 3
-        case mutableSafe = 4
-        case referenceUnsafeNullError = 5
-        case referenceUnsafeConvert = 6
-        case referenceSafeInstanceOf = 7
-        case unsupportedSafeCast = 8
+    typealias JVMCastSelectionRoute = LeanJVMTypeCheckSelectionCastRoute
+
+    static func jvmMutableCollectionKind(_ kind: String) -> LeanJVMTypeCheckSelectionMutableCollectionKind? {
+        switch kind {
+        case "MutableIterable": .mutableIterable
+        case "MutableIterator": .mutableIterator
+        case "MutableCollection": .mutableCollection
+        case "MutableList": .mutableList
+        case "MutableSet": .mutableSet
+        case "MutableMap": .mutableMap
+        default: nil
+        }
     }
 
     enum JVMInstanceCheckSelectionRoute: UInt8 {
@@ -48,10 +50,7 @@ extension LeanParser {
     static func jvmCastSelection(_ input: JVMCastSelectionInput) -> (route: JVMCastSelectionRoute, inlineOperation: UInt8) {
         let result = jvmCastSelectionBinding?.call(input)
         let output = requireLeanResult(result)
-        guard let route = JVMCastSelectionRoute(rawValue: output.route) else {
-            preconditionFailure("Lean returned an invalid JVM cast selection")
-        }
-        return (route, output.inlineOperation)
+        return (output.route, output.inlineOperation)
     }
 
     // Instance checks deliberately use a two-step oracle. Erasing the target
