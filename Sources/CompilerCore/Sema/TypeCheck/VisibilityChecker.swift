@@ -70,50 +70,13 @@ struct VisibilityChecker {
         switch symbol.visibility {
         case .public:
             return true
-        case .internal:
-            let hasUsageSuppression = usageRange.map {
-                diagnostics?.isSuppressed(code: "KSWIFTK-SEMA-0044", range: $0) == true
-            } == true
-            if symbol.flags.contains(.importedLibrary) {
-                return invisibleAccessFiles.contains(accessFileID.rawValue)
-                    || hasUsageSuppression
-            }
-            guard let sourceManager,
-                  let declarationFileID = symbols.sourceFileID(for: symbol.id) ?? symbol.declSite?.start.file,
-                  sourceManager.origin(of: declarationFileID)?.isBundledStdlib == true
-            else {
-                return true
-            }
-            return sourceManager.origin(of: accessFileID)?.isBundledStdlib == true
-                || invisibleAccessFiles.contains(accessFileID.rawValue)
-                || hasUsageSuppression
-        case .private:
-            if isLocalOrParameter(symbol.kind) {
-                return true
-            }
-            if symbol.flags.contains(.importedLibrary) {
-                return false
-            }
-            if let parent = symbols.parentSymbol(for: symbol.id) {
-                if let enclosingClass = enclosingClass,
-                   let companionOfOwner = symbols.companionObjectSymbol(for: parent),
-                   enclosingClass == companionOfOwner {
-                    return true
-                }
-                if let enclosingClass = enclosingClass,
-                   let companionOfEnclosing = symbols.companionObjectSymbol(for: enclosingClass),
-                   parent == companionOfEnclosing {
-                    return true
-                }
-                if shareEnclosingClass(enclosingClass, parent) {
-                    return true
-                }
-                return false
-            }
-            guard let declSite = symbol.declSite else {
-                return true
-            }
-            return declSite.start.file == accessFileID
+        case .internal, .private:
+            return isPrivateOrInternalAccessible(
+                symbol,
+                fromFile: accessFileID,
+                enclosingClass: enclosingClass,
+                usageRange: usageRange
+            )
         case .protected:
             guard let ownerClass = symbols.parentSymbol(for: symbol.id) else {
                 return false
@@ -170,6 +133,51 @@ struct VisibilityChecker {
             }
             return false
         }
+    }
+
+    private func isPrivateOrInternalAccessible(
+        _ symbol: SemanticSymbol,
+        fromFile accessFileID: FileID,
+        enclosingClass: SymbolID?,
+        usageRange: SourceRange?
+    ) -> Bool {
+        let isPrivate = symbol.visibility == .private
+        let parent = symbols.parentSymbol(for: symbol.id)
+        let declarationFileID = isPrivate ? nil : symbols.sourceFileID(for: symbol.id) ?? symbol.declSite?.start.file
+        let privateDeclarationFileID = isPrivate ? symbol.declSite?.start.file : nil
+        let privateCompanionAccess: Bool = isPrivate ? {
+            guard let parent, let enclosingClass else { return false }
+            if symbols.companionObjectSymbol(for: parent) == enclosingClass {
+                return true
+            }
+            return symbols.companionObjectSymbol(for: enclosingClass) == parent
+        }() : false
+        let privateDeclaringScopeAccess = isPrivate
+            ? parent.map { shareEnclosingClass(enclosingClass, $0) } ?? false
+            : false
+        let declarationIsBundledStdlib: Bool = {
+            guard let sourceManager, let declarationFileID else { return false }
+            return sourceManager.origin(of: declarationFileID)?.isBundledStdlib == true
+        }()
+        let accessIsBundledStdlib = !isPrivate && sourceManager?.origin(of: accessFileID)?.isBundledStdlib == true
+        let usageIsSuppressed = !isPrivate && usageRange.map {
+            diagnostics?.isSuppressed(code: "KSWIFTK-SEMA-0044", range: $0) == true
+        } == true
+        let input = PrivateInternalAccessInput(
+            privateVisibility: isPrivate ? 1 : 0,
+            localOrParameter: isLocalOrParameter(symbol.kind) ? 1 : 0,
+            importedLibrary: symbol.flags.contains(.importedLibrary) ? 1 : 0,
+            hasParent: parent == nil ? 0 : 1,
+            companionAccess: privateCompanionAccess ? 1 : 0,
+            declaringScopeAccess: privateDeclaringScopeAccess ? 1 : 0,
+            hasPrivateDeclarationSite: privateDeclarationFileID == nil ? 0 : 1,
+            samePrivateDeclarationFile: privateDeclarationFileID == accessFileID ? 1 : 0,
+            declarationIsBundledStdlib: declarationIsBundledStdlib ? 1 : 0,
+            accessIsBundledStdlib: accessIsBundledStdlib ? 1 : 0,
+            invisibleAccessFile: !isPrivate && invisibleAccessFiles.contains(accessFileID.rawValue) ? 1 : 0,
+            usageIsSuppressed: usageIsSuppressed ? 1 : 0
+        )
+        return LeanPrivateInternalAccess.isAccessible(input)
     }
 
     func isPublicAPI(_ symbol: SemanticSymbol, allowProtected: Bool = true) -> Bool {
