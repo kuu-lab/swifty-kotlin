@@ -59,23 +59,23 @@ theorem positive_boundary_round_trips_instance :
     roundTrip kindReceiver 0 0 ∧
     roundTrip 8 0 (firstBandCapacity - 1) ∧
     roundTrip 8 0 firstBandCapacity ∧
-    roundTrip 3 0 maxOriginalRawValue := by native_decide
+    roundTrip 3 0 maxOriginalRawValue := by decide
 
 theorem negative_and_accessor_receiver_round_trips_instance :
     roundTrip 3 1 1000000 ∧
     roundTrip 8 1 maxMirrorOriginalMagnitude ∧
     roundTrip kindReceiver 1 overflowBandBase ∧
-    roundTrip kindReceiver 1 (overflowBandLimit - 1) := by native_decide
+    roundTrip kindReceiver 1 (overflowBandLimit - 1) := by decide
 
 theorem distinct_canonical_inputs_do_not_collide_instance :
     encode 1 0 0 != encode 2 0 0 ∧
     encode 1 0 0 != encode 1 0 1 ∧
-    encode 3 1 1000000 != encode 3 0 1000000 := by native_decide
+    encode 3 1 1000000 != encode 3 0 1000000 := by decide
 
 theorem outputs_fit_int32_instance :
     (encode 8 0 maxOriginalRawValue).getD 0 0 = 1 ∧
     (encode 8 0 maxOriginalRawValue).getD 1 0 <= int32Max ∧
     (encode 8 1 maxMirrorOriginalMagnitude).getD 0 0 = 1 ∧
-    (encode 8 1 maxMirrorOriginalMagnitude).getD 1 0 <= int32Max := by native_decide
+    (encode 8 1 maxMirrorOriginalMagnitude).getD 1 0 <= int32Max := by decide
 
 end ParserProofs.SyntheticSymbolScheme

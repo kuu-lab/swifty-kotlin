@@ -350,7 +350,8 @@ theorem char_iterator_adaptation_wins_instance :
 
 theorem facade_gates_hold_instance :
     selectLibrary facadeFacts = .facade := by
-  native_decide
+  simp [selectLibrary, facadeFacts, adaptationCharIteratorNext, adaptationNone, textOwnerPrefix, String.isPrefixOf]
+  decide +kernel
 
 theorem other_adaptation_rejects_instance :
     selectLibrary ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩ = .none := by
@@ -369,12 +370,12 @@ theorem full_operation_selection_instance :
     selectTarget none
       ⟨some "<kswiftk-jvm>/text/Strings.kt", some "java/lang/String", false, "take", ["I"]⟩
       priorityTable = .operation 1 := by
-  native_decide
+  decide +kernel
 
 theorem foreign_source_rejects_instance :
     selectTarget none
       ⟨some "src/main/kotlin/App.kt", some "java/lang/String", false, "take", ["I"]⟩
       priorityTable = .none := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.TextReferenceSelection

@@ -139,7 +139,7 @@ theorem explicit_mapping_then_label_then_next_positional_instance :
     plan ordinaryConfiguration [explicitFact 2 1, labelFact 0, positionalFact]
       = [{ action := actionValue, index := 2 }, { action := actionValue, index := 0 },
         { action := actionValue, index := 3 }] := by
-  native_decide
+  simp [plan, selectLoop, select, initialState, ordinaryConfiguration, explicitFact, labelFact, positionalFact]
 
 def contextConfiguration : Configuration :=
   { contextParameterCount := 1, valueParameterCount := 2, hasVararg := false, varargIndex := 0 }
@@ -147,7 +147,7 @@ def contextConfiguration : Configuration :=
 theorem context_mapping_precedes_value_mapping_without_advancing_positional_cursor_instance :
     plan contextConfiguration [contextFact 0, positionalFact]
       = [{ action := actionContext, index := 0 }, { action := actionValue, index := 0 }] := by
-  native_decide
+  decide +kernel
 
 def varargConfiguration : Configuration :=
   { contextParameterCount := 0, valueParameterCount := 4, hasVararg := true, varargIndex := 1 }
@@ -156,24 +156,24 @@ theorem positional_cursor_and_vararg_collect_following_values_instance :
     plan varargConfiguration [positionalFact, positionalFact, explicitFact 3 0, positionalFact]
       = [{ action := actionValue, index := 0 }, { action := actionVararg, index := 1 },
         { action := actionValue, index := 3 }, { action := actionVararg, index := 1 }] := by
-  native_decide
+  simp [plan, selectLoop, select, initialState, varargConfiguration, explicitFact, positionalFact]
 
 theorem duplicate_and_out_of_range_value_mappings_are_diagnosed_instance :
     plan ordinaryConfiguration [explicitFact 2 0, labelFact 2, explicitFact 4 0]
       = [{ action := actionValue, index := 2 }, { action := actionInvalidValue, index := 2 },
         { action := actionInvalidValue, index := 4 }] := by
-  native_decide
+  simp [plan, selectLoop, select, initialState, ordinaryConfiguration, explicitFact, labelFact]
 
 theorem duplicate_and_out_of_range_context_mappings_are_diagnosed_instance :
     plan contextConfiguration [contextFact 0, contextFact 0, contextFact 1]
       = [{ action := actionContext, index := 0 }, { action := actionInvalidContext, index := 0 },
         { action := actionInvalidContext, index := 1 }] := by
-  native_decide
+  decide +kernel
 
 theorem out_of_range_positional_mappings_advance_the_cursor_instance :
     plan { ordinaryConfiguration with valueParameterCount := 1 } [positionalFact, positionalFact]
       = [{ action := actionValue, index := 0 }, { action := actionInvalidValue, index := 1 }] := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.JVMArgumentMappingPlan
 

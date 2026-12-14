@@ -153,11 +153,13 @@ theorem direct_indirect_simple_and_unreachable_graphs_instance :
     reachableParcelable [node "com.example.User" "User" [1], node "android.os.Parcelable" "Parcelable" []] ∧
     reachableParcelable [node "com.example.User" "User" [1], node "com.example.Base" "Base" [2], node "android.os.Parcelable" "Parcelable" []] ∧
     reachableParcelable [node "com.example.User" "User" [1], node "other.Parcelable" "Parcelable" []] ∧
-    !reachableParcelable [node "com.example.User" "User" [], node "android.os.Parcelable" "Parcelable" []] := by native_decide
+    !reachableParcelable [node "com.example.User" "User" [], node "android.os.Parcelable" "Parcelable" []] := by
+  simp [reachableParcelable, searchParcelable, searchLoop, node]
 
 theorem cyclic_graph_stops_and_excludes_self_instance :
     !reachableParcelable [node "com.example.Parcelable" "Parcelable" [0]] ∧
-    reachableParcelable [node "com.example.User" "User" [1], node "com.example.Base" "Base" [0, 2], node "android.os.Parcelable" "Parcelable" []] := by native_decide
+    reachableParcelable [node "com.example.User" "User" [1], node "com.example.Base" "Base" [0, 2], node "android.os.Parcelable" "Parcelable" []] := by
+  simp [reachableParcelable, searchParcelable, searchLoop, node]
 
 theorem diagnostic_priority_instance :
     decide false false 0 [] = actionUnsupportedKind ∧

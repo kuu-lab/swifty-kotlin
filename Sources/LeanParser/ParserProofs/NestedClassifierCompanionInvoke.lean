@@ -120,7 +120,7 @@ theorem presentSlots_strictly_ordered (presence : SlotPresence) :
     (presentSlots presence).Pairwise (· < ·) := by
   cases presence with
   | mk objectSelf companionBlock companion =>
-    cases objectSelf <;> cases companionBlock <;> cases companion <;> native_decide
+    cases objectSelf <;> cases companionBlock <;> cases companion <;> decide
 
 theorem operatorIndices_strictly_ordered (operators : List Bool) :
     (operatorIndices operators).Pairwise (· < ·) :=
@@ -157,14 +157,14 @@ theorem visible_candidates_proceed_even_with_invisible_tail
 theorem all_slots_priority_instance :
     presentSlots { objectSelf := true, companionBlock := true, companion := true } =
       [slotObjectSelf, slotCompanionBlock, slotCompanion] := by
-  native_decide
+  decide
 
 -- Without a nested object receiver, the hidden companion-block object is
 -- still ahead of the source companion object.
 theorem companion_block_precedes_companion_instance :
     presentSlots { objectSelf := false, companionBlock := true, companion := true } =
       [slotCompanionBlock, slotCompanion] := by
-  native_decide
+  decide
 
 -- Non-operator members do not stop the search; a later operator member does.
 theorem first_operator_slot_skips_non_operator_instance :
@@ -174,7 +174,7 @@ theorem first_operator_slot_skips_non_operator_instance :
         else if slot = slotCompanionBlock then { present := true, operators := [false, true] }
         else { present := true, operators := [true] })
       [slotObjectSelf, slotCompanionBlock, slotCompanion] = some slotCompanionBlock := by
-  native_decide
+  decide
 
 -- An invisible-only operator set selects the diagnostic action and reports
 -- the first invisible candidate in candidate order, not the first row overall.
@@ -186,7 +186,7 @@ theorem invisible_only_visibility_plan_instance :
         visibleIndices := []
         invisibleIndices := [1, 2]
       } := by
-  native_decide
+  decide
 
 -- A visible candidate proceeds even when later candidates are invisible.
 theorem visible_visibility_plan_instance :
@@ -197,7 +197,7 @@ theorem visible_visibility_plan_instance :
         visibleIndices := [1]
         invisibleIndices := [0, 2]
       } := by
-  native_decide
+  decide
 
 -- Candidates dropped by the compatibility-visibility filter still select the
 -- slot, but produce no call target and no visibility diagnostic.
@@ -209,7 +209,7 @@ theorem dropped_only_visibility_plan_instance :
         visibleIndices := []
         invisibleIndices := []
       } := by
-  native_decide
+  decide
 
 def readNat (words : Array UInt64) (index : Nat) : Nat :=
   ((words[index]?).getD 0).toNat

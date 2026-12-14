@@ -438,14 +438,18 @@ theorem depth_first_first_declaration_wins_instance :
       owner [1, 2] [],
       owner [] [method 10 "entry()Ljava/lang/String;" true false 0 false],
       owner [] [method 11 "entry()Ljava/lang/String;" true false 0 false]
-    ]).map MethodInput.id = [10] := by native_decide
+    ]).map MethodInput.id = [10] := by
+  simp [selectEntries, firstInvalid, sortedAbstractEntries, searchEntries, searchLoopFast,
+    visitMethodsFast, totalEdges, owner, method, invalidEntry]
 
 theorem concrete_declaration_hides_inherited_abstract_instance :
     (selectEntries [
       owner [1] [],
       owner [2] [method 10 "entry()Ljava/lang/String;" false false 0 false],
       owner [] [method 11 "entry()Ljava/lang/String;" true false 0 false]
-    ]) = [] := by native_decide
+    ]) = [] := by
+  simp [selectEntries, firstInvalid, sortedAbstractEntries, searchEntries, searchLoopFast,
+    visitMethodsFast, totalEdges, owner, method]
 
 theorem entries_are_key_sorted_instance :
     (selectEntries [
@@ -453,7 +457,9 @@ theorem entries_are_key_sorted_instance :
         method 10 "z()Ljava/lang/String;" true false 0 false,
         method 11 "a()Ljava/lang/String;" true false 0 false
       ]
-    ]).map MethodInput.id = [11, 10] := by native_decide
+    ]).map MethodInput.id = [11, 10] := by
+  simp +decide [selectEntries, firstInvalid, sortedAbstractEntries, searchEntries, searchLoopFast,
+    visitMethodsFast, totalEdges, owner, method, invalidEntry]
 
 theorem invalid_entries_use_sorted_key_order_instance :
     (firstInvalid [
@@ -462,7 +468,9 @@ theorem invalid_entries_use_sorted_key_order_instance :
         method 11 "a()Ljava/lang/String;" true true 0 false,
         method 12 "m(I)Ljava/lang/String;" true false 1 false
       ]
-    ]).map MethodInput.id = some 11 := by native_decide
+    ]).map MethodInput.id = some 11 := by
+  simp +decide [firstInvalid, sortedAbstractEntries, searchEntries, searchLoopFast,
+    visitMethodsFast, totalEdges, owner, method, invalidEntry, List.mergeSort]
 
 theorem diamond_visits_each_owner_once_instance :
     (selectEntries [
@@ -470,7 +478,9 @@ theorem diamond_visits_each_owner_once_instance :
       owner [3] [method 10 "value()I" true false 0 false],
       owner [3] [method 11 "other()I" true false 0 false],
       owner [] [method 12 "value()I" true false 0 false]
-    ]).map MethodInput.id = [11, 10] := by native_decide
+    ]).map MethodInput.id = [11, 10] := by
+  simp +decide [selectEntries, firstInvalid, sortedAbstractEntries, searchEntries, searchLoopFast,
+    visitMethodsFast, totalEdges, owner, method, invalidEntry]
 
 end ParserProofs.MetroEntrySelection
 

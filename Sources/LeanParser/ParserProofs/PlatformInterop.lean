@@ -691,14 +691,17 @@ def compareAt (left right : List VToken) (index : Nat) : Int :=
   | none, some r => -compareToken r (implicitDefault r)
   | none, none => 0
 
+private def compareTrailingRight : List VToken → Int
+  | [] => 0
+  | token :: rest =>
+    let result := -compareToken token (implicitDefault token)
+    if result != 0 then result else compareTrailingRight rest
+
 def compareTokens : List VToken → List VToken → Int
-  | [], [] => 0
+  | [], right => compareTrailingRight right
   | token :: rest, [] =>
     let result := compareToken token (implicitDefault token)
     if result != 0 then result else compareTokens rest []
-  | [], token :: rest =>
-    let result := -compareToken token (implicitDefault token)
-    if result != 0 then result else compareTokens [] rest
   | leftToken :: leftRest, rightToken :: rightRest =>
     let result := compareToken leftToken rightToken
     if result != 0 then result else compareTokens leftRest rightRest
@@ -710,18 +713,18 @@ theorem equivalent_spellings_instance :
     compareVersions ("1rc1".toUTF8.data.toList) ("1cr1".toUTF8.data.toList) = 0 ∧
     compareVersions ("1.0".toUTF8.data.toList) ("1.0.0".toUTF8.data.toList) = 0 ∧
     compareVersions ("1a".toUTF8.data.toList) ("1alpha".toUTF8.data.toList) = 0 := by
-  native_decide
+  decide +kernel
 
 theorem numeric_lengths_do_not_require_fixed_width_instance :
     compareVersions ("0000000000000000000000000000000000000002".toUTF8.data.toList)
       ("10".toUTF8.data.toList) = -1 := by
-  native_decide
+  decide +kernel
 
 theorem release_rank_order_instance :
     compareVersions ("1rc1".toUTF8.data.toList) ("1ga".toUTF8.data.toList) = -1 ∧
     compareVersions ("1beta".toUTF8.data.toList) ("1rc1".toUTF8.data.toList) = -1 ∧
     compareVersions ("1zz".toUTF8.data.toList) ("1".toUTF8.data.toList) = -1 := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.IntroducedAtVersion
 
@@ -816,7 +819,7 @@ theorem exact_family_spellings_are_recognized_instance :
       calleeKind (utf8 "elementAtOrNull") = .elementAtOrNull ∧
       calleeKind (utf8 "elementAtOr") = .other ∧
       calleeKind (utf8 "first") = .other := by
-  native_decide
+  decide +kernel
 
 theorem applies_iff_family_and_receiver_eligible (kind : CalleeKind) (facts : ReceiverFacts) :
     (selectPlan kind facts).applies = true ↔

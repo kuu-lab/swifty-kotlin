@@ -80,12 +80,12 @@ theorem early_exit_diagnostics_instance :
     diagnostics [1,0,1,0,1] 0 0 0 = [diagLocalClass, 0] ∧
     diagnostics [1,0,0,1,1] 0 0 0 = [diagInvalidShape, 0] ∧
     diagnostics [1,0,0,0,0] 0 0 0 = [diagNotRecordClass, 0] ∧
-    diagnostics [0,0,0,0,0] 0 0 0 = [diagNotRecordClass, 0] := by native_decide
+    diagnostics [0,0,0,0,0] 0 0 0 = [diagNotRecordClass, 0] := by decide
 
 theorem constructor_diagnostic_order_and_vararg_position_instance :
     diagnostics [1,0,0,0,1, 1,1, 0,1, 1,0] 3 0 0 =
       [diagMutableConstructorProperty, 0, diagNonFinalVararg, 0,
-       diagNonFinalVararg, 0, diagMutableConstructorProperty, 0] := by native_decide
+       diagNonFinalVararg, 0, diagMutableConstructorProperty, 0] := by decide
 
 theorem post_gate_order_is_parameters_then_supertypes_then_properties_instance :
     diagnostics [1,0,0,0,1, 1,0, 1,0,0, 0,1,0, 0,0,1, 1, 1] 1 3 2 =
@@ -94,9 +94,9 @@ theorem post_gate_order_is_parameters_then_supertypes_then_properties_instance :
        diagClassSupertype, 1,
        diagClassSupertype, 2,
        diagAdditionalField, 0,
-       diagAdditionalField, 1] := by native_decide
+       diagAdditionalField, 1] := by decide
 
 theorem malformed_input_has_no_plan_instance :
-    diagnostics [1,0,0,0,1] 1 0 0 = [] := by native_decide
+    diagnostics [1,0,0,0,1] 1 0 0 = [] := by decide
 
 end ParserProofs.JvmRecordValidation

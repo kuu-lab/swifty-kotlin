@@ -366,41 +366,45 @@ theorem avNormalizeComponents_appending_zero_is_noop (components : List Int) :
 theorem avPlatform_match_normalizes_trailing_zero :
     avPlatformVersionMatches (avBytes "35") (avBytes "35.0") = true ∧
     avPlatformVersionMatches (avBytes "35.0") (avBytes "35") = true := by
-  native_decide
+  decide +kernel
 
 theorem avPlatform_match_preserves_significant_digits :
     avPlatformVersionMatches (avBytes "35.1") (avBytes "35") = false ∧
     avPlatformVersionMatches (avBytes "35.0.1") (avBytes "35") = false := by
-  native_decide
+  decide +kernel
 
 theorem avOrdering_compares_numeric_components_not_width :
     avVersionAscending (avBytes "9.0.0") (avBytes "10.0.0") = true ∧
     avVersionAscending (avBytes "10.0.0") (avBytes "9.0.0") = false := by
-  native_decide
+  decide +kernel
 
 theorem avOrdering_missing_and_nonnumeric_use_sentinel :
     avVersionAscending (avBytes "35") (avBytes "35.0") = true ∧
     avVersionAscending (avBytes "35.x") (avBytes "35.0") = true ∧
     avVersionAscending (avBytes "35.0") (avBytes "35.x") = false := by
-  native_decide
+  decide +kernel
 
 theorem avOrdering_numeric_tie_uses_original_spelling :
     avVersionAscending (avBytes "35.0") (avBytes "35.00") = true ∧
     avVersionAscending (avBytes "35.00") (avBytes "35.0") = false ∧
     avVersionAscending (avBytes "35.0") (avBytes "35.0") = false := by
-  native_decide
+  decide +kernel
 
 example : avBuildToolsPlan true [⟨avBytes "9.0", true⟩, ⟨avBytes "10.0", false⟩] =
     .useRequested := by decide
 
 example : avBuildToolsPlan true [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
-    .missingRequested [1, 0] := by native_decide
+    .missingRequested [1, 0] := by
+  simp [avBuildToolsPlan]
+  decide +kernel
 
 example : avBuildToolsPlan false [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
-    .probe [1, 0] 1 := by native_decide
+    .probe [1, 0] 1 := by
+  simp [avBuildToolsPlan]
+  decide +kernel
 
 example : avBuildToolsPlan false [] = .empty ∧
-    avBuildToolsPlan true [] = .missingRequested [] := by native_decide
+    avBuildToolsPlan true [] = .missingRequested [] := by decide +kernel
 
 theorem avBuildToolsSelection_prefers_executable (executable fallback : Nat) :
     avBuildToolsSelection (some executable) fallback = executable := rfl
@@ -440,16 +444,27 @@ def select (versions : List AVBytes) (requested : Option AVBytes) : Selection :=
 theorem explicit_selection_uses_first_normalized_match :
     select (["34", "35.0", "35"].map avBytes) (some (avBytes "35")) = .selected 1 ∧
     select (["34", "35", "35.0"].map avBytes) (some (avBytes "35.0")) = .selected 1 := by
-  native_decide
+  decide +kernel
 
 theorem automatic_selection_keeps_first_maximum :
     select (["9", "10.00", "10", "10.0", "10.00"].map avBytes) none = .selected 1 := by
-  native_decide
+  decide +kernel
 
 theorem missing_platform_lists_installed_in_descending_order :
     select (["9", "10.0", "10.x", "10.00", "10"].map avBytes) (some (avBytes "99")) =
       .requestedMissing [3, 1, 2, 4, 0] := by
-  native_decide
+  have h1 : List.find? (fun candidate : AVBytes × Nat => avPlatformVersionMatches candidate.1 (avBytes "99"))
+      [(avBytes "9", 0), (avBytes "10.0", 1), (avBytes "10.x", 2), (avBytes "10.00", 3), (avBytes "10", 4)] = none := by
+    decide +kernel
+  have h2 : avVersionAscending (avBytes "9") (avBytes "10.0") = true := by decide +kernel
+  have h3 : avVersionAscending (avBytes "10.00") (avBytes "10") = false := by decide +kernel
+  have h4 : avVersionAscending (avBytes "10.0") (avBytes "10.x") = false := by decide +kernel
+  have h5 : avVersionAscending (avBytes "9") (avBytes "10.x") = true := by decide +kernel
+  have h6 : avVersionAscending (avBytes "10.0") (avBytes "10.00") = true := by decide +kernel
+  have h7 : avVersionAscending (avBytes "10.0") (avBytes "10") = false := by decide +kernel
+  have h8 : avVersionAscending (avBytes "10.x") (avBytes "10") = false := by decide +kernel
+  have h9 : avVersionAscending (avBytes "9") (avBytes "10") = true := by decide +kernel
+  simp [select, h1, List.mergeSort, h2, h3, h4, h5, h6, h7, h8, h9]
 
 theorem empty_selection (requested : AVBytes) :
     select [] none = .empty ∧ select [] (some requested) = .requestedMissing [] := by
@@ -610,7 +625,7 @@ theorem trimmed_text_and_self_closing_instance :
     serializeEvents [textEvent "  a & b\n"] =
       utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>a &amp; b</root>\n" ∧
     serializeEvents [textEvent " \n"] =
-      utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root />\n" := by native_decide
+      utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root />\n" := by decide
 
 theorem unicode_whitespace_trim_instance :
     trimChars "\u00a0\u2007\u200b\u2028x\u3000\u00a0\u200b".toList = "x".toList := by decide
@@ -620,7 +635,7 @@ theorem attribute_order_and_cdata_like_text_instance :
       .start 0 (utf8 "root") [(utf8 "z", utf8 "&"), (utf8 "a", utf8 "<![CDATA[x]]>")]
         (utf8 "<![CDATA[y]]>") 0
     ] = utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root z=\"&amp;\" a=\"&lt;![CDATA[x]]&gt;\">&lt;![CDATA[y]]&gt;</root>\n" := by
-  native_decide
+  decide
 
 theorem nested_indentation_instance :
     serializeEvents [
@@ -628,6 +643,6 @@ theorem nested_indentation_instance :
       .start 1 (utf8 "child") [] (utf8 "x") 0,
       .end 0 (utf8 "root")
     ] = utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n    <child>x</child>\n</root>\n" := by
-  native_decide
+  decide
 
 end ParserProofs.AndroidXMLSerialization

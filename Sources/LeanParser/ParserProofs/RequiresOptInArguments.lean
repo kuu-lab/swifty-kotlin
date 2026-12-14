@@ -51,6 +51,6 @@ example : select [.ignored, .positional "OTHER",
     .positional "LEVEL.ERROR.WARNING", .namedLevel "LEVEL.ERROR"] =
     (some 1, .error) := by native_decide
 
-example : select [] = (none, .error) := by native_decide
+example : select [] = (none, .error) := by decide
 
 end ParserProofs.RequiresOptInArguments

@@ -179,25 +179,25 @@ def omObjectLiteralMemberRanges (tokens : List Nat) (baseRanges : List OMRange) 
   omMergeContextRanges tokens (omMergeBraceRanges tokens validRanges)
 
 theorem om_empty_ranges : omObjectLiteralMemberRanges [] [] = [] := by
-  native_decide
+  decide
 
 theorem om_block_continuation_merges_accessible_header :
     omObjectLiteralMemberRanges [20, 1, 5, 6, 8]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 5 }] =
       [{ startIndex := 0, endIndex := 5 }] := by
-  native_decide
+  decide
 
 theorem om_context_clause_glues_to_following_member :
     omObjectLiteralMemberRanges [17, 5, 20, 6, 21, 20]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 6 }] =
       [{ startIndex := 0, endIndex := 6 }] := by
-  native_decide
+  decide
 
 theorem om_independent_members_do_not_merge :
     omObjectLiteralMemberRanges [20, 20]
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] =
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -513,55 +513,55 @@ def validArrayInput : Input := {
 
 theorem no_arguments_do_not_require_signature :
     resolve { validArrayInput with parameterCount := 0, hasSignature := false } = some .noArguments := by
-  native_decide
+  decide
 
 theorem invariant_string_array_is_accepted :
     resolve validArrayInput = some .stringArray := by
-  native_decide
+  decide
 
 theorem out_projected_string_array_is_accepted :
     resolve { validArrayInput with arrayProjection := outProjection } = some .stringArray := by
-  native_decide
+  decide
 
 theorem in_projected_string_array_is_rejected :
     resolve { validArrayInput with arrayProjection := inProjection } = none := by
-  native_decide
+  decide
 
 theorem star_projected_string_array_is_rejected :
     resolve { validArrayInput with arrayProjection := starProjection } = none := by
-  native_decide
+  decide
 
 theorem unavailable_projection_is_rejected :
     resolve { validArrayInput with arrayProjection := unavailableProjection } = none := by
-  native_decide
+  decide
 
 theorem nullable_array_is_rejected :
     resolve { validArrayInput with arrayIsNonNull := false } = none := by
-  native_decide
+  decide
 
 theorem nullable_string_element_is_rejected :
     resolve { validArrayInput with arrayElementIsString := false } = none := by
-  native_decide
+  decide
 
 theorem non_array_parameter_is_rejected :
     resolve { validArrayInput with parameterIsKotlinArray := false } = none := by
-  native_decide
+  decide
 
 theorem non_single_array_argument_is_rejected :
     resolve { validArrayInput with arrayArgumentCount := 2 } = none := by
-  native_decide
+  decide
 
 theorem receiver_context_type_parameters_and_suspend_are_rejected :
     resolve { validArrayInput with hasReceiver := true } = none
     ∧ resolve { validArrayInput with hasContextReceivers := true } = none
     ∧ resolve { validArrayInput with hasTypeParameters := true } = none
     ∧ resolve { validArrayInput with isSuspend := true } = none := by
-  native_decide
+  decide
 
 theorem missing_signature_and_wrong_parameter_count_are_rejected :
     resolve { validArrayInput with hasSignature := false } = none
     ∧ resolve { validArrayInput with parameterCount := 2 } = none := by
-  native_decide
+  decide
 
 end ParserProofs.EntryPointArgumentShape
 
@@ -632,33 +632,33 @@ theorem script_wins_over_main_instance :
       ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩,
       ⟨true, true, true, asciiBytes "script", asciiBytes "pkg.Script"⟩
     ] none = some 1 := by
-  native_decide
+  decide
 
 theorem first_main_in_file_order_wins_instance :
     choose [
       ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.first"⟩,
       ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.second"⟩
     ] none = some 0 := by
-  native_decide
+  decide
 
 theorem explicit_exact_name_selects_only_match_instance :
     choose [
       ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩,
       ⟨false, true, true, asciiBytes "launch", asciiBytes "pkg.launch"⟩
     ] (some (asciiBytes "pkg.launch")) = some 1 := by
-  native_decide
+  decide
 
 theorem explicit_missing_does_not_fall_back_instance :
     choose [⟨false, true, true, asciiBytes "main", asciiBytes "pkg.main"⟩]
       (some (asciiBytes "pkg.missing")) = none := by
-  native_decide
+  decide
 
 theorem candidate_without_kir_body_is_skipped_instance :
     choose [
       ⟨false, true, false, asciiBytes "main", asciiBytes "pkg.main"⟩,
       ⟨false, true, true, asciiBytes "main", asciiBytes "pkg.second"⟩
     ] none = some 1 := by
-  native_decide
+  decide
 
 end ParserProofs.EntryPointSelection
 
@@ -697,16 +697,16 @@ def chooseSeverity (apiVersion explicitLevel present warningSince errorSince hid
 
 theorem explicit_levels_win_instance :
     chooseSeverity 2004000 levelError 7 2005000 2003000 2002000 = severityError ∧
-    chooseSeverity 2004000 levelHidden 0 0 0 0 = severityHidden := by native_decide
+    chooseSeverity 2004000 levelHidden 0 0 0 0 = severityHidden := by decide
 
 theorem reached_threshold_priority_is_hidden_error_warning_instance :
     chooseSeverity 2004000 levelWarning 7 2004000 2003000 2002000 = severityHidden ∧
     chooseSeverity 2004000 levelWarning 3 2004000 2003000 0 = severityError ∧
-    chooseSeverity 2004000 levelWarning 1 2004000 0 0 = severityWarning := by native_decide
+    chooseSeverity 2004000 levelWarning 1 2004000 0 0 = severityWarning := by decide
 
 theorem unreached_and_absent_thresholds_are_distinct_instance :
     chooseSeverity 2004000 levelWarning 1 2005000 0 0 = severityNone ∧
-    chooseSeverity 2004000 levelWarning 0 0 0 0 = severityWarning := by native_decide
+    chooseSeverity 2004000 levelWarning 0 0 0 0 = severityWarning := by decide
 
 end ParserProofs.DeprecationSeverity
 
@@ -745,13 +745,15 @@ def choose (bytes : List UInt8) (count : Nat) : List Nat := Id.run do
   return out.toList
 
 theorem consented_markers_are_omitted_instance :
-    choose [1,0,1,0, 2,0,0,1] 2 = [1,1] := by native_decide
+    choose [1,0,1,0, 2,0,0,1] 2 = [1,1] := by
+  simp [choose, rowWidth, markerAt, optedInAt, levelAt, byteAt, List.range']
 
 theorem first_occurrence_wins_in_input_order_instance :
-    choose [7,0,0,0, 7,0,0,1, 3,0,0,1, 7,0,0,0] 4 = [0,0,2,1] := by native_decide
+    choose [7,0,0,0, 7,0,0,1, 3,0,0,1, 7,0,0,0] 4 = [0,0,2,1] := by
+  simp [choose, rowWidth, markerAt, optedInAt, levelAt, byteAt, List.range']
 
 theorem malformed_input_has_no_plan_instance :
-    choose [1,0,0] 1 = [] := by native_decide
+    choose [1,0,0] 1 = [] := by decide
 
 end ParserProofs.OptInFirstDiagnostics
 
@@ -979,22 +981,22 @@ theorem alternating_positions_partition_instance :
       [⟨[0,1,2,3], [4]⟩,
        ⟨[0,1,3], [2,4]⟩,
        ⟨[1,3], [0,2,4]⟩] := by
-  native_decide
+  decide
 
 theorem required_parameters_remain_in_order_instance :
     overloadPlans [0,1,0,1,0] =
       [⟨[0,1,2,4], [3]⟩,
        ⟨[0,2,4], [1,3]⟩] := by
-  native_decide
+  decide
 
 theorem trailing_and_leading_defaults_instance :
     overloadPlans [1,0,0,1] =
       [⟨[0,1,2], [3]⟩,
        ⟨[1,2], [0,3]⟩] := by
-  native_decide
+  decide
 
 theorem no_defaults_has_no_wrappers :
     overloadPlans [0,0,0] = [] := by
-  native_decide
+  decide
 
 end ParserProofs.JvmOverloadsPlan

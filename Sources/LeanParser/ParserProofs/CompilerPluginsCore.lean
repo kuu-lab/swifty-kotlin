@@ -527,22 +527,22 @@ example :
         (name 5 17 18)) =
       [
         ⟨1, 8⟩, ⟨2, 10⟩, ⟨3, 12⟩, ⟨4, 14⟩, ⟨5, 17⟩
-      ] := by native_decide
+      ] := by decide +kernel
 
 example :
     collect (asciiText "require(left && right())") 0
       (.binary (core 3 8 24) .logicalAnd (name 1 8 12) (.call (core 2 16 23))) =
-      [⟨3, 13⟩] := by native_decide
+      [⟨3, 13⟩] := by decide +kernel
 
 example :
     collect (asciiText "require(!ready)") 0
       (.unary (core 2 8 15) (name 1 9 14)) =
-      [⟨2, 8⟩, ⟨1, 9⟩] := by native_decide
+      [⟨2, 8⟩, ⟨1, 9⟩] := by decide +kernel
 
 example :
     collect (asciiText "require(user.isValid)") 0
       (.memberCall (core 2 8 20) (name 1 8 12)) =
-      [⟨1, 8⟩, ⟨2, 13⟩] := by native_decide
+      [⟨1, 8⟩, ⟨2, 13⟩] := by decide +kernel
 
 end ParserProofs.PowerAssertCaptures
 

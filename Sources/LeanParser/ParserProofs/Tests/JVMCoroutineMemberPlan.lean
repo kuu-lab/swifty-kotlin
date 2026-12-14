@@ -4,8 +4,8 @@ namespace ParserProofs.Tests.JVMCoroutineMemberPlan
 
 open ParserProofs.JVMCoroutineMemberPlan
 
-example : decodeMemberName "resumeWith".toUTF8.toList = .resumeWith := by native_decide
-example : decodeMemberName "unknown".toUTF8.toList = .other := by native_decide
+example : decodeMemberName "resumeWith".toUTF8.toList = .resumeWith := by decide +kernel
+example : decodeMemberName "unknown".toUTF8.toList = .other := by decide +kernel
 
 example :
     decide {

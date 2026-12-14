@@ -133,32 +133,32 @@ theorem static_predicate_requires_owner_signature_and_no_receiver_instance :
     let property := CandidateFacts.mk true false (some owner) true true
     candidatePlan .qualified owner [wrongOwner, missingSignature, extensionReceiver, property, valid] =
       .candidates [4] := by
-  native_decide
+  decide
 
 theorem qualified_hit_never_falls_back_instance :
     let owner := 42
     let valid := CandidateFacts.mk true true (some owner) true true
     candidatePlan .qualified owner [valid] = .candidates [0] := by
-  native_decide
+  decide
 
 theorem qualified_empty_falls_back_instance :
     candidatePlan .qualified 42 [] = .shortNameFallback := by
-  native_decide
+  decide
 
 theorem short_name_empty_is_terminal_instance :
     candidatePlan .shortName 42 [] = .noCandidates := by
-  native_decide
+  decide
 
 theorem invisible_wins_over_visible_instance :
     visibilityPlan [.visible, .invisible, .visible] = .diagnoseInvisible 1 := by
-  native_decide
+  decide
 
 theorem visible_indices_preserve_candidate_order_instance :
     visibilityPlan [.visible, .elided, .visible] = .resolveVisible [0, 2] := by
-  native_decide
+  decide
 
 theorem elided_only_tier_falls_through_instance :
     visibilityPlan [.elided, .elided] = .fallthrough := by
-  native_decide
+  decide
 
 end ParserProofs.StaticMethodTier

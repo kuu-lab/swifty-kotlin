@@ -66,13 +66,13 @@ theorem plan_length
 theorem assigned_target_is_offset_plus_index_instance :
     plan [true] false false 0 2 3 = [some 2] ∧
     plan [true] true true 1 0 3 = [some 1] ∧
-    plan [true] true false 1 0 3 = [some 0] := by native_decide
+    plan [true] true false 1 0 3 = [some 0] := by decide
 
 theorem placeholder_preserves_position_without_assigning_instance :
-    plan [true, false, true] false false 0 1 4 = [some 1, none, some 3] := by native_decide
+    plan [true, false, true] false false 0 1 4 = [some 1, none, some 3] := by decide
 
 theorem excess_arguments_and_everything_after_them_are_unassigned_instance :
     plan [true, true, true] false false 0 1 3 = [some 1, some 2, none] ∧
-    plan [false, true, true] false false 0 1 3 = [none, some 2, none] := by native_decide
+    plan [false, true, true] false false 0 1 3 = [none, some 2, none] := by decide
 
 end ParserProofs.ExplicitTypeArgumentAssignment

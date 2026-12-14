@@ -97,17 +97,17 @@ theorem private_root_precedes_every_node_policy
 
 theorem private_fact_is_root_only_instance :
     decide ⟨true, false, false, false, false, false, [], .nonNull⟩ = .descend := by
-  native_decide
+  decide
 
 theorem private_root_beats_multiple_supertypes_instance :
     decide ⟨true, true, true, true, true, true,
       [plainSupertype, plainSupertype], .nonNull⟩ = .keepPrivate := by
-  native_decide
+  decide
 
 theorem non_class_root_descends_before_object_identity_instance :
     decide ⟨false, true, false, true, true, true,
       [plainSupertype, plainSupertype], .nonNull⟩ = .descend := by
-  native_decide
+  decide
 
 theorem object_literal_identification_requires_all_three_facts_instance :
     decide ⟨false, false, true, false, true, true,
@@ -116,31 +116,31 @@ theorem object_literal_identification_requires_all_three_facts_instance :
       [plainSupertype, plainSupertype], .nonNull⟩ = .keepNominal ∧
     decide ⟨false, false, true, true, true, false,
       [plainSupertype, plainSupertype], .nonNull⟩ = .keepNominal := by
-  native_decide
+  decide
 
 theorem any_rows_are_ignored_and_original_index_is_kept_instance :
     decide (objectQuery [anySupertype, plainSupertype] .nonNull) = .exposeSupertype 1 := by
-  native_decide
+  decide
 
 theorem zero_non_any_supertypes_expose_any_instance :
     decide (objectQuery [anySupertype, anySupertype] .nonNull) = .exposeAny ∧
     decide (objectQuery [] .nonNull) = .exposeAny := by
-  native_decide
+  decide
 
 theorem multiple_non_any_supertypes_reject_instance :
     decide (objectQuery [plainSupertype, anySupertype, plainSupertype] .nonNull) =
       .rejectMultipleSupertypes := by
-  native_decide
+  decide
 
 theorem selected_supertype_preserves_exact_nullability_instance :
     replacementNullability (objectQuery [plainSupertype] .nullable) = .nullable ∧
     replacementNullability (objectQuery [plainSupertype] .platformType) = .platformType := by
-  native_decide
+  decide
 
 theorem any_fallback_nullability_matches_legacy_widening_instance :
     replacementNullability (objectQuery [anySupertype] .nonNull) = .nonNull ∧
     replacementNullability (objectQuery [anySupertype] .nullable) = .nullable ∧
     replacementNullability (objectQuery [anySupertype] .platformType) = .nullable := by
-  native_decide
+  decide
 
 end ParserProofs.AnonymousExposure

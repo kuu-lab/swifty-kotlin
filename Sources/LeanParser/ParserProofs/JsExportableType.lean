@@ -73,21 +73,21 @@ def isExportable (bytes : List UInt8) (nodeCount edgeCount : Nat) : Bool :=
 
 theorem unit_depends_on_position_instance :
     nodeAccepted ⟨kindUnit, 1, 0, 0⟩ [] [] = true ∧
-    nodeAccepted ⟨kindUnit, 0, 0, 0⟩ [] [] = false := by native_decide
+    nodeAccepted ⟨kindUnit, 0, 0, 0⟩ [] [] = false := by decide
 
 theorem exported_array_and_class_children_are_recursive_instance :
     let stringNode : TypeNode := ⟨kindString, 0, 0, 0⟩
     let arrayNode : TypeNode := ⟨kindKotlinArray, 0, 0, 1⟩
     let exportedNode : TypeNode := ⟨kindExportedClass, 0, 1, 1⟩
-    evaluateNodes [0, 1] [] [stringNode, arrayNode, exportedNode] = [true, true, true] := by native_decide
+    evaluateNodes [0, 1] [] [stringNode, arrayNode, exportedNode] = [true, true, true] := by decide
 
 theorem unexported_star_and_function_input_unit_are_rejected_instance :
     nodeAccepted ⟨15, 0, 0, 0⟩ [] [] = false ∧
     nodeAccepted ⟨18, 0, 0, 0⟩ [] [] = false ∧
     evaluateNodes [0, 1] [] [⟨kindUnit, 0, 0, 0⟩, ⟨kindString, 0, 0, 0⟩, ⟨kindFunction, 0, 0, 2⟩] =
-      [false, true, false] := by native_decide
+      [false, true, false] := by decide
 
 theorem cycle_uses_current_rule_instance :
-    nodeAccepted ⟨kindCycle, 0, 0, 0⟩ [] [] = true := by native_decide
+    nodeAccepted ⟨kindCycle, 0, 0, 0⟩ [] [] = true := by decide
 
 end ParserProofs.JsExportableType
