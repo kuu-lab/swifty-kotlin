@@ -214,16 +214,11 @@ def mpLookup (key : MPBytes) : List MPProperty → Option MPBytes
 /-- One expansion step replaces only the first complete, defined `${...}`
 placeholder. `none` models Swift's early break for no marker, an unclosed
 marker, or an unknown key. -/
-def mpExpandStep (text : MPBytes) (properties : List MPProperty) : Option MPBytes :=
-  match mpFindOpen text with
-  | none => none
-  | some (beforeOpen, afterOpen) =>
-    match mpScanClose afterOpen with
-    | none => none
-    | some (key, suffix) =>
-      match mpLookup key properties with
-      | none => none
-      | some value => some (beforeOpen ++ value ++ suffix)
+def mpExpandStep (text : MPBytes) (properties : List MPProperty) : Option MPBytes := do
+  let (beforeOpen, afterOpen) ← mpFindOpen text
+  let (key, suffix) ← mpScanClose afterOpen
+  let value ← mpLookup key properties
+  some (beforeOpen ++ value ++ suffix)
 
 def mpExpandFuel : Nat → MPBytes → List MPProperty → MPBytes
   | 0, text, _ => text

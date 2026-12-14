@@ -124,41 +124,112 @@ theorem existing_first_invisible_is_diagnostic (outcomes : List VisibilityOutcom
     visibilityPlan outcomes = .diagnoseInvisible entry.2 := by
   simp [visibilityPlan, first]
 
-theorem static_predicate_requires_owner_signature_and_no_receiver_instance :
-    let owner := 42
-    let valid := CandidateFacts.mk true true (some owner) true true
-    let wrongOwner := CandidateFacts.mk true true (some 7) true true
-    let missingSignature := CandidateFacts.mk true true (some owner) false true
-    let extensionReceiver := CandidateFacts.mk true true (some owner) true false
-    let property := CandidateFacts.mk true false (some owner) true true
-    candidatePlan .qualified owner [wrongOwner, missingSignature, extensionReceiver, property, valid] =
-      .candidates [4] := by
-  decide
+theorem static_predicate_requires_owner_signature_and_no_receiver
+    (owner : Nat) (candidate : CandidateFacts) :
+    eligibleCandidate owner candidate = true ↔
+      candidate.symbolPresent = true ∧
+      candidate.isFunction = true ∧
+      candidate.parent = some owner ∧
+      candidate.hasSignature = true ∧
+      candidate.receiverTypeAbsent = true := by
+  simp [eligibleCandidate, Bool.and_eq_true, beq_iff_eq, and_assoc]
 
-theorem qualified_hit_never_falls_back_instance :
-    let owner := 42
-    let valid := CandidateFacts.mk true true (some owner) true true
-    candidatePlan .qualified owner [valid] = .candidates [0] := by
-  decide
+theorem qualified_hit_never_falls_back
+    (owner : Nat) (candidates : List CandidateFacts)
+    (hNonEmpty : eligibleCandidateEntries owner candidates ≠ []) :
+    candidatePlan .qualified owner candidates =
+      .candidates ((eligibleCandidateEntries owner candidates).map fun entry => entry.2) := by
+  unfold candidatePlan
+  cases hElig : eligibleCandidateEntries owner candidates with
+  | nil => exact absurd hElig hNonEmpty
+  | cons head tail => simp
 
-theorem qualified_empty_falls_back_instance :
-    candidatePlan .qualified 42 [] = .shortNameFallback := by
-  decide
+theorem qualified_empty_falls_back (owner : Nat) :
+    candidatePlan .qualified owner [] = .shortNameFallback := by
+  simp [candidatePlan, eligibleCandidateEntries]
 
-theorem short_name_empty_is_terminal_instance :
-    candidatePlan .shortName 42 [] = .noCandidates := by
-  decide
+theorem short_name_empty_is_terminal (owner : Nat) :
+    candidatePlan .shortName owner [] = .noCandidates := by
+  simp [candidatePlan, eligibleCandidateEntries]
 
-theorem invisible_wins_over_visible_instance :
-    visibilityPlan [.visible, .invisible, .visible] = .diagnoseInvisible 1 := by
-  decide
+private theorem find?_zipIdx_of_mem {α : Type} (xs : List α) (p : α → Bool) (start : Nat)
+    (hMem : ∃ x ∈ xs, p x = true) :
+    ∃ entry, (xs.zipIdx start).find? (fun e => p e.1) = some entry := by
+  induction xs generalizing start with
+  | nil =>
+    rcases hMem with ⟨_, hIn, _⟩
+    simp at hIn
+  | cons x rest ih =>
+    simp only [List.zipIdx_cons, List.find?_cons]
+    cases hp : p x with
+    | true => exact ⟨(x, start), rfl⟩
+    | false =>
+      have hRest : ∃ y ∈ rest, p y = true := by
+        rcases hMem with ⟨y, hIn, hy⟩
+        simp only [List.mem_cons] at hIn
+        rcases hIn with rfl | hInRest
+        · rw [hp] at hy; contradiction
+        · exact ⟨y, hInRest, hy⟩
+      exact ih (start + 1) hRest
 
-theorem visible_indices_preserve_candidate_order_instance :
-    visibilityPlan [.visible, .elided, .visible] = .resolveVisible [0, 2] := by
-  decide
+theorem invisible_wins_over_visible (outcomes : List VisibilityOutcome)
+    (hInv : .invisible ∈ outcomes) :
+    ∃ index, visibilityPlan outcomes = .diagnoseInvisible index := by
+  have hFind := find?_zipIdx_of_mem outcomes (fun o => o == .invisible) 0
+    ⟨.invisible, hInv, by simp⟩
+  rcases hFind with ⟨entry, hEntry⟩
+  exact ⟨entry.2, existing_first_invisible_is_diagnostic outcomes entry hEntry⟩
 
-theorem elided_only_tier_falls_through_instance :
-    visibilityPlan [.elided, .elided] = .fallthrough := by
-  decide
+private theorem find?_zipIdx_none_of_all_false {α : Type} (xs : List α) (p : α → Bool) (start : Nat)
+    (hAll : ∀ x ∈ xs, p x = false) :
+    (xs.zipIdx start).find? (fun e => p e.1) = none := by
+  induction xs generalizing start with
+  | nil => rfl
+  | cons x rest ih =>
+    have hx : p x = false := hAll x (by simp)
+    have hRest : ∀ y ∈ rest, p y = false := fun y hy => hAll y (by simp [hy])
+    simp [List.zipIdx_cons, hx, ih (start + 1) hRest]
+
+private theorem filter_zipIdx_empty_of_all_false {α : Type} (xs : List α) (p : α → Bool) (start : Nat)
+    (hAll : ∀ x ∈ xs, p x = false) :
+    (xs.zipIdx start).filter (fun e => p e.1) = [] := by
+  induction xs generalizing start with
+  | nil => rfl
+  | cons x rest ih =>
+    have hx : p x = false := hAll x (by simp)
+    have hRest : ∀ y ∈ rest, p y = false := fun y hy => hAll y (by simp [hy])
+    simp [List.zipIdx_cons, hx, ih (start + 1) hRest]
+
+theorem visible_indices_preserve_candidate_order (outcomes : List VisibilityOutcome)
+    (hNoInv : ∀ o ∈ outcomes, o ≠ .invisible)
+    (hNonEmpty : visibleEntries outcomes ≠ []) :
+    visibilityPlan outcomes = .resolveVisible ((visibleEntries outcomes).map fun entry => entry.2) := by
+  have hNone : firstInvisibleEntry outcomes = none := by
+    unfold firstInvisibleEntry
+    exact find?_zipIdx_none_of_all_false outcomes (fun o => o == .invisible) 0 (by
+      intro o ho
+      simp [hNoInv o ho])
+  unfold visibilityPlan
+  rw [hNone]
+  cases hVis : visibleEntries outcomes with
+  | nil => exact absurd hVis hNonEmpty
+  | cons head tail => simp
+
+theorem elided_only_tier_falls_through (outcomes : List VisibilityOutcome)
+    (hElided : ∀ o ∈ outcomes, o = .elided) :
+    visibilityPlan outcomes = .fallthrough := by
+  have hNone : firstInvisibleEntry outcomes = none := by
+    unfold firstInvisibleEntry
+    exact find?_zipIdx_none_of_all_false outcomes (fun o => o == .invisible) 0 (by
+      intro o ho
+      rw [hElided o ho]
+      rfl)
+  have hEmpty : visibleEntries outcomes = [] := by
+    unfold visibleEntries
+    exact filter_zipIdx_empty_of_all_false outcomes (fun o => o == .visible) 0 (by
+      intro o ho
+      rw [hElided o ho]
+      rfl)
+  simp [visibilityPlan, hNone, hEmpty]
 
 end ParserProofs.StaticMethodTier

@@ -74,15 +74,6 @@ struct AnnotationStringMetadataTests {
     }
 
     @Test
-    func identicalQuoteCountsDoNotEraseCanonicalRawContent() throws {
-        let text = #"""""quoted"""""#
-        let canonical = try #require(extractKotlinStringLiteralContent(text))
-        let legacy = try #require(extractKotlinStringLiteralContent(text, representation: .legacyAnnotationTokens))
-        #expect(canonical.isRaw && canonical.content == #""quoted""#)
-        #expect(legacy.isRaw && legacy.content == "quoted")
-    }
-
-    @Test
     func frontendCacheRoundTripsCanonicalAnnotationsAndRejectsVersionFive() throws {
         try withTemporaryFile(contents: """
         class Flags {

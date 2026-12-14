@@ -56,43 +56,25 @@ extension CallTypeChecker {
         }
 
         let (ctorVis, ctorInvis) = ctx.filterByVisibility(ctorSymbols, usageRange: usageRange)
-        let constructorParameterTypes = ctorVis.compactMap {
-            sema.symbols.functionSignature(for: $0)?.parameterTypes
+        guard !ctorVis.isEmpty else { return ([], ctorInvis) }
+
+        let existing = candidates.map { existingID in
+            let otherClassConstructor = sema.symbols.symbol(existingID)?.kind == .constructor
+                && sema.symbols.parentSymbol(for: existingID) != classID
+            return LeanParser.ExistingClassCallCandidate(
+                parameterTypes: sema.symbols.functionSignature(for: existingID)?.parameterTypes,
+                otherClassConstructor: otherClassConstructor,
+                hidden: isHiddenByDeprecationOrVersionAnnotation(existingID, symbols: sema.symbols),
+                lowPriority: isLowPriorityInOverloadResolution(existingID, symbols: sema.symbols),
+                companionInvoke: typeNameCompanionInvokeCandidates.contains(existingID)
+            )
         }
-        candidates.removeAll { existingID in
-            if sema.symbols.symbol(existingID)?.kind == .constructor,
-               sema.symbols.parentSymbol(for: existingID) != classID {
-                return false
-            }
-            guard isHiddenByDeprecationOrVersionAnnotation(existingID, symbols: sema.symbols),
-                  let signature = sema.symbols.functionSignature(for: existingID)
-            else {
-                return false
-            }
-            return constructorParameterTypes.contains(signature.parameterTypes)
-        }
-        let newCtorVis = ctorVis.filter { ctorID in
-            guard let ctorSignature = sema.symbols.functionSignature(for: ctorID) else {
-                return true
-            }
-            return !candidates.contains { existingID in
-                if sema.symbols.symbol(existingID)?.kind == .constructor,
-                   sema.symbols.parentSymbol(for: existingID) != classID {
-                    return false
-                }
-                // A @LowPriorityInOverloadResolution function legitimately
-                // shares the constructor's signature — resolution ranks it
-                // below the ctor, so it must not suppress the ctor candidate
-                // (KUU-3922, kotlinx-datetime's deprecated ctor-compat funs).
-                if isLowPriorityInOverloadResolution(existingID, symbols: sema.symbols) {
-                    return false
-                }
-                return !typeNameCompanionInvokeCandidates.contains(existingID)
-                    && sema.symbols.functionSignature(for: existingID)?.parameterTypes
-                    == ctorSignature.parameterTypes
-            }
-        }
-        candidates.append(contentsOf: newCtorVis)
+        let plan = requireLeanResult(LeanParser.selectClassConstructorCandidates(
+            existing: existing,
+            constructorParameterTypes: ctorVis.map { sema.symbols.functionSignature(for: $0)?.parameterTypes }
+        ))
+        let newCtorVis = plan.appended.map { ctorVis[$0] }
+        candidates = plan.retained.map { candidates[$0] } + newCtorVis
         return (newCtorVis, ctorInvis)
     }
 

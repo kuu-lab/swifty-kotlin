@@ -67,10 +67,9 @@ def aoAppResourceInput (libraryCount : Nat) (hasAppResources : Bool) : AOAppReso
     .overlay
 
 def aoPackagesWithPositions (libraries : List (Option AOBytes)) : List AOIndexedPackage :=
-  libraries.zipIdx.filterMap fun entry =>
-    match entry.1 with
-    | some key => some ⟨key, entry.2⟩
-    | none => none
+  libraries.zipIdx.filterMap fun entry => do
+    let key ← entry.1
+    some ⟨key, entry.2⟩
 
 /-- Non-strict lexicographic ordering of UTF-8 byte values. -/
 def aoByteLE : AOBytes → AOBytes → Bool
@@ -390,21 +389,50 @@ theorem avOrdering_numeric_tie_uses_original_spelling :
     avVersionAscending (avBytes "35.0") (avBytes "35.0") = false := by
   decide +kernel
 
-example : avBuildToolsPlan true [⟨avBytes "9.0", true⟩, ⟨avBytes "10.0", false⟩] =
-    .useRequested := by decide
+theorem avBuildToolsPlan_uses_requested_when_matched
+    (candidates : List BuildToolsCandidate) (c : BuildToolsCandidate)
+    (hMem : c ∈ candidates) (hMatch : c.matchesRequested = true) :
+    avBuildToolsPlan true candidates = .useRequested := by
+  have hAny : candidates.any (·.matchesRequested) = true :=
+    List.any_eq_true.mpr ⟨c, hMem, hMatch⟩
+  simp [avBuildToolsPlan, hAny]
 
-example : avBuildToolsPlan true [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
-    .missingRequested [1, 0] := by
+theorem avBuildToolsPlan_missing_requested_when_unmatched
+    (candidates : List BuildToolsCandidate)
+    (hNone : ∀ c ∈ candidates, c.matchesRequested = false) :
+    ∃ order, avBuildToolsPlan true candidates = .missingRequested order := by
+  have hAny : candidates.any (·.matchesRequested) = false := by
+    cases h : candidates.any (·.matchesRequested) with
+    | false => rfl
+    | true =>
+      rcases List.any_eq_true.mp h with ⟨c, hc, hm⟩
+      rw [hNone c hc] at hm
+      contradiction
+  simp only [avBuildToolsPlan, Bool.true_and, hAny, Bool.false_eq_true, ↓reduceIte]
+  exact ⟨_, rfl⟩
+
+theorem avBuildToolsPlan_empty_candidates :
+    avBuildToolsPlan false [] = .empty ∧
+    avBuildToolsPlan true [] = .missingRequested [] := by
   simp [avBuildToolsPlan]
-  decide +kernel
 
-example : avBuildToolsPlan false [⟨avBytes "9.0", false⟩, ⟨avBytes "10.0", false⟩] =
-    .probe [1, 0] 1 := by
-  simp [avBuildToolsPlan]
-  decide +kernel
-
-example : avBuildToolsPlan false [] = .empty ∧
-    avBuildToolsPlan true [] = .missingRequested [] := by decide +kernel
+theorem avBuildToolsPlan_probes_when_unrequested_nonempty
+    (candidates : List BuildToolsCandidate) (hNonEmpty : candidates ≠ []) :
+    ∃ order newest, avBuildToolsPlan false candidates = .probe order newest ∧ order.head? = some newest := by
+  unfold avBuildToolsPlan
+  simp only [Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+  generalize hOrd :
+    List.map Prod.snd (List.mergeSort candidates.zipIdx fun x1 x2 => !avVersionAscending x1.1.version x2.1.version) = order
+  cases order with
+  | nil =>
+    exfalso
+    have hLen : (List.map Prod.snd (List.mergeSort candidates.zipIdx fun x1 x2 =>
+        !avVersionAscending x1.1.version x2.1.version)).length = candidates.length := by
+      simp [List.length_mergeSort]
+    rw [hOrd] at hLen
+    exact hNonEmpty (List.eq_nil_of_length_eq_zero hLen.symm)
+  | cons newest rest =>
+    exact ⟨newest :: rest, newest, rfl, rfl⟩
 
 theorem avBuildToolsSelection_prefers_executable (executable fallback : Nat) :
     avBuildToolsSelection (some executable) fallback = executable := rfl
@@ -615,34 +643,78 @@ def documentPrefix : List UInt8 :=
 def serializeEvents (events : List XMLEvent) : List UInt8 :=
   documentPrefix ++ events.flatMap eventBytes
 
-def textEvent (text : String) (childCount : Nat := 0) : XMLEvent :=
-  .start 0 (utf8 "root") [] (utf8 text) childCount
+theorem escapeBytes_append (a b : List UInt8) :
+    escapeBytes (a ++ b) = escapeBytes a ++ escapeBytes b := by
+  induction a with
+  | nil => rfl
+  | cons byte rest ih =>
+    simp [escapeBytes, ih, List.append_assoc]
 
-theorem escaping_specials_double_escape_and_non_ascii_instance :
-    escapeBytes (utf8 "&amp;< >\" é🙂") = utf8 "&amp;amp;&lt; &gt;&quot; é🙂" := by decide
+theorem escapeBytes_specials (rest : List UInt8) :
+    escapeBytes (38 :: rest) = utf8 "&amp;" ++ escapeBytes rest ∧
+    escapeBytes (60 :: rest) = utf8 "&lt;" ++ escapeBytes rest ∧
+    escapeBytes (62 :: rest) = utf8 "&gt;" ++ escapeBytes rest ∧
+    escapeBytes (34 :: rest) = utf8 "&quot;" ++ escapeBytes rest := by
+  simp [escapeBytes]
 
-theorem trimmed_text_and_self_closing_instance :
-    serializeEvents [textEvent "  a & b\n"] =
-      utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>a &amp; b</root>\n" ∧
-    serializeEvents [textEvent " \n"] =
-      utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root />\n" := by decide
+theorem escapeBytes_passthrough (byte : UInt8) (rest : List UInt8)
+    (hAmp : byte ≠ 38) (hLt : byte ≠ 60) (hGt : byte ≠ 62) (hQuot : byte ≠ 34) :
+    escapeBytes (byte :: rest) = byte :: escapeBytes rest := by
+  simp [escapeBytes, hAmp, hLt, hGt, hQuot]
 
-theorem unicode_whitespace_trim_instance :
-    trimChars "\u00a0\u2007\u200b\u2028x\u3000\u00a0\u200b".toList = "x".toList := by decide
+theorem eventBytes_self_closing
+    (depth : Nat) (name : List UInt8) (attributes : List XMLAttribute) (text : List UInt8)
+    (hEmpty : trimUTF8 text = []) :
+    eventBytes (.start depth name attributes text 0) =
+      indentBytes depth ++ [60] ++ name ++ attributeBytes attributes ++ utf8 " />\n" := by
+  simp [eventBytes, hEmpty]
 
-theorem attribute_order_and_cdata_like_text_instance :
-    serializeEvents [
-      .start 0 (utf8 "root") [(utf8 "z", utf8 "&"), (utf8 "a", utf8 "<![CDATA[x]]>")]
-        (utf8 "<![CDATA[y]]>") 0
-    ] = utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root z=\"&amp;\" a=\"&lt;![CDATA[x]]&gt;\">&lt;![CDATA[y]]&gt;</root>\n" := by
-  decide
+theorem eventBytes_leaf_with_text
+    (depth : Nat) (name : List UInt8) (attributes : List XMLAttribute) (text : List UInt8)
+    (hNonEmpty : trimUTF8 text ≠ []) :
+    eventBytes (.start depth name attributes text 0) =
+      indentBytes depth ++ [60] ++ name ++ attributeBytes attributes ++
+        [62] ++ escapeBytes (trimUTF8 text) ++ closeBytes name := by
+  simp [eventBytes, hNonEmpty]
 
-theorem nested_indentation_instance :
-    serializeEvents [
-      .start 0 (utf8 "root") [] (utf8 "") 1,
-      .start 1 (utf8 "child") [] (utf8 "x") 0,
-      .end 0 (utf8 "root")
-    ] = utf8 "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<root>\n    <child>x</child>\n</root>\n" := by
-  decide
+theorem eventBytes_container_start
+    (depth : Nat) (name : List UInt8) (attributes : List XMLAttribute) (text : List UInt8)
+    (childCount : Nat) (hChildren : childCount ≠ 0) :
+    eventBytes (.start depth name attributes text childCount) =
+      indentBytes depth ++ [60] ++ name ++ attributeBytes attributes ++
+        [62] ++ escapeBytes (trimUTF8 text) ++ [10] := by
+  simp [eventBytes, hChildren]
+
+theorem indentBytes_length (depth : Nat) :
+    (indentBytes depth).length = depth * 4 := by
+  simp [indentBytes]
+
+theorem attributeBytes_append (a b : List XMLAttribute) :
+    attributeBytes (a ++ b) = attributeBytes a ++ attributeBytes b := by
+  simp [attributeBytes, List.flatMap_append]
+
+private theorem dropWhile_append_of_all {α : Type} (p : α → Bool) (ws rest : List α)
+    (hAll : ∀ w ∈ ws, p w = true) :
+    (ws ++ rest).dropWhile p = rest.dropWhile p := by
+  induction ws with
+  | nil => rfl
+  | cons w tail ih =>
+    have hw : p w = true := hAll w (by simp)
+    have hTail : ∀ x ∈ tail, p x = true := fun x hx => hAll x (by simp [hx])
+    simp [hw, ih hTail]
+
+theorem trimChars_drops_surrounding_whitespace
+    (wsL wsR : List Char) (c : Char)
+    (hL : ∀ w ∈ wsL, isXMLWhitespace w = true)
+    (hR : ∀ w ∈ wsR, isXMLWhitespace w = true)
+    (hC : isXMLWhitespace c = false) :
+    trimChars (wsL ++ [c] ++ wsR) = [c] := by
+  unfold trimChars
+  have hAssoc : wsL ++ [c] ++ wsR = wsL ++ (c :: wsR) := by simp
+  rw [hAssoc, dropWhile_append_of_all isXMLWhitespace wsL (c :: wsR) hL]
+  simp only [List.dropWhile, hC, List.reverse_cons]
+  have hRevR : ∀ w ∈ wsR.reverse, isXMLWhitespace w = true := fun w hw => hR w (List.mem_reverse.mp hw)
+  rw [dropWhile_append_of_all isXMLWhitespace wsR.reverse [c] hRevR]
+  simp [List.dropWhile, hC]
 
 end ParserProofs.AndroidXMLSerialization

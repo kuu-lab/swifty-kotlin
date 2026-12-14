@@ -75,28 +75,99 @@ def diagnostics (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
       supertypeDiagnostics bytes paramCount superCount ++
       propertyDiagnostics bytes paramCount superCount propertyCount
 
-theorem early_exit_diagnostics_instance :
-    diagnostics [1,1,0,0,1] 0 0 0 = [diagTargetTooOld, 0] ∧
-    diagnostics [1,0,1,0,1] 0 0 0 = [diagLocalClass, 0] ∧
-    diagnostics [1,0,0,1,1] 0 0 0 = [diagInvalidShape, 0] ∧
-    diagnostics [1,0,0,0,0] 0 0 0 = [diagNotRecordClass, 0] ∧
-    diagnostics [0,0,0,0,0] 0 0 0 = [diagNotRecordClass, 0] := by decide
+theorem malformed_input_has_no_plan
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hInvalid : validInputLength bytes paramCount superCount propertyCount = false) :
+    diagnostics bytes paramCount superCount propertyCount = [] := by
+  simp [diagnostics, hInvalid]
 
-theorem constructor_diagnostic_order_and_vararg_position_instance :
-    diagnostics [1,0,0,0,1, 1,1, 0,1, 1,0] 3 0 0 =
-      [diagMutableConstructorProperty, 0, diagNonFinalVararg, 0,
-       diagNonFinalVararg, 0, diagMutableConstructorProperty, 0] := by decide
+theorem early_exit_not_record_class_header
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hValid : validInputLength bytes paramCount superCount propertyCount = true)
+    (h0 : flagAt bytes 0 = false) :
+    diagnostics bytes paramCount superCount propertyCount = [diagNotRecordClass, 0] := by
+  simp [diagnostics, hValid, h0]
 
-theorem post_gate_order_is_parameters_then_supertypes_then_properties_instance :
-    diagnostics [1,0,0,0,1, 1,0, 1,0,0, 0,1,0, 0,0,1, 1, 1] 1 3 2 =
-      [diagMutableConstructorProperty, 0,
-       diagDelegatedInterface, 0,
-       diagClassSupertype, 1,
-       diagClassSupertype, 2,
-       diagAdditionalField, 0,
-       diagAdditionalField, 1] := by decide
+theorem early_exit_target_too_old
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hValid : validInputLength bytes paramCount superCount propertyCount = true)
+    (h0 : flagAt bytes 0 = true)
+    (h1 : flagAt bytes 1 = true) :
+    diagnostics bytes paramCount superCount propertyCount = [diagTargetTooOld, 0] := by
+  simp [diagnostics, hValid, h0, h1]
 
-theorem malformed_input_has_no_plan_instance :
-    diagnostics [1,0,0,0,1] 1 0 0 = [] := by decide
+theorem early_exit_local_class
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hValid : validInputLength bytes paramCount superCount propertyCount = true)
+    (h0 : flagAt bytes 0 = true)
+    (h1 : flagAt bytes 1 = false)
+    (h2 : flagAt bytes 2 = true) :
+    diagnostics bytes paramCount superCount propertyCount = [diagLocalClass, 0] := by
+  simp [diagnostics, hValid, h0, h1, h2]
+
+theorem early_exit_invalid_shape
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hValid : validInputLength bytes paramCount superCount propertyCount = true)
+    (h0 : flagAt bytes 0 = true)
+    (h1 : flagAt bytes 1 = false)
+    (h2 : flagAt bytes 2 = false)
+    (h3 : flagAt bytes 3 = true) :
+    diagnostics bytes paramCount superCount propertyCount = [diagInvalidShape, 0] := by
+  simp [diagnostics, hValid, h0, h1, h2, h3]
+
+theorem early_exit_not_record_class_tail
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hValid : validInputLength bytes paramCount superCount propertyCount = true)
+    (h0 : flagAt bytes 0 = true)
+    (h1 : flagAt bytes 1 = false)
+    (h2 : flagAt bytes 2 = false)
+    (h3 : flagAt bytes 3 = false)
+    (h4 : flagAt bytes 4 = false) :
+    diagnostics bytes paramCount superCount propertyCount = [diagNotRecordClass, 0] := by
+  simp [diagnostics, hValid, h0, h1, h2, h3, h4]
+
+theorem post_gate_order_is_parameters_then_supertypes_then_properties
+    (bytes : List UInt8) (paramCount superCount propertyCount : Nat)
+    (hValid : validInputLength bytes paramCount superCount propertyCount = true)
+    (h0 : flagAt bytes 0 = true)
+    (h1 : flagAt bytes 1 = false)
+    (h2 : flagAt bytes 2 = false)
+    (h3 : flagAt bytes 3 = false)
+    (h4 : flagAt bytes 4 = true) :
+    diagnostics bytes paramCount superCount propertyCount =
+      (if paramCount == 0 then [diagNoConstructorParams, 0] else []) ++
+        parameterDiagnostics bytes paramCount ++
+        supertypeDiagnostics bytes paramCount superCount ++
+        propertyDiagnostics bytes paramCount superCount propertyCount := by
+  simp [diagnostics, hValid, h0, h1, h2, h3, h4]
+
+private def parameterStep (bytes : List UInt8) (paramCount : Nat) (acc : List Nat) (index : Nat) : List Nat :=
+  let offset := paramOffset index
+  let mutable := flagAt bytes offset
+  let vararg := flagAt bytes (offset + 1)
+  let afterMutable := if mutable then appendDiag acc diagMutableConstructorProperty 0 else acc
+  if vararg && index + 1 != paramCount then appendDiag afterMutable diagNonFinalVararg 0 else afterMutable
+
+theorem final_parameter_vararg_is_allowed
+    (bytes : List UInt8) (n : Nat) (acc : List Nat) :
+    parameterStep bytes (n + 1) acc n =
+      if flagAt bytes (paramOffset n) then appendDiag acc diagMutableConstructorProperty 0 else acc := by
+  simp [parameterStep]
+
+theorem non_final_mutable_vararg_reports_mutable_before_vararg
+    (bytes : List UInt8) (paramCount index : Nat) (acc : List Nat)
+    (hMutable : flagAt bytes (paramOffset index) = true)
+    (hVararg : flagAt bytes (paramOffset index + 1) = true)
+    (hNonFinal : index + 1 ≠ paramCount) :
+    parameterStep bytes paramCount acc index =
+      acc ++ [diagMutableConstructorProperty, 0, diagNonFinalVararg, 0] := by
+  simp [parameterStep, appendDiag, hMutable, hVararg, hNonFinal, List.append_assoc]
+
+theorem parameterDiagnostics_step_last (bytes : List UInt8) (n : Nat) :
+    parameterDiagnostics bytes (n + 1) =
+      parameterStep bytes (n + 1) ((List.range n).foldl (parameterStep bytes (n + 1)) []) n := by
+  change (List.range (n + 1)).foldl (parameterStep bytes (n + 1)) [] = _
+  rw [List.range_succ, List.foldl_append]
+  rfl
 
 end ParserProofs.JvmRecordValidation

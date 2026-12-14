@@ -2,23 +2,73 @@ import Lean
 
 open Lean Meta Elab Command
 
+private def describeSimpleEnum? (name : Name) : MetaM (Option Json) := do
+  let env ← getEnv
+  let some (.inductInfo indVal) := env.find? name
+    | return none
+  if isPrivateName name then
+    throwError "private inductive {name} cannot be exported"
+  if (getStructureInfo? env name).isSome then
+    throwError "structure {name} is not supported as a field type"
+  if !indVal.levelParams.isEmpty || indVal.numParams != 0 || indVal.numIndices != 0 ||
+      indVal.isRec || indVal.isUnsafe || indVal.ctors.isEmpty then
+    throwError "unsupported inductive {name}: only simple non-recursive fieldless enumerations are supported"
+  let cases ← indVal.ctors.mapM fun ctor => do
+    let some (.ctorInfo ctorVal) := env.find? ctor
+      | throwError "missing constructor info for {ctor}"
+    if ctorVal.numParams != 0 || ctorVal.numFields != 0 then
+      throwError "inductive {name} constructor {ctor} carries payload fields"
+    let .str _ caseName := ctor
+      | throwError "unsupported constructor name {ctor}"
+    return toJson caseName
+  return some <| Json.mkObj [
+    ("kind", toJson "enum"),
+    ("name", toJson name.toString),
+    ("cases", Json.arr cases.toArray)
+  ]
+
+private partial def describeFieldType (allowSeq : Bool) (allowOption : Bool) (field : Name) (type : Expr) : MetaM Json := do
+  match type with
+  | .const scalar [] =>
+    if [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64].contains scalar then
+      return toJson scalar.toString
+    if allowSeq && scalar == ``ByteArray then
+      return toJson scalar.toString
+    if let some enumJson ← describeSimpleEnum? scalar then
+      return enumJson
+    let reduced ← whnfR type
+    if reduced != type then
+      return ← describeFieldType allowSeq allowOption field reduced
+    throwError "unsupported field {field}: {type}"
+  | .app (.const fn _) arg =>
+    if allowOption && fn == ``Option then
+      let inner ← describeFieldType false false field arg
+      return Json.mkObj [("kind", toJson "option"), ("inner", inner)]
+    if allowSeq then
+      match arg with
+      | .const elem [] =>
+        if fn == ``Array && elem == ``UInt64 then
+          return toJson "Array UInt64"
+        if fn == ``List && elem == ``Nat then
+          return toJson "List Nat"
+      | _ => pure ()
+    let reduced ← whnfR type
+    if reduced != type then
+      return ← describeFieldType allowSeq allowOption field reduced
+    throwError "unsupported field {field}: {type}"
+  | _ =>
+    let reduced ← whnfR type
+    if reduced != type then
+      return ← describeFieldType allowSeq allowOption field reduced
+    throwError "unsupported field {field}: {type}"
+
 private def describeRecord (name : Name) : MetaM Json := do
   let some info := getStructureInfo? (← getEnv) name
     | throwError "{name} must be a record"
   let fields ← info.fieldNames.mapM fun field => do
     let type := (← getConstInfo (name ++ field)).type.getForallBody
-    match type with
-    | .const scalar [] =>
-      unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``ByteArray].contains scalar do
-        throwError "unsupported field {field}: {type}"
-      return Json.arr #[toJson field.toString, toJson scalar.toString]
-    | .app (.const arr _) (.const elem []) =>
-      if arr == ``Array && elem == ``UInt64 then
-        return Json.arr #[toJson field.toString, toJson "Array UInt64"]
-      else if arr == ``List && elem == ``Nat then
-        return Json.arr #[toJson field.toString, toJson "List Nat"]
-      else throwError "unsupported field {field}: {type}"
-    | _ => throwError "unsupported field {field}: {type}"
+    let typeJson ← describeFieldType true true field type
+    return Json.arr #[toJson field.toString, typeJson]
   if fields.isEmpty then throwError "empty record {name}"
   return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
 

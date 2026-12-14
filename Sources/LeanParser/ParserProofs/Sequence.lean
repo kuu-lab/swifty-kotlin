@@ -681,10 +681,9 @@ def asciiBytes (text : String) : List UInt8 := text.toUTF8.data.toList
 def splitNames : List UInt8 → Option (List UInt8 × List UInt8)
   | [] => none
   | 0 :: rest => some ([], rest)
-  | byte :: rest =>
-    match splitNames rest with
-    | some (head, tail) => some (byte :: head, tail)
-    | none => none
+  | byte :: rest => do
+    let (head, tail) ← splitNames rest
+    some (byte :: head, tail)
 
 def terminalBySimpleName (name : List UInt8) : Option Terminal :=
   if name == asciiBytes "first" then some .first
@@ -706,14 +705,12 @@ def terminalByFQName (name : List UInt8) : Option Terminal :=
   else if name == asciiBytes "kotlin.sequences.count" || name == asciiBytes "kotlin.collections.count" then some .count
   else none
 
-def terminalForInput (input : Input) : Option Terminal :=
-  match splitNames input.names with
-  | none => none
-  | some (calleeName, declarationFQName) =>
-    if input.hasResolvedSymbol then
-      if input.isFunctionSymbol then terminalByFQName declarationFQName else none
-    else
-      terminalBySimpleName calleeName
+def terminalForInput (input : Input) : Option Terminal := do
+  let (calleeName, declarationFQName) ← splitNames input.names
+  if input.hasResolvedSymbol then
+    if input.isFunctionSymbol then terminalByFQName declarationFQName else none
+  else
+    terminalBySimpleName calleeName
 
 def decide (input : Input) : Decision :=
   if input.sourceBackedSymbol && input.hasReceiver && input.receiver != .runtimeBox then

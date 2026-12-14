@@ -141,14 +141,12 @@ def swiftIntNegativeLimit : Nat := 9223372036854775808
 def scanSlotMagnitude (bytes : ByteInput) (pos finish limit accumulated : Nat) : Nat → Option Nat
   | 0 => none
   | fuel + 1 =>
-    if pos < finish then
-      match decimalDigitValue (bytes.read pos).toNat with
-      | none => none
-      | some digit =>
-        if accumulated > (limit - digit) / 10 then
-          none
-        else
-          scanSlotMagnitude bytes (pos + 1) finish limit (accumulated * 10 + digit) fuel
+    if pos < finish then do
+      let digit ← decimalDigitValue (bytes.read pos).toNat
+      if accumulated > (limit - digit) / 10 then
+        none
+      else
+        scanSlotMagnitude bytes (pos + 1) finish limit (accumulated * 10 + digit) fuel
     else
       some accumulated
 

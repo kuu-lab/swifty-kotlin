@@ -924,6 +924,17 @@ enum LeanParser {
         )?.indices.map { Int($0) }
     }
 
+    private static let jvmTailrecCandidateScalarBinding = JVMTailrecCandidateScalar(resolve: resolveFeatureSymbol)
+    private static let jvmTailrecDefaultsScalarBinding = JVMTailrecDefaultsScalar(resolve: resolveFeatureSymbol)
+
+    static func isJVMTailrecCandidate(_ input: JVMTailrecCandidateInput) -> Bool {
+        requireLeanResult(jvmTailrecCandidateScalarBinding?.call(input)).eligible != 0
+    }
+
+    static func allowsJVMTailrecDefaults(_ input: JVMTailrecDefaultsInput) -> Bool {
+        requireLeanResult(jvmTailrecDefaultsScalarBinding?.call(input)).eligible != 0
+    }
+
     private static let jvmNumericConversionScalarBinding: JVMNumericConversionScalar? = {
         JVMNumericConversionScalar(resolve: resolveFeatureSymbol)
     }()
@@ -1006,13 +1017,8 @@ enum LeanParser {
         case getter = 4, setter = 5, receiver = 6
     }
 
-    static func explicitAnnotationUsageSite(
-        _ target: String,
-        on category: AnnotationDeclCategory,
-        diagnostics: DiagnosticEngine,
-        at range: SourceRange?
-    ) -> ExplicitAnnotationUsageSite? {
-        let targetCode: UInt8 = switch target.lowercased() {
+    static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
+        switch target.lowercased() {
         case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
         case "field": AnnotationUseSiteTargetCode.field.transportOrdinal
         case "delegate": AnnotationUseSiteTargetCode.delegate.transportOrdinal
@@ -1021,8 +1027,16 @@ enum LeanParser {
         case "receiver": AnnotationUseSiteTargetCode.receiver.transportOrdinal
         default: AnnotationUseSiteTargetCode.unsupported.transportOrdinal
         }
+    }
+
+    static func explicitAnnotationUsageSite(
+        _ target: String,
+        on category: AnnotationDeclCategory,
+        diagnostics: DiagnosticEngine,
+        at range: SourceRange?
+    ) -> ExplicitAnnotationUsageSite? {
         guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: targetCode)
+            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: annotationUseSiteTargetCode(target))
         )?.site else {
             reportUnavailable(diagnostics, at: range)
             return nil

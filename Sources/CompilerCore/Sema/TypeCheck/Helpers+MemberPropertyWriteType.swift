@@ -1,4 +1,23 @@
 extension TypeCheckHelpers {
+    private typealias WriteApproximation = LeanMemberWriteApproximation
+
+    private struct PropertyBounds {
+        let lower: TypeID
+        let upper: TypeID
+
+        subscript(bound: WriteApproximation.Bound) -> TypeID {
+            switch bound {
+            case .lower: lower
+            case .upper: upper
+            }
+        }
+    }
+
+    private enum InvariantApproximation {
+        case argument(TypeArg)
+        case type(TypeID)
+    }
+
     func memberPropertyWriteType(
         symbol: SymbolID, receiverType: TypeID, fallback: TypeID, sema: SemaModule
     ) -> TypeID {
@@ -27,20 +46,27 @@ extension TypeCheckHelpers {
             in: declaredType, substitution: ownerSubstitution, typeVarBySymbol: ownerVariables
         )
         let nominalBounds = sema.types.nominalTypeParameterUpperBounds(for: receiver.classSymbol)
-        var bounds: [SymbolID: (lower: TypeID, upper: TypeID)] = [:]
+        var bounds: [SymbolID: PropertyBounds] = [:]
         for (index, pair) in zip(parameters, receiver.args).enumerated() {
             let (parameter, argument) = pair
             let declaredBounds = nominalBounds.flatMap { $0.indices.contains(index) ? $0[index] : nil }
                 ?? sema.symbols.typeParameterUpperBounds(for: parameter)
             let upperBound = declaredBounds.isEmpty ? sema.types.nullableAnyType : sema.types.make(.intersection(declaredBounds))
-            switch argument {
-            case let .invariant(type): bounds[parameter] = (type, type)
-            case let .in(type): bounds[parameter] = (type, upperBound)
-            case let .out(type): bounds[parameter] = (sema.types.nothingType, type)
-            case .star: bounds[parameter] = (sema.types.nothingType, upperBound)
+            func resolve(_ source: WriteApproximation.BoundSource) -> TypeID {
+                switch source {
+                case .declared: return upperBound
+                case .nothing: return sema.types.nothingType
+                case .argument:
+                    switch argument {
+                    case let .invariant(type), let .in(type), let .out(type): return type
+                    case .star: preconditionFailure("A star projection has no argument type")
+                    }
+                }
             }
+            let (lower, upper) = WriteApproximation.receiverBounds(for: argument)
+            bounds[parameter] = PropertyBounds(lower: resolve(lower), upper: resolve(upper))
         }
-        return approximatePropertyType(symbolicType, lower: true, bounds: bounds, sema: sema)
+        return approximatePropertyType(symbolicType, bound: .lower, bounds: bounds, types: sema.types)
     }
 
     private func propertyReceiverClassType(_ type: TypeID, owner: SymbolID, sema: SemaModule) -> ClassType? {
@@ -61,53 +87,64 @@ extension TypeCheckHelpers {
     }
 
     private func approximatePropertyType(
-        _ type: TypeID, lower: Bool,
-        bounds: [SymbolID: (lower: TypeID, upper: TypeID)], sema: SemaModule,
-        activeTypes: Set<TypeID> = []
+        _ type: TypeID, bound: WriteApproximation.Bound,
+        bounds: [SymbolID: PropertyBounds], types: TypeSystem, activeTypes: Set<TypeID> = []
     ) -> TypeID {
-        let types = sema.types
-        guard !activeTypes.contains(type) else { return lower ? types.nothingType : types.nullableAnyType }
-        let activeTypes = activeTypes.union([type])
-        func approximate(_ type: TypeID, lower: Bool) -> TypeID {
-            approximatePropertyType(type, lower: lower, bounds: bounds, sema: sema, activeTypes: activeTypes)
+        guard !activeTypes.contains(type) else {
+            switch WriteApproximation.resolveCycle(bound: bound) {
+            case .nothing: return types.nothingType
+            case .nullableAny: return types.nullableAnyType
+            }
         }
+        let activeTypes = activeTypes.union([type])
+        func approximate(_ type: TypeID, at bound: WriteApproximation.Bound) -> TypeID {
+            approximatePropertyType(type, bound: bound, bounds: bounds, types: types, activeTypes: activeTypes)
+        }
+        func approximateInvariant(_ type: TypeID, nullability: Nullability, canProject: Bool) -> InvariantApproximation {
+            let low = approximate(type, at: .lower)
+            let high = approximate(type, at: .upper)
+            switch WriteApproximation.resolveInvariant(bound: bound, low: low, high: high, canProject: canProject, types: types) {
+            case .exact: return .argument(.invariant(low))
+            case .out: return .argument(.out(high))
+            case .in: return .argument(.in(low))
+            case .nothing: return .type(types.withNullability(nullability, for: types.nothingType))
+            case .nullableAny: return .type(types.nullableAnyType)
+            }
+        }
+
         switch types.kind(of: type) {
         case let .typeParam(parameter):
-            guard let bound = bounds[parameter.symbol] else { return type }
-            let result = lower ? bound.lower : bound.upper
-            let resolved = result == type ? result : approximate(result, lower: lower)
+            guard let bounds = bounds[parameter.symbol] else { return type }
+            let result = bounds[bound]
+            let resolved = result == type ? result : approximate(result, at: bound)
             return parameter.nullability == .nonNull ? resolved : types.withNullability(parameter.nullability, for: resolved)
         case let .functionType(function):
+            let inputBound = bound.functionInput
             return types.make(.functionType(FunctionType(
-                contextReceivers: function.contextReceivers.map { approximate($0, lower: !lower) },
-                receiver: function.receiver.map { approximate($0, lower: !lower) },
-                params: function.params.map { approximate($0, lower: !lower) },
-                returnType: approximate(function.returnType, lower: lower),
+                contextReceivers: function.contextReceivers.map { approximate($0, at: inputBound) },
+                receiver: function.receiver.map { approximate($0, at: inputBound) },
+                params: function.params.map { approximate($0, at: inputBound) },
+                returnType: approximate(function.returnType, at: bound),
                 isSuspend: function.isSuspend, isCallableReference: function.isCallableReference,
                 nullability: function.nullability, throws: function.throws
             )))
         case let .classType(nominal):
             let variances = types.nominalTypeParameterVariances(for: nominal.classSymbol)
             var arguments: [TypeArg] = []
+            arguments.reserveCapacity(nominal.args.count)
             for (index, argument) in nominal.args.enumerated() {
-                let declaredVariance = index < variances.count ? variances[index] : .invariant
-                switch argument {
-                case .star: arguments.append(.star)
-                case let .out(inner): arguments.append(.out(approximate(inner, lower: lower)))
-                case let .in(inner): arguments.append(.in(approximate(inner, lower: !lower)))
-                case let .invariant(inner):
-                    switch declaredVariance {
-                    case .out: arguments.append(.invariant(approximate(inner, lower: lower)))
-                    case .in: arguments.append(.invariant(approximate(inner, lower: !lower)))
-                    case .invariant:
-                        let low = approximate(inner, lower: true)
-                        let high = approximate(inner, lower: false)
-                        if low != high {
-                            if lower { return types.withNullability(nominal.nullability, for: types.nothingType) }
-                            arguments.append(low == types.nothingType || low == types.nullableNothingType ? .out(high) : .in(low))
-                        } else {
-                            arguments.append(.invariant(low))
-                        }
+                let variance = index < variances.count ? variances[index] : .invariant
+                switch WriteApproximation.argumentPlan(argument, declaration: variance, bound: bound) {
+                case .lower: arguments.append(argument.mapTypes { approximate($0, at: .lower) })
+                case .upper: arguments.append(argument.mapTypes { approximate($0, at: .upper) })
+                case .keep: arguments.append(argument)
+                case .compareBounds:
+                    guard case let .invariant(inner) = argument else {
+                        preconditionFailure("Only an invariant projection can compare bounds")
+                    }
+                    switch approximateInvariant(inner, nullability: nominal.nullability, canProject: true) {
+                    case let .argument(projected): arguments.append(projected)
+                    case let .type(type): return type
                     }
                 }
             }
@@ -118,23 +155,20 @@ extension TypeCheckHelpers {
                 nullability: nominal.nullability
             )))
         case let .intersection(parts):
-            return types.make(.intersection(parts.map { approximate($0, lower: lower) }))
+            return types.make(.intersection(parts.map { approximate($0, at: bound) }))
         case let .kClassType(kClass):
-            let low = approximate(kClass.argument, lower: true)
-            let high = approximate(kClass.argument, lower: false)
-            if low != high {
-                if lower { return types.withNullability(kClass.nullability, for: types.nothingType) }
-                if let symbol = types.kClassInterfaceSymbol {
-                    return types.make(.classType(ClassType(
-                        classSymbol: symbol, args: [low == types.nothingType || low == types.nullableNothingType ? .out(high) : .in(low)],
-                        nullability: kClass.nullability
-                    )))
-                }
-                return types.nullableAnyType
+            let symbol = types.kClassInterfaceSymbol
+            switch approximateInvariant(kClass.argument, nullability: kClass.nullability, canProject: symbol != nil) {
+            case let .type(type):
+                return type
+            case let .argument(.invariant(argument)):
+                return types.makeKClassType(argument: argument, nullability: kClass.nullability)
+            case let .argument(projected):
+                guard let symbol else { preconditionFailure("A KClass projection requires the KClass interface") }
+                return types.make(.classType(ClassType(
+                    classSymbol: symbol, args: [projected], nullability: kClass.nullability
+                )))
             }
-            return types.makeKClassType(
-                argument: low, nullability: kClass.nullability
-            )
         default:
             return type
         }

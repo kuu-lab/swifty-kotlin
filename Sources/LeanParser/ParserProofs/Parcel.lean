@@ -60,27 +60,64 @@ def chooseRead (typeTag bits : Nat) : Nat :=
 def choose (typeTag isRead bits : Nat) : Nat :=
   if isRead == 1 then chooseRead typeTag bits else chooseWrite typeTag bits
 
-theorem primitive_and_string_routes_instance :
-    choose typeInt 0 (2^writeInt) = writeInt ∧
-    choose typeChar 0 (2^writeInt) = writeInt ∧
-    choose typeShort 0 (2^writeInt) = writeInt ∧
-    choose typeBoolean 0 (2^writeInt) = writeInt ∧
-    choose typeString 0 (2^writeString) = writeString ∧
-    choose typeLong 0 (2^writeLong) = writeLong ∧
-    choose typeFloat 0 (2^writeFloat) = writeFloat ∧
-    choose typeDouble 0 (2^writeDouble) = writeDouble := by decide
+theorem available_zero (method : Nat) : available 0 method = false := by
+  simp [available]
 
-theorem parcelable_priority_and_missing_candidates_instance :
-    choose typeOther 0 (2^writeParcelable + 2^writeValue) = writeParcelable ∧
-    choose typeOther 0 (2^writeValue) = writeValue ∧
-    choose typeOther 0 0 = 0 ∧
-    choose typeInt 0 0 = 0 := by decide
+theorem primitive_and_string_write_routes (bits : Nat) :
+    choose typeString 0 bits = (if available bits writeString then writeString else 0) ∧
+    (∀ tag, (tag = typeInt ∨ tag = typeChar ∨ tag = typeShort ∨ tag = typeBoolean) →
+      choose tag 0 bits = (if available bits writeInt then writeInt else 0)) ∧
+    choose typeLong 0 bits = (if available bits writeLong then writeLong else 0) ∧
+    choose typeFloat 0 bits = (if available bits writeFloat then writeFloat else 0) ∧
+    choose typeDouble 0 bits = (if available bits writeDouble then writeDouble else 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · simp [choose, chooseWrite, typeString, writeString]; rfl
+  · intro tag hTag
+    rcases hTag with rfl | rfl | rfl | rfl <;>
+      (simp [choose, chooseWrite, typeString, typeInt, typeChar, typeShort, typeBoolean, writeInt]; rfl)
+  · simp [choose, chooseWrite, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, writeLong]; rfl
+  · simp [choose, chooseWrite, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, typeFloat, writeFloat]; rfl
+  · simp [choose, chooseWrite, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, typeFloat, typeDouble, writeDouble]; rfl
 
-theorem read_routes_instance :
-    choose typeBoolean 1 (2^readInt) = readInt ∧
-    choose typeString 1 (2^readString) = readString ∧
-    choose typeOther 1 (2^readParcelable) = readParcelable ∧
-    choose typeOther 1 0 = 0 := by decide
+theorem parcelable_priority_over_writeValue (bits : Nat)
+    (hParcelable : available bits writeParcelable = true) :
+    choose typeOther 0 bits = writeParcelable := by
+  simp [choose, chooseWrite, typeOther, typeString, typeInt, typeChar, typeShort,
+    typeBoolean, typeLong, typeFloat, typeDouble, hParcelable]
+
+theorem writeValue_fallback_when_parcelable_missing (bits : Nat)
+    (hNoParcelable : available bits writeParcelable = false)
+    (hValue : available bits writeValue = true) :
+    choose typeOther 0 bits = writeValue := by
+  simp [choose, chooseWrite, typeOther, typeString, typeInt, typeChar, typeShort,
+    typeBoolean, typeLong, typeFloat, typeDouble, hNoParcelable, hValue]
+
+theorem missing_candidates_return_zero (typeTag isRead : Nat) :
+    choose typeTag isRead 0 = 0 := by
+  unfold choose
+  split
+  · unfold chooseRead
+    split <;> simp [available_zero]
+  · unfold chooseWrite
+    split <;> simp [available_zero]
+
+theorem read_routes (bits : Nat) :
+    choose typeString 1 bits = (if available bits readString then readString else 0) ∧
+    (∀ tag, (tag = typeInt ∨ tag = typeChar ∨ tag = typeShort ∨ tag = typeBoolean) →
+      choose tag 1 bits = (if available bits readInt then readInt else 0)) ∧
+    choose typeLong 1 bits = (if available bits readLong then readLong else 0) ∧
+    choose typeFloat 1 bits = (if available bits readFloat then readFloat else 0) ∧
+    choose typeDouble 1 bits = (if available bits readDouble then readDouble else 0) ∧
+    choose typeOther 1 bits = (if available bits readParcelable then readParcelable else 0) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [choose, chooseRead, typeString, readString]; rfl
+  · intro tag hTag
+    rcases hTag with rfl | rfl | rfl | rfl <;>
+      (simp [choose, chooseRead, typeString, typeInt, typeChar, typeShort, typeBoolean, readInt]; rfl)
+  · simp [choose, chooseRead, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, readLong]; rfl
+  · simp [choose, chooseRead, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, typeFloat, readFloat]; rfl
+  · simp [choose, chooseRead, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, typeFloat, typeDouble, readDouble]; rfl
+  · simp [choose, chooseRead, typeOther, typeString, typeInt, typeChar, typeShort, typeBoolean, typeLong, typeFloat, typeDouble]
 
 end ParserProofs.ParcelMethodSelection
 
@@ -149,22 +186,43 @@ def decide (isClass isInner : Bool) (originBits : Nat) (nodes : List GraphNode) 
 
 def node (fq simple : String) (edges : List Nat) : GraphNode := ⟨fq, simple, edges⟩
 
-theorem direct_indirect_simple_and_unreachable_graphs_instance :
-    reachableParcelable [node "com.example.User" "User" [1], node "android.os.Parcelable" "Parcelable" []] ∧
-    reachableParcelable [node "com.example.User" "User" [1], node "com.example.Base" "Base" [2], node "android.os.Parcelable" "Parcelable" []] ∧
-    reachableParcelable [node "com.example.User" "User" [1], node "other.Parcelable" "Parcelable" []] ∧
-    !reachableParcelable [node "com.example.User" "User" [], node "android.os.Parcelable" "Parcelable" []] := by
-  simp [reachableParcelable, searchParcelable, searchLoop, node]
+theorem reachableParcelable_nil : reachableParcelable [] = false := by
+  unfold reachableParcelable searchParcelable
+  simp [searchLoop]
 
-theorem cyclic_graph_stops_and_excludes_self_instance :
-    !reachableParcelable [node "com.example.Parcelable" "Parcelable" [0]] ∧
-    reachableParcelable [node "com.example.User" "User" [1], node "com.example.Base" "Base" [0, 2], node "android.os.Parcelable" "Parcelable" []] := by
-  simp [reachableParcelable, searchParcelable, searchLoop, node]
+theorem reachableParcelable_root_without_edges (fq simple : String) (rest : List GraphNode) :
+    reachableParcelable (node fq simple [] :: rest) = false := by
+  unfold reachableParcelable searchParcelable
+  simp [searchLoop, node]
 
-theorem diagnostic_priority_instance :
-    decide false false 0 [] = actionUnsupportedKind ∧
-    decide false true 0 [] = actionUnsupportedKind ∧
-    decide true true 0 [] = actionInnerClass ∧
-    decide true false 1 [] = 0 := by decide
+theorem reachableParcelable_self_loop_excludes_self (fq simple : String) :
+    reachableParcelable [node fq simple [0]] = false := by
+  unfold reachableParcelable searchParcelable
+  simp [searchLoop, node]
+
+theorem reachableParcelable_direct_edge (fq0 s0 fq1 s1 : String) (e1 : List Nat)
+    (hMatch : fq1 = "android.os.Parcelable" ∨ s1 = "Parcelable") :
+    reachableParcelable [node fq0 s0 [1], node fq1 s1 e1] = true := by
+  unfold reachableParcelable searchParcelable
+  rcases hMatch with rfl | rfl <;> simp [searchLoop, node]
+
+theorem diagnostic_priority_nonzero_origin
+    (isClass isInner : Bool) (originBits : Nat) (nodes : List GraphNode)
+    (hOrigin : originBits ≠ 0) :
+    decide isClass isInner originBits nodes = 0 := by
+  simp [decide, hOrigin]
+
+theorem diagnostic_priority_non_class (isInner : Bool) (nodes : List GraphNode) :
+    decide false isInner 0 nodes = actionUnsupportedKind := by
+  simp [decide]
+
+theorem diagnostic_priority_inner_class (nodes : List GraphNode) :
+    decide true true 0 nodes = actionInnerClass := by
+  simp [decide]
+
+theorem diagnostic_priority_regular_class (nodes : List GraphNode) :
+    decide true false 0 nodes =
+      if reachableParcelable nodes then actionSynthesize else actionMissingParcelable := by
+  simp [decide]
 
 end ParserProofs.ParcelizeEligibility

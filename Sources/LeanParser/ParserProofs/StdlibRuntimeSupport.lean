@@ -259,10 +259,9 @@ def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
     none
   else if row.basenameNominals.isEmpty then
     some ⟨row.names, baseOwnerKind row⟩
-  else
-    match lookupBasenameNominal row.basenameNominals (lastPathComponent file.path) with
-    | none => none
-    | some nominal => some ⟨[nominal], ownerBasenameNominal⟩
+  else do
+    let nominal ← lookupBasenameNominal row.basenameNominals (lastPathComponent file.path)
+    some ⟨[nominal], ownerBasenameNominal⟩
 
 def declKindSelected (rowKind declKind : Nat) : Bool :=
   if rowKind == rowKindClassOnly then
@@ -281,10 +280,8 @@ def targetsCovered (row : Row) (file : SourceFile) (targets : List Text) : Bool 
 
 def fileAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option FileAction :=
   if (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
-      (!row.bundledStdlibOnly || file.isBundledStdlib) && file.hasFileScope then
-    match selectTargets row file with
-    | none => none
-    | some selection =>
+      (!row.bundledStdlibOnly || file.isBundledStdlib) && file.hasFileScope then do
+      let selection ← selectTargets row file
       if targetsCovered row file selection.targets then
         some ⟨fileIndex, selection.ownerKind, selection.targets⟩
       else
@@ -316,9 +313,9 @@ def basenameNominalInternAction (row : Row) (file : SourceFile) (fileIndex : Nat
       (row.paths.isEmpty || containsText row.paths file.path) &&
       !row.basenameNominals.isEmpty then
     let basename := lastPathComponent file.path
-    match findBasenameNominalIndexFrom row.basenameNominals basename 0 with
-    | some index => some ⟨fileIndex, index⟩
-    | none => none
+    do
+      let index ← findBasenameNominalIndexFrom row.basenameNominals basename 0
+      some ⟨fileIndex, index⟩
   else
     none
 

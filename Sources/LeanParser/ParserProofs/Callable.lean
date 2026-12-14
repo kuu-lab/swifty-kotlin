@@ -306,10 +306,9 @@ def commaJoin : List String → String
   | [] => ""
   | first :: rest => rest.foldl (fun rendered item => rendered ++ ", " ++ item) first
 
-def signatureReceiverTypeName (facts : FunctionReferenceFacts) : Option String :=
-  match facts.signature with
-  | some signature => signature.receiverTypeName
-  | none => none
+def signatureReceiverTypeName (facts : FunctionReferenceFacts) : Option String := do
+  let signature ← facts.signature
+  signature.receiverTypeName
 
 def valueReceiverTypeName (facts : FunctionReferenceFacts) : Option String :=
   match signatureReceiverTypeName facts with

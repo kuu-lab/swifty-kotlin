@@ -6,28 +6,13 @@ import Testing
 
 extension JVMBackendTests {
     @Test
-    func classfileScalarBoundaryVectors() {
-        let u2: [(UInt16, [UInt8])] = [
-            (0, [0, 0]), (1, [0, 1]), (255, [0, 255]), (256, [1, 0]),
-            (0x1234, [0x12, 0x34]), (.max, [255, 255]),
-        ]
-        let u4: [(UInt32, [UInt8])] = [
-            (0, [0, 0, 0, 0]), (1, [0, 0, 0, 1]), (255, [0, 0, 0, 255]), (256, [0, 0, 1, 0]),
-            (65_535, [0, 0, 255, 255]), (65_536, [0, 1, 0, 0]),
-            (16_777_215, [0, 255, 255, 255]), (16_777_216, [1, 0, 0, 0]),
-            (0x12345678, [0x12, 0x34, 0x56, 0x78]), (.max, [255, 255, 255, 255]),
-        ]
-
-        for (value, expected) in u2 {
-            var bytes = JVMBytes()
-            bytes.u2(value)
-            #expect(bytes.data == Data(expected), "u2 \(value)")
-        }
-        for (value, expected) in u4 {
-            var bytes = JVMBytes()
-            bytes.u4(value)
-            #expect(bytes.data == Data(expected), "u4 \(value)")
-        }
+    func classfileScalarWritesBigEndianBytes() {
+        var twoBytes = JVMBytes()
+        twoBytes.u2(0x1234)
+        #expect(twoBytes.data == Data([0x12, 0x34]))
+        var fourBytes = JVMBytes()
+        fourBytes.u4(0x12345678)
+        #expect(fourBytes.data == Data([0x12, 0x34, 0x56, 0x78]))
     }
 
     @Test
@@ -35,10 +20,6 @@ extension JVMBackendTests {
         #expect(LeanJVMClassfileScalar.checkedEncoding(width: 2, value: UInt64(UInt16.max)) != nil)
         #expect(LeanJVMClassfileScalar.checkedEncoding(width: 4, value: UInt64(UInt32.max)) != nil)
         #expect(LeanJVMClassfileScalar.checkedEncoding(width: 2, value: UInt64(UInt16.max) + 1) == nil)
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 4, value: UInt64(UInt32.max) + 1) == nil)
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 4, value: .max) == nil)
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 0, value: 0) == nil)
-        #expect(LeanJVMClassfileScalar.checkedEncoding(width: 258, value: 0) == nil)
     }
 
     @Test

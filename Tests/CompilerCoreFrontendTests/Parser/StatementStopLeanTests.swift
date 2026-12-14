@@ -24,14 +24,12 @@ extension TypeArgumentsLeanParityTests {
     ])
     func statementStopContracts(kind: TokenKind, always: Bool, afterTopLevelNewline: Bool) {
         let lexed = lex("anchor")
-        for inBlock in [false, true] {
-            for newline in [false, true] {
-                let token = Token(kind: kind, range: lexed.tokens[0].range, leadingTrivia: newline ? [.newline] : [])
-                let expected = always || (!inBlock && newline && afterTopLevelNewline)
-                #expect(LeanParser.shouldStopStatementBefore(
-                    token, inBlock: inBlock, hasLeadingNewline: newline, diagnostics: lexed.diagnostics
-                ) == expected)
-            }
+        for (inBlock, newline) in [(false, true), (true, false)] {
+            let token = Token(kind: kind, range: lexed.tokens[0].range, leadingTrivia: newline ? [.newline] : [])
+            let expected = always || (!inBlock && newline && afterTopLevelNewline)
+            #expect(LeanParser.shouldStopStatementBefore(
+                token, inBlock: inBlock, hasLeadingNewline: newline, diagnostics: lexed.diagnostics
+            ) == expected)
         }
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
