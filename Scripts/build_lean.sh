@@ -229,8 +229,8 @@ generate_bindings() {
                 exit 1
             fi
             if [[ -z "${fn:-}" ]]; then
-                if [[ "$mod_name" == "TypeInferenceRuntime" || "$mod_name" == "TypeVarianceBoundsRuntime" ]]; then
-                    echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
+                if ! grep -qxF "namespace ParserProofs.Runtime.${mod_name}" "$lean_file"; then
+                    echo "error: -- @describe requires a fully qualified function when $lean_file does not declare namespace ParserProofs.Runtime.$mod_name" >&2
                     exit 1
                 fi
                 fn="ParserProofs.Runtime.$mod_name.run"
@@ -320,14 +320,6 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
         fi
         printf 'extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin);\n' "$name"
     done
-    # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
-    while read -r previous current; do
-        printf '\nlean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin) {\n' "$previous"
-        printf '    return initialize_leanParserProofs_ParserProofs_Runtime_%s(builtin);\n}\n' "$current"
-    done <<'EOF'
-WasmBranchDepth WasmLoweringRuntime
-WasmStaticDataLayoutFFI WasmSectionsRuntime
-EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
         printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"
