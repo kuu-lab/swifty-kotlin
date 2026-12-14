@@ -356,4 +356,9 @@ theorem outputs_fit_int32 (kind sign magnitude encoded : Nat)
           omega
         · simp at h
 
+theorem decode_rejects_non_one_sign (sign magnitude : Nat) (hSign : sign ≠ 1) :
+    decode sign magnitude = [0] := by
+  unfold decode
+  simp [hSign]
+
 end ParserProofs.SyntheticSymbolScheme
