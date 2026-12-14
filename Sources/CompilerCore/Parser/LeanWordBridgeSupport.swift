@@ -94,7 +94,13 @@ extension LeanParser {
         }
         guard written != UInt64.max, written == UInt64(rows.count * Row.outputWidth) else { return nil }
         return output.withUnsafeBufferPointer { buffer in
-            (0 ..< rows.count).map { Row.decode(buffer, at: $0 * Row.outputWidth) }
+            var results: [Row.Result] = []
+            results.reserveCapacity(rows.count)
+            for index in 0 ..< rows.count {
+                guard let decoded = Row.decode(buffer, at: index * Row.outputWidth) else { return nil }
+                results.append(decoded)
+            }
+            return results
         }
     }
 }
@@ -108,7 +114,7 @@ protocol LeanScanRequest {
     static var outputWidth: Int { get }
     static var fixedOutputWidth: Int { get }
     func encodeInvocationWords() -> [UInt64]
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult?
 }
 
 extension LeanScanRequest {
@@ -157,7 +163,7 @@ protocol LeanWordRequest {
     static var inputWidth: Int { get }
     static var outputWidth: Int { get }
     func encode(into words: UnsafeMutableBufferPointer<UInt64>, at start: Int)
-    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> Result
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int) -> Result?
 }
 
 struct LeanWordTransport: Sendable {
@@ -166,7 +172,7 @@ struct LeanWordTransport: Sendable {
 
     private func withBuffers<R: LeanWordRequest, T>(
         _ type: R.Type, count: Int, encode: (UnsafeMutableBufferPointer<UInt64>) -> Void,
-        decode: (UnsafeBufferPointer<UInt64>) -> T
+        decode: (UnsafeBufferPointer<UInt64>) throws -> T
     ) throws -> T {
         try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: 1 + count * R.inputWidth) { input in
             try withUnsafeTemporaryAllocation(of: UInt64.self, capacity: count * R.outputWidth) { output in
@@ -174,14 +180,17 @@ struct LeanWordTransport: Sendable {
                 encode(input)
                 guard invoke(input.baseAddress, input.count, output.baseAddress, output.count) == output.count
                 else { throw LeanWordError.rejected }
-                return decode(UnsafeBufferPointer(output))
+                return try decode(UnsafeBufferPointer(output))
             }
         }
     }
 
     func call<R: LeanWordRequest>(_ row: R) throws -> R.Result {
         try withBuffers(R.self, count: 1, encode: { row.encode(into: $0, at: 1) },
-                        decode: { R.decode($0, at: 0) })
+                        decode: {
+                            guard let decoded = R.decode($0, at: 0) else { throw LeanWordError.rejected }
+                            return decoded
+                        })
     }
 
     func call<R: LeanWordRequest>(_ rows: [R]) throws -> [R.Result] {
@@ -190,7 +199,10 @@ struct LeanWordTransport: Sendable {
                 row.encode(into: input, at: 1 + index * R.inputWidth)
             }
         }, decode: { output in
-            rows.indices.map { R.decode(output, at: $0 * R.outputWidth) }
+            try rows.indices.map {
+                guard let decoded = R.decode(output, at: $0 * R.outputWidth) else { throw LeanWordError.rejected }
+                return decoded
+            }
         })
     }
 }

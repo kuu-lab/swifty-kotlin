@@ -1,0 +1,774 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/test-lean-bindings-types.XXXXXX")"
+trap 'rm -rf "$TMP_DIR"' EXIT
+
+# 1. Python generator unit tests (FieldTypes, Generate, Scalar).
+python3 -B - "$REPO_ROOT/Scripts/lean_bindings" "$TMP_DIR/py_out" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, sys.argv[1])
+import FieldTypes
+import Generate
+import Scalar
+
+out = Path(sys.argv[2])
+out.mkdir(parents=True, exist_ok=True)
+
+enum_a = {"kind": "enum", "name": "ParserProofs.Demo.Mode", "cases": ["in", "default", "class"]}
+enum_b = {"kind": "enum", "name": "ParserProofs.TopEnum", "cases": ["alpha", "beta"]}
+enum_256 = {"kind": "enum", "name": "ParserProofs.Wide.Byte256", "cases": [f"c{i}" for i in range(256)]}
+
+assert FieldTypes.enum_raw_type(256) == "UInt8"
+assert FieldTypes.option_enum_raw_type(255) == "UInt8"
+assert FieldTypes.option_enum_raw_type(256) == "UInt16"
+assert FieldTypes.enum_bit_width(1) == 1
+assert FieldTypes.enum_bit_width(2) == 1
+assert FieldTypes.enum_bit_width(3) == 2
+assert FieldTypes.enum_bit_width(4) == 2
+assert FieldTypes.enum_bit_width(5) == 3
+assert FieldTypes.option_enum_bit_width(1) == 1
+assert FieldTypes.option_enum_bit_width(3) == 2
+assert FieldTypes.option_enum_bit_width(4) == 3
+
+# Verify Swift enum rendering and escaping.
+ops = [
+    {
+        "module": "ParserProofs.Runtime.Demo",
+        "signature": {
+            "abi": "scalar",
+            "function": "ParserProofs.Runtime.Demo.run",
+            "input": {"name": "ParserProofs.Runtime.Demo.In", "fields": [
+                ["mode", enum_a],
+                ["optWide", {"kind": "option", "inner": enum_256}],
+            ]},
+            "output": {"name": "ParserProofs.Runtime.Demo.Out", "fields": [
+                ["top", enum_b],
+                ["flag", "Bool"],
+            ]},
+        },
+    }
+]
+Generate.generate(ops, out)
+gen_swift = (out / "Generated.swift").read_text()
+scalar_swift = (out / "Scalar.swift").read_text()
+scalar_lean = (out / "TypedScalar.lean").read_text()
+
+assert "enum LeanBindings {" in gen_swift
+assert "case `in` = 0" in gen_swift
+assert "case `default` = 1" in gen_swift
+assert "case `class` = 2" in gen_swift
+assert "let optWide: LeanBindings.Wide.Byte256?" in gen_swift
+assert "UInt16($0.rawValue) + 1" in scalar_swift
+assert "def decodeOptEnum_0 : UInt16 → Option (Option _root_.ParserProofs.Wide.Byte256)" in scalar_lean
+assert "_root_.ParserProofs.Demo.Mode.«in»" in scalar_lean
+
+# Reordering enum cases must change both word key and scalar symbol.
+enum_a_reordered = {"kind": "enum", "name": "ParserProofs.Demo.Mode", "cases": ["default", "in", "class"]}
+op1 = ops[0]["signature"]
+op2 = json.loads(json.dumps(op1))
+op2["input"]["fields"][0][1] = enum_a_reordered
+h1 = hashlib.sha256(json.dumps(["scalar-v1", op1], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+h2 = hashlib.sha256(json.dumps(["scalar-v1", op2], sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+assert h1 != h2, "reordering enum cases must change scalar symbol hash"
+
+# Reject unsupported scalar ABI outputs: Option UInt64, Nat, >= 64 bits.
+for bad_out in (
+    [["x", {"kind": "option", "inner": "UInt64"}]],
+    [["x", "Nat"]],
+    [["a", "UInt32"], ["b", "UInt32"]],
+    [["a", {"kind": "option", "inner": "UInt32"}], ["b", "UInt32"]],
+):
+    bad_op = [{
+        "module": "ParserProofs.Runtime.Bad",
+        "signature": {
+            "abi": "scalar",
+            "function": "ParserProofs.Runtime.Bad.run",
+            "input": {"name": "In", "fields": [["x", "UInt8"]]},
+            "output": {"name": "Out", "fields": bad_out},
+        },
+    }]
+    try:
+        Scalar.generate_scalars(bad_op, out)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(f"expected Scalar.generate_scalars to reject {bad_out}")
+
+# Reject Swift enum path collision (ParserProofs.Foo.E vs Foo.E).
+collision_ops = [
+    {
+        "module": "ParserProofs.Runtime.C1",
+        "signature": {
+            "abi": "word",
+            "function": "ParserProofs.Runtime.C1.run",
+            "input": {"name": "In1", "fields": [["a", {"kind": "enum", "name": "ParserProofs.Foo.E", "cases": ["x"]}]]},
+            "output": {"name": "Out1", "fields": [["b", "Bool"]]},
+        },
+    },
+    {
+        "module": "ParserProofs.Runtime.C2",
+        "signature": {
+            "abi": "word",
+            "function": "ParserProofs.Runtime.C2.run",
+            "input": {"name": "In2", "fields": [["a", {"kind": "enum", "name": "Foo.E", "cases": ["x"]}]]},
+            "output": {"name": "Out2", "fields": [["b", "Bool"]]},
+        },
+    },
+]
+try:
+    FieldTypes.collect_enums(collision_ops)
+except ValueError:
+    pass
+else:
+    raise AssertionError("expected Swift enum path collision error")
+
+print("PASS: Python binding generator unit tests")
+PY
+
+# 2. Lean Describe.lean + end-to-end Lean -> C -> Swift execution tests.
+if ! command -v lean >/dev/null 2>&1 || ! command -v lake >/dev/null 2>&1; then
+  echo "SKIP: lean/lake not installed; skipped Describe.lean and end-to-end execution tests"
+  exit 0
+fi
+
+lean_proj="$TMP_DIR/lean_proj"
+mkdir -p "$lean_proj/ParserProofs/Runtime" "$lean_proj/gen"
+cp "$REPO_ROOT/Sources/LeanParser/lean-toolchain" "$lean_proj/lean-toolchain"
+cat > "$lean_proj/lakefile.toml" <<'EOF'
+name = "bindingTypeTest"
+defaultTargets = ["ParserProofs"]
+[leanOptions]
+warningAsError = true
+
+[[lean_lib]]
+name = "ParserProofs"
+globs = ["ParserProofs.+"]
+EOF
+
+cat > "$lean_proj/ParserProofs/Types.lean" <<'EOF'
+namespace ParserProofs.Types
+
+inductive KeywordMode where
+  | «in»
+  | «default»
+  | «class»
+  deriving DecidableEq
+
+inductive Color where
+  | red
+  | green
+  | blue
+  deriving DecidableEq
+
+abbrev ColorAlias := Color
+abbrev OptNatAlias := Option Nat
+
+inductive WithPayload where
+  | tag (value : Nat)
+
+inductive RecEnum where
+  | leaf
+  | node (next : RecEnum)
+
+inductive ParamEnum (α : Type) where
+  | none
+
+inductive EmptyEnum where
+
+structure NestedStruct where
+  x : UInt8
+
+structure EmptyStruct where
+
+private inductive HiddenEnum where
+  | secret
+
+structure PrivateInput where
+  h : HiddenEnum
+
+def usePrivate (input : PrivateInput) : PrivateInput := input
+
+end ParserProofs.Types
+EOF
+
+cat > "$lean_proj/ParserProofs/Runtime/WordFixed.lean" <<'EOF'
+import ParserProofs.Types
+
+namespace ParserProofs.Runtime.WordFixed
+
+open ParserProofs.Types
+
+structure Input where
+  mode : KeywordMode
+  optBool : Option Bool
+  optU8 : Option UInt8
+  optU32 : Option UInt32
+  optU64 : Option UInt64
+  optNat : OptNatAlias
+  optColor : Option ColorAlias
+
+structure Result where
+  mode : KeywordMode
+  optBool : Option Bool
+  optU8 : Option UInt8
+  optU32 : Option UInt32
+  optU64 : Option UInt64
+  optNat : Option Nat
+  optColor : Option Color
+
+def run (input : Input) : Result :=
+  { mode := match input.mode with
+      | .«in» => .«default»
+      | .«default» => .«class»
+      | .«class» => .«in»
+    optBool := input.optBool.map (!·)
+    optU8 := input.optU8.map (· + 1)
+    optU32 := input.optU32.map (· + 2)
+    optU64 := input.optU64
+    optNat := input.optNat.map (· + 10)
+    optColor := input.optColor.map fun
+      | .red => .green
+      | .green => .blue
+      | .blue => .red }
+
+end ParserProofs.Runtime.WordFixed
+EOF
+
+cat > "$lean_proj/ParserProofs/Runtime/WordScan.lean" <<'EOF'
+import ParserProofs.Types
+
+namespace ParserProofs.Runtime.WordScan
+
+open ParserProofs.Types
+
+structure Input where
+  bytes : ByteArray
+  mode : KeywordMode
+  limit : Option UInt32
+
+structure Result where
+  firstMatch : Option Nat
+  mode : KeywordMode
+  echo : Array UInt64
+
+def run (input : Input) : Result :=
+  let first := input.bytes.data.findIdx? (· == 42)
+  let trimmed := match input.limit with
+    | some n => input.bytes.data.extract 0 n.toNat
+    | none => input.bytes.data
+  { firstMatch := first
+    mode := input.mode
+    echo := trimmed.map (·.toUInt64) }
+
+end ParserProofs.Runtime.WordScan
+EOF
+
+cat > "$lean_proj/ParserProofs/Runtime/WordFixedVar.lean" <<'EOF'
+import ParserProofs.Types
+
+namespace ParserProofs.Runtime.WordFixedVar
+
+open ParserProofs.Types
+
+structure Input where
+  color : Color
+  includeExtra : Option Bool
+
+structure Result where
+  selected : Option Color
+  values : Array UInt64
+
+def run (input : Input) : Result :=
+  match input.includeExtra with
+  | none => { selected := none, values := #[] }
+  | some false => { selected := some input.color, values := #[10] }
+  | some true => { selected := some input.color, values := #[10, 20] }
+
+end ParserProofs.Runtime.WordFixedVar
+EOF
+
+cat > "$lean_proj/ParserProofs/Runtime/ScalarFull.lean" <<'EOF'
+import ParserProofs.Types
+
+namespace ParserProofs.Runtime.ScalarFull
+
+open ParserProofs.Types
+
+structure Input where
+  flag : Bool
+  mode : KeywordMode
+  optBool : Option Bool
+  optU8 : Option UInt8
+  optU16 : Option UInt16
+  optU32 : Option UInt32
+  optU64 : Option UInt64
+  optColor : Option Color
+
+structure Result where
+  flag : Bool
+  mode : KeywordMode
+  optBool : Option Bool
+  optU8 : Option UInt8
+  optColor : Option Color
+  hasU64 : Bool
+
+def run (input : Input) : Result :=
+  { flag := !input.flag
+    mode := input.mode
+    optBool := input.optBool.map (!·)
+    optU8 := match input.optU8, input.optU16, input.optU32 with
+      | some a, some b, some c => some (a + b.toUInt8 + c.toUInt8)
+      | some a, _, _ => some a
+      | none, _, _ => none
+    optColor := input.optColor
+    hasU64 := input.optU64 == some 0xffffffffffffffff }
+
+end ParserProofs.Runtime.ScalarFull
+EOF
+
+cat > "$lean_proj/ParserProofs/Runtime/ScalarOptU32.lean" <<'EOF'
+namespace ParserProofs.Runtime.ScalarOptU32
+
+structure Input where
+  present : Bool
+  value : UInt32
+
+structure Result where
+  out : Option UInt32
+
+def run (input : Input) : Result :=
+  { out := if input.present then some input.value else none }
+
+end ParserProofs.Runtime.ScalarOptU32
+EOF
+
+cat > "$lean_proj/ParserProofs/BadCases.lean" <<'EOF'
+import ParserProofs.Types
+
+namespace ParserProofs.BadCases
+
+open ParserProofs.Types
+
+structure PayloadIn where x : WithPayload
+def fPayload (i : PayloadIn) : PayloadIn := i
+
+structure RecIn where x : RecEnum
+def fRec (i : RecIn) : RecIn := i
+
+structure ParamIn where x : ParamEnum Nat
+def fParam (i : ParamIn) : ParamIn := i
+
+structure EmptyIn where x : EmptyEnum
+def fEmpty (i : EmptyIn) : EmptyIn := i
+
+structure StructIn where x : NestedStruct
+def fStruct (i : StructIn) : StructIn := i
+
+structure EmptyStructIn where x : EmptyStruct
+def fEmptyStruct (i : EmptyStructIn) : EmptyStructIn := i
+
+structure NestedOptIn where x : Option (Option Bool)
+def fNestedOpt (i : NestedOptIn) : NestedOptIn := i
+
+structure OptBytesIn where x : Option ByteArray
+def fOptBytes (i : OptBytesIn) : OptBytesIn := i
+
+structure OptArrIn where x : Option (Array UInt64)
+def fOptArr (i : OptArrIn) : OptArrIn := i
+
+end ParserProofs.BadCases
+EOF
+
+(cd "$lean_proj" && lake build ParserProofs.Types ParserProofs.BadCases \
+  ParserProofs.Runtime.WordFixed \
+  ParserProofs.Runtime.WordScan \
+  ParserProofs.Runtime.WordFixedVar \
+  ParserProofs.Runtime.ScalarFull \
+  ParserProofs.Runtime.ScalarOptU32 >/dev/null)
+
+# Verify Describe.lean rejects every unsupported inductive / Option form.
+for bad_fn in \
+  ParserProofs.BadCases.fPayload \
+  ParserProofs.BadCases.fRec \
+  ParserProofs.BadCases.fParam \
+  ParserProofs.BadCases.fEmpty \
+  ParserProofs.BadCases.fStruct \
+  ParserProofs.BadCases.fEmptyStruct \
+  ParserProofs.BadCases.fNestedOpt \
+  ParserProofs.BadCases.fOptBytes \
+  ParserProofs.BadCases.fOptArr \
+  ParserProofs.Types.usePrivate; do
+  {
+    printf 'import Lean\nimport ParserProofs.BadCases\nimport ParserProofs.Types\n'
+    awk '!/^import Lean$/' "$REPO_ROOT/Scripts/lean_bindings/Describe.lean"
+    printf '\n#describe word %s\n' "$bad_fn"
+  } > "$TMP_DIR/BadDescribe.lean"
+  if (cd "$lean_proj" && lake env lean "$TMP_DIR/BadDescribe.lean" >/dev/null 2>&1); then
+    echo "FAIL: Describe.lean unexpectedly accepted $bad_fn" >&2
+    exit 1
+  fi
+done
+echo "PASS: Describe.lean rejected all unsupported inductive/Option forms"
+
+# Run Describe.lean and Generate.py on all 5 test modules.
+{
+  printf 'import Lean\n'
+  printf 'import ParserProofs.Runtime.WordFixed\n'
+  printf 'import ParserProofs.Runtime.WordScan\n'
+  printf 'import ParserProofs.Runtime.WordFixedVar\n'
+  printf 'import ParserProofs.Runtime.ScalarFull\n'
+  printf 'import ParserProofs.Runtime.ScalarOptU32\n'
+  awk '!/^import Lean$/' "$REPO_ROOT/Scripts/lean_bindings/Describe.lean"
+  cat <<'EOF'
+
+#describe word ParserProofs.Runtime.WordFixed.run
+#describe word ParserProofs.Runtime.WordScan.run
+#describe word ParserProofs.Runtime.WordFixedVar.run
+#describe scalar ParserProofs.Runtime.ScalarFull.run
+#describe scalar ParserProofs.Runtime.ScalarOptU32.run
+EOF
+} > "$TMP_DIR/GoodDescribe.lean"
+
+(cd "$lean_proj" && lake env lean "$TMP_DIR/GoodDescribe.lean") > "$TMP_DIR/schema.jsonl"
+python3 -B "$REPO_ROOT/Scripts/lean_bindings/Generate.py" "$lean_proj/gen" < "$TMP_DIR/schema.jsonl"
+
+cp "$lean_proj/gen"/TypedDispatch*.lean "$lean_proj/ParserProofs/Runtime/"
+cp "$lean_proj/gen/TypedScalar.lean" "$lean_proj/ParserProofs/Runtime/"
+
+(cd "$lean_proj" && lake build \
+  ParserProofs.Runtime.TypedScalar \
+  ParserProofs.Runtime.TypedDispatch0 \
+  ParserProofs.Runtime.TypedDispatch1 \
+  ParserProofs.Runtime.TypedDispatch2 \
+  ParserProofs.Runtime.TypedDispatch3 \
+  ParserProofs.Runtime.TypedDispatch4 \
+  ParserProofs.Runtime.TypedDispatch5 \
+  ParserProofs.Runtime.TypedDispatch6 \
+  ParserProofs.Runtime.TypedDispatch7)
+echo "PASS: Generated TypedScalar.lean and TypedDispatch*.lean built with warningAsError=true"
+
+if ! command -v swiftc >/dev/null 2>&1; then
+  echo "SKIP: swiftc not installed; skipped Swift execution test"
+  exit 0
+fi
+
+# Compile and link a self-contained shared library with minimal C word-plan bridge, then run Swift 6 tests.
+lean_prefix=$(cd "$lean_proj" && lean --print-prefix)
+lean_lib="$lean_prefix/lib/lean"
+c_compiler=${CC:-}
+case "$(uname -s)" in
+  Darwin)
+    sdk_root=${SDKROOT:-$(xcrun --sdk macosx --show-sdk-path)}
+    [[ -n "$c_compiler" ]] || c_compiler=$(xcrun --sdk macosx --find clang)
+    lib_ext=dylib
+    c_flags=(-fPIC -O2 -isysroot "$sdk_root" -mmacosx-version-min=12.0 -I "$lean_prefix/include" -I "$lean_proj")
+    link_flags=(-dynamiclib -isysroot "$sdk_root" -mmacosx-version-min=12.0 -Wl,-w -lc++ \
+      "$lean_lib/libStd.a" "$lean_lib/libInit.a" "$lean_lib/libleanrt.a" \
+      "$lean_lib/libcadical.a" "$lean_prefix/lib/libgmp.a" "$lean_prefix/lib/libuv.a")
+    ;;
+  Linux)
+    c_compiler=${c_compiler:-cc}
+    lib_ext=so
+    c_flags=(-fPIC -O2 -I "$lean_prefix/include" -I "$lean_proj")
+    link_flags=(-shared -lstdc++ -L "$lean_lib" -lleanshared "-Wl,-rpath,$lean_lib" -lm -ldl -pthread)
+    ;;
+  *)
+    echo "SKIP: unsupported OS for live execution test"
+    exit 0
+    ;;
+esac
+
+cat > "$lean_proj/BridgeSupport.h" <<'EOF'
+#ifndef TEST_BRIDGE_SUPPORT_H
+#define TEST_BRIDGE_SUPPORT_H
+#include <lean/lean.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+typedef lean_object *(*kswiftk_lean_word_plan_compute)(size_t, uint64_t);
+bool kswiftk_lean_bridge_prepare_thread(void);
+uint64_t kswiftk_lean_bridge_run_word_plan(
+    const uint64_t *input, size_t input_count, uint64_t *output, size_t capacity,
+    kswiftk_lean_word_plan_compute compute);
+#endif
+EOF
+
+cat > "$lean_proj/TestBridge.c" <<'EOF'
+#include "BridgeSupport.h"
+
+extern void lean_initialize_runtime_module(void);
+extern void lean_init_task_manager(void);
+extern void lean_io_mark_end_initialization(void);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedScalar(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch0(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch1(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch2(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch3(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch4(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch5(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch6(uint8_t builtin);
+extern lean_object *initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch7(uint8_t builtin);
+extern kswiftk_lean_word_plan_compute kswiftk_typed_lookup(uint64_t key);
+
+static bool g_initialized = false;
+
+typedef struct {
+    const uint64_t *input;
+    size_t input_count;
+    uint64_t *output;
+    size_t capacity;
+    bool overflow;
+} word_plan_ctx;
+
+uint64_t kswiftk_lean_word_plan_read_input(size_t raw_ctx, uint64_t index) {
+    const word_plan_ctx *ctx = (const word_plan_ctx *)(uintptr_t)raw_ctx;
+    if (index >= ctx->input_count) return 0;
+    return ctx->input[index];
+}
+
+lean_object *kswiftk_lean_word_plan_write_output(size_t raw_ctx, uint64_t index, uint64_t value, lean_object *w) {
+    word_plan_ctx *ctx = (word_plan_ctx *)(uintptr_t)raw_ctx;
+    if (index < ctx->capacity) {
+        ctx->output[index] = value;
+    } else {
+        ctx->overflow = true;
+    }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
+static bool init_one(lean_object *res) {
+    bool ok = lean_io_result_is_ok(res);
+    lean_dec_ref(res);
+    return ok;
+}
+
+bool kswiftk_lean_bridge_prepare_thread(void) {
+    if (!g_initialized) {
+        lean_initialize_runtime_module();
+        lean_init_task_manager();
+        if (!init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedScalar(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch0(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch1(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch2(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch3(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch4(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch5(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch6(1)) ||
+            !init_one(initialize_bindingTypeTest_ParserProofs_Runtime_TypedDispatch7(1))) {
+            return false;
+        }
+        lean_io_mark_end_initialization();
+        g_initialized = true;
+    }
+    return true;
+}
+
+uint64_t kswiftk_lean_bridge_run_word_plan(
+    const uint64_t *input, size_t input_count, uint64_t *output, size_t capacity,
+    kswiftk_lean_word_plan_compute compute
+) {
+    if (!kswiftk_lean_bridge_prepare_thread()) return UINT64_MAX;
+    word_plan_ctx ctx = { input, input_count, output, capacity, false };
+    lean_object *res = compute((size_t)(uintptr_t)&ctx, (uint64_t)input_count);
+    if (!lean_io_result_is_ok(res)) {
+        lean_dec_ref(res);
+        return UINT64_MAX;
+    }
+    uint64_t written = lean_unbox_uint64(lean_io_result_get_value(res));
+    lean_dec_ref(res);
+    if (ctx.overflow) return UINT64_MAX;
+    return written;
+}
+
+uint64_t kswiftk_typed_invoke(const uint64_t *input, size_t count, uint64_t *output, size_t capacity) {
+    if (!input || count == 0 || (capacity && !output)) return UINT64_MAX;
+    kswiftk_lean_word_plan_compute compute = kswiftk_typed_lookup(input[0]);
+    if (!compute) return UINT64_MAX;
+    return kswiftk_lean_bridge_run_word_plan(input, count, output, capacity, compute);
+}
+EOF
+
+# Note TypedDispatch.c includes "../BridgeSupport.h", so place it under bridge/.
+mkdir -p "$lean_proj/bridge"
+cp "$lean_proj/gen/TypedDispatch.c" "$lean_proj/bridge/TypedDispatch.c"
+cp "$lean_proj/gen/TypedScalar.c" "$lean_proj/TypedScalar.c"
+
+objs=()
+idx=0
+while IFS= read -r c_src; do
+  obj="$TMP_DIR/obj_${idx}.o"
+  "$c_compiler" "${c_flags[@]}" -c "$c_src" -o "$obj"
+  objs+=("$obj")
+  idx=$((idx + 1))
+done < <(find "$lean_proj/.lake/build/ir" -name '*.c' | LC_ALL=C sort)
+
+for c_src in "$lean_proj/TestBridge.c" "$lean_proj/bridge/TypedDispatch.c" "$lean_proj/TypedScalar.c"; do
+  obj="$TMP_DIR/obj_${idx}.o"
+  "$c_compiler" "${c_flags[@]}" -c "$c_src" -o "$obj"
+  objs+=("$obj")
+  idx=$((idx + 1))
+done
+
+test_lib="$TMP_DIR/libtest_bindings.$lib_ext"
+"$c_compiler" "${objs[@]}" "${link_flags[@]}" -o "$test_lib"
+
+cat > "$TMP_DIR/main.swift" <<'EOF'
+import Foundation
+#if canImport(Darwin)
+import Darwin
+#else
+import Glibc
+#endif
+
+package enum EmitMode {
+    case native
+    var isJVM: Bool { false }
+}
+
+func requireLeanResult<T>(_ value: T?) -> T {
+    guard let value else { fatalError("unexpected nil") }
+    return value
+}
+
+enum LeanParser {
+    struct Handle: @unchecked Sendable { let ptr: UnsafeMutableRawPointer }
+    static let lib = Handle(ptr: dlopen(CommandLine.arguments[1], RTLD_NOW | RTLD_LOCAL)!)
+    static func featureSymbol<T>(_ name: String, as type: T.Type) -> T? {
+        dlsym(lib.ptr, name).map { unsafeBitCast($0, to: type) }
+    }
+    static func resolve(_ name: String) -> UnsafeMutableRawPointer? {
+        dlsym(lib.ptr, name)
+    }
+}
+
+struct WatchIncrementalInput: LeanScanRequest {
+    let bytes: [UInt8]
+    let isJVM: Bool
+    struct WordResult { let valid: Bool; let shouldAppend: Bool }
+    static let key: UInt64 = 0
+    static let outputWidth = 2
+    func encodeInvocationWords() -> [UInt64] { [] }
+    static func decode(_ words: UnsafeBufferPointer<UInt64>, at start: Int, written: Int) -> WordResult? { nil }
+}
+
+// 1. Word fixed batch: enums (with keywords) + all Option types including UInt64.max.
+let rows = [
+    WordFixedInput(
+        mode: .in, optBool: nil, optU8: nil, optU32: nil,
+        optU64: nil, optNat: nil, optColor: nil
+    ),
+    WordFixedInput(
+        mode: .default, optBool: false, optU8: 41, optU32: 1000,
+        optU64: UInt64.max, optNat: 5, optColor: .red
+    ),
+    WordFixedInput(
+        mode: .class, optBool: true, optU8: 0, optU32: 0,
+        optU64: 0, optNat: 0, optColor: .blue
+    ),
+]
+guard let fixedResults = LeanParser.runWordBatch(rows) else { fatalError("WordFixed failed") }
+precondition(fixedResults == [
+    WordFixedResult(mode: .default, optBool: nil, optU8: nil, optU32: nil, optU64: nil, optNat: nil, optColor: nil),
+    WordFixedResult(mode: .class, optBool: true, optU8: 42, optU32: 1002, optU64: UInt64.max, optNat: 15, optColor: .green),
+    WordFixedResult(mode: .in, optBool: false, optU8: 1, optU32: 2, optU64: 0, optNat: 10, optColor: .red),
+])
+
+// Verify Lean rejects out-of-range enum / Option tags in word ABI.
+let invoke = LeanParser.featureSymbol("kswiftk_typed_invoke", as: LeanWordTransport.Entry.self)!
+var badWordInput = [WordFixedInput.key] + [UInt64](repeating: 0, count: WordFixedInput.inputWidth)
+badWordInput[1] = 99 // invalid KeywordMode
+var scratch = [UInt64](repeating: 0, count: WordFixedInput.outputWidth)
+let badEnumStatus = badWordInput.withUnsafeBufferPointer { inp in
+    scratch.withUnsafeMutableBufferPointer { out in
+        invoke(inp.baseAddress, inp.count, out.baseAddress, out.count)
+    }
+}
+precondition(badEnumStatus == UInt64.max, "Lean must reject invalid enum tag in word ABI")
+
+var badOptInput = [WordFixedInput.key] + [UInt64](repeating: 0, count: WordFixedInput.inputWidth)
+badOptInput[2] = 2 // invalid Option tag for optBool
+let badOptStatus = badOptInput.withUnsafeBufferPointer { inp in
+    scratch.withUnsafeMutableBufferPointer { out in
+        invoke(inp.baseAddress, inp.count, out.baseAddress, out.count)
+    }
+}
+precondition(badOptStatus == UInt64.max, "Lean must reject invalid Option tag in word ABI")
+
+// Verify Swift decode rejects invalid enum tags and invalid Option payloads.
+let badSwiftWords: [UInt64] = [99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+precondition(badSwiftWords.withUnsafeBufferPointer { WordFixedInput.decode($0, at: 0) } == nil)
+let badSwiftOptWords: [UInt64] = [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0] // none with non-zero payload
+precondition(badSwiftOptWords.withUnsafeBufferPointer { WordFixedInput.decode($0, at: 0) } == nil)
+
+// 2. Word scan: ByteArray + Enum + Option UInt32 -> Option Nat + Enum + Array UInt64.
+guard let scan1 = LeanParser.runScan(WordScanInput(bytes: [1, 42, 3, 4], mode: .class, limit: 2)) else {
+    fatalError("WordScan 1 failed")
+}
+precondition(scan1 == WordScanResult(firstMatch: 1, mode: .class, echo: [1, 42]))
+
+guard let scan2 = LeanParser.runScan(WordScanInput(bytes: [7, 8], mode: .in, limit: nil)) else {
+    fatalError("WordScan 2 failed")
+}
+precondition(scan2 == WordScanResult(firstMatch: nil, mode: .in, echo: [7, 8]))
+
+// 3. Word fixed-variable: Enum + Option Bool -> Option Enum + Array UInt64.
+guard let fv1 = LeanParser.runScan(WordFixedVarInput(color: .green, includeExtra: nil)) else {
+    fatalError("WordFixedVar 1 failed")
+}
+precondition(fv1 == WordFixedVarResult(selected: nil, values: []))
+guard let fv2 = LeanParser.runScan(WordFixedVarInput(color: .blue, includeExtra: true)) else {
+    fatalError("WordFixedVar 2 failed")
+}
+precondition(fv2 == WordFixedVarResult(selected: .blue, values: [10, 20]))
+
+// 4. Scalar ABI: Bool, Enum, Option Bool, Option UInt8/16/32/64, Option Enum.
+guard let scalars = LeanScalarBindings(resolve: LeanParser.resolve) else {
+    fatalError("LeanScalarBindings resolution failed")
+}
+let s1 = scalars.scalarFull.call(ScalarFullInput(
+    flag: false, mode: .in, optBool: nil, optU8: nil, optU16: nil, optU32: nil, optU64: nil, optColor: nil
+))
+precondition(s1 == ScalarFullResult(flag: true, mode: .in, optBool: nil, optU8: nil, optColor: nil, hasU64: false))
+
+let s2 = scalars.scalarFull.call(ScalarFullInput(
+    flag: true, mode: .default, optBool: false, optU8: 10, optU16: 20, optU32: 30, optU64: UInt64.max, optColor: .green
+))
+precondition(s2 == ScalarFullResult(flag: false, mode: .default, optBool: true, optU8: 60, optColor: .green, hasU64: true))
+
+let s3 = scalars.scalarFull.call(ScalarFullInput(
+    flag: false, mode: .class, optBool: true, optU8: 255, optU16: nil, optU32: nil, optU64: 0, optColor: .blue
+))
+precondition(s3 == ScalarFullResult(flag: true, mode: .class, optBool: false, optU8: 255, optColor: .blue, hasU64: false))
+
+// 5. Scalar Option UInt32 (33-bit output -> UInt64 carrier).
+precondition(scalars.scalarOptU32.call(ScalarOptU32Input(present: false, value: 123)) == ScalarOptU32Result(out: nil))
+precondition(scalars.scalarOptU32.call(ScalarOptU32Input(present: true, value: 0)) == ScalarOptU32Result(out: 0))
+precondition(scalars.scalarOptU32.call(ScalarOptU32Input(present: true, value: UInt32.max)) == ScalarOptU32Result(out: UInt32.max))
+
+// 6. Verify Lean rejects invalid enum and Option tags in scalar ABI (returning sentinel .max).
+let scalarSym = String(CommandLine.arguments[2])
+typealias ScalarFullRaw = @convention(c) (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt16, UInt8, UInt32, UInt8, UInt64, UInt8) -> UInt32
+let rawScalar = LeanParser.featureSymbol(scalarSym, as: ScalarFullRaw.self)!
+precondition(rawScalar(0, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0) == UInt32.max, "scalar must reject invalid enum tag")
+precondition(rawScalar(0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0) == UInt32.max, "scalar must reject invalid Option Bool tag")
+precondition(rawScalar(0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0) == UInt32.max, "scalar must reject none with non-zero payload")
+precondition(rawScalar(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9) == UInt32.max, "scalar must reject invalid Option Enum tag")
+
+print("PASS: end-to-end Lean -> C -> Swift 6 enum/Option execution tests")
+EOF
+
+swiftc -swift-version 6 -package-name KSwiftK \
+  "$REPO_ROOT/Sources/CompilerCore/Parser/LeanWordBridgeSupport.swift" \
+  "$lean_proj/gen/Generated.swift" \
+  "$lean_proj/gen/Scalar.swift" \
+  "$TMP_DIR/main.swift" \
+  -o "$TMP_DIR/run_test"
+
+scalar_full_sym=$(grep -A4 'struct ScalarFullScalar' "$lean_proj/gen/Scalar.swift" | sed -n 's/.*resolve("\([^"]*\)").*/\1/p')
+"$TMP_DIR/run_test" "$test_lib" "$scalar_full_sym"
