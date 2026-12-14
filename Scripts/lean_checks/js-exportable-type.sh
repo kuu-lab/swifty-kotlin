@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.JsExportAnnotationTests/(unitIsAllowedOnlyInFunctionReturnPosition|nestedArraysAreCheckedRecursivelyAndStarIsRejected|externalClassesAndFunctionTypeResultsFollowExportRules)' "$@"
+run_lean_check '^CompilerCoreSemaTests\.JsFileNameAnnotationTests/(unitIsAllowedOnlyInFunctionReturnPosition|nestedArraysAreCheckedRecursivelyAndStarIsRejected|externalClassesAndFunctionTypeResultsFollowExportRules)' "$@"
