@@ -497,56 +497,49 @@ extension NativeEmitter.FunctionEmissionContext {
         let isSequenceBuilderRuntimeCall = calleeName == "__kk_sequence_builder_yield"
             || calleeName == "__kk_sequence_builder_yieldAll"
             || calleeName == "__kk_sequence_builder_yieldAll_checked"
-        // A `kk_`/`__kk_` callee spelling is a lowered runtime name, not
-        // a source-level identifier. When such a call still carries a
-        // KIR symbol that the callee text does not actually name (not the
-        // declared name, not the symbol's own `kk_fn_*` link name, and
-        // not the emitted entry in the internal lookup table), the
-        // symbol is stale bookkeeping: CallLowerer retargeted the call
-        // to a runtime bridge (e.g. `__kk_iterable_firstNotNullOf`) while
-        // keeping the source symbol for inline-expansion bookkeeping.
-        // Binding that call through `internalFunctions[symbol]` would
-        // invoke the source body with bridge-shaped arguments, so the
-        // callee text must win.
+        // Lowering may retarget a call to a runtime bridge while retaining the source symbol for inline bookkeeping. Binding that symbol would call the source body with the bridge's argument shape.
         let calleeIsRuntimeName = calleeName.hasPrefix("kk_")
             || calleeName.hasPrefix("__kk_")
         let calleeLookupKey = NativeEmitter.FunctionLookupKey(
             name: calleeName,
             parameterCount: argumentValues.count
         )
-        // Lowering also writes synthetic `kk_`/`__kk_` labels that name
-        // no real function (e.g. `__kk_kproperty_impl_<id>` wraps the
-        // property implementation symbol, and lambda sites spell
-        // `kk_lambda_<id>` while retaining the callee's symbol). Those
-        // spellings resolve to nothing the emitter can reach by name —
-        // no emitted internal entry, no runtime ABI spec, no declared
-        // LLVM function — so the retained symbol remains the binding.
+        // Synthetic runtime-prefixed labels can lack any real target, leaving the retained source symbol as the valid binding.
         let calleeResolvesToRealTarget = internalFunctionsByLookupKey[calleeLookupKey] != nil
             || NativeEmitter.runtimeABIFunctionByName[calleeName] != nil
             || externalFunctions[calleeName] != nil
             || bindings.getNamedFunction(module: llvmModule, name: calleeName) != nil
-        let calleeNamesSymbol: Bool = if !calleeIsRuntimeName {
-            true
-        } else if let symbol, symbol != .invalid {
+        let hasValidSymbol = symbol.map { $0 != .invalid } == true
+        let symbolNameMatchesCallee = if hasValidSymbol, let symbol {
             symbols?.symbol(symbol)?.name == callee
-                || symbols?.externalLinkName(for: symbol)
-                    .map({ $0.hasPrefix("kk_fn_") && $0 == calleeName }) == true
-                || internalFunctionsByLookupKey[calleeLookupKey]?
-                    .contains(where: { $0.symbol == symbol }) == true
-                || !calleeResolvesToRealTarget
         } else {
             false
         }
-        let normalizedSymbol: SymbolID? = if !isFunctionValueInvoke,
-                                               !isSequenceBuilderRuntimeCall,
-                                               let symbol,
-                                               symbol != .invalid,
-                                               calleeNamesSymbol
-        {
-            symbol
+        let functionLinkNameMatchesCallee = if hasValidSymbol, let symbol {
+            symbols?.externalLinkName(for: symbol)
+                .map { $0.hasPrefix("kk_fn_") && $0 == calleeName } == true
         } else {
-            SymbolID?.none
+            false
         }
+        let internalLookupMatchesSymbol = if hasValidSymbol, let symbol {
+            internalFunctionsByLookupKey[calleeLookupKey]?
+                .contains(where: { $0.symbol == symbol }) == true
+        } else {
+            false
+        }
+        let directCallSymbolDecision = requireLeanResult(LeanDirectCallSymbolPlanner.select(
+            LeanDirectCallSymbolPlanner.Facts(
+                isRuntimeName: calleeIsRuntimeName,
+                hasValidSymbol: hasValidSymbol,
+                symbolNameMatchesCallee: symbolNameMatchesCallee,
+                functionLinkNameMatchesCallee: functionLinkNameMatchesCallee,
+                internalLookupMatchesSymbol: internalLookupMatchesSymbol,
+                calleeHasRealTarget: calleeResolvesToRealTarget,
+                isFunctionValueInvoke: isFunctionValueInvoke,
+                isSequenceBuilderRuntimeCall: isSequenceBuilderRuntimeCall
+            )
+        ))
+        let normalizedSymbol = directCallSymbolDecision.normalizedSymbol ? symbol : nil
         let fallbackInternal: (symbol: SymbolID, function: NativeEmitter.LLVMFunction)? = if normalizedSymbol == nil {
             resolveUnnamedInternalFunction(
                 named: calleeName,
