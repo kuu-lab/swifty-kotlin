@@ -351,7 +351,7 @@ structure ScanInput where
 structure ScanResult where
   words : Array UInt64
 
-def byteArrayOf (bytes : List UInt8) : ByteArray := ByteArray.mk bytes.toArray
+def byteArrayOf (bytes : List UInt8) : ByteArray := bytes.toByteArray
 
 def stringOfBytes (bytes : List UInt8) : Option String :=
   String.fromUTF8? (byteArrayOf bytes)
@@ -368,26 +368,20 @@ def readBool (bytes : List UInt8) : Option (Bool × List UInt8) :=
   | some (1, next) => some (true, next)
   | _ => none
 
-def readString (bytes : List UInt8) : Option (String × List UInt8) :=
-  match readU64 bytes with
-  | none => none
-  | some (count, afterLength) =>
-    let payload := afterLength.take count
-    if payload.length == count then
-      match stringOfBytes payload with
-      | some text => some (text, afterLength.drop count)
-      | none => none
-    else none
+def readString (bytes : List UInt8) : Option (String × List UInt8) := do
+  let (count, afterLength) ← readU64 bytes
+  let payload := afterLength.take count
+  if payload.length == count then do
+    let text ← stringOfBytes payload
+    some (text, afterLength.drop count)
+  else none
 
 def readStrings (bytes : List UInt8) : Nat → Option (List String × List UInt8)
   | 0 => some ([], bytes)
-  | count + 1 =>
-    match readString bytes with
-    | none => none
-    | some (text, next) =>
-      match readStrings next count with
-      | none => none
-      | some (texts, finish) => some (text :: texts, finish)
+  | count + 1 => do
+    let (text, next) ← readString bytes
+    let (texts, finish) ← readStrings next count
+    some (text :: texts, finish)
 
 def readCandidate (bytes : List UInt8) : Option (Candidate × List UInt8) := do
   let (hasSymbol, afterSymbol) ← readBool bytes
@@ -401,13 +395,10 @@ def readCandidate (bytes : List UInt8) : Option (Candidate × List UInt8) := do
 
 def readCandidates (bytes : List UInt8) : Nat → Option (List Candidate × List UInt8)
   | 0 => some ([], bytes)
-  | count + 1 =>
-    match readCandidate bytes with
-    | none => none
-    | some (candidate, next) =>
-      match readCandidates next count with
-      | none => none
-      | some (candidates, finish) => some (candidate :: candidates, finish)
+  | count + 1 => do
+    let (candidate, next) ← readCandidate bytes
+    let (candidates, finish) ← readCandidates next count
+    some (candidate :: candidates, finish)
 
 def parseInput (bytes : List UInt8) : Option (Bool × List Candidate) := do
   let (candidateCount, afterCount) ← readU64 bytes

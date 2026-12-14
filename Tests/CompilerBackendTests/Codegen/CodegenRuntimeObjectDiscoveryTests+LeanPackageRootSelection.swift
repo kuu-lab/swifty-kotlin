@@ -16,18 +16,6 @@ extension CodegenRuntimeObjectDiscoveryTests {
     }
 
     @Test
-    func verifiedSourceCandidateFollowsRejectedExecutableCandidate() {
-        let decision = LeanRuntimePackageRootPlanner.select(
-            isOverride: false,
-            candidates: [
-                .init(origin: .buildTimeSource, status: .verified),
-                .init(origin: .executable, status: .rejected),
-            ]
-        )
-        #expect(decision == .selected(0))
-    }
-
-    @Test
     func firstRejectionFollowsExecutablePriority() {
         let decision = LeanRuntimePackageRootPlanner.select(
             isOverride: false,

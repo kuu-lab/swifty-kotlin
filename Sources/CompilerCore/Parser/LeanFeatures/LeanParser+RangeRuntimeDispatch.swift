@@ -1,17 +1,17 @@
 extension LeanParser {
     static func rangeRuntimeLinkName(for key: MemberDispatchKey) -> String? {
-        let receiver: UInt64 = switch key.receiverKind {
-        case .intRange: 1
-        case .longRange: 2
-        case .charRange: 3
-        case .uintRange: 4
-        case .ulongRange: 5
-        case .intProgression: 6
-        case .longProgression: 7
-        case .charProgression: 8
-        case .uintProgression: 9
-        case .ulongProgression: 10
-        case .iterable, .list, .set, .collection, .map, .sequence, .string, .charSequence: 0
+        let receiver: LeanBindings.RangeRuntimeDispatch.Receiver = switch key.receiverKind {
+        case .intRange: .intRange
+        case .longRange: .longRange
+        case .charRange: .charRange
+        case .uintRange: .uintRange
+        case .ulongRange: .ulongRange
+        case .intProgression: .intProgression
+        case .longProgression: .longProgression
+        case .charProgression: .charProgression
+        case .uintProgression: .uintProgression
+        case .ulongProgression: .ulongProgression
+        case .iterable, .list, .set, .collection, .map, .sequence, .string, .charSequence: .other
         }
         let result = requireLeanResult(runScan(RangeRuntimeDispatchInput(
             member: Array(key.memberName.utf8),

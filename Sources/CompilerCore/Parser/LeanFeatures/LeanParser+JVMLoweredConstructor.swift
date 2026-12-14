@@ -3,11 +3,10 @@ extension LeanParser {
         guard let result = bindings?.scalars.jVMLoweredConstructorVisibility.call(
             JVMLoweredConstructorVisibilityInput(flags: UInt32(bitPattern: flags))
         ) else { throw JVMFrontendError(message: "Unable to classify Kotlin constructor visibility in Lean.") }
-        switch result.tag {
-        case 0: return nil
-        case 1: return ""
-        case 2: return "protected "
-        default: throw JVMFrontendError(message: "Invalid Kotlin constructor visibility from Lean.")
+        switch result.isProtected {
+        case nil: return nil
+        case false: return ""
+        case true: return "protected "
         }
     }
 

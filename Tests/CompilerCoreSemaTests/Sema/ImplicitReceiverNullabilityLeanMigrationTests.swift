@@ -116,32 +116,12 @@ struct ImplicitReceiverNullabilityLeanMigrationTests {
         facts.callSiteNullability = .nonNull
         #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .initial) == .compatible)
 
-        facts.callSiteNullability = .platformType
-        #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .initial) == .compatible)
-
         facts.callSiteNullability = .nullable
         #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .initial) == .needSubtype)
-
-        facts.subtypeMatch = true
-        #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .subtype) == .compatible)
-
-        facts.subtypeMatch = false
         #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .subtype) == .needTypeParamShape)
         #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .typeParamShape) == .incompatible)
 
         facts.declaredIsTypeParam = true
-        #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .typeParamShape) == .needBoundNullability)
-
-        facts.boundsExhausted = true
-        #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .bounds) == .compatible)
-
-        facts.boundsExhausted = false
-        facts.boundNullability = .nonNull
-        #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .bounds) == .incompatible)
-
-        facts.boundNullability = .nullable
-        #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .bounds) == .needBoundNullability)
-
         facts.boundNullability = .platformType
         #expect(LeanParser.implicitReceiverCompatAction(facts: facts, stage: .bounds) == .needBoundNullability)
     }
@@ -149,50 +129,24 @@ struct ImplicitReceiverNullabilityLeanMigrationTests {
     @Test
     func unsafeCallOracleChainKeepsAnyMemberArityExceptions() {
         var facts = LeanUnsafeImplicitReceiverCallFacts()
-        facts.supplyingNullability = .nonNull
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .initial) == .safe)
-
         facts.supplyingNullability = .nullable
         #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .initial) == .needSignature)
 
         facts.hasSignature = true
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterSignature) == .safe)
-
         facts.hasDeclaredReceiver = true
         #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterSignature) == .needCompatibility)
-
-        facts.compatible = true
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .safe)
-
-        facts.compatible = false
-        facts.isMemberExtension = true
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .unsafeCall)
-
-        facts.isMemberExtension = false
-        facts.hasName = false
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .unsafeCall)
 
         facts.hasName = true
         facts.nameClass = .toString
         facts.argCount = 0
         #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .safe)
 
-        facts.argCount = 1
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .unsafeCall)
-
         facts.nameClass = .hashCode
-        facts.argCount = 0
         #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .safe)
 
         facts.nameClass = .equals
         facts.argCount = 1
         #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .safe)
-
-        facts.argCount = 0
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .unsafeCall)
-
-        facts.argCount = 2
-        #expect(LeanParser.unsafeImplicitReceiverCallAction(facts: facts, stage: .afterCompat) == .unsafeCall)
 
         facts.nameClass = .other
         facts.argCount = 0

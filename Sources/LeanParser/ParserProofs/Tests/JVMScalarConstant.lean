@@ -143,7 +143,7 @@ def frameByte (value : Nat) : List UInt8 :=
 def frame (components : List (List UInt8)) (member : List UInt8) : ByteArray :=
   let body := frameByte components.length ++
     (components.flatMap fun component => frameByte component.length ++ component) ++ member
-  ByteArray.mk body.toArray
+  body.toByteArray
 
 example : decodeFrame (frame (kotlinType "Int") (lit "MAX_VALUE")).toList =
     some (kotlinType "Int", lit "MAX_VALUE") := by native_decide

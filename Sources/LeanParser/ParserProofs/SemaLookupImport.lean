@@ -543,51 +543,45 @@ win and disables the priority rewrite. -/
 def structuralCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) :=
   if facts.hasApplicableImplicitMembers then
     none
-  else
-    match facts.calleeName with
-    | none => none
-    | some calleeName =>
-      let importedPaths := explicitImportPaths facts.imports calleeName
-      if importedPaths.isEmpty then
+  else do
+    let calleeName ← facts.calleeName
+    let importedPaths := explicitImportPaths facts.imports calleeName
+    if importedPaths.isEmpty then
+      none
+    else
+      let imported := importedCandidateEntries facts importedPaths
+      let samePackage := samePackageCandidateEntries facts
+      if imported.isEmpty || samePackage.isEmpty ||
+          !(facts.candidates.all fun candidate =>
+            candidateInPriorityPartition facts importedPaths candidate) then
         none
       else
-        let imported := importedCandidateEntries facts importedPaths
-        let samePackage := samePackageCandidateEntries facts
-        if imported.isEmpty || samePackage.isEmpty ||
-            !(facts.candidates.all fun candidate =>
-              candidateInPriorityPartition facts importedPaths candidate) then
-          none
-        else
-          some imported
+        some imported
 
 /-- Functional-literal fit is a fact produced by Swift's type-directed parameter
 mapping probe. Lean performs only the tier filtering decision: without a
 functional literal every imported candidate remains eligible; with one, only
 candidates whose function-typed parameters accept that literal shape remain. -/
-def applicabilityCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) :=
-  match structuralCandidates facts with
-  | none => none
-  | some imported =>
-    let eligible :=
-      if facts.hasFunctionalLiteralArgs then
-        imported.filter fun entry => entry.1.functionalLiteralFit
-      else
-        imported
-    if eligible.isEmpty then none else some eligible
+def applicabilityCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) := do
+  let imported ← structuralCandidates facts
+  let eligible :=
+    if facts.hasFunctionalLiteralArgs then
+      imported.filter fun entry => entry.1.functionalLiteralFit
+    else
+      imported
+  if eligible.isEmpty then none else some eligible
 
 /-- Swift's overload probe remains authoritative for type checking. Its result
 is folded back as per-candidate viability facts; the explicit tier is selected
 only when at least one candidate that survived the functional-literal filter is
 viable. The returned tier deliberately contains all those candidates, not just
 the viable subset, preserving the original overload resolution behavior. -/
-def finalCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) :=
-  match applicabilityCandidates facts with
-  | none => none
-  | some eligible =>
-    if eligible.any fun entry => entry.1.probeViable then
-      some eligible
-    else
-      none
+def finalCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) := do
+  let eligible ← applicabilityCandidates facts
+  if eligible.any fun entry => entry.1.probeViable then
+    some eligible
+  else
+    none
 
 def candidatesForPhase (facts : Facts) : SelectionPhase → Option (List (CandidateFact × Nat))
   | .structural => structuralCandidates facts

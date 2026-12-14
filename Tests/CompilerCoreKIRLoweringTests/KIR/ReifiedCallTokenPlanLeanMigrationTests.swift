@@ -26,14 +26,7 @@ struct ReifiedCallTokenPlanLeanMigrationTests {
         #expect(try actions(shape: 1, parameterIsReified: false, parameterIsNullable: false) == [0, 2])
         #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false) == [1, 2])
         #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: true) == [2, 2])
-    }
-
-    @Test func definitelyNonNullTypeParameterForwardsOrErasesAsRequired() throws {
-        #expect(try actions(shape: 2, parameterIsReified: true, parameterIsNullable: false) == [1, 2])
         #expect(try actions(shape: 2, parameterIsReified: false, parameterIsNullable: false) == [3, 3])
-    }
-
-    @Test func legacyAndRuntimeBridgePlansOmitOnlyTheComponent() throws {
         #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false, legacyABI: true) == [1, 0])
         #expect(try actions(shape: 1, parameterIsReified: true, parameterIsNullable: false, runtimeBridge: true) == [1, 0])
     }

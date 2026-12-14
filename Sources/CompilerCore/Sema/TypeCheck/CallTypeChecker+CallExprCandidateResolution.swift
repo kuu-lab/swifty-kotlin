@@ -275,9 +275,11 @@ extension CallTypeChecker {
                     candidateArgumentTypes: candidateSpecificNestedCallTypes?.argumentTypesByCandidate ?? [:],
                     ctx: sema
                 )
-                if !inheritedProbe.viableCandidates.isEmpty {
-                    resolvedCandidates.removeAll { outerNestedConstructorFallbacks.contains($0) }
-                }
+                let retained = requireLeanResult(LeanParser.selectAfterInheritedConstructorProbe(
+                    outerFallbackMembership: resolvedCandidates.map { outerNestedConstructorFallbacks.contains($0) },
+                    hasViableInherited: !inheritedProbe.viableCandidates.isEmpty
+                ))
+                resolvedCandidates = retained.map { resolvedCandidates[$0] }
             }
             var resolvedTypeNameInvokeCandidates = typeNameCompanionInvokeCandidates.intersection(
                 resolvedCandidates

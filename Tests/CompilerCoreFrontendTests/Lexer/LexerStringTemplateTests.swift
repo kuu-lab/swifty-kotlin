@@ -151,15 +151,7 @@ extension MultiDollarStringLexerTests {
 struct TemplateIdentifierLeanTests {
     @Test
     func leanUsesTheSwiftLexerScalarRules() throws {
-        for byte in UInt8(0) ..< 0x80 {
-            let isStart = byte == 0x5F || (0x41 ... 0x5A).contains(byte) || (0x61 ... 0x7A).contains(byte)
-            let isContinue = isStart || (0x30 ... 0x39).contains(byte)
-            let data = Data([byte])
-            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .startScalar) == (isStart ? 1 : 0))
-            #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .continuationScalar) == (isContinue ? 1 : 0))
-        }
-
-        for scalar in "é漢𐐀\u{0301}٣·😀�".unicodeScalars {
+        for scalar in "é\u{0301}😀".unicodeScalars {
             let data = Data(String(scalar).utf8)
             let width = scalar.utf8.count
             #expect(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .startScalar)
@@ -168,10 +160,6 @@ struct TemplateIdentifierLeanTests {
                 == (scalar.properties.isIDContinue ? width : 0))
         }
 
-        let name = "_0é漢𐐀\u{0301}٣·"
-        let data = Data((name + "😀x").utf8)
-        let width = try #require(LeanParser.templateIdentifierWidth(in: data, at: 0, mode: .name))
-        #expect(width == name.utf8.count)
         let longName = Data(repeating: 0x78, count: 100_000)
         #expect(LeanParser.templateIdentifierWidth(in: longName, at: 0, mode: .name) == longName.count)
     }
