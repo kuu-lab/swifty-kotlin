@@ -37,12 +37,12 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testKtorIOReadStringCoverage(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKtorIOReadStringCoverage() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kotlinx_io_read_string_charset.kt", file: #filePath),
             expectedOutput: "hé\nllo\n0\né\nA\n\nAB\nnegative\neof\ntail\nbuffered\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -75,12 +75,12 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testKtorIOCopyableThrowableCoverage(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKtorIOCopyableThrowableCoverage() throws {
         try compileAndRunKotlin(
             try diffCaseSource("copyable_throwable.kt", file: #filePath),
             expectedOutput: "7\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

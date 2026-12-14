@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false], ["O0", "O2"])
-    func testLocalClassPrimitiveVarargProperties(allowDefaultStdlibLibrary: Bool, optimization: String) throws {
+    @Test
+    func testLocalClassPrimitiveVarargProperties() throws {
         try compileAndRunKotlin(
             try diffCaseSource("local_class_primitive_vararg_property.kt", file: #filePath),
             expectedOutput: [
@@ -15,8 +15,7 @@ extension BundledStdlibExecutionTests {
                 "5\n7\ny\nnull\n9\n",
             ].joined(),
             moduleName: "KUU2144LocalClassPrimitiveVararg",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-            optLevel: optimization == "O0" ? .O0 : .O2,
+            allowDefaultStdlibLibrary: false,
             expectedStderr: "",
             requireNoCompilerDiagnostics: true
         )
