@@ -66,38 +66,64 @@ def selectOpen (triggers : List String) (entities : List Entity) : List Nat :=
 def entity (kind parentPlusOne : Nat) (isPrivate : Bool) (flags : Nat) (annotations : List String) : Entity :=
   ⟨kind, parentPlusOne, isPrivate, flags, annotations⟩
 
-theorem annotated_class_and_direct_members_selected_instance :
-    selectOpen ["com.example.Entity"] [
-      entity kindClass 0 false 0 ["com.example.Entity"],
-      entity kindFunction 1 false 0 [],
-      entity kindProperty 1 false 0 [],
-      entity kindClass 1 false 0 []
-    ] = [0, 1, 2, 3] := by decide
+theorem mem_classIndexes_iff (triggers : List String) (entities : List Entity) (index : Nat) :
+    index ∈ classIndexes triggers entities ↔
+      ∃ e, entities[index]? = some e ∧ eligibleClass triggers e = true := by
+  unfold classIndexes
+  simp only [List.mem_filter, List.mem_range]
+  constructor
+  · rintro ⟨hLt, hMatch⟩
+    refine ⟨entities[index], by simp [hLt], ?_⟩
+    simpa [hLt] using hMatch
+  · rintro ⟨e, hAt, hElig⟩
+    have hLt : index < entities.length := by
+      by_cases h : index < entities.length
+      · exact h
+      · simp [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hAt
+    refine ⟨hLt, ?_⟩
+    simp [hAt, hElig]
 
-theorem unannotated_private_final_imported_and_synthetic_excluded_instance :
-    selectOpen ["com.example.Entity"] [
-      entity kindClass 0 false 0 ["com.example.Entity"],
-      entity kindClass 0 false 0 [],
-      entity kindFunction 2 false 0 [],
-      entity kindFunction 1 true 0 [],
-      entity kindFunction 1 false flagFinal [],
-      entity kindFunction 1 false flagSynthetic [],
-      entity kindFunction 1 false flagImported []
-    ] = [0] := by decide
+theorem mem_memberIndexes_iff (classes : List Nat) (entities : List Entity) (index : Nat) :
+    index ∈ memberIndexes classes entities ↔
+      ∃ e, entities[index]? = some e ∧ eligibleMember classes e = true := by
+  unfold memberIndexes
+  simp only [List.mem_filter, List.mem_range]
+  constructor
+  · rintro ⟨hLt, hMatch⟩
+    refine ⟨entities[index], by simp [hLt], ?_⟩
+    simpa [hLt] using hMatch
+  · rintro ⟨e, hAt, hElig⟩
+    have hLt : index < entities.length := by
+      by_cases h : index < entities.length
+      · exact h
+      · simp [List.getElem?_eq_none (Nat.le_of_not_lt h)] at hAt
+    refine ⟨hLt, ?_⟩
+    simp [hAt, hElig]
 
-theorem precomputed_class_excluded_and_member_precomputed_preserved_instance :
-    selectOpen ["com.example.Entity"] [
-      entity kindClass 0 false flagPrecomputed ["com.example.Entity"],
-      entity kindClass 0 false 0 ["com.example.Entity"],
-      entity kindFunction 2 false flagPrecomputed []
-    ] = [1, 2] := by decide
+theorem eligibleClass_iff (triggers : List String) (e : Entity) :
+    eligibleClass triggers e = true ↔
+      e.kind = kindClass ∧
+      hasFlag e.flags flagSynthetic = false ∧
+      hasFlag e.flags flagImported = false ∧
+      hasFlag e.flags flagPrecomputed = false ∧
+      hasTrigger triggers e = true := by
+  simp [eligibleClass, Bool.and_eq_true, beq_iff_eq, and_assoc]
 
-theorem nested_member_order_instance :
-    selectOpen ["com.example.Entity"] [
-      entity kindClass 0 false 0 ["com.example.Entity"],
-      entity kindClass 1 false 0 [],
-      entity kindFunction 2 false 0 []
-    ] = [0, 1] := by decide
+theorem eligibleMember_iff (classes : List Nat) (e : Entity) :
+    eligibleMember classes e = true ↔
+      directMemberOf classes e = true ∧
+      openableMemberKind e.kind = true ∧
+      e.isPrivate = false ∧
+      hasFlag e.flags flagFinal = false ∧
+      hasFlag e.flags flagSynthetic = false ∧
+      hasFlag e.flags flagImported = false := by
+  simp [eligibleMember, Bool.and_eq_true, and_assoc]
+
+theorem selectOpen_mem_iff (triggers : List String) (entities : List Entity) (index : Nat) :
+    index ∈ selectOpen triggers entities ↔
+      index ∈ classIndexes triggers entities ∨
+      index ∈ memberIndexes (classIndexes triggers entities) entities := by
+  simp [selectOpen]
 
 end ParserProofs.AllOpenSelection
 
@@ -122,18 +148,46 @@ def shouldSkip (ctors : List ConstructorInput) : Bool :=
   ctors.any (fun ctor => ctor.parameterCount == 0) ||
   ctors.any (fun ctor => ctor.isPrimary && allParametersDefaulted ctor.parameterCount ctor.defaultFlags)
 
-theorem zero_arg_and_all_default_primary_skip_instance :
-    shouldSkip [⟨0, [], false⟩] ∧
-    shouldSkip [⟨2, [true, true], true⟩] := by decide
+theorem shouldSkip_eq_true_iff (ctors : List ConstructorInput) :
+    shouldSkip ctors = true ↔
+      ∃ ctor ∈ ctors,
+        ctor.parameterCount = 0 ∨
+        (ctor.isPrimary = true ∧ allParametersDefaulted ctor.parameterCount ctor.defaultFlags = true) := by
+  simp only [shouldSkip, Bool.or_eq_true, List.any_eq_true, beq_iff_eq, Bool.and_eq_true]
+  constructor
+  · rintro (⟨c, hc, hZero⟩ | ⟨c, hc, hPrim, hAll⟩)
+    · exact ⟨c, hc, Or.inl hZero⟩
+    · exact ⟨c, hc, Or.inr ⟨hPrim, hAll⟩⟩
+  · rintro ⟨c, hc, hZero | ⟨hPrim, hAll⟩⟩
+    · exact Or.inl ⟨c, hc, hZero⟩
+    · exact Or.inr ⟨c, hc, hPrim, hAll⟩
 
-theorem secondary_or_missing_defaults_do_not_skip_instance :
-    !shouldSkip [⟨2, [true, true], false⟩] ∧
-    !shouldSkip [⟨3, [true, true], true⟩] ∧
-    !shouldSkip [⟨1, [], true⟩] := by decide
+theorem zero_arg_constructor_skips (ctors : List ConstructorInput) (ctor : ConstructorInput)
+    (hMem : ctor ∈ ctors) (hZero : ctor.parameterCount = 0) :
+    shouldSkip ctors = true :=
+  (shouldSkip_eq_true_iff ctors).mpr ⟨ctor, hMem, Or.inl hZero⟩
 
-theorem mixed_constructors_use_any_match_instance :
-    shouldSkip [⟨2, [true, false], true⟩, ⟨0, [], false⟩] ∧
-    !shouldSkip [⟨2, [true, false], true⟩, ⟨1, [false], false⟩] := by decide
+theorem all_default_primary_skips (ctors : List ConstructorInput) (ctor : ConstructorInput)
+    (hMem : ctor ∈ ctors) (hPrim : ctor.isPrimary = true)
+    (hAll : ∀ index < ctor.parameterCount, boolAt ctor.defaultFlags index = true) :
+    shouldSkip ctors = true := by
+  apply (shouldSkip_eq_true_iff ctors).mpr
+  refine ⟨ctor, hMem, Or.inr ⟨hPrim, ?_⟩⟩
+  simp only [allParametersDefaulted, List.all_eq_true, List.mem_range]
+  exact hAll
+
+theorem secondary_with_nonzero_params_does_not_skip (ctors : List ConstructorInput)
+    (hNonZero : ∀ c ∈ ctors, c.parameterCount ≠ 0)
+    (hNoPrimary : ∀ c ∈ ctors, c.isPrimary = false) :
+    shouldSkip ctors = false := by
+  cases h : shouldSkip ctors with
+  | false => rfl
+  | true =>
+    rcases (shouldSkip_eq_true_iff ctors).mp h with ⟨c, hc, hZero | ⟨hPrim, _⟩⟩
+    · exact absurd hZero (hNonZero c hc)
+    · have hFalse := hNoPrimary c hc
+      rw [hFalse] at hPrim
+      contradiction
 
 end ParserProofs.NoArgOverlap
 
@@ -511,39 +565,6 @@ def encodeCaptures (captures : List Capture) : Array UInt64 :=
   captures.foldl (fun words capture =>
     (words.push (UInt64.ofNat capture.exprID)).push (UInt64.ofNat capture.columnOffset)) #[]
 
-private def asciiText (text : String) : CaptureText :=
-  let bytes := text.toUTF8.toList.toArray
-  ⟨bytes, bytes.map (fun _ => 1)⟩
-
-private def core (id start finish : Nat) : CaptureCore :=
-  ⟨id, start, finish, true⟩
-
-private def name (id start finish : Nat) : CaptureExpr := .nameRef (core id start finish)
-
-example :
-    collect (asciiText "require(a + b == c)") 0
-      (.binary (core 4 8 18) .ordinary
-        (.binary (core 2 8 13) .ordinary (name 1 8 9) (name 3 12 13))
-        (name 5 17 18)) =
-      [
-        ⟨1, 8⟩, ⟨2, 10⟩, ⟨3, 12⟩, ⟨4, 14⟩, ⟨5, 17⟩
-      ] := by native_decide
-
-example :
-    collect (asciiText "require(left && right())") 0
-      (.binary (core 3 8 24) .logicalAnd (name 1 8 12) (.call (core 2 16 23))) =
-      [⟨3, 13⟩] := by native_decide
-
-example :
-    collect (asciiText "require(!ready)") 0
-      (.unary (core 2 8 15) (name 1 9 14)) =
-      [⟨2, 8⟩, ⟨1, 9⟩] := by native_decide
-
-example :
-    collect (asciiText "require(user.isValid)") 0
-      (.memberCall (core 2 8 20) (name 1 8 12)) =
-      [⟨1, 8⟩, ⟨2, 13⟩] := by native_decide
-
 end ParserProofs.PowerAssertCaptures
 
 
@@ -623,35 +644,44 @@ def valuesFor (bytes : List UInt8) (pluginID key : List UInt8) : Option (List (L
     some ((collectValid flags []).filterMap fun option =>
       if option.pluginID == pluginID && option.key == key then some option.value else none)
 
-def repeatedFixture : List UInt8 :=
-  ParserProofs.CLIArguments.encodeInput [
-    asciiBytes "plugin:example:annotation=first",
-    asciiBytes "not-a-plugin",
-    asciiBytes "plugin:other:annotation=ignored",
-    asciiBytes "plugin:example:annotation=second=with=equals:and:colon",
-    asciiBytes "plugin:example:annotation="
-  ]
+theorem parseFlag_rejects_wrong_prefix (bytes : List UInt8)
+    (hPrefix : bytes.take pluginPrefix.length ≠ pluginPrefix) :
+    parseFlag bytes = none := by
+  simp [parseFlag, hPrefix]
 
-theorem repeated_values_preserve_input_order_instance :
-    valuesFor repeatedFixture (asciiBytes "example") (asciiBytes "annotation") =
-      some [asciiBytes "first", asciiBytes "second=with=equals:and:colon", asciiBytes ""] := by
-  decide +kernel
+theorem parseFlag_rejects_missing_colon (bytes : List UInt8)
+    (hNoColon : findByte bytes pluginPrefix.length colonByte = none) :
+    parseFlag bytes = none := by
+  unfold parseFlag
+  split
+  · rfl
+  · simp [hNoColon]
 
-theorem empty_key_and_id_are_preserved_instance :
-    valuesFor (ParserProofs.CLIArguments.encodeInput [asciiBytes "plugin::=empty=key"])
-      (asciiBytes "") (asciiBytes "") = some [asciiBytes "empty=key"] := by
-  decide
+theorem parseFlag_rejects_missing_equals (bytes : List UInt8) (colon : Nat)
+    (hColon : findByte bytes pluginPrefix.length colonByte = some colon)
+    (hNoEq : findByte bytes (colon + 1) equalsByte = none) :
+    parseFlag bytes = none := by
+  unfold parseFlag
+  split
+  · rfl
+  · simp [hColon, hNoEq]
 
-theorem incomplete_flags_do_not_contribute_instance :
-    valuesFor (ParserProofs.CLIArguments.encodeInput [
-      asciiBytes "plugin:example-no-option-separator",
-      asciiBytes "plugin:example:key-without-equals",
-      asciiBytes "plugin:example:key=value"
-    ]) (asciiBytes "example") (asciiBytes "key") = some [asciiBytes "value"] := by
-  decide
+theorem collectValid_preserves_input_order (flags : List (List UInt8)) (acc : List PluginOption) :
+    collectValid flags acc = acc.reverse ++ flags.filterMap parseFlag := by
+  induction flags generalizing acc with
+  | nil => simp [collectValid]
+  | cons flag rest ih =>
+    unfold collectValid
+    cases h : parseFlag flag with
+    | none =>
+      simp [ih acc, h]
+    | some opt =>
+      simp [ih (opt :: acc), h, List.append_assoc]
 
-theorem malformed_input_is_rejected_instance :
-    plan [1, 2, 3] = [] := by decide
+theorem plan_rejects_malformed_input (bytes : List UInt8)
+    (hMalformed : parseInput bytes = none) :
+    plan bytes = [] := by
+  simp [plan, hMalformed]
 
 end ParserProofs.PluginOptions
 

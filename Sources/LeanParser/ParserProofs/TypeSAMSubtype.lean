@@ -438,45 +438,57 @@ theorem needsArgumentCast_iff (dispatchIsSubtype : Bool) :
     needsArgumentCast dispatchIsSubtype = true ↔ dispatchIsSubtype = false := by
   cases dispatchIsSubtype <;> decide
 
-theorem nullable_intermediate_accepts_null_instance :
-    acceptsNull [
-      ⟨1, .typeParam, false, 10, some 2⟩,
-      ⟨2, .typeParam, true, 11, some 3⟩,
-      ⟨3, .other, false, 0, none⟩
-    ] 1 = true := by
-  decide
+theorem nullable_intermediate_accepts_null
+    (nodes : List TypeNode) (visited : List Nat) (current fuel : Nat)
+    (sawNullable : Bool) (node : TypeNode)
+    (hFind : findNode nodes current = some node)
+    (hParam : node.kind = .typeParam)
+    (hNull : node.isNullable = true) :
+    resolveBound nodes visited current sawNullable true (fuel + 1) = (none, true) := by
+  simp [resolveBound, hFind, hParam, hNull]
 
-theorem nonnull_terminal_does_not_accept_null_instance :
-    acceptsNull [
-      ⟨1, .typeParam, false, 10, some 2⟩,
-      ⟨2, .other, false, 0, none⟩
-    ] 1 = false := by
-  decide
+theorem nonnull_terminal_does_not_accept_null
+    (nodes : List TypeNode) (visited : List Nat) (current fuel : Nat)
+    (stopAtNullable : Bool) (node : TypeNode)
+    (hFind : findNode nodes current = some node)
+    (hNonParam : node.kind ≠ .typeParam)
+    (hNonNull : node.isNullable = false) :
+    resolveBound nodes visited current false stopAtNullable (fuel + 1) = (some node, false) := by
+  simp [resolveBound, hFind, hNonParam, hNonNull]
 
-theorem nullable_terminal_accepts_null_and_has_no_check_type_instance :
-    acceptsNull [⟨1, .other, true, 0, none⟩] 1 = true ∧
-    barrierCheckType [⟨1, .other, true, 0, none⟩] 1 = none := by
-  decide
+theorem nullable_terminal_accepts_null_and_has_no_check_type
+    (nodes : List TypeNode) (start : Nat) (node : TypeNode)
+    (hFind : findNode nodes start = some node)
+    (hNonParam : node.kind ≠ .typeParam)
+    (hNull : node.isNullable = true) :
+    acceptsNull nodes start = true ∧ barrierCheckType nodes start = none := by
+  simp [acceptsNull, barrierCheckType, checkBound, resolveBound, hFind, hNonParam, hNull]
 
-theorem self_reference_defaults_to_nullable_and_no_check_type_instance :
-    acceptsNull [⟨1, .typeParam, false, 10, some 1⟩] 1 = true ∧
-    barrierCheckType [⟨1, .typeParam, false, 10, some 1⟩] 1 = none := by
-  decide
+theorem self_reference_defaults_to_nullable_and_no_check_type
+    (raw sym : Nat) (isNullable : Bool) :
+    acceptsNull [⟨raw, .typeParam, isNullable, sym, some raw⟩] raw = true ∧
+    barrierCheckType [⟨raw, .typeParam, isNullable, sym, some raw⟩] raw = none := by
+  cases isNullable <;>
+    simp [acceptsNull, barrierCheckType, checkBound, resolveBound, findNode]
 
-theorem nonnull_terminal_is_check_type_instance :
-    barrierCheckType [
-      ⟨1, .typeParam, false, 10, some 2⟩,
-      ⟨2, .other, false, 0, none⟩
-    ] 1 = some 2 := by
-  decide
+theorem nonnull_terminal_is_check_type
+    (nodes : List TypeNode) (start : Nat) (node : TypeNode)
+    (hFind : findNode nodes start = some node)
+    (hNonParam : node.kind ≠ .typeParam)
+    (hNonNull : node.isNullable = false) :
+    barrierCheckType nodes start = some node.typeRaw := by
+  simp [barrierCheckType, checkBound, resolveBound, hFind, hNonParam, hNonNull]
 
-theorem nullable_intermediate_does_not_end_barrier_check_instance :
-    barrierCheckType [
-      ⟨1, .typeParam, false, 10, some 2⟩,
-      ⟨2, .typeParam, true, 11, some 3⟩,
-      ⟨3, .other, false, 0, none⟩
-    ] 1 = some 3 := by
-  decide
+theorem nullable_intermediate_does_not_end_barrier_check
+    (nodes : List TypeNode) (visited : List Nat) (current bound fuel : Nat)
+    (sawNullable : Bool) (node : TypeNode)
+    (hFind : findNode nodes current = some node)
+    (hParam : node.kind = .typeParam)
+    (hFresh : node.paramSymbol ∉ visited)
+    (hBound : node.boundRaw = some bound) :
+    resolveBound nodes visited current sawNullable false (fuel + 1) =
+      resolveBound nodes (node.paramSymbol :: visited) bound (sawNullable || node.isNullable) false fuel := by
+  simp [resolveBound, hFind, hParam, hFresh, hBound]
 
 end ParserProofs.ErasedBridgeChecks
 
