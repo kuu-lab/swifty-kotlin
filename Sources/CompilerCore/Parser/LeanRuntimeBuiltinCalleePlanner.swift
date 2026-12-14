@@ -5,7 +5,6 @@ enum LeanRuntimeBuiltinCalleePlanner {
         case other = 0
         case primitiveArray = 1
         case regex = 2
-        case stringBuilder = 3
     }
 
     enum ArgumentKind: UInt8 {
@@ -22,11 +21,6 @@ enum LeanRuntimeBuiltinCalleePlanner {
         case regexPattern = 2
         case regexOption = 3
         case regexOptions = 4
-        case stringBuilderEmpty = 5
-        case stringBuilderString = 6
-        case stringBuilderCharSequence = 7
-        case stringBuilderCapacity = 8
-        case stringBuilderUnresolved = 9
     }
 
     static func decision(

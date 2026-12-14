@@ -831,31 +831,14 @@ public extension RuntimeABISpec {
 private let stringBuilderABI = RuntimeABISectionBuilder("StringBuilder")
 
 public extension RuntimeABISpec {
+    /// Compiler-internal concatenation buffer for synthesized data-class /
+    /// Lombok `toString()` bodies. `kotlin.text.StringBuilder` itself is a
+    /// pure-Kotlin stdlib class and has no runtime bridge.
     static let stringBuilderFunctions: [RuntimeABIFunctionSpec] = [
-        stringBuilderABI.nt("__kk_string_builder_capacity", "sbRaw"),
-        stringBuilderABI.nt("__kk_string_builder_ensure_capacity", "sbRaw minimumCapacity"),
-        stringBuilderABI.nt("__kk_string_builder_trim_to_size", "sbRaw"),
-        stringBuilderABI.nt("__kk_string_builder_new"),
         stringBuilderABI.nt("__kk_string_builder_new_from_string_flat", "data:nullableConstUInt8Pointer length byteCount hash"),
-        stringBuilderABI.nt("__kk_string_builder_new_from_char_sequence", "valueRaw"),
-        stringBuilderABI.th("__kk_string_builder_new_capacity_checked", "capacity outThrown"),
         stringBuilderABI.nt("__kk_string_builder_append_obj", "sbRaw valueRaw"),
-        stringBuilderABI.nt("__kk_string_builder_append_char", "sbRaw charRaw"),
-        stringBuilderABI.th("__kk_string_builder_append_char_array", "sbRaw arrayRaw startIndex endIndex outThrown"),
-        stringBuilderABI.th("__kk_string_builder_insert_obj", "sbRaw index valueRaw outThrown"),
-        stringBuilderABI.th("__kk_string_builder_insert_char_sequence", "sbRaw index valueRaw outThrown"),
-        stringBuilderABI.th("__kk_string_builder_insert_char_array", "sbRaw index arrayRaw startIndex endIndex outThrown"),
-        stringBuilderABI.nt("__kk_string_builder_index_of", "sbRaw stringRaw startIndex"),
-        stringBuilderABI.nt("__kk_string_builder_last_index_of", "sbRaw stringRaw startIndex"),
-        stringBuilderABI.th("__kk_string_builder_set_length", "sbRaw newLength outThrown"),
-        stringBuilderABI.th("__kk_string_builder_substring", "sbRaw startIndex endIndex outThrown"),
-        stringBuilderABI.th("__kk_string_builder_to_char_array", "sbRaw destinationRaw destinationOffset startIndex endIndex outThrown"),
-        stringBuilderABI.nt("__kk_string_builder_length_utf16", "sbRaw"),
         stringBuilderABI.nt("__kk_string_builder_append_obj_flat", "sbRaw data:nullableConstUInt8Pointer length byteCount hash"),
         stringBuilderABI.nt("__kk_string_builder_toString", "sbRaw"),
-        stringBuilderABI.th("__kk_string_builder_get", "sbRaw index outThrown"),
-        stringBuilderABI.nt("__kk_string_builder_length_prop", "sbRaw"),
-        stringBuilderABI.nt("__kk_string_builder_clear", "sbRaw"),
     ]
 }
 

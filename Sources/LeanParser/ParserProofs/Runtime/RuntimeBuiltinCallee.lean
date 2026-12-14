@@ -15,7 +15,6 @@ private def decodeCalleeKind (tag : UInt8) : ParserProofs.RuntimeBuiltinKind :=
   match tag.toNat with
   | 1 => .primitiveArray
   | 2 => .regex
-  | 3 => .stringBuilder
   | _ => .other
 
 private def decodeArgumentKind (tag : UInt8) : ParserProofs.RuntimeBuiltinArgumentKind :=
@@ -33,11 +32,6 @@ private def encodeDecision (decision : ParserProofs.RuntimeBuiltinCalleeDecision
   | .regexPattern => 2
   | .regexOption => 3
   | .regexOptions => 4
-  | .stringBuilderEmpty => 5
-  | .stringBuilderString => 6
-  | .stringBuilderCharSequence => 7
-  | .stringBuilderCapacity => 8
-  | .stringBuilderUnresolved => 9
 
 -- @describe scalar
 def run (input : Input) : Result :=
