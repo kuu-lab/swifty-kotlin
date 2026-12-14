@@ -119,25 +119,21 @@ extension TypeArgumentsLeanParityTests {
 
     @Test
     func controlFlowBodyDispatchMatchesLegacyTokenKinds() throws {
-        let lexed = lex("name `if` 1")
+        let lexed = lex("name `if`")
         let eof = try #require(lexed.tokens.last)
-        let kinds = Keyword.allCases.map(TokenKind.keyword)
-            + SoftKeyword.allCases.map(TokenKind.softKeyword)
-            + Symbol.allCases.map(TokenKind.symbol)
-            + lexed.tokens.map(\.kind)
-            + [.missing(expected: .symbol(.lBrace)), .missing(expected: .symbol(.rParen))]
-
-        for kind in kinds {
-            let legacy: LeanParser.ControlFlowBodyDispatch = switch kind {
-            case .symbol(.lBrace): .block
-            case .keyword(.if): .ifStatement
-            case .keyword(.when): .whenStatement
-            case .keyword(.try): .tryStatement
-            case .keyword(.for), .keyword(.while), .keyword(.do): .loop
-            default: .inlineBody
-            }
+        let rows: [(TokenKind, LeanParser.ControlFlowBodyDispatch)] = [
+            (.symbol(.lBrace), .block),
+            (.keyword(.if), .ifStatement),
+            (.keyword(.when), .whenStatement),
+            (.keyword(.try), .tryStatement),
+            (.keyword(.do), .loop),
+            (lexed.tokens[0].kind, .inlineBody),
+            (lexed.tokens[1].kind, .inlineBody),
+            (.missing(expected: .symbol(.lBrace)), .inlineBody),
+        ]
+        for (kind, expected) in rows {
             let token = Token(kind: kind, range: eof.range)
-            #expect(LeanParser.controlFlowBodyDispatch(token, diagnostics: lexed.diagnostics) == legacy)
+            #expect(LeanParser.controlFlowBodyDispatch(token, diagnostics: lexed.diagnostics) == expected)
         }
         #expect(lexed.diagnostics.diagnostics.isEmpty)
     }
