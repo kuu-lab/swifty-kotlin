@@ -112,10 +112,9 @@ package struct KlibContainer {
         let result = requireLeanResult(LeanParser.runScan(
             KlibComponentSelectionInput(flags: candidates.map(\.flags))
         ))
-        let index = result.indexPlusOne
-        if index != 0 {
-            precondition(index <= UInt64(candidates.count))
-            return candidates[Int(index) - 1].name
+        if let index = result.index {
+            precondition(index < UInt64(candidates.count))
+            return candidates[Int(index)].name
         }
         throw KlibFormatError.invalidKlibLayout("no component with a manifest entry")
     }

@@ -60,7 +60,10 @@ struct SubtypeDecompositionPlannerTests {
     func directGeneratedBinding() {
         let scalar = SubtypeDecompositionScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(SubtypeDecompositionInput(rightIsNullable: 0, shape: 0))?.tag == 0)
+        #expect(scalar?.call(SubtypeDecompositionInput(
+            rightIsNullable: false,
+            shape: .typeParamNonNull
+        ))?.decomposition == .varToVar)
     }
 
 }

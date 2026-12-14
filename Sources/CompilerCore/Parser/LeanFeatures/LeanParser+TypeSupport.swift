@@ -629,19 +629,33 @@ extension LeanParser {
         SubstituteNullabilityScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func substituteNullabilityDecision(hasCapture: UInt8, hasEntry: UInt8, nullability: UInt8, concreteNullable: UInt8) -> UInt8? {
-        substituteNullabilityScalarBinding?.call(SubstituteNullabilityInput(hasCapture: hasCapture, hasEntry: hasEntry, nullability: nullability, concreteNullable: concreteNullable))?.outcome
+    static func substituteNullabilityDecision(
+        hasCapture: Bool,
+        hasEntry: Bool,
+        nullability: LeanBindings.ParamNullability,
+        concreteNullable: Bool
+    ) -> LeanBindings.SubstOutcome? {
+        substituteNullabilityScalarBinding?.call(SubstituteNullabilityInput(
+            hasCapture: hasCapture,
+            hasEntry: hasEntry,
+            nullability: nullability,
+            concreteNullable: concreteNullable
+        ))?.outcome
     }
 }
 
 extension LeanParser {
-    /// Cached per-feature resolution of the generated scalar binding: a
-    /// missing symbol disables only this feature.
     private static let subtypeDecompositionScalarBinding: SubtypeDecompositionScalar? = {
         SubtypeDecompositionScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func subtypeDecompositionDecision(rightIsNullable: UInt8, shape: UInt8) -> UInt8? {
-        subtypeDecompositionScalarBinding?.call(SubtypeDecompositionInput(rightIsNullable: rightIsNullable, shape: shape))?.tag
+    static func subtypeDecompositionDecision(
+        rightIsNullable: Bool,
+        shape: LeanBindings.SubtypeShape
+    ) -> LeanBindings.Decomposition? {
+        subtypeDecompositionScalarBinding?.call(SubtypeDecompositionInput(
+            rightIsNullable: rightIsNullable,
+            shape: shape
+        ))?.decomposition
     }
 }
