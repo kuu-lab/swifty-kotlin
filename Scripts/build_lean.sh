@@ -218,29 +218,40 @@ generate_bindings() {
     local modules=()
     local describes=()
     local lean_file mod_name line spec abi fn rest
+    local describe_lines=()
     while IFS= read -r lean_file; do
         mod_name=$(basename "$lean_file" .lean)
-        local file_matches=0
+        describe_lines=()
         while IFS= read -r line; do
-            spec=${line#-- @describe }
-            read -r abi fn rest <<< "$spec"
-            if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
-                echo "error: Invalid -- @describe directive in $lean_file: $line" >&2
-                exit 1
-            fi
-            if [[ -z "${fn:-}" ]]; then
-                if [[ "$mod_name" == "TypeInferenceRuntime" || "$mod_name" == "TypeVarianceBoundsRuntime" ]]; then
-                    echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
+            describe_lines+=("$line")
+        done < <(grep -E '^-- @describe ' "$lean_file" || true)
+        local require_qualified=0
+        if [[ "$mod_name" == *Runtime ]] || (( ${#describe_lines[@]} >= 2 )); then
+            require_qualified=1
+        fi
+        local file_matches=0
+        if (( ${#describe_lines[@]} > 0 )); then
+            for line in "${describe_lines[@]}"; do
+                spec=${line#-- @describe }
+                read -r abi fn rest <<< "$spec"
+                if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
+                    echo "error: Invalid -- @describe directive in $lean_file: $line" >&2
                     exit 1
                 fi
-                fn="ParserProofs.Runtime.$mod_name.run"
-            elif [[ ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-                echo "error: -- @describe function must be fully qualified: $lean_file: $line" >&2
-                exit 1
-            fi
-            describes+=("#describe $abi $fn")
-            file_matches=$((file_matches + 1))
-        done < <(grep -E '^-- @describe ' "$lean_file" || true)
+                if [[ -z "${fn:-}" ]]; then
+                    if (( require_qualified )); then
+                        echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
+                        exit 1
+                    fi
+                    fn="ParserProofs.Runtime.$mod_name.run"
+                elif [[ ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                    echo "error: -- @describe function must be fully qualified: $lean_file: $line" >&2
+                    exit 1
+                fi
+                describes+=("#describe $abi $fn")
+                file_matches=$((file_matches + 1))
+            done
+        fi
         if (( file_matches > 0 )); then
             if [[ ! "$mod_name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
                 echo "error: Lean runtime module name must be alphanumeric: $lean_file" >&2
@@ -320,14 +331,6 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
         fi
         printf 'extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin);\n' "$name"
     done
-    # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
-    while read -r previous current; do
-        printf '\nlean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin) {\n' "$previous"
-        printf '    return initialize_leanParserProofs_ParserProofs_Runtime_%s(builtin);\n}\n' "$current"
-    done <<'EOF'
-WasmBranchDepth WasmLoweringRuntime
-WasmStaticDataLayoutFFI WasmSectionsRuntime
-EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
         printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"

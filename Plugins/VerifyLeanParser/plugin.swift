@@ -16,6 +16,15 @@ struct VerifyLeanParser: BuildToolPlugin {
         let buildScript = root.appendingPathComponent("Scripts/build_lean.sh")
         let sources = ["Bridge.c", "BridgeSupport.h", "lakefile.toml", "lake-manifest.json", "lean-toolchain"]
             .map { source.appendingPathComponent($0) }
+        let enumSources = [
+            "Sources/CompilerCore/Sema/Models/SemanticsModels.swift",
+            "Sources/CompilerCore/AST/ASTModels.swift",
+            "Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift",
+            "Sources/CompilerCore/Sema/NameMangler.swift",
+            "Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift",
+            "Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift",
+            "Sources/CompilerCore/Parser/LeanParser.swift",
+        ].map { root.appendingPathComponent($0) }
         let runtimeLeanFiles = Self.resolveRuntimeLeanFiles(sourceDir: source)
         let bridgeFiles = FileManager.default.enumerator(at: bridges, includingPropertiesForKeys: nil)?
             .compactMap { $0 as? URL }.filter { $0.pathExtension == "c" } ?? []
@@ -32,7 +41,7 @@ struct VerifyLeanParser: BuildToolPlugin {
             .filter { FileManager.default.fileExists(atPath: $0.path) }
         let generatedInputs = FileManager.default.fileExists(atPath: bindingSwift.path) ? [bindingSwift] : []
         let directoriesAndSources = [resources, runtimeDir, bridges, buildScript, bindingTools] + sources + generatedInputs
-        let inputs = directoriesAndSources + runtimeLeanFiles + bridgeFiles + artifacts + generators
+        let inputs = directoriesAndSources + enumSources + runtimeLeanFiles + bridgeFiles + artifacts + generators
         return [
             .buildCommand(
                 displayName: "Verify bundled Lean parser",
@@ -86,6 +95,7 @@ struct VerifyLeanParser: BuildToolPlugin {
     }
 
     private static func isGeneratedRuntime(relPath: String) -> Bool {
+        if relPath == "ParserProofs/GeneratedEnumCodes.lean" { return true }
         guard relPath.hasPrefix("ParserProofs/Runtime/") else { return false }
         let name = (relPath as NSString).lastPathComponent
         return name == "TypedScalar.lean" || (name.hasPrefix("TypedDispatch") && name.hasSuffix(".lean"))
