@@ -466,19 +466,6 @@ def plan (bytes : List UInt8) : List Nat :=
   | none => [0]
   | some input => [1, selectIndexes input |>.length] ++ selectIndexes input
 
-def asciiBytes (text : String) : List UInt8 := text.toUTF8.data.toList
-
-def fixture : PlanInput := {
-  properties := [
-    { name := asciiBytes "first", includeAnnotated := false, excludeAnnotated := true, valid := true },
-    { name := asciiBytes "second", includeAnnotated := false, excludeAnnotated := false, valid := true },
-    { name := asciiBytes "third", includeAnnotated := true, excludeAnnotated := false, valid := true }
-  ]
-  ofNames := []
-  excludedNames := []
-  onlyExplicitlyIncluded := false
-}
-
 private theorem mem_selectIndexes_iff (input : PlanInput) (idx : Nat) :
     idx ∈ selectIndexes input ↔
       ∃ prop, (prop, idx) ∈ input.properties.zipIdx ∧
