@@ -10,23 +10,10 @@ extension StdlibArtifactRegressionTests {
         let optLevel: OptimizationLevel = optimize ? .O2 : .O0
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("java_util_calendar_field_bounds.kt", file: #filePath)
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "JavaUtilCalendarFieldBounds",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "JavaUtilCalendarFieldBounds",
+            expected: """
             f=0 min=0 max=1 gmin=0 lmax=1
             f=1 min=1 max=292278994 gmin=1 lmax=292269054
             f=2 min=0 max=11 gmin=0 lmax=11
@@ -148,7 +135,11 @@ extension StdlibArtifactRegressionTests {
             2024-12-31 f=16 amin=0 amax=7200000
             dim=30 offs+dim=37
 
-            """)
-        }
+            """,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }
