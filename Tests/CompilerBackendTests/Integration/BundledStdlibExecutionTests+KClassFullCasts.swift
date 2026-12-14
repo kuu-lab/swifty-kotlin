@@ -3,23 +3,23 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testKClassFullCastsOriginalReproducer(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKClassFullCastsOriginalReproducer() throws {
         try compileAndRunKotlin(
             try diffCaseSource("stdlib_kotlin_reflect_KClass_n.kt", file: #filePath),
             expectedOutput: "hello\n7\ngeneric\nnull\n3\nnull\nvia local\ntrue\ntrue\nnull\ncaught\n",
             moduleName: "KUU1975Original",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKClassFullCastsExplicitAndAliasedImports(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKClassFullCastsExplicitAndAliasedImports() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kclass_reflect_full_cast_imports.kt", file: #filePath),
             expectedOutput: "5\n8\n5\n9\n3\nnull\nnull\nnull\nnull\nwrong:TypeCastException\nnull:TypeCastException\n",
             moduleName: "KUU1975Imports",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

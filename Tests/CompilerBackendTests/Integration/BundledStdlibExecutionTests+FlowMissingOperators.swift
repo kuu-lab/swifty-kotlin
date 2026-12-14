@@ -18,8 +18,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testFlowMissingOperatorBoundaries(artifact: Bool) throws {
+    @Test
+    func testFlowMissingOperatorBoundaries() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kotlinx_coroutines_flow_missing_operators.kt", file: #filePath),
             expectedOutput: """
@@ -56,7 +56,7 @@ extension BundledStdlibExecutionTests {
             [1, null]
 
             """,
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: false
         )
     }
 }

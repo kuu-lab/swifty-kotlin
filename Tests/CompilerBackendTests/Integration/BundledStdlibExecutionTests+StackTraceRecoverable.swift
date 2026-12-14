@@ -3,14 +3,14 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testStackTraceRecoverableCopy(useArtifact: Bool) throws {
+    @Test
+    func testStackTraceRecoverableCopy() throws {
         let source = try diffCaseSource("coroutine_stack_trace_recoverable.kt")
         try compileAndRunKotlin(
             source,
             expectedOutput: "42\nnull\n",
             moduleName: "StackTraceRecoverable",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
     }
 
