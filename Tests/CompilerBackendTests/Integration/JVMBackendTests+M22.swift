@@ -19,6 +19,32 @@ extension JVMBackendTests {
         return (output, result.exitCode, result.diagnostics)
     }
 
+    func assertJVMAppOutput(
+        root: URL,
+        sources: [(String, String)],
+        name: String = "app.jar",
+        classpath: [String] = [],
+        mainClass: String = "MainKt",
+        expected: String,
+        expectEmptyStderr: Bool = false,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let (app, exit, diagnostics) = try m22Build(
+            root: root,
+            sources: sources,
+            name: name,
+            classpath: classpath
+        )
+        try #require(exit == 0, "\(diagnostics.map(\.message))", sourceLocation: sourceLocation)
+        let executionClasspath = ([app.path] + classpath).joined(separator: ":")
+        let run = try java(["-cp", executionClasspath, mainClass])
+        #expect(run.exitCode == 0, "\(run.stderr)", sourceLocation: sourceLocation)
+        #expect(run.stdout == expected, sourceLocation: sourceLocation)
+        if expectEmptyStderr {
+            #expect(run.stderr.isEmpty, "\(run.stderr)", sourceLocation: sourceLocation)
+        }
+    }
+
     @Test
     func m22JvmStdlibJarBuildsWithInheritedCollectionMembers() throws {
         try withWorkspace { root in

@@ -30,11 +30,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = [library.path, stdlib.path]
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "io\nfallback\nmethod\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "io\nfallback\nmethod\n")
 
             let (_, rejected, errors) = try m22Build(
                 root: root, sources: [("Missing.kt", "import api.Dispatchers\nfun invalid() = Dispatchers.lookalike")],

@@ -31,13 +31,7 @@ extension JVMBackendTests {
                 println(Items("secondary").summary())
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "default:0\n"
-                + "default:3\n"
-                + "given:4\n"
-                + "secondary:1\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "default:0\n" + "default:3\n" + "given:4\n" + "secondary:1\n")
         }
     }
 }
