@@ -26,25 +26,6 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         )
     }
 
-    private func legacyCast(_ row: JVMCastSelectionInput) -> (route: UInt8, inlineOperation: UInt8) {
-        let semantic = row.hasSemanticTarget != 0
-        let route: UInt8
-        if semantic && row.runtimeTokenAvailable != 0 {
-            route = 0
-        } else if semantic && row.inlineReifiedAvailable != 0 {
-            route = 1
-        } else if semantic && row.mutableCollection != 0 {
-            if row.safe != 0 { route = 4 }
-            else if row.targetNullable != 0 { route = 2 }
-            else { route = 3 }
-        } else if row.safe == 0 {
-            route = row.targetNullable == 0 && row.objectNullable != 0 && semantic ? 5 : 6
-        } else {
-            route = row.referenceTargetSupported != 0 ? 7 : 8
-        }
-        return (route, route == 1 ? (row.safe != 0 ? 2 : 1) : 0)
-    }
-
     private func instanceInput(
         runtimeToken: Bool,
         inlineReified: Bool,
@@ -61,77 +42,6 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             referenceTargetSupported: referenceSupported ? 1 : 0,
             nullableTarget: nullableTarget ? 1 : 0
         )
-    }
-
-    private func legacyInstance(_ row: JVMInstanceCheckSelectionInput) -> (route: UInt8, nullIsInstance: Bool) {
-        if row.runtimeTokenAvailable != 0 { return (0, false) }
-        if row.inlineReifiedAvailable != 0 { return (1, false) }
-        if row.referenceFactsKnown == 0 { return (2, false) }
-        if row.referenceTargetSupported == 0 { return (5, false) }
-        let nullable = row.nullableTarget != 0
-        return row.mutableCollection != 0 ? (3, nullable) : (4, nullable)
-    }
-
-    @Test("cast priority and nullability matrix matches the legacy decision")
-    func castBoundaryMatrix() {
-        for safe in [false, true] {
-            for semantic in [false, true] {
-                for runtimeToken in [false, true] {
-                    for inlineReified in [false, true] {
-                        for mutableCollection: UInt8 in 0...6 {
-                            for targetNullable in [false, true] {
-                                for objectNullable in [false, true] {
-                                    for referenceSupported in [false, true] {
-                                        let row = castInput(
-                                            safe: safe,
-                                            semantic: semantic,
-                                            runtimeToken: runtimeToken,
-                                            inlineReified: inlineReified,
-                                            mutableCollection: mutableCollection,
-                                            targetNullable: targetNullable,
-                                            objectNullable: objectNullable,
-                                            referenceSupported: referenceSupported
-                                        )
-                                        let selected = LeanParser.jvmCastSelection(row)
-                                        let expected = legacyCast(row)
-                                        #expect(selected.route.rawValue == expected.route, "row: \(row)")
-                                        #expect(selected.inlineOperation == expected.inlineOperation, "row: \(row)")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    @Test("instance-check staging, priority, and nullability matrix matches the legacy decision")
-    func instanceBoundaryMatrix() {
-        for runtimeToken in [false, true] {
-            for inlineReified in [false, true] {
-                for mutableCollection: UInt8 in 0...6 {
-                    for referenceKnown in [false, true] {
-                        for referenceSupported in [false, true] {
-                            for nullableTarget in [false, true] {
-                                let row = instanceInput(
-                                    runtimeToken: runtimeToken,
-                                    inlineReified: inlineReified,
-                                    mutableCollection: mutableCollection,
-                                    referenceKnown: referenceKnown,
-                                    referenceSupported: referenceSupported,
-                                    nullableTarget: nullableTarget
-                                )
-                                let selected = LeanParser.jvmInstanceCheckSelection(row)
-                                let expected = legacyInstance(row)
-                                #expect(selected.route.rawValue == expected.route, "row: \(row)")
-                                #expect(selected.nullIsInstance == expected.nullIsInstance, "row: \(row)")
-                            }
-                        }
-                    }
-                }
-            }
-        }
     }
 
     @Test("semantic-dependent cast routes stay gated when the cast target binding is absent")

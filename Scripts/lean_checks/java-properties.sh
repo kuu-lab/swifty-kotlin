@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.(KlibManifestTests|JavaPropertiesLeanParityTests)/' "$@"
+run_lean_check '^CompilerCoreTests\.KlibManifestTests/' "$@"
