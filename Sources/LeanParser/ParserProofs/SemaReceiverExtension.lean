@@ -1472,11 +1472,9 @@ def isRangeBoxKind : ReceiverKind → Bool
   | .intProgression | .longProgression | .charProgression | .uintProgression | .ulongProgression => true
   | _ => false
 
-def lookupTypeKind (kind : Option ReceiverKind) : Option ReceiverKind :=
-  match kind with
-  | some receiverKind =>
-    if isRangeBoxKind receiverKind then some receiverKind else none
-  | none => none
+def lookupTypeKind (kind : Option ReceiverKind) : Option ReceiverKind := do
+  let receiverKind ← kind
+  if isRangeBoxKind receiverKind then some receiverKind else none
 
 
 theorem decode_encode_receiver_kind (kind : ReceiverKind) :

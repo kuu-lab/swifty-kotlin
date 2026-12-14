@@ -24,147 +24,111 @@ func resolveOuterChainValue(
         }
     }
 
-    guard let receiverType = arena.exprType(receiver) else { return nil }
-    let targetClassSymbol = receiverClassSymbol(for: target)
-    let targetType = targetClassSymbol.map {
-        sema.types.make(.classType(ClassType(
-            classSymbol: $0, args: [], nullability: .nonNull
-        )))
+    func nominalType(_ symbol: SymbolID) -> TypeID {
+        sema.types.make(.classType(ClassType(classSymbol: symbol, args: [], nullability: .nonNull)))
     }
-    var currentValue = receiver
+
+    guard let receiverType = arena.exprType(receiver) else { return nil }
+    let targetClass = receiverClassSymbol(for: target)
+    let targetType = targetClass.map(nominalType)
+
+    func matchKind(_ type: TypeID, classSymbol: SymbolID) -> UInt64 {
+        if classSymbol == targetClass { return 1 }
+        if allowSubtypeMatch, let targetType, sema.types.isSubtype(type, targetType) { return 2 }
+        return 0
+    }
+
+    var loads: [(offset: Int, type: TypeID)] = []
+    func registerLoad(offset: Int, type: TypeID) -> UInt64 {
+        loads.append((offset, type))
+        return UInt64(loads.count)
+    }
+
+    var words: [UInt64] = []
+    var visited: Set<TypeID> = []
     var currentType = sema.types.makeNonNullable(receiverType)
-    var hops = 0
-    while true {
-        guard let (_, currentClassSymbol) = resolveClassTypeSymbol(currentType, sema: sema) else {
-            return nil
+    for _ in 0...64 {
+        guard let (_, currentClass) = resolveClassTypeSymbol(currentType, sema: sema) else { break }
+        let typeWord = UInt64(UInt32(bitPattern: currentType.rawValue))
+        // Each node encodes its type, match kind, direct capture, outer link, and
+        // a count followed by (load, match kind) pairs. Load IDs are one-based.
+        let rowStart = words.count
+        words.append(contentsOf: [typeWord, 0, 0, 0, 0])
+        guard visited.insert(currentType).inserted else { break }
+
+        words[rowStart + 1] = matchKind(currentType, classSymbol: currentClass.id)
+        let captureSymbols = sema.bindings.objectLiteralCaptureSymbols(for: currentClass.id)
+        let isInner = currentClass.flags.contains(.innerClass)
+        let offsets = isInner || !captureSymbols.isEmpty
+            ? sema.symbols.nominalLayout(for: currentClass.id)?.fieldOffsets
+            : nil
+        if captureSymbols.contains(target), let offset = offsets?[target] {
+            let type = sema.bindings.capturedLocalType(for: target) ?? targetType ?? sema.types.anyType
+            words[rowStart + 2] = registerLoad(offset: offset, type: type)
         }
-        if let targetClassSymbol, let targetType {
-            // A direct nominal-symbol match, checked before any structural
-            // `isSubtype` call: two `classType`s built for the very same
-            // nominal class (as `target` and `currentType` are, in the by far
-            // most common case where the receiver's own class already is the
-            // requested owner) do not reliably compare as mutual subtypes when
-            // freshly constructed via `types.make` rather than reusing the
-            // exact interned `TypeID` -- this is the fast, always-correct
-            // check every ordinary (non-inner-class) property/function access
-            // relies on.
-            if currentClassSymbol.id == targetClassSymbol {
-                return currentValue
-            }
-            if allowSubtypeMatch, sema.types.isSubtype(currentType, targetType) {
-                return currentValue
-            }
-        }
-        if sema.bindings.objectLiteralCaptureSymbols(for: currentClassSymbol.id).contains(target),
-           let captureOffset = sema.symbols.nominalLayout(for: currentClassSymbol.id)?.fieldOffsets[target]
+
+        var outerType: TypeID?
+        if isInner,
+           let field = sema.symbols.outerInstanceFieldSymbol(for: currentClass.id),
+           let offset = offsets?[field],
+           let rawOwner = sema.symbols.parentSymbol(for: currentClass.id),
+           let owner = receiverClassSymbol(for: rawOwner)
         {
-            let captureType = sema.bindings.capturedLocalType(for: target) ?? targetType ?? sema.types.anyType
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(captureOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(captureOffset))))
-            let capturedValue = arena.appendTemporary(type: captureType)
-            instructions.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [currentValue, offsetExpr],
-                result: capturedValue,
-                canThrow: false
-            ))
-            return capturedValue
+            let type = nominalType(owner)
+            outerType = type
+            words[rowStart + 3] = registerLoad(offset: offset, type: type)
         }
-        if currentClassSymbol.flags.contains(.innerClass),
-           let outerFieldSymbol = sema.symbols.outerInstanceFieldSymbol(for: currentClassSymbol.id),
-           let outerOffset = sema.symbols.nominalLayout(for: currentClassSymbol.id)?.fieldOffsets[outerFieldSymbol],
-           let rawOuterOwnerSymbol = sema.symbols.parentSymbol(for: currentClassSymbol.id),
-           let outerOwnerSymbol = receiverClassSymbol(for: rawOuterOwnerSymbol)
-        {
-            let outerType = sema.types.make(.classType(ClassType(classSymbol: outerOwnerSymbol, args: [], nullability: .nonNull)))
-            let offsetExpr = arena.appendExpr(.intLiteral(Int64(outerOffset)), type: sema.types.intType)
-            instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(outerOffset))))
-            let nextValue = arena.appendTemporary(type: outerType)
-            instructions.append(.call(
-                callee: interner.intern("kk_array_get_inbounds"),
-                arguments: [currentValue, offsetExpr],
-                result: nextValue,
-                canThrow: false
-            ))
-            currentValue = nextValue
-            currentType = outerType
-            hops += 1
-            if hops > 64 { return nil }
-            continue
-        }
-        // KUU-3213: anonymous objects and named local nominals are not
-        // `.innerClass` — they have no `$outer` field, so the hop above
-        // never fires for them. Their captured enclosing instances live in
-        // fields keyed by a *receiver* symbol (an enclosing function's
-        // synthetic receiver parameter via `implicitReceiverOuterReceiver`,
-        // or a nominal class symbol), so the `contains(target)` probe above
-        // misses whenever `target` is the owner class rather than that key.
-        // A receiver-keyed capture whose recorded type already is `target`
-        // (or a subtype of it, when subtype matching is allowed) is the
-        // instance the chain is looking for — treat it as the terminal
-        // link. Ordinary captured locals stay excluded: a local that
-        // merely shares `target`'s type would hand back the wrong
-        // instance, while a receiver capture is always the enclosing
-        // `this` itself.
-        if let targetClassSymbol, let targetType {
-            let captureSymbols = sema.bindings.objectLiteralCaptureSymbols(for: currentClassSymbol.id)
-            func capturedReceiverValue(_ capturedSymbol: SymbolID, allowSubtype: Bool) -> KIRExprID? {
+
+        if targetClass != nil {
+            for symbol in captureSymbols {
+                guard let offset = offsets?[symbol] else { continue }
                 let capturedType: TypeID?
-                if SyntheticSymbolScheme.receiverParameterOwner(for: capturedSymbol) != nil {
-                    capturedType = sema.bindings.capturedLocalType(for: capturedSymbol)
-                } else if let capturedKind = sema.symbols.symbol(capturedSymbol)?.kind,
-                          [.class, .object, .interface, .enumClass].contains(capturedKind)
-                {
-                    capturedType = sema.bindings.capturedLocalType(for: capturedSymbol)
-                        ?? sema.types.make(.classType(ClassType(
-                            classSymbol: capturedSymbol, args: [], nullability: .nonNull
-                        )))
+                if SyntheticSymbolScheme.receiverParameterOwner(for: symbol) != nil {
+                    capturedType = sema.bindings.capturedLocalType(for: symbol)
+                } else if receiverClassSymbol(for: symbol) == symbol {
+                    capturedType = sema.bindings.capturedLocalType(for: symbol) ?? nominalType(symbol)
                 } else {
                     capturedType = nil
                 }
-                guard let capturedType,
-                      let captureOffset = sema.symbols.nominalLayout(for: currentClassSymbol.id)?
-                          .fieldOffsets[capturedSymbol],
-                      let (_, capturedClassSymbol) = resolveClassTypeSymbol(
-                          sema.types.makeNonNullable(capturedType), sema: sema
-                      ),
-                      capturedClassSymbol.id == targetClassSymbol
-                          || (allowSubtype
-                              && sema.types.isSubtype(
-                                  sema.types.makeNonNullable(capturedType), targetType
-                              ))
-                else {
-                    return nil
-                }
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(captureOffset)), type: sema.types.intType)
-                instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(captureOffset))))
-                let capturedValue = arena.appendTemporary(type: sema.types.makeNonNullable(capturedType))
-                instructions.append(.call(
-                    callee: interner.intern("kk_array_get_inbounds"),
-                    arguments: [currentValue, offsetExpr],
-                    result: capturedValue,
-                    canThrow: false
-                ))
-                return capturedValue
-            }
-            // An exact nominal match always wins over a subtype-relaxed one:
-            // a captured receiver of a *subtype* is a different instance than
-            // the receiver whose declared type is `target`.
-            for capturedSymbol in captureSymbols {
-                if let capturedValue = capturedReceiverValue(capturedSymbol, allowSubtype: false) {
-                    return capturedValue
-                }
-            }
-            if allowSubtypeMatch {
-                for capturedSymbol in captureSymbols {
-                    if let capturedValue = capturedReceiverValue(capturedSymbol, allowSubtype: true) {
-                        return capturedValue
-                    }
-                }
+                guard let capturedType else { continue }
+                let type = sema.types.makeNonNullable(capturedType)
+                guard let (_, capturedClass) = resolveClassTypeSymbol(type, sema: sema) else { continue }
+                let kind = matchKind(type, classSymbol: capturedClass.id)
+                guard kind != 0 else { continue }
+                words.append(registerLoad(offset: offset, type: type))
+                words.append(kind)
+                words[rowStart + 4] += 1
             }
         }
-        return nil
+
+        guard let outerType else { break }
+        currentType = outerType
     }
+
+    guard let plan = LeanParser.runScan(
+        OuterChainResolutionInput(words: words, allowSubtype: allowSubtypeMatch)
+    ) else {
+        preconditionFailure("Lean outer chain resolution is unavailable")
+    }
+    guard plan.words.first == 1 else { return nil }
+    let loadIDs = plan.words.dropFirst()
+    precondition(loadIDs.allSatisfy { $0 > 0 && $0 <= UInt64(loads.count) })
+
+    var value = receiver
+    for loadID in loadIDs {
+        let load = loads[Int(loadID) - 1]
+        let offsetExpr = arena.appendExpr(.intLiteral(Int64(load.offset)), type: sema.types.intType)
+        instructions.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(load.offset))))
+        let nextValue = arena.appendTemporary(type: load.type)
+        instructions.append(.call(
+            callee: interner.intern("kk_array_get_inbounds"),
+            arguments: [value, offsetExpr],
+            result: nextValue,
+            canThrow: false
+        ))
+        value = nextValue
+    }
+    return value
 }
 
 func resolvePropertyOwnerReceiver(

@@ -204,7 +204,7 @@ structure DGDecl where
   deriving DecidableEq
 
 def dgContains (values : List Nat) (needle : Nat) : Bool :=
-  values.any (· == needle)
+  values.contains needle
 
 def dgReferenceTargets (declarations : List DGDecl) (conventions : List Nat) (source : DGDecl) : List DGDecl :=
   declarations.filter fun target =>

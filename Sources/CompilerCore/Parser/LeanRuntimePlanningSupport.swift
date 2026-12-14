@@ -123,12 +123,13 @@ public enum LeanLocalSlotPlanner {
     }
 
     public static func decide(nextSlot: Int, width: Int) -> Decision {
-        if let rows = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: UInt64(nextSlot), width: UInt64(width))]),
-           let raw = rows.first?.next {
-            if raw == UInt64.max { return .rejected }
-            return .allocated(Int(raw))
+        guard let rows = LeanParser.runWordBatch([
+            LocalSlotAllocationInput(nextSlot: UInt64(nextSlot), width: UInt64(width)),
+        ]), let row = rows.first else {
+            preconditionFailure("LeanLocalSlotPlanner did not return a valid result")
         }
-        preconditionFailure("LeanLocalSlotPlanner did not return a valid result")
+        guard let next = row.next else { return .rejected }
+        return .allocated(Int(next))
     }
 }
 

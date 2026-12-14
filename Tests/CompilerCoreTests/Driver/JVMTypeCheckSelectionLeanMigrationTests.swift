@@ -9,7 +9,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         semantic: Bool,
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: LeanJVMTypeCheckSelectionMutableCollectionKind?,
+        mutableCollection: LeanBindings.JVMTypeCheckSelection.MutableCollectionKind?,
         targetNullable: Bool,
         objectNullable: Bool,
         referenceSupported: Bool
@@ -78,8 +78,8 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             for semantic in [false, true] {
                 for runtimeToken in [false, true] {
                     for inlineReified in [false, true] {
-                        let collections: [LeanJVMTypeCheckSelectionMutableCollectionKind?] =
-                            [nil] + LeanJVMTypeCheckSelectionMutableCollectionKind.allCases.map(Optional.some)
+                        let collections: [LeanBindings.JVMTypeCheckSelection.MutableCollectionKind?] =
+                            [nil] + LeanBindings.JVMTypeCheckSelection.MutableCollectionKind.allCases.map(Optional.some)
                         for mutableCollection in collections {
                             for targetNullable in [false, true] {
                                 for objectNullable in [false, true] {

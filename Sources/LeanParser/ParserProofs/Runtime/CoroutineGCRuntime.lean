@@ -105,7 +105,7 @@ structure Result where
   order : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat) (graph : Array (List Nat)) : Option (Array (List Nat) × Nat) :=
   if graph.size >= blockCount then some (graph, cursor) else
@@ -120,9 +120,9 @@ private partial def decodeRows (values : Array UInt64) (blockCount cursor : Nat)
       let target := (inputAt values cur).toNat
       if target >= blockCount then none
       else go n (cur + 1) (target :: row)
-  match go count cursor [] with
-  | none => none
-  | some (row, cursor') => decodeRows values blockCount cursor' (graph.push row.reverse)
+  do
+    let (row, cursor') ← go count cursor []
+    decodeRows values blockCount cursor' (graph.push row.reverse)
 
 def decodeGraph (values : Array UInt64) : Option CoroutineReachability.Graph := do
   guard (values.size > 0)
@@ -246,7 +246,7 @@ structure Result where
   plan : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def natSlice (values : Array UInt64) (start count : Nat) : List Nat :=
   (List.range count).map fun index => (inputAt values (start + index)).toNat

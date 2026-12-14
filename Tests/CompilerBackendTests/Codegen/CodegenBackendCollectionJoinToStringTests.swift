@@ -49,6 +49,7 @@ struct CodegenBackendCollectionJoinToStringTests {
             println(nullable?.joinToString(prefix = "<", postfix = ">"))
             println(nullable?.joinToString(limit = 1))
             println(nullable?.joinToString(truncated = "more", limit = 1))
+            println(nullable?.joinToString(":", postfix = "}", limit = 1, prefix = "{"))
             val absent: List<String>? = null
             println(absent?.joinToString(limit = 1))
 
@@ -87,6 +88,7 @@ struct CodegenBackendCollectionJoinToStringTests {
                 <one, two>
                 one, ...
                 one, more
+                {one:...}
                 null
                 caught: boom
                 """ + "\n"

@@ -271,17 +271,15 @@ def lpsScanSegment (tokens : List LPSToken) (oracles : LPSOracles) (fuel : Nat)
     else
       let tok := lpsTok tokens idx
       let afterName : Option (Nat × LPSScan) :=
-        if tok.cls == .lparen || tok.cls == .lbracket then
-          match lpsCloseIndex tokens idx endIdx with
-          | none => none
-          | some closeIdx =>
-            let inner := (tokens.drop (idx + 1)).take (closeIdx - (idx + 1))
-            let innerScan := lpsScanEntries inner oracles step
-            if innerScan.structuralValid then
-              let offset := idx + 1
-              some (closeIdx + 1, ⟨true, innerScan.typeRanges.map fun range =>
-                (range.1 + offset, range.2 + offset)⟩)
-            else none
+        if tok.cls == .lparen || tok.cls == .lbracket then do
+          let closeIdx ← lpsCloseIndex tokens idx endIdx
+          let inner := (tokens.drop (idx + 1)).take (closeIdx - (idx + 1))
+          let innerScan := lpsScanEntries inner oracles step
+          if innerScan.structuralValid then
+            let offset := idx + 1
+            some (closeIdx + 1, ⟨true, innerScan.typeRanges.map fun range =>
+              (range.1 + offset, range.2 + offset)⟩)
+          else none
         else if tok.hasText then some (idx + 1, ⟨true, []⟩)
         else none
       match afterName with

@@ -1,5 +1,5 @@
 extension LeanParser {
-    typealias BinarySearchArgumentPlan = LeanBinarySearchDefaultArgumentsPlan
+    typealias BinarySearchArgumentPlan = LeanBindings.Runtime.BinarySearchDefaultArguments.Plan
 
     private static let binarySearchDefaultArgumentsBinding =
         BinarySearchDefaultArgumentsScalar(resolve: resolveFeatureSymbol)

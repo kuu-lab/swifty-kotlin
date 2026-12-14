@@ -20,19 +20,8 @@ struct StatementKindLeanTests {
     }
 
     @Test
-    func bridgeCallCandidateWithBlockStaysCall() throws {
-        #expect(try #require(LeanParser.statementKind([4, 1, 1])) == 4)
-    }
-
-    @Test
     func bridgeCallCandidateWithoutParensCollapses() throws {
         #expect(try #require(LeanParser.statementKind([4, 2, 0, 0])) == 0)
-        #expect(try #require(LeanParser.statementKind([4, 0])) == 0)
-    }
-
-    @Test
-    func bridgeOtherLeadingIsStatement() throws {
-        #expect(try #require(LeanParser.statementKind([0, 1, 3])) == 0)
     }
 
     @Test

@@ -79,13 +79,13 @@ extension CallTypeChecker {
             }
         }
 
-        let operation: LeanStdlibComparisonCallOperation? = switch ctx.interner.resolve(calleeName) {
+        let operation: LeanBindings.StdlibComparisonCall.Operation? = switch ctx.interner.resolve(calleeName) {
         case "maxOf": .maxOf
         case "minOf": .minOf
         default: nil
         }
         let types = ctx.sema.types
-        let numericType: LeanStdlibComparisonCallNumericType? = switch resolvedParamType {
+        let numericType: LeanBindings.StdlibComparisonCall.NumericType? = switch resolvedParamType {
         case types.intType: .int
         case types.longType: .long
         case types.doubleType: .double
@@ -140,23 +140,25 @@ final class FlowBuilderInferenceSession {
     }
 
     func elementType(types: TypeSystem) -> TypeID {
-        expectedElementType ?? (emittedTypes.isEmpty ? types.anyType : types.lub(emittedTypes))
+        switch LeanParser.flowBuilderElementPlan(
+            preferred: expectedElementType, projection: nil, hasEmissions: !emittedTypes.isEmpty
+        ) {
+        case let .fixed(type): return type
+        case .joinEmissions: return types.lub(emittedTypes)
+        case .noEvidence: return types.anyType
+        }
     }
 }
 
 extension CallTypeChecker {
     func flowBuilderEmitHasReceiverMember(ctx: TypeInferenceContext, locals: LocalBindings) -> Bool {
-        // Only a receiver introduced inside the builder lambda shadows the
-        // FlowCollector. When `this` is still the receiver from the `flow { }`
-        // boundary — e.g. the enclosing class, which
-        // `syncingImplicitReceiver` can restore over the synthetic Any
-        // placeholder — its `emit` member does not take precedence.
-        if let session = ctx.flowBuilderInference,
-           locals[ctx.interner.intern("this")]?.symbol == session.outerThisSymbol
-        {
-            return false
-        }
-        guard let receiverType = ctx.implicitReceiverType else { return false }
+        let session = ctx.flowBuilderInference
+        guard LeanParser.shouldLookupFlowBuilderEmit(
+            hasSession: session != nil,
+            hasReceiver: ctx.implicitReceiverType != nil,
+            currentThis: locals[ctx.interner.intern("this")]?.symbol,
+            outerThis: session?.outerThisSymbol
+        ), let receiverType = ctx.implicitReceiverType else { return false }
         return !driver.helpers.collectMemberFunctionCandidates(
             named: ctx.interner.intern("emit"),
             receiverType: ctx.sema.types.makeNonNullable(receiverType),
@@ -175,19 +177,25 @@ extension CallTypeChecker {
         ]
     }
 
-    func flowBuilderElementType(_ type: TypeID?, ctx: TypeInferenceContext) -> TypeID? {
+    func flowBuilderElementEvidence(
+        from type: TypeID?,
+        explicit: TypeID? = nil,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let result = LeanParser.flowBuilderElementPlan(
+            preferred: explicit, projection: flowBuilderProjection(type, ctx: ctx), hasEmissions: false
+        )
+        guard case let .fixed(type) = result else { return nil }
+        return type
+    }
+
+    private func flowBuilderProjection(_ type: TypeID?, ctx: TypeInferenceContext) -> TypeArg? {
         guard let type,
               case let .classType(classType) = ctx.sema.types.kind(of: type),
               let symbol = ctx.sema.symbols.symbol(classType.classSymbol),
-              symbol.fqName == ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern),
-              let argument = classType.args.first
+              symbol.fqName == ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern)
         else { return nil }
-        switch argument {
-        case let .invariant(type), let .in(type), let .out(type):
-            return type
-        case .star:
-            return nil
-        }
+        return classType.args.first
     }
 
     func recordFlowBuilderEmission(_ type: TypeID, range: SourceRange?, ctx: TypeInferenceContext) {
@@ -214,8 +222,8 @@ extension CallTypeChecker {
               ctx.sema.symbols.functionSignature(for: symbol.id)?.receiverType == nil,
               let argumentIndex = binding.parameterMapping.first(where: { $0.value == 0 })?.key,
               args.indices.contains(argumentIndex),
-              let elementType = flowBuilderElementType(
-                  ctx.sema.bindings.exprType(for: args[argumentIndex].expr), ctx: ctx
+              let elementType = flowBuilderElementEvidence(
+                  from: ctx.sema.bindings.exprType(for: args[argumentIndex].expr), ctx: ctx
               )
         else { return }
         recordFlowBuilderEmission(elementType, range: ctx.ast.arena.exprRange(id), ctx: ctx)
@@ -800,17 +808,39 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> Bool {
         let interner = ctx.interner
-        let package = ["kotlin", "random"].map(interner.intern)
-        guard Array(symbol.fqName.dropLast()) == package,
-              ["nextUInt", "nextULong"].map(interner.intern).contains(symbol.name)
+        guard symbol.fqName.count == 3,
+              symbol.fqName[0] == interner.intern("kotlin"),
+              symbol.fqName[1] == interner.intern("random"),
+              symbol.name == interner.intern("nextUInt") || symbol.name == interner.intern("nextULong")
         else { return true }
         guard let file = ctx.currentASTFile else { return false }
-        if file.packageFQName == package { return true }
-        return file.imports.contains { importDecl in
-            if importDecl.path == package, importDecl.alias == nil { return true }
-            return !importDecl.isWildcard && importDecl.path == symbol.fqName
-                && (importDecl.alias ?? symbol.name) == calleeName
+
+        let filePackage = file.packageFQName
+        let (filePackageFirst, filePackageSecond) = filePackage.count == 2
+            ? (encodeName(filePackage[0]), encodeName(filePackage[1]))
+            : (0, 0)
+        var imports: [UInt64] = []
+        for declaration in file.imports where (2 ... 3).contains(declaration.path.count) {
+            imports.append(encodeName(declaration.path[0]))
+            imports.append(encodeName(declaration.path[1]))
+            imports.append(declaration.path.count == 3 ? encodeName(declaration.path[2]) : 0)
+            imports.append(declaration.alias.map(encodeName) ?? 0)
+            imports.append(declaration.isWildcard ? 1 : 0)
         }
+        return requireLeanResult(LeanParser.runScan(UnsignedRandomExtensionVisibilityInput(
+            imports: imports,
+            filePackageFirst: filePackageFirst,
+            filePackageSecond: filePackageSecond,
+            packageFirst: encodeName(symbol.fqName[0]),
+            packageSecond: encodeName(symbol.fqName[1]),
+            pathMember: encodeName(symbol.fqName[2]),
+            declarationName: encodeName(symbol.name),
+            calleeName: encodeName(calleeName)
+        ))).visible
+    }
+
+    private func encodeName(_ name: InternedString) -> UInt64 {
+        UInt64(UInt32(bitPattern: name.rawValue)) + 1
     }
 }
 

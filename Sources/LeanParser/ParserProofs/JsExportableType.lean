@@ -71,23 +71,66 @@ def isExportable (bytes : List UInt8) (nodeCount edgeCount : Nat) : Bool :=
     let results := evaluateNodes edges [] nodes
     nodeCount > 0 && results.getD (nodeCount - 1) false
 
-theorem unit_depends_on_position_instance :
-    nodeAccepted ⟨kindUnit, 1, 0, 0⟩ [] [] = true ∧
-    nodeAccepted ⟨kindUnit, 0, 0, 0⟩ [] [] = false := by native_decide
+theorem unit_depends_on_position
+    (allowUnit childStart childCount : Nat) (results : List Bool) (edges : List Nat) :
+    nodeAccepted ⟨kindUnit, allowUnit, childStart, childCount⟩ results edges = (allowUnit != 0) := by
+  simp [nodeAccepted, kindUnit]
 
-theorem exported_array_and_class_children_are_recursive_instance :
-    let stringNode : TypeNode := ⟨kindString, 0, 0, 0⟩
-    let arrayNode : TypeNode := ⟨kindKotlinArray, 0, 0, 1⟩
-    let exportedNode : TypeNode := ⟨kindExportedClass, 0, 1, 1⟩
-    evaluateNodes [0, 1] [] [stringNode, arrayNode, exportedNode] = [true, true, true] := by native_decide
+theorem childrenPass_eq_true_iff
+    (results : List Bool) (edges : List Nat) (start count : Nat) :
+    childrenPass results edges start count = true ↔
+      ∀ offset < count, results.getD (edges.getD (start + offset) 65535) false = true := by
+  simp [childrenPass, List.all_eq_true]
 
-theorem unexported_star_and_function_input_unit_are_rejected_instance :
-    nodeAccepted ⟨15, 0, 0, 0⟩ [] [] = false ∧
-    nodeAccepted ⟨18, 0, 0, 0⟩ [] [] = false ∧
-    evaluateNodes [0, 1] [] [⟨kindUnit, 0, 0, 0⟩, ⟨kindString, 0, 0, 0⟩, ⟨kindFunction, 0, 0, 2⟩] =
-      [false, true, false] := by native_decide
+theorem exported_array_and_class_children_are_recursive
+    (node : TypeNode) (results : List Bool) (edges : List Nat)
+    (hKind : node.kind = kindKotlinArray ∨ node.kind = kindExportedClass ∨ node.kind = kindFunction) :
+    nodeAccepted node results edges = childrenPass results edges node.childStart node.childCount := by
+  rcases hKind with h | h | h <;>
+    simp [nodeAccepted, h, kindUnit, kindAny, kindString, kindTypeParam,
+      kindExportablePrimitive, kindPrimitiveArray, kindKotlinArray, kindExportedClass, kindFunction]
 
-theorem cycle_uses_current_rule_instance :
-    nodeAccepted ⟨kindCycle, 0, 0, 0⟩ [] [] = true := by native_decide
+theorem failing_child_rejects_recursive_node
+    (node : TypeNode) (results : List Bool) (edges : List Nat) (offset : Nat)
+    (hKind : node.kind = kindKotlinArray ∨ node.kind = kindExportedClass ∨ node.kind = kindFunction)
+    (hOffset : offset < node.childCount)
+    (hFail : results.getD (edges.getD (node.childStart + offset) 65535) false = false) :
+    nodeAccepted node results edges = false := by
+  rw [exported_array_and_class_children_are_recursive node results edges hKind]
+  cases hPass : childrenPass results edges node.childStart node.childCount with
+  | false => rfl
+  | true =>
+    have hAll := (childrenPass_eq_true_iff results edges node.childStart node.childCount).mp hPass
+    have hTrue := hAll offset hOffset
+    rw [hFail] at hTrue
+    contradiction
+
+theorem unknown_kind_is_rejected
+    (node : TypeNode) (results : List Bool) (edges : List Nat)
+    (hUnit : node.kind ≠ kindUnit)
+    (hAny : node.kind ≠ kindAny)
+    (hString : node.kind ≠ kindString)
+    (hTypeParam : node.kind ≠ kindTypeParam)
+    (hPrim : node.kind ≠ kindExportablePrimitive)
+    (hPrimArr : node.kind ≠ kindPrimitiveArray)
+    (hKtArr : node.kind ≠ kindKotlinArray)
+    (hExported : node.kind ≠ kindExportedClass)
+    (hFun : node.kind ≠ kindFunction)
+    (hCycle : node.kind ≠ kindCycle) :
+    nodeAccepted node results edges = false := by
+  simp [nodeAccepted, hUnit, hAny, hString, hTypeParam, hPrim, hPrimArr, hKtArr, hExported, hFun, hCycle]
+
+theorem cycle_uses_current_rule
+    (allowUnit childStart childCount : Nat) (results : List Bool) (edges : List Nat) :
+    nodeAccepted ⟨kindCycle, allowUnit, childStart, childCount⟩ results edges = true := by
+  simp [nodeAccepted, kindUnit, kindAny, kindString, kindTypeParam,
+    kindExportablePrimitive, kindPrimitiveArray, kindKotlinArray, kindExportedClass,
+    kindFunction, kindCycle]
+
+theorem isExportable_rejects_length_mismatch
+    (bytes : List UInt8) (nodeCount edgeCount : Nat)
+    (hLen : bytes.length ≠ nodeCount * nodeWidth + edgeCount * edgeWidth) :
+    isExportable bytes nodeCount edgeCount = false := by
+  simp [isExportable, hLen]
 
 end ParserProofs.JsExportableType

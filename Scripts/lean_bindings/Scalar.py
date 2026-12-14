@@ -2,10 +2,22 @@
 import hashlib
 import json
 
-from TypeSchema import enum_raw_type, is_enum, is_option, lean_type_name, swift_enum_name
+from FieldTypes import (
+    enum_bit_width,
+    enum_raw_type,
+    is_enum,
+    is_option,
+    lean_ctor_name,
+    lean_ident,
+    lean_qualified_name,
+    option_enum_bit_width,
+    option_enum_raw_type,
+    swift_enum_type,
+    swift_ident,
+)
 
 WIDTH = {f"UInt{bits}": bits for bits in (8, 16, 32, 64)}
-CARRIER_MAX = {
+SENTINEL = {
     "UInt8": "0xff",
     "UInt16": "0xffff",
     "UInt32": "0xffffffff",
@@ -13,195 +25,35 @@ CARRIER_MAX = {
 }
 
 
-def scalar_input_wire_type(typ):
+def scalar_input_supported(typ):
     if isinstance(typ, str):
-        if typ in WIDTH:
-            return typ
-        if typ == "Bool":
-            return "UInt8"
-        return None
+        return typ == "Bool" or typ in WIDTH
     if is_enum(typ):
-        return enum_raw_type(len(typ["cases"]))
+        return True
     if is_option(typ):
         inner = typ["inner"]
-        if inner == "Bool":
-            return "UInt8"
-        if inner == "UInt8":
-            return "UInt16"
-        if inner == "UInt16":
-            return "UInt32"
-        if inner == "UInt32":
-            return "UInt64"
-        if is_enum(inner):
-            return enum_raw_type(len(inner["cases"]) + 1)
-    return None
+        return (isinstance(inner, str) and (inner == "Bool" or inner in WIDTH)) or is_enum(inner)
+    return False
 
 
-def scalar_output_bits(typ):
+def scalar_output_bit_width(typ):
     if isinstance(typ, str):
-        if typ in WIDTH:
-            return WIDTH[typ]
         if typ == "Bool":
             return 1
-        return None
+        return WIDTH.get(typ)
     if is_enum(typ):
-        count = len(typ["cases"])
-        return max(1, (count - 1).bit_length())
+        return enum_bit_width(len(typ["cases"]))
     if is_option(typ):
         inner = typ["inner"]
-        if inner == "Bool":
-            return 2
-        if inner in ("UInt8", "UInt16", "UInt32"):
-            return WIDTH[inner] + 1
+        if isinstance(inner, str):
+            if inner == "Bool":
+                return 2
+            if inner in WIDTH:
+                return 1 + WIDTH[inner]
+            return None
         if is_enum(inner):
-            return len(inner["cases"]).bit_length()
+            return option_enum_bit_width(len(inner["cases"]))
     return None
-
-
-def lean_scalar_input_decoder(field, typ, wire_type):
-    target_type = lean_type_name(typ)
-    fn_name = f"decode_{field}"
-    if typ == "Bool":
-        return fn_name, [
-            f"@[inline] private def {fn_name} : {wire_type} → Option Bool",
-            "  | 0 => some false",
-            "  | 1 => some true",
-            "  | _ => none",
-        ]
-    if is_enum(typ):
-        enum_name = typ["name"]
-        lines = [f"@[inline] private def {fn_name} : {wire_type} → Option {enum_name}"]
-        for index, case in enumerate(typ["cases"]):
-            lines.append(f"  | {index} => some {enum_name}.{case}")
-        lines.append("  | _ => none")
-        return fn_name, lines
-    if is_option(typ):
-        inner = typ["inner"]
-        if inner == "Bool":
-            return fn_name, [
-                f"@[inline] private def {fn_name} : {wire_type} → Option (Option Bool)",
-                "  | 0 => some none",
-                "  | 1 => some (some false)",
-                "  | 2 => some (some true)",
-                "  | _ => none",
-            ]
-        if inner in ("UInt8", "UInt16", "UInt32"):
-            limit = 1 << WIDTH[inner]
-            return fn_name, [
-                f"@[inline] private def {fn_name} (raw : {wire_type}) : Option ({target_type}) :=",
-                f"  if raw == 0 then some none else if raw <= {limit} then some (some (raw - 1).to{inner}) else none",
-            ]
-        if is_enum(inner):
-            enum_name = inner["name"]
-            lines = [f"@[inline] private def {fn_name} : {wire_type} → Option ({target_type})",
-                     "  | 0 => some none"]
-            for index, case in enumerate(inner["cases"]):
-                lines.append(f"  | {index + 1} => some (some {enum_name}.{case})")
-            lines.append("  | _ => none")
-            return fn_name, lines
-    raise ValueError(f"unsupported scalar input decoder for {field}: {typ}")
-
-
-def lean_scalar_output_pack_expr(field, typ, carrier):
-    if isinstance(typ, str):
-        if typ in WIDTH:
-            return f"result.{field}.to{carrier}"
-        if typ == "Bool":
-            return f"(if result.{field} then (1 : {carrier}) else 0)"
-    if is_enum(typ):
-        arms = " ".join(
-            f"| .{case} => ({index} : {carrier})" if index == 0 else f"| .{case} => {index}"
-            for index, case in enumerate(typ["cases"])
-        )
-        return f"(match result.{field} with {arms})"
-    if is_option(typ):
-        inner = typ["inner"]
-        if inner == "Bool":
-            return f"(match result.{field} with | none => (0 : {carrier}) | some false => 1 | some true => 2)"
-        if inner in ("UInt8", "UInt16", "UInt32"):
-            return f"(match result.{field} with | none => (0 : {carrier}) | some v => v.to{carrier} + 1)"
-        if is_enum(inner):
-            arms = " ".join(f"| some .{case} => {index + 1}" for index, case in enumerate(inner["cases"]))
-            return f"(match result.{field} with | none => (0 : {carrier}) {arms})"
-    raise ValueError(f"unsupported scalar output packing for {field}: {typ}")
-
-
-def swift_scalar_input_arg(field, typ, wire_type):
-    if isinstance(typ, str):
-        if typ in WIDTH:
-            return f"row.{field}"
-        if typ == "Bool":
-            return f"(row.{field} ? UInt8(1) : UInt8(0))"
-    if is_enum(typ):
-        return f"row.{field}.rawValue"
-    if is_option(typ):
-        inner = typ["inner"]
-        if inner == "Bool":
-            return f"(row.{field}.map {{ $0 ? UInt8(2) : UInt8(1) }} ?? 0)"
-        if inner in ("UInt8", "UInt16", "UInt32"):
-            return f"(row.{field}.map {{ {wire_type}($0) + 1 }} ?? 0)"
-        if is_enum(inner):
-            return f"(row.{field}.map {{ {wire_type}($0.rawValue) + 1 }} ?? 0)"
-    raise ValueError(f"unsupported Swift scalar input for {field}: {typ}")
-
-
-def swift_scalar_output_decode(field, typ, source, bits):
-    mask = (1 << bits) - 1
-    if isinstance(typ, str):
-        if typ in WIDTH:
-            return [], f"{field}: {typ}(truncatingIfNeeded: {source})"
-        if typ == "Bool":
-            return [], f"{field}: (({source}) & 1) != 0"
-    if is_enum(typ):
-        enum_name = swift_enum_name(typ["name"])
-        raw_type = enum_raw_type(len(typ["cases"]))
-        stmts = [
-            f"        guard let {field} = {enum_name}(rawValue: {raw_type}(truncatingIfNeeded: ({source}) & {mask})) else {{ return nil }}"
-        ]
-        return stmts, f"{field}: {field}"
-    if is_option(typ):
-        inner = typ["inner"]
-        if inner == "Bool":
-            stmts = [
-                f"        let {field}: Bool?",
-                f"        switch ({source}) & 3 {{",
-                f"        case 0: {field} = nil",
-                f"        case 1: {field} = false",
-                f"        case 2: {field} = true",
-                "        default: return nil",
-                "        }",
-            ]
-            return stmts, f"{field}: {field}"
-        if inner in ("UInt8", "UInt16", "UInt32"):
-            limit = 1 << WIDTH[inner]
-            stmts = [
-                f"        let {field}Raw = ({source}) & {mask}",
-                f"        let {field}: {inner}?",
-                f"        if {field}Raw == 0 {{",
-                f"            {field} = nil",
-                f"        }} else if {field}Raw <= {limit} {{",
-                f"            {field} = {inner}(truncatingIfNeeded: {field}Raw - 1)",
-                "        } else {",
-                "            return nil",
-                "        }",
-            ]
-            return stmts, f"{field}: {field}"
-        if is_enum(inner):
-            enum_name = swift_enum_name(inner["name"])
-            raw_type = enum_raw_type(len(inner["cases"]))
-            stmts = [
-                f"        let {field}Raw = ({source}) & {mask}",
-                f"        let {field}: {enum_name}?",
-                f"        if {field}Raw == 0 {{",
-                f"            {field} = nil",
-                f"        }} else if let decoded = {enum_name}(rawValue: {raw_type}(truncatingIfNeeded: {field}Raw - 1)) {{",
-                f"            {field} = decoded",
-                "        } else {",
-                "            return nil",
-                "        }",
-            ]
-            return stmts, f"{field}: {field}"
-    raise ValueError(f"unsupported Swift scalar output for {field}: {typ}")
 
 
 def generate_scalars(operations, out):
@@ -209,24 +61,38 @@ def generate_scalars(operations, out):
     lean = []
     c = ['#include "BridgeSupport.h"']
     swift = []
+    decode_enum_helpers = {}
+    decode_opt_enum_helpers = {}
+
+    def register_decode_enum(spec, carrier_in):
+        key = (spec["name"], carrier_in)
+        entry = decode_enum_helpers.get(key)
+        if entry is None:
+            helper = f"decodeEnum_{len(decode_enum_helpers)}"
+            decode_enum_helpers[key] = (helper, list(spec["cases"]))
+            return helper
+        return entry[0]
+
+    def register_decode_opt_enum(spec, carrier_in):
+        key = (spec["name"], carrier_in)
+        entry = decode_opt_enum_helpers.get(key)
+        if entry is None:
+            helper = f"decodeOptEnum_{len(decode_opt_enum_helpers)}"
+            decode_opt_enum_helpers[key] = (helper, list(spec["cases"]))
+            return helper
+        return entry[0]
+
     for operation in operations:
         op = operation["signature"]
         inputs = op["input"]["fields"]
         outputs = op["output"]["fields"]
-        input_wires = []
-        for field, typ in inputs:
-            wire_type = scalar_input_wire_type(typ)
-            if wire_type is None:
-                raise ValueError(f"unsupported scalar ABI for {op['function']}")
-            input_wires.append((field, typ, wire_type))
-        output_specs = []
-        for field, typ in outputs:
-            bits = scalar_output_bits(typ)
-            if bits is None:
-                raise ValueError(f"unsupported scalar ABI for {op['function']}")
-            output_specs.append((field, typ, bits))
-        bits = sum(b for _, _, b in output_specs)
-        # Reserve the all-ones value for a runtime initialization or input validation failure.
+        if any(not scalar_input_supported(typ) for _, typ in inputs):
+            raise ValueError(f"unsupported scalar ABI for {op['function']}")
+        output_widths = [scalar_output_bit_width(typ) for _, typ in outputs]
+        if any(width is None for width in output_widths):
+            raise ValueError(f"unsupported scalar ABI for {op['function']}")
+        bits = sum(output_widths)
+        # Reserve the all-ones value for a runtime initialization failure or rejected input.
         carrier = next((typ for typ, width in WIDTH.items() if width > bits), None)
         if carrier is None:
             raise ValueError(f"unsupported scalar ABI for {op['function']}")
@@ -236,81 +102,234 @@ def generate_scalars(operations, out):
         schema = json.dumps(["scalar-v1", op], sort_keys=True, separators=(",", ":"))
         symbol = "kswiftk_scalar_" + hashlib.sha256(schema.encode()).hexdigest()[:16]
         imports.add(operation["module"])
-        params = " ".join(f"({field} : {wire_type})" for field, _, wire_type in input_wires)
 
-        decoders = []
-        decoded_bindings = []
-        field_exprs = []
-        for field, typ, wire_type in input_wires:
+        lean_params = []
+        lean_fields = []
+        fallible = []
+        c_params = []
+        c_names = []
+        swift_entry_types = []
+        swift_call_args = []
+
+        for idx, (field, typ) in enumerate(inputs):
+            lean_f = lean_ident(field)
+            swift_f = swift_ident(field)
             if isinstance(typ, str) and typ in WIDTH:
-                field_exprs.append(f"{field} := {field}")
-            else:
-                fn_name, lines = lean_scalar_input_decoder(field, typ, wire_type)
-                decoders.extend(lines)
-                decoded_bindings.append((field, fn_name, f"{field}Val"))
-                field_exprs.append(f"{field} := {field}Val")
-        fields = ", ".join(field_exprs)
+                p = f"arg_{idx}"
+                lean_params.append(f"({p} : {typ})")
+                lean_fields.append(f"{lean_f} := {p}")
+                c_params.append(f"uint{WIDTH[typ]}_t {p}")
+                c_names.append(p)
+                swift_entry_types.append(typ)
+                swift_call_args.append(f"row.{swift_f}")
+            elif typ == "Bool":
+                p = f"arg_{idx}"
+                lean_params.append(f"({p} : UInt8)")
+                lean_fields.append(f"{lean_f} := ({p} != 0)")
+                c_params.append(f"uint8_t {p}")
+                c_names.append(p)
+                swift_entry_types.append("UInt8")
+                swift_call_args.append(f"row.{swift_f} ? 1 : 0")
+            elif is_enum(typ):
+                carrier_in = enum_raw_type(len(typ["cases"]))
+                helper = register_decode_enum(typ, carrier_in)
+                p = f"arg_{idx}"
+                var = f"decoded_{idx}"
+                lean_params.append(f"({p} : {carrier_in})")
+                fallible.append((var, f"ParserProofs.Runtime.TypedScalarHelpers.{helper} {p}"))
+                lean_fields.append(f"{lean_f} := {var}")
+                c_params.append(f"uint{WIDTH[carrier_in]}_t {p}")
+                c_names.append(p)
+                swift_entry_types.append(carrier_in)
+                swift_call_args.append(f"row.{swift_f}.rawValue")
+            elif is_option(typ):
+                inner = typ["inner"]
+                if inner == "Bool":
+                    p = f"arg_{idx}"
+                    var = f"decoded_{idx}"
+                    lean_params.append(f"({p} : UInt8)")
+                    fallible.append((
+                        var,
+                        f"(match {p} with | 0 => some none | 1 => some (some false) | 2 => some (some true) | _ => none)",
+                    ))
+                    lean_fields.append(f"{lean_f} := {var}")
+                    c_params.append(f"uint8_t {p}")
+                    c_names.append(p)
+                    swift_entry_types.append("UInt8")
+                    swift_call_args.append(f"row.{swift_f}.map {{ $0 ? 2 : 1 }} ?? 0")
+                elif is_enum(inner):
+                    carrier_in = option_enum_raw_type(len(inner["cases"]))
+                    helper = register_decode_opt_enum(inner, carrier_in)
+                    p = f"arg_{idx}"
+                    var = f"decoded_{idx}"
+                    lean_params.append(f"({p} : {carrier_in})")
+                    fallible.append((var, f"ParserProofs.Runtime.TypedScalarHelpers.{helper} {p}"))
+                    lean_fields.append(f"{lean_f} := {var}")
+                    c_params.append(f"uint{WIDTH[carrier_in]}_t {p}")
+                    c_names.append(p)
+                    swift_entry_types.append(carrier_in)
+                    swift_call_args.append(f"row.{swift_f}.map {{ {carrier_in}($0.rawValue) + 1 }} ?? 0")
+                else:
+                    p_has = f"arg_{idx}_has"
+                    p_val = f"arg_{idx}_val"
+                    var = f"decoded_{idx}"
+                    lean_params.append(f"({p_has} : UInt8)")
+                    lean_params.append(f"({p_val} : {inner})")
+                    fallible.append((
+                        var,
+                        f"(match {p_has}, {p_val} with | 0, 0 => some none | 1, v => some (some v) | _, _ => none)",
+                    ))
+                    lean_fields.append(f"{lean_f} := {var}")
+                    c_params.append(f"uint8_t {p_has}")
+                    c_params.append(f"uint{WIDTH[inner]}_t {p_val}")
+                    c_names.extend([p_has, p_val])
+                    swift_entry_types.extend(["UInt8", inner])
+                    swift_call_args.extend([f"row.{swift_f} != nil ? 1 : 0", f"row.{swift_f} ?? 0"])
 
         offset = 0
         packed = []
-        decode_stmts = []
-        decoded_args = []
-        for field, typ, field_bits in output_specs:
-            value = lean_scalar_output_pack_expr(field, typ, carrier)
-            packed.append(f"({value} <<< {offset})" if offset else value)
-            source = f"raw >> {offset}" if offset else "raw"
-            stmts, arg = swift_scalar_output_decode(field, typ, source, field_bits)
-            decode_stmts.extend(stmts)
-            decoded_args.append(arg)
-            offset += field_bits
+        swift_decode_lines = []
+        swift_ctor_args = []
+        for idx, ((field, typ), width) in enumerate(zip(outputs, output_widths)):
+            lean_f = lean_ident(field)
+            shifted = f"(raw >> {offset})" if offset else "raw"
+            mask = hex((1 << width) - 1)
+            var = f"decoded_{idx}"
+
+            if isinstance(typ, str) and typ in WIDTH:
+                expr = f"result.{lean_f}.to{carrier}"
+                swift_decode_lines.append(f"        let {var} = {typ}(truncatingIfNeeded: {shifted})")
+            elif typ == "Bool":
+                expr = f"(if result.{lean_f} then (1 : {carrier}) else 0)"
+                swift_decode_lines.append(f"        let {var} = ({shifted} & 1) != 0")
+            elif is_enum(typ):
+                arms = " ".join(
+                    f"| {lean_ctor_name(typ['name'], case)} => ({case_idx} : {carrier})"
+                    for case_idx, case in enumerate(typ["cases"])
+                )
+                expr = f"(match result.{lean_f} with {arms})"
+                raw_type = enum_raw_type(len(typ["cases"]))
+                enum_type = swift_enum_type(typ["name"])
+                swift_decode_lines.append(
+                    f"        guard let {var} = {enum_type}(rawValue: {raw_type}(truncatingIfNeeded: {shifted} & {mask})) else {{ return nil }}"
+                )
+            elif is_option(typ):
+                inner = typ["inner"]
+                if inner == "Bool":
+                    expr = (
+                        f"(match result.{lean_f} with"
+                        f" | none => (0 : {carrier})"
+                        f" | some false => (1 : {carrier})"
+                        f" | some true => (2 : {carrier}))"
+                    )
+                    swift_decode_lines += [
+                        f"        let {var}: Bool?",
+                        f"        switch {shifted} & 0x3 {{",
+                        f"        case 0: {var} = nil",
+                        f"        case 1: {var} = false",
+                        f"        case 2: {var} = true",
+                        "        default: return nil",
+                        "        }",
+                    ]
+                elif is_enum(inner):
+                    arms = " ".join(
+                        f"| some {lean_ctor_name(inner['name'], case)} => ({case_idx + 1} : {carrier})"
+                        for case_idx, case in enumerate(inner["cases"])
+                    )
+                    expr = f"(match result.{lean_f} with | none => (0 : {carrier}) {arms})"
+                    raw_type = enum_raw_type(len(inner["cases"]))
+                    enum_type = swift_enum_type(inner["name"])
+                    swift_decode_lines += [
+                        f"        let {var}: {enum_type}?",
+                        f"        let raw_{idx} = {shifted} & {mask}",
+                        f"        if raw_{idx} == 0 {{",
+                        f"            {var} = nil",
+                        "        } else {",
+                        f"            guard let value = {enum_type}(rawValue: {raw_type}(truncatingIfNeeded: raw_{idx} - 1)) else {{ return nil }}",
+                        f"            {var} = value",
+                        "        }",
+                    ]
+                else:
+                    expr = (
+                        f"(match result.{lean_f} with"
+                        f" | none => (0 : {carrier})"
+                        f" | some v => (1 : {carrier}) ||| (v.to{carrier} <<< (1 : {carrier})))"
+                    )
+                    payload_shifted = f"raw >> {offset + 1}"
+                    swift_decode_lines += [
+                        f"        let {var}: {inner}?",
+                        f"        if ({shifted} & 1) == 0 {{",
+                        f"            guard {inner}(truncatingIfNeeded: {payload_shifted}) == 0 else {{ return nil }}",
+                        f"            {var} = nil",
+                        "        } else {",
+                        f"            {var} = {inner}(truncatingIfNeeded: {payload_shifted})",
+                        "        }",
+                    ]
+
+            packed.append(f"((({expr}) : {carrier}) <<< ({offset} : {carrier}))" if offset else expr)
+            swift_ctor_args.append(f"{field}: {var}")
+            offset += width
+
         # Packing inside each match arm avoids allocating the intermediate Lean record.
         result_type = op["output"]["name"]
-        lean += [f"namespace ParserProofs.Runtime.{feature}",
-                 f"@[inline] private def packScalar (result : {result_type}) : {carrier} :=",
-                 "  " + " ||| ".join(packed)]
-        lean.extend(decoders)
-        lean += [f"@[export {symbol}_compute]",
-                 f"def scalar {params} : {carrier} :="]
-        body_proof = [
-            f"(show {{word : {carrier} // word = packScalar ({function} {{ {fields} }})}} from by",
-            f"  unfold {function}",
-            "  try dsimp only",
-            "  first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val",
+        params_str = " ".join(lean_params)
+        fields_str = ", ".join(lean_fields)
+        body_indent = "    " if fallible else "  "
+        compute_body = [
+            f"{body_indent}(show {{word : {carrier} // word = packScalar ({function} {{ {fields_str} }})}} from by",
+            f"{body_indent}  unfold {function}",
+            f"{body_indent}  try dsimp only",
+            f"{body_indent}  first | (split <;> exact ⟨_, rfl⟩) | exact ⟨_, rfl⟩).val",
         ]
-        if decoded_bindings:
-            scrutinees = ", ".join(f"{fn_name} {field}" for field, fn_name, _ in decoded_bindings)
-            patterns = ", ".join(f"some {val}" for _, _, val in decoded_bindings)
-            wildcards = ", ".join("_" for _ in decoded_bindings)
-            lean.append(f"  match {scrutinees} with")
-            lean.append(f"  | {patterns} =>")
-            lean.extend("    " + line for line in body_proof)
-            lean.append(f"  | {wildcards} => {CARRIER_MAX[carrier]}")
+        lean += [
+            f"namespace ParserProofs.Runtime.{feature}",
+            f"@[inline] private def packScalar (result : {result_type}) : {carrier} :=",
+            "  " + " ||| ".join(packed),
+            f"@[export {symbol}_compute]",
+            f"def scalar {params_str} : {carrier} :=",
+        ]
+        if fallible:
+            match_exprs = ", ".join(expr for _, expr in fallible)
+            some_pats = ", ".join(f"some {var}" for var, _ in fallible)
+            none_pats = "none" if len(fallible) == 1 else ", ".join("_" for _ in fallible)
+            lean.append(f"  match {match_exprs} with")
+            lean.append(f"  | {some_pats} =>")
+            lean.extend(compute_body)
+            lean.append(f"  | {none_pats} => {SENTINEL[carrier]}")
         else:
-            lean.extend("  " + line for line in body_proof)
+            lean.extend(compute_body)
         lean.append(f"end ParserProofs.Runtime.{feature}")
 
         ctype = f"uint{WIDTH[carrier]}_t"
-        args = ", ".join(f"uint{WIDTH[wire_type]}_t {field}" for field, _, wire_type in input_wires)
-        names = ", ".join(field for field, _, _ in input_wires)
-        c += [f"extern {ctype} {symbol}_compute({args});",
-              f"{ctype} {symbol}({args}) {{",
-              f"    if (!kswiftk_lean_bridge_prepare_thread()) return UINT{WIDTH[carrier]}_MAX;",
-              f"    return {symbol}_compute({names});", "}"]
+        args = ", ".join(c_params)
+        names = ", ".join(c_names)
+        c += [
+            f"extern {ctype} {symbol}_compute({args});",
+            f"{ctype} {symbol}({args}) {{",
+            f"    if (!kswiftk_lean_bridge_prepare_thread()) return UINT{WIDTH[carrier]}_MAX;",
+            f"    return {symbol}_compute({names});",
+            "}",
+        ]
 
-        types = ", ".join(wire_type for _, _, wire_type in input_wires)
-        members = ", ".join(swift_scalar_input_arg(field, typ, wire_type) for field, typ, wire_type in input_wires)
-        swift += [f"struct {feature}Scalar: Sendable {{",
-                  f"    private typealias Entry = @convention(c) ({types}) -> {carrier}",
-                  "    private let entry: Entry",
-                  "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
-                  f'        guard let address = resolve("{symbol}") else {{ return nil }}',
-                  "        entry = unsafeBitCast(address, to: Entry.self)", "    }",
-                  f"    func call(_ row: {feature}Input) -> {feature}Result? {{",
-                  f"        let raw = entry({members})",
-                  "        guard raw != .max else { return nil }"]
-        swift.extend(decode_stmts)
-        swift += [f"        return {feature}Result(" + ", ".join(decoded_args) + ")",
-                  "    }", "}"]
+        types = ", ".join(swift_entry_types)
+        members = ", ".join(swift_call_args)
+        swift += [
+            f"struct {feature}Scalar: Sendable {{",
+            f"    private typealias Entry = @convention(c) ({types}) -> {carrier}",
+            "    private let entry: Entry",
+            "    init?(resolve: (String) -> UnsafeMutableRawPointer?) {",
+            f'        guard let address = resolve("{symbol}") else {{ return nil }}',
+            "        entry = unsafeBitCast(address, to: Entry.self)",
+            "    }",
+            f"    func call(_ row: {feature}Input) -> {feature}Result? {{",
+            f"        let raw = entry({members})",
+            "        guard raw != .max else { return nil }",
+        ] + swift_decode_lines + [
+            f"        return {feature}Result(" + ", ".join(swift_ctor_args) + ")",
+            "    }",
+            "}",
+        ]
+
     names = [op["signature"]["function"].split(".")[-2] for op in operations]
     swift += ["", "struct LeanScalarBindings: Sendable {"]
     for name in names:
@@ -321,7 +340,26 @@ def generate_scalars(operations, out):
         swift.append(f"        guard let {member} = {name}Scalar(resolve: resolve) else {{ return nil }}")
         swift.append(f"        self.{member} = {member}")
     swift += ["    }", "}"]
+
+    helper_lines = []
+    if decode_enum_helpers or decode_opt_enum_helpers:
+        helper_lines.append("namespace ParserProofs.Runtime.TypedScalarHelpers")
+        for (enum_name, carrier_in), (helper, cases) in decode_enum_helpers.items():
+            qname = lean_qualified_name(enum_name)
+            helper_lines.append(f"def {helper} : {carrier_in} → Option {qname}")
+            for idx, case in enumerate(cases):
+                helper_lines.append(f"  | {idx} => some {lean_ctor_name(enum_name, case)}")
+            helper_lines.append("  | _ => none")
+        for (enum_name, carrier_in), (helper, cases) in decode_opt_enum_helpers.items():
+            qname = lean_qualified_name(enum_name)
+            helper_lines.append(f"def {helper} : {carrier_in} → Option (Option {qname})")
+            helper_lines.append("  | 0 => some none")
+            for idx, case in enumerate(cases):
+                helper_lines.append(f"  | {idx + 1} => some (some {lean_ctor_name(enum_name, case)})")
+            helper_lines.append("  | _ => none")
+        helper_lines.append("end ParserProofs.Runtime.TypedScalarHelpers")
+
     lean_imports = [f"import {module}" for module in sorted(imports, reverse=True)]
-    (out / "TypedScalar.lean").write_text("\n".join(lean_imports + lean) + "\n")
+    (out / "TypedScalar.lean").write_text("\n".join(lean_imports + helper_lines + lean) + "\n")
     (out / "TypedScalar.c").write_text("\n".join(c) + "\n")
     (out / "Scalar.swift").write_text("\n".join(swift) + "\n")
