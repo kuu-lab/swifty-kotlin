@@ -426,30 +426,31 @@ extension NativeEmitter.FunctionEmissionContext {
         }
 
         if calleeName == "kk_channel_receive" {
-            let outValueSlot = stringAggregateBridge.buildEntrySlot(name: "channel_out_value_\(instructionIndex)")
-            if let outValueSlot {
-                _ = bindings.buildStore(builder, value: zeroValue, pointer: outValueSlot)
-            }
+            let receivePlan = LeanChannelReceiveCallPlanner.plan(
+                argumentCount: argumentValues.count,
+                usesThrownChannel: usesThrownChannel
+            )
             var receiveArgs = argumentValues
-            // Some unresolved explicit `Channel.receive()` calls reach this
-            // bridge with only the channel handle. The runtime ABI always
-            // reserves its second argument for a continuation, so preserve
-            // the null placeholder used by the ordinary member-call path.
-            if receiveArgs.count == 1 {
+            if receivePlan.contains(.appendContinuationPlaceholder) {
                 receiveArgs.append(zeroValue)
             }
-            receiveArgs.append(outValueSlot ?? nullThrownPointer)
+            var outValueSlot: LLVMCAPIBindings.LLVMValueRef?
+            if receivePlan.contains(.appendOutValueSlot) {
+                outValueSlot = stringAggregateBridge.buildEntrySlot(name: "channel_out_value_\(instructionIndex)")
+                if let outValueSlot {
+                    _ = bindings.buildStore(builder, value: zeroValue, pointer: outValueSlot)
+                }
+                receiveArgs.append(outValueSlot ?? nullThrownPointer)
+            }
             var thrownSlotPointer: LLVMCAPIBindings.LLVMValueRef?
-            if usesThrownChannel {
+            if receivePlan.contains(.allocateOutThrownSlot) {
                 if let thrownSlot = stringAggregateBridge.buildEntrySlot(name: "thrown_slot_\(instructionIndex)") {
                     _ = bindings.buildStore(builder, value: zeroValue, pointer: thrownSlot)
-                    receiveArgs.append(thrownSlot)
                     thrownSlotPointer = thrownSlot
-                } else {
-                    receiveArgs.append(nullThrownPointer)
                 }
-            } else {
-                receiveArgs.append(nullThrownPointer)
+            }
+            if receivePlan.contains(.appendOutThrownArgument) {
+                receiveArgs.append(thrownSlotPointer ?? nullThrownPointer)
             }
             if let receiveFunction = declareExternalFunction(
                 named: "kk_channel_receive",
