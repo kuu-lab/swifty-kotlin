@@ -480,7 +480,7 @@ extension BuildASTPhase.ExpressionParser {
 
     private func leanDestructuringScan(_ inner: ArraySlice<Token>) -> LeanParser.LambdaDestructuringScan? {
         let tokens = Array(inner)
-        guard !tokens.isEmpty, tokens.count <= 32 else { return nil }
+        guard !tokens.isEmpty else { return nil }
         var words: [UInt64] = []
         var annotationEnds: [UInt64] = []
         for (index, token) in tokens.enumerated() {
@@ -499,27 +499,26 @@ extension BuildASTPhase.ExpressionParser {
                 annotationEnds.append(0)
             }
         }
-        var typeBits: [UInt64] = []
-        typeBits.reserveCapacity(tokens.count * tokens.count)
-        for start in 0 ..< tokens.count {
-            for end in 0 ... tokens.count {
-                var bit: UInt64 = 0
-                if start < end {
-                    let typeTokens = Array(tokens[start ..< end])
-                    var options = TypeRefParserCore.Options.expressionInline
-                    options.allowFunctionType = true
-                    if let parsed = TypeRefParserCore.parseTypeRefPrefix(
-                        typeTokens[...],
-                        interner: interner,
-                        astArena: astArena,
-                        options: options,
-                        diagnostics: nil,
-                        recursionDepth: recursionDepth
-                    ), parsed.consumed == typeTokens.count {
-                        bit = 1
-                    }
+        let rowWidth = tokens.count + 1
+        var typeBits = [UInt64](repeating: 0, count: tokens.count * rowWidth)
+        let typeEnds = (0 ... tokens.count).filter { end in
+            end == tokens.count || tokens[end].kind == .symbol(.comma) || tokens[end].kind == .symbol(.assign)
+        }
+        for start in 1 ..< tokens.count where tokens[start - 1].kind == .symbol(.colon) {
+            for end in typeEnds where start < end {
+                let typeTokens = Array(tokens[start ..< end])
+                var options = TypeRefParserCore.Options.expressionInline
+                options.allowFunctionType = true
+                if let parsed = TypeRefParserCore.parseTypeRefPrefix(
+                    typeTokens[...],
+                    interner: interner,
+                    astArena: astArena,
+                    options: options,
+                    diagnostics: nil,
+                    recursionDepth: recursionDepth
+                ), parsed.consumed == typeTokens.count {
+                    typeBits[start * rowWidth + end] = 1
                 }
-                typeBits.append(bit)
             }
         }
         return LeanParser.lambdaDestructuringScan(
