@@ -28,13 +28,7 @@ extension JVMBackendTests {
             fun main() { println(render(Plan.Paid)) }
             """
             let classpath = [dependency.path, stdlib.path]
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Consumer.kt", consumer)], name: "app.jar", classpath: classpath
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "ConsumerKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "paid\n")
+            try assertJVMAppOutput(root: root, sources: [("Consumer.kt", consumer)], classpath: classpath, mainClass: "ConsumerKt", expected: "paid\n")
         }
     }
 }

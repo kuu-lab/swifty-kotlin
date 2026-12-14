@@ -30,13 +30,7 @@ extension JVMBackendTests {
                 actual fun now(): Long = 42L
             }
             """
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Common.kt", common), ("Platform.kt", platform)], name: "app.jar",
-                classpath: [own.path]
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "mpp.CommonKt"])
-            #expect(run.stdout == "jvm-android:42\n", "\(run.stderr)")
+            try assertJVMAppOutput(root: root, sources: [("Common.kt", common), ("Platform.kt", platform)], classpath: [own.path], mainClass: "mpp.CommonKt", expected: "jvm-android:42\n")
         }
     }
 }
