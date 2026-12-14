@@ -1,10 +1,6 @@
 import Foundation
 
-enum JVMVarargElementAction: UInt8 {
-    case erased = 0
-    case specialized = 1
-    case needsSubstitution = 2
-}
+typealias JVMVarargElementAction = LeanJVMVarargElementElementAction
 
 extension LeanParser {
     private static let jvmVarargElementSelectionScalarBinding: JVMVarargElementSelectionScalar? = {
@@ -15,15 +11,11 @@ extension LeanParser {
     }()
 
     static func jvmVarargElementAction(_ input: JVMVarargElementSelectionInput) -> JVMVarargElementAction? {
-        jvmVarargElementSelectionScalarBinding?.call(input).flatMap { JVMVarargElementAction(rawValue: $0.action) }
+        jvmVarargElementSelectionScalarBinding?.call(input)?.action
     }
 
     static func jvmVarargCopiesSpreadArray(spread: Bool, componentIsReference: Bool) -> Bool? {
-        let input = JVMVarargSpreadPlanInput(spread: spread ? 1 : 0, componentIsReference: componentIsReference ? 1 : 0)
-        switch jvmVarargSpreadPlanScalarBinding?.call(input)?.copyArray {
-        case 0: return false
-        case 1: return true
-        default: return nil
-        }
+        let input = JVMVarargSpreadPlanInput(spread: spread, componentIsReference: componentIsReference)
+        return jvmVarargSpreadPlanScalarBinding?.call(input)?.copyArray
     }
 }

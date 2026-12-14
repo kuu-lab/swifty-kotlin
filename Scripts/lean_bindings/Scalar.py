@@ -107,22 +107,19 @@ def lean_scalar_output_pack_expr(field, typ, carrier):
         if typ in WIDTH:
             return f"result.{field}.to{carrier}"
         if typ == "Bool":
-            return f"(if result.{field} then (1 : {carrier}) else 0)"
+            return f"((if result.{field} then 1 else 0) : {carrier})"
     if is_enum(typ):
-        arms = " ".join(
-            f"| .{case} => ({index} : {carrier})" if index == 0 else f"| .{case} => {index}"
-            for index, case in enumerate(typ["cases"])
-        )
-        return f"(match result.{field} with {arms})"
+        arms = " ".join(f"| .{case} => {index}" for index, case in enumerate(typ["cases"]))
+        return f"((match result.{field} with {arms}) : {carrier})"
     if is_option(typ):
         inner = typ["inner"]
         if inner == "Bool":
-            return f"(match result.{field} with | none => (0 : {carrier}) | some false => 1 | some true => 2)"
+            return f"((match result.{field} with | none => 0 | some false => 1 | some true => 2) : {carrier})"
         if inner in ("UInt8", "UInt16", "UInt32"):
-            return f"(match result.{field} with | none => (0 : {carrier}) | some v => v.to{carrier} + 1)"
+            return f"((match result.{field} with | none => 0 | some v => v.to{carrier} + 1) : {carrier})"
         if is_enum(inner):
             arms = " ".join(f"| some .{case} => {index + 1}" for index, case in enumerate(inner["cases"]))
-            return f"(match result.{field} with | none => (0 : {carrier}) {arms})"
+            return f"((match result.{field} with | none => 0 {arms}) : {carrier})"
     raise ValueError(f"unsupported scalar output packing for {field}: {typ}")
 
 
