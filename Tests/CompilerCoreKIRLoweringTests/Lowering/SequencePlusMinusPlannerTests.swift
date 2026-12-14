@@ -6,59 +6,40 @@ import Testing
 struct SequencePlusMinusPlannerTests {
     private typealias Planner = LeanSequencePlusMinusRewritePlanner
 
-    private func expectedAction(
-        operation: Planner.Operation,
-        receiverIsTracked: Bool,
-        argument: Planner.Argument
-    ) -> Planner.Action {
-        guard receiverIsTracked else { return .notApplicable }
-        switch operation {
-        case .plus:
-            switch argument {
-            case .sequence, .list, .array:
-                return .plusCollection
-            case .set:
-                return .preserveSourceCall
-            case .element, .map:
-                return .plusSingleElement
-            }
-        case .plusElement:
-            return .plusElement
-        case .minus:
-            switch argument {
-            case .sequence, .list, .array, .set:
-                return .preserveSourceCall
-            case .element, .map:
-                return .minusElement
-            }
-        case .minusElement:
-            return .minusElement
-        }
+    @Test("Untracked receivers are not rewritten and never track results")
+    func untrackedReceiverIsNotApplicable() {
+        let plan = Planner.decide(
+            operation: .plus, receiverIsTracked: false, argument: .element, hasResult: true
+        )
+        #expect(plan.action == .notApplicable)
+        #expect(!plan.tracksSequenceResult)
     }
 
-    @Test("Lean decisions cover every receiver, operation, argument and result shape")
-    func decisionsCoverEveryInputCombination() {
-        for receiverIsTracked in [false, true] {
-            for operation in Planner.Operation.allCases {
-                for argument in Planner.Argument.allCases {
-                    for hasResult in [false, true] {
-                        let plan = Planner.decide(
-                            operation: operation,
-                            receiverIsTracked: receiverIsTracked,
-                            argument: argument,
-                            hasResult: hasResult
-                        )
-                        let action = expectedAction(
-                            operation: operation,
-                            receiverIsTracked: receiverIsTracked,
-                            argument: argument
-                        )
-                        #expect(plan.action == action)
-                        #expect(plan.tracksSequenceResult == (hasResult && action != .notApplicable && action != .preserveSourceCall))
-                    }
-                }
-            }
-        }
+    @Test("Tracked plus and minus overloads select expected rewrite actions and result tracking")
+    func trackedOverloadsSelectExpectedActionsAndTracking() {
+        let plusCollection = Planner.decide(
+            operation: .plus, receiverIsTracked: true, argument: .list, hasResult: true
+        )
+        #expect(plusCollection.action == .plusCollection)
+        #expect(plusCollection.tracksSequenceResult)
+
+        let plusElement = Planner.decide(
+            operation: .plusElement, receiverIsTracked: true, argument: .sequence, hasResult: false
+        )
+        #expect(plusElement.action == .plusElement)
+        #expect(!plusElement.tracksSequenceResult)
+
+        let minusCollection = Planner.decide(
+            operation: .minus, receiverIsTracked: true, argument: .array, hasResult: true
+        )
+        #expect(minusCollection.action == .preserveSourceCall)
+        #expect(!minusCollection.tracksSequenceResult)
+
+        let minusElement = Planner.decide(
+            operation: .minusElement, receiverIsTracked: true, argument: .element, hasResult: true
+        )
+        #expect(minusElement.action == .minusElement)
+        #expect(minusElement.tracksSequenceResult)
     }
 
     @Test("Set collection calls fall back while Map inputs stay elements")

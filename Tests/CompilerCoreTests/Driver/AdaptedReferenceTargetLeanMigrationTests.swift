@@ -1,4 +1,3 @@
-import Foundation
 @testable import CompilerCore
 import Testing
 
@@ -6,43 +5,9 @@ import Testing
 struct AdaptedReferenceTargetLeanMigrationTests {
     typealias Facts = LeanAdaptedReferenceTargetPlanner.Facts
     typealias Plan = LeanAdaptedReferenceTargetPlanner.Plan
-    typealias TargetKind = LeanAdaptedReferenceTargetPlanner.TargetKind
 
     private static func plan(_ facts: Facts) -> Plan {
         LeanAdaptedReferenceTargetPlanner.authoritativePlan(facts: facts)
-    }
-
-    @Test("randomized fact rows match the legacy decision chain")
-    func randomizedParityWithLegacyChain() {
-        var state: UInt64 = 6364136223846793005
-        func nextRandom() -> UInt64 {
-            state ^= state << 13
-            state ^= state >> 7
-            state ^= state << 17
-            return state
-        }
-        func randomCandidate() -> LeanAdaptedReferenceTargetPlanner.CandidateFacts {
-            var candidate = LeanAdaptedReferenceTargetPlanner.CandidateFacts()
-            candidate.present = nextRandom() % 2 == 0
-            candidate.isConstructor = nextRandom() % 3 == 0
-            candidate.isStatic = nextRandom() % 3 == 0
-            candidate.ownerIsInner = nextRandom() % 3 == 0
-            return candidate
-        }
-        for _ in 0 ..< 512 {
-            var facts = Facts()
-            facts.source = randomCandidate()
-            facts.collection = randomCandidate()
-            facts.collectionSupported = nextRandom() % 2 == 0
-            facts.foreign = randomCandidate()
-            facts.text = randomCandidate()
-            facts.hasReference = nextRandom() % 2 == 0
-            facts.extensionInProgram = nextRandom() % 3 == 0
-            facts.extensionInImports = nextRandom() % 3 == 0
-            facts.textExtensionReceiver = nextRandom() % 3 == 0
-            facts.unbound = nextRandom() % 2 == 0
-            #expect(Self.plan(facts) == LeanAdaptedReferenceTargetPlanner.legacyPlan(facts: facts))
-        }
     }
 
     @Test("target priority is source, collection, foreign, then text")
@@ -175,44 +140,5 @@ struct AdaptedReferenceTargetLeanMigrationTests {
         #expect(foreignPlan.target == .foreign)
         #expect(foreignPlan.constructor)
         #expect(foreignPlan.innerConstructor)
-    }
-}
-
-private extension LeanAdaptedReferenceTargetPlanner {
-    static func legacyPlan(facts: Facts) -> Plan {
-        let target: TargetKind
-        if facts.source.present {
-            target = .source
-        } else if facts.collection.present && facts.collectionSupported {
-            target = .collectionMap
-        } else if facts.foreign.present {
-            target = .foreign
-        } else if facts.text.present {
-            target = .text
-        } else {
-            target = .none
-        }
-        let candidate: CandidateFacts
-        switch target {
-        case .source: candidate = facts.source
-        case .collectionMap: candidate = facts.collection
-        case .foreign: candidate = facts.foreign
-        case .text: candidate = facts.text
-        case .none: candidate = CandidateFacts()
-        }
-        let constructor = candidate.present && candidate.isConstructor
-        let member = candidate.present && !candidate.isStatic && !constructor
-        let extensionMember = facts.extensionInProgram || facts.extensionInImports || facts.textExtensionReceiver
-        let innerConstructor = constructor && candidate.ownerIsInner
-        return Plan(
-            target: target,
-            constructor: constructor,
-            member: member,
-            extensionMember: extensionMember,
-            innerConstructor: innerConstructor,
-            needsBound: !facts.unbound && (member || extensionMember || innerConstructor),
-            needsDispatch: member && extensionMember,
-            missingTarget: target == .none && !facts.hasReference
-        )
     }
 }

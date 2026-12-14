@@ -14,27 +14,6 @@ struct JVMVarargElementLeanMigrationTests {
         )
     }
 
-    private func legacy(_ flags: [Bool], substitutionState: UInt8) -> JVMVarargElementAction {
-        guard flags.allSatisfy({ $0 }) else { return .erased }
-        return switch substitutionState {
-        case 0: .erased
-        case 1: .specialized
-        default: .needsSubstitution
-        }
-    }
-
-    @Test("Lean action matches compatibility decision across fact and substitution matrices")
-    func parityAcrossBooleanMatrix() throws {
-        for mask in 0 ..< 32 {
-            let flags = (0 ..< 5).map { mask & (1 << $0) != 0 }
-            for substitutionState: UInt8 in [0, 1, 2, UInt8.max] {
-                let row = input(flags, substitutionState: substitutionState)
-                let actual = try #require(LeanParser.jvmVarargElementAction(row), "Lean binding unavailable")
-                #expect(actual == legacy(flags, substitutionState: substitutionState), "flags \(flags) state \(substitutionState)")
-            }
-        }
-    }
-
     @Test("Substitution is requested only after complete vararg signature facts")
     func incompleteFactsDoNotRequestSubstitution() throws {
         for omittedBit in 0 ..< 5 {

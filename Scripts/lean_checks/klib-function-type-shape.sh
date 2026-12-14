@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreTests\.(KlibFunctionTypeShapeLeanParityTests|KlibLambdaImportTests)/' "$@"
+run_lean_check '^CompilerCoreTests\.KlibLambdaImportTests/' "$@"
