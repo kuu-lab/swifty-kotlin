@@ -63,12 +63,13 @@ source_fingerprint() {
     {
         uname -sm
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
+        # LeanParser.swift is the Swift bridge. Its transport enums live in LeanEnumModels.swift.
         "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
             Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
             Sources/CompilerCore/Sema/NameMangler.swift \
             Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
             Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
-            Sources/CompilerCore/Parser/LeanParser.swift || return
+            Sources/CompilerCore/Parser/LeanEnumModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
@@ -205,7 +206,7 @@ generate_enum_codes() {
         "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
         "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanParser.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
         "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
         "$PWD/Sources/CompilerCore/AST/ASTExprModels.swift" \
