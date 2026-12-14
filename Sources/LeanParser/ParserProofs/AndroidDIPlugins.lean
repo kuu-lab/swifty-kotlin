@@ -495,16 +495,8 @@ def zeroByte : UInt8 := 0x30
 def digitByte (digit : Nat) : UInt8 :=
   UInt8.ofNat (0x30 + digit)
 
-def decimalDigitsRev : Nat → List UInt8
-  | 0 => [zeroByte]
-  | n + 1 =>
-    let rec loop (value : Nat) : List UInt8 :=
-      if value < 10 then [digitByte value]
-      else digitByte (value % 10) :: loop (value / 10)
-    loop (n + 1)
-
 def decimalDigits (value : Nat) : List UInt8 :=
-  (decimalDigitsRev value).reverse
+  (toString value).toUTF8.data.toList
 
 def ascii (byte : UInt8) : List UInt8 := [byte]
 
@@ -561,69 +553,76 @@ def readBytes (bytes : List UInt8) : Option (List UInt8 × List UInt8) := do
     some (rest.take count, rest.drop count)
 
 mutual
-  partial def parseValue (bytes : List UInt8) : Option (QValue × List UInt8) := do
-    let kind :: rest := bytes | none
-    match kind.toNat with
-    | 0 =>
-      let (text, tail) ← readBytes rest
-      some (.string text, tail)
-    | 1 =>
-      let (bits, tail) ← readBE32 rest
-      some (.int bits, tail)
-    | 2 =>
-      let (bits, tail) ← readBE64 rest
-      some (.long bits, tail)
-    | 3 =>
-      let (bits, tail) ← readBE32 rest
-      some (.float bits, tail)
-    | 4 =>
-      let (bits, tail) ← readBE64 rest
-      some (.double bits, tail)
-    | 5 =>
-      let value :: tail := rest | none
-      some (.boolean (value != 0), tail)
-    | 6 => some (.null, rest)
-    | 7 =>
-      let tag :: afterTag := rest | none
-      let (bits, tail) ← readBE32 afterTag
-      some (.integral bits tag, tail)
-    | 8 =>
-      let (name, tail) ← readBytes rest
-      some (.classType name, tail)
-    | 9 =>
-      let (owner, afterOwner) ← readBytes rest
-      let (entry, tail) ← readBytes afterOwner
-      some (.enumEntry owner entry, tail)
-    | 10 => do
-      let (count, afterCount) ← readBE32 rest
-      let (elements, tail) ← parseValues count afterCount []
-      some (.array elements, tail)
-    | 11 => do
-      let (descriptor, elements, tail) ← parseAnnotation rest
-      some (.annotation descriptor elements, tail)
-    | _ => none
+  def parseValueFuel : Nat → List UInt8 → Option (QValue × List UInt8)
+    | 0, _ => none
+    | fuel + 1, bytes => do
+      let kind :: rest := bytes | none
+      match kind.toNat with
+      | 0 =>
+        let (text, tail) ← readBytes rest
+        some (.string text, tail)
+      | 1 =>
+        let (bits, tail) ← readBE32 rest
+        some (.int bits, tail)
+      | 2 =>
+        let (bits, tail) ← readBE64 rest
+        some (.long bits, tail)
+      | 3 =>
+        let (bits, tail) ← readBE32 rest
+        some (.float bits, tail)
+      | 4 =>
+        let (bits, tail) ← readBE64 rest
+        some (.double bits, tail)
+      | 5 =>
+        let value :: tail := rest | none
+        some (.boolean (value != 0), tail)
+      | 6 => some (.null, rest)
+      | 7 =>
+        let tag :: afterTag := rest | none
+        let (bits, tail) ← readBE32 afterTag
+        some (.integral bits tag, tail)
+      | 8 =>
+        let (name, tail) ← readBytes rest
+        some (.classType name, tail)
+      | 9 =>
+        let (owner, afterOwner) ← readBytes rest
+        let (entry, tail) ← readBytes afterOwner
+        some (.enumEntry owner entry, tail)
+      | 10 => do
+        let (count, afterCount) ← readBE32 rest
+        let (elements, tail) ← parseValuesFuel fuel count afterCount []
+        some (.array elements, tail)
+      | 11 => do
+        let (descriptor, elements, tail) ← parseAnnotationFuel fuel rest
+        some (.annotation descriptor elements, tail)
+      | _ => none
 
-  partial def parseValues (count : Nat) (bytes : List UInt8) (acc : List QValue) : Option (List QValue × List UInt8) :=
-    match count with
-    | 0 => some (acc.reverse, bytes)
-    | count + 1 => do
-      let (value, rest) ← parseValue bytes
-      parseValues count rest (value :: acc)
+  def parseValuesFuel : Nat → Nat → List UInt8 → List QValue → Option (List QValue × List UInt8)
+    | _, 0, bytes, acc => some (acc.reverse, bytes)
+    | 0, _ + 1, _, _ => none
+    | fuel + 1, count + 1, bytes, acc => do
+      let (value, rest) ← parseValueFuel fuel bytes
+      parseValuesFuel fuel count rest (value :: acc)
 
-  partial def parseElements (count : Nat) (bytes : List UInt8) (acc : List QElement) : Option (List QElement × List UInt8) :=
-    match count with
-    | 0 => some (acc.reverse, bytes)
-    | count + 1 => do
+  def parseElementsFuel : Nat → Nat → List UInt8 → List QElement → Option (List QElement × List UInt8)
+    | _, 0, bytes, acc => some (acc.reverse, bytes)
+    | 0, _ + 1, _, _ => none
+    | fuel + 1, count + 1, bytes, acc => do
       let (name, afterName) ← readBytes bytes
-      let (value, rest) ← parseValue afterName
-      parseElements count rest (.mk name value :: acc)
+      let (value, rest) ← parseValueFuel fuel afterName
+      parseElementsFuel fuel count rest (.mk name value :: acc)
 
-  partial def parseAnnotation (bytes : List UInt8) : Option (List UInt8 × List QElement × List UInt8) := do
-    let (descriptor, afterDescriptor) ← readBytes bytes
-    let (count, afterCount) ← readBE32 afterDescriptor
-    let (elements, tail) ← parseElements count afterCount []
-    some (descriptor, elements, tail)
+  def parseAnnotationFuel : Nat → List UInt8 → Option (List UInt8 × List QElement × List UInt8)
+    | 0, _ => none
+    | fuel + 1, bytes => do
+      let (descriptor, afterDescriptor) ← readBytes bytes
+      let (count, afterCount) ← readBE32 afterDescriptor
+      let (elements, tail) ← parseElementsFuel fuel count afterCount []
+      some (descriptor, elements, tail)
 end
+
+def parseAnnotation (bytes : List UInt8) : Option (List UInt8 × List QElement × List UInt8) :=
+  parseAnnotationFuel (2 * bytes.length + 2) bytes
 
 def byteListLess : List UInt8 → List UInt8 → Bool
   | [], [] => false
@@ -661,12 +660,39 @@ def intercalateComma : List (List UInt8) → List UInt8
   | [x] => x
   | x :: y :: rest => x ++ commaByte :: intercalateComma (y :: rest)
 
+private def insertEncodedPair (pair : List UInt8 × List UInt8) :
+    List (List UInt8 × List UInt8) → List (List UInt8 × List UInt8)
+  | [] => [pair]
+  | x :: rest =>
+    if byteListLess pair.1 x.1 then
+      pair :: x :: rest
+    else
+      x :: insertEncodedPair pair rest
+
+private def sortEncodedPairs : List (List UInt8 × List UInt8) → List (List UInt8 × List UInt8)
+  | [] => []
+  | x :: rest => insertEncodedPair x (sortEncodedPairs rest)
+
+private def replaceOrAppendEncodedPair (pair : List UInt8 × List UInt8) :
+    List (List UInt8 × List UInt8) → List (List UInt8 × List UInt8)
+  | [] => [pair]
+  | x :: rest =>
+    if x.1 == pair.1 then
+      pair :: rest
+    else
+      x :: replaceOrAppendEncodedPair pair rest
+
+private def mergeEncodedPairs :
+    List (List UInt8 × List UInt8) → List (List UInt8 × List UInt8) → List (List UInt8 × List UInt8)
+  | [], acc => acc
+  | x :: rest, acc => mergeEncodedPairs rest (replaceOrAppendEncodedPair x acc)
+
 mutual
-  partial def encodeArrayValues : List QValue → List (List UInt8)
+  def encodeArrayValues : List QValue → List (List UInt8)
     | [] => []
     | x :: rest => encodeValue x :: encodeArrayValues rest
 
-  partial def encodeValue : QValue → List UInt8
+  def encodeValue : QValue → List UInt8
     | .string text => ascii 0x73 ++ decimalDigits text.length ++ ascii 0x3A ++ text
     | .int bits => ascii 0x49 ++ signedDecimal 32 bits
     | .long bits => ascii 0x4A ++ signedDecimal 64 bits
@@ -679,15 +705,18 @@ mutual
     | .classType name => name
     | .enumEntry owner entry => owner ++ ascii 0x2E ++ entry
     | .array elements => ascii 0x5B ++ intercalateComma (encodeArrayValues elements) ++ ascii 0x5D
-    | .annotation descriptor elements => encodeAnnotation descriptor elements
+    | .annotation descriptor elements =>
+      descriptor ++ intercalateComma
+        ((sortEncodedPairs (mergeEncodedPairs (encodeElementPairs elements) [])).map fun (name, encoded) =>
+          name ++ ascii equalsByte ++ encoded)
 
-  partial def encodeElements : List QElement → List (List UInt8)
+  def encodeElementPairs : List QElement → List (List UInt8 × List UInt8)
     | [] => []
-    | .mk name value :: rest => (name ++ ascii equalsByte ++ encodeValue value) :: encodeElements rest
-
-  partial def encodeAnnotation (descriptor : List UInt8) (elements : List QElement) : List UInt8 :=
-    descriptor ++ intercalateComma (encodeElements (sortElements (mergeElements elements [])))
+    | .mk name value :: rest => (name, encodeValue value) :: encodeElementPairs rest
 end
+
+def encodeAnnotation (descriptor : List UInt8) (elements : List QElement) : List UInt8 :=
+  encodeValue (.annotation descriptor elements)
 
 private def utf8Bytes (text : String) : List UInt8 := text.toUTF8.toList
 
@@ -709,7 +738,7 @@ theorem explicit_override_and_name_order_instance :
       [0,0,0,1] ++ utf8Bytes "a" ++ [1,0,0,0,2] ++
       [0,0,0,1] ++ utf8Bytes "z" ++ [1,0,0,0,3]
     ) = some (utf8Bytes "LQ" ++ utf8Bytes "a=I2,z=I3") := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.MetroQualifierKey
 
