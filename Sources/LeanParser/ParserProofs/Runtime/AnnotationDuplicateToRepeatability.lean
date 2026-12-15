@@ -38,7 +38,7 @@ structure Input where
 structure Result where
   reject : Bool
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.AnnotationRepeatability.run
 def run (input : Input) : Result :=
   ⟨rejectDuplicate input.hasRepeatable input.hasJvmRepeatable⟩
 
