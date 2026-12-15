@@ -1,33 +1,27 @@
-/-
-Record-shaped suspend conversion decision for the generated scalar binding.
--/
 import ParserProofs.SuspendConversion
 
 namespace ParserProofs.Runtime.SuspendConversion
 
 structure ConversionScalarInput where
-  targetIsSuspendFunction : UInt8
+  targetIsSuspendFunction : Bool
   kind : UInt8
-  isSuspend : UInt8
-  nonNull : UInt8
+  isSuspend : Bool
+  nonNull : Bool
 
 structure ConversionScalarResult where
-  tag : UInt8
+  decision : ParserProofs.ConversionDecision
 
-private def decodeSource (kind isSuspend nonNull : UInt8) : ParserProofs.ConversionSource :=
+private def decodeSource (kind : UInt8) (isSuspend nonNull : Bool) : ParserProofs.ConversionSource :=
   match kind.toNat with
-  | 0 => .functionType (isSuspend != 0) (nonNull != 0)
-  | 1 => .classDirectFunction (nonNull != 0)
+  | 0 => .functionType isSuspend nonNull
+  | 1 => .classDirectFunction nonNull
   | 2 => .classInheritedOnly
   | 3 => .classNoFunction
   | _ => .other
 
 -- @describe scalar
 def run (input : ConversionScalarInput) : ConversionScalarResult :=
-  match ParserProofs.conversionDecision
-      (input.targetIsSuspendFunction != 0) (decodeSource input.kind input.isSuspend input.nonNull) with
-  | .reject => ⟨0⟩
-  | .useDirect => ⟨1⟩
-  | .useInherited => ⟨2⟩
+  ⟨ParserProofs.conversionDecision
+    input.targetIsSuspendFunction (decodeSource input.kind input.isSuspend input.nonNull)⟩
 
 end ParserProofs.Runtime.SuspendConversion

@@ -345,14 +345,14 @@ struct DeclarationPositionValidator {
 
         if modifiers.contains(.const) {
             let plan = LeanParser.constPropertyPosition(site: site, isVar: decl.isVar)
-            if plan.invalidPosition != 0 {
+            if plan.invalidPosition {
                 diagnostics?.error(
                     "KSWIFTK-SEMA-0403",
                     "const 'val' is only allowed on top level, in named objects, in companion objects or companion blocks.",
                     range: decl.range
                 )
             }
-            if plan.mutableProperty != 0 {
+            if plan.mutableProperty {
                 emitNotApplicable("const", to: "vars", range: decl.range)
             }
         }

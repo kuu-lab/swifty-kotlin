@@ -1,11 +1,5 @@
 extension LeanParser {
-    enum InferredPropertyProbe: UInt8 {
-        case skip = 0
-        case getter = 1
-        case extensionGetter = 2
-        case initializer = 3
-        case lazyBody = 4
-    }
+    typealias InferredPropertyProbe = LeanBindings.InferredPropertyPrecheck.Probe
 
     private static let inferredPropertyPrecheckBinding =
         InferredPropertyPrecheckScalar(resolve: resolveFeatureSymbol)
@@ -15,34 +9,33 @@ extension LeanParser {
         hasResolvedReceiver: Bool,
         isLazyDelegate: Bool
     ) -> InferredPropertyProbe {
-        let getter: UInt8 = switch property.getter {
-        case nil: 0
-        case let getter? where getter.body.isExpressionBody: 1
-        default: 2
+        let getter: LeanBindings.InferredPropertyPrecheck.GetterShape = switch property.getter {
+        case nil: .absent
+        case let getter? where getter.body.isExpressionBody: .expression
+        default: .other
         }
-        let setter: UInt8 = switch property.setter?.body {
-        case nil: 0
-        case .unit: 1
-        default: 2
+        let setter: LeanBindings.InferredPropertyPrecheck.SetterShape = switch property.setter?.body {
+        case nil: .absent
+        case .unit: .unit
+        default: .body
         }
         let input = InferredPropertyPrecheckInput(
-            hasDeclaredType: property.type != nil ? 1 : 0,
-            hasBackingField: property.explicitBackingField != nil ? 1 : 0,
-            hasReceiver: property.receiverType != nil ? 1 : 0,
-            hasResolvedReceiver: hasResolvedReceiver ? 1 : 0,
-            isVar: property.isVar ? 1 : 0,
-            hasTypeParameters: property.typeParams.isEmpty ? 0 : 1,
-            hasContextReceivers: property.contextReceivers.isEmpty ? 0 : 1,
+            hasDeclaredType: property.type != nil,
+            hasBackingField: property.explicitBackingField != nil,
+            hasReceiver: property.receiverType != nil,
+            hasResolvedReceiver: hasResolvedReceiver,
+            isVar: property.isVar,
+            hasTypeParameters: !property.typeParams.isEmpty,
+            hasContextReceivers: !property.contextReceivers.isEmpty,
             getter: getter,
-            getterHasReturnType: property.getter?.returnType != nil ? 1 : 0,
+            getterHasReturnType: property.getter?.returnType != nil,
             setter: setter,
-            hasInitializer: property.initializer != nil ? 1 : 0,
-            hasDelegate: property.delegateExpression != nil ? 1 : 0,
-            isLazyDelegate: isLazyDelegate ? 1 : 0,
-            hasDelegateParameters: property.delegateBodyParams.isEmpty ? 0 : 1,
-            hasDelegateExpressionBody: property.delegateBody?.isExpressionBody == true ? 1 : 0
+            hasInitializer: property.initializer != nil,
+            hasDelegate: property.delegateExpression != nil,
+            isLazyDelegate: isLazyDelegate,
+            hasDelegateParameters: !property.delegateBodyParams.isEmpty,
+            hasDelegateExpressionBody: property.delegateBody?.isExpressionBody == true
         )
-        let result = requireLeanResult(inferredPropertyPrecheckBinding?.call(input))
-        return requireLeanResult(InferredPropertyProbe(rawValue: result.probe))
+        return requireLeanResult(inferredPropertyPrecheckBinding?.call(input)).probe
     }
 }
