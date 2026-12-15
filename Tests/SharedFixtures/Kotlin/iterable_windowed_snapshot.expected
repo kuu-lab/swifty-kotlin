@@ -1,0 +1,20 @@
+[[1, 2, 3], [2, 3, 4], [3, 4, 5], [4, 5, 6], [5, 6, 7]]
+[[1, 2, 3], [3, 4, 5], [5, 6, 7], [7]]
+[[1, 2, 3], [4, 5, 6]]
+[[1, 2, 3], [4, 5, 6], [7]]
+[[1, 2], [4, 5], [7]]
+[[1, 2], [4, 5]]
+[]
+[[1, 2, 3], [2, 3], [3]]
+[[1, 2]]
+[[a, null, c], [end]]
+1
+5
+Both size 0 and step 1 must be greater than zero.
+Both size 2 and step 0 must be greater than zero.
+Both size -2 and step 1 must be greater than zero.
+Both size 2 and step -2 must be greater than zero.
+0
+reader failed
+1
+3

@@ -370,6 +370,11 @@ extension CallLowerer {
                         canThrow: true
                     )
                 case "windowed" where !hasHOFLambdaArg && (1...3).contains(args.count):
+                    if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                       !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                       sema.symbols.functionSignature(for: chosenCallee)?.parameterTypes.count == 3 {
+                        return nil
+                    }
                     guard let windowedArguments = windowedRuntimeValueArguments(valueArgumentCount: args.count) else {
                         break
                     }
