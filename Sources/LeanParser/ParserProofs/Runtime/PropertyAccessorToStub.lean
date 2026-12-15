@@ -2,7 +2,7 @@ import ParserProofs.PropertyAccessorToStub
 
 set_option warningAsError true
 
--- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+-- Sections preserve the source modules' local opens.
 
 section
 /-
@@ -97,41 +97,22 @@ open ParserProofs.PropertyInitialization
 
 structure Input where
   modifiers : UInt32
-  owner : UInt8
-  ownerIsExpect : UInt8
-  allowsImperativeInit : UInt8
-  defersInitialization : UInt8
-  hasInitializer : UInt8
-  hasDelegate : UInt8
-  hasExplicitBackingField : UInt8
-  isExtension : UInt8
-  isVar : UInt8
-  getter : UInt8
-  setter : UInt8
+  owner : Owner
+  ownerIsExpect : Bool
+  allowsImperativeInit : Bool
+  defersInitialization : Bool
+  hasInitializer : Bool
+  hasDelegate : Bool
+  hasExplicitBackingField : Bool
+  isExtension : Bool
+  isVar : Bool
+  getter : Accessor
+  setter : Accessor
 
 structure Result where
-  scansBackingField : UInt8
-  withoutBackingField : UInt8
-  withBackingField : UInt8
-
-private def decodeOwner : UInt8 → Owner
-  | 0 => .file
-  | 1 => .function
-  | 2 => .nominal
-  | 3 => .interface
-  | _ => .annotationClass
-
-private def decodeAccessor : UInt8 → Accessor
-  | 0 => .absent
-  | 1 => .bodiless
-  | _ => .withBody
-
-private def encodeDiagnostic : Diagnostic → UInt8
-  | .none => 0
-  | .extensionNeedsAccessors => 1
-  | .mustInitialize => 2
-  | .interfaceBackingField => 3
-  | .mustInitializeOrBeAbstract => 4
+  scansBackingField : Bool
+  withoutBackingField : Diagnostic
+  withBackingField : Diagnostic
 
 -- @describe scalar ParserProofs.Runtime.PropertyInitialization.run
 def run (input : Input) : Result :=
@@ -140,20 +121,20 @@ def run (input : Input) : Result :=
     isLateinit := input.modifiers &&& ((1 : UInt32) <<< 28) != 0
     isExpect := input.modifiers &&& ((1 : UInt32) <<< 19) != 0
     isExternal := input.modifiers &&& ((1 : UInt32) <<< 18) != 0
-    owner := decodeOwner input.owner
-    ownerIsExpect := input.ownerIsExpect != 0
-    allowsImperativeInit := input.allowsImperativeInit != 0
-    defersInitialization := input.defersInitialization != 0
-    hasInitializer := input.hasInitializer != 0
-    hasDelegate := input.hasDelegate != 0
-    hasExplicitBackingField := input.hasExplicitBackingField != 0
-    isExtension := input.isExtension != 0
-    isVar := input.isVar != 0
-    getter := decodeAccessor input.getter
-    setter := decodeAccessor input.setter }
+    owner := input.owner
+    ownerIsExpect := input.ownerIsExpect
+    allowsImperativeInit := input.allowsImperativeInit
+    defersInitialization := input.defersInitialization
+    hasInitializer := input.hasInitializer
+    hasDelegate := input.hasDelegate
+    hasExplicitBackingField := input.hasExplicitBackingField
+    isExtension := input.isExtension
+    isVar := input.isVar
+    getter := input.getter
+    setter := input.setter }
   match decision with
-  | .done diagnostic => ⟨0, encodeDiagnostic diagnostic, 0⟩
-  | .scan withoutField withField => ⟨1, encodeDiagnostic withoutField, encodeDiagnostic withField⟩
+  | .done diagnostic => ⟨false, diagnostic, .none⟩
+  | .scan withoutField withField => ⟨true, withoutField, withField⟩
 
 end ParserProofs.Runtime.PropertyInitialization
 end
