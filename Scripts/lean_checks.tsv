@@ -440,6 +440,7 @@ ffi	^CompilerCoreTests\.ZipArchiveTests/leanCRC
 ffi	^KSwiftKCLITests\.CompileDaemonTests/watch
 ffi	^LSPServerTests\.(JSONRPCFrameLeanMigrationTests|JSONRPCTests)/
 ffi	^LSPServerTests\.CodeActionFilteringTests/
+ffi	^LSPServerTests\.CodeActionSourceRouteTests/
 ffi	^LSPServerTests\.DocumentSymbolLeanMigrationTests/
 ffi	^LSPServerTests\.FeatureTests/hoverMarkdownPreservesUnicodeAndOptionalFields
 ffi	^LSPServerTests\.LSPReferenceSymbolTests/
