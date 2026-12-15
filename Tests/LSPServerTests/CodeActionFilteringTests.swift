@@ -64,6 +64,26 @@ struct CodeActionFilteringTests {
         #expect(fixture.titles(at: request, only: [""]) == ["Empty kind", "Leading dot"])
     }
 
+    @Test
+    func validatesRequestCoordinatesBeforeResolvingSourceOffsets() {
+        let fixture = Fixture()
+        let origin = LSPPosition(line: 0, character: 0)
+        let endpoint = LSPPosition(line: 2, character: 0)
+        let valid = LSPRange(start: origin, end: endpoint)
+        #expect(fixture.titles(at: valid, only: ["quickfix"]) == ["Quick fix"])
+
+        let invalid = [
+            LSPRange(start: LSPPosition(line: .min, character: 0), end: endpoint),
+            LSPRange(start: origin, end: LSPPosition(line: 1, character: -1)),
+            LSPRange(start: endpoint, end: origin),
+            LSPRange(start: origin, end: LSPPosition(line: 2, character: 1)),
+            LSPRange(start: origin, end: LSPPosition(line: .max, character: 0)),
+        ]
+        for request in invalid {
+            #expect(fixture.titles(at: request, only: ["quickfix"]).isEmpty)
+        }
+    }
+
     private struct Fixture {
         let analysis: Analyzer.Analysis
 

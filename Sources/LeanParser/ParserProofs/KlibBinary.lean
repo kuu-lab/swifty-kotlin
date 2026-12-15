@@ -610,7 +610,7 @@ def allIsolatedSurrogatesRoundtripCheck : Bool :=
     is finite (2048 units), so the complete boundary domain is checked by
     computation. -/
 theorem all_isolated_surrogates_roundtrip :
-    allIsolatedSurrogatesRoundtripCheck = true := by native_decide
+    allIsolatedSurrogatesRoundtripCheck = true := by decide +kernel
 
 /-- Representative supplementary scalars decode to surrogate pairs. -/
 theorem supplementary_plane_examples :
