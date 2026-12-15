@@ -85,7 +85,9 @@ struct SuspendConversionPlannerTests {
     func directGeneratedBinding() {
         let scalar = SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(SuspendConversionInput(targetIsSuspendFunction: 1, kind: 2, isSuspend: 0, nonNull: 0))?.tag == 2)
+        #expect(scalar?.call(SuspendConversionInput(
+            targetIsSuspendFunction: true, kind: 2, isSuspend: false, nonNull: false
+        ))?.decision == .useInherited)
     }
 
 }

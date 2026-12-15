@@ -24,12 +24,7 @@ struct VirtualFunctionReferenceFacts {
 }
 
 extension LeanParser {
-    enum VirtualFunctionReferencePlan: UInt8 {
-        case ineligible = 0
-        case runtimeBackedList = 1
-        case enumEntryDispatch = 2
-        case virtualDispatch = 3
-    }
+    typealias VirtualFunctionReferencePlan = LeanBindings.VirtualFunctionReference.Plan
 
     private static let virtualFunctionReferenceScalarBinding = VirtualFunctionReferenceScalar(
         resolve: resolveFeatureSymbol
@@ -38,22 +33,28 @@ extension LeanParser {
     static func virtualFunctionReferencePlan(
         _ facts: VirtualFunctionReferenceFacts
     ) -> VirtualFunctionReferencePlan? {
-        guard let result = virtualFunctionReferenceScalarBinding?.call(VirtualFunctionReferenceInput(
-            targetIsFunction: facts.targetIsFunction ? 1 : 0,
-            hasSignature: facts.hasSignature ? 1 : 0,
-            contextFree: facts.contextFree ? 1 : 0,
-            hasNoExtensionReceiver: facts.hasNoExtensionReceiver ? 1 : 0,
-            hasOwnerReceiverType: facts.hasOwnerReceiverType ? 1 : 0,
-            ownerKind: facts.ownerKind.rawValue,
-            parameterCountMatches: facts.parameterCountMatches ? 1 : 0,
-            ownerIsSyntheticOrImported: facts.ownerIsSyntheticOrImported ? 1 : 0,
-            isAddMember: facts.isAddMember ? 1 : 0,
-            hasSingleValueParameter: facts.hasSingleValueParameter ? 1 : 0,
-            returnsBoolean: facts.returnsBoolean ? 1 : 0,
-            runtimeBackedListMemberAvailable: facts.runtimeBackedListMemberAvailable ? 1 : 0,
-            enumDispatchHelperAvailable: facts.enumDispatchHelperAvailable ? 1 : 0,
-            virtualDispatchAvailable: facts.virtualDispatchAvailable ? 1 : 0
-        )) else { return nil }
-        return VirtualFunctionReferencePlan(rawValue: result.planCode)
+        let ownerKind: LeanBindings.VirtualFunctionReference.OwnerKind = switch facts.ownerKind {
+        case .none: .unavailable
+        case .classType: .classType
+        case .interfaceType: .interfaceType
+        case .enumClass: .enumClass
+        case .other: .other
+        }
+        return virtualFunctionReferenceScalarBinding?.call(VirtualFunctionReferenceInput(
+            targetIsFunction: facts.targetIsFunction,
+            hasSignature: facts.hasSignature,
+            contextFree: facts.contextFree,
+            hasNoExtensionReceiver: facts.hasNoExtensionReceiver,
+            hasOwnerReceiverType: facts.hasOwnerReceiverType,
+            ownerKind: ownerKind,
+            parameterCountMatches: facts.parameterCountMatches,
+            ownerIsSyntheticOrImported: facts.ownerIsSyntheticOrImported,
+            isAddMember: facts.isAddMember,
+            hasSingleValueParameter: facts.hasSingleValueParameter,
+            returnsBoolean: facts.returnsBoolean,
+            runtimeBackedListMemberAvailable: facts.runtimeBackedListMemberAvailable,
+            enumDispatchHelperAvailable: facts.enumDispatchHelperAvailable,
+            virtualDispatchAvailable: facts.virtualDispatchAvailable
+        ))?.plan
     }
 }
