@@ -69,6 +69,10 @@ final class GCShadowFrameStack {
     private static let retainedSpareFrames = 64
     @exclusivity(unchecked) private var storage: [GCShadowFrame] = []
     @exclusivity(unchecked) private(set) var depth = 0
+    // Frames currently carrying precise root slots. kk_gc_frame_leave used to
+    // add a pending root whenever the leaving frame held its thread's only
+    // root record; kk_gc_frame_exit keeps that condition via this count.
+    @exclusivity(unchecked) private(set) var rootFrameCount = 0
 
     var frames: ArraySlice<GCShadowFrame> { storage[..<depth] }
 
@@ -82,12 +86,14 @@ final class GCShadowFrameStack {
             let frame = storage[depth]
             frame.rootSlots = rootSlots
             frame.rootCount = rootCount
+            rootFrameCount += 1
         }
         depth += 1
     }
 
     func pop() {
         depth -= 1
+        if storage[depth].rootCount > 0 { rootFrameCount -= 1 }
         storage[depth].resetForReuse()
         let spare = storage.count - depth
         if spare > Self.retainedSpareFrames {
@@ -1524,7 +1530,8 @@ private func runtimePopGCShadowFrame(
 ) -> Int {
     if runtimeGCMutatorTLSState() > 0,
        let stack = runtimeGCThreadFrameCache().shadowStack,
-       stack.depth > 1
+       stack.depth > 1,
+       pendingRoot == 0 || stack.top?.rootCount == 0 || stack.rootFrameCount > 1
     {
         let count = stack.depth
         if preservingParentHandoffs {

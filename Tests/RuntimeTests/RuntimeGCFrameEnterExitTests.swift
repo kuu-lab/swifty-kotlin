@@ -157,6 +157,29 @@ struct RuntimeGCFrameEnterExitTests {
         }
     }
 
+    @Test func rootedChildUnderRootlessParentKeepsEarlierReturnPending() {
+        withDummyTypeInfo { typeInfo in
+            let first = Int(bitPattern: kk_alloc(16, typeInfo))
+            let second = Int(bitPattern: kk_alloc(16, typeInfo))
+            let firstWeak = kk_weak_ref_create(first)
+            let secondWeak = kk_weak_ref_create(second)
+            let slots = RootSlots(count: 1)
+            kk_gc_shadow_push()
+            kk_gc_frame_enter(slots.raw, slots.count)
+            kk_gc_frame_exit(first, 0)
+            kk_gc_frame_enter(slots.raw, slots.count)
+            kk_gc_frame_exit(second, 0)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(firstWeak) != runtimeNullSentinelInt)
+            #expect(kk_weak_ref_get(secondWeak) != runtimeNullSentinelInt)
+            kk_gc_shadow_set(-1, 0)
+            kk_gc_shadow_pop(0, 0)
+            kk_gc_collect()
+            #expect(kk_weak_ref_get(firstWeak) == runtimeNullSentinelInt)
+            #expect(kk_weak_ref_get(secondWeak) == runtimeNullSentinelInt)
+        }
+    }
+
     @Test func mergedAndLegacyFramesInterleaveWithBalancedDepth() {
         let observed = Observed()
         let done = DispatchSemaphore(value: 0)
