@@ -227,7 +227,7 @@ struct AnnotationTypeArgumentPlanLeanMigrationTests {
         fun directStar(x: @Marker<*> Int): Int = 3
         """
         let context = try semaContext(for: source)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-0495")
         #expect(diagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
     }
 
@@ -240,7 +240,7 @@ struct AnnotationTypeArgumentPlanLeanMigrationTests {
         fun alias(x: @Duplicated<Int, String> Int) {}
         """
         let context = try semaContext(for: source)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-0495")
         #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
         #expect(diagnostics[0].message.contains("expected 2, got 1"))
         #expect(diagnostics[1].message.contains("expected 1, got 2"))
@@ -253,7 +253,7 @@ struct AnnotationTypeArgumentPlanLeanMigrationTests {
         fun malformed(x: @PairMarker<in, String Missing, Int> Int) {}
         """
         let context = try semaContext(for: source)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-0495")
         let annotationStart = try #require(source.range(of: "@PairMarker<")?.lowerBound)
         let lessThanOffset = source[..<annotationStart].utf8.count + "@PairMarker".utf8.count
         let projectionOffset = try #require(source.range(of: "in, String")?.lowerBound).utf8Offset(in: source)

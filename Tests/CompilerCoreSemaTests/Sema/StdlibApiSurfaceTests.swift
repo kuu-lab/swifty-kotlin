@@ -190,7 +190,7 @@ struct KotlinxIOUtf8ContractSurfaceTests {
         }
         fun noInternalConsent(source: Source) { val raw: Buffer = source.buffer }
         """, library: library, expectsErrors: true)
-        let errors = rejected.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = rejected.errorDiagnostics
         try #require(errors.count == 4, "\(errors)")
         try #require(errors.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 3)
         let optIn = errors.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
@@ -232,7 +232,7 @@ struct KotlinxIOUtf8ContractSurfaceTests {
         ]
         for (index, source) in guardedNegatives.enumerated() {
             let negative = try check(source, library: library, expectsErrors: true)
-            let negativeErrors = negative.diagnostics.diagnostics.filter { $0.severity == .error }
+            let negativeErrors = negative.errorDiagnostics
             try #require(negativeErrors.count == 1, "\(negativeErrors)")
             let diagnostic = negativeErrors[0]
             try #require(diagnostic.code == "KSWIFTK-SEMA-0002")
@@ -420,7 +420,7 @@ struct KotlinxCoroutinesZipInferenceTests {
         }
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected the kotlinx.coroutines combine/select call shapes to infer without errors: \(ctx.diagnostics.render(ctx.sourceManager))"

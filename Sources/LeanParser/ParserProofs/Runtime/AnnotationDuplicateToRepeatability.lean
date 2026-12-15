@@ -32,15 +32,15 @@ open ParserProofs.AnnotationRepeatability
 namespace ParserProofs.Runtime.AnnotationRepeatability
 
 structure Input where
-  hasRepeatable : UInt8
-  hasJvmRepeatable : UInt8
+  hasRepeatable : Bool
+  hasJvmRepeatable : Bool
 
 structure Result where
-  reject : UInt8
+  reject : Bool
 
 -- @describe scalar ParserProofs.Runtime.AnnotationRepeatability.run
 def run (input : Input) : Result :=
-  ⟨if rejectDuplicate (input.hasRepeatable != 0) (input.hasJvmRepeatable != 0) then 1 else 0⟩
+  ⟨rejectDuplicate input.hasRepeatable input.hasJvmRepeatable⟩
 
 end ParserProofs.Runtime.AnnotationRepeatability
 end

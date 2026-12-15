@@ -448,7 +448,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
             let sema = try #require(context.sema)
             let callable = try #require(context.symbol("kotlinx.coroutines.intrinsics.startCoroutineCancellable"))
@@ -475,7 +475,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 2, "\(errors.map { "\($0.code): \($0.message)" })")
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" })
         }
@@ -504,7 +504,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         }
     }
@@ -533,7 +533,7 @@ struct ContravariantContinuationConstraintTests {
             let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
             let context = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 4, "\(errors.map { "\($0.code): \($0.message)" })")
             #expect(errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" })
         }

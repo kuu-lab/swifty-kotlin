@@ -545,7 +545,7 @@ struct IOFileAPIContractTests {
         """, library: library)
         try? runSema(ctx)
         try checkPathProvenance(ctx, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 2)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
         #expect(errors.contains { $0.message.contains("Use FileSystem.source instead") })

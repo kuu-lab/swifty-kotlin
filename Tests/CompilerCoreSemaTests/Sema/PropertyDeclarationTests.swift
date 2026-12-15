@@ -160,7 +160,7 @@ struct ValueClassIdentityEqualityTests {
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0472", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 11, "Expected one error per prohibited comparison: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0472" })
         #expect(errors.allSatisfy { $0.message.hasPrefix("Identity equality for arguments of types '") })
@@ -194,7 +194,7 @@ struct ValueClassIdentityEqualityTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Null, erased, generic and reference comparisons should remain accepted: \(errors)")
     }
 
@@ -207,7 +207,7 @@ struct ValueClassIdentityEqualityTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Value-class structural equality should remain accepted: \(errors)")
     }
 }
@@ -217,13 +217,13 @@ struct ValueKeywordExpressionBodyTests {
     @Test
     func bareValueInExpressionBodyPreservesNextFunctionBody() throws {
         let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBody, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
     }
 
     @Test
     func bareValueAfterAssignmentNewlinePreservesNextFunctionBody() throws {
         let ctx = try semaContext(from: KotlinSourceFixtures.valueKeywordExpressionBodyAfterAssignmentNewline, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
     }
 }
 
@@ -326,7 +326,7 @@ struct ValPropertyInitializationTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             if rejects {
                 #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0014" }, "\(source): \(errors)")
                 #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0014" || $0.code == "KSWIFTK-SEMA-0424" }, "\(source): \(errors)")
@@ -486,7 +486,7 @@ struct GetterReturnTypeMatchTests {
         try withTemporaryFiles(contents: [source]) { paths in
             let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
-            errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            errors = ctx.errorDiagnostics
         }
         return try #require(errors)
     }

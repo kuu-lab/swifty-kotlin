@@ -18,7 +18,7 @@ struct DestinationCollectionHOFBoundsTests {
         """, includeStdlib: true)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let boundErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0473" }
         #expect(boundErrors.count == 3, "Expected one destination-bound error per invalid call, got: \(errors)")
         #expect(boundErrors.allSatisfy { $0.message.contains("destination has type") })
@@ -40,7 +40,7 @@ struct DestinationCollectionHOFBoundsTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected valid destination overloads to type-check, got: \(errors)")
     }
 
@@ -86,7 +86,7 @@ struct DestinationCollectionHOFBoundsTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected supertype destinations to type-check, got: \(errors)")
     }
 
@@ -257,7 +257,7 @@ struct DestinationCollectionHOFBoundsTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected valid aggregate destinations to type-check, got: \(errors)")
     }
 
@@ -281,7 +281,7 @@ struct DestinationCollectionHOFBoundsTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected deferred destination factories to type-check, got: \(errors)")
     }
 
@@ -314,7 +314,7 @@ struct DestinationCollectionHOFBoundsTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected supertype destinations on a custom List subtype to type-check, got: \(errors)")
     }
 

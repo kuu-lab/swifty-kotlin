@@ -28,7 +28,7 @@ struct CollectionContainsAllReceiverTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let diagnostics = ctx.errorDiagnostics
         #expect(diagnostics.count == 12, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" })
         let sema = try #require(ctx.sema)

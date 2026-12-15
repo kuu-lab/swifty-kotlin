@@ -185,7 +185,7 @@ private func runGoldenTests(suiteName: String, batch: GoldenHarnessCaseBatch) th
             $0.spec?.stdlibProfile == .source || $0.spec?.stdlibProfile == .noStdlib
         }
         : batch.cases
-    let results = try GoldenHarness.renderBatchInSubprocess(
+    let results = GoldenHarness.renderBatch(
         suiteName: suiteName,
         sourcePaths: runnableCases.map(\.sourcePath),
         stdlibLibraryPath: stdlibLibraryPath

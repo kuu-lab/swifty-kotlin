@@ -128,15 +128,9 @@ build configuration hash で分かれており、新しい世代が 60 秒の pr
 並行コンパイルが書いた直後の出力を掃除しない。認証不一致・互換性のない状態は
 常にフルビルドへ戻る。
 
-## 再現可能な計測
+## 再現可能な計測（過去のベンチマーク記録）
 
-```bash
-swift build
-python3 Scripts/measure_incremental_compile.py --report-dir /tmp/kuu-1964-none
-python3 Scripts/measure_incremental_compile.py --stdlib-mode source --report-dir /tmp/kuu-1964-source
-```
-
-32ファイル × 8関数と、別ファイルの関数を参照する main を生成し、3反復の中央値を取る。
+以下の実測値は当時の一過性計測スクリプト（現在は廃止済み）で 32ファイル × 8関数と別ファイルの関数を参照する main を生成し、3反復の中央値を取得した記録です。
 各反復で通常コンパイル、cold incremental、no-op、1関数の本体変更、変更後の通常コンパイルを測る。
 保存先は反復ごとに新しくし、no-op 前には出力を削除して artifact 復元を確認する。
 phase log も検査し、no-op は LoadSources のみ、それ以外は Sema 実行を必須とする。

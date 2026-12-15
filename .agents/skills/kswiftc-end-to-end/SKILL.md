@@ -158,9 +158,10 @@ Keep both branches built side-by-side in a worktree:
 ```bash
 git worktree add ../swifty-kotlin-master master
 (cd ../swifty-kotlin-master && swift build)
-.build/debug/kswiftc --emit llvm -o "${TMPDIR:-/tmp}/pr.ll" Scripts/measurement_cases/hello.kt
+printf 'fun main() { println("hello") }\n' > "${TMPDIR:-/tmp}/hello.kt"
+.build/debug/kswiftc --emit llvm -o "${TMPDIR:-/tmp}/pr.ll" "${TMPDIR:-/tmp}/hello.kt"
 ../swifty-kotlin-master/.build/debug/kswiftc --emit llvm -o "${TMPDIR:-/tmp}/master.ll" \
-  Scripts/measurement_cases/hello.kt
+  "${TMPDIR:-/tmp}/hello.kt"
 diff -u "${TMPDIR:-/tmp}/master.ll" "${TMPDIR:-/tmp}/pr.ll"
 ```
 

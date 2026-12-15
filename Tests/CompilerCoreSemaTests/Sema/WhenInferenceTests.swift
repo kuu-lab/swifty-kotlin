@@ -44,9 +44,7 @@ struct WhenDataFlowExhaustivenessTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0004"
-        }.count == 2, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 2, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testNullableSubjectStillRequiresFullCaseSet() throws {
@@ -60,9 +58,7 @@ struct WhenDataFlowExhaustivenessTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0004"
-        }.count == 2, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 2, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test func testUnknownSubjectsStillRejected() throws {
@@ -216,9 +212,7 @@ struct WhenDataFlowExhaustivenessTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0004", atLeast: true)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0004"
-        }.count == 5, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 5, "Got: \(ctx.diagnostics.diagnostics)")
     }
     @Test func testCoverageInputSelectionRespectsAliasesAndGuards() throws {
         let source = """
@@ -248,12 +242,8 @@ struct WhenDataFlowExhaustivenessTests {
             ],
             includeStdlib: false
         )
-        #expect(ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0004"
-        }.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
-        #expect(ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0071"
-        }.contains { $0.message.contains("Missing branches: Leaf.") }, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0004").count == 1, "Got: \(ctx.diagnostics.diagnostics)")
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0071").contains { $0.message.contains("Missing branches: Leaf.") }, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
 }
@@ -364,7 +354,7 @@ struct WhenConditionKeyTests {
     }
 
     @Test func repeatedPropertyOnSameReceiverStillReportsDuplicates() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         open class M(val value: String) {
             object Get : M("GET")
         }
@@ -374,8 +364,6 @@ struct WhenConditionKeyTests {
             else -> 0
         }
         """, includeStdlib: false)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
 
@@ -425,9 +413,7 @@ struct WhenConditionKeyTests {
         """,
     ])
     func qualifiedAndImportedSingletonValuesKeepSymbolIdentity(source: String) throws {
-        let ctx = makeContextFromSource(source, includeStdlib: false)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Got: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
         assertHasDiagnostic("KSWIFTK-SEMA-0072", in: ctx)
         assertHasDiagnostic("KSWIFTK-SEMA-0073", in: ctx)
 

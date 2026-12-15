@@ -15,12 +15,12 @@ extension LeanParser {
         outerThis: SymbolID?
     ) -> Bool {
         let result = requireLeanResult(flowBuilderReceiver?.call(FlowBuilderReceiverInput(
-            hasSession: hasSession ? 1 : 0,
-            hasReceiver: hasReceiver ? 1 : 0,
-            currentThis: currentThis.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0,
-            outerThis: outerThis.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
+            hasSession: hasSession,
+            hasReceiver: hasReceiver,
+            currentThis: currentThis.map { UInt32(bitPattern: $0.rawValue) },
+            outerThis: outerThis.map { UInt32(bitPattern: $0.rawValue) }
         )))
-        return result.lookupEmit != 0
+        return result.lookupEmit
     }
 
     static func flowBuilderElementPlan(

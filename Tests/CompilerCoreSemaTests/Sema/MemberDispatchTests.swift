@@ -494,7 +494,7 @@ struct MemberExtensionMutationTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runToKIR(ctx)
-            #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+            #expect(ctx.errorDiagnostics.isEmpty)
         }
     }
 

@@ -93,7 +93,7 @@ struct StarProjectionGenericInferenceTests {
         fun copy(value: Copyable<*>): Throwable? = value.copy()
         fun checked(value: Copyable<*>): Int = value.checked(7)
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
     }
 
     @Test

@@ -87,7 +87,7 @@ struct SignedPrimitiveRangeToTests {
         val b: Int = 10
         val r9: LongRange = a..b
         """, expecting: [.error(count: 13)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 13, "\(errors)")
         #expect(errors.allSatisfy {
             ["KSWIFTK-SEMA-0468", "KSWIFTK-SEMA-0469", "KSWIFTK-SEMA-0473"].contains($0.code)
@@ -147,7 +147,7 @@ struct SignedPrimitiveRangeToTests {
             println(p)
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
     }
@@ -162,7 +162,7 @@ struct SignedPrimitiveRangeToTests {
             val dd = d step 2
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
     }
@@ -322,7 +322,7 @@ struct FloatingPointRangeCollectionTests {
             range.step(1)
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
     }
@@ -345,7 +345,7 @@ struct FloatingPointRangeCollectionTests {
             }
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
     }

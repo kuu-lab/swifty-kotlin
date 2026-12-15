@@ -79,53 +79,53 @@ extension CallTypeChecker {
             }
         }
 
-        let operation: UInt8 = switch ctx.interner.resolve(calleeName) {
-        case "maxOf": 1
-        case "minOf": 2
-        default: 0
+        let operation: LeanBindings.StdlibComparisonCall.Operation? = switch ctx.interner.resolve(calleeName) {
+        case "maxOf": .maxOf
+        case "minOf": .minOf
+        default: nil
         }
         let types = ctx.sema.types
-        let numericType: UInt8 = switch resolvedParamType {
-        case types.intType: 1
-        case types.longType: 2
-        case types.doubleType: 3
-        case types.floatType: 4
-        case types.byteType: 5
-        case types.shortType: 6
-        default: 0
+        let numericType: LeanBindings.StdlibComparisonCall.NumericType? = switch resolvedParamType {
+        case types.intType: .int
+        case types.longType: .long
+        case types.doubleType: .double
+        case types.floatType: .float
+        case types.byteType: .byte
+        case types.shortType: .short
+        default: nil
         }
 
-        let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
-            shadowed: locals[calleeName] != nil ? 1 : 0,
-            hasStdlibCandidate: hasStdlibCandidate ? 1 : 0,
-            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate ? 1 : 0,
+        guard let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
+            shadowed: locals[calleeName] != nil,
+            hasStdlibCandidate: hasStdlibCandidate,
+            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate,
             operation: operation,
             numericType: numericType,
             arity: UInt64(argCount)
-        ))
-        switch kind {
-        case 0: return nil
-        case 1: return .maxOfInt
-        case 2: return .maxOfLong
-        case 3: return .maxOfDouble
-        case 4: return .maxOfFloat
-        case 5: return .maxOfInt3
-        case 6: return .maxOfLong3
-        case 7: return .maxOfDouble3
-        case 8: return .maxOfFloat3
-        case 9: return .minOfInt
-        case 10: return .minOfLong
-        case 11: return .minOfDouble
-        case 12: return .minOfFloat
-        case 13: return .minOfByte
-        case 14: return .minOfShort
-        case 15: return .minOfInt3
-        case 16: return .minOfLong3
-        case 17: return .minOfDouble3
-        case 18: return .minOfFloat3
-        case 19: return .minOfByte3
-        case 20: return .minOfShort3
-        default: preconditionFailure("Invalid Lean stdlib comparison call kind: \(kind)")
+        )) else {
+            return nil
+        }
+        return switch kind {
+        case .maxOfInt: .maxOfInt
+        case .maxOfLong: .maxOfLong
+        case .maxOfDouble: .maxOfDouble
+        case .maxOfFloat: .maxOfFloat
+        case .maxOfInt3: .maxOfInt3
+        case .maxOfLong3: .maxOfLong3
+        case .maxOfDouble3: .maxOfDouble3
+        case .maxOfFloat3: .maxOfFloat3
+        case .minOfInt: .minOfInt
+        case .minOfLong: .minOfLong
+        case .minOfDouble: .minOfDouble
+        case .minOfFloat: .minOfFloat
+        case .minOfByte: .minOfByte
+        case .minOfShort: .minOfShort
+        case .minOfInt3: .minOfInt3
+        case .minOfLong3: .minOfLong3
+        case .minOfDouble3: .minOfDouble3
+        case .minOfFloat3: .minOfFloat3
+        case .minOfByte3: .minOfByte3
+        case .minOfShort3: .minOfShort3
         }
     }
 }
@@ -655,56 +655,70 @@ extension CallTypeChecker {
     ) -> Bool {
         guard let signature = sema.symbols.functionSignature(for: callee) else { return true }
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        var reifiedIndices = signature.reifiedTypeParameterIndices
-        if sema.symbols.symbol(callee)?.fqName == ["kotlin", "arrayOf"].map(driver.interner.intern) {
-            reifiedIndices.insert(0)
+        let isKotlinArrayOf = sema.symbols.symbol(callee)?.fqName == ["kotlin", "arrayOf"].map(driver.interner.intern)
+        guard !signature.reifiedTypeParameterIndices.isEmpty || isKotlinArrayOf else { return true }
+
+        let arguments = signature.typeParameterSymbols.map { parameter in
+            typeVarBySymbol[parameter].flatMap { substitutedTypeArguments[$0] }
         }
+        var facts: [UInt64] = []
+        facts.reserveCapacity(arguments.count * 6)
+        for (index, argument) in arguments.enumerated() {
+            facts.append(signature.reifiedTypeParameterIndices.contains(index) ? 1 : 0)
+            facts.append(contentsOf: reifiedArgumentFacts(for: argument, types: sema.types))
+        }
+
+        let plan = requireLeanResult(LeanParser.runScan(ReifiedCallArgumentsInput(
+            parameterFacts: facts,
+            isKotlinArrayOf: isKotlinArrayOf
+        ))).words
+        precondition(plan.count == arguments.count, "Invalid Lean reified argument plan")
         var hasInvalidArgument = false
-
-        for index in reifiedIndices.sorted() {
-            guard signature.typeParameterSymbols.indices.contains(index) else { continue }
-            let typeParameter = signature.typeParameterSymbols[index]
-            guard let typeVariable = typeVarBySymbol[typeParameter],
-                  let typeArgument = substitutedTypeArguments[typeVariable]
-            else {
-                continue
+        for (index, diagnostic) in plan.enumerated() where diagnostic != 0 {
+            guard let argument = arguments[index] else {
+                preconditionFailure("Lean diagnosed a missing reified argument")
             }
-
-            if sema.types.containsCapturedTypes(typeArgument) {
-                sema.diagnostics.error(
-                    "KSWIFTK-SEMA-REIFIED",
-                    "Cannot use '\(reifiedCapturedArgumentName(of: typeArgument, sema: sema))' as reified type parameter.",
-                    range: range
-                )
-                hasInvalidArgument = true
-                continue
+            let message: String
+            switch diagnostic {
+            case 1:
+                message = "Cannot use '\(reifiedCapturedArgumentName(of: argument, sema: sema))' as reified type parameter."
+            case 2:
+                guard case let .intersection(parts) = sema.types.kind(of: argument) else {
+                    preconditionFailure("Lean diagnosed an intersection for a non-intersection type")
+                }
+                let parameter = signature.typeParameterSymbols[index]
+                let name = sema.symbols.symbol(parameter).map { driver.interner.resolve($0.name) } ?? "T"
+                let renderedParts = parts.map { part in
+                    "'\(sema.types.displayName(of: part, symbols: sema.symbols, interner: driver.interner))'"
+                }.joined(separator: " & ")
+                message = "Type argument for reified type parameter '\(name)' was inferred to the intersection of [\(renderedParts)]. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged."
+            default:
+                preconditionFailure("Unknown Lean reified argument diagnostic")
             }
-
-            guard case let .intersection(parts) = sema.types.kind(of: typeArgument) else {
-                continue
-            }
-
-            let nonAnyParts = parts.filter { $0 != sema.types.anyType }
-            if parts.count == 2, nonAnyParts.count == 1,
-               case let .typeParam(parameter) = sema.types.kind(of: nonAnyParts[0]),
-               parameter.capture == nil
-            {
-                continue
-            }
-
-            let parameterName = sema.symbols.symbol(typeParameter).map { driver.interner.resolve($0.name) } ?? "T"
-            let renderedParts = parts.map { part in
-                "'\(sema.types.displayName(of: part, symbols: sema.symbols, interner: driver.interner))'"
-            }.joined(separator: " & ")
-            sema.diagnostics.error(
-                "KSWIFTK-SEMA-REIFIED",
-                "Type argument for reified type parameter '\(parameterName)' was inferred to the intersection of [\(renderedParts)]. Reification of an intersection type results in the common supertype being used. This may lead to subtle issues and an explicit type argument is encouraged.",
-                range: range
-            )
+            sema.diagnostics.error("KSWIFTK-SEMA-REIFIED", message, range: range)
             hasInvalidArgument = true
         }
-
         return !hasInvalidArgument
+    }
+
+    private func reifiedArgumentFacts(for argument: TypeID?, types: TypeSystem) -> [UInt64] {
+        guard let argument else { return [0, 0, 0, 0, 0] }
+        let containsCapture: UInt64 = types.containsCapturedTypes(argument) ? 1 : 0
+        guard case let .intersection(parts) = types.kind(of: argument) else {
+            return [1, containsCapture, 0, 0, 0]
+        }
+
+        var anyCount: UInt64 = 0
+        var uncapturedParameterCount: UInt64 = 0
+        for part in parts {
+            if part == types.anyType {
+                anyCount += 1
+            } else if case let .typeParam(parameter) = types.kind(of: part), parameter.capture == nil {
+                uncapturedParameterCount += 1
+            }
+        }
+        // Intersection size is biased by one so zero denotes a non-intersection.
+        return [1, containsCapture, UInt64(parts.count) + 1, anyCount, uncapturedParameterCount]
     }
 
     private func reifiedCapturedArgumentName(of type: TypeID, sema: SemaModule) -> String {

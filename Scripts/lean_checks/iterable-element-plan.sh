@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.IterableElementPlanLeanMigrationTests/(leanPlanCoversNamesReceiversArityShapesNullabilityAndSourcePolicy)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.IterableElementPlanLeanMigrationTests/(semaBindsPositiveFixtureWithSourceOverloadsLambdaShapeAndNullability|semaRejectsNegativeArityAndReceiverFixtures)' "$@"

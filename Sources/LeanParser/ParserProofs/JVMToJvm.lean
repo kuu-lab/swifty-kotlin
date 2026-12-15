@@ -550,7 +550,7 @@ theorem member_name_decoding_is_exact :
     decodeMemberName "isSuccess".toUTF8.toList = .isSuccess ∧
     decodeMemberName "isFailure".toUTF8.toList = .isFailure ∧
     decodeMemberName "exceptionOrNull".toUTF8.toList = .exceptionOrNull := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.JVMCoroutineMemberPlan
 end

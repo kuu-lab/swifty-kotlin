@@ -129,7 +129,7 @@ struct ExperimentalAnnotationOptInLeanMigrationTests {
     }
 
     private func optInDiagnostics(in ctx: CompilationContext) -> [Diagnostic] {
-        ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        ctx.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
     }
 }
 #endif

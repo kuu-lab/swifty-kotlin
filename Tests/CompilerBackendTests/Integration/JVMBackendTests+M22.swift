@@ -23,6 +23,7 @@ extension JVMBackendTests {
         root: URL,
         sources: [(String, String)],
         name: String = "app.jar",
+        mode: EmitMode = .jvmJar,
         classpath: [String] = [],
         mainClass: String = "MainKt",
         expected: String,
@@ -33,6 +34,7 @@ extension JVMBackendTests {
             root: root,
             sources: sources,
             name: name,
+            mode: mode,
             classpath: classpath
         )
         try #require(exit == 0, "\(diagnostics.map(\.message))", sourceLocation: sourceLocation)
@@ -79,11 +81,7 @@ extension JVMBackendTests {
                 var total = 0; for (n in listOf(1, 2, 3)) total += n; println(total)
             }
             """#), ("support/Greeting.kt", "package support\nfun greeting(): String = \"Hello World\"\n")]
-            let app = try m22Build(root: root, sources: sources, name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.0.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let execution = try java(["-cp", app.0.path + ":" + library.0.path, "MainKt"])
-            #expect(execution.stdout == "Hello World\n(1, one)\n(1, uno)\n1\ntrue\n0\n[1, 2, 3]\n[]\n[3, 1]\n[]\n{a=3, b=2}\n{}\n[4, 2, 3]\n2\n[1, 3]\n{x=3, y=2}\n3\n[8, 9]\n[4, 5]\n{z=8}\n6\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: sources, name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.0.path], expected: "Hello World\n(1, one)\n(1, uno)\n1\ntrue\n0\n[1, 2, 3]\n[]\n[3, 1]\n[]\n{a=3, b=2}\n{}\n[4, 2, 3]\n2\n[1, 3]\n{x=3, y=2}\n3\n[8, 9]\n[4, 5]\n{z=8}\n6\n", expectEmptyStderr: true)
             let archive = try ZipArchive(data: Data(contentsOf: library.0))
             let names = Set(archive.entries.map(\.name))
             #expect(names.contains("kotlin/Pair.class"))
@@ -216,11 +214,7 @@ extension JVMBackendTests {
             fun nested(vararg values: Array<Int>): Int = values[0][1]
             fun String.suffixed(vararg values: Int): String { var n = 0; for (value in values) n += value; return this + n }
             """#), ("Second.kt", "package second\nfun answer(): Int = 41\n")]
-            let output = try m22Build(root: root, sources: sources, name: mode == .jvmJar ? "multi.jar" : "classes", mode: mode)
-            try #require(output.1 == 0, "\(output.2.map(\.message))")
-            let execution = try java(["-cp", output.0.path, "MainKt"])
-            #expect(execution.stdout == "42\nmultiple sources\n42\n6\nb\n41\n9\nsum=5\n9\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: sources, name: mode == .jvmJar ? "multi.jar" : "classes", mode: mode, expected: "42\nmultiple sources\n42\n6\nb\n41\n9\nsum=5\n9\n", expectEmptyStderr: true)
         }
     }
 

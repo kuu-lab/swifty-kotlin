@@ -20,17 +20,7 @@ extension JVMBackendTests {
             let runtimes = [try m11Runtime(), try ownStdlibLibrary().path]
             for (index, runtime) in runtimes.enumerated() {
                 let name = index == 0 ? "sequence-official" : "sequence-own"
-                let app = try m22Build(
-                    root: root,
-                    sources: [("sequence.kt", sequenceSource)],
-                    name: name + (mode == .jvmJar ? ".jar" : "classes"),
-                    mode: mode,
-                    classpath: runtime.components(separatedBy: ":")
-                )
-                try #require(app.1 == 0, "\(app.2.map(\.message))")
-                let result = try java(["-cp", app.0.path + ":" + runtime, "SequenceKt"])
-                #expect(result.stdout == sequenceExpected)
-                #expect(result.stderr.isEmpty)
+                try assertJVMAppOutput(root: root, sources: [("sequence.kt", sequenceSource)], name: name + (mode == .jvmJar ? ".jar" : "classes"), mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "SequenceKt", expected: sequenceExpected, expectEmptyStderr: true)
             }
         }
     }

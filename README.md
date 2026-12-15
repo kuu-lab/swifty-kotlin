@@ -114,5 +114,4 @@ java -Xverify:all -cp app.jar:kswiftk-stdlib.jar MainKt
 | [`docs/debugging.md`](docs/debugging.md) | DWARF デバッグ情報の使い方（lldb セッション例） |
 | [`docs/kotlin-test-runner.md`](docs/kotlin-test-runner.md) | `--test` で kotlin.test の注釈からテスト実行ファイルを生成 |
 | [`docs/incremental-compilation.md`](docs/incremental-compilation.md) | インクリメンタルコンパイルの利用方法・計測・既定有効化の判断 |
-| [`TODO.md`](TODO.md) | 未完了タスク一覧 |
 | [`AGENTS.md`](AGENTS.md) | AI 向けクイックリファレンス・Linux（Cursor Cloud）環境セットアップ |

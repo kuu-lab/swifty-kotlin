@@ -7,9 +7,6 @@ import kotlin.internal.KsSymbolName
 @KsSymbolName("kk_runtime_result_is_success")
 private external fun __kkRuntimeResultIsSuccess(result: Any?): Boolean
 
-@KsSymbolName("kk_runtime_result_is_failure")
-private external fun __kkRuntimeResultIsFailure(result: Any?): Boolean
-
 @KsSymbolName("kk_runtime_result_value_or_null")
 private external fun <T> __kkRuntimeResultValueOrNull(result: Result<T>): T?
 
@@ -31,7 +28,7 @@ public class Result<out T> {
         get() = __kkRuntimeResultIsSuccess(this)
 
     public val isFailure: Boolean
-        get() = __kkRuntimeResultIsFailure(this)
+        get() = !isSuccess
 
     public fun getOrNull(): T? =
         __kkRuntimeResultValueOrNull(this)

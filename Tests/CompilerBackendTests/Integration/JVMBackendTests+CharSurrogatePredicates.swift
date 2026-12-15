@@ -21,11 +21,7 @@ extension JVMBackendTests {
             }
             """
             let expected = "false\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n"
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let candidate = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])

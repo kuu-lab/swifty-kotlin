@@ -30,18 +30,18 @@ extension LeanParser {
     static func typeAliasTarget(
         isAlias: Bool, isExpect: Bool, actualKind: SymbolKind?, nullable: Bool
     ) -> (route: TypeAliasRoute, makeNullable: Bool) {
-        let kind: UInt8 = switch actualKind {
-        case .class: 1
-        case .typeAlias: 2
-        default: 0
+        let kind: LeanBindings.TypeAliasExpansion.ActualKind = switch actualKind {
+        case .class: .classType
+        case .typeAlias: .alias
+        default: .absent
         }
         let row = TypeAliasTargetInput(
-            isAlias: isAlias ? 1 : 0,
-            isExpect: isExpect ? 1 : 0,
+            isAlias: isAlias,
+            isExpect: isExpect,
             actualKind: kind,
-            nullable: nullable ? 1 : 0
+            nullable: nullable
         )
         let result = requireLeanResult(typeAliasTargetBinding?.call(row))
-        return (requireLeanResult(TypeAliasRoute(rawValue: result.route)), result.makeNullable != 0)
+        return (requireLeanResult(TypeAliasRoute(rawValue: result.route)), result.makeNullable)
     }
 }

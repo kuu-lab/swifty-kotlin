@@ -30,29 +30,22 @@ section
 namespace ParserProofs.Runtime.TypeAliasTarget
 
 structure Input where
-  isAlias : UInt8
-  isExpect : UInt8
-  actualKind : UInt8
-  nullable : UInt8
+  isAlias : Bool
+  isExpect : Bool
+  actualKind : TypeAliasExpansion.ActualKind
+  nullable : Bool
 
 structure Result where
   route : UInt8
-  makeNullable : UInt8
-
-private def decodeActualKind (tag : UInt8) : TypeAliasExpansion.ActualKind :=
-  match tag with
-  | 1 => .classType
-  | 2 => .alias
-  | _ => .absent
+  makeNullable : Bool
 
 -- @describe scalar ParserProofs.Runtime.TypeAliasTarget.run
 def run (input : Input) : Result :=
-  match TypeAliasExpansion.target (input.isAlias != 0) (input.isExpect != 0)
-      (decodeActualKind input.actualKind) (input.nullable != 0) with
-  | .keep => ⟨0, 0⟩
-  | .followAlias nullable => ⟨1, if nullable then 1 else 0⟩
-  | .useActualClass => ⟨2, 0⟩
-  | .followActualAlias nullable => ⟨3, if nullable then 1 else 0⟩
+  match TypeAliasExpansion.target input.isAlias input.isExpect input.actualKind input.nullable with
+  | .keep => ⟨0, false⟩
+  | .followAlias nullable => ⟨1, nullable⟩
+  | .useActualClass => ⟨2, false⟩
+  | .followActualAlias nullable => ⟨3, nullable⟩
 
 end ParserProofs.Runtime.TypeAliasTarget
 end

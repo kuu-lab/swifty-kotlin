@@ -306,7 +306,11 @@ enum LeanParser {
     private static let readDeclarationDispatchToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         let kind = parser.stream.peek(index - parser.stream.index).kind
-        let code: TokenCode = switch kind {
+        return declarationDispatchTokenCode(kind).rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
+    }
+
+    static func declarationDispatchTokenCode(_ kind: TokenKind) -> TokenCode {
+        switch kind {
         case .keyword(.class): .classKeyword
         case .keyword(.interface): .interfaceKeyword
         case .keyword(.val), .keyword(.var): .propertyKeyword
@@ -315,7 +319,6 @@ enum LeanParser {
         case .softKeyword(.get), .softKeyword(.set): .accessorKeyword
         default: statementBoundaryTokenCode(kind)
         }
-        return code.rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
     }
 
     private static let readSyntaxPolicyToken: ReadToken = { state, index in
@@ -407,6 +410,37 @@ enum LeanParser {
         }
     }
 
+    static func resourceDirectories(from bundles: [Bundle]) -> [URL] {
+        var seen = Set<String>()
+        var candidates: [(directory: URL, modified: Date, priority: Int)] = []
+        for (index, bundle) in bundles.enumerated() {
+            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources") else {
+                continue
+            }
+            let key = directory.standardizedFileURL.path
+            guard seen.insert(key).inserted else {
+                continue
+            }
+            let buildIDURL = directory.appendingPathComponent(".build-id")
+            guard let stamp = try? String(contentsOf: buildIDURL, encoding: .utf8),
+                  !stamp.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            else {
+                continue
+            }
+            let modified = (try? buildIDURL.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+                ?? .distantPast
+            candidates.append((directory: directory, modified: modified, priority: index))
+        }
+        return candidates
+            .sorted { lhs, rhs in
+                if lhs.modified != rhs.modified {
+                    return lhs.modified > rhs.modified
+                }
+                return lhs.priority < rhs.priority
+            }
+            .map(\.directory)
+    }
+
     static let bindings: Bindings? = {
         #if os(macOS)
         let library = "liblean_parser.dylib"
@@ -417,11 +451,8 @@ enum LeanParser {
         // SwiftPM can retain an older copy of the resource bundle inside an incremental XCTest build.
         let sibling = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent(embedded.bundleURL.lastPathComponent))
-        for bundle in [embedded, sibling].compactMap({ $0 }) {
-            guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources"),
-                  let stamp = try? String(contentsOf: directory.appendingPathComponent(".build-id"), encoding: .utf8),
-                  stamp == LeanParserBuildIdentity.fingerprint + "\n",
-                  let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
+        for directory in resourceDirectories(from: [sibling, embedded].compactMap { $0 }) {
+            guard let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
             else {
                 continue
             }
@@ -460,7 +491,8 @@ enum LeanParser {
                   let lambdaParameterRanges = dlsym(handle, "kswiftk_lean_parser_lambda_parameter_ranges"),
                   unsafeBitCast(initialize, to: Initialize.self)() == 1
             else {
-                return nil
+                dlclose(handle)
+                continue
             }
             return Bindings(
                 library: LibraryHandle(raw: handle),
@@ -1011,6 +1043,10 @@ enum LeanParser {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
     }
 
+    static func kClassMemberCall(_ input: KClassMemberCallInput) -> KClassMemberCallResult? {
+        bindings?.scalars.kClassMemberCall.call(input)
+    }
+
     static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
         switch target.lowercased() {
         case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
@@ -1083,7 +1119,7 @@ enum LeanParser {
     private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
 
     static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
-        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid == 1
+        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid
     }
 
     static func propagateConstraintBounds(
@@ -1336,11 +1372,16 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
+    static func compareOverrideVisibility(
+        _ child: LeanBindings.OverrideVisibility.Visibility,
+        _ base: LeanBindings.OverrideVisibility.Visibility
+    ) -> LeanBindings.OverrideVisibility.Comparison? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
-    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+    static func classifyStdlibComparisonCall(
+        _ input: StdlibComparisonCallInput
+    ) -> LeanBindings.StdlibComparisonCall.Kind? {
         guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
             preconditionFailure("Lean stdlib comparison call classification is unavailable")
         }
@@ -2395,7 +2436,9 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case packageHeader = 0, importHeader = 1, declaration = 2, statement = 3, eof = 4
     }
 
-    static func isPropertyAccessorStart(_ parser: KotlinParser, allowsBodyless: Bool) -> Bool {
+    static func isPropertyAccessorStart(
+        _ parser: KotlinParser, allowsBodyless: Bool, offset: Int = 0
+    ) -> Bool {
         guard let bindings else {
             parser.reportUnavailableLeanParser()
             return false
@@ -2404,7 +2447,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let result = withExtendedLifetime(parser) {
             bindings.propertyAccessor(
                 state, readToken, recordGenuineCache, reportBudget, parser.stream.tokens.count,
-                parser.stream.index, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
+                parser.stream.index + offset, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
             )
         }
         if result == UInt64.max { parser.reportUnavailableLeanParser() }

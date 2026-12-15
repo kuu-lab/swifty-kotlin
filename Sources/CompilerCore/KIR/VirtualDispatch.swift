@@ -1,18 +1,13 @@
-private enum VirtualDispatchOwnerKind: UInt8 {
-    case other, nominalClass, interface, property
+private typealias VirtualDispatchOwnerKind = LeanBindings.VirtualDispatch.OwnerKind
+private typealias VirtualDispatchInterfaceReceiver = LeanBindings.VirtualDispatch.InterfaceReceiver
 
-    init(_ symbol: SemanticSymbol) {
-        switch symbol.kind {
-        case .class: self = .nominalClass
-        case .interface: self = .interface
-        case .property: self = .property
-        default: self = .other
-        }
+private func virtualDispatchOwnerKind(_ symbol: SemanticSymbol) -> VirtualDispatchOwnerKind {
+    switch symbol.kind {
+    case .class: .nominalClass
+    case .interface: .interface
+    case .property: .property
+    default: .other
     }
-}
-
-private enum VirtualDispatchInterfaceReceiver: UInt8 {
-    case unsupported, nominalClass, interfaceOrTypeParam, matchingIntersection
 }
 
 private enum VirtualDispatchInterfaceLayout: UInt8 {
@@ -38,7 +33,7 @@ func resolveVirtualDispatchKind(
     guard let ownerID = sema.symbols.parentSymbol(for: callee),
           let owner = sema.symbols.symbol(ownerID)
     else { return nil }
-    let ownerKind = VirtualDispatchOwnerKind(owner)
+    let ownerKind = virtualDispatchOwnerKind(owner)
     let rangeOwner = ownerKind == .nominalClass
         && !privateMember && !unownedExtension && !rangeReceiver
         && isRuntimeRangeBoxOwner(owner, interner: interner)
@@ -50,14 +45,14 @@ func resolveVirtualDispatchKind(
         && mayBeOpaqueCoroutineReceiver(receiverTypeID, sema: sema, interner: interner)
 
     switch LeanParser.virtualDispatchOwner(VirtualDispatchOwnerInput(
-        ownerKind: ownerKind.rawValue,
-        memberExtensionProperty: owner.flags.contains(.memberExtension) ? 1 : 0,
-        unownedExtension: unownedExtension ? 1 : 0,
-        privateMember: privateMember ? 1 : 0,
-        rangeReceiver: rangeReceiver ? 1 : 0,
-        rangeOwner: rangeOwner ? 1 : 0,
-        jobCompletion: jobCompletion ? 1 : 0,
-        opaqueCoroutineReceiver: opaqueCoroutineReceiver ? 1 : 0
+        ownerKind: ownerKind,
+        memberExtensionProperty: owner.flags.contains(.memberExtension),
+        unownedExtension: unownedExtension,
+        privateMember: privateMember,
+        rangeReceiver: rangeReceiver,
+        rangeOwner: rangeOwner,
+        jobCompletion: jobCompletion,
+        opaqueCoroutineReceiver: opaqueCoroutineReceiver
     )) {
     case .direct:
         return nil
@@ -183,12 +178,12 @@ private func resolveItableDispatchKind(
         interfaceSlot: Int? = nil
     ) -> LeanParser.VirtualDispatchItableRoute {
         LeanParser.virtualDispatchItable(VirtualDispatchItableInput(
-            receiverKind: receiverKind.rawValue,
+            receiverKind: receiverKind,
             layoutStatus: layout.rawValue,
-            hasSubtypes: hasSubtypes ? 1 : 0,
-            abstractMember: abstractMember ? 1 : 0,
-            synthetic: synthetic ? 1 : 0,
-            hasInterfaceSlot: interfaceSlot == nil ? 0 : 1
+            hasSubtypes: hasSubtypes,
+            abstractMember: abstractMember,
+            synthetic: synthetic,
+            hasInterfaceSlot: interfaceSlot != nil
         ))
     }
 

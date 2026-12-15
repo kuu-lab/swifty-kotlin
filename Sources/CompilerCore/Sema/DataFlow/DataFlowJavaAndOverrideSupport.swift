@@ -246,14 +246,26 @@ enum OverrideVisibilityComparison: UInt8 {
     }
 
     static func compareInLean(_ child: Visibility, _ base: Visibility) -> Self? {
-        guard let code = LeanParser.compareOverrideVisibility(inputCode(child), inputCode(base)) else {
+        guard let comparison = LeanParser.compareOverrideVisibility(
+            leanVisibility(child), leanVisibility(base)
+        ) else {
             return nil
         }
-        return Self(rawValue: code)
+        return switch comparison {
+        case .equal: .equal
+        case .narrower: .narrower
+        case .wider: .wider
+        case .incomparable: .incomparable
+        }
     }
 
-    private static func inputCode(_ visibility: Visibility) -> UInt8 {
-        visibility.transportOrdinal
+    private static func leanVisibility(_ visibility: Visibility) -> LeanBindings.OverrideVisibility.Visibility {
+        switch visibility {
+        case .private: .privateMember
+        case .internal: .internalMember
+        case .protected: .protectedMember
+        case .public: .publicMember
+        }
     }
 }
 

@@ -198,7 +198,7 @@ struct WhenSubjectDeclarationTypeTests {
     func rejectsIncompatibleInitializers(_ expression: String) throws {
         let ctx = makeContextFromSource("fun classify(): Int = \(expression)", includeStdlib: true)
         try? runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0468" })
     }
@@ -253,7 +253,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Got: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0466")
         #expect(errors.first?.message.contains("Incompatible types in when branch condition") == true)
@@ -269,7 +269,7 @@ struct WhenSubjectConditionTypeCompatibilityTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0466", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Got: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0466")
         #expect(errors.first?.message.contains("Incompatible types in when branch condition") == true)
@@ -411,7 +411,7 @@ struct SealedHierarchyBoundaryTests {
             object Singleton { class Nested: Base() }
             """.utf8),
         ]).context
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == expectedErrorCount, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0070" && $0.message.contains("same package") })
     }

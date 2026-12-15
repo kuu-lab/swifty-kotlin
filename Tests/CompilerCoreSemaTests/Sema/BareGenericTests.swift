@@ -149,7 +149,7 @@ struct BareGenericCastTests {
             finishRemove(y)
         }
         """, expecting: [.error(count: 1)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "got: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -361,7 +361,7 @@ struct BareCollectionFactoryInferenceTests {
         }
         """, fromSource: true)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -375,7 +375,7 @@ struct BareCollectionFactoryInferenceTests {
         }
         """, fromSource: false)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 

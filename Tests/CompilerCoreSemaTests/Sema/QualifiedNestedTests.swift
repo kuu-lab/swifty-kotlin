@@ -160,7 +160,7 @@ struct QualifiedNestedConstructorLambdaTests {
         class A { class B(val xs: List<String>, val f: (String) -> String) }
         fun main() { println(A.B(listOf("a"), { it }).xs.size) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -181,7 +181,7 @@ struct QualifiedNestedConstructorLambdaTests {
             println(\(expression).xs.size)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -214,7 +214,7 @@ struct QualifiedNestedConstructorLambdaTests {
     ])
     func acceptsContextualArguments(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -229,7 +229,7 @@ struct QualifiedNestedConstructorLambdaTests {
         class A { class B<T : Any>(val xs: List<T>, val f: (String) -> T) }
         fun main() { \(statement) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -287,7 +287,7 @@ struct QualifiedNestedConstructorLambdaTests {
         } }
         fun main() { A.B({ it }) }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0003" }, "Expected overload ambiguity: \(errors)")
     }
 }

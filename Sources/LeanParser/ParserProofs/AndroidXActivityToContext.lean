@@ -193,7 +193,7 @@ theorem compatible_fixture_selection_instance :
         ⟨constructorName, lazyConstructorDescriptor, false, false, false⟩
       ]⟩
     }).compatible = true := by
-  native_decide
+  decide
 
 theorem rejection_order_fixture_instances :
     (selectClasspath {
@@ -232,7 +232,7 @@ theorem rejection_order_fixture_instances :
       ]⟩
       lazyModel := ⟨true, .nonKotlin, lazyModelOwner, []⟩
     }).rejection = .missingLazyConstructor := by
-  refine ⟨?_, ?_, ?_, ?_⟩ <;> native_decide
+  refine ⟨?_, ?_, ?_, ?_⟩ <;> decide
 
 inductive ReceiverSource where
   | none
@@ -294,7 +294,7 @@ theorem receiver_source_priority (provided expression implicitExtension : Bool) 
        else if expression then .expression
        else if implicitExtension then .implicitExtension
        else .none) := by
-  cases provided <;> cases expression <;> cases implicitExtension <;> native_decide
+  cases provided <;> cases expression <;> cases implicitExtension <;> decide
 
 theorem error_combines_receiver_and_type_absence_instance :
     planCall ⟨false, false, false, false, false⟩ =
@@ -303,13 +303,13 @@ theorem error_combines_receiver_and_type_absence_instance :
       ⟨.missingReceiverOrReifiedType, .expression, false, false, 0, 0, false, false, false⟩ ∧
     planCall ⟨false, false, false, true, false⟩ =
       ⟨.missingReceiverOrReifiedType, .none, false, false, 0, 0, false, false, false⟩ := by
-  refine ⟨?_, ?_, ?_⟩ <;> native_decide
+  refine ⟨?_, ?_, ?_⟩ <;> decide
 
 theorem receiver_priority_instances :
     (planCall ⟨true, true, true, true, false⟩).receiverSource = .providedValue ∧
     (planCall ⟨false, true, true, true, false⟩).receiverSource = .expression ∧
     (planCall ⟨false, false, true, true, false⟩).receiverSource = .implicitExtension := by
-  refine ⟨?_, ?_, ?_⟩ <;> native_decide
+  refine ⟨?_, ?_, ?_⟩ <;> decide
 
 /-- A provided factory argument emits the copy and the null check; an omitted
     argument emits neither, so the default-factory producer construction runs
@@ -321,7 +321,7 @@ theorem factory_argument_plan_instances :
       ⟨.none, .expression, true, true, 1, 3, true, true, true⟩ ∧
     planCall ⟨false, true, false, true, false⟩ =
       ⟨.none, .expression, false, false, 1, 3, true, true, true⟩ := by
-  constructor <;> native_decide
+  constructor <;> decide
 
 end ParserProofs.AndroidXActivityViewModel
 end
@@ -581,12 +581,12 @@ theorem receiver_source_priority (provided expression implicitExtension : Bool) 
        else if expression then .expression
        else if implicitExtension then .implicitExtension
        else .none) := by
-  cases provided <;> cases expression <;> cases implicitExtension <;> native_decide
+  cases provided <;> cases expression <;> cases implicitExtension <;> decide
 
 theorem receiver_error_precedes_type_error_instance :
     planCall ⟨false, false, false, false⟩ =
       ⟨.missingReceiver, .none, 0, false, false, false⟩ := by
-  native_decide
+  decide
 
 theorem receiver_priority_instances :
     planCall ⟨true, true, true, true⟩ =
@@ -596,8 +596,8 @@ theorem receiver_priority_instances :
     planCall ⟨false, false, true, true⟩ =
       ⟨.none, .implicitExtension, 2, true, true, true⟩ := by
   constructor
-  · native_decide
-  · constructor <;> native_decide
+  · decide
+  · constructor <;> decide
 
 def row (name descriptor : String) (isStatic isProtected isPackagePrivate : Bool) : MethodRow :=
   ⟨name, descriptor, isStatic, isProtected, isPackagePrivate⟩
@@ -612,19 +612,19 @@ def firstSelectionFixture : List MethodRow := [
 
 theorem first_exact_compat_row_selected_instance :
     selectCompatMethod firstSelectionFixture = some 3 := by
-  native_decide
+  decide
 
 theorem rows_before_first_selection_are_rejected_instance :
     compatAt firstSelectionFixture 0 = false ∧
     compatAt firstSelectionFixture 1 = false ∧
     compatAt firstSelectionFixture 2 = false ∧
     compatAt firstSelectionFixture 3 = true := by
-  native_decide
+  decide
 
 theorem package_private_row_remains_visible_to_selection_instance :
     selectCompatMethod [row serviceName compatDescriptor true false true] = some 0 ∧
       observationBits [row serviceName compatDescriptor true false true] = 4 := by
-  constructor <;> native_decide
+  constructor <;> decide
 
 theorem classpath_requires_context_and_selects_methods_instance :
     (selectClasspath {
@@ -645,7 +645,7 @@ theorem classpath_requires_context_and_selects_methods_instance :
         row serviceName compatDescriptor true false false
       ]⟩
     }).rejection = .missingContext := by
-  constructor <;> native_decide
+  constructor <;> decide
 
 end ParserProofs.AndroidXContextService
 end

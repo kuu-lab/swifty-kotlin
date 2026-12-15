@@ -188,7 +188,7 @@ struct MemberPropertyAssignmentTests {
     }
 
     private func assertResult(_ example: AssignmentCase, ctx: CompilationContext) {
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if let code = example.diagnostic {
             #expect(errors.contains { $0.code == code }, "\(example.source): \(errors)")
             #expect(errors.allSatisfy { $0.code == code }, "Unexpected diagnostics for \(example.source): \(errors)")
@@ -344,7 +344,7 @@ struct MemberPropertyReadBeforeInitializationTests {
 
     private func check(_ source: String, expectedReadErrors: Int) throws {
         let ctx = try semaContext(from: source, expecting: expectedReadErrors == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0031", count: expectedReadErrors, atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.filter { $0.code == "KSWIFTK-SEMA-0031" }.count == expectedReadErrors,
             "\(source): \(errors)"
@@ -460,7 +460,7 @@ struct MemberValReassignmentTests {
             } catch {
                 // Require reassignment diagnostics rather than any pipeline failure.
             }
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.count == 5, "\(errors)")
             #expect(errors.allSatisfy {
                 $0.code == "KSWIFTK-SEMA-0014" && $0.message == "Val cannot be reassigned."

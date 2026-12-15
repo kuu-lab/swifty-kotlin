@@ -515,39 +515,16 @@ extension DeclTypeChecker {
             return value
         }
 
-        func isUnbound(_ variable: TypeVarID) -> Bool {
-            guard let value = solution.substitution[variable] else {
-                return true
-            }
-            return value == sema.types.errorType
-                || ctx.resolver.containsTypeVariable(
-                    value, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
-                )
-        }
-
-        for _ in 0 ..< max(1, variables.count) {
-            var addedConstraint = false
-            for edge in variableEdges {
-                if let lower = solvedConcreteType(edge.subtype), isUnbound(edge.supertype) {
-                    constraints.append(VariableConstraint(
-                        kind: .subtype,
-                        left: .type(lower),
-                        right: .variable(edge.supertype),
-                        blameRange: nil
-                    ))
-                    addedConstraint = true
-                }
-                if let upper = solvedConcreteType(edge.supertype), isUnbound(edge.subtype) {
-                    constraints.append(VariableConstraint(
-                        kind: .subtype,
-                        left: .variable(edge.subtype),
-                        right: .type(upper),
-                        blameRange: nil
-                    ))
-                    addedConstraint = true
-                }
-            }
-            guard addedConstraint else { break }
+        var round = 0
+        while true {
+            guard let addedConstraints = LeanParser.delegateConstraintRefinement(
+                edges: variableEdges,
+                concreteTypes: variables.map(solvedConcreteType),
+                round: round
+            ) else { return nil }
+            guard !addedConstraints.isEmpty else { break }
+            constraints.append(contentsOf: addedConstraints)
+            round += 1
             solution = ConstraintSolver().solve(
                 vars: variables,
                 constraints: constraints,
@@ -870,11 +847,20 @@ extension DeclTypeChecker {
     ) -> TypeID? {
         let actualKind = sema.types.kind(of: actual)
         let declaredKind = sema.types.kind(of: declared)
-        if case let .classType(actualClass) = actualKind,
-           case let .classType(declaredClass) = declaredKind
-        {
-            guard sema.types.nullabilitySubtype(actualClass.nullability, declaredClass.nullability),
-                  sema.types.isNominalSubtypeSymbol(actualClass.classSymbol, of: declaredClass.classSymbol),
+        let plan = LeanParser.delegateReceiverProjectionPlan(
+            actualIsNominal: LeanParser.DelegateReceiverKind(actualKind) == .nominal,
+            declaredKind: LeanParser.DelegateReceiverKind(declaredKind),
+            actualNullability: sema.types.nullability(of: actual),
+            declaredNullability: sema.types.nullability(of: declared)
+        )
+        switch plan {
+        case .reject:
+            return nil
+        case .projectNominal:
+            guard case let .classType(actualClass) = actualKind,
+                  case let .classType(declaredClass) = declaredKind
+            else { preconditionFailure("Expected nominal delegate receiver types") }
+            guard sema.types.isNominalSubtypeSymbol(actualClass.classSymbol, of: declaredClass.classSymbol),
                   let args = sema.types.liftedNominalSupertypeArgs(
                       from: actualClass.classSymbol,
                       childArgs: actualClass.args,
@@ -889,23 +875,14 @@ extension DeclTypeChecker {
                 args: args,
                 nullability: actualClass.nullability
             )))
-        }
-
-        if case let .typeParam(parameter) = declaredKind, parameter.capture == nil {
-            guard sema.types.nullabilitySubtype(
-                sema.types.nullability(of: actual),
-                parameter.nullability
-            ) else {
-                return nil
-            }
+        case .checkUpperBounds:
+            guard case let .typeParam(parameter) = declaredKind
+            else { preconditionFailure("Expected a delegate receiver type parameter") }
             let upperBounds = sema.symbols.typeParameterUpperBounds(for: parameter.symbol)
-            guard upperBounds.allSatisfy({ sema.types.isSubtype(actual, $0) }) else {
-                return nil
-            }
-            return actual
+            return upperBounds.allSatisfy { sema.types.isSubtype(actual, $0) } ? actual : nil
+        case .checkSubtype:
+            return sema.types.isSubtype(actual, declared) ? actual : nil
         }
-
-        return sema.types.isSubtype(actual, declared) ? actual : nil
     }
 }
 

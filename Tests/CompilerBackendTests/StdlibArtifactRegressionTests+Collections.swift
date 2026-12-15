@@ -78,25 +78,14 @@ extension StdlibArtifactRegressionTests {
             println(sublisted.size)
         }
         """) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
+            try assertKotlinExecutableOutput(
+                inputPath: userPath,
                 moduleName: "ListReturnDefaultArtifact",
-                emit: .executable,
-                outputPath: outputBase,
+                expected: "2\n2\n2\n",
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: true
+                allowDefaultStdlibLibrary: true,
+                requireNoDiagnosticErrors: true
             )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "2\n2\n2\n")
         }
     }
 

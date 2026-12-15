@@ -474,30 +474,10 @@ extension BuildASTPhase {
                remaining[afterParen].kind == .symbol(.assign)
             {
                 let exprStart = afterParen + 1
-                var exprEnd = remaining.endIndex
-                var bodyDepth = BracketDepth()
-                let bodyTokens = Array(remaining)
-                let exprStartOffset = exprStart - remaining.startIndex
-                for bodyIndex in exprStartOffset ..< bodyTokens.endIndex {
-                    let token = bodyTokens[bodyIndex]
-                    switch token.kind {
-                    case .softKeyword(.get), .softKeyword(.set):
-                        let precededByNavigation = bodyIndex > exprStartOffset
-                            && (bodyTokens[bodyIndex - 1].kind == .symbol(.dot)
-                                || bodyTokens[bodyIndex - 1].kind == .symbol(.questionDot)
-                                || bodyTokens[bodyIndex - 1].kind == .symbol(.doubleColon))
-                        if bodyDepth.isAtTopLevel,
-                           !precededByNavigation,
-                           isAccessorHeader(in: bodyTokens, at: bodyIndex)
-                        {
-                            exprEnd = remaining.startIndex + bodyIndex
-                        }
-                    default:
-                        break
-                    }
-                    if exprEnd != remaining.endIndex { break }
-                    bodyDepth.track(token.kind)
-                }
+                let exprEnd = LeanParser.inlineAccessorBodyEnd(
+                    in: remaining[exprStart...],
+                    diagnostics: diagnostics
+                )
                 let exprTokens = Array(remaining[exprStart ..< exprEnd])
                 if !exprTokens.isEmpty {
                     let parser = ExpressionParser(
@@ -572,62 +552,6 @@ extension BuildASTPhase {
         }
 
         return (getter, setter)
-    }
-
-    private func isAccessorHeader(in tokens: [Token], at start: Int) -> Bool {
-        guard start + 1 < tokens.endIndex,
-              tokens[start + 1].kind == .symbol(.lParen)
-        else {
-            return false
-        }
-
-        let isGetter: Bool
-        switch tokens[start].kind {
-        case .softKeyword(.get): isGetter = true
-        case .softKeyword(.set): isGetter = false
-        default: return false
-        }
-
-        let afterClose = skipBalancedBracket(
-            in: tokens,
-            from: start + 1,
-            open: .symbol(.lParen),
-            close: .symbol(.rParen)
-        )
-        guard afterClose > start + 2 else { return false }
-
-        if isGetter, afterClose != start + 3 { return false }
-
-        var bodyStart = afterClose
-        if bodyStart < tokens.endIndex,
-           tokens[bodyStart].kind == .symbol(.colon)
-        {
-            bodyStart += 1
-            var typeDepth = BracketDepth()
-            while bodyStart < tokens.endIndex {
-                if typeDepth.isAtTopLevel {
-                    switch tokens[bodyStart].kind {
-                    case .symbol(.assign), .symbol(.lBrace):
-                        break
-                    default:
-                        typeDepth.track(tokens[bodyStart].kind)
-                        bodyStart += 1
-                        continue
-                    }
-                    break
-                }
-                typeDepth.track(tokens[bodyStart].kind)
-                bodyStart += 1
-            }
-        }
-
-        guard bodyStart < tokens.endIndex else { return false }
-        switch tokens[bodyStart].kind {
-        case .symbol(.assign), .symbol(.lBrace):
-            return true
-        default:
-            return false
-        }
     }
 
     func accessorReturnType(
@@ -839,60 +763,28 @@ extension BuildASTPhase {
         from headerTokens: [Token],
         interner: StringInterner
     ) -> InternedString? {
-        guard let openParenIndex = headerTokens.firstIndex(where: { $0.kind == .symbol(.lParen) }) else {
+        guard let scan = LeanParser.setterParameterScan(headerTokens) else {
+            LeanParser.reportUnavailable(diagnostics, at: headerTokens.first?.range)
             return nil
         }
-        var depth = 0
-        var nameZoneTokens: [Token] = []
-        var colonIndex: Int?
-        var sawTokenAfterColon = false
-        for index in (openParenIndex + 1) ..< headerTokens.count {
-            let token = headerTokens[index]
-            if token.kind == .symbol(.rParen), depth == 0 {
-                break
-            }
-            switch token.kind {
-            case .symbol(.lParen), .symbol(.lBracket):
-                depth += 1
-            case .symbol(.rParen), .symbol(.rBracket):
-                depth -= 1
-            default:
-                break
-            }
-            if depth == 0, token.kind == .symbol(.colon), colonIndex == nil {
-                colonIndex = index
-                continue
-            }
-            if colonIndex != nil {
-                sawTokenAfterColon = true
-            } else if depth == 0 {
-                nameZoneTokens.append(token)
-            }
-        }
-        if let colonIndex, !sawTokenAfterColon {
-            let following = colonIndex + 1 < headerTokens.count ? headerTokens[colonIndex + 1] : nil
+        if scan.missingType != 0 {
             diagnostics?.error(
                 "KSWIFTK-PARSE-0020",
                 "Expected type after ':'.",
-                range: following?.range ?? headerTokens[colonIndex].range
+                range: headerTokens[Int(scan.missingType) - 1].range
             )
         }
-        let nameIndex = nameZoneTokens.lastIndex(where: { token in
-            internedIdentifier(from: token, interner: interner) != nil
-                && TypeRefParserCore.isDeclarationNameToken(token.kind)
-        })
-        let modifierEntries = nameZoneTokens.indices.prefix(nameIndex ?? nameZoneTokens.count).compactMap { index in
-            let followingIndex = index + 1
-            let followingRange = nameZoneTokens.indices.contains(followingIndex)
-                ? nameZoneTokens[followingIndex].range
-                : nil
-            return ModifierOccurrence(nameZoneTokens[index], followingRange: followingRange)
+        let modifierEntries = scan.modifierPrefix.enumerated().compactMap { offset, position in
+            let next = offset + 1
+            let following = next < scan.modifierPrefix.count ? scan.modifierPrefix[next] : scan.name
+            return ModifierOccurrence(
+                headerTokens[Int(position) - 1],
+                followingRange: following == 0 ? nil : headerTokens[Int(following) - 1].range
+            )
         }
         Self.diagnoseModifiers(modifierEntries, at: .setter, diagnostics: diagnostics)
-        guard let nameIndex else {
-            return nil
-        }
-        return internedIdentifier(from: nameZoneTokens[nameIndex], interner: interner)
+        guard scan.name != 0 else { return nil }
+        return internedIdentifier(from: headerTokens[Int(scan.name) - 1], interner: interner)
     }
 
     private func siblingBlockAccessors(
@@ -933,7 +825,7 @@ extension BuildASTPhase {
             }
             if index > 0, case let .token(previous) = items[index - 1] {
                 switch previous.kind {
-                case .symbol(.dot), .symbol(.questionDot): return false
+                case .symbol(.assign), .symbol(.dot), .symbol(.questionDot), .symbol(.doubleColon): return false
                 default: break
                 }
             }

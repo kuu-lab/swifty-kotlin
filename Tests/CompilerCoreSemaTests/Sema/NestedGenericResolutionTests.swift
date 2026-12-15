@@ -11,7 +11,7 @@ struct NestedGenericConstructorInferenceTests {
         class W1<T : Any>(val d: D<T, T>, val o: Int)
         fun <T : Any> f(t: T) = W1(D(t, 1), 0)
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -21,7 +21,7 @@ struct NestedGenericConstructorInferenceTests {
         class W2<T : Any, R>(val d: D<T, R>)
         fun <T : Any, R> g(t: T): W2<T, Unit> = W2<T, Unit>(D(t, 1))
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -33,7 +33,7 @@ struct NestedGenericConstructorInferenceTests {
             return d
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -44,7 +44,7 @@ struct NestedGenericConstructorInferenceTests {
         fun <T : Any> f1(t: T): D<T, Unit> = D(t, 1)
         fun <T : Any> f2(t: T): W2<T, Unit> = W2(D(t, 1))
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -72,7 +72,7 @@ struct NestedGenericConstructorInferenceTests {
             return d
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -94,7 +94,7 @@ struct NestedGenericConstructorInferenceTests {
             }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -113,7 +113,7 @@ struct NestedGenericConstructorInferenceTests {
             }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -258,7 +258,7 @@ struct NestedGenericConstructorExpectedTypeTests {
             fun main() { box(Box(Thing())) }
             """,
         ], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
         let sema = try #require(ctx.sema)
@@ -398,9 +398,7 @@ struct NestedGenericFunctionTypeConstraintTests {
 
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
 
-        let failures = context.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-TYPE-0001"
-        }
+        let failures = context.diagnosticsWithCode("KSWIFTK-TYPE-0001")
         #expect(failures.count == 1)
     }
 }
@@ -419,7 +417,7 @@ struct NestedGenericOverloadAmbiguityTests {
             choose(Box(Impl()), tag)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -451,7 +449,7 @@ struct NestedGenericOverloadAmbiguityTests {
         """, includeStdlib: true)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1, "Expected overload ambiguity: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "Did not expect a no-viable-overload diagnostic: \(errors)")
     }

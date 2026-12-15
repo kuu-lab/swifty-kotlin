@@ -7,7 +7,7 @@ extension LeanParser {
 
     static func sequenceAccumulationRewriteDecision(
         operationCode: UInt8,
-        isTrackedRuntimeSequence: UInt8,
+        isTrackedRuntimeSequence: Bool,
         argumentCount: UInt8
     ) -> SequenceAccumulationRewritePlanResult? {
         sequenceAccumulationRewriteScalarBinding?.call(

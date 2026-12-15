@@ -371,7 +371,7 @@ struct MutableCollectionRemoveRangeArgumentTests {
         }
         """, expecting: [.error(count: 3)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(ctx.diagnostics.diagnostics)")
     }
 

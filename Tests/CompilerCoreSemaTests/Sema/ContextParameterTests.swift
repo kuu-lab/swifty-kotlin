@@ -267,7 +267,7 @@ struct ContextParameterOverloadTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.prefix(10).map { ($0.code, $0.message) })")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -288,7 +288,7 @@ struct ContextParameterOverloadTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.prefix(10).map { ($0.code, $0.message) })")
     }
 
@@ -322,7 +322,7 @@ struct ContextPropertyRedeclarationTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -343,7 +343,7 @@ struct ContextPropertyRedeclarationTests {
 
         let ctx = try semaContext(from: sources, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Context and ordinary properties should coexist: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -358,7 +358,7 @@ struct ContextPropertyRedeclarationTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Different context parameter types should distinguish properties: \(errors)")
     }
 
@@ -372,7 +372,7 @@ struct ContextPropertyRedeclarationTests {
 
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0001", atLeast: true)], includeStdlib: false, allowDefaultStdlibLibrary: false)
 
-        let duplicates = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0001" }
+        let duplicates = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0001")
         #expect(duplicates.count == 1, "Identical context parameter types should conflict: \(ctx.diagnostics.diagnostics)")
     }
 }

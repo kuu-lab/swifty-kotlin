@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.MethodTypeParameterBoundsTests/(preservesRepeatedStoredBoundsAbsentFromDeclarations|rejectsTruncatedAndTrailingBinderWords)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.MethodTypeParameterBoundsTests/(mergesSignatureAndSymbolTableBoundsInBinderOrder|handlesMissingSymbolTableAndClassOnlySignatures)' "$@"

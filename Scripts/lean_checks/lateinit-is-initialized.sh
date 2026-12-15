@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.LateinitIsInitializedLeanTests/(walksOnlyAsFarAsTheEnclosingOwner)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.LateinitIsInitializedLeanTests/(acceptsSameFileAndEnclosingClass|rejectsBackingFieldsOutsideTheirFileOrEnclosingClass|distinguishesValueAndNonLateinitLiteralDiagnostics|preservesOrdinaryMemberResolution|defersUnboundReferencesToOrdinaryExtensionLookup)' "$@"
