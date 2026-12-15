@@ -1,5 +1,29 @@
 import ParserProofs.SamFactoryRefinement
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Runtime.SamFactoryLambdaArity
+
+open ParserProofs.SamFactoryRefinement
+
+structure ArityInput where
+  lambdaParams : UInt64
+  functionParams : UInt64
+
+structure ArityResult where
+  accepts : Bool
+
+-- @describe word ParserProofs.Runtime.SamFactoryLambdaArity.run
+def run (input : ArityInput) : ArityResult :=
+  ⟨acceptsLambdaArity input.lambdaParams.toNat input.functionParams.toNat⟩
+
+end ParserProofs.Runtime.SamFactoryLambdaArity
+end
+
+section
 namespace ParserProofs.Runtime.SamFactoryRefinement
 
 open ParserProofs.SamFactoryRefinement
@@ -28,9 +52,10 @@ private def decodeCandidates : Nat → List UInt64 → List Candidate → Option
           decodeCandidates fuel remaining (candidate :: candidates)
       | _ => none
 
--- @describe word
+-- @describe word ParserProofs.Runtime.SamFactoryRefinement.run
 def run (input : ScanInput) : ScanResult :=
   let candidates := decodeCandidates input.candidateWords.size input.candidateWords.toList []
   ⟨candidates.any allowsReturnTypeRefinement⟩
 
 end ParserProofs.Runtime.SamFactoryRefinement
+end
