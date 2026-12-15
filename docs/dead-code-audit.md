@@ -1,8 +1,9 @@
 # Dead Code Audit
 
-Runtime が `@_cdecl` で公開する `kk_*` / `__kk_*` のうち、コンパイラが emit できず Kotlin プログラムから呼べないものの台帳。件数と一覧は `Scripts/dead_code_audit.sh` の出力が正で、この文書は **スクリプトからは分からない判断（なぜ残すか、後継は何か）** だけを持つ。過去の経緯は git で追う（履歴付きの最終版: `git show 209eca2f97:docs/dead-code-audit.md`）。
+Runtime が `@_cdecl` で公開する `kk_*` / `__kk_*` のうち、コンパイラが emit できず Kotlin プログラムから呼べないものの判断台帳（なぜ残すか、後継は何か）。過去の経緯は git で追う（履歴付きの最終版: `git show 209eca2f97:docs/dead-code-audit.md`）。
 
-再現: `bash Scripts/dead_code_audit.sh --self-test --output-dir <dir>`（毎晩 `.github/workflows/nightly-full.yml` の `audits` ジョブが実行）
+> [!NOTE]
+> `Scripts/dead_code_audit.sh` および Nightly `audits` ジョブは廃止済み。以下は 2026-10-19 時点の監査スナップショットと保持理由コードの記録です。
 
 ## 現在の状態（2026-10-19、旧 C bridge 9 件の削除後）
 

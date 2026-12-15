@@ -44,9 +44,9 @@ private enum TestStdlibCacheError: Error, CustomStringConvertible {
 /// artifact. A different key (different stdlib source or compiler binary)
 /// simply resolves to a different path alongside it.
 ///
-/// This matters because readers of the published path — a `GoldenHarnessWorker`
-/// subprocess, or another `swift test` process launch sharing the same
-/// `.build` directory — never hold this class's lock while they read; they
+/// This matters because readers of the published path — such as another
+/// `swift test` process launch sharing the same `.build` directory — never
+/// hold this class's lock while they read; they
 /// were simply handed a path by an earlier, already-returned `prepare()`
 /// call. An earlier version of this cache used one fixed path plus an
 /// mtime/size "staleness" check, and deleted-then-rebuilt in place when that

@@ -125,10 +125,8 @@ public enum GoldenHarness {
     /// resolve successfully instead, and RF-GOLDEN-002 symbol-origin
     /// classification sees different declSite metadata. This silently
     /// produces output that looks plausible but does not match what CI (which
-    /// always sets `KSWIFTK_GOLDEN_STDLIB_LIBRARY`) renders — see
-    /// `stdlibLibraryEnvironmentKey`'s doc comment. A prior investigation lost
-    /// real time to exactly this when invoking `GoldenHarnessWorker` directly
-    /// from a shell without the env var, so flag it instead of failing silent.
+    /// always sets `KSWIFTK_GOLDEN_STDLIB_LIBRARY`) renders — so flag it
+    /// instead of failing silently when invoked without an artifact path.
     /// Spec-carrying cases pin their profile explicitly: `.artifact` fails in
     /// the dump when the path is missing, and `source`/`no-stdlib` intend the
     /// non-artifact mode, so only spec-free (legacy implicit) cases warn.
