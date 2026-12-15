@@ -288,6 +288,7 @@ ffi	^CompilerCoreSemaTests\.NominalInvokeApplicabilityTests/(selectsFirstApplica
 ffi	^CompilerCoreSemaTests\.NullableAnyExtensionFallbackLeanTests/
 ffi	^CompilerCoreSemaTests\.ObjectLiteralOuterReceiversLeanTests/(followsInnerClassesAndInheritedOwnersWithinStaticBoundary)
 ffi	^CompilerCoreSemaTests\.OnlyInputTypesLeanTests/
+ffi	^CompilerCoreSemaTests\.OperatorEligibilityTests/
 ffi	^CompilerCoreSemaTests\.OrphanActualDiagnosticsTests/(planReturnsAllOrphansInInputOrder)
 ffi	^CompilerCoreSemaTests\.PrimitiveFloorDivOverrideLeanMigrationTests/(candidateWordBitsReachTheLeanDecoder)
 ffi	^CompilerCoreSemaTests\.PrimitiveUpperBoundTests/
