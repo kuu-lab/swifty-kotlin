@@ -351,6 +351,7 @@ ffi	^CompilerCoreTests\.CompilerPluginParcelizeTests/testIndirectAndSimpleNamePa
 ffi	^CompilerCoreTests\.CompilerPluginPowerAssertLeanParityTests/
 ffi	^CompilerCoreTests\.ContentAddressedEntryHeaderTests/
 ffi	^CompilerCoreTests\.ContentAddressedKeyLeanParityTests/
+ffi	^CompilerCoreTests\.DeclarationCacheKeyLeanTests/
 ffi	^CompilerCoreTests\.DeclarationGraphBuilderTests/
 ffi	^CompilerCoreTests\.DeflateBackReferenceLeanParityTests/
 ffi	^CompilerCoreTests\.DeflateBitReaderLeanParityTests/
