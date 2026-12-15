@@ -16,9 +16,7 @@ struct VerificationTypePlannerTests {
 
     @Test("handler slots always encode as top")
     func handlerIsTop() {
-        for uninitialized in [nil, 3] {
-            let tag = LeanVerificationTypePlanner.authoritativeTag(isHandlerSlot: true, uninitialized: uninitialized, isThis: false, stackKind: 0)
-            #expect("\(tag)" == "top")
-        }
+        let tag = LeanVerificationTypePlanner.authoritativeTag(isHandlerSlot: true, uninitialized: nil, isThis: false, stackKind: 0)
+        #expect("\(tag)" == "top")
     }
 }

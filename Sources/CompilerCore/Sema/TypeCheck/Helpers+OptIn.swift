@@ -667,15 +667,23 @@ extension TypeCheckHelpers {
             bytes.append(0)
         }
 
-        guard let selection = LeanParser.runScan(RequiresOptInArgumentsInput(bytes: bytes)),
-              selection.messageIndex <= UInt64(values.count)
-        else {
+        guard let selection = LeanParser.runScan(RequiresOptInArgumentsInput(bytes: bytes)) else {
             preconditionFailure("Lean RequiresOptIn argument selection returned an invalid result")
         }
-        let message = selection.messageIndex == 0
-            ? ""
-            : normalizeAnnotationStringLiteral(values[Int(selection.messageIndex) - 1])
-        return (message, selection.isWarning ? .warning : .error)
+        let message: String
+        if let messageIndex = selection.messageIndex {
+            guard messageIndex < UInt64(values.count) else {
+                preconditionFailure("Lean RequiresOptIn argument selection returned an invalid result")
+            }
+            message = normalizeAnnotationStringLiteral(values[Int(messageIndex)])
+        } else {
+            message = ""
+        }
+        let level: OptInLevel = switch selection.level {
+        case .warning: .warning
+        case .error: .error
+        }
+        return (message, level)
     }
 
     private func appendOptInLevelBytes(_ raw: String, to bytes: inout [UInt8]) {

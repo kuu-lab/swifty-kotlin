@@ -49,23 +49,27 @@ extension TypeCheckHelpers {
         _ symbolID: SymbolID,
         typeArgs: [TypeArg],
         sema: SemaModule,
-        visited: Set<SymbolID>,
+        visited: [SymbolID],
         depth: Int,
         diagnostics: DiagnosticEngine? = nil,
         projectionRange: SourceRange? = nil
     ) -> TypeID? {
-        guard !visited.contains(symbolID) else {
+        switch LeanParser.typeAliasEntry(
+            symbol: symbolID, visited: visited, depth: depth, limit: Self.maxAliasExpansionDepth
+        ) {
+        case .substitute:
+            break
+        case .cycle:
             diagnostics?.error(
                 "KSWIFTK-SEMA-ALIAS-CYCLE",
                 "Cyclic typealias definition detected.",
                 range: sema.symbols.symbol(symbolID)?.declSite
             )
             return nil
-        }
-        guard depth < TypeCheckHelpers.maxAliasExpansionDepth else {
+        case .depthLimit:
             diagnostics?.error(
                 "KSWIFTK-SEMA-ALIAS-DEPTH",
-                "Typealias expansion exceeded maximum depth of \(TypeCheckHelpers.maxAliasExpansionDepth).",
+                "Typealias expansion exceeded maximum depth of \(Self.maxAliasExpansionDepth).",
                 range: sema.symbols.symbol(symbolID)?.declSite
             )
             return nil
@@ -84,56 +88,50 @@ extension TypeCheckHelpers {
                                 interner: sema.interner, diagnostics: diagnostics,
                                 range: projectionRange ?? sema.symbols.symbol(symbolID)?.declSite)
             .validate(arguments: typeArgs, of: symbolID)
-        if case let .classType(classType) = sema.types.kind(of: expanded),
-           let targetSymbol = sema.symbols.symbol(classType.classSymbol),
-           targetSymbol.kind == .typeAlias
-        {
-            var newVisited = visited
-            newVisited.insert(symbolID)
-            let chainArgs = classType.args
-            if let resolved = expandTypeAlias(
-                classType.classSymbol,
-                typeArgs: chainArgs,
-                sema: sema,
-                visited: newVisited,
-                depth: depth + 1,
-                diagnostics: diagnostics,
-                projectionRange: projectionRange
-            ) {
-                if classType.nullability == .nullable {
-                    return applyNullabilityForTypeCheck(resolved, types: sema.types)
-                }
-                return resolved
-            }
-            return nil
+        let classType: ClassType? = if case let .classType(type) = sema.types.kind(of: expanded) {
+            type
+        } else {
+            nil
         }
-        if case let .classType(classType) = sema.types.kind(of: expanded),
-           let expectSymbol = sema.symbols.symbol(classType.classSymbol),
-           expectSymbol.flags.contains(.expectDeclaration),
-           let actualSymbolID = sema.symbols.actualSymbol(for: expectSymbol.id),
-           let actualSymbol = sema.symbols.symbol(actualSymbolID)
-        {
-            if actualSymbol.kind == .class {
-                return sema.types.make(.classType(ClassType(
-                    classSymbol: actualSymbolID,
-                    args: classType.args,
-                    nullability: classType.nullability
-                )))
-            }
-            if actualSymbol.kind == .typeAlias,
-               let resolved = expandTypeAlias(
-                   actualSymbolID,
-                   typeArgs: classType.args,
-                   sema: sema,
-                   visited: visited.union([symbolID]),
-                   depth: depth + 1,
-                   diagnostics: diagnostics
-               )
-            {
-                return resolved
-            }
+        let target = classType.flatMap { sema.symbols.symbol($0.classSymbol) }
+        let isExpect = target?.flags.contains(.expectDeclaration) == true
+        let actual = target.flatMap { symbol in
+            isExpect ? sema.symbols.actualSymbol(for: symbol.id).flatMap { sema.symbols.symbol($0) } : nil
         }
-        return expanded
+        let plan = LeanParser.typeAliasTarget(
+            isAlias: target?.kind == .typeAlias,
+            isExpect: isExpect,
+            actualKind: actual?.kind,
+            nullable: classType?.nullability == .nullable
+        )
+        let next: (symbol: SymbolID, projectionRange: SourceRange?, fallback: TypeID?)
+        switch plan.route {
+        case .keep:
+            return expanded
+        case .useActualClass:
+            let type = requireLeanResult(classType)
+            return sema.types.make(.classType(ClassType(
+                classSymbol: requireLeanResult(actual).id,
+                args: type.args,
+                nullability: type.nullability
+            )))
+        case .followAlias:
+            next = (requireLeanResult(target).id, projectionRange, nil)
+        case .followActualAlias:
+            next = (requireLeanResult(actual).id, nil, expanded)
+        }
+        var nextVisited = visited
+        nextVisited.append(symbolID)
+        guard let resolved = expandTypeAlias(
+            next.symbol,
+            typeArgs: requireLeanResult(classType).args,
+            sema: sema,
+            visited: nextVisited,
+            depth: depth + 1,
+            diagnostics: diagnostics,
+            projectionRange: next.projectionRange
+        ) else { return next.fallback }
+        return plan.makeNullable ? applyNullabilityForTypeCheck(resolved, types: sema.types) : resolved
     }
 
     func substituteTypeAliasParamsForTypeCheck(

@@ -80,18 +80,14 @@ extension CallLowerer {
             )
         }
 
-        if sema.bindings.isTypeQualifiedConstructorCallExpr(exprID),
-           !shouldDeferCompanionInitializationUntilArgumentsAreEvaluated(
-               exprID: exprID,
-               args: args,
-               sema: sema,
-               interner: interner
-           )
-        {
-            emitCompanionInitializationForConstructorCall(
-                exprID: exprID,
-                sema: sema,
+        let companionGuard = sema.bindings.isTypeQualifiedConstructorCallExpr(exprID)
+            ? companionConstructorGuard(exprID: exprID, args: args, sema: sema, interner: interner)
+            : nil
+        if let companionGuard, !companionGuard.afterArguments {
+            driver.emitObjectLazyInitGuardIfNeeded(
+                objectSymbol: companionGuard.companion,
                 arena: arena,
+                sema: sema,
                 interner: interner,
                 instructions: &instructions.instructions
             )
@@ -720,6 +716,7 @@ extension CallLowerer {
             exprID,
             calleeName: effectiveCalleeName,
             args: args,
+            companionGuard: companionGuard,
             ast: ast,
             sema: sema,
             arena: arena,

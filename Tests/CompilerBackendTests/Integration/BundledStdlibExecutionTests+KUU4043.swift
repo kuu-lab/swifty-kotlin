@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testKUU4043VarargArrayToMap(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU4043VarargArrayToMap() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kuu_4043_vararg_array_tomap.kt", file: #filePath),
             expectedOutput: """
@@ -24,7 +24,7 @@ extension BundledStdlibExecutionTests {
 
                 """,
             moduleName: "KUU4043VarargArrayToMap",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

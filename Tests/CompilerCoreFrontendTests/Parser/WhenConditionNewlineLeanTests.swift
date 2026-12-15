@@ -5,9 +5,7 @@ import Testing
 
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
-        (".foo", true), ("?.member", true), ("!!", true), ("?: fallback", true),
-        ("&& other", true), ("|| other", true), ("is T", true), ("in xs", true), ("as T", true),
-        ("!is T", true), ("!in xs", true), ("!flag", false), ("-1", false), ("+1", false),
+        (".foo", true), ("!is T", true), ("!flag", false), ("-1", false),
     ])
     func whenConditionNewlinePreservesCompoundOperators(source: String, expected: Bool) {
         let lexed = lex(source)

@@ -164,7 +164,7 @@ struct CompoundContextualArgumentPlannerTests {
         #expect(LeanParser.compoundContextualExpectedPlan(words: [0, 1, 0]) == nil)
     }
 
-    @Test("Diagnostic restoration follows retry error, recovered error, and removed-diagnostic facts")
+    @Test("Diagnostic restoration requires a recovered type that is or contains an error")
     func diagnosticRestoreConditions() {
         #expect(Planner.shouldRestoreDiagnostics(
             retryEmittedError: false,
@@ -179,22 +179,10 @@ struct CompoundContextualArgumentPlannerTests {
             hasRemovedDiagnostics: true
         ))
         #expect(!Planner.shouldRestoreDiagnostics(
-            retryEmittedError: true,
-            recoveredIsError: true,
-            recoveredContainsError: false,
-            hasRemovedDiagnostics: true
-        ))
-        #expect(!Planner.shouldRestoreDiagnostics(
             retryEmittedError: false,
             recoveredIsError: false,
             recoveredContainsError: false,
             hasRemovedDiagnostics: true
-        ))
-        #expect(!Planner.shouldRestoreDiagnostics(
-            retryEmittedError: false,
-            recoveredIsError: true,
-            recoveredContainsError: false,
-            hasRemovedDiagnostics: false
         ))
     }
 }

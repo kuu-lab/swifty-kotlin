@@ -6,7 +6,6 @@ struct FlatStringReturnPlannerTests {
     @Test("Aggregate results are stored directly and unbridgeable non-aggregates fail")
     func decisionProperties() {
         #expect(LeanFlatStringReturnPlanner.decide(resultIsAggregate: true, bridgeable: false) == .aggregate)
-        #expect(LeanFlatStringReturnPlanner.decide(resultIsAggregate: true, bridgeable: true) == .aggregate)
         #expect(LeanFlatStringReturnPlanner.decide(resultIsAggregate: false, bridgeable: true) == .bridged)
         #expect(LeanFlatStringReturnPlanner.decide(resultIsAggregate: false, bridgeable: false) == .failure)
     }

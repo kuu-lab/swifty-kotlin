@@ -39,12 +39,19 @@ public enum LeanSequenceAccumulationRewritePlanner {
         guard let argumentCount = UInt8(exactly: input.argumentCount),
               let result = LeanParser.sequenceAccumulationRewriteDecision(
                   operationCode: input.operation.rawValue,
-                  isTrackedRuntimeSequence: input.isTrackedRuntimeSequence ? 1 : 0,
+                  isTrackedRuntimeSequence: input.isTrackedRuntimeSequence,
                   argumentCount: argumentCount
-              ),
-              let action = Action(rawValue: result.action),
-              let closureEnvironment = ClosureEnvironment(rawValue: result.closureEnvironment)
+              )
         else { return nil }
+        let action: Action = switch result.operation {
+        case nil: .notApplicable
+        case .reduceIndexed: .reduceIndexed
+        case .reduceIndexedOrNull: .reduceIndexedOrNull
+        }
+        let closureEnvironment: ClosureEnvironment = switch result.closureEnvironment {
+        case .synthesizeZero: .synthesizeZero
+        case .forwardArgument: .forwardArgument
+        }
         return Decision(action: action, closureEnvironment: closureEnvironment)
     }
 

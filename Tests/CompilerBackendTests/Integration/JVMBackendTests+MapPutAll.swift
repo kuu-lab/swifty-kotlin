@@ -26,18 +26,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "map-putall.jar" : "map-putall-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "KSwiftK diagnostics: \(app.2.map { "\($0.code) @\($0.primaryRange?.start.offset ?? -1): \($0.message)" })")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-putall.jar" : "map-putall-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",

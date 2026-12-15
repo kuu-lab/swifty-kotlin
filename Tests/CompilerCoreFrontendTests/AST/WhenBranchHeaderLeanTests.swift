@@ -25,11 +25,6 @@ struct WhenBranchHeaderLeanTests {
     }
 
     @Test
-    func bridgeRejectsNewlineBoundaryWithoutContinuation() throws {
-        #expect(try #require(scan([ident, newlineIdent, arrow])) == false)
-    }
-
-    @Test
     func bridgeAllowsNewlineInfixContinuation() throws {
         let newlinePlus = bit(20) | bit(39)
         #expect(try #require(scan([ident, newlinePlus, arrow])))

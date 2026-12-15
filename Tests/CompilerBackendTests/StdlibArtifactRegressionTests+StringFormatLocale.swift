@@ -49,23 +49,10 @@ extension StdlibArtifactRegressionTests {
         let optLevel: OptimizationLevel = optimize ? .O2 : .O0
         let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("string_format_locale_extension.kt", file: #filePath)
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "StringFormatLocaleExtension",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "StringFormatLocaleExtension",
+            expected: """
             literal
             x
             nullable
@@ -77,7 +64,11 @@ extension StdlibArtifactRegressionTests {
             A
             true
 
-            """)
-        }
+            """,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

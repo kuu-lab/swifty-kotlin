@@ -36,10 +36,7 @@ extension JVMBackendTests {
             let reference = try java(["-Xverify:all", "-cp", referenceJar.path + ":" + official, "DurationProbeKt"])
             let precompiled = try java(["-Xverify:all", "-cp", referenceJar.path + ":" + own.path, "DurationProbeKt"])
             #expect(precompiled.stdout == reference.stdout)
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [(file, source)], name: "app.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let candidate = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "DurationProbeKt"])
-            #expect(candidate.stdout == reference.stdout)
+            try assertJVMAppOutput(root: root, sources: [(file, source)], classpath: [own.path], mainClass: "DurationProbeKt", expected: reference.stdout)
         }
     }
 }

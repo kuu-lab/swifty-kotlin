@@ -1,0 +1,108 @@
+extension CallLowerer {
+    private static let closedRangeInterfaceMembers: [String: UInt8] = [
+        "start": 1,
+        "endInclusive": 2,
+        "endExclusive": 3,
+        "contains": 4,
+        "isEmpty": 5,
+        "lessThanOrEquals": 6,
+    ]
+
+    func closedRangeInterfaceRuntimeName(
+        memberName: String,
+        receiverExpr: ExprID,
+        receiverType: TypeID,
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> InternedString? {
+        guard let member = Self.closedRangeInterfaceMembers[memberName] else { return nil }
+
+        let bindings = sema.bindings
+        let types = sema.types
+        let symbols = sema.symbols
+        let rangesPackage = [interner.intern("kotlin"), interner.intern("ranges")]
+        let openEndRange = rangesPackage + [interner.intern("OpenEndRange")]
+        let receiverSymbol = bindings.identifierSymbol(for: receiverExpr)
+        let nominalOpenEndRange: Bool
+        let nominalElement: TypeID?
+        let closedElement: TypeID?
+        if case let .classType(receiver) = types.kind(of: types.makeNonNullable(receiverType)) {
+            nominalOpenEndRange = symbols.symbol(receiver.classSymbol)?.fqName == openEndRange
+            nominalElement = Self.rangeProjectedType(receiver.args.first).map(types.makeNonNullable)
+            let closedRange = symbols.lookup(fqName: rangesPackage + [interner.intern("ClosedRange")])
+            let closedArgs = closedRange.flatMap {
+                types.liftedNominalSupertypeArgs(
+                    from: receiver.classSymbol, childArgs: receiver.args, to: $0
+                )
+            }
+            closedElement = Self.rangeProjectedType(closedArgs?.first)
+        } else {
+            nominalOpenEndRange = false
+            nominalElement = nil
+            closedElement = nil
+        }
+
+        let callee = chosenCallee.flatMap(symbols.symbol)
+        let calleeParentID = chosenCallee.flatMap(symbols.parentSymbol(for:))
+        let calleeParent = calleeParentID.flatMap(symbols.symbol)
+        let signature = chosenCallee.flatMap(symbols.functionSignature(for:))
+        let parameter = signature?.parameterTypes.first
+        let primitiveParameter = parameter.map {
+            if case .primitive = types.kind(of: $0) { return true }
+            return false
+        } ?? false
+        let property = chosenCallee.flatMap(symbols.accessorOwnerProperty(for:))
+            ?? (callee?.kind == .property ? chosenCallee : nil)
+            ?? (calleeParent?.kind == .property ? calleeParentID : nil)
+        let propertyOwner = property.flatMap(symbols.parentSymbol(for:)).flatMap(symbols.symbol)
+        let runtimeRange = closedElement != nil && MemberRuntimeDispatch.rangeReceiverKind(
+            receiverExpr: receiverExpr, receiverType: receiverType, sema: sema, interner: interner
+        ) != nil
+        let input = ClosedRangeInterfaceDispatchInput(
+            member: member,
+            expressionRange: bindings.isRangeExpr(receiverExpr),
+            symbolRange: receiverSymbol.map(bindings.isRangeSymbol) ?? false,
+            openFloatingRange: bindings.isOpenFloatingPointRangeExpr(receiverExpr),
+            nominalOpenEndRange: nominalOpenEndRange,
+            nominalElement: Self.rangeTypeHandle(nominalElement),
+            expressionElement: Self.rangeTypeHandle(bindings.floatingPointRangeElementType(forExpr: receiverExpr)),
+            symbolElement: Self.rangeTypeHandle(receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:))),
+            closedElement: Self.rangeTypeHandle(closedElement),
+            nonNullClosedElement: Self.rangeTypeHandle(closedElement.map(types.makeNonNullable)),
+            runtimeRange: runtimeRange,
+            hasCallee: chosenCallee != nil,
+            openEndRangeProperty: propertyOwner?.fqName == openEndRange,
+            nonNullParameter: Self.rangeTypeHandle(parameter.map(types.makeNonNullable)),
+            primitiveParameter: primitiveParameter,
+            extensionReceiver: signature?.receiverType != nil && callee != nil,
+            nominalMember: Self.isNominalRangeMember(callee, owner: calleeParent),
+            sourceBackedCallee: Self.isSourceBackedLinkName(chosenCallee.flatMap(symbols.externalLinkName(for:))),
+            floatType: Self.rangeTypeHandle(types.floatType),
+            doubleType: Self.rangeTypeHandle(types.doubleType),
+            ulongType: Self.rangeTypeHandle(types.ulongType)
+        )
+        return LeanParser.closedRangeInterfaceLinkName(input).map(interner.intern)
+    }
+
+    private static func rangeProjectedType(_ projection: TypeArg?) -> TypeID? {
+        switch projection {
+        case let .invariant(type), let .out(type), let .in(type): return type
+        case .star, nil: return nil
+        }
+    }
+
+    private static func rangeTypeHandle(_ type: TypeID?) -> UInt64 {
+        type.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
+    }
+
+    private static func isNominalRangeMember(_ callee: SemanticSymbol?, owner: SemanticSymbol?) -> Bool {
+        guard let callee, let owner else { return false }
+        switch owner.kind {
+        case .class, .interface, .object, .enumClass, .annotationClass:
+            return callee.fqName == owner.fqName + [callee.name]
+        default:
+            return false
+        }
+    }
+}

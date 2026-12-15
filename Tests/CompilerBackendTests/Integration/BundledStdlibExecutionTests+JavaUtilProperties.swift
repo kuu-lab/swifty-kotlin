@@ -16,7 +16,8 @@ extension BundledStdlibExecutionTests {
             empty
             fb
 
-            """
+            """,
+            allowDefaultStdlibLibrary: false
         )
     }
 }

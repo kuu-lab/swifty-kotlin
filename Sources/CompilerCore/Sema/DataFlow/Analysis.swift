@@ -318,50 +318,54 @@ final class DataFlowAnalyzer {
     ) -> DataFlowState {
         guard let binding = sema.bindings.callBinding(for: callID),
               let expr = ast.arena.expr(callID) else { return base }
+        let effects = sema.symbols.contractImplicationEffects(for: binding.chosenCallee)
+        guard !effects.isEmpty else { return base }
         let args: [CallArgument]
+        let receiver: ExprID?
         switch expr {
-        case let .call(_, _, arguments, _), let .memberCall(_, _, _, arguments, _): args = arguments
+        case let .call(_, _, arguments, _):
+            args = arguments
+            receiver = nil
+        case let .memberCall(receiverID, _, _, arguments, _):
+            args = arguments
+            receiver = receiverID
         default: return base
         }
         guard let signature = sema.symbols.functionSignature(for: binding.chosenCallee) else {
             return base
         }
+        let operations = requireLeanResult(LeanParser.contractImplicationPlan(
+            effects: effects,
+            result: result,
+            arguments: args,
+            parameterMapping: binding.parameterMapping,
+            receiver: receiver,
+            hasReceiverType: signature.receiverType != nil
+        ))
         var state = base
-        for effect in sema.symbols.contractImplicationEffects(for: binding.chosenCallee) {
-            guard effect.returnCondition == .normally || effect.returnCondition == result
-                || (effect.returnCondition == .returnsNotNull && (result == .returnsTrue || result == .returnsFalse))
-            else { continue }
-            let argument: ExprID
-            switch effect.target {
-            case let .valueParameter(parameterIndex):
-                guard let argumentIndex = binding.parameterMapping.first(where: { $0.value == parameterIndex })?.key,
-                      args.indices.contains(argumentIndex) else { continue }
-                argument = args[argumentIndex].expr
-            case .extensionReceiver:
-                guard signature.receiverType != nil,
-                      case let .memberCall(receiver, _, _, _, _) = expr else { continue }
-                argument = receiver
-            }
-            switch effect.argumentCondition {
-            case .isType:
-                if let rawTargetType = effect.targetType {
-                    let parameters = signature.typeParameterSymbols
-                    let variables = sema.types.makeTypeVarBySymbol(parameters)
-                    var substitution: [TypeVarID: TypeID] = [:]
-                    for (parameter, type) in zip(parameters, binding.substitutedTypeArguments) {
-                        if let variable = variables[parameter] { substitution[variable] = type }
-                    }
-                    let targetType = sema.types.substituteTypeParameters(
-                        in: rawTargetType, substitution: substitution, typeVarBySymbol: variables
-                    )
-                    state = branchOnResolvedIsCheck(exprID: argument, rawTargetType: targetType,
-                        base: state, locals: locals, ast: ast, sema: sema, interner: interner).trueState
+        for (argument, narrowing) in operations {
+            switch narrowing {
+            case let .isType(rawTargetType):
+                let parameters = signature.typeParameterSymbols
+                let variables = sema.types.makeTypeVarBySymbol(parameters)
+                var substitution: [TypeVarID: TypeID] = [:]
+                for (parameter, type) in zip(parameters, binding.substitutedTypeArguments) {
+                    if let variable = variables[parameter] { substitution[variable] = type }
                 }
+                let targetType = sema.types.substituteTypeParameters(
+                    in: rawTargetType, substitution: substitution, typeVarBySymbol: variables
+                )
+                state = branchOnResolvedIsCheck(exprID: argument, rawTargetType: targetType,
+                    base: state, locals: locals, ast: ast, sema: sema, interner: interner).trueState
             case .nonNull:
                 state = narrowNonNull(argument, base: state, locals: locals, ast: ast, sema: sema, interner: interner)
             case .booleanTrue, .booleanFalse:
                 let branch = branchOnCondition(argument, base: state, locals: locals, ast: ast, sema: sema, interner: interner, scope: scope)
-                state = effect.argumentCondition == .booleanTrue ? branch.trueState : branch.falseState
+                if case .booleanTrue = narrowing {
+                    state = branch.trueState
+                } else {
+                    state = branch.falseState
+                }
             }
         }
         return state

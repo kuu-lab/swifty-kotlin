@@ -79,53 +79,53 @@ extension CallTypeChecker {
             }
         }
 
-        let operation: UInt8 = switch ctx.interner.resolve(calleeName) {
-        case "maxOf": 1
-        case "minOf": 2
-        default: 0
+        let operation: LeanBindings.StdlibComparisonCall.Operation? = switch ctx.interner.resolve(calleeName) {
+        case "maxOf": .maxOf
+        case "minOf": .minOf
+        default: nil
         }
         let types = ctx.sema.types
-        let numericType: UInt8 = switch resolvedParamType {
-        case types.intType: 1
-        case types.longType: 2
-        case types.doubleType: 3
-        case types.floatType: 4
-        case types.byteType: 5
-        case types.shortType: 6
-        default: 0
+        let numericType: LeanBindings.StdlibComparisonCall.NumericType? = switch resolvedParamType {
+        case types.intType: .int
+        case types.longType: .long
+        case types.doubleType: .double
+        case types.floatType: .float
+        case types.byteType: .byte
+        case types.shortType: .short
+        default: nil
         }
 
-        let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
-            shadowed: locals[calleeName] != nil ? 1 : 0,
-            hasStdlibCandidate: hasStdlibCandidate ? 1 : 0,
-            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate ? 1 : 0,
+        guard let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
+            shadowed: locals[calleeName] != nil,
+            hasStdlibCandidate: hasStdlibCandidate,
+            hasOtherTopLevelCandidate: hasOtherTopLevelCandidate,
             operation: operation,
             numericType: numericType,
             arity: UInt64(argCount)
-        ))
-        switch kind {
-        case 0: return nil
-        case 1: return .maxOfInt
-        case 2: return .maxOfLong
-        case 3: return .maxOfDouble
-        case 4: return .maxOfFloat
-        case 5: return .maxOfInt3
-        case 6: return .maxOfLong3
-        case 7: return .maxOfDouble3
-        case 8: return .maxOfFloat3
-        case 9: return .minOfInt
-        case 10: return .minOfLong
-        case 11: return .minOfDouble
-        case 12: return .minOfFloat
-        case 13: return .minOfByte
-        case 14: return .minOfShort
-        case 15: return .minOfInt3
-        case 16: return .minOfLong3
-        case 17: return .minOfDouble3
-        case 18: return .minOfFloat3
-        case 19: return .minOfByte3
-        case 20: return .minOfShort3
-        default: preconditionFailure("Invalid Lean stdlib comparison call kind: \(kind)")
+        )) else {
+            return nil
+        }
+        return switch kind {
+        case .maxOfInt: .maxOfInt
+        case .maxOfLong: .maxOfLong
+        case .maxOfDouble: .maxOfDouble
+        case .maxOfFloat: .maxOfFloat
+        case .maxOfInt3: .maxOfInt3
+        case .maxOfLong3: .maxOfLong3
+        case .maxOfDouble3: .maxOfDouble3
+        case .maxOfFloat3: .maxOfFloat3
+        case .minOfInt: .minOfInt
+        case .minOfLong: .minOfLong
+        case .minOfDouble: .minOfDouble
+        case .minOfFloat: .minOfFloat
+        case .minOfByte: .minOfByte
+        case .minOfShort: .minOfShort
+        case .minOfInt3: .minOfInt3
+        case .minOfLong3: .minOfLong3
+        case .minOfDouble3: .minOfDouble3
+        case .minOfFloat3: .minOfFloat3
+        case .minOfByte3: .minOfByte3
+        case .minOfShort3: .minOfShort3
         }
     }
 }
@@ -141,23 +141,25 @@ final class FlowBuilderInferenceSession {
     }
 
     func elementType(types: TypeSystem) -> TypeID {
-        expectedElementType ?? (emittedTypes.isEmpty ? types.anyType : types.lub(emittedTypes))
+        switch LeanParser.flowBuilderElementPlan(
+            preferred: expectedElementType, projection: nil, hasEmissions: !emittedTypes.isEmpty
+        ) {
+        case let .fixed(type): return type
+        case .joinEmissions: return types.lub(emittedTypes)
+        case .noEvidence: return types.anyType
+        }
     }
 }
 
 extension CallTypeChecker {
     func flowBuilderEmitHasReceiverMember(ctx: TypeInferenceContext, locals: LocalBindings) -> Bool {
-        // Only a receiver introduced inside the builder lambda shadows the
-        // FlowCollector. When `this` is still the receiver from the `flow { }`
-        // boundary — e.g. the enclosing class, which
-        // `syncingImplicitReceiver` can restore over the synthetic Any
-        // placeholder — its `emit` member does not take precedence.
-        if let session = ctx.flowBuilderInference,
-           locals[ctx.interner.intern("this")]?.symbol == session.outerThisSymbol
-        {
-            return false
-        }
-        guard let receiverType = ctx.implicitReceiverType else { return false }
+        let session = ctx.flowBuilderInference
+        guard LeanParser.shouldLookupFlowBuilderEmit(
+            hasSession: session != nil,
+            hasReceiver: ctx.implicitReceiverType != nil,
+            currentThis: locals[ctx.interner.intern("this")]?.symbol,
+            outerThis: session?.outerThisSymbol
+        ), let receiverType = ctx.implicitReceiverType else { return false }
         return !driver.helpers.collectMemberFunctionCandidates(
             named: ctx.interner.intern("emit"),
             receiverType: ctx.sema.types.makeNonNullable(receiverType),
@@ -176,19 +178,25 @@ extension CallTypeChecker {
         ]
     }
 
-    func flowBuilderElementType(_ type: TypeID?, ctx: TypeInferenceContext) -> TypeID? {
+    func flowBuilderElementEvidence(
+        from type: TypeID?,
+        explicit: TypeID? = nil,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let result = LeanParser.flowBuilderElementPlan(
+            preferred: explicit, projection: flowBuilderProjection(type, ctx: ctx), hasEmissions: false
+        )
+        guard case let .fixed(type) = result else { return nil }
+        return type
+    }
+
+    private func flowBuilderProjection(_ type: TypeID?, ctx: TypeInferenceContext) -> TypeArg? {
         guard let type,
               case let .classType(classType) = ctx.sema.types.kind(of: type),
               let symbol = ctx.sema.symbols.symbol(classType.classSymbol),
-              symbol.fqName == ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern),
-              let argument = classType.args.first
+              symbol.fqName == ["kotlinx", "coroutines", "flow", "Flow"].map(ctx.interner.intern)
         else { return nil }
-        switch argument {
-        case let .invariant(type), let .in(type), let .out(type):
-            return type
-        case .star:
-            return nil
-        }
+        return classType.args.first
     }
 
     func recordFlowBuilderEmission(_ type: TypeID, range: SourceRange?, ctx: TypeInferenceContext) {
@@ -215,8 +223,8 @@ extension CallTypeChecker {
               ctx.sema.symbols.functionSignature(for: symbol.id)?.receiverType == nil,
               let argumentIndex = binding.parameterMapping.first(where: { $0.value == 0 })?.key,
               args.indices.contains(argumentIndex),
-              let elementType = flowBuilderElementType(
-                  ctx.sema.bindings.exprType(for: args[argumentIndex].expr), ctx: ctx
+              let elementType = flowBuilderElementEvidence(
+                  from: ctx.sema.bindings.exprType(for: args[argumentIndex].expr), ctx: ctx
               )
         else { return }
         recordFlowBuilderEmission(elementType, range: ctx.ast.arena.exprRange(id), ctx: ctx)

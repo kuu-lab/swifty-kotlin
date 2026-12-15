@@ -10,17 +10,21 @@ extension CallTypeChecker {
     ) {
         let sema = ctx.sema
         let interner = ctx.interner
-        var returnCandidates: [TypeID] = []
+        var expectedElementType: TypeID?
+        var expectedIsSequence = false
+        var iterableCandidate: TypeID?
+        var sequenceCandidate: TypeID?
         if let expectedCallResultType {
             let nonNullExpected = sema.types.makeNonNullable(expectedCallResultType)
             let elementType = extractIterableOrSequenceElementType(
                 nonNullExpected, sema: sema, interner: interner
             )
             if elementType != sema.types.anyType {
-                let expectedIsSequence = isSequenceLikeType(
+                expectedElementType = elementType
+                expectedIsSequence = isSequenceLikeType(
                     nonNullExpected, sema: sema, interner: interner
                 )
-                let iterableType = lookupStdlibSymbol(
+                iterableCandidate = lookupStdlibSymbol(
                     "Iterable", symbols: sema.symbols, interner: interner
                 ).map {
                     sema.types.make(.classType(ClassType(
@@ -29,7 +33,7 @@ extension CallTypeChecker {
                         nullability: .nonNull
                     )))
                 }
-                let sequenceType = lookupStdlibSymbol(
+                sequenceCandidate = lookupStdlibSymbol(
                     "Sequence", symbols: sema.symbols, interner: interner
                 ).map {
                     sema.types.make(.classType(ClassType(
@@ -38,38 +42,38 @@ extension CallTypeChecker {
                         nullability: .nonNull
                     )))
                 }
-                let ordered = expectedIsSequence
-                    ? [sequenceType, iterableType]
-                    : [iterableType, sequenceType]
-                returnCandidates = ordered.compactMap { $0 }
             }
         }
-        returnCandidates.append(sema.types.anyType)
-        for returnType in returnCandidates {
-            let checkpoint = sema.diagnostics.checkpoint()
-            var attemptLocals = locals
-            let functionType = sema.types.make(.functionType(FunctionType(
-                params: parameterTypes,
-                returnType: returnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            _ = driver.inferExpr(
-                argumentExpr, ctx: ctx, locals: &attemptLocals, expectedType: functionType
-            )
-            let emittedError = sema.diagnostics.diagnostics
-                .dropFirst(checkpoint)
-                .contains { $0.severity == .error }
-            if !emittedError {
-                locals = attemptLocals
-                return
+        let candidates = LeanMemberTransformInference.flatMapCandidates(
+            expectedUseful: expectedElementType != nil,
+            expectedSequence: expectedIsSequence,
+            iterableAvailable: iterableCandidate != nil,
+            sequenceAvailable: sequenceCandidate != nil
+        ).map { candidate -> (type: TypeID, isFallback: Bool) in
+            switch candidate {
+            case .flatMapSequenceNonNull:
+                guard let sequenceCandidate else {
+                    preconditionFailure("Lean selected an unavailable Sequence candidate")
+                }
+                return (sequenceCandidate, false)
+            case .flatMapIterableNonNull:
+                guard let iterableCandidate else {
+                    preconditionFailure("Lean selected an unavailable Iterable candidate")
+                }
+                return (iterableCandidate, false)
+            case .flatMapAny:
+                return (sema.types.anyType, true)
+            case .firstNotNullNullableExpected, .firstNotNullFallback:
+                preconditionFailure("Lean returned a firstNotNull candidate for flatMap")
             }
-            if returnType == sema.types.anyType {
-                locals = attemptLocals
-                return
-            }
-            sema.diagnostics.rollback(to: checkpoint)
         }
+        inferTransformArgument(
+            argumentExpr,
+            parameterTypes: parameterTypes,
+            candidates: candidates,
+            ctx: ctx,
+            locals: &locals
+        )
     }
 
     func inferFirstNotNullTransformArgument(
@@ -81,41 +85,57 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) {
         let sema = ctx.sema
-        var returnCandidates: [TypeID] = []
+        var expectedCandidate: TypeID?
         if let expectedCallResultType {
-            // Both `firstNotNullOf` and `firstNotNullOfOrNull` transforms return
-            // `R?`, so the lambda body's expected return is always nullable. A
-            // non-null seed (e.g. `Unit` for a discarded result) would trigger
-            // Unit-coercion that discards the body's `null` and break
-            // null-skipping, diverging from kotlinc.
-            let nonNullExpected = sema.types.makeNonNullable(expectedCallResultType)
-            let seeded = sema.types.makeNullable(nonNullExpected)
+            let seeded = sema.types.makeNullable(sema.types.makeNonNullable(expectedCallResultType))
             if seeded != sema.types.anyType,
                seeded != sema.types.nullableAnyType,
                seeded != fallbackReturnType
             {
-                returnCandidates.append(seeded)
+                expectedCandidate = seeded
             }
         }
-        returnCandidates.append(fallbackReturnType)
-        guard returnCandidates.count > 1 else {
-            let functionType = sema.types.make(.functionType(FunctionType(
-                params: parameterTypes,
-                returnType: fallbackReturnType,
-                isSuspend: false,
-                nullability: .nonNull
-            )))
-            _ = driver.inferExpr(
-                argumentExpr, ctx: ctx, locals: &locals, expectedType: functionType
-            )
-            return
+        let candidates = LeanMemberTransformInference.firstNotNullCandidates(
+            expectedUseful: expectedCandidate != nil
+        ).map { candidate -> (type: TypeID, isFallback: Bool) in
+            switch candidate {
+            case .firstNotNullNullableExpected:
+                guard let expectedCandidate else {
+                    preconditionFailure("Lean selected an unavailable nullable expected candidate")
+                }
+                return (expectedCandidate, false)
+            case .firstNotNullFallback:
+                return (fallbackReturnType, true)
+            case .flatMapSequenceNonNull, .flatMapIterableNonNull, .flatMapAny:
+                preconditionFailure("Lean returned a flatMap candidate for firstNotNull")
+            }
         }
-        for returnType in returnCandidates {
+        inferTransformArgument(
+            argumentExpr,
+            parameterTypes: parameterTypes,
+            candidates: candidates,
+            ctx: ctx,
+            locals: &locals
+        )
+    }
+
+    private func inferTransformArgument(
+        _ argumentExpr: ExprID,
+        parameterTypes: [TypeID],
+        candidates: [(type: TypeID, isFallback: Bool)],
+        ctx: TypeInferenceContext,
+        locals: inout LocalBindings
+    ) {
+        let sema = ctx.sema
+        guard candidates.last?.isFallback == true else {
+            preconditionFailure("Lean member transform plan omitted its fallback candidate")
+        }
+        for candidate in candidates {
             let checkpoint = sema.diagnostics.checkpoint()
             var attemptLocals = locals
             let functionType = sema.types.make(.functionType(FunctionType(
                 params: parameterTypes,
-                returnType: returnType,
+                returnType: candidate.type,
                 isSuspend: false,
                 nullability: .nonNull
             )))
@@ -125,11 +145,10 @@ extension CallTypeChecker {
             let emittedError = sema.diagnostics.diagnostics
                 .dropFirst(checkpoint)
                 .contains { $0.severity == .error }
-            if !emittedError {
-                locals = attemptLocals
-                return
-            }
-            if returnType == fallbackReturnType {
+            if LeanMemberTransformInference.attemptAction(
+                emittedError: emittedError,
+                isFallback: candidate.isFallback
+            ) == .accept {
                 locals = attemptLocals
                 return
             }

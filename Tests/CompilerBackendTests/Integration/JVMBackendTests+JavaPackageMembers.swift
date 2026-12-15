@@ -26,13 +26,7 @@ extension JVMBackendTests {
                 println(counter.value)
             }
             """
-            let (app, status, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", samePackage)], name: "app.jar", classpath: [classes]
-            )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + classes, "fixture.MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "5\n5\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", samePackage)], classpath: [classes], mainClass: "fixture.MainKt", expected: "5\n5\n")
             let (_, invalid, _) = try m22Build(
                 root: root,
                 sources: [

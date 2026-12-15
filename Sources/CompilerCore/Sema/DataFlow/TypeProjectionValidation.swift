@@ -120,43 +120,57 @@ final class TypeProjectionValidator {
         substitutions: [SymbolID: TypeArg], depth: Int
     ) {
         let effective = resolve(argument, substitutions: substitutions)
-        let (projection, inner) = split(effective)
-        if let projection, conflicts(projection, with: formal) {
+        if case .invalid = types.composedProjection(declarationVariance: formal, useSite: effective) {
             report("Projection conflicts with the declaration-site variance of '\(owner)'.")
         }
-        if let inner { visit(inner, substitutions: substitutions, depth: depth) }
+        if let inner = effective.projectionComponents.type {
+            visit(inner, substitutions: substitutions, depth: depth)
+        }
     }
 
-    private func resolve(_ argument: TypeArg, substitutions: [SymbolID: TypeArg], seen: Set<SymbolID> = []) -> TypeArg {
-        let (projection, inner) = split(argument)
-        guard let projection, let inner,
-              case let .typeParam(parameter) = types.kind(of: inner),
-              !seen.contains(parameter.symbol), let replacement = substitutions[parameter.symbol]
+    private func resolve(_ argument: TypeArg, substitutions: [SymbolID: TypeArg]) -> TypeArg {
+        guard !substitutions.isEmpty else { return argument }
+        let (initialTag, initialType) = argument.projectionComponents
+        guard let parameter = substitutedParameter(for: initialType),
+              let replacement = substitutions[parameter]
         else { return argument }
-        let resolved = resolve(replacement, substitutions: substitutions, seen: seen.union([parameter.symbol]))
-        let (replacementProjection, replacementType) = split(resolved)
-        guard let replacementProjection, let replacementType else { return .star }
-        if conflicts(projection, with: replacementProjection) {
+
+        var arguments = [argument, replacement]
+        var steps = [initialTag.substitutionStep(next: 1)]
+        var indices = [parameter: 1]
+        var index = 1
+        while index < arguments.count {
+            let (tag, type) = arguments[index].projectionComponents
+            let next: Int
+            if let parameter = substitutedParameter(for: type),
+               let replacement = substitutions[parameter]
+            {
+                if let knownIndex = indices[parameter] {
+                    next = knownIndex
+                } else {
+                    next = arguments.count
+                    indices[parameter] = next
+                    arguments.append(replacement)
+                }
+            } else {
+                next = 0
+            }
+            steps.append(tag.substitutionStep(next: next))
+            index += 1
+        }
+
+        let result = requireLeanResult(LeanParser.runScan(ProjectionSubstitutionInput(steps: steps)))
+        for _ in 0 ..< result.conflicts {
             report("Conflicting projections in typealias expansion.")
         }
-        switch projection == .invariant ? replacementProjection : projection {
-        case .invariant: return .invariant(replacementType)
-        case .in: return .in(replacementType)
-        case .out: return .out(replacementType)
-        }
+        let tag = requireLeanResult(TypeProjectionTag(rawValue: result.projection))
+        return tag.applying(to: arguments[Int(result.terminal)].projectionComponents.type)
     }
 
-    private func split(_ argument: TypeArg) -> (TypeVariance?, TypeID?) {
-        switch argument {
-        case let .invariant(type): (.invariant, type)
-        case let .in(type): (.in, type)
-        case let .out(type): (.out, type)
-        case .star: (nil, nil)
-        }
-    }
-
-    private func conflicts(_ projection: TypeVariance, with formal: TypeVariance) -> Bool {
-        projection == .in && formal == .out || projection == .out && formal == .in
+    private func substitutedParameter(for type: TypeID?) -> SymbolID? {
+        guard let type, case let .typeParam(parameter) = types.kind(of: type)
+        else { return nil }
+        return parameter.symbol
     }
 
     private func report(_ message: String) {
