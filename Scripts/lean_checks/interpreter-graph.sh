@@ -1,1 +1,0 @@
-run_lean_check '^CompilerCoreTests\.KIRInterpreterTests/(ignoresUnsupportedInstructionsInUnreachableFunctions|multipleFailureCandidatesKeepDepthFirstStackOrder)' "$@"

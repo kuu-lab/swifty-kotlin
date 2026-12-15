@@ -1,8 +1,0 @@
-{
-  "name": "kswiftk-ci-tools",
-  "private": true,
-  "description": "Pinned CLI tools for GitHub Actions jobs in this repository. Install with `npm ci --ignore-scripts` only.",
-  "dependencies": {
-    "jscpd": "5.4.3"
-  }
-}

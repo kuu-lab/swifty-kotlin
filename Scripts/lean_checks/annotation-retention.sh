@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.AnnotationRetentionMetadataTests/(classifiesLegacyRetentionSpellings)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.AnnotationRetentionMetadataTests/(optionalRetentionMetadataRoundTripsAlongsideLegacyRecords|exportPreservesBinaryAndCanonicalizesProducerAliases|nestedClassifiersPrecedeImportsAndRootPackages|canonicalizesOnlyMatchingRetentionEntryImports)' "$@"

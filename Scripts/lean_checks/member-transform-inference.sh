@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.CollectionHOFExpectedTypeBackpropTests/firstNotNullTransformKeepsNullableSeedForUnitExpectedResult' "$@"
-run_lean_check '^CompilerCoreSemaTests\.CollectionHOFExpectedTypeBackpropTests/leanFFIControlsCandidateOrderAndDiagnosticRetry' "$@"

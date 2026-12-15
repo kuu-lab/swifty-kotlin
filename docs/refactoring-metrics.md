@@ -1,21 +1,12 @@
 # Refactoring Metrics
 
-Baseline refreshed on 2026-08-14 for the RF-GOV-002 state that publishes `Scripts/loc_report.sh` as a CI artifact.
+> [!NOTE]
+> Historical baseline records from the RF-series refactoring waves. The one-off measurement/audit scripts (`Scripts/loc_report.sh`, `.jscpd.json`, `Scripts/measure_bundled_stdlib_injection.sh`, `Scripts/benchmark_stdlib_hof.sh`) and the Nightly `refactoring-metrics` job have since been removed.
 
-## LoC Guard
-
-Command:
-
-```bash
-bash Scripts/loc_report.sh
-```
-
-`loc_report.sh` itself is compatible with macOS's system Bash 3.2 and uses
-Python 3 for the syntax-aware name-dispatch metrics. Other scripts under
-`Scripts/` may require Bash 4+.
+## LoC Guard (2026-08-14 baseline)
 
 The KSP-691 task note captured `__kk_` 390 / `kk_` 1,770 on 2026-08-12;
-this table is the current post-fetch baseline after subsequent master changes.
+this table is the post-fetch baseline captured on 2026-08-14.
 
 Output:
 
@@ -63,30 +54,10 @@ so examples in documentation or comments do not inflate the count.
 | `typecheck_string_literal_switch_case_count` | `case` clauses whose first pattern token is a string literal; a clause with multiple comma-separated literals counts once | 402 |
 | `typecheck_inline_string_set_entry_count` | Direct string literal elements in explicit `Set<String> = [...]` array literals; non-literal expressions and nested arrays are excluded | 142 |
 
-The baseline was measured at base revision `a72cc373f859aaf408c6a4e9510404a1e21c92dc`
-with:
-
-```bash
-bash Scripts/loc_report.sh
-```
-
-The scanner honors the hash count in extended string delimiters and skips
-quoted strings nested inside interpolation expressions, so string contents do
-not create false `case` or table-entry matches. The fixture is parsed with
-`swiftc -parse` before its metric assertions run.
-
-The scanner regression fixture covers nested comments, string contents,
-multiline type formatting, inline comments, multiple table entries, and a
-non-string switch case:
-
-```bash
-bash Scripts/test_loc_report.sh
-```
-
-If the Python scanner cannot run, `loc_report.sh` exits nonzero instead of
-emitting a successful-looking metric row.
-
-CI publishes the same TSV from the `refactoring-metrics` job as artifact `refactoring-metrics-${run_id}` and mirrors it into the job summary.
+The baseline was measured at base revision `a72cc373f859aaf408c6a4e9510404a1e21c92dc`.
+The scanner honored the hash count in extended string delimiters and skipped
+quoted strings nested inside interpolation expressions, so string contents did
+not create false `case` or table-entry matches.
 
 ## KIR + Lowering TODO/FIXME Triage
 
@@ -98,15 +69,9 @@ RF3/RF4 後の `KIR + Lowering` 実測では、残存 marker は 4 件でした�
 | Taskized | 0 | なし |
 | Delete | 0 | 削除のみで閉じられる marker はなし |
 
-## jscpd Guard
+## jscpd Guard (historical baseline)
 
-Report-only command used for the combined `.jscpd.json` baseline:
-
-```bash
-jscpd --config .jscpd.json --silent --reporters json --output /tmp/kswiftk-jscpd-report --exitCode 0
-```
-
-Combined `Sources/` + `Tests/` result:
+Combined `Sources/` + `Tests/` baseline:
 
 | Metric | Value |
 |---|---:|
@@ -178,17 +143,11 @@ Both commands use the same compiler binary, input, `--emit kir` mode, and
 records for that mode. The script computes one difference per pair and uses the
 median of those differences as the baseline. The `Lex`/`Parse`
 `bundled-stdlib` subrecords remain in the report as a diagnostic breakdown; they
-are not the injection-cost definition. The probe is the stdlib-independent
-[`Scripts/measurement_cases/bundled_stdlib_injection.kt`](../Scripts/measurement_cases/bundled_stdlib_injection.kt),
-so the same source can complete under plain `--no-stdlib`.
+are not the injection-cost definition. The probe was a stdlib-independent
+source (`bundled_stdlib_injection.kt`) so the same input could complete under plain `--no-stdlib`.
 
 Controlled baseline captured on 2026-09-08 from base
-`a72cc373f859aaf408c6a4e9510404a1e21c92dc`:
-
-```bash
-KSWIFTC=/private/tmp/swifty-todo-state001-base/.build/debug/kswiftc \
-  /opt/homebrew/bin/bash Scripts/measure_bundled_stdlib_injection.sh 5
-```
+`a72cc373f859aaf408c6a4e9510404a1e21c92dc` (5 paired runs):
 
 The exact-base debug compiler is SHA-256
 `ab80c404d9a82f2b63df4b6659984995bd5d80ac187df8f238847038441ae54b`. The
@@ -220,15 +179,7 @@ check for the shared diff path and do not enter the injection-cost baseline.
 
 ## Migration API Runtime Benchmark
 
-KSP-INF-007 baseline captured on 2026-07-23 with a debug `kswiftc` build on Linux (x86_64).
-
-Command:
-
-```bash
-bash Scripts/benchmark_stdlib_hof.sh
-```
-
-The harness compiles each Kotlin source in `Scripts/benchmark_cases/` with `kswiftc` and reports the median wall-clock execution time over 7 runs.
+KSP-INF-007 baseline captured on 2026-07-23 with a debug `kswiftc` build on Linux (x86_64), reporting median wall-clock execution time over 7 runs:
 
 | Case | Workload | Median (ms) |
 |---|---|---:|

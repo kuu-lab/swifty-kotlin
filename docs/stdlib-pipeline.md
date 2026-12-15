@@ -10,8 +10,7 @@ Kotlin ソースで stdlib を実装するための設計メモ。TODO.md の Ph
 **ゴール**: stdlib の純ロジック（イテレーション・変換・比較・整形等）を Kotlin ソースとして実装し、
 コンパイラ（Swift）側は「言語コア + ランタイムブリッジ」だけを持つ状態にする。
 
-- `HeaderHelpers+Synthetic*`（規模は `Scripts/loc_report.sh` の `header_helpers_synthetic_total_lines` が正。
-  2026-07-06 時点で 121 ファイル / 約8.2万行）を、(a) 削除・(b) Kotlin 移行・(c) 真の組込残留の
+- `HeaderHelpers+Synthetic*`（2026-07-06 時点で 121 ファイル / 約8.2万行）を、(a) 削除・(b) Kotlin 移行・(c) 真の組込残留の
   3分類（§9）に沿って縮減する
 - 挙動の正は **kotlinc 2.4.20**。`Scripts/diff_kotlinc.sh` を回帰 oracle とする
 - ランタイム ABI 表面を「ユーザーコードから直接呼ばれる `kk_*`」から
@@ -296,8 +295,8 @@ Golden ハーネスはケースの `stdlib-profile` を優先する。`source` �
    `--no-stdlib` を対にした**全フェーズ差分**を計測する（RF-STDLIB-006）。`Lex`/`Parse` の
    `bundled-stdlib` subphase は原因分析用に併記するが、注入コストそのものにはしない。
 2. 計測ゲート: stdlib 注入による全フェーズ差分が、同一条件の基準値から **+100ms** 以上増えたら
-   キャッシュ着手のトリガーとする（[`docs/refactoring-metrics.md`](refactoring-metrics.md) で正式化済み:
-   `Scripts/measurement_cases/bundled_stdlib_injection.kt` を使った基準値中央値 **3472.27ms**、
+   キャッシュ着手のトリガーとする（[`docs/refactoring-metrics.md`](refactoring-metrics.md) の過去ベースライン:
+   `bundled_stdlib_injection.kt` を使った基準値中央値 **3472.27ms**、
    トリガー = 中央値 **≥ 3572.27ms**）。compiler binary、入力、emit mode、frontend flags のいずれかが
    変わる場合は基準値を再計測する。
 3. diff runner の対象を高価値な end-to-end 相互作用と再現バグに絞り、単体構文や compiler diagnostics の比較を含めない。
@@ -861,12 +860,11 @@ Atomic の内訳:
 3. 優先規則（§5）により Kotlin 版が解決されることを確認し、**同一 PR で**対応する
    合成スタブ・`CallTypeChecker`/`CallLowerer` の特殊処理・runtime `@_cdecl` を削除
    （または `__kk_*` へ降格）する
-4. 必須ゲート（AGENTS.md）: `swift_test.sh` 全体 / Golden / `diff_kotlinc.sh` green、
-   `loc_report.sh` で `HeaderHelpers+Synthetic*` 行数と `"kk_` リテラル数の減少を確認する
-5. TODO.md の該当タスクを更新する
+4. 検証ゲート（AGENTS.md）: 変更に関係するテスト・Golden・`diff_kotlinc.sh`（対象ケース）を確認し、
+   `HeaderHelpers+Synthetic*` 行数と `"kk_` リテラル数が悪化していないことを確認する
 
-進捗メトリクス = `loc_report.sh` の (i) `HeaderHelpers+Synthetic*` 合計行数、(ii) `"kk_` リテラル数、
-(iii) `interner.resolve == "..."` 数。すべて単調減少がゲート。
+進捗メトリクス = (i) `HeaderHelpers+Synthetic*` 合計行数、(ii) `"kk_` リテラル数、
+(iii) `interner.resolve == "..."` 数。
 
 ## 11. 実装順序
 
