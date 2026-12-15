@@ -1340,34 +1340,39 @@ struct DeclarationPositionValidator {
         }
     }
 
-    private func propertyTargetName(decl: PropertyDecl, site: OwnerSite) -> String {
-        if case .function = site {
-            return "local variable"
-        }
-        let base = if case .file = site { "top level property" } else { "member property" }
-        if decl.delegateExpression != nil {
-            return "\(base) with delegate"
-        }
-        return propertyIsFieldless(decl, site: site)
-            ? "\(base) without backing field or delegate"
-            : "\(base) with backing field"
-    }
+    private static let propertyModifierTarget = PropertyModifierTargetScalar(resolve: LeanParser.resolveFeatureSymbol)
 
-    private func propertyIsFieldless(_ decl: PropertyDecl, site: OwnerSite) -> Bool {
-        if decl.modifiers.contains(.abstract) || decl.modifiers.contains(.expect) {
-            return true
+    private func propertyTargetName(decl: PropertyDecl, site: OwnerSite) -> String {
+        let inInterface = if case .nominal(let owner) = site { owner.kind == .interface } else { false }
+        func select(getterUsesField: Bool?) -> LeanBindings.Runtime.PropertyModifierTarget.Target {
+            let input = PropertyModifierTargetInput(
+                isLocal: site == .function,
+                hasDelegate: decl.delegateExpression != nil,
+                isAbstract: decl.modifiers.contains(.abstract),
+                isExpect: decl.modifiers.contains(.expect),
+                inInterface: inInterface,
+                isMutable: decl.isVar,
+                hasInitializer: decl.initializer != nil,
+                hasExplicitField: decl.explicitBackingField != nil,
+                hasType: decl.type != nil,
+                getterHasBody: accessorHasBody(decl.getter),
+                getterUsesField: getterUsesField
+            )
+            return requireLeanResult(Self.propertyModifierTarget?.call(input)).target
         }
-        if case .nominal(let nominal) = site, nominal.kind == .interface {
-            return true
+
+        let initial = select(getterUsesField: nil)
+        let target = initial == .inspectGetter
+            ? select(getterUsesField: accessorUsesBackingField(decl.getter))
+            : initial
+        let base = site == .file ? "top level property" : "member property"
+        return switch target {
+        case .localVariable: "local variable"
+        case .delegated: "\(base) with delegate"
+        case .fieldless: "\(base) without backing field or delegate"
+        case .backed: "\(base) with backing field"
+        case .inspectGetter: preconditionFailure("Lean requested a second getter inspection")
         }
-        if decl.isVar {
-            return false
-        }
-        if decl.initializer != nil || decl.explicitBackingField != nil {
-            return false
-        }
-        let getterResolvesField = decl.type != nil && accessorUsesBackingField(decl.getter)
-        return accessorHasBody(decl.getter) && !getterResolvesField
     }
 
     static func isLegalOperatorName(_ name: String) -> Bool {
