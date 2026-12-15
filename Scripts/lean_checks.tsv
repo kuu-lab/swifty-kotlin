@@ -88,6 +88,7 @@ ffi	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
 ffi	^CompilerCoreFrontendTests\.IntegerLiteralLeanParityTests/
 ffi	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
+ffi	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
 ffi	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
 ffi	^CompilerCoreFrontendTests\.LabeledLambdaBindingLeanTests/
