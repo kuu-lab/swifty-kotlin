@@ -2,14 +2,6 @@ import CompilerCore
 
 extension NativeEmitter.FunctionEmissionContext {
     func prepareGCRootFrame(allocaBuilder: LLVMCAPIBindings.LLVMBuilderRef?) throws {
-        var referenceTypes: [TypeID?: Bool] = [:]
-        func isGCRootReferenceType(_ type: TypeID?) -> Bool {
-            if let cached = referenceTypes[type] { return cached }
-            let isRoot = LeanGCRootFramePlanner.isReferenceType(type.flatMap { typeSystem?.kind(of: $0) })
-            referenceTypes[type] = isRoot
-            return isRoot
-        }
-
         let parameterIndices = function.params.indices.filter {
             usesRuntimeCallbackRawABI || isGCRootReferenceType(function.params[$0].type)
         }
@@ -282,6 +274,13 @@ extension NativeEmitter.FunctionEmissionContext {
                 _ = bindings.buildRet(builder, value: returnValue)
             }
         }
+    }
+
+    private func isGCRootReferenceType(_ type: TypeID?) -> Bool {
+        if let cached = gcTypeRootEligibility[type] { return cached }
+        let isRoot = LeanGCRootFramePlanner.isReferenceType(type.flatMap { typeSystem?.kind(of: $0) })
+        gcTypeRootEligibility[type] = isRoot
+        return isRoot
     }
 
     private func isGCRootGlobal(_ symbol: SymbolID) -> Bool {
