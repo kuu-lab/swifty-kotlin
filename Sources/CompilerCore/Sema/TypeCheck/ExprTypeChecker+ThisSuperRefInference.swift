@@ -26,13 +26,6 @@ extension ExprTypeChecker {
             sema.bindings.bindExprType(id, type: sema.types.errorType)
             return sema.types.errorType
         }
-        if interfaceQualifier == nil, label == nil,
-           let entrySuperContext = ctx.enumEntrySuperContext,
-           ctx.enclosingClassSymbol == entrySuperContext.ownerSymbol
-        {
-            sema.bindings.bindExprType(id, type: entrySuperContext.type)
-            return entrySuperContext.type
-        }
         let superReceiverType: TypeID
         if let label {
             guard let labeledReceiverType = ctx.resolveQualifiedThis(label: label),
@@ -55,28 +48,46 @@ extension ExprTypeChecker {
         } else {
             superReceiverType = memberExtensionDispatchReceiverType(ctx) ?? receiverType
         }
-        guard let classSymbol = driver.helpers.nominalSymbol(of: superReceiverType, types: sema.types) else {
-            return emitNoSuperclass(id: id, range: range, ctx: ctx)
-        }
-        if interfaceQualifier == nil, label == nil,
-           isEnumEntryMemberBody(classSymbol: classSymbol, ctx: ctx)
-        {
-            sema.bindings.bindExprType(id, type: receiverType)
-            return receiverType
-        }
-        if let qualifier = interfaceQualifier {
-            return resolveQualifiedSuper(
-                id: id,
-                qualifier: qualifier,
-                classSymbol: classSymbol,
-                receiverType: superReceiverType,
-                range: range,
-                ctx: ctx
-            )
-        }
-        return resolveUnqualifiedSuper(
-            id: id, classSymbol: classSymbol, receiverType: superReceiverType, range: range, ctx: ctx
+        let classSymbol = driver.helpers.nominalSymbol(of: superReceiverType, types: sema.types)
+        let resolution = LeanSuperReferencePlanner.resolve(
+            receiver: classSymbol, qualifier: interfaceQualifier, isLabeled: label != nil, ctx: ctx
         )
+        let result: TypeID
+        switch resolution {
+        case .noSuperclass:
+            sema.diagnostics.error(
+                "KSWIFTK-SEMA-0052",
+                "Class has no superclass.",
+                range: range
+            )
+            result = sema.types.errorType
+        case let .noQualifiedSupertype(qualifier):
+            let name = ctx.interner.resolve(qualifier)
+            sema.diagnostics.error(
+                "KSWIFTK-SEMA-0054",
+                "No type '\(name)' found in direct supertypes for qualified 'super'.",
+                range: range
+            )
+            result = sema.types.errorType
+        case let .enumEntrySuper(type):
+            result = type
+        case .implicitReceiver:
+            result = receiverType
+        case .receiver:
+            result = superReceiverType
+        case let .direct(owner, supertype):
+            let args: [TypeArg]
+            if case let .classType(receiver) = sema.types.kind(of: superReceiverType) {
+                args = sema.types.liftedNominalSupertypeArgs(
+                    from: owner, childArgs: receiver.args, to: supertype
+                ) ?? []
+            } else {
+                args = []
+            }
+            result = sema.types.make(.classType(ClassType(classSymbol: supertype, args: args)))
+        }
+        sema.bindings.bindExprType(id, type: result)
+        return result
     }
 
     private func memberExtensionDispatchReceiverType(_ ctx: TypeInferenceContext) -> TypeID? {
@@ -90,110 +101,6 @@ extension ExprTypeChecker {
         return ctx.implicitReceiverMemberLookupTypes().last { receiverType in
             driver.helpers.nominalSymbol(of: receiverType, types: ctx.sema.types) == owner
         }
-    }
-
-    private func isEnumEntryMemberBody(classSymbol: SymbolID, ctx: TypeInferenceContext) -> Bool {
-        let symbols = ctx.sema.symbols
-        guard ctx.enclosingClassSymbol == classSymbol,
-              symbols.symbol(classSymbol)?.kind == .enumClass,
-              let currentDeclSymbol = ctx.currentDeclSymbol,
-              let entrySymbol = symbols.parentSymbol(for: currentDeclSymbol),
-              symbols.symbol(entrySymbol)?.kind == .field,
-              symbols.parentSymbol(for: entrySymbol) == classSymbol
-        else {
-            return false
-        }
-        return true
-    }
-
-    private func resolveQualifiedSuper(
-        id: ExprID,
-        qualifier: InternedString,
-        classSymbol: SymbolID,
-        receiverType: TypeID,
-        range: SourceRange,
-        ctx: TypeInferenceContext
-    ) -> TypeID {
-        let sema = ctx.sema
-        if let entrySuperContext = ctx.enumEntrySuperContext,
-           entrySuperContext.ownerSymbol == classSymbol,
-           isEnumEntryMemberBody(classSymbol: classSymbol, ctx: ctx),
-           ctx.cachedSymbol(classSymbol)?.name == qualifier
-        {
-            sema.bindings.bindExprType(id, type: entrySuperContext.type)
-            return entrySuperContext.type
-        }
-        let supertypes = sema.symbols.directSupertypes(for: classSymbol)
-        for superID in supertypes {
-            guard let superSym = ctx.cachedSymbol(superID) else { continue }
-            let isValidKind = superSym.kind == .interface || superSym.kind == .class || superSym.kind == .enumClass
-            if isValidKind, superSym.name == qualifier {
-                let typeArgs: [TypeArg]
-                if case let .classType(currentClass) = sema.types.kind(of: receiverType) {
-                    typeArgs = sema.types.liftedNominalSupertypeArgs(
-                        from: classSymbol, childArgs: currentClass.args, to: superID
-                    ) ?? []
-                } else {
-                    typeArgs = []
-                }
-                let superType = sema.types.make(.classType(ClassType(classSymbol: superID, args: typeArgs)))
-                sema.bindings.bindExprType(id, type: superType)
-                return superType
-            }
-        }
-        let qualifierStr = ctx.interner.resolve(qualifier)
-        ctx.sema.diagnostics.error(
-            "KSWIFTK-SEMA-0054",
-            "No type '\(qualifierStr)' found in direct supertypes for qualified 'super'.",
-            range: range
-        )
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return sema.types.errorType
-    }
-
-    private func resolveUnqualifiedSuper(
-        id: ExprID,
-        classSymbol: SymbolID,
-        receiverType: TypeID,
-        range: SourceRange,
-        ctx: TypeInferenceContext
-    ) -> TypeID {
-        let sema = ctx.sema
-        let supertypes = sema.symbols.directSupertypes(for: classSymbol)
-        let classSupertypes = supertypes.filter {
-            let kind = ctx.cachedSymbol($0)?.kind
-            return kind == .class || kind == .enumClass
-        }
-        if let superclass = classSupertypes.first {
-            let typeArgs: [TypeArg]
-            if case let .classType(currentClass) = sema.types.kind(of: receiverType) {
-                typeArgs = sema.types.liftedNominalSupertypeArgs(
-                    from: classSymbol, childArgs: currentClass.args, to: superclass
-                ) ?? []
-            } else {
-                typeArgs = []
-            }
-            let superType = sema.types.make(.classType(ClassType(classSymbol: superclass, args: typeArgs)))
-            sema.bindings.bindExprType(id, type: superType)
-            return superType
-        }
-        let hasInterfaces = supertypes.contains { ctx.cachedSymbol($0)?.kind == .interface }
-        if hasInterfaces {
-            sema.bindings.bindExprType(id, type: receiverType)
-            return receiverType
-        }
-        return emitNoSuperclass(id: id, range: range, ctx: ctx)
-    }
-
-    private func emitNoSuperclass(id: ExprID, range: SourceRange, ctx: TypeInferenceContext) -> TypeID {
-        let sema = ctx.sema
-        ctx.sema.diagnostics.error(
-            "KSWIFTK-SEMA-0052",
-            "Class has no superclass.",
-            range: range
-        )
-        sema.bindings.bindExprType(id, type: sema.types.errorType)
-        return sema.types.errorType
     }
 
     func inferThisRefExpr(
