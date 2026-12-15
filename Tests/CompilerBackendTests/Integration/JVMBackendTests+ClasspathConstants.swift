@@ -29,10 +29,7 @@ extension JVMBackendTests {
                 println(runtime)
             }
             """
-            let app = try m22Build(root: root, sources: [("Main.kt", consumer)], name: "app.jar", classpath: [dependency.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let run = try java(["-cp", app.0.path + ":" + dependency.path, "MainKt"])
-            #expect(run.stdout == "timetable!\n12\nruntime\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", consumer)], classpath: [dependency.path], expected: "timetable!\n12\nruntime\n")
         }
     }
 }
