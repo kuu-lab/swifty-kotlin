@@ -1,5 +1,27 @@
 import ParserProofs.ConstructorThisReceivers
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Runtime.ConstructorThisReceiverSelection
+
+structure ScanInput where
+  compatibility : ByteArray
+
+structure ScanResult where
+  offset : UInt64
+
+-- @describe word ParserProofs.Runtime.ConstructorThisReceiverSelection.run
+def run (input : ScanInput) : ScanResult :=
+  let selected := ParserProofs.ConstructorThisReceivers.firstCompatible input.compatibility.toList
+  ⟨UInt64.ofNat (selected.getD input.compatibility.size)⟩
+
+end ParserProofs.Runtime.ConstructorThisReceiverSelection
+end
+
+section
 namespace ParserProofs.Runtime.ConstructorThisReceiverTower
 
 open ParserProofs.ConstructorThisReceivers
@@ -22,7 +44,7 @@ private def sourceAt (types : Array UInt64) (row : Nat) : Option ReceiverSource 
     let companion := types.getD (offset + 1) absent
     some ⟨offset, type, if companion == absent then none else some companion⟩
 
--- @describe word
+-- @describe word ParserProofs.Runtime.ConstructorThisReceiverTower.run
 def run (input : ScanInput) : ScanResult :=
   let source := sourceAt input.types
   let stackEnd := 2 + input.implicitStackCount.toNat
@@ -36,3 +58,4 @@ def run (input : ScanInput) : ScanResult :=
     ⟨(tower input.errorType thisReceiver implicitReceiver implicitStack outerReceivers).map UInt64.ofNat⟩
 
 end ParserProofs.Runtime.ConstructorThisReceiverTower
+end
