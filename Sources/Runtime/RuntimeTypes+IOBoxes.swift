@@ -592,24 +592,24 @@ protocol RuntimeJavaWriter: AnyObject {
 }
 
 final class RuntimeStringWriterBox: RuntimeJavaWriter {
-    private let builder: RuntimeStringBuilderBox
-    let bufferRaw: Int
+    private var units: [UInt16]
 
-    init(builder: RuntimeStringBuilderBox, bufferRaw: Int) {
-        self.builder = builder
-        self.bufferRaw = bufferRaw
+    init(initialCapacity: Int?) {
+        units = []
+        if let initialCapacity {
+            units.reserveCapacity(initialCapacity)
+        }
     }
 
     func write(_ text: String) {
-        builder.ensureCapacity(builder.units.count + text.utf16.count)
-        runtimeAppendKotlinUTF16CodeUnits(of: text, to: &builder.units)
+        runtimeAppendKotlinUTF16CodeUnits(of: text, to: &units)
     }
 
     func flush() {}
 
     func closeThrowing() throws {}
 
-    func stringValue() -> String { builder.stringValue }
+    func stringValue() -> String { runtimeKotlinStringFromUTF16CodeUnits(units) }
 }
 
 final class RuntimeBufferedWriterBox: RuntimeJavaWriter {

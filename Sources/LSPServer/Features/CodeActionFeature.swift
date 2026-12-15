@@ -83,12 +83,10 @@ public enum CodeActionFeature {
         analysis: Analyzer.Analysis
     ) -> [DiagnosticCodeAction]? {
         let explicit = diagnostic.codeActions.filter { !$0.edits.isEmpty }
-        if !explicit.isEmpty {
+        switch LeanLSPCodeActionSourceRoute.select(code: diagnostic.code, hasExplicitEdits: !explicit.isEmpty) {
+        case .explicitEdits:
             return explicit
-        }
-
-        switch diagnostic.code {
-        case "KSWIFTK-SEMA-OVERRIDE":
+        case .insertOverride:
             guard let editRange = declarationModifierInsertionRange(
                 for: diagnostic,
                 analysis: analysis
@@ -100,7 +98,7 @@ public enum CodeActionFeature {
                 edits: [DiagnosticTextEdit(range: editRange, newText: "override ")]
             )]
 
-        case "KSWIFTK-SEMA-0080":
+        case .removeConst:
             guard let editRange = constModifierRemovalRange(
                 for: diagnostic,
                 analysis: analysis
@@ -112,7 +110,7 @@ public enum CodeActionFeature {
                 edits: [DiagnosticTextEdit(range: editRange, newText: "")]
             )]
 
-        default:
+        case .none:
             return nil
         }
     }
@@ -282,11 +280,9 @@ public enum CodeActionFeature {
         fileID: FileID,
         sourceManager: SourceManager
     ) -> LSPRange? {
-        guard isNonNegative(range.start), isNonNegative(range.end), isOrdered(range) else {
-            return nil
-        }
-        guard positionIsWithinDocument(range.start, fileID: fileID, sourceManager: sourceManager),
-              positionIsWithinDocument(range.end, fileID: fileID, sourceManager: sourceManager),
+        let documentLength = sourceManager.contents(of: fileID).count
+        let documentEnd = sourceManager.lspPosition(of: SourceLocation(file: fileID, offset: documentLength))
+        guard LeanLSPCodeActionFilter.acceptsRequestRange(filterRange(range), documentEnd: documentEnd),
               let startOffset = sourceManager.offset(
                   ofLine: range.start.line,
                   utf16Character: range.start.character,
@@ -302,24 +298,6 @@ public enum CodeActionFeature {
             return nil
         }
         return range
-    }
-
-    private static func positionIsWithinDocument(
-        _ position: LSPPosition,
-        fileID: FileID,
-        sourceManager: SourceManager
-    ) -> Bool {
-        let endOffset = sourceManager.contents(of: fileID).count
-        let end = sourceManager.lspPosition(of: SourceLocation(file: fileID, offset: endOffset))
-        return (position.line, position.character) <= (end.line, end.character)
-    }
-
-    private static func isNonNegative(_ position: LSPPosition) -> Bool {
-        position.line >= 0 && position.character >= 0
-    }
-
-    private static func isOrdered(_ range: LSPRange) -> Bool {
-        (range.start.line, range.start.character) <= (range.end.line, range.end.character)
     }
 
     private static func isHorizontalWhitespace(_ scalar: Unicode.Scalar) -> Bool {

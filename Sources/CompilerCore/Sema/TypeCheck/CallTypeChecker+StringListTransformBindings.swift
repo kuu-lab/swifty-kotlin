@@ -1,24 +1,15 @@
 extension CallTypeChecker {
     func tryBindStringWindowedTransform(
-        _ id: ExprID,
-        calleeName: InternedString,
-        receiverType: TypeID,
-        args: [CallArgument],
-        safeCall: Bool,
-        ast: ASTModule,
-        ctx: TypeInferenceContext,
-        locals: inout LocalBindings,
-        explicitTypeArgs: [TypeID]
+        _ request: MemberCallInferenceRequest,
+        plan: StringHOFPlan,
+        explicitType: TypeID?,
+        locals: inout LocalBindings
     ) -> TypeID? {
-        let sema = ctx.sema
-        let interner = ctx.interner
-        let callee = interner.resolve(calleeName)
-        guard (2...4).contains(args.count),
-              callee == "windowed" || callee == "windowedSequence",
-              isSyntheticStringLikeType(receiverType, sema: sema)
-        else {
-            return nil
-        }
+        let sema = request.sema
+        let interner = request.interner
+        let args = request.args
+        let ast = request.ast
+        let ctx = request.ctx
         guard let lambdaArgIndex = args.indices.first(where: { index in
             ast.arena.expr(args[index].expr)?.isLambdaOrCallableRef == true
         }) else {
@@ -58,17 +49,11 @@ extension CallTypeChecker {
         guard let sizeArgIndex, unlabeled.isEmpty else {
             return nil
         }
-        guard explicitTypeArgs.count <= 1 else {
-            sema.bindings.bindExprType(id, type: sema.types.anyType)
+        if plan.invalidTransformTypeArguments {
+            sema.bindings.bindExprType(request.id, type: sema.types.anyType)
             return sema.types.anyType
         }
-        let charSequenceType = syntheticCharSequenceType(sema: sema) ?? sema.types.stringType
-        let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-            params: [charSequenceType],
-            returnType: resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs) ?? sema.types.anyType,
-            isSuspend: false,
-            nullability: .nonNull
-        )))
+        let lambdaExpectedType = stringHOFLambdaExpectedType(plan, explicitType: explicitType, sema: sema)
         _ = driver.inferExpr(args[sizeArgIndex].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
         if let stepArgIndex {
             _ = driver.inferExpr(args[stepArgIndex].expr, ctx: ctx, locals: &locals, expectedType: sema.types.intType)
@@ -78,12 +63,15 @@ extension CallTypeChecker {
         }
         sema.bindings.markCollectionHOFLambdaExpr(args[lambdaArgIndex].expr)
         _ = driver.inferExpr(args[lambdaArgIndex].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-        let bodyType = resolvedExplicitTypeArgument(at: 0, in: explicitTypeArgs)
-            ?? inferredLambdaReturnType(argExpr: args[lambdaArgIndex].expr, ast: ast, sema: sema)
+        let bodyType = plan.resultElement(
+            body: inferredLambdaReturnType(argExpr: args[lambdaArgIndex].expr, ast: ast, sema: sema),
+            explicitType: explicitType,
+            types: sema.types
+        ) ?? sema.types.anyType
         guard let chosen = sema.symbols.lookupAll(fqName: [
             interner.intern("kotlin"),
             interner.intern("text"),
-            interner.intern(callee == "windowed" ? "kswiftkWindowedTransform" : "windowedSequence"),
+            plan.result == .list ? interner.intern("kswiftkWindowedTransform") : request.calleeName,
         ]).first(where: { candidate in
             isSourceBackedStringWindowChunkTransformCandidate(
                 candidate,
@@ -104,30 +92,15 @@ extension CallTypeChecker {
             parameterMapping[partialArgIndex] = 2
         }
         sema.bindings.bindCall(
-            id,
+            request.id,
             binding: CallBinding(
                 chosenCallee: chosen,
                 substitutedTypeArguments: [bodyType],
                 parameterMapping: parameterMapping
             )
         )
-        sema.bindings.bindCallableTarget(id, target: .symbol(chosen))
-        let resultType = callee == "windowed"
-            ? makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: bodyType
-            )
-            : makeSyntheticSequenceType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: bodyType
-            )
-        let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
-        sema.bindings.bindExprType(id, type: finalType)
-        return finalType
+        sema.bindings.bindCallableTarget(request.id, target: .symbol(chosen))
+        return bindStringHOFResult(request, result: plan.result, element: bodyType)
     }
 
     private func isSourceBackedStringWindowChunkTransformCandidate(
