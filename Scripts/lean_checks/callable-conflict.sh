@@ -1,3 +1,0 @@
-# shellcheck shell=bash
-run_lean_check '^CompilerCoreSemaTests\.CallableConflictLeanMigrationTests/(syntheticFallbackExemptsOnlyMixedPairs)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.CallableConflictLeanMigrationTests/(sourceComparisonNormalizesOnlyTheReceiver|jvmComparisonErasesNullableMemberParameterTypes|expectAndActualFunctionsKeepTheirSeparateHeaders|privateTopLevelFunctionsInDifferentJVMFilesDoNotConflict|jvmImportedStubsCanDifferOnlyByReturnType|bundledSourcesAreExemptOnlyFromSourceComparison)' "$@"

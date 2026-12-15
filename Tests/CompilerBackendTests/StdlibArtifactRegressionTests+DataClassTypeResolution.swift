@@ -14,24 +14,15 @@ extension StdlibArtifactRegressionTests {
         data class Work(val state: State)
         fun main() { println(Work(State(10)).state.value) }
         """
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-            let ctx = makeCompilationContext(
-                inputs: [path], emit: .executable, outputPath: output,
-                includeStdlib: !useArtifact, stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == "10\n")
-            #expect(result.stderr.isEmpty)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            expected: "10\n",
+            expectEmptyStderr: true,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: ["State", "demo.State", "ImportedState", "Nested.State"])

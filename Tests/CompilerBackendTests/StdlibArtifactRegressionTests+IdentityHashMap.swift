@@ -12,23 +12,17 @@ extension StdlibArtifactRegressionTests {
         let fixture = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/identity_hash_map")
         let expected = try String(contentsOf: fixture.appendingPathExtension("expected"), encoding: .utf8)
         let artifact = try Self.buildStdlibArtifact()
-        for (surface, library) in [("source", nil), ("artifact", artifact)] {
+        for (_, library) in [("source", nil), ("artifact", artifact)] {
             for optimization in [OptimizationLevel.O0, .O2] {
-                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let context = try runCodegenPipeline(
+                try assertKotlinExecutableOutput(
                     inputPath: fixture.appendingPathExtension("kt").path,
                     moduleName: "KUU2060IdentityHashMap",
-                    outputPath: output,
+                    expected: expected,
                     optLevel: optimization,
+                    stdlibLibraryPath: library,
                     allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: library
+                    requireNoDiagnosticErrors: true
                 )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: output, arguments: [])
-                #expect(result.exitCode == 0, "\(surface), \(optimization): \(result.stderr)")
-                #expect(result.stdout == expected, "\(surface), \(optimization)")
             }
         }
     }

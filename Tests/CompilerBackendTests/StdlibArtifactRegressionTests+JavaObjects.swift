@@ -12,23 +12,16 @@ extension StdlibArtifactRegressionTests {
         let expected = "true\nfalse\ntrue\nfalse\ntrue\n994\n1\n31\n51\n1\nnull\nfallback\n1\nvalue:2\n1\nrequireNonNull:null\nmissing\ntrue\nfalse\nfalse\ntrue\n0\n1\n20\n"
         try withTemporaryFile(contents: source) { path in
             for level in [OptimizationLevel.O0, .O2] {
-                let output = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let context = try runCodegenPipeline(
+                try assertKotlinExecutableOutput(
                     inputPath: path,
                     moduleName: "JavaObjectsCoreHelpers",
-                    outputPath: output,
+                    expected: expected,
+                    expectEmptyStderr: true,
                     optLevel: level,
+                    stdlibLibraryPath: artifactPath,
                     allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: artifactPath
+                    requireNoDiagnosticErrors: true
                 )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: output, arguments: [])
-                #expect(result.exitCode == 0, "\(useArtifact) \(level): \(result.stderr)")
-                #expect(result.stderr.isEmpty)
-                #expect(result.stdout == expected, "\(useArtifact) \(level): \(result.stdout)")
             }
         }
     }

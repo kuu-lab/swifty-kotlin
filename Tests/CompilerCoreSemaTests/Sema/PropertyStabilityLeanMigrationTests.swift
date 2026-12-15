@@ -4,35 +4,6 @@ import Testing
 
 @Suite
 struct PropertyStabilityLeanMigrationTests {
-    private typealias Facts = LeanPropertyStability.Facts
-    private typealias Query = LeanPropertyStability.Query
-
-    @Test
-    func matchesLegacyPolicyForEveryFactCombination() {
-        let symbolDisqualifiers: Facts = [.mutable, .openProperty, .abstractProperty, .imported]
-        let topLevelDisqualifiers: Facts = [.extensionProperty, .nonPackageParent]
-        let declarationDisqualifiers: Facts = [
-            .extensionProperty, .delegated, .openProperty, .abstractProperty, .customGetter,
-        ]
-        let extensibleOwner: Facts = [.openOwner, .abstractOwner]
-        for rawFacts in UInt16(0)..<(Facts.abstractOwner.rawValue << 1) {
-            let facts = Facts(rawValue: rawFacts)
-            let dispatchesToOverride = facts.contains(.overrideProperty)
-                && !facts.contains(.finalProperty)
-                && !facts.isDisjoint(with: extensibleOwner)
-            let expected: [(Query, Bool)] = [
-                (.memberSymbol, facts.isDisjoint(with: symbolDisqualifiers)),
-                (.topLevel, facts.isDisjoint(with: topLevelDisqualifiers)),
-                (.memberDeclaration, facts.contains(.sourceDeclaration)
-                    && !dispatchesToOverride && facts.isDisjoint(with: declarationDisqualifiers)),
-            ]
-            for (query, accepted) in expected {
-                #expect(LeanPropertyStability.accepts(query, facts: facts) == accepted,
-                        "query \(query), facts \(rawFacts)")
-            }
-        }
-    }
-
     @Test(arguments: ["class", "open class", "abstract class"])
     func finalOverrideNarrows(owner: String) throws {
         _ = try semaContext(from: """

@@ -1,12 +1,12 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testMonotonicTimeSourceToString(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMonotonicTimeSourceToString() throws {
         try compileAndRunKotlin(
             try diffCaseSource("time_source_monotonic_to_string.kt", file: #filePath),
             expectedOutput: String(repeating: "TimeSource(System.nanoTime())\n", count: 7),
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

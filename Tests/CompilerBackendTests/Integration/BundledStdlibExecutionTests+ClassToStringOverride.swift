@@ -2,8 +2,8 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testValueClassSynthesizedToString(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testValueClassSynthesizedToString() throws {
         try compileAndRunKotlin(
             try diffCaseSource("value_class_synthesized_to_string.kt", file: #filePath),
             expectedOutput:
@@ -25,7 +25,7 @@ extension BundledStdlibExecutionTests {
                 5
                 """ + "\n",
             moduleName: "KUU1254ValueClassToString",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

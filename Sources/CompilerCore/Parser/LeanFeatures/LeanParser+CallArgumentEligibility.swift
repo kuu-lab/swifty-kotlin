@@ -15,7 +15,7 @@ extension LeanParser {
         let firstVararg = signature.valueParameterIsVararg.firstIndex(of: true)
         let input = PositionalParameterIndexInput(
             parameterCount: UInt64(signature.parameterTypes.count), argumentIndex: UInt64(argumentIndex),
-            firstVarargPlusOne: firstVararg.map { UInt64($0) + 1 } ?? 0
+            firstVararg: firstVararg.map(UInt64.init)
         )
         let result = requireLeanResult(bindings?.scalars.positionalParameterIndex.call(input))
         switch result.slot {

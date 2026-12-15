@@ -14,28 +14,15 @@ extension StdlibArtifactRegressionTests {
         let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("annotated_object_literal_property.kt", file: #filePath)
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU2198AnnotatedObjectLiteralProperty",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifact
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let surface = useArtifact ? "fresh .kklib" : "source"
-            let route = "\(surface), O\(optimization)"
-            #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-            #expect(result.stdout == "0\n1\n2\n3\n4\n", "\(route): \(String(reflecting: result.stdout))")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU2198AnnotatedObjectLiteralProperty",
+            expected: "0\n1\n2\n3\n4\n",
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

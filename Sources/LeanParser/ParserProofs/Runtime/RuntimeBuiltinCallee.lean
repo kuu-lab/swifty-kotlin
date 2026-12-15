@@ -3,42 +3,20 @@ import ParserProofs.RuntimeBuiltinCallee
 namespace ParserProofs.Runtime.RuntimeBuiltinCallee
 
 structure Input where
-  calleeKind : UInt8
+  calleeKind : ParserProofs.RuntimeBuiltinKind
   argumentCount : UInt8
-  firstArgumentKind : UInt8
-  secondArgumentKind : UInt8
+  firstArgumentKind : ParserProofs.RuntimeBuiltinArgumentKind
+  secondArgumentKind : ParserProofs.RuntimeBuiltinArgumentKind
 
 structure Result where
-  tag : UInt8
-
-private def decodeCalleeKind (tag : UInt8) : ParserProofs.RuntimeBuiltinKind :=
-  match tag.toNat with
-  | 1 => .primitiveArray
-  | 2 => .regex
-  | _ => .other
-
-private def decodeArgumentKind (tag : UInt8) : ParserProofs.RuntimeBuiltinArgumentKind :=
-  match tag.toNat with
-  | 1 => .string
-  | 2 => .charSequence
-  | 3 => .setLike
-  | 4 => .other
-  | _ => .unresolved
-
-private def encodeDecision (decision : ParserProofs.RuntimeBuiltinCalleeDecision) : UInt8 :=
-  match decision with
-  | .noRewrite => 0
-  | .primitiveArray => 1
-  | .regexPattern => 2
-  | .regexOption => 3
-  | .regexOptions => 4
+  decision : ParserProofs.RuntimeBuiltinCalleeDecision
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  ⟨encodeDecision (ParserProofs.selectRuntimeBuiltinCallee
-    (decodeCalleeKind input.calleeKind)
+  ⟨ParserProofs.selectRuntimeBuiltinCallee
+    input.calleeKind
     input.argumentCount.toNat
-    (decodeArgumentKind input.firstArgumentKind)
-    (decodeArgumentKind input.secondArgumentKind))⟩
+    input.firstArgumentKind
+    input.secondArgumentKind⟩
 
 end ParserProofs.Runtime.RuntimeBuiltinCallee

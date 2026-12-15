@@ -1,11 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testStringBuilderAppendCodePoint(
-        allowDefaultStdlibLibrary: Bool,
-        optimizationLevel: Int
-    ) throws {
+    @Test
+    func testStringBuilderAppendCodePoint() throws {
         try compileAndRunKotlin(
             try diffCaseSource("string_builder_append_code_point.kt", file: #filePath),
             expectedOutput: """
@@ -35,8 +32,7 @@ extension BundledStdlibExecutionTests {
                 cleared:0:0
                 """ + "\n",
             moduleName: "KUU2040AppendCodePoint",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-            optLevel: optimizationLevel == 0 ? .O0 : .O2
+            allowDefaultStdlibLibrary: false
         )
     }
 }

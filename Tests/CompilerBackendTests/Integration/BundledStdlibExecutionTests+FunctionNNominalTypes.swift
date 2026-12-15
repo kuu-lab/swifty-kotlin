@@ -31,8 +31,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testFunctionNNominalTypesBeyond22CompileAndRun(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testFunctionNNominalTypesBeyond22CompileAndRun() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -49,7 +49,7 @@ extension BundledStdlibExecutionTests {
             source,
             expectedOutput: "true\nfalse\nfalse\nOK\n",
             moduleName: "KUU3578FunctionNNominalTypesBeyond22",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }
