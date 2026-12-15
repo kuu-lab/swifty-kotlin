@@ -3,46 +3,6 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "contains":
-            didReturnNil = true
-            return nil
-
-        case "containsAll":
-            guard receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver else {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.booleanType)
-                return sema.types.booleanType
-            }
-            let containsAllExpectedType: TypeID = {
-                if let collectionSymbol = lookupStdlibSymbol(
-                    "Collection", symbols: sema.symbols, interner: interner
-                ) {
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: collectionSymbol,
-                        args: [.invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
-                }
-                return sema.types.anyType
-            }()
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: containsAllExpectedType)
-            guard checker.collectionFallbackBulkCallArgumentIsAdmissible(
-                memberName: calleeName,
-                args: args,
-                receiverElementType: collectionElementType,
-                isMapReceiver: isMapReceiver,
-                ctx: ctx,
-                locals: &locals
-            ) else {
-                didReturnNil = true
-                return nil
-            }
-            resultType = sema.types.booleanType
-            _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-
         case "firstOrNull", "lastOrNull":
             if calleeStr == "lastOrNull",
                isCollectionReceiver,
