@@ -72,6 +72,6 @@ extension LeanParser {
             reportUnavailable(diagnostics, at: nil)
             return false
         }
-        return result == 1
+        return result
     }
 }

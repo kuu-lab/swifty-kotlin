@@ -182,10 +182,10 @@ struct GlbPlannerTests {
     func directGeneratedBinding() {
         let scalar = GlbDecisionScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        let input = GlbDecisionInput(isEmpty: 0, allEqual: 0, containsNothing: 0, containsNullableNothing: 0, nullableNothingSubsumesAll: 0)
-        #expect(scalar?.call(input)?.tag == 4)
-        let single = GlbDecisionInput(isEmpty: 0, allEqual: 1, containsNothing: 0, containsNullableNothing: 0, nullableNothingSubsumesAll: 0)
-        #expect(scalar?.call(single)?.tag == 1)
+        let input = GlbDecisionInput(isEmpty: false, allEqual: false, containsNothing: false, containsNullableNothing: false, nullableNothingSubsumesAll: false)
+        #expect(scalar?.call(input)?.decision == .intersection)
+        let single = GlbDecisionInput(isEmpty: false, allEqual: true, containsNothing: false, containsNullableNothing: false, nullableNothingSubsumesAll: false)
+        #expect(scalar?.call(single)?.decision == .singleType)
     }
 
 }
@@ -224,13 +224,14 @@ struct CaptureVariancePlannerTests {
     @Test("Direct generated binding composes valid variance pairs")
     func directGeneratedBinding() throws {
         let scalar = try #require(CaptureVarianceScalar(resolve: LeanParser.resolveFeatureSymbol))
-        let expectations: [(UInt8, UInt8, UInt8)] = [
-            (1, 1, 1), (1, 2, 2), (2, 1, 2), (2, 2, 1),
-            (0, 1, 0), (1, 0, 0), (0, 0, 0), (2, 0, 0), (0, 2, 0)
+        let expectations: [(LeanBindings.CaptureVariance, LeanBindings.CaptureVariance, LeanBindings.CaptureVariance)] = [
+            (.out, .out, .out), (.out, .input, .input), (.input, .out, .input), (.input, .input, .out),
+            (.invariant, .out, .invariant), (.out, .invariant, .invariant), (.invariant, .invariant, .invariant),
+            (.input, .invariant, .invariant), (.invariant, .input, .invariant)
         ]
         for (outer, inner, expected) in expectations {
             let result = scalar.call(CaptureVarianceInput(outer: outer, inner: inner))
-            #expect(result?.tag == expected, "\(outer)/\(inner)")
+            #expect(result?.variance == expected, "\(outer)/\(inner)")
         }
     }
 }

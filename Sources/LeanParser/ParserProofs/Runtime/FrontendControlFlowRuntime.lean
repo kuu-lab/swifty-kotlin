@@ -936,20 +936,16 @@ namespace ParserProofs.Runtime.ThrownChannelPlan
 open ParserProofs.ThrownChannelPlan
 
 structure Input where
-  hasSlot : UInt8
-  hasResult : UInt8
-  hasCopyTarget : UInt8
+  hasSlot : Bool
+  hasResult : Bool
+  hasCopyTarget : Bool
 
 structure Result where
-  planCode : UInt8
+  plan : Plan
 
 -- @describe scalar ParserProofs.Runtime.ThrownChannelPlan.run
 def run (input : Input) : Result :=
-  ⟨match plan (input.hasSlot != 0) (input.hasResult != 0) (input.hasCopyTarget != 0) with
-  | .missingSlot => 0
-  | .storeResult => 1
-  | .storeCopyTarget => 2
-  | .branchOnNonzero => 3⟩
+  ⟨plan input.hasSlot input.hasResult input.hasCopyTarget⟩
 
 end ParserProofs.Runtime.ThrownChannelPlan
 

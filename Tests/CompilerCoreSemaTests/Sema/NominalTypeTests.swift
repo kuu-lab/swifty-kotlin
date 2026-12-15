@@ -315,8 +315,8 @@ struct NominalAlignmentPlannerTests {
     func directGeneratedBinding() {
         let scalar = NominalAlignmentScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(NominalAlignmentInput(nullabilityOk: 1, sameSymbol: 1, reachable: 0))?.tag == 1)
-        #expect(scalar?.call(NominalAlignmentInput(nullabilityOk: 0, sameSymbol: 1, reachable: 1))?.tag == 0)
+        #expect(scalar?.call(NominalAlignmentInput(nullabilityOk: true, sameSymbol: true, reachable: false))?.alignment == .direct)
+        #expect(scalar?.call(NominalAlignmentInput(nullabilityOk: false, sameSymbol: true, reachable: true))?.alignment == .reject)
     }
 
 }

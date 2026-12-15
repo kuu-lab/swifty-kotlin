@@ -198,7 +198,7 @@ struct CoroutineResumePlannerTests {
     func directGeneratedBinding() {
         let scalar = CoroutineResumePlanScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(CoroutineResumePlanInput(isFirstBlock: 1, hasTransition: 0, hasThrownResultSlot: 1, isMutexAcquisition: 0, hasOverrideSlot: 0, hasPlanSlot: 0))?.needsDispatcherEntry == 1)
+        #expect(scalar?.call(CoroutineResumePlanInput(isFirstBlock: true, hasTransition: false, hasThrownResultSlot: true, isMutexAcquisition: false, hasOverrideSlot: false, hasPlanSlot: false))?.needsDispatcherEntry == true)
     }
 
 }

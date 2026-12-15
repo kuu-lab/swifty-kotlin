@@ -53,25 +53,25 @@ struct ComparableCharCompareToPlannerTests {
         let scalar = ComparableCharCompareToScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
         let input = ComparableCharCompareToInput(
-            singleArgument: 1,
-            compareToName: 1,
-            knownComparableCallee: 1,
-            receiverShape: 2,
-            receiverNonEscaping: 1,
-            safeCall: 1,
-            receiverNullable: 1
+            singleArgument: true,
+            compareToName: true,
+            knownComparableCallee: true,
+            receiverShape: .nullAssertedName,
+            receiverNonEscaping: true,
+            safeCall: true,
+            receiverNullable: true
         )
-        #expect(scalar?.call(input)?.route == 2)
-        #expect(scalar?.call(input)?.unwrapReceiver == 1)
+        #expect(scalar?.call(input)?.route == .nullMergedPrimitiveCompare)
+        #expect(scalar?.call(input)?.unwrapReceiver == true)
         let fallbackInput = ComparableCharCompareToInput(
-            singleArgument: 1,
-            compareToName: 1,
-            knownComparableCallee: 0,
-            receiverShape: 2,
-            receiverNonEscaping: 1,
-            safeCall: 1,
-            receiverNullable: 1
+            singleArgument: true,
+            compareToName: true,
+            knownComparableCallee: false,
+            receiverShape: .nullAssertedName,
+            receiverNonEscaping: true,
+            safeCall: true,
+            receiverNullable: true
         )
-        #expect(scalar?.call(fallbackInput)?.route == 0)
+        #expect(scalar?.call(fallbackInput)?.route == .fallback)
     }
 }

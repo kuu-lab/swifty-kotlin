@@ -783,7 +783,10 @@ extension LeanParser {
         ExternalCalleeNamesScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func externalCalleePrimitiveAlias(kind: UInt8, hasValidResolvedSymbol: UInt8) -> UInt8? {
+    static func externalCalleePrimitiveAlias(
+        kind: LeanBindings.ExternalCalleeNames.CalleeKind,
+        hasValidResolvedSymbol: Bool
+    ) -> LeanBindings.ExternalCalleeNames.PrimitiveAlias? {
         externalCalleeNamesScalarBinding?.call(
             ExternalCalleeNamesInput(kind: kind, hasValidResolvedSymbol: hasValidResolvedSymbol)
         )?.alias

@@ -529,8 +529,11 @@ extension LeanParser {
         CaptureVarianceScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func captureVarianceComposition(outer: UInt8, inner: UInt8) -> UInt8? {
-        captureVarianceScalarBinding?.call(CaptureVarianceInput(outer: outer, inner: inner))?.tag
+    static func captureVarianceComposition(
+        outer: LeanBindings.CaptureVariance,
+        inner: LeanBindings.CaptureVariance
+    ) -> LeanBindings.CaptureVariance? {
+        captureVarianceScalarBinding?.call(CaptureVarianceInput(outer: outer, inner: inner))?.variance
     }
 }
 

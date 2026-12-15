@@ -268,7 +268,7 @@ struct NullAssertPlannerTests {
     func directGeneratedBinding() {
         let scalar = NullAssertPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(NullAssertPlanInput(probeCannotBeNull: 0, hasMessage: 1, hasPrimitiveUnbox: 0, hasValueClassUnbox: 0))?.probeRoute == 2)
+        #expect(scalar?.call(NullAssertPlanInput(probeCannotBeNull: false, hasMessage: true, hasPrimitiveUnbox: false, hasValueClassUnbox: false))?.probeRoute == .notnullMsg)
     }
 
 }

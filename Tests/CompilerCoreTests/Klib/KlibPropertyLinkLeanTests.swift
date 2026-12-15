@@ -23,12 +23,12 @@ struct KlibPropertyLinkLeanTests {
                                     isExtension: isExtension
                                 )
                                 let needsAccessorMap = ownerKind != .member || isExtension
-                                #expect(plan.linkBackingField == (hasBackingField ? 1 : 0))
-                                #expect(plan.setBackingFieldOwner == (hasOwner && hasBackingField ? 1 : 0))
-                                #expect(plan.registerGetter == (hasGetter ? 1 : 0))
-                                #expect(plan.registerSetter == (hasSetter ? 1 : 0))
-                                #expect(plan.mapGetter == (needsAccessorMap && hasGetter ? 1 : 0))
-                                #expect(plan.mapSetter == (needsAccessorMap && hasSetter ? 1 : 0))
+                                #expect(plan.linkBackingField == hasBackingField)
+                                #expect(plan.setBackingFieldOwner == (hasOwner && hasBackingField))
+                                #expect(plan.registerGetter == hasGetter)
+                                #expect(plan.registerSetter == hasSetter)
+                                #expect(plan.mapGetter == (needsAccessorMap && hasGetter))
+                                #expect(plan.mapSetter == (needsAccessorMap && hasSetter))
                             }
                         }
                     }

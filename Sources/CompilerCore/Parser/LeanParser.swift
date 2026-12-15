@@ -519,10 +519,14 @@ enum LeanParser {
         return output
     }
 
-    static func accessorVisibilityViolations(_ property: UInt8, _ getter: UInt8, _ setter: UInt8) -> UInt8 {
+    static func accessorVisibilityViolations(
+        _ property: LeanBindings.DeclarationVisibility.Visibility?,
+        _ getter: LeanBindings.DeclarationVisibility.Visibility?,
+        _ setter: LeanBindings.DeclarationVisibility.Visibility?
+    ) -> AccessorVisibilityResult {
         guard let output = accessorVisibilityScalarBinding?.call(
             AccessorVisibilityInput(property: property, getter: getter, setter: setter)
-        )?.violations, output <= 3 else {
+        ) else {
             preconditionFailure("Lean accessor visibility is unavailable")
         }
         return output
@@ -1014,15 +1018,15 @@ enum LeanParser {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
     }
 
-    static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
+    static func annotationUseSiteTargetCode(_ target: String) -> LeanBindings.AnnotationUseSiteTarget.Target {
         switch target.lowercased() {
-        case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
-        case "field": AnnotationUseSiteTargetCode.field.transportOrdinal
-        case "delegate": AnnotationUseSiteTargetCode.delegate.transportOrdinal
-        case "get": AnnotationUseSiteTargetCode.getter.transportOrdinal
-        case "set": AnnotationUseSiteTargetCode.setter.transportOrdinal
-        case "receiver": AnnotationUseSiteTargetCode.receiver.transportOrdinal
-        default: AnnotationUseSiteTargetCode.unsupported.transportOrdinal
+        case "property": .property
+        case "field": .field
+        case "delegate": .delegate
+        case "get": .get
+        case "set": .set
+        case "receiver": .receiver
+        default: .unsupported
         }
     }
 
@@ -1032,18 +1036,28 @@ enum LeanParser {
         diagnostics: DiagnosticEngine,
         at range: SourceRange?
     ) -> ExplicitAnnotationUsageSite? {
-        guard let siteCode = annotationUseSiteTargetScalarBinding?.call(
-            AnnotationUseSiteTargetInput(category: category.transportOrdinal, target: annotationUseSiteTargetCode(target))
-        )?.site else {
+        let leanCategory: LeanBindings.AnnotationUseSiteTarget.Category = switch category {
+        case .classLike: .classLike
+        case .function: .function
+        case .property: .property
+        case .typeAlias: .typeAlias
+        case .enumEntry: .enumEntry
+        }
+        guard let result = annotationUseSiteTargetScalarBinding?.call(
+            AnnotationUseSiteTargetInput(category: leanCategory, target: annotationUseSiteTargetCode(target))
+        ) else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }
-        if siteCode == 0 { return nil }
-        guard let site = ExplicitAnnotationUsageSite(rawValue: siteCode) else {
-            reportUnavailable(diagnostics, at: range)
-            return nil
+        guard let site = result.site else { return nil }
+        return switch site {
+        case .property: .property
+        case .field: .field
+        case .delegate: .delegate
+        case .getter: .getter
+        case .setter: .setter
+        case .extensionReceiver: .extensionReceiver
         }
-        return site
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
@@ -1376,10 +1390,11 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
     }
 
 
-    static var integerNarrowingPlan: ((UInt8, UInt8) -> UInt16)? {
+    static var integerNarrowingPlan: ((LeanBindings.IntegerNarrowing.Operation, LeanBindings.IntegerNarrowing.ResultKind) -> IntegerNarrowingResult)? {
         guard let binding = integerNarrowingScalarBinding else { return nil }
         return { operation, resultKind in
-            binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))?.plan ?? 0
+            binding.call(IntegerNarrowingInput(operation: operation, resultKind: resultKind))
+                ?? IntegerNarrowingResult(shift: nil, wrapper: nil)
         }
     }
 

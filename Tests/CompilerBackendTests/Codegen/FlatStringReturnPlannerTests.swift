@@ -25,7 +25,7 @@ struct FlatStringReturnPlannerTests {
     func directGeneratedBinding() {
         let scalar = FlatStringReturnScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(FlatStringReturnInput(resultIsAggregate: 1, bridgeable: 0))?.mode == 0)
+        #expect(scalar?.call(FlatStringReturnInput(resultIsAggregate: true, bridgeable: false))?.mode == .aggregate)
     }
 
 }

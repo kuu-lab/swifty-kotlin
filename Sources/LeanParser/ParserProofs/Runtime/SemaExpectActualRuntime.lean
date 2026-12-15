@@ -71,33 +71,32 @@ structure Input where
   headerType : UInt32
   nullableAnyType : UInt32
   anyType : UInt32
-  hasDeclaration : UInt8
-  hasExplicitType : UInt8
-  hasExpressionBody : UInt8
+  hasDeclaration : Bool
+  hasExplicitType : Bool
+  hasExpressionBody : Bool
 
 structure Result where
-  shouldDefer : UInt8
+  shouldDefer : Bool
 
 -- @describe scalar ParserProofs.Runtime.ExpectActualInferenceDeferral.run
 def run (input : Input) : Result :=
-  let untyped := input.hasDeclaration = 1 ∧ input.hasExplicitType = 0
-  ⟨if untyped ∧
-       ((input.kind = 1 ∧ input.headerType = input.nullableAnyType) ∨
-        (input.kind = 2 ∧ input.headerType = input.anyType ∧ input.hasExpressionBody = 1))
-   then 1 else 0⟩
+  let untyped := input.hasDeclaration && !input.hasExplicitType
+  ⟨untyped &&
+    ((input.kind == 1 && input.headerType == input.nullableAnyType) ||
+     (input.kind == 2 && input.headerType == input.anyType && input.hasExpressionBody))⟩
 
-theorem property_iff (header nullableAny any : UInt32) (found explicit expr : UInt8) :
-    (run ⟨1, header, nullableAny, any, found, explicit, expr⟩).shouldDefer = 1 ↔
-      found = 1 ∧ explicit = 0 ∧ header = nullableAny := by
-  simp [run, and_assoc]
+theorem property_iff (header nullableAny any : UInt32) (found explicit expr : Bool) :
+    (run ⟨1, header, nullableAny, any, found, explicit, expr⟩).shouldDefer = true ↔
+      found = true ∧ explicit = false ∧ header = nullableAny := by
+  cases found <;> cases explicit <;> simp [run]
 
-theorem callable_iff (header nullableAny any : UInt32) (found explicit expr : UInt8) :
-    (run ⟨2, header, nullableAny, any, found, explicit, expr⟩).shouldDefer = 1 ↔
-      found = 1 ∧ explicit = 0 ∧ header = any ∧ expr = 1 := by
-  simp [run, and_assoc]
+theorem callable_iff (header nullableAny any : UInt32) (found explicit expr : Bool) :
+    (run ⟨2, header, nullableAny, any, found, explicit, expr⟩).shouldDefer = true ↔
+      found = true ∧ explicit = false ∧ header = any ∧ expr = true := by
+  cases found <;> cases explicit <;> cases expr <;> simp [run]
 
 theorem unrelated_kind_never_defers (input : Input) (property : input.kind ≠ 1)
-    (callable : input.kind ≠ 2) : (run input).shouldDefer = 0 := by
+    (callable : input.kind ≠ 2) : (run input).shouldDefer = false := by
   simp [run, property, callable]
 
 end ParserProofs.Runtime.ExpectActualInferenceDeferral

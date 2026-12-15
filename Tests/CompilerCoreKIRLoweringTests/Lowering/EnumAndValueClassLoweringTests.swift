@@ -571,7 +571,7 @@ struct ValueClassReadPlannerTests {
     func directGeneratedBinding() {
         let scalar = ValueClassReadPlanScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(ValueClassReadPlanInput(executingConstructorThis: 1, valueClassReceiver: 0, nullableUnderlyingReceiver: 0, nullableUnderlyingRepresentation: 0, primitivePayloadUnbox: 0, nullableReferenceBackedReceiver: 0, nonNullValueClassReceiver: 0, receiverAlreadyRawPayload: 0))?.action == 0)
+        #expect(scalar?.call(ValueClassReadPlanInput(executingConstructorThis: true, valueClassReceiver: false, nullableUnderlyingReceiver: false, nullableUnderlyingRepresentation: false, primitivePayloadUnbox: false, nullableReferenceBackedReceiver: false, nonNullValueClassReceiver: false, receiverAlreadyRawPayload: false))?.action == .keepRuntimeRead)
     }
 
 }

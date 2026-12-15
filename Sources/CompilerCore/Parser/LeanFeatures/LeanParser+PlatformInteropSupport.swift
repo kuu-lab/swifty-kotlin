@@ -132,11 +132,9 @@ extension LeanParser {
     }
 
     static func erasedBridgeNeedsCast(dispatchIsSubtype: Bool) -> Bool {
-        let decision = requireLeanResult(bindings?.scalars.erasedBridgeCastDecision.call(
-            ErasedBridgeCastDecisionInput(dispatchIsSubtype: dispatchIsSubtype ? 1 : 0)
-        ))
-        precondition(decision.needsCast <= 1, "Lean returned an invalid erased bridge cast decision")
-        return decision.needsCast == 1
+        requireLeanResult(bindings?.scalars.erasedBridgeCastDecision.call(
+            ErasedBridgeCastDecisionInput(dispatchIsSubtype: dispatchIsSubtype)
+        )).needsCast
     }
 }
 
@@ -214,26 +212,15 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    private enum JavaPlatformNullTypeKind: UInt8 {
-        case other = 0
-        case typeParameter = 1
-        case classType = 2
-        case stringOrAny = 3
+    typealias JavaPlatformNullReturnAdjustment = LeanBindings.JavaPlatformNullReturningSignatures.ReturnAdjustment
 
-        init(_ kind: TypeKind) {
-            switch kind {
-            case .typeParam: self = .typeParameter
-            case .classType: self = .classType
-            case .stringStruct, .any: self = .stringOrAny
-            default: self = .other
-            }
+    private static func javaPlatformNullTypeKind(_ kind: TypeKind) -> LeanBindings.JavaPlatformNullReturningSignatures.TypeKind {
+        switch kind {
+        case .typeParam: .typeParameter
+        case .classType: .classType
+        case .stringStruct, .any: .stringOrAny
+        default: .other
         }
-    }
-
-    enum JavaPlatformNullReturnAdjustment: UInt8 {
-        case keep = 0
-        case makePlatform = 1
-        case makePlatformWithArguments = 2
     }
 
     private static let javaPlatformNullReturnBinding = JavaPlatformNullReturnScalar(resolve: resolveFeatureSymbol)
@@ -245,23 +232,22 @@ extension LeanParser {
         isClassParameter: Bool
     ) -> JavaPlatformNullReturnAdjustment {
         let input = JavaPlatformNullReturnInput(
-            kind: JavaPlatformNullTypeKind(kind).rawValue,
-            nullable: nullable ? 1 : 0,
-            isClassParameter: isClassParameter ? 1 : 0
+            kind: javaPlatformNullTypeKind(kind),
+            nullable: nullable,
+            isClassParameter: isClassParameter
         )
-        guard let result = javaPlatformNullReturnBinding?.call(input),
-              let adjustment = JavaPlatformNullReturnAdjustment(rawValue: result.adjustment)
-        else { preconditionFailure("Lean did not return a valid Java platform return adjustment") }
-        return adjustment
+        guard let result = javaPlatformNullReturnBinding?.call(input) else {
+            preconditionFailure("Lean did not return a valid Java platform return adjustment")
+        }
+        return result.adjustment
     }
 
     static func javaPlatformNullArgumentAdjustment(kind: TypeKind) -> Bool {
-        let input = JavaPlatformNullArgumentInput(kind: JavaPlatformNullTypeKind(kind).rawValue)
-        switch javaPlatformNullArgumentBinding?.call(input)?.makePlatform {
-        case 0?: return false
-        case 1?: return true
-        default: preconditionFailure("Lean did not return a valid Java platform argument adjustment")
+        let input = JavaPlatformNullArgumentInput(kind: javaPlatformNullTypeKind(kind))
+        guard let result = javaPlatformNullArgumentBinding?.call(input) else {
+            preconditionFailure("Lean did not return a valid Java platform argument adjustment")
         }
+        return result.makePlatform
     }
 }
 

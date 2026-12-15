@@ -488,7 +488,7 @@ struct IntegerNarrowingPassTests {
 
     @Test("Generated scalar resolves directly through the typed dispatch")
     func directGeneratedScalar() {
-        let result = LeanParser.integerNarrowingPlan?(1, 3)
+        let result = LeanParser.integerNarrowingPlan?(.add, .int)
         #expect(result != nil)
         #expect(LeanParser.jvmNumericConversion(source: 0, target: 1) != nil)
         #expect(LeanParser.jvmNarrowingOpcode(kind: 0) != nil)
