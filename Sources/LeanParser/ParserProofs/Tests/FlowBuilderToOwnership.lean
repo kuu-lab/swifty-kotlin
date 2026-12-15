@@ -1,5 +1,10 @@
 import ParserProofs.Flow
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
 namespace ParserProofs.Tests.FlowBuilderRewritePlan
 
 private def baseInput : ParserProofs.FlowBuilderRewriteInput := {
@@ -91,3 +96,105 @@ example : (ParserProofs.flowBuilderRewriteDecision {
   rfl
 
 end ParserProofs.Tests.FlowBuilderRewritePlan
+end
+
+section
+namespace ParserProofs.Tests.FlowHandleConsumePlan
+
+open ParserProofs.FlowHandleConsumePlan
+
+example : plan {
+    isSymbolBacked := true
+    remainingConsumes := some 2
+    isLiveAfter := true
+  } = {
+    retainForConsume := true
+    updatedRemainingConsumes := none
+    releaseAfterConsume := true
+  } := by decide
+
+example : plan {
+    isSymbolBacked := false
+    remainingConsumes := some 2
+    isLiveAfter := true
+  } = {
+    retainForConsume := false
+    updatedRemainingConsumes := some 1
+    releaseAfterConsume := false
+  } := by decide
+
+example : plan {
+    isSymbolBacked := false
+    remainingConsumes := some 1
+    isLiveAfter := true
+  } = {
+    retainForConsume := false
+    updatedRemainingConsumes := some 0
+    releaseAfterConsume := false
+  } := by decide
+
+example : plan {
+    isSymbolBacked := false
+    remainingConsumes := some 1
+    isLiveAfter := false
+  } = {
+    retainForConsume := false
+    updatedRemainingConsumes := some 0
+    releaseAfterConsume := true
+  } := by decide
+
+example : plan {
+    isSymbolBacked := false
+    remainingConsumes := none
+    isLiveAfter := false
+  } = {
+    retainForConsume := false
+    updatedRemainingConsumes := none
+    releaseAfterConsume := false
+  } := by decide
+
+example : plan {
+    isSymbolBacked := false
+    remainingConsumes := some 0
+    isLiveAfter := false
+  } = {
+    retainForConsume := false
+    updatedRemainingConsumes := none
+    releaseAfterConsume := false
+  } := by decide
+
+end ParserProofs.Tests.FlowHandleConsumePlan
+end
+
+section
+namespace ParserProofs.Tests.FlowOwnershipPlan
+
+open ParserProofs.FlowOwnershipPlan
+
+example :
+    eligibleRootPositions #[{ root := 0, aliases := #[0, 1, 2] }] #[] #[] = #[0] := by
+  native_decide
+
+example :
+    eligibleRootPositions #[{ root := 0, aliases := #[0, 1, 2] }] #[2] #[] = #[] := by
+  native_decide
+
+example :
+    eligibleRootPositions #[{ root := 0, aliases := #[0, 1, 2] }] #[]
+      #[{ familyIndex := 0, values := #[2] }] = #[] := by
+  native_decide
+
+example :
+    eligibleRootPositions #[{ root := 0, aliases := #[0, 1, 2] }] #[]
+      #[{ familyIndex := 0, values := #[0] }] = #[0] := by
+  native_decide
+
+example :
+    eligibleRootPositions #[
+      { root := 0, aliases := #[0, 1] },
+      { root := 2, aliases := #[2, 3] }
+    ] #[1] #[{ familyIndex := 1, values := #[3] }] = #[] := by
+  native_decide
+
+end ParserProofs.Tests.FlowOwnershipPlan
+end
