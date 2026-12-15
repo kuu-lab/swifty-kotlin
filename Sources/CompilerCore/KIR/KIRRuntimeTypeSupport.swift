@@ -1,21 +1,17 @@
 enum KIRDefaultFieldInitializer {
-    private enum FieldKind: UInt8 {
-        case other = 0, unit, reference, boolean, char, signedInteger, unsignedInteger, float, double
+    private typealias FieldKind = LeanBindings.KIRDefaultFieldInitializer.FieldKind
+    private typealias LiteralKind = LeanBindings.KIRDefaultFieldInitializer.LiteralKind
+    private typealias LeanNullability = LeanBindings.KIRDefaultFieldInitializer.Nullability
 
-        init(_ primitive: PrimitiveType) {
-            self = switch primitive {
-            case .boolean: .boolean
-            case .char: .char
-            case .byte, .short, .int, .long: .signedInteger
-            case .uint, .ulong, .ubyte, .ushort: .unsignedInteger
-            case .float: .float
-            case .double: .double
-            }
+    private static func fieldKind(_ primitive: PrimitiveType) -> FieldKind {
+        switch primitive {
+        case .boolean: .boolean
+        case .char: .char
+        case .byte, .short, .int, .long: .signedInteger
+        case .uint, .ulong, .ubyte, .ushort: .unsignedInteger
+        case .float: .float
+        case .double: .double
         }
-    }
-
-    private enum LiteralKind: UInt8 {
-        case other = 0, null, boolean, char, signedInteger, unsignedInteger, float, double
     }
 
     static func isDefaultValue(
@@ -26,9 +22,9 @@ enum KIRDefaultFieldInitializer {
         let (field, nullability) = fieldShape(types.kind(of: fieldType))
         let (literal, bits) = literalShape(value)
         return requireLeanResult(LeanParser.isDefaultFieldValue(KIRDefaultFieldInitializerInput(
-            field: field.rawValue,
-            nullability: nullabilityTag(nullability),
-            literal: literal.rawValue,
+            field: field,
+            nullability: leanNullability(nullability),
+            literal: literal,
             bits: bits
         )))
     }
@@ -38,7 +34,7 @@ enum KIRDefaultFieldInitializer {
         case .unit: (.unit, .nonNull)
         case .nullableUnit: (.unit, .nullable)
         case .platformUnit: (.unit, .platformType)
-        case let .primitive(primitive, nullability): (FieldKind(primitive), nullability)
+        case let .primitive(primitive, nullability): (fieldKind(primitive), nullability)
         case let .nothing(nullability), let .any(nullability), let .stringStruct(nullability):
             (.reference, nullability)
         case let .classType(type): (.reference, type.nullability)
@@ -49,11 +45,11 @@ enum KIRDefaultFieldInitializer {
         }
     }
 
-    private static func nullabilityTag(_ nullability: Nullability) -> UInt8 {
+    private static func leanNullability(_ nullability: Nullability) -> LeanNullability {
         switch nullability {
-        case .nonNull: 0
-        case .nullable: 1
-        case .platformType: 2
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        case .platformType: .platform
         }
     }
 

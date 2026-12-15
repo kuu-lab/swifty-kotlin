@@ -13,18 +13,7 @@ fi
 count=0
 while IFS= read -r lean_file; do
   mod_name="$(basename "$lean_file" .lean)"
-  describe_lines=()
   while IFS= read -r line; do
-    describe_lines+=("$line")
-  done < <(grep -E '^-- @describe ' "$lean_file" || true)
-  require_qualified=0
-  if [[ "$mod_name" == *Runtime ]] || (( ${#describe_lines[@]} >= 2 )); then
-    require_qualified=1
-  fi
-  if (( ${#describe_lines[@]} == 0 )); then
-    continue
-  fi
-  for line in "${describe_lines[@]}"; do
     spec="${line#-- @describe }"
     read -r abi fn rest <<< "$spec"
     if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
@@ -35,8 +24,8 @@ while IFS= read -r lean_file; do
       echo "FAIL: -- @describe function must be fully qualified in $lean_file: $line" >&2
       exit 1
     fi
-    if [[ -z "${fn:-}" && "$require_qualified" == 1 ]]; then
-      echo "FAIL: consolidated runtime module requires fully qualified -- @describe functions: $lean_file" >&2
+    if [[ -z "${fn:-}" ]] && ! grep -qxF "namespace ParserProofs.Runtime.${mod_name}" "$lean_file"; then
+      echo "FAIL: -- @describe requires a fully qualified function when $lean_file does not declare namespace ParserProofs.Runtime.$mod_name" >&2
       exit 1
     fi
     if [[ ! "$mod_name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
@@ -44,7 +33,7 @@ while IFS= read -r lean_file; do
       exit 1
     fi
     count=$((count + 1))
-  done
+  done < <(grep -E '^-- @describe ' "$lean_file" || true)
 done < <(find "$RUNTIME_DIR" -maxdepth 1 -type f -name '*.lean' ! -name 'TypedDispatch*.lean' ! -name 'TypedScalar.lean' | LC_ALL=C sort)
 
 if (( count == 0 )); then

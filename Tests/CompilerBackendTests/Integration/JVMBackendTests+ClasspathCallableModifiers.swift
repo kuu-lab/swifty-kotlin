@@ -34,10 +34,7 @@ extension JVMBackendTests {
                 println(state append "!")
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", appSource)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "5\nready!\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", appSource)], classpath: classpath, expected: "5\nready!\n")
 
             let rejected = """
             import fixture.*

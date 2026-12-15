@@ -15,19 +15,16 @@ extension StdlibArtifactRegressionTests {
         ]
         for (file, expected) in cases {
             let source = try diffCaseSource(file, file: #filePath)
-            try withTemporaryFile(contents: source) { path in
-                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let ctx = try runCodegenPipeline(
-                    inputPath: path, moduleName: "AnonymousObjectOuterRun", outputPath: output,
-                    optLevel: optLevel, allowDefaultStdlibLibrary: false, stdlibLibraryPath: artifact
-                )
-                try LinkPhase().run(ctx)
-                let result = try CommandRunner.run(executable: output, arguments: [], timeout: 10)
-                #expect(result.exitCode == 0)
-                #expect(result.stdout == expected, "\(file), artifact: \(useArtifact), optimization: \(optimization)")
-                #expect(result.stderr.isEmpty)
-            }
+            try assertKotlinExecutableOutput(
+                source,
+                moduleName: "AnonymousObjectOuterRun",
+                expected: expected,
+                expectEmptyStderr: true,
+                optLevel: optLevel,
+                stdlibLibraryPath: artifact,
+                allowDefaultStdlibLibrary: false,
+                timeout: 10
+            )
         }
     }
 }

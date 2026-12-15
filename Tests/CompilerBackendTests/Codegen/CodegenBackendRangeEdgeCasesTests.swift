@@ -19,27 +19,16 @@ struct CodegenBackendRangeEdgeCasesTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "LongRangeFirstLastOrNull",
-                emit: .executable,
-                outputPath: outputBase
-            )
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == """
-                    1
-                    5
-                    null
-                    null
-                    """ + "\n"
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "LongRangeFirstLastOrNull",
+            expected: """
+            1
+            5
+            null
+            null
+            """ + "\n"
+        )
     }
 
     @Test
@@ -96,38 +85,27 @@ struct CodegenBackendRangeEdgeCasesTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "ProgressionConstructorsPureKotlin",
-                emit: .executable,
-                outputPath: outputBase
-            )
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == """
-                    1..4
-                    1..4
-                    true
-                    1..4
-                    true
-                    a..d
-                    1..5
-                    1..4
-                    1..5
-                    1..4
-                    1,3,5,7,9
-                    1,4,7,10
-                    a,c,e,g
-                    9,7,5,3,1
-                    Step must be positive, was: 0.
-                    """ + "\n"
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "ProgressionConstructorsPureKotlin",
+            expected: """
+            1..4
+            1..4
+            true
+            1..4
+            true
+            a..d
+            1..5
+            1..4
+            1..5
+            1..4
+            1,3,5,7,9
+            1,4,7,10
+            a,c,e,g
+            9,7,5,3,1
+            Step must be positive, was: 0.
+            """ + "\n"
+        )
     }
 }
 #endif

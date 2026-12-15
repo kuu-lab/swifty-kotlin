@@ -56,20 +56,13 @@ struct CodegenBackendCollectionHOFRewriteLeanTests {
             caught zipWithNext
             """ + "\n"
         let stdlibLibraryPath = ProcessInfo.processInfo.environment["KSWIFTK_TEST_STDLIB_KLIB"]
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "CollectionHOFRewriteLean",
-                outputPath: outputBase,
-                stdlibLibraryPath: stdlibLibraryPath,
-                prepareTestStdlibCache: stdlibLibraryPath == nil
-            )
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "CollectionHOFRewriteLean",
+            expected: expected,
+            stdlibLibraryPath: stdlibLibraryPath,
+            prepareTestStdlibCache: stdlibLibraryPath == nil
+        )
     }
 }
 #endif

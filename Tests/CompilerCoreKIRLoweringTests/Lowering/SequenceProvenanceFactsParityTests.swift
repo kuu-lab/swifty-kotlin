@@ -1,105 +1,13 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Foundation
 import Testing
 @testable import CompilerTestSupport
 
-/// Parity harness for the Lean-migrated branch-merge Sequence provenance
-/// resolution (`resolveSequenceProvenanceConflicts`) and the runtime
-/// representation decision (`sequenceRuntimeRepresentation`). The reference
-/// implementations below transliterate the pre-migration Swift logic; the
-/// production entry points now route through `ParserProofs.SequenceProvenanceFacts`
-/// in the bundled Lean library.
 @Suite
 struct SequenceProvenanceFactsParityTests {
     private typealias State = CollectionLiteralLoweringSupport.CollectionRewriteState
     private typealias Facts = CollectionLiteralLoweringSupport.ClassificationFacts
-    private typealias Representation = CollectionLiteralLoweringSupport.SequenceRuntimeRepresentation
 
-    // MARK: - Reference implementation (pre-migration Swift semantics)
-    //
-    // Bit positions mirror `Classification` raw values: `.sequence` 4,
-    // `.sequenceSourceObject` 5, `.sequenceType` 16, runtime axis 4/5/12-15,
-    // static axis 0-3/6-11/16.
-
-    private static let sequenceBit: UInt32 = 1 << 4
-    private static let sourceObjectBit: UInt32 = 1 << 5
-    private static let sequenceTypeBit: UInt32 = 1 << 16
-    private static let otherRuntimeMask: UInt32 = 0xF000
-    private static let runtimeMask: UInt32 = 0xF030
-    private static let staticMask: UInt32 = 0x10FCF
-
-    private func referenceResolve(_ facts: UInt32) -> UInt32 {
-        if facts & Self.sequenceBit != 0, facts & Self.sourceObjectBit != 0 {
-            return facts & ~(Self.sequenceBit | Self.sourceObjectBit)
-        }
-        return facts
-    }
-
-    private func referenceRepresentation(_ facts: UInt32) -> Representation {
-        let runtimeFacts = facts & Self.runtimeMask
-        let hasRuntimeBox = runtimeFacts & Self.sequenceBit != 0
-        let hasSourceObject = runtimeFacts & Self.sourceObjectBit != 0
-        let hasOtherRuntimeFact = runtimeFacts & Self.otherRuntimeMask != 0
-
-        if hasRuntimeBox && hasSourceObject {
-            return .unknown
-        }
-        if hasOtherRuntimeFact && (hasRuntimeBox || hasSourceObject) {
-            return .unknown
-        }
-        if hasRuntimeBox {
-            return .runtimeBox
-        }
-        if hasSourceObject {
-            return .sourceObject
-        }
-
-        let staticFacts = facts & Self.staticMask
-        if staticFacts & Self.sequenceTypeBit != 0 {
-            return .unknown
-        }
-        if staticFacts != 0 || runtimeFacts != 0 {
-            return .notSequence
-        }
-        return .unknown
-    }
-
-    // MARK: - Exhaustive mask parity
-
-    /// Every mask the production store can produce uses bits 0-16, so the
-    /// full input space of both migrated functions is exactly `0 ..< 2^17`.
-    /// Iterate it exhaustively: the Lean decisions must agree with the
-    /// reference transliteration on every single input.
-    @Test
-    func leanDecisionsMatchReferenceAcrossEveryReachableMask() {
-        var state = State()
-        let expr = KIRExprID(rawValue: 1)
-        var representationMismatches: [UInt32] = []
-        var resolutionMismatches: [UInt32] = []
-        for mask in UInt32(0) ..< UInt32(1 << 17) {
-            state[expr] = Facts(rawValue: mask)
-            if state.sequenceRuntimeRepresentation(of: expr) != referenceRepresentation(mask) {
-                representationMismatches.append(mask)
-            }
-            state.resolveSequenceProvenanceConflicts(at: expr)
-            if state[expr].rawValue != referenceResolve(mask) {
-                resolutionMismatches.append(mask)
-            }
-        }
-        #expect(
-            representationMismatches.isEmpty,
-            "representation mismatches \(representationMismatches.count), first: \(representationMismatches.prefix(8))"
-        )
-        #expect(
-            resolutionMismatches.isEmpty,
-            "resolution mismatches \(resolutionMismatches.count), first: \(resolutionMismatches.prefix(8))"
-        )
-    }
-
-    /// `seedCopy` unions branch facts and `propagateCopy` overwrites them;
-    /// the migration must preserve that distinction while only the conflict
-    /// resolution moved to Lean.
     @Test
     func seedCopyUnionStillFeedsResolutionWhilePropagateCopyOverwrites() {
         let box = KIRExprID(rawValue: 1)

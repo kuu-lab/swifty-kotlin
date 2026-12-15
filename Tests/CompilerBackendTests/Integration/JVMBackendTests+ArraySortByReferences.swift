@@ -22,11 +22,7 @@ extension JVMBackendTests {
                 println(nullable { if (it.length == 1) null else it.length })
             }
             """#
-            let app = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: [library.0.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let execution = try java(["-cp", app.0.path + ":" + library.0.path, "MainKt"])
-            #expect(execution.stdout == "[2, 1]\n[2, 1]\n[bb, a, c]\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [library.0.path], expected: "[2, 1]\n[2, 1]\n[bb, a, c]\n", expectEmptyStderr: true)
         }
     }
 }

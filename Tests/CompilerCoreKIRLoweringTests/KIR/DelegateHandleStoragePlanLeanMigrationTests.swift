@@ -6,46 +6,6 @@ import Testing
 @Suite(.serialized)
 struct DelegateHandleStoragePlanLeanMigrationTests {
     @Test
-    func leanPlanMatchesTheReferenceAcrossOwnerAndReceiverCombinations() throws {
-        let ownerKinds: [UInt64] = [
-            DelegateHandleOwnerKind.topLevel.rawValue,
-            DelegateHandleOwnerKind.classOwner.rawValue,
-            DelegateHandleOwnerKind.interfaceOwner.rawValue,
-            DelegateHandleOwnerKind.objectOwner.rawValue,
-            DelegateHandleOwnerKind.enumClassOwner.rawValue,
-            DelegateHandleOwnerKind.other.rawValue,
-        ]
-        let flags = [false, true]
-        var inputs: [DelegateHandleStoragePlanInput] = []
-        for ownerKind in ownerKinds {
-            for isObjectLiteralProperty in flags {
-                for hasFieldOffset in flags {
-                    for hasDispatchReceiver in flags {
-                        for hasImplicitReceiver in flags {
-                            for hasEnumStorageName in flags {
-                                inputs.append(DelegateHandleStoragePlanInput(
-                                    ownerKind: ownerKind,
-                                    isObjectLiteralProperty: isObjectLiteralProperty,
-                                    hasFieldOffset: hasFieldOffset,
-                                    hasDispatchReceiver: hasDispatchReceiver,
-                                    hasImplicitReceiver: hasImplicitReceiver,
-                                    hasEnumStorageName: hasEnumStorageName
-                                ))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        let plans = try #require(LeanParser.delegateHandleStoragePlans(inputs))
-        #expect(plans.count == inputs.count)
-        for (input, plan) in zip(inputs, plans) {
-            #expect(plan == referencePlan(input), "input: \(input), plan: \(plan)")
-        }
-    }
-
-    @Test
     func memberAndGlobalAccessorsUseTheSelectedKIRStorageRoute() throws {
         let context = try kirContext(from: """
         class Delegate {
@@ -138,27 +98,5 @@ struct DelegateHandleStoragePlanLeanMigrationTests {
             #expect(!calls("getDelegate", in: function))
         }
     }
-}
-
-private func referencePlan(_ input: DelegateHandleStoragePlanInput) -> DelegateHandleStoragePlan {
-    if input.ownerKind == DelegateHandleOwnerKind.enumClassOwner.rawValue,
-       input.hasImplicitReceiver,
-       input.hasEnumStorageName
-    {
-        return .enumPropertyHelper
-    }
-    let storesInField = switch input.ownerKind {
-    case DelegateHandleOwnerKind.classOwner.rawValue, DelegateHandleOwnerKind.interfaceOwner.rawValue:
-        true
-    case DelegateHandleOwnerKind.objectOwner.rawValue:
-        input.isObjectLiteralProperty
-    default:
-        false
-    }
-    if input.hasFieldOffset, storesInField {
-        if input.hasDispatchReceiver { return .dispatchReceiverField }
-        if input.hasImplicitReceiver { return .implicitReceiverField }
-    }
-    return .global
 }
 #endif

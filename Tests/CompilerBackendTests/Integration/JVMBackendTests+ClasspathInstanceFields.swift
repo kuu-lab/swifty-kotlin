@@ -40,10 +40,7 @@ extension JVMBackendTests {
                 println(metrics.width)
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "2.0\n2.5\n99.0\n8\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "2.0\n2.5\n99.0\n8\n")
             let rejected = """
             import fixture.Metrics
             fun reject(metrics: Metrics) { metrics.width = 10 }

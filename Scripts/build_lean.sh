@@ -63,12 +63,13 @@ source_fingerprint() {
     {
         uname -sm
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
+        # LeanParser.swift is the Swift bridge. Its transport enums live in LeanEnumModels.swift.
         "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
             Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
             Sources/CompilerCore/Sema/NameMangler.swift \
             Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
             Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
-            Sources/CompilerCore/Parser/LeanParser.swift \
+            Sources/CompilerCore/Parser/LeanEnumModels.swift \
             Sources/CompilerCore/Driver/JVMProgram.swift \
             Sources/CompilerCore/AST/ASTExprModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
@@ -207,7 +208,7 @@ generate_enum_codes() {
         "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
         "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanParser.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
         "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
         "$PWD/Sources/CompilerCore/AST/ASTExprModels.swift" \
@@ -220,40 +221,29 @@ generate_bindings() {
     local modules=()
     local describes=()
     local lean_file mod_name line spec abi fn rest
-    local describe_lines=()
     while IFS= read -r lean_file; do
         mod_name=$(basename "$lean_file" .lean)
-        describe_lines=()
-        while IFS= read -r line; do
-            describe_lines+=("$line")
-        done < <(grep -E '^-- @describe ' "$lean_file" || true)
-        local require_qualified=0
-        if [[ "$mod_name" == *Runtime ]] || (( ${#describe_lines[@]} >= 2 )); then
-            require_qualified=1
-        fi
         local file_matches=0
-        if (( ${#describe_lines[@]} > 0 )); then
-            for line in "${describe_lines[@]}"; do
-                spec=${line#-- @describe }
-                read -r abi fn rest <<< "$spec"
-                if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
-                    echo "error: Invalid -- @describe directive in $lean_file: $line" >&2
+        while IFS= read -r line; do
+            spec=${line#-- @describe }
+            read -r abi fn rest <<< "$spec"
+            if [[ "$abi" != "word" && "$abi" != "scalar" ]] || [[ -n "${rest:-}" ]]; then
+                echo "error: Invalid -- @describe directive in $lean_file: $line" >&2
+                exit 1
+            fi
+            if [[ -z "${fn:-}" ]]; then
+                if ! grep -qxF "namespace ParserProofs.Runtime.${mod_name}" "$lean_file"; then
+                    echo "error: -- @describe requires a fully qualified function when $lean_file does not declare namespace ParserProofs.Runtime.$mod_name" >&2
                     exit 1
                 fi
-                if [[ -z "${fn:-}" ]]; then
-                    if (( require_qualified )); then
-                        echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
-                        exit 1
-                    fi
-                    fn="ParserProofs.Runtime.$mod_name.run"
-                elif [[ ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
-                    echo "error: -- @describe function must be fully qualified: $lean_file: $line" >&2
-                    exit 1
-                fi
-                describes+=("#describe $abi $fn")
-                file_matches=$((file_matches + 1))
-            done
-        fi
+                fn="ParserProofs.Runtime.$mod_name.run"
+            elif [[ ! "$fn" =~ ^ParserProofs\.Runtime\.[A-Za-z][A-Za-z0-9]*\.[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+                echo "error: -- @describe function must be fully qualified: $lean_file: $line" >&2
+                exit 1
+            fi
+            describes+=("#describe $abi $fn")
+            file_matches=$((file_matches + 1))
+        done < <(grep -E '^-- @describe ' "$lean_file" || true)
         if (( file_matches > 0 )); then
             if [[ ! "$mod_name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]]; then
                 echo "error: Lean runtime module name must be alphanumeric: $lean_file" >&2

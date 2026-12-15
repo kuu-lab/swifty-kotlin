@@ -15,7 +15,7 @@ extension TypeArgumentsLeanParityTests {
         ]
 
         for fixture in cases {
-            let snapshot = bracketSnapshot(fixture.source, annotationArray: fixture.annotationArray, legacy: false)
+            let snapshot = bracketSnapshot(fixture.source, annotationArray: fixture.annotationArray)
             #expect(snapshot.callee == fixture.callee, "\(fixture.source)")
             #expect(snapshot.argumentCount == fixture.arguments, "\(fixture.source)")
             #expect(snapshot.diagnostics.isEmpty, "\(fixture.source)")
@@ -36,31 +36,29 @@ extension TypeArgumentsLeanParityTests {
         ]
 
         for fixture in cases {
-            let snapshot = bracketSnapshot(fixture.source, annotationArray: fixture.annotationArray, legacy: false)
+            let snapshot = bracketSnapshot(fixture.source, annotationArray: fixture.annotationArray)
             #expect(snapshot.expression == nil, "\(fixture.source)")
             #expect(snapshot.stoppedAtOffset == fixture.offset, "\(fixture.source)")
         }
     }
 }
 
-private struct BracketSnapshot: Equatable {
+private struct BracketSnapshot {
     let expression: Int32?
-    let expressions: [Expr]
-    let parserIndex: Int
     let stoppedAtOffset: Int?
     let diagnostics: [String]
     let callee: String?
     let argumentCount: Int?
 }
 
-private func bracketSnapshot(_ source: String, annotationArray: Bool, legacy: Bool) -> BracketSnapshot {
+private func bracketSnapshot(_ source: String, annotationArray: Bool) -> BracketSnapshot {
     let lexed = lex(source)
     let arena = ASTArena()
     let parser = BuildASTPhase.ExpressionParser(
         tokens: lexed.tokens, interner: lexed.interner, astArena: arena, diagnostics: lexed.diagnostics
     )
     parser.allowAnnotationArrayLiterals = annotationArray
-    let expression = legacy ? parseBracketLiteralWithSwiftControl(parser) : parser.parsePrimary()
+    let expression = parser.parsePrimary()
     let call: (callee: String, count: Int)? = expression.flatMap { id in
         guard case let .call(callee, _, arguments, _) = arena.expr(id),
               case let .nameRef(name, _) = arena.expr(callee)
@@ -69,8 +67,6 @@ private func bracketSnapshot(_ source: String, annotationArray: Bool, legacy: Bo
     }
     return BracketSnapshot(
         expression: expression?.rawValue,
-        expressions: arena.exprs,
-        parserIndex: parser.index,
         stoppedAtOffset: parser.current()?.range.start.offset,
         diagnostics: lexed.diagnostics.diagnostics.map {
             "\($0.code)|\($0.severity)|\($0.message)|\(String(describing: $0.primaryRange))"
@@ -78,22 +74,4 @@ private func bracketSnapshot(_ source: String, annotationArray: Bool, legacy: Bo
         callee: call?.callee,
         argumentCount: call?.count
     )
-}
-
-private func parseBracketLiteralWithSwiftControl(_ parser: BuildASTPhase.ExpressionParser) -> ExprID? {
-    guard parser.enterRecursion() else { return nil }
-    defer { parser.leaveRecursion() }
-    guard let token = parser.current(), token.kind == .symbol(.lBracket) else { return nil }
-    let calleeName = parser.allowAnnotationArrayLiterals ? "$annotationArrayLiteral" : "listOf"
-    _ = parser.consume()
-    var arguments: [CallArgument] = []
-    while parser.current()?.kind != .symbol(.rBracket), parser.current() != nil {
-        guard let value = parser.parseExpression(minPrecedence: 0) else { return nil }
-        arguments.append(CallArgument(expr: value))
-        guard parser.consumeIf(.symbol(.comma)) != nil else { break }
-    }
-    guard let closing = parser.consumeIf(.symbol(.rBracket)) else { return nil }
-    let range = SourceRange(start: token.range.start, end: closing.range.end)
-    let callee = parser.astArena.appendExpr(.nameRef(parser.interner.intern(calleeName), range))
-    return parser.astArena.appendExpr(.call(callee: callee, typeArgs: [], args: arguments, range: range))
 }
