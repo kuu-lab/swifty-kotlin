@@ -3178,18 +3178,7 @@ final class JVMClasspathIndex {
     }
 
     private func defaultArgumentMethod(for method: JVMForeignMethod, in info: JVMClassInfo) -> JVMForeignMethod? {
-        guard let function = method.kotlinFunction, !function.isSuspend,
-              function.contextParameters.isEmpty,
-              function.parameters.contains(where: \.hasDefaultValue),
-              method.parameters.count == function.parameters.count + function.leadingParameterCount
-        else { return nil }
-        let masks = String(repeating: "I", count: (function.parameters.count + 31) / 32)
-        let dispatch = method.isStatic ? "" : "L\(info.name);"
-        let descriptor = "(" + dispatch + method.parameters.map(\.descriptor).joined() + masks
-            + "Ljava/lang/Object;)" + method.result.descriptor
-        return info.defaultArgumentMethods.first {
-            $0.isStatic && $0.name == method.name + "$default" && $0.descriptor == descriptor
-        }
+        LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
     }
 
     /// Generic signatures name the declaring class's own type variables

@@ -35,6 +35,7 @@ ffi	^CompilerBackendTests\.JVMBackendTests/stringCompanionFormat
 ffi	^CompilerBackendTests\.JVMBackendTests/valueClassGeneratedSemanticsMatchCarrierPoliciesInBuilderIR
 ffi	^CompilerBackendTests\.JVMBackendTests/valueCoroutineReturnPlan
 ffi	^CompilerBackendTests\.JVMCharSequenceInteropPlanTests/
+ffi	^CompilerBackendTests\.JVMClasspathDefaultTests/
 ffi	^CompilerBackendTests\.JVMContextResolutionTests/
 ffi	^CompilerBackendTests\.JVMImportedContextArgumentModeTests/
 ffi	^CompilerBackendTests\.JVMInterfaceDefaultForwarderPlannerTests/
