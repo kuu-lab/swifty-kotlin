@@ -1,4 +1,5 @@
 #if canImport(Darwin)
+@testable import CompilerBackend
 @testable import TestStdlibCache
 import Foundation
 import Testing

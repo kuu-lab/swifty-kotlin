@@ -294,7 +294,7 @@ theorem mark_decreases {visited : Array Bool} {block : Nat}
   omega
 
 -- Expanding a block removes one false mark. Skipping a repeat removes one work item.
-private def visit (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
+def visit (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
     (visited : Array Bool) : Array Bool × Option Nat :=
   match pending with
   | [] => (visited, none)
@@ -414,7 +414,7 @@ private theorem visit_selected (graph : Graph) (accepts : Nat → Bool) (pending
     intro inv found
     exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim)) found
 
-private def initial (graph : Graph) : Array Bool :=
+def initial (graph : Graph) : Array Bool :=
   Array.replicate graph.size false
 
 private theorem initial_invariant (graph : Graph) : Invariant graph [0] (initial graph) := by

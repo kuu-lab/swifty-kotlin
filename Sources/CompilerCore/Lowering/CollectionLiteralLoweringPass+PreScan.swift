@@ -270,7 +270,7 @@ extension CollectionLiteralLoweringSupport {
 
         let facts = requireLeanResult(LeanParser.bindings?.scalars.collectionCallPropagation.call(
             CollectionCallPropagationInput(
-                operation: operation.rawValue,
+                operation: operation,
                 listReceiver: state.listExprIDs.contains(source.rawValue),
                 mapReceiver: state.mapExprIDs.contains(source.rawValue),
                 rangeReceiver: state.rangeExprIDs.contains(source.rawValue)

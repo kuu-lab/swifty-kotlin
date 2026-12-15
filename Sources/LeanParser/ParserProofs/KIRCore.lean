@@ -122,7 +122,7 @@ theorem mutual_recursion_terminates_instance :
       ⟨false, [⟨7,2,0⟩]⟩,
       ⟨false, [⟨7,1,0⟩]⟩
     ] 0 = success := by
-  native_decide
+  simp [analyze, visitGraph, scanInstructions, remember]
 
 theorem depth_first_failure_order_instance :
     analyze [
@@ -130,7 +130,7 @@ theorem depth_first_failure_order_instance :
       ⟨false, [⟨5,0,0⟩]⟩,
       ⟨false, [⟨4,0,77⟩]⟩
     ] 0 = failure 2 0 4 77 := by
-  native_decide
+  simp [analyze, visitGraph, scanInstructions, remember]
 
 end ParserProofs.InterpreterGraph
 
@@ -1005,15 +1005,15 @@ theorem accepted_iff_supported_prefix (input : List UInt8) :
 
 theorem valid_conversion_forwards :
     classifyCall (kkOpCastPrefix ++ "_static".toUTF8.toList) false false false true true = .forwardDerivedResult := by
-  native_decide
+  decide +kernel
 
 theorem conversion_without_derived_argument_rejected :
     classifyCall (kkOpCastPrefix ++ "_static".toUTF8.toList) false false false false true = .reject := by
-  native_decide
+  decide +kernel
 
 theorem conversion_without_result_rejected :
     classifyCall (kkOpCastPrefix ++ "_static".toUTF8.toList) false false false true false = .reject := by
-  native_decide
+  decide +kernel
 
 theorem virtual_conversion_rejected :
     classifyCall kkOpCastPrefix true false false true true = .reject := by
@@ -1029,7 +1029,7 @@ theorem suspend_conversion_rejected :
 
 theorem suspended_token_is_tracked_even_without_result :
     classifyCall suspendedTokenName false false false false false = .suspendedToken := by
-  native_decide
+  decide +kernel
 
 theorem suspended_token_requires_direct_safe_call :
     classifyCall suspendedTokenName false true false false false = .reject := by
@@ -1041,7 +1041,7 @@ theorem accepts_supported_prefix_extensions :
       isTailResultConversionCallee (kkBoxPrefix ++ "_long_nonnull".toUTF8.toList) = true ∧
       isTailResultConversionCallee (kkIntNarrowPrefix ++ "_tagged".toUTF8.toList) = true ∧
       isTailResultConversionCallee (kkLongNarrowPrefix ++ "_tagged".toUTF8.toList) = true := by
-  native_decide
+  decide +kernel
 
 theorem rejects_near_misses :
     isTailResultConversionCallee "kk_op_cas".toUTF8.toList = false ∧
@@ -1050,7 +1050,7 @@ theorem rejects_near_misses :
       isTailResultConversionCallee "kk_int_narro".toUTF8.toList = false ∧
       isTailResultConversionCallee "kk_long_narro".toUTF8.toList = false ∧
       isTailResultConversionCallee [] = false := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.TailResultConversion
 
