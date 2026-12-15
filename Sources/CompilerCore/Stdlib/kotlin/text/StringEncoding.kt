@@ -97,8 +97,24 @@ public fun String.getBytes(charsetName: String): ByteArray =
 public fun ByteArray.decodeToString(): String =
     this.decodeToString(0, this.size)
 
-public fun ByteArray.decodeToString(charset: Charset): String =
-    this.__kk_bytearray_decodeToString_charset(charset.tag)
+// These two single-byte charsets need no platform codec. The bridge still
+// handles multibyte charsets and native/legacy callers outside this overload.
+public fun ByteArray.decodeToString(charset: Charset): String = when (val tag = charset.tag) {
+    Charsets.ISO_8859_1.tag -> decodeSingleByteCharset(0xff)
+    Charsets.US_ASCII.tag -> decodeSingleByteCharset(0x7f)
+    else -> this.__kk_bytearray_decodeToString_charset(tag)
+}
+
+private fun ByteArray.decodeSingleByteCharset(maxCodeUnit: Int): String {
+    val chars = CharArray(size)
+    var index = 0
+    while (index < chars.size) {
+        val unit = this[index].toInt() and 0xff
+        chars[index] = if (unit <= maxCodeUnit) unit.toChar() else '\uFFFD'
+        index++
+    }
+    return chars.concatToString()
+}
 
 public fun ByteArray.decodeToString(startIndex: Int, endIndex: Int): String =
     this.decodeToString(startIndex, endIndex, throwOnInvalidSequence = false)

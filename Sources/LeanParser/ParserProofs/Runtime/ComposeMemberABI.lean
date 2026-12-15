@@ -19,7 +19,7 @@ structure Result where
 -- @describe scalar
 def run (input : Input) : Result :=
   ⟨ParserProofs.composeMemberABI input.sourceParamCount.toNat input.valueParamCount.toNat
-      input.maskCount.toNat input.hasDefault input.isStatic input.isSuspend
-      input.hasAnnotation input.hasComposer input.masksAreInt⟩
+    input.maskCount.toNat input.hasDefault input.isStatic input.isSuspend
+    input.hasAnnotation input.hasComposer input.masksAreInt⟩
 
 end ParserProofs.Runtime.ComposeMemberABI

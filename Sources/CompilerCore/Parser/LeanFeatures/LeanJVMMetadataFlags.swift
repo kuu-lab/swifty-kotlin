@@ -12,8 +12,7 @@ package enum LeanJVMMetadataFlags {
         inlineAccessor: Bool = false
     ) -> Int? {
         methodBinding?.call(JVMMetadataMethodFlagsInput(
-            access: method.access ?? 0,
-            hasAccess: method.access != nil,
+            access: method.access,
             isPrivate: method.isPrivate,
             isInternal: method.isInternal,
             isAbstract: method.isAbstract,

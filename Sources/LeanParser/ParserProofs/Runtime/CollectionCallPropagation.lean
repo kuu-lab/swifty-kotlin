@@ -5,7 +5,7 @@ namespace ParserProofs.Runtime.CollectionCallPropagation
 open ParserProofs.CollectionCallPropagation
 
 structure Input where
-  operation : UInt8
+  operation : Operation
   listReceiver : Bool
   mapReceiver : Bool
   rangeReceiver : Bool
@@ -16,9 +16,7 @@ structure Output where
 
 -- @describe scalar
 def run (input : Input) : Output :=
-  let result := propagate (Operation.ofCode input.operation)
-    input.listReceiver input.mapReceiver input.rangeReceiver
-  { addList := result.addList
-    addMap := result.addMap }
+  let result := propagate input.operation input.listReceiver input.mapReceiver input.rangeReceiver
+  { addList := result.addList, addMap := result.addMap }
 
 end ParserProofs.Runtime.CollectionCallPropagation

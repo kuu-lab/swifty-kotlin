@@ -62,7 +62,7 @@ theorem ineligibleExpectAndMissingExpectSignatureSkipCandidates :
       | .expectHasSignature => 0
       | _ => 1) true true true true =
       [(.expectCount, 0, 0), (.actualCount, 0, 0), (.expectDeclaration, 0, 0),
-       (.expectDeclaration, 1, 0), (.expectHasSignature, 1, 0)] := by native_decide
+       (.expectDeclaration, 1, 0), (.expectHasSignature, 1, 0)] := by decide +kernel
 
 theorem onlyEligibleSameNameSignatureMatchesInherit :
     trace (fun query _ actual => match query with
@@ -77,7 +77,7 @@ theorem onlyEligibleSameNameSignatureMatchesInherit :
        (.actualDeclaration, 0, 2), (.signaturesMatch, 0, 2), (.actualName, 0, 3),
        (.actualDeclaration, 0, 3), (.signaturesMatch, 0, 3), (.inheritAbstract, 0, 3),
        (.actualName, 0, 4), (.actualDeclaration, 0, 4), (.signaturesMatch, 0, 4),
-       (.inheritAbstract, 0, 4)] := by native_decide
+       (.inheritAbstract, 0, 4)] := by decide +kernel
 
 end AbstractActualMemberFlags
 

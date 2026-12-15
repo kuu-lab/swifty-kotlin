@@ -12,12 +12,19 @@ extension TypeCheckHelpers {
             UInt64(UInt32(bitPattern: symbol.rawValue))
         }
 
-        let gate = requireLeanResult(LeanParser.runScan(AssignmentOverloadGateInput(
+        let gateResult = requireLeanResult(LeanParser.runScan(AssignmentOverloadGateInput(
             markedProperties: sema.assignmentOverloadProperties.map(propertyID),
-            targetProperty: targetSymbol.map(propertyID) ?? UInt64.max,
+            targetProperty: targetSymbol.map(propertyID),
             hasMarkedTypes: hasMarkedTypes
         )))
-        guard gate.needsGraph else { return gate.eligible }
+        switch gateResult.gate {
+        case .reject:
+            return false
+        case .eligible:
+            return true
+        case .needsGraph:
+            break
+        }
 
         let nominalRoots = allNominalSymbols(
             of: sema.types.makeNonNullable(targetType),

@@ -86,15 +86,6 @@ public class BigDecimal : Number(), Comparable<BigDecimal> {
     @KsSymbolName("__kk_bignum_toLong")
     private external fun __kk_bignum_toLong(): Long
 
-    @KsSymbolName("__kk_bignum_toInt")
-    private external fun __kk_bignum_toInt(): Int
-
-    @KsSymbolName("__kk_bignum_toShort")
-    private external fun __kk_bignum_toShort(): Short
-
-    @KsSymbolName("__kk_bignum_toByte")
-    private external fun __kk_bignum_toByte(): Byte
-
     override fun toString(): String {
         return __kk_bignum_toString()
     }
@@ -378,11 +369,12 @@ public class BigDecimal : Number(), Comparable<BigDecimal> {
 
     public override fun toLong(): Long = __kk_bignum_toLong()
 
-    public override fun toInt(): Int = __kk_bignum_toInt()
+    // The truncated integer is already represented modulo 2^64 by toLong().
+    public override fun toInt(): Int = toLong().toInt()
 
-    public override fun toShort(): Short = __kk_bignum_toShort()
+    public override fun toShort(): Short = toLong().toShort()
 
-    public override fun toByte(): Byte = __kk_bignum_toByte()
+    public override fun toByte(): Byte = toLong().toByte()
 }
 
 private fun BigDecimal.significantDigitCount(): Int {
