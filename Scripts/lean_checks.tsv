@@ -37,6 +37,7 @@ ffi	^CompilerBackendTests\.JVMBackendTests/valueCoroutineReturnPlan
 ffi	^CompilerBackendTests\.JVMCharSequenceInteropPlanTests/
 ffi	^CompilerBackendTests\.JVMContextResolutionTests/
 ffi	^CompilerBackendTests\.JVMImportedContextArgumentModeTests/
+ffi	^CompilerBackendTests\.JVMInnerClassesTests/
 ffi	^CompilerBackendTests\.JVMInterfaceDefaultForwarderPlannerTests/
 ffi	^CompilerBackendTests\.JVMJarCRC32Tests/
 ffi	^CompilerBackendTests\.JVMJarRecordsTests/
