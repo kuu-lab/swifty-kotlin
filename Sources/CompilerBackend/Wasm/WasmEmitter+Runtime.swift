@@ -588,7 +588,7 @@ enum WasmRuntimeHelpers {
         "kk_runtime_register_data_class",
         "kk_runtime_register_data_class_fields",
         "kk_array_set_typed",
-        "kk_bitwise_and",
+        "kk_bitwise_and", "kk_bitwise_or",
         "kk_any_hashCode",
         "__kk_string_builder_new_from_string_flat",
         "__kk_string_builder_append_obj",
@@ -693,7 +693,7 @@ enum WasmRuntimeHelpers {
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
         "__kk_double_toBits", "__kk_double_toRawBits",
-        "kk_float_to_bits", "kk_bits_to_float",
+        "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits",
         "__kk_float_toBits", "__kk_float_toRawBits",
         "kk_double_equals", "kk_float_equals",
         "kk_nullable_double_equals", "kk_nullable_float_equals",
@@ -1478,11 +1478,11 @@ enum WasmRuntimeHelpers {
         case "kk_runtime_register_data_class_fields":
             extraLocals = 2
             emitDataClassRegisterBody(&code, ctx: ctx, argumentCount: argumentCount, withMask: true)
-        case "kk_bitwise_and":
+        case "kk_bitwise_and", "kk_bitwise_or":
             extraLocals = 0
             code.localGet(0)
             code.localGet(1)
-            code.op(WasmOpcode.i64And)
+            code.op(name == "kk_bitwise_and" ? WasmOpcode.i64And : WasmOpcode.i64Or)
         case "kk_any_hashCode":
             extraLocals = 0
             code.localGet(0)
@@ -2078,7 +2078,7 @@ enum WasmRuntimeHelpers {
             code.elseBranch()
             code.localGet(0)
             code.end()
-        case "kk_float_to_bits", "kk_bits_to_float":
+        case "kk_float_to_bits", "kk_bits_to_float", "__kk_float_fromBits":
             extraLocals = 0
             code.localGet(0)
             code.i64Const(0xFFFF_FFFF)
