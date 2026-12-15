@@ -238,7 +238,7 @@ def generate_oracles(
             [lake_bin, "env", lean_bin, "--run", f"../../Tests/Formal/{formal_file}"],
             cwd=lean_parser_dir,
             env=lean_env,
-            capture_output=True,
+            stdout=subprocess.PIPE,
             text=True,
             check=True,
         )
