@@ -21,6 +21,11 @@ private final class PollFlag: @unchecked Sendable {
     }
 }
 
+private final class ObservedDepths: @unchecked Sendable {
+    var afterPush = 0
+    var afterPop = 0
+}
+
 private func withDummyTypeInfo(_ body: (UnsafeRawPointer) -> Void) {
     let typeName = Array("Test.Type\0".utf8).map(CChar.init)
     let offsets: [UInt32] = [0]
@@ -54,8 +59,7 @@ struct RuntimeGCShadowFrameReuseTests {
             let ready = DispatchSemaphore(value: 0)
             let release = DispatchSemaphore(value: 0)
             let finished = DispatchSemaphore(value: 0)
-            let observedDepths = UnsafeMutablePointer<Int>.allocate(capacity: 2)
-            defer { observedDepths.deallocate() }
+            let observed = ObservedDepths()
 
             DispatchQueue.global().async {
                 __kk_gc_mutator_enter()
@@ -66,13 +70,13 @@ struct RuntimeGCShadowFrameReuseTests {
                         kk_gc_shadow_push()
                         kk_gc_shadow_set(0, depth)
                     }
-                    if round == 0 { observedDepths[0] = kk_gc_shadow_depth() }
+                    if round == 0 { observed.afterPush = kk_gc_shadow_depth() }
                     for depth in 0 ..< 150 {
                         kk_gc_shadow_pop(depth, 0)
                         kk_gc_shadow_set(-1, depth)
                     }
                 }
-                observedDepths[1] = kk_gc_shadow_depth()
+                observed.afterPop = kk_gc_shadow_depth()
                 ready.signal()
                 while !flag.isStopped { __kk_gc_safepoint() }
                 release.wait()
@@ -83,8 +87,8 @@ struct RuntimeGCShadowFrameReuseTests {
             #expect(ready.wait(timeout: .now() + .seconds(5)) == .success)
             kk_gc_collect()
             flag.stop()
-            #expect(observedDepths[0] == 151)
-            #expect(observedDepths[1] == 1)
+            #expect(observed.afterPush == 151)
+            #expect(observed.afterPop == 1)
             #expect(kk_weak_ref_get(weak) != runtimeNullSentinelInt)
             release.signal()
             #expect(finished.wait(timeout: .now() + .seconds(5)) == .success)
