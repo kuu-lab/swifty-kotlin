@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.AnnotationDuplicateUses
-import ParserProofs.Runtime.AnnotationRepeatability
+import ParserProofs.Runtime.AnnotationDuplicateToRepeatability
 
 namespace ParserProofs.Tests.AnnotationRepeatability
 
