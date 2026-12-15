@@ -30,6 +30,31 @@ struct CodegenBackendSequenceCountTests {
                     }
                 }
             }
+            interface Marker { fun mark(): Int }
+            class ThrowingProbe(private val failInHasNext: Boolean) : Sequence<Int> {
+                var trace = ""
+                override fun iterator(): Iterator<Int> {
+                    trace += "open;"
+                    return object : Marker, Iterator<Int> {
+                        override fun mark(): Int = 7
+                        override fun hasNext(): Boolean {
+                            trace += "hasNext;"
+                            if (failInHasNext) throw IllegalStateException("hasNext")
+                            return true
+                        }
+                        override fun next(): Int {
+                            trace += "next;"
+                            throw IllegalStateException("next")
+                        }
+                    }
+                }
+            }
+            fun readLiveValue(iter: Iterator<Long?>): Long? = iter.next()
+            fun nullableSourceIterator(): Iterator<Long?> = object : Marker, Iterator<Long?> {
+                override fun mark(): Int = 7
+                override fun hasNext(): Boolean = true
+                override fun next(): Long? = Long.MIN_VALUE
+            }
             fun countSource(sequence: Sequence<Int>): Int = sequence.count()
             fun countEven(sequence: Sequence<Int>): Int = sequence.count { it % 2 == 0 }
 
@@ -41,6 +66,23 @@ struct CodegenBackendSequenceCountTests {
                 println(probe.checks)
                 println(countSource(Probe(0)))
                 println(countEven(Probe(4)))
+                val nextFailure = ThrowingProbe(false)
+                try {
+                    countSource(nextFailure)
+                    println("missing next exception")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(nextFailure.trace)
+                val hasNextFailure = ThrowingProbe(true)
+                try {
+                    countSource(hasNextFailure)
+                    println("missing hasNext exception")
+                } catch (e: IllegalStateException) {
+                    println(e.message)
+                }
+                println(hasNextFailure.trace)
+                println(readLiveValue(nullableSourceIterator()))
                 val once = listOf(10, 20).iterator().asSequence()
                 println(countSource(once))
                 try {
@@ -52,7 +94,7 @@ struct CodegenBackendSequenceCountTests {
             }
             """,
             moduleName: "SequenceSourceCountParity",
-            expected: "4\n1\n4\n5\n0\n2\n2\nalready consumed\n",
+            expected: "4\n1\n4\n5\n0\n2\nnext\nopen;hasNext;next;\nhasNext\nopen;hasNext;\n-9223372036854775808\n2\nalready consumed\n",
             includeStdlib: artifact == nil,
             prepareTestStdlibCache: artifact == nil,
             stdlibLibraryPath: artifact
