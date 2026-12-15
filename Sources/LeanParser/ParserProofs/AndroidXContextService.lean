@@ -254,12 +254,12 @@ theorem receiver_source_priority (provided expression implicitExtension : Bool) 
        else if expression then .expression
        else if implicitExtension then .implicitExtension
        else .none) := by
-  cases provided <;> cases expression <;> cases implicitExtension <;> native_decide
+  cases provided <;> cases expression <;> cases implicitExtension <;> decide
 
 theorem receiver_error_precedes_type_error_instance :
     planCall ⟨false, false, false, false⟩ =
       ⟨.missingReceiver, .none, 0, false, false, false⟩ := by
-  native_decide
+  decide
 
 theorem receiver_priority_instances :
     planCall ⟨true, true, true, true⟩ =
@@ -269,8 +269,8 @@ theorem receiver_priority_instances :
     planCall ⟨false, false, true, true⟩ =
       ⟨.none, .implicitExtension, 2, true, true, true⟩ := by
   constructor
-  · native_decide
-  · constructor <;> native_decide
+  · decide
+  · constructor <;> decide
 
 def row (name descriptor : String) (isStatic isProtected isPackagePrivate : Bool) : MethodRow :=
   ⟨name, descriptor, isStatic, isProtected, isPackagePrivate⟩
@@ -285,19 +285,19 @@ def firstSelectionFixture : List MethodRow := [
 
 theorem first_exact_compat_row_selected_instance :
     selectCompatMethod firstSelectionFixture = some 3 := by
-  native_decide
+  decide
 
 theorem rows_before_first_selection_are_rejected_instance :
     compatAt firstSelectionFixture 0 = false ∧
     compatAt firstSelectionFixture 1 = false ∧
     compatAt firstSelectionFixture 2 = false ∧
     compatAt firstSelectionFixture 3 = true := by
-  native_decide
+  decide
 
 theorem package_private_row_remains_visible_to_selection_instance :
     selectCompatMethod [row serviceName compatDescriptor true false true] = some 0 ∧
       observationBits [row serviceName compatDescriptor true false true] = 4 := by
-  constructor <;> native_decide
+  constructor <;> decide
 
 theorem classpath_requires_context_and_selects_methods_instance :
     (selectClasspath {
@@ -318,6 +318,6 @@ theorem classpath_requires_context_and_selects_methods_instance :
         row serviceName compatDescriptor true false false
       ]⟩
     }).rejection = .missingContext := by
-  constructor <;> native_decide
+  constructor <;> decide
 
 end ParserProofs.AndroidXContextService

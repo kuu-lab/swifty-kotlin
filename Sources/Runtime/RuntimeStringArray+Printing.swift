@@ -197,9 +197,6 @@ func runtimeRenderAnyForPrint(_ value: Int) -> String {
         return runtimeUnsignedArrayToString(value, box: arrayBox)
             ?? runtimeArrayIdentityToString(value)
     }
-    if let sbBox = tryCast(raw, to: RuntimeStringBuilderBox.self) {
-        return sbBox.stringValue
-    }
     if let kclassBox = tryCast(raw, to: RuntimeKClassBox.self) {
         return runtimeKClassToString(kclassBox)
     }
