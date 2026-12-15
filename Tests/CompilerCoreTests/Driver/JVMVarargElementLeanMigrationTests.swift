@@ -3,7 +3,10 @@ import Testing
 
 @Suite("JVM vararg element Lean migration")
 struct JVMVarargElementLeanMigrationTests {
-    private func input(_ flags: [Bool], substitutionState: LeanBindings.JVMVarargElement.SubstitutionState) -> JVMVarargElementSelectionInput {
+    private func input(
+        _ flags: [Bool],
+        substitutionState: LeanBindings.JVMVarargElement.SubstitutionState
+    ) -> JVMVarargElementSelectionInput {
         JVMVarargElementSelectionInput(
             hasBinding: flags[0],
             hasSignature: flags[1],
@@ -28,7 +31,6 @@ struct JVMVarargElementLeanMigrationTests {
             #expect(actual == expected, "flags \(flags) state \(substitutionState)")
         }
     }
-
     @Test("Spread arrays are copied only when the physical component is a reference")
     func spreadCopyMatrix() throws {
         for componentIsReference in [false, true] {

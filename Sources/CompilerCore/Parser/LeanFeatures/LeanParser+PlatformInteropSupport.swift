@@ -163,10 +163,11 @@ extension LeanParser {
 }
 
 extension LeanParser {
+    typealias JVMMutableCollectionSelection = LeanBindings.JVMTypeCheckSelection.MutableCollectionKind
     typealias JVMCastSelectionRoute = LeanBindings.JVMTypeCheckSelection.CastRoute
     typealias JVMInstanceCheckSelectionRoute = LeanBindings.JVMTypeCheckSelection.InstanceCheckRoute
 
-    static func jvmMutableCollectionKind(_ kind: String) -> LeanBindings.JVMTypeCheckSelection.MutableCollectionKind? {
+    static func jvmMutableCollectionSelection(kind: String) -> JVMMutableCollectionSelection? {
         switch kind {
         case "MutableIterable": .mutableIterable
         case "MutableIterator": .mutableIterator
@@ -182,14 +183,12 @@ extension LeanParser {
     private static let jvmInstanceCheckSelectionBinding = JVMInstanceCheckSelectionScalar(resolve: resolveFeatureSymbol)
 
     static func jvmCastSelection(_ input: JVMCastSelectionInput) -> (route: JVMCastSelectionRoute, inlineOperation: UInt8) {
-        let result = jvmCastSelectionBinding?.call(input)
-        let output = requireLeanResult(result)
+        let output = requireLeanResult(jvmCastSelectionBinding?.call(input))
         return (output.route, output.inlineOperation)
     }
 
     static func jvmInstanceCheckSelection(_ input: JVMInstanceCheckSelectionInput) -> (route: JVMInstanceCheckSelectionRoute, nullIsInstance: Bool) {
-        let result = jvmInstanceCheckSelectionBinding?.call(input)
-        let output = requireLeanResult(result)
+        let output = requireLeanResult(jvmInstanceCheckSelectionBinding?.call(input))
         return (output.route, output.nullIsInstance)
     }
 }

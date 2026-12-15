@@ -40,6 +40,26 @@ struct DeclarationPositionValidator {
             }
         }
 
+        var objectDeclarationOwner: ObjectDeclarationOwner {
+            switch self {
+            case .file:
+                return ObjectDeclarationOwner(kind: .file)
+            case .function:
+                return ObjectDeclarationOwner(kind: .function)
+            case .nominal(let nominal):
+                let kind: ObjectDeclarationOwner.Kind = switch nominal.kind {
+                case .class: .class
+                case .enum: .enum
+                case .interface: .interface
+                case .object: .object
+                case .companionObject: .companionObject
+                case .enumEntry: .enumEntry
+                case .annotationClass: .annotationClass
+                }
+                return ObjectDeclarationOwner(kind: kind, isLocal: nominal.isLocal)
+            }
+        }
+
         var isNominalMemberSite: Bool {
             if case .nominal = self {
                 return true
@@ -169,18 +189,15 @@ struct DeclarationPositionValidator {
         case .function:
             break
         case .nominal(let nominal):
-            validateInterfaceMemberModifiers(
-                modifiers, site: nominal, excluding: conflictCovered, range: decl.range
+            validateInterfaceOrAnnotationMemberModifiers(
+                modifiers, site: nominal, member: .function, conflictCovered: conflictCovered,
+                overrideKeywordRange: decl.overrideKeywordRange, range: decl.range
             )
             if nominal.kind == .object, !nominal.isAnonymousObjectLiteral {
                 if modifiers.contains(.protected), !conflictCovered.contains(.protected) {
                     emitInside("protected", inside: nominal.name, range: decl.range)
                 }
             }
-            validateAnnotationMemberSiteModifiers(
-                modifiers, site: nominal, conflictCovered: conflictCovered,
-                overrideRange: decl.overrideKeywordRange ?? decl.range, range: decl.range
-            )
             if modifiers.contains(.expect), !conflictCovered.contains(.expect) {
                 emitNotApplicable("expect", to: "member function", range: decl.range)
             }
@@ -307,19 +324,15 @@ struct DeclarationPositionValidator {
         case .function:
             break
         case .nominal(let nominal):
-            validateInterfaceMemberModifiers(
-                modifiers, site: nominal, excluding: conflictCovered,
-                checksExternal: false, range: decl.range
+            validateInterfaceOrAnnotationMemberModifiers(
+                modifiers, site: nominal, member: .property, conflictCovered: conflictCovered,
+                overrideKeywordRange: decl.overrideKeywordRange, range: decl.range
             )
             if nominal.kind == .object, !nominal.isAnonymousObjectLiteral,
                modifiers.contains(.protected), !conflictCovered.contains(.protected)
             {
                 emitInside("protected", inside: nominal.name, range: decl.range)
             }
-            validateAnnotationMemberSiteModifiers(
-                modifiers, site: nominal, conflictCovered: conflictCovered,
-                overrideRange: decl.overrideKeywordRange ?? decl.range, range: decl.range
-            )
             if modifiers.contains(.expect), !conflictCovered.contains(.expect) {
                 emitNotApplicable("expect", to: target, range: decl.range)
             }
@@ -474,15 +487,7 @@ struct DeclarationPositionValidator {
     }
 
     private func validatePropertyInitialization(_ decl: PropertyDecl, site: OwnerSite) {
-        enum Owner: UInt8 {
-            case file = 0
-            case function = 1
-            case nominal = 2
-            case interface = 3
-            case annotationClass = 4
-        }
-
-        let owner: Owner
+        let owner: LeanBindings.PropertyInitialization.Owner
         let nominal: NominalSite?
         switch site {
         case .file:
@@ -500,23 +505,23 @@ struct DeclarationPositionValidator {
             nominal = memberOwner
         }
 
-        func accessorState(_ accessor: PropertyAccessorDecl?) -> UInt8 {
-            guard let accessor else { return 0 }
-            return accessorHasBody(accessor) ? 2 : 1
+        func accessorState(_ accessor: PropertyAccessorDecl?) -> LeanBindings.PropertyInitialization.Accessor {
+            guard let accessor else { return .absent }
+            return accessorHasBody(accessor) ? .withBody : .bodiless
         }
 
         let diagnostic = LeanParser.propertyInitializationDiagnostic(
             PropertyInitializationInput(
                 modifiers: UInt32(bitPattern: decl.modifiers.rawValue),
-                owner: owner.rawValue,
-                ownerIsExpect: nominal?.ownerModifiers.contains(.expect) == true ? 1 : 0,
-                allowsImperativeInit: nominal?.allowsImperativeInit == true ? 1 : 0,
-                defersInitialization: nominal?.defersPropertyInitialization == true ? 1 : 0,
-                hasInitializer: decl.initializer != nil ? 1 : 0,
-                hasDelegate: decl.delegateExpression != nil ? 1 : 0,
-                hasExplicitBackingField: decl.explicitBackingField != nil ? 1 : 0,
-                isExtension: decl.receiverType != nil ? 1 : 0,
-                isVar: decl.isVar ? 1 : 0,
+                owner: owner,
+                ownerIsExpect: nominal?.ownerModifiers.contains(.expect) == true,
+                allowsImperativeInit: nominal?.allowsImperativeInit == true,
+                defersInitialization: nominal?.defersPropertyInitialization == true,
+                hasInitializer: decl.initializer != nil,
+                hasDelegate: decl.delegateExpression != nil,
+                hasExplicitBackingField: decl.explicitBackingField != nil,
+                isExtension: decl.receiverType != nil,
+                isVar: decl.isVar,
                 getter: accessorState(decl.getter),
                 setter: accessorState(decl.setter)
             ),
@@ -1013,34 +1018,12 @@ struct DeclarationPositionValidator {
             }
         }
 
-        let isLocalSite = switch site {
-        case .file:
-            false
-        case .function:
-            true
-        case .nominal(let nominal):
-            nominal.isLocal || nominal.kind == .enumEntry
-        }
-        if isLocalSite, !modifiers.contains(.companion) {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0429",
-                "named object '\(interner.resolve(decl.name))' cannot be local. Try to use an anonymous object instead.",
-                range: decl.range
-            )
-        }
-
-        if modifiers.contains(.companion) {
-            let allowed: Bool = switch site {
-            case .nominal(let nominal):
-                !nominal.isLocal
-                    && (nominal.kind == .class || nominal.kind == .enum || nominal.kind == .interface
-                        || nominal.kind == .annotationClass)
-            case .file, .function:
-                false
-            }
-            if !allowed {
-                emitInside("companion", inside: site.insideName, range: decl.range)
-            }
+        let owner = site.objectDeclarationOwner
+        let isCompanion = modifiers.contains(.companion)
+        if isCompanion {
+            owner.diagnoseCompanion(inside: site.insideName, range: decl.range, diagnostics: diagnostics)
+        } else {
+            owner.diagnoseNamedObject(interner.resolve(decl.name), range: decl.range, diagnostics: diagnostics)
         }
 
         if site == .file, modifiers.contains(.protected) {
@@ -1054,7 +1037,6 @@ struct DeclarationPositionValidator {
             emitExpectDelegationDiagnostics(decl.superTypeEntries, fallbackRange: decl.range)
         }
 
-        let isCompanion = modifiers.contains(.companion)
         let memberSite = NominalSite(
             kind: isCompanion ? .companionObject : .object,
             isLocal: site == .function,
@@ -1159,47 +1141,73 @@ struct DeclarationPositionValidator {
         }
     }
 
-    private func validateInterfaceMemberModifiers(
-        _ modifiers: Modifiers,
-        site: NominalSite,
-        excluding conflictCovered: Modifiers = [],
-        checksExternal: Bool = true,
-        range: SourceRange
-    ) {
-        guard site.kind == .interface else {
-            return
-        }
-        if modifiers.contains(.internal), !conflictCovered.contains(.internal) {
-            emitInside("internal", inside: "interface", range: range)
-        }
-        if modifiers.contains(.final), !conflictCovered.contains(.final) {
-            emitInside("final", inside: "interface", range: range)
-        }
-        if checksExternal, modifiers.contains(.external) {
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0401",
-                "members of interfaces cannot be external.",
-                range: range
-            )
-        }
+    private enum MemberKind: UInt8 {
+        case function = 1
+        case property = 2
+        case nestedNominal = 3
     }
 
-    private func validateAnnotationMemberSiteModifiers(
+    private enum MemberModifierDiagnostic: UInt16 {
+        case internalModifier = 1
+        case finalModifier = 2
+        case interfaceExternal = 3
+        case privateModifier = 4
+        case protectedModifier = 5
+        case overrideDeclaration = 6
+        case overrideKeyword = 7
+    }
+
+    private func validateInterfaceOrAnnotationMemberModifiers(
         _ modifiers: Modifiers,
         site: NominalSite,
-        conflictCovered: Modifiers,
-        overrideRange: SourceRange,
+        member: MemberKind,
+        conflictCovered: Modifiers = [],
+        overrideKeywordRange: SourceRange? = nil,
         range: SourceRange
     ) {
-        guard site.kind == .annotationClass else {
-            return
+        let owner: UInt8
+        switch site.kind {
+        case .interface: owner = 1
+        case .annotationClass: owner = 2
+        default: return
         }
-        for (modifier, name) in Self.annotationMemberForbiddenModifiers
-        where modifiers.contains(modifier) && !conflictCovered.contains(modifier) {
-            emitInside(
-                name, inside: site.name,
-                range: modifier == .override ? overrideRange : range
+
+        var plan = requireLeanResult(LeanParser.bindings?.scalars.memberSiteModifiers.call(
+            MemberSiteModifiersInput(
+                owner: owner, member: member.rawValue,
+                modifiers: UInt32(bitPattern: modifiers.rawValue),
+                covered: UInt32(bitPattern: conflictCovered.rawValue),
+                hasOverrideKeyword: overrideKeywordRange == nil ? 0 : 1
             )
+        )).diagnostics
+        while plan != 0 {
+            guard let diagnostic = MemberModifierDiagnostic(rawValue: plan & 0xF) else {
+                preconditionFailure("Invalid member modifier diagnostic returned by Lean")
+            }
+            switch diagnostic {
+            case .internalModifier:
+                emitInside("internal", inside: site.name, range: range)
+            case .finalModifier:
+                emitInside("final", inside: site.name, range: range)
+            case .interfaceExternal:
+                diagnostics?.error(
+                    "KSWIFTK-SEMA-0401",
+                    "members of interfaces cannot be external.",
+                    range: range
+                )
+            case .privateModifier:
+                emitInside("private", inside: site.name, range: range)
+            case .protectedModifier:
+                emitInside("protected", inside: site.name, range: range)
+            case .overrideDeclaration:
+                emitInside("override", inside: site.name, range: range)
+            case .overrideKeyword:
+                guard let overrideKeywordRange else {
+                    preconditionFailure("Lean selected a missing override keyword range")
+                }
+                emitInside("override", inside: site.name, range: overrideKeywordRange)
+            }
+            plan >>= 4
         }
     }
 
@@ -1209,7 +1217,7 @@ struct DeclarationPositionValidator {
         target: String,
         range: SourceRange
     ) {
-        validateInterfaceMemberModifiers(modifiers, site: site, checksExternal: false, range: range)
+        validateInterfaceOrAnnotationMemberModifiers(modifiers, site: site, member: .nestedNominal, range: range)
         if site.kind == .object, modifiers.contains(.protected) {
             emitInside("protected", inside: site.name, range: range)
         }
@@ -1572,11 +1580,6 @@ struct DeclarationPositionValidator {
         (.open, "open"), (.final, "final"), (.abstract, "abstract"),
         (.sealed, "sealed"), (.data, "data"), (.inner, "inner"),
         (.value, "value"), (.enumModifier, "enum"), (.companion, "companion"),
-    ]
-
-    private static let annotationMemberForbiddenModifiers: [(Modifiers, String)] = [
-        (.private, "private"), (.protected, "protected"),
-        (.internal, "internal"), (.override, "override"),
     ]
 
     private static let interfaceForbiddenModifiers: [(Modifiers, String)] = [

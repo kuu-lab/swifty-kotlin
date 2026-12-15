@@ -6,7 +6,7 @@ extension JVMFunctionBuilder {
         let semantic = program.sema.bindings.castTargetType(for: id)
         let reifiedName = semantic.flatMap { program.reifiedUse($0) }
         let collection = semantic.flatMap { mutableCollectionKind($0) }
-        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionKind($0) }
+        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionSelection(kind: $0) }
         let referenceTargetName = JVMClasspathIndex.boxed(type).referenceName
         let selection = LeanParser.jvmCastSelection(JVMCastSelectionInput(
             safe: safe,
@@ -99,7 +99,7 @@ extension JVMFunctionBuilder {
     func instanceCheckValue(_ raw: JVMValue, semantic: TypeID, negated: Bool, id: ExprID) throws -> JVMValue {
         let actual = program.specialized(semantic)
         let collection = mutableCollectionKind(actual)
-        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionKind($0) }
+        let collectionSelection = collection.flatMap { LeanParser.jvmMutableCollectionSelection(kind: $0) }
         let nullableTarget = program.sema.types.nullability(of: actual) != .nonNull
         var input = JVMInstanceCheckSelectionInput(
             runtimeTokenAvailable: runtimeReifiedTokenAvailable(semantic),

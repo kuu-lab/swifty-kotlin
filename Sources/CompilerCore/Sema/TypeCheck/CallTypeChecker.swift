@@ -95,36 +95,37 @@ extension CallTypeChecker {
         default: nil
         }
 
-        let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
+        guard let kind = LeanParser.classifyStdlibComparisonCall(StdlibComparisonCallInput(
             shadowed: locals[calleeName] != nil,
             hasStdlibCandidate: hasStdlibCandidate,
             hasOtherTopLevelCandidate: hasOtherTopLevelCandidate,
             operation: operation,
             numericType: numericType,
             arity: UInt64(argCount)
-        ))
-        guard let kind else { return nil }
-        switch kind {
-        case .maxOfInt: return .maxOfInt
-        case .maxOfLong: return .maxOfLong
-        case .maxOfDouble: return .maxOfDouble
-        case .maxOfFloat: return .maxOfFloat
-        case .maxOfInt3: return .maxOfInt3
-        case .maxOfLong3: return .maxOfLong3
-        case .maxOfDouble3: return .maxOfDouble3
-        case .maxOfFloat3: return .maxOfFloat3
-        case .minOfInt: return .minOfInt
-        case .minOfLong: return .minOfLong
-        case .minOfDouble: return .minOfDouble
-        case .minOfFloat: return .minOfFloat
-        case .minOfByte: return .minOfByte
-        case .minOfShort: return .minOfShort
-        case .minOfInt3: return .minOfInt3
-        case .minOfLong3: return .minOfLong3
-        case .minOfDouble3: return .minOfDouble3
-        case .minOfFloat3: return .minOfFloat3
-        case .minOfByte3: return .minOfByte3
-        case .minOfShort3: return .minOfShort3
+        )) else {
+            return nil
+        }
+        return switch kind {
+        case .maxOfInt: .maxOfInt
+        case .maxOfLong: .maxOfLong
+        case .maxOfDouble: .maxOfDouble
+        case .maxOfFloat: .maxOfFloat
+        case .maxOfInt3: .maxOfInt3
+        case .maxOfLong3: .maxOfLong3
+        case .maxOfDouble3: .maxOfDouble3
+        case .maxOfFloat3: .maxOfFloat3
+        case .minOfInt: .minOfInt
+        case .minOfLong: .minOfLong
+        case .minOfDouble: .minOfDouble
+        case .minOfFloat: .minOfFloat
+        case .minOfByte: .minOfByte
+        case .minOfShort: .minOfShort
+        case .minOfInt3: .minOfInt3
+        case .minOfLong3: .minOfLong3
+        case .minOfDouble3: .minOfDouble3
+        case .minOfFloat3: .minOfFloat3
+        case .minOfByte3: .minOfByte3
+        case .minOfShort3: .minOfShort3
         }
     }
 }

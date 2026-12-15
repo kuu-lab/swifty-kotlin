@@ -9,7 +9,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         semantic: Bool,
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: LeanBindings.JVMTypeCheckSelection.MutableCollectionKind?,
+        mutableCollection: LeanParser.JVMMutableCollectionSelection?,
         targetNullable: Bool,
         objectNullable: Bool,
         referenceSupported: Bool
@@ -29,7 +29,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
     private func instanceInput(
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: LeanBindings.JVMTypeCheckSelection.MutableCollectionKind?,
+        mutableCollection: LeanParser.JVMMutableCollectionSelection?,
         referenceKnown: Bool,
         referenceSupported: Bool,
         nullableTarget: Bool

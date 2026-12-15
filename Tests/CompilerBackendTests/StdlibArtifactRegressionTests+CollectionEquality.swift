@@ -11,24 +11,16 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let fixture = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/collection_equality.kt")
-        let output = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString).path
-        defer { try? FileManager.default.removeItem(atPath: output) }
-
-        let context = try runCodegenPipeline(
+        try assertKotlinExecutableOutput(
             inputPath: fixture.path,
             moduleName: "CollectionEquality",
-            outputPath: output,
-            allowDefaultStdlibLibrary: false,
-            stdlibLibraryPath: artifactPath,
+            expected: "OK\n",
             includeStdlib: !useArtifact,
-            prepareTestStdlibCache: false
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false,
+            requireNoDiagnosticErrors: true
         )
-        try assertNoDiagnosticErrors(context)
-        try LinkPhase().run(context)
-        let result = try CommandRunner.run(executable: output, arguments: [])
-        #expect(result.exitCode == 0, "Unexpected stderr: \(result.stderr)")
-        #expect(result.stdout == "OK\n")
     }
 
     @Test(arguments: [false, true])
