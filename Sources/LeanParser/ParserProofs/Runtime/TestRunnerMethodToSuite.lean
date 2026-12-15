@@ -1,3 +1,37 @@
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Runtime.TestRunnerMethodValidation
+
+structure Input where
+  hasParameters : Bool
+  hasExtensionReceiver : Bool
+  hasContextReceivers : Bool
+  isGeneric : Bool
+  isSuspend : Bool
+  returnsUnit : Bool
+
+structure Result where
+  reject : Bool
+
+-- @describe word ParserProofs.Runtime.TestRunnerMethodValidation.run
+def run (input : Input) : Result :=
+  ⟨input.hasParameters || input.hasExtensionReceiver || input.hasContextReceivers ||
+    input.isGeneric || input.isSuspend || !input.returnsUnit⟩
+
+theorem acceptsExactlySupportedMethods (input : Input) :
+    (run input).reject = false ↔
+      input.hasParameters = false ∧ input.hasExtensionReceiver = false ∧
+      input.hasContextReceivers = false ∧ input.isGeneric = false ∧
+      input.isSuspend = false ∧ input.returnsUnit = true := by
+  simp [run, Bool.or_eq_false_iff, and_assoc]
+
+end ParserProofs.Runtime.TestRunnerMethodValidation
+end
+
+section
 namespace ParserProofs.Runtime.TestRunnerSuiteValidation
 
 structure Input where
@@ -52,7 +86,7 @@ def diagnostics (ownersAccessible isObject isGeneric isInner hasConstructor : Bo
   (if !ownersAccessible || isGeneric || isInner then [.inaccessibleOrUnsupported] else []) ++
     (if !isObject && !hasConstructor then [.noCallableConstructor] else [])
 
--- @describe word
+-- @describe word ParserProofs.Runtime.TestRunnerSuiteValidation.run
 def run (input : Input) : Result :=
   let facts := input.facts.toList
   let owners := facts.take input.ownerCount.toNat
@@ -72,3 +106,4 @@ theorem invalidClassDiagnosticsInOrder (accessible generic inner : Bool)
   simp [diagnostics, unsupported]
 
 end ParserProofs.Runtime.TestRunnerSuiteValidation
+end
