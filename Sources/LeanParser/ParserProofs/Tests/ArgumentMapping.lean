@@ -27,19 +27,19 @@ example : amScan (params [false, false] [false, false] [false, false]) 2 2 [name
 
 -- Duplicate binding of a fixed parameter is rejected.
 example : amScan (params [false, false] [false, false] [false, false]) 2 2 [named 1, named 1] =
-    .failure := by native_decide
+    .failure := by decide +kernel
 
 -- Missing required parameter is reported with its index+1.
 example : amScan (params [false, false] [false, false] [false, false]) 2 0 [] =
-    .missingParameterValue 1 := by native_decide
+    .missingParameterValue 1 := by decide +kernel
 
 -- Defaults cover unbound parameters.
 example : amScan (params [false, false] [false, true] [false, false]) 2 1 [positional] =
-    .success [(0, 0)] := by native_decide
+    .success [(0, 0)] := by decide +kernel
 
 -- A lone vararg parameter captures repeated positional arguments.
 example : amScan (params [true] [false] [false]) 1 2 [positional, positional] =
-    .success [(0, 0), (1, 0)] := by native_decide
+    .success [(0, 0), (1, 0)] := by decide +kernel
 
 -- Vararg is skipped when trailing required parameters need the remaining arguments.
 example : amScan (params [true, false] [false, false] [false, false]) 2 2 [positional, positional] =
@@ -79,19 +79,19 @@ example : amScan (params [false, false, false] [false, false, false] [false, fal
 
 -- Spread on a non-vararg parameter is rejected.
 example : amScan (params [false] [false] [false]) 1 1
-    [{ positional with spread := true }] = .failure := by native_decide
+    [{ positional with spread := true }] = .failure := by decide +kernel
 
 -- bindsToLastParameter on a non-final argument is rejected.
 example : amScan (params [false, false] [false, false] [false, false]) 2 2
     [{ positional with bindsToLast := true }, positional] = .failure := by decide
 
-example : amCallableValueOrder 3 3 #[2, 0, 1] = some #[1, 2, 0] := by native_decide
-example : amCallableValueOrder 3 3 #[0, 1, 2] = some #[0, 1, 2] := by native_decide
+example : amCallableValueOrder 3 3 #[2, 0, 1] = some #[1, 2, 0] := by decide +kernel
+example : amCallableValueOrder 3 3 #[0, 1, 2] = some #[0, 1, 2] := by decide +kernel
 example : amCallableValueOrder 3 2 #[2, 0, 1] = none := by decide
 example : amCallableValueOrder 3 4 #[2, 0, 1] = none := by decide
 example : amCallableValueOrder 3 3 #[0, 1] = none := by decide
-example : amCallableValueOrder 3 3 #[0, 0, 2] = none := by native_decide
-example : amCallableValueOrder 3 3 #[0, 1, 3] = none := by native_decide
+example : amCallableValueOrder 3 3 #[0, 0, 2] = none := by decide +kernel
+example : amCallableValueOrder 3 3 #[0, 1, 3] = none := by decide +kernel
 example : amCallableValueOrder 0 0 #[] = none := by decide
 
 end ParserProofs.Tests.ArgumentMapping

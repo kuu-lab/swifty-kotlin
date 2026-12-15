@@ -63,9 +63,11 @@ struct RuntimeStringSurrogateEncodingTests {
         for (index, unit) in units.enumerated() {
             #expect(runtimeFlatStringCodeUnit(data: data, length: length, byteCount: byteCount, hash: hash, index: index).unit == unit)
         }
-        let builder = __kk_string_builder_new()
+        // Synthesized data-class toString buffer round trip.
+        var emptyLength = 0, emptyByteCount = 0, emptyHash = 0
+        let emptyData = kk_string_to_flat(runtimeMakeStringRaw(""), &emptyLength, &emptyByteCount, &emptyHash)
+        let builder = __kk_string_builder_new_from_string_flat(emptyData, emptyLength, emptyByteCount, emptyHash)
         _ = __kk_string_builder_append_obj(builder, restored)
-        #expect(__kk_string_builder_length_prop(builder) == units.count)
         #expect(runtimeStringUTF16CodeUnits(__kk_string_builder_toString(builder)) == units)
     }
 

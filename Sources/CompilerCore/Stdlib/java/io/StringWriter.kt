@@ -54,8 +54,11 @@ public class StringWriter : Writer {
         return this
     }
 
-    @KsSymbolName("__kk_string_writer_get_buffer")
-    public external fun getBuffer(): StringBuffer
+    // StringBuffer is the pure-Kotlin kotlin.text.StringBuilder, which the
+    // runtime-owned writer cannot share as its backing store; return a
+    // snapshot of the written text instead of the JVM's live buffer
+    // (KUU-5094: mutations of the returned buffer do not reach the writer).
+    public fun getBuffer(): StringBuffer = StringBuffer(toString())
 
     @KsSymbolName("__kk_buffered_writer_flush")
     public external override fun flush(): Unit

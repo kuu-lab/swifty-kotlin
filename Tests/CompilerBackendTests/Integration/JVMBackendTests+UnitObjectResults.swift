@@ -19,9 +19,8 @@ extension JVMBackendTests {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent(name + ".kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent(name + ".out"), encoding: .utf8)
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: mode)
+        
     }
 }
 #endif
