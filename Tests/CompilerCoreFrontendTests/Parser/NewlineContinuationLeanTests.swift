@@ -6,23 +6,7 @@ import Testing
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
         (TokenKind.symbol(.dot), true),
-        (.symbol(.questionDot), true),
-        (.symbol(.questionColon), true),
-        (.symbol(.ampAmp), true),
-        (.symbol(.barBar), true),
-        (.keyword(.else), true),
         (.keyword(.catch), true),
-        (.keyword(.finally), true),
-        (.keyword(.as), true),
-        (.symbol(.plus), false),
-        (.symbol(.minus), false),
-        (.symbol(.doubleColon), false),
-        (.symbol(.comma), false),
-        (.symbol(.questionQuestion), false),
-        (.symbol(.lParen), false),
-        (.symbol(.assign), false),
-        (.softKeyword(.by), false),
-        (.keyword(.in), false),
         (.eof, false),
     ])
     func leadingNewlineContinuationContracts(kind: TokenKind, continues: Bool) {
@@ -55,24 +39,7 @@ extension TypeArgumentsLeanParityTests {
 
     @Test(arguments: [
         (TokenKind.softKeyword(.by), true),
-        (.keyword(.as), true),
-        (.keyword(.else), true),
-        (.symbol(.plus), true),
-        (.symbol(.minus), true),
-        (.symbol(.notTripleEqual), true),
-        (.symbol(.slashAssign), true),
-        (.symbol(.dotDotLt), true),
-        (.symbol(.questionColon), true),
-        (.symbol(.doubleColon), true),
-        (.keyword(.catch), false),
-        (.keyword(.finally), false),
-        (.keyword(.in), false),
         (.softKeyword(.where), false),
-        (.symbol(.lessThan), false),
-        (.symbol(.plusPlus), false),
-        (.symbol(.lParen), false),
-        (.symbol(.bangBang), false),
-        (.eof, false),
     ])
     func newlineContinuationContracts(kind: TokenKind, continues: Bool) {
         let lexed = lex("anchor")

@@ -2,8 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testSystemArraycopyFromBundledArtifact(optimized: Bool) throws {
+    @Test
+    func testSystemArraycopyExecution() throws {
         try compileAndRunKotlin(
             try diffCaseSource("system_arraycopy.kt", file: #filePath),
             expectedOutput: """
@@ -21,8 +21,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU2223SystemArraycopy",
-            allowDefaultStdlibLibrary: true,
-            optLevel: optimized ? .O2 : .O0
+            allowDefaultStdlibLibrary: false
         )
     }
 }

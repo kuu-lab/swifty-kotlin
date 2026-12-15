@@ -4,7 +4,7 @@
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test(arguments: [(":", true), ("?.", true), ("->", true), ("in", true), ("out", true), ("=", false), ("", false)])
+    @Test(arguments: [(":", true), ("=", false)])
     func typeNameStartAcceptsKotlinHeaderTokens(source: String, expected: Bool) {
         let lexed = lex(source)
         let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)

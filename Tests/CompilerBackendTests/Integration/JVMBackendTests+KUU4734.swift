@@ -142,11 +142,7 @@ extension JVMBackendTests {
                 println((withText as kotlin.reflect.KFunction<*>).call("abc", { _: Char -> Odd() }))
             }
             """
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "app.jar", mode: .jvmJar, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "a\nabab\n[a, b]\nTbc\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], classpath: [library.path], mainClass: "HelloKt", expected: "a\nabab\n[a, b]\nTbc\n", expectEmptyStderr: true)
         }
     }
 

@@ -28,18 +28,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "map-operations.jar" : "map-operations-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-operations.jar" : "map-operations-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -66,18 +55,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "map-foreach.jar" : "map-foreach-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-foreach.jar" : "map-foreach-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -122,18 +100,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "map-foreach-return.jar" : "map-foreach-return-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-foreach-return.jar" : "map-foreach-return-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -168,18 +135,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "map-foreach-order.jar" : "map-foreach-order-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "map-foreach-order.jar" : "map-foreach-order-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",

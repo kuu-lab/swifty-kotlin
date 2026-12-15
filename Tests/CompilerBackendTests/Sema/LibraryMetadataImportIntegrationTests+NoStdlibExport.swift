@@ -117,22 +117,13 @@ extension LibraryMetadataImportIntegrationTests {
         searchPaths: [String],
         expected: String
     ) throws {
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ImportApp", emit: .executable,
-                outputPath: output, searchPaths: searchPaths
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == expected)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ImportApp",
+            expected: expected,
+            searchPaths: searchPaths,
+            requireNoDiagnosticErrors: true
+        )
     }
 }
 #endif

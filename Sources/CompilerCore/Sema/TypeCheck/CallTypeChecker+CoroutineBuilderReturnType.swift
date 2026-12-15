@@ -52,30 +52,46 @@ extension CallTypeChecker {
         ast: ASTModule,
         sema: SemaModule
     ) -> TypeID {
-        let bodyReturnType: TypeID?
-        if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(lambdaArgExpr) {
-            bodyReturnType = sema.bindings.exprType(for: bodyExpr)
-        } else if let type = sema.bindings.exprType(for: lambdaArgExpr),
-                  case let .functionType(function) = sema.types.kind(of: type) {
-            bodyReturnType = function.returnType
+        let lambdaBodyExpr: ExprID? = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(lambdaArgExpr) {
+            bodyExpr
         } else {
-            bodyReturnType = nil
+            nil
         }
-        guard let bodyReturnType else {
-            return launcherName == "async"
-                ? wellKindedDeferredReturnType(fallback: fallback, elementType: nil, sema: sema)
-                : fallback
+        let lambdaBodyType = lambdaBodyExpr.flatMap { sema.bindings.exprType(for: $0) }
+        let functionValueReturnType: TypeID? = if lambdaBodyExpr == nil,
+            let type = sema.bindings.exprType(for: lambdaArgExpr),
+            case let .functionType(function) = sema.types.kind(of: type)
+        {
+            function.returnType
+        } else {
+            nil
         }
-        guard launcherName == "async" else {
-            return launcherName == "withTimeoutOrNull"
-                ? sema.types.makeNullable(bodyReturnType) : bodyReturnType
-        }
-        sema.bindings.bindDeferredElementType(bodyReturnType, forExpr: id)
-        return wellKindedDeferredReturnType(
-            fallback: fallback,
-            elementType: bodyReturnType,
-            sema: sema
+        let plan = LeanParser.coroutineBuilderReturnPlan(
+            launcherName: launcherName,
+            isLambdaLiteral: lambdaBodyExpr != nil,
+            hasLambdaBodyType: lambdaBodyType != nil,
+            hasFunctionValueReturnType: functionValueReturnType != nil
         )
+        let bodyReturnType: TypeID? = switch plan.bodySource {
+        case .missing: nil
+        case .lambdaBody: lambdaBodyType
+        case .functionValue: functionValueReturnType
+        }
+        switch (plan.action, bodyReturnType) {
+        case (.fallback, _):
+            return fallback
+        case let (.body, body?):
+            return body
+        case let (.nullableBody, body?):
+            return sema.types.makeNullable(body)
+        case (.deferred, _):
+            if let bodyReturnType {
+                sema.bindings.bindDeferredElementType(bodyReturnType, forExpr: id)
+            }
+            return wellKindedDeferredReturnType(fallback: fallback, elementType: bodyReturnType, sema: sema)
+        default:
+            preconditionFailure("Lean coroutine builder plan requires an unavailable body type")
+        }
     }
 
     func deferredExpectedElementType(
@@ -105,16 +121,31 @@ extension CallTypeChecker {
         elementType: TypeID?,
         sema: SemaModule
     ) -> TypeID {
-        guard case let .classType(classType) = sema.types.kind(of: fallback) else {
-            return fallback
+        let fallbackClass: ClassType? = if case let .classType(classType) = sema.types.kind(of: fallback) {
+            classType
+        } else {
+            nil
         }
-        let typeParameters = sema.types.nominalTypeParameterSymbols(for: classType.classSymbol)
-        guard !typeParameters.isEmpty,
-              elementType != nil || classType.args.count != typeParameters.count
-        else {
+        let typeParameters = fallbackClass.map { sema.types.nominalTypeParameterSymbols(for: $0.classSymbol) } ?? []
+        let action = LeanParser.deferredReturnAction(
+            parameterCount: typeParameters.count,
+            argumentCount: fallbackClass?.args.count ?? 0,
+            hasElement: elementType != nil
+        )
+        let filledElement: TypeID
+        switch (action, elementType) {
+        case (.fallback, _):
             return fallback
+        case let (.projectElement, element?):
+            filledElement = element
+        case (.projectNullableAny, _):
+            filledElement = sema.types.nullableAnyType
+        default:
+            preconditionFailure("Lean Deferred return plan requires an unavailable element type")
         }
-        let filledElement = elementType ?? sema.types.nullableAnyType
+        guard let classType = fallbackClass else {
+            preconditionFailure("Lean Deferred return plan requires a nominal type")
+        }
         return sema.types.make(.classType(ClassType(
             classSymbol: classType.classSymbol,
             args: typeParameters.map { _ in .out(filledElement) },

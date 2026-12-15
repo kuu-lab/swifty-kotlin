@@ -1,1 +1,1 @@
-run_lean_check '^CompilerCoreSemaTests\.InferredPropertyPublicationLeanTests/declarationShapeMatchesPreviousGuards' "$@"
+run_lean_check '^CompilerCoreSemaTests\.InferredPropertyPublicationLeanTests/publicationDecodesEveryOutcome' "$@"

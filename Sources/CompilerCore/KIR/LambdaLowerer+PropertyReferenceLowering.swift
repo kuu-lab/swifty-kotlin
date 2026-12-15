@@ -509,41 +509,67 @@ extension LambdaLowerer {
         else {
             return nil
         }
-        if let thunk = virtualPropertyGetterThunk(
-            accessor: accessor,
-            sema: sema,
-            arena: arena,
-            interner: interner
-        ) {
-            return thunk
-        }
-        if let getter = arena.function(for: accessor.getterSymbol) {
-            return propertyGetterThunk(
+        let thunkFQName = virtualPropertyGetterThunkFQName(accessor: accessor, interner: interner)
+        let hasCachedVirtualThunk = accessor.ownerType != nil
+            && sema.symbols.lookup(fqName: thunkFQName) != nil
+        let virtualGetterAvailable = hasCachedVirtualThunk
+            || canEmitVirtualPropertyReferenceGetterRead(
                 accessor: accessor,
-                getterName: getter.name,
                 sema: sema,
                 arena: arena,
                 interner: interner
             )
+        let sourceGetter = arena.function(for: accessor.getterSymbol)
+        let externalGetterName = sema.symbols.externalLinkName(for: accessor.getterSymbol)
+            .flatMap { $0.isEmpty ? nil : $0 }
+        let route = LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
+            cachedVirtualThunk: hasCachedVirtualThunk,
+            virtualGetterAvailable: virtualGetterAvailable,
+            sourceGetterAvailable: sourceGetter != nil,
+            externalGetterAvailable: externalGetterName != nil
+        )
+
+        func materialize(_ route: LeanPropertyReferenceGetterRoutePlanner.Route) -> (symbol: SymbolID, name: InternedString)? {
+            switch route {
+            case .virtualThunk:
+                return virtualPropertyGetterThunk(
+                    accessor: accessor,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                )
+            case .sourceGetter:
+                guard let sourceGetter else { return nil }
+                return propertyGetterThunk(
+                    accessor: accessor,
+                    getterName: sourceGetter.name,
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                )
+            case .externalGetter:
+                guard let externalGetterName else { return nil }
+                return propertyGetterThunk(
+                    accessor: accessor,
+                    getterName: interner.intern(externalGetterName),
+                    sema: sema,
+                    arena: arena,
+                    interner: interner
+                )
+            case .missing:
+                return nil
+            }
         }
-        // REFL-EXTPROP: an extension property imported from a precompiled
-        // stdlib `.kklib` (e.g. `String.length`) links its getter externally
-        // instead of getting a body lowered into *this* arena -- see the
-        // matching external-link-name guard in `ensurePropertyReferenceAccessor`,
-        // which deliberately leaves such a getter absent from the arena
-        // rather than synthesizing a bogus stored-property body for it.
-        if let externalLinkName = sema.symbols.externalLinkName(for: accessor.getterSymbol),
-           !externalLinkName.isEmpty
-        {
-            return propertyGetterThunk(
-                accessor: accessor,
-                getterName: interner.intern(externalLinkName),
-                sema: sema,
-                arena: arena,
-                interner: interner
-            )
-        }
-        return nil
+
+        if let target = materialize(route) { return target }
+        guard route == .virtualThunk else { return nil }
+        let fallbackRoute = LeanPropertyReferenceGetterRoutePlanner.authoritativeRoute(
+            cachedVirtualThunk: false,
+            virtualGetterAvailable: false,
+            sourceGetterAvailable: sourceGetter != nil,
+            externalGetterAvailable: externalGetterName != nil
+        )
+        return materialize(fallbackRoute)
     }
 
     private func propertyGetterThunk(
@@ -1105,6 +1131,35 @@ extension LambdaLowerer {
         ))))
     }
 
+    private func virtualPropertyGetterThunkFQName(
+        accessor: PropertyReferenceAccessor,
+        interner: StringInterner
+    ) -> [InternedString] {
+        [
+            interner.intern("kk_property_virtual_getter_\(accessor.propertySymbol.rawValue)"),
+            interner.intern("get"),
+        ]
+    }
+
+    private func canEmitVirtualPropertyReferenceGetterRead(
+        accessor: PropertyReferenceAccessor,
+        sema: SemaModule,
+        arena: KIRArena,
+        interner: StringInterner
+    ) -> Bool {
+        guard let ownerType = accessor.ownerType else { return false }
+        var probe: [KIRInstruction] = []
+        let probeReceiver = arena.appendExpr(.intLiteral(0), type: ownerType)
+        return emitVirtualPropertyReferenceGetterRead(
+            accessor: accessor,
+            receiver: probeReceiver,
+            sema: sema,
+            arena: arena,
+            interner: interner,
+            instructions: &probe
+        ) != nil
+    }
+
     private func virtualPropertyGetterThunk(
         accessor: PropertyReferenceAccessor,
         sema: SemaModule,
@@ -1113,21 +1168,9 @@ extension LambdaLowerer {
     ) -> (symbol: SymbolID, name: InternedString)? {
         guard let ownerType = accessor.ownerType else { return nil }
         let getName = interner.intern("get")
-        let thunkFQName = [interner.intern("kk_property_virtual_getter_\(accessor.propertySymbol.rawValue)"), getName]
+        let thunkFQName = virtualPropertyGetterThunkFQName(accessor: accessor, interner: interner)
         if let existing = sema.symbols.lookup(fqName: thunkFQName) {
             return (existing, getName)
-        }
-        var probe: [KIRInstruction] = []
-        let probeReceiver = arena.appendExpr(.intLiteral(0), type: ownerType)
-        guard emitVirtualPropertyReferenceGetterRead(
-            accessor: accessor,
-            receiver: probeReceiver,
-            sema: sema,
-            arena: arena,
-            interner: interner,
-            instructions: &probe
-        ) != nil else {
-            return nil
         }
         let thunkSymbol = sema.symbols.define(
             kind: .function,
@@ -1339,15 +1382,55 @@ extension LambdaLowerer {
         let receiverExpr = arena.appendExpr(.symbolRef(receiverSymbol), type: wrapperType)
         var body: [KIRInstruction] = [.beginBlock, .constValue(result: receiverExpr, value: .symbolRef(receiverSymbol))]
 
+        let parameterReceiver = params.dropFirst().first
+        let capturedReceiverOffset = captureFields.first.flatMap { fieldOffsets[$0] }
+        let delegateStorage = ensurePropertyReferenceDelegateStorage(
+            accessor: accessor,
+            sema: sema,
+            interner: interner
+        )
+        let ownerSymbol = sema.symbols.parentSymbol(for: accessor.propertySymbol)
+        let ownerSymbolKind = ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
+        let ownerKind: LeanPropertyReferenceGetDelegatePlanner.OwnerKind
+        switch ownerSymbolKind {
+        case .class:
+            ownerKind = .classOwner
+        case .interface:
+            ownerKind = .interface
+        case .enumClass:
+            ownerKind = .enumClass
+        default:
+            ownerKind = .other
+        }
+        let memberFieldOffset = delegateStorage.flatMap { storage in
+            ownerSymbol.flatMap { sema.symbols.nominalLayout(for: $0)?.fieldOffsets[storage] }
+        }
+        let storageName = delegateStorage.flatMap { sema.symbols.symbol($0)?.name }
+        let plan = LeanPropertyReferenceGetDelegatePlanner.authoritativeDecision(
+            receiverArity: shape.arity,
+            hasParameterReceiver: parameterReceiver != nil,
+            hasCapturedReceiver: capturedReceiverOffset != nil,
+            hasDelegateStorage: delegateStorage != nil,
+            ownerKind: ownerKind,
+            hasMemberStorageOffset: memberFieldOffset != nil,
+            hasStorageName: storageName != nil
+        )
+
         var memberReceiverExpr: KIRExprID?
-        if shape.arity > 0, let parameter = params.dropFirst().first {
+        switch plan.receiverSource {
+        case .none:
+            break
+        case .parameter:
+            guard let parameter = parameterReceiver else {
+                preconditionFailure("Lean property-reference delegate plan requires a receiver parameter")
+            }
             let parameterExpr = arena.appendExpr(.symbolRef(parameter.symbol), type: parameter.type)
             body.append(.constValue(result: parameterExpr, value: .symbolRef(parameter.symbol)))
             memberReceiverExpr = parameterExpr
-        } else if shape.arity == 0,
-                  let boundField = captureFields.first,
-                  let boundOffset = fieldOffsets[boundField]
-        {
+        case .capture:
+            guard let boundOffset = capturedReceiverOffset else {
+                preconditionFailure("Lean property-reference delegate plan requires a captured receiver field")
+            }
             let offsetExpr = arena.appendExpr(.intLiteral(Int64(boundOffset)), type: sema.types.intType)
             body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(boundOffset))))
             let boundReceiver = arena.appendTemporary(type: accessor.ownerType ?? sema.types.anyType)
@@ -1360,52 +1443,45 @@ extension LambdaLowerer {
             memberReceiverExpr = boundReceiver
         }
 
-        if let delegateStorage = ensurePropertyReferenceDelegateStorage(
-            accessor: accessor,
-            sema: sema,
-            interner: interner
-        ) {
-            let ownerSymbol = sema.symbols.parentSymbol(for: accessor.propertySymbol)
-            let ownerKind = ownerSymbol.flatMap { sema.symbols.symbol($0)?.kind }
-            let memberFieldOffset = (ownerKind == .class || ownerKind == .interface)
-                ? ownerSymbol.flatMap {
-                    sema.symbols.nominalLayout(for: $0)?.fieldOffsets[delegateStorage]
-                }
-                : nil
-            if let memberFieldOffset, let memberReceiverExpr {
-                let offsetExpr = arena.appendExpr(.intLiteral(Int64(memberFieldOffset)), type: sema.types.intType)
-                body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(memberFieldOffset))))
-                let result = arena.appendTemporary(type: sema.types.anyType)
-                body.append(.call(
-                    callee: interner.intern("kk_array_get_inbounds"),
-                    arguments: [memberReceiverExpr, offsetExpr],
-                    result: result,
-                    canThrow: false
-                ))
-                body.append(.returnValue(result))
-            } else if ownerKind == .enumClass,
-                      let ownerSymbol,
-                      let memberReceiverExpr,
-                      let storageName = sema.symbols.symbol(delegateStorage)?.name
-            {
-                let helperName = EnumPropertyHelperNames.placeholder(
-                    prefix: EnumPropertyHelperNames.getterPrefix,
-                    ownerSymbol: ownerSymbol,
-                    propertyName: storageName,
-                    interner: interner
-                )
-                let result = arena.appendTemporary(type: sema.types.anyType)
-                body.append(.call(callee: helperName, arguments: [memberReceiverExpr], result: result, canThrow: false))
-                body.append(.returnValue(result))
-            } else {
-                let result = arena.appendTemporary(type: sema.types.anyType)
-                body.append(.loadGlobal(result: result, symbol: delegateStorage))
-                body.append(.returnValue(result))
-            }
-        } else {
+        switch plan.delegateSource {
+        case .null:
             let nullExpr = arena.appendExpr(.null, type: sema.types.nullableAnyType)
             body.append(.constValue(result: nullExpr, value: .null))
             body.append(.returnValue(nullExpr))
+        case .memberField:
+            guard let memberFieldOffset, let memberReceiverExpr else {
+                preconditionFailure("Lean property-reference delegate plan requires member storage and receiver")
+            }
+            let offsetExpr = arena.appendExpr(.intLiteral(Int64(memberFieldOffset)), type: sema.types.intType)
+            body.append(.constValue(result: offsetExpr, value: .intLiteral(Int64(memberFieldOffset))))
+            let result = arena.appendTemporary(type: sema.types.anyType)
+            body.append(.call(
+                callee: interner.intern("kk_array_get_inbounds"),
+                arguments: [memberReceiverExpr, offsetExpr],
+                result: result,
+                canThrow: false
+            ))
+            body.append(.returnValue(result))
+        case .enumAccessor:
+            guard let ownerSymbol, let memberReceiverExpr, let storageName else {
+                preconditionFailure("Lean property-reference delegate plan requires enum accessor metadata")
+            }
+            let helperName = EnumPropertyHelperNames.placeholder(
+                prefix: EnumPropertyHelperNames.getterPrefix,
+                ownerSymbol: ownerSymbol,
+                propertyName: storageName,
+                interner: interner
+            )
+            let result = arena.appendTemporary(type: sema.types.anyType)
+            body.append(.call(callee: helperName, arguments: [memberReceiverExpr], result: result, canThrow: false))
+            body.append(.returnValue(result))
+        case .globalStorage:
+            guard let delegateStorage else {
+                preconditionFailure("Lean property-reference delegate plan requires delegate storage")
+            }
+            let result = arena.appendTemporary(type: sema.types.anyType)
+            body.append(.loadGlobal(result: result, symbol: delegateStorage))
+            body.append(.returnValue(result))
         }
         body.append(.endBlock)
         driver.ctx.appendGeneratedCallableDecl(arena.appendDecl(.function(KIRFunction(
@@ -1490,32 +1566,60 @@ extension LambdaLowerer {
             guard let ifaceLayout = sema.symbols.nominalLayout(for: interfaceSymbol) else { continue }
             for (methodSymbol, methodSlot) in ifaceLayout.vtableSlots {
                 guard let methodInfo = sema.symbols.symbol(methodSymbol) else { continue }
-                let implementation: SymbolID?
-                switch interner.resolve(methodInfo.name) {
-                case "get", "invoke": implementation = getterMethodSymbol
-                case "set": implementation = setterMethodSymbol
-                case "getDelegate": implementation = getDelegateMethodSymbol
-                default: implementation = nil
+                let getterFunction = arena.function(for: getterMethodSymbol)
+                let getterReturnsString: Bool
+                if let getterFunction, case .stringStruct = sema.types.kind(of: getterFunction.returnType) {
+                    getterReturnsString = true
+                } else {
+                    getterReturnsString = false
                 }
-                guard let implementation else { continue }
+                let interfaceSignature = sema.symbols.functionSignature(for: methodSymbol)
+                let route = LeanPropertyReferenceInterfaceRegistrationPlanner.route(
+                    methodName: interner.resolve(methodInfo.name),
+                    setterAvailable: setterMethodSymbol != nil,
+                    implementationReturnsString: getterReturnsString,
+                    interfaceSignatureAvailable: interfaceSignature != nil
+                )
+                let implementation: SymbolID
+                switch route {
+                case .omitted:
+                    continue
+                case .getterItableBridge, .getterErasedStringBridge:
+                    implementation = getterMethodSymbol
+                case .setterItableBridge:
+                    guard let setterMethodSymbol else { continue }
+                    implementation = setterMethodSymbol
+                case .getDelegateItableBridge:
+                    implementation = getDelegateMethodSymbol
+                }
                 let methodSlotExpr = arena.appendExpr(.intLiteral(Int64(methodSlot)), type: intType)
                 instructions.append(.constValue(result: methodSlotExpr, value: .intLiteral(Int64(methodSlot))))
-                let registeredImplementation = propertyReferenceStringReturnBridge(
-                    interfaceMethod: methodSymbol,
-                    implementation: implementation,
-                    driver: driver,
-                    arena: arena,
-                    sema: sema,
-                    interner: interner
-                ) ?? itableBridgeSymbolForMethod(
-                    interfaceMethod: methodSymbol,
-                    implementation: implementation,
-                    nominalSymbol: wrapperSymbol,
-                    driver: driver,
-                    arena: arena,
-                    sema: sema,
-                    interner: interner
-                )
+                let registeredImplementation: SymbolID
+                if route == .getterErasedStringBridge,
+                   let getterFunction,
+                   let interfaceSignature
+                {
+                    registeredImplementation = propertyReferenceStringReturnBridge(
+                        interfaceMethod: methodSymbol,
+                        implementation: implementation,
+                        implementationFunction: getterFunction,
+                        interfaceSignature: interfaceSignature,
+                        driver: driver,
+                        arena: arena,
+                        sema: sema,
+                        interner: interner
+                    )
+                } else {
+                    registeredImplementation = itableBridgeSymbolForMethod(
+                        interfaceMethod: methodSymbol,
+                        implementation: implementation,
+                        nominalSymbol: wrapperSymbol,
+                        driver: driver,
+                        arena: arena,
+                        sema: sema,
+                        interner: interner
+                    )
+                }
                 let methodFnExpr = arena.appendExpr(.symbolRef(registeredImplementation), type: intType)
                 instructions.append(.constValue(result: methodFnExpr, value: .symbolRef(registeredImplementation)))
                 let registerMethodResult = arena.appendTemporary(type: intType)
@@ -1535,20 +1639,13 @@ extension LambdaLowerer {
     private func propertyReferenceStringReturnBridge(
         interfaceMethod: SymbolID,
         implementation: SymbolID,
+        implementationFunction: KIRFunction,
+        interfaceSignature: FunctionSignature,
         driver: KIRLoweringDriver,
         arena: KIRArena,
         sema: SemaModule,
         interner: StringInterner
-    ) -> SymbolID? {
-        guard let methodInfo = sema.symbols.symbol(interfaceMethod),
-              (interner.resolve(methodInfo.name) == "get" || interner.resolve(methodInfo.name) == "invoke"),
-              let implementationFunction = arena.function(for: implementation),
-              case .stringStruct = sema.types.kind(of: implementationFunction.returnType),
-              let interfaceSignature = sema.symbols.functionSignature(for: interfaceMethod)
-        else {
-            return nil
-        }
-
+    ) -> SymbolID {
         let bridgeSymbol = driver.ctx.allocateSyntheticGeneratedSymbol()
         let bridgeName = interner.intern(
             "kk_kproperty_string_bridge_"

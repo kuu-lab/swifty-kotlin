@@ -2,24 +2,75 @@ final class ValPropertyInitializationChecker {
     private enum Exit: Hashable {
         case normal, returned, lambdaReturned, thrown
         case broken(InternedString?), continued(InternedString?)
+
+        var key: UInt64 {
+            switch self {
+            case .normal: 0
+            case .returned: 1
+            case .lambdaReturned: 2
+            case .thrown: 3
+            case let .broken(label): (Self.labelKey(label) << 3) | 4
+            case let .continued(label): (Self.labelKey(label) << 3) | 5
+            }
+        }
+
+        private static func labelKey(_ label: InternedString?) -> UInt64 {
+            label.map { UInt64(UInt32(bitPattern: $0.rawValue)) + 1 } ?? 0
+        }
     }
+
+    private struct FieldBits: Hashable {
+        var blocks: [UInt32: UInt64] = [:]
+
+        mutating func insert(_ field: SymbolID) {
+            let id = UInt32(bitPattern: field.rawValue)
+            blocks[id / 64, default: 0] |= 1 << (id % 64)
+        }
+
+        func contains(_ field: SymbolID) -> Bool {
+            let id = UInt32(bitPattern: field.rawValue)
+            return blocks[id / 64, default: 0] & (1 << (id % 64)) != 0
+        }
+    }
+
     private struct State: Hashable {
-        var possible: Set<SymbolID>
-        var definite: Set<SymbolID>
+        var possible: FieldBits
+        var definite: FieldBits
 
         init(_ initialized: Set<SymbolID> = []) {
-            possible = initialized
-            definite = initialized
+            var bits = FieldBits()
+            for field in initialized { bits.insert(field) }
+            possible = bits
+            definite = bits
+        }
+
+        init(possible: FieldBits, definite: FieldBits) {
+            self.possible = possible
+            self.definite = definite
         }
 
         mutating func merge(_ other: State) {
-            possible.formUnion(other.possible)
-            definite.formIntersection(other.definite)
+            if self != other {
+                self = Flow.joinedStates([.normal: self], [.normal: other])[0]
+            }
         }
 
         mutating func insert(_ field: SymbolID) {
             possible.insert(field)
             definite.insert(field)
+        }
+
+        func appendWords(to words: inout [UInt64]) {
+            words.append(UInt64(possible.blocks.count))
+            words.append(UInt64(definite.blocks.count))
+            for (block, mask) in possible.blocks {
+                words.append(UInt64(block))
+                words.append(mask)
+            }
+            for (block, mask) in definite.blocks {
+                words.append(UInt64(block))
+                words.append(mask)
+            }
         }
     }
 
@@ -31,19 +82,68 @@ final class ValPropertyInitializationChecker {
         }
 
         mutating func merge(_ other: Flow) {
-            for (exit, initialized) in other.paths {
-                merge(initialized, at: exit)
+            if paths.isEmpty {
+                paths = other.paths
+                return
+            }
+            guard other.paths.contains(where: { paths[$0.key] != $0.value }) else { return }
+            let states = Self.joinedStates(paths, other.paths)
+            for ((exit, _), state) in zip(other.paths, states) {
+                paths[exit] = state
             }
         }
 
         mutating func merge(_ state: State, at exit: Exit) {
-            if paths[exit] != nil { paths[exit]?.merge(state) }
-            else { paths[exit] = state }
+            if paths[exit] != nil {
+                paths[exit]?.merge(state)
+            } else {
+                paths[exit] = state
+            }
         }
 
         mutating func exit(_ exit: Exit) {
             guard let initialized = paths.removeValue(forKey: .normal) else { return }
             merge(initialized, at: exit)
+        }
+
+        func catchState(from entry: State) -> State {
+            guard paths.values.contains(where: { $0.possible != entry.possible }) else { return entry }
+            return Self.joinedStates([.normal: entry], paths, catchEntry: true)[0]
+        }
+
+        static func joinedStates(
+            _ left: [Exit: State], _ right: [Exit: State], catchEntry: Bool = false
+        ) -> [State] {
+            var words = [UInt64(left.count)]
+            for paths in [left, right] {
+                for (exit, state) in paths {
+                    words.append(exit.key)
+                    state.appendWords(to: &words)
+                }
+            }
+            let input = InitializationFlowInput(words: words, catchEntry: catchEntry)
+            guard let result = LeanParser.runScan(input), result.valid else {
+                preconditionFailure("Lean property initialization flow returned an invalid result")
+            }
+            let states = result.states
+            var index = 0
+            func readFields(_ count: Int) -> FieldBits {
+                var fields = FieldBits()
+                fields.blocks.reserveCapacity(count)
+                for _ in 0 ..< count {
+                    fields.blocks[UInt32(states[index])] = states[index + 1]
+                    index += 2
+                }
+                return fields
+            }
+            return (0 ..< (catchEntry ? 1 : right.count)).map { _ in
+                let possibleCount = Int(states[index])
+                let definiteCount = Int(states[index + 1])
+                index += 2
+                let possible = readFields(possibleCount)
+                let definite = readFields(definiteCount)
+                return State(possible: possible, definite: definite)
+            }
         }
     }
 
@@ -265,8 +365,9 @@ final class ValPropertyInitializationChecker {
     }
 
     private func reportMissing(_ required: Set<SymbolID>, in flow: Flow) {
-        let initialized = flow.paths[.normal]?.definite ?? []
-        for field in required.subtracting(initialized).sorted(by: { $0.rawValue < $1.rawValue }) {
+        let initialized = flow.paths[.normal]?.definite
+        let missing = required.filter { initialized?.contains($0) != true }
+        for field in missing.sorted(by: { $0.rawValue < $1.rawValue }) {
             guard reportedMissing.insert(field).inserted else { continue }
             sema.diagnostics.error("KSWIFTK-SEMA-0424", "property must be initialized or be abstract.",
                                    range: sema.symbols.symbol(field)?.declSite)
@@ -453,9 +554,10 @@ final class ValPropertyInitializationChecker {
             walkLoop(body: body, condition: nil, label: ast.arena.loopLabel(for: id), atLeastOnce: false, flow: &flow, permitsInitialization: permitsInitialization)
         case let .tryExpr(body, catches, finallyExpr, _):
             var attempted = branch(body, from: entry)
-            var catchEntry = entry
-            for state in attempted.paths.values { catchEntry.possible.formUnion(state.possible) }
-            for clause in catches { attempted.merge(branch(clause.body, from: catchEntry)) }
+            if !catches.isEmpty {
+                let catchEntry = attempted.catchState(from: entry)
+                for clause in catches { attempted.merge(branch(clause.body, from: catchEntry)) }
+            }
             flow.paths[.normal] = nil
             if let finallyExpr {
                 var completed = Flow(nil)

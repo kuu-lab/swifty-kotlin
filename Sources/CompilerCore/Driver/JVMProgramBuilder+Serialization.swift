@@ -1,7 +1,7 @@
 import Foundation
 
-enum JVMSerialKind: CaseIterable {
-    case boolean, byte, short, char, int, long, float, double, string
+enum JVMSerialKind: UInt8, CaseIterable {
+    case boolean = 1, byte = 2, short = 3, char = 4, int = 5, long = 6, float = 7, double = 8, string = 9
 
     var stem: String {
         switch self {
@@ -131,75 +131,103 @@ extension JVMProgramBuilder {
         }
     }
 
-    private func serialKind(_ type: TypeID) -> (JVMSerialKind, Bool)? {
+    private func serializationTypeInput(_ type: TypeID) -> (tag: UInt8, nullability: Nullability) {
         switch sema.types.kind(of: type) {
         case let .stringStruct(nullability):
-            return nullability == .platformType ? nil : (.string, nullability == .nullable)
+            return (13, nullability)
         case let .primitive(primitive, nullability):
-            guard nullability != .platformType else { return nil }
-            let kind: JVMSerialKind
-            switch primitive {
-            case .boolean: kind = .boolean
-            case .byte: kind = .byte
-            case .short: kind = .short
-            case .char: kind = .char
-            case .int: kind = .int
-            case .long: kind = .long
-            case .float: kind = .float
-            case .double: kind = .double
-            default: return nil
+            let tag: UInt8 = switch primitive {
+            case .boolean: 1
+            case .char: 2
+            case .int: 3
+            case .long: 4
+            case .float: 5
+            case .double: 6
+            case .uint: 7
+            case .ulong: 8
+            case .ubyte: 9
+            case .ushort: 10
+            case .byte: 11
+            case .short: 12
             }
-            return (kind, nullability == .nullable)
+            return (tag, nullability)
         default:
-            return nil
+            return (0, .nonNull)
         }
     }
 
-    private func serialDefault(_ id: ExprID?, kind: JVMSerialKind, nullable: Bool) -> JVMSerialDefault? {
-        guard let id, let expression = ast.arena.expr(id) else { return nil }
+    private enum SerializationLiteralTag {
+        static let absent: UInt8 = 0
+        static let unsupported: UInt8 = 10
+        static let null: UInt8 = 11
+    }
+
+    private func serializationLiteralInput(_ expression: Expr?) -> (tag: UInt8, bits: UInt64) {
         switch expression {
-        case .nullLiteral:
-            return nullable ? JVMSerialDefault.null : nil
-        case let .boolLiteral(value, _):
-            return kind == .boolean ? .constant(.boolean(value)) : nil
-        case let .stringLiteral(value, _):
-            return kind == .string ? .constant(.string(context.interner.resolve(value))) : nil
-        case let .charLiteral(value, _):
-            return kind == .char ? Int32(exactly: value).map { JVMSerialDefault.constant(.int($0)) } : nil
-        case let .intLiteral(value, _):
-            return numericDefault(value, kind: kind)
-        case let .unaryExpr(.unaryMinus, operand, _):
-            guard let inner = ast.arena.expr(operand) else { return nil }
-            switch inner {
-            case let .intLiteral(value, _):
-                return numericDefault(-value, kind: kind)
-            case let .longLiteral(value, _):
-                return kind == .long ? .constant(.long(-value)) : nil
-            case let .doubleLiteral(value, _):
-                return kind == .double ? .constant(.double(-value)) : nil
-            case let .floatLiteral(value, _):
-                return kind == .float ? .constant(.float(-Float(value))) : nil
-            default:
-                return nil
-            }
-        case let .longLiteral(value, _):
-            return kind == .long ? .constant(.long(value)) : nil
-        case let .doubleLiteral(value, _):
-            return kind == .double ? .constant(.double(value)) : nil
-        case let .floatLiteral(value, _):
-            if kind == .float { return .constant(.float(Float(value))) }
-            return nil
-        default:
-            return nil
+        case .nullLiteral: return (SerializationLiteralTag.null, 0)
+        case let .boolLiteral(value, _): return (JVMSerialKind.boolean.rawValue, value ? 1 : 0)
+        case let .stringLiteral(value, _): return (JVMSerialKind.string.rawValue, UInt64(UInt32(bitPattern: value.rawValue)))
+        case let .charLiteral(value, _): return (JVMSerialKind.char.rawValue, UInt64(value))
+        case let .intLiteral(value, _): return (JVMSerialKind.int.rawValue, UInt64(bitPattern: value))
+        case let .longLiteral(value, _): return (JVMSerialKind.long.rawValue, UInt64(bitPattern: value))
+        case let .floatLiteral(value, _): return (JVMSerialKind.float.rawValue, UInt64(Float(value).bitPattern))
+        case let .doubleLiteral(value, _): return (JVMSerialKind.double.rawValue, value.bitPattern)
+        default: return (SerializationLiteralTag.unsupported, 0)
         }
     }
 
-    private func numericDefault(_ value: Int64, kind: JVMSerialKind) -> JVMSerialDefault? {
-        switch kind {
-        case .int, .short, .byte: return Int32(exactly: value).map { JVMSerialDefault.constant(.int($0)) }
-        case .long: return .constant(.long(value))
-        default: return nil
+    private func serializationField(
+        _ type: TypeID, hasDefault: Bool, defaultExpression: ExprID?
+    ) -> (kind: JVMSerialKind, nullable: Bool, defaultValue: JVMSerialDefault?)? {
+        let typeInput = serializationTypeInput(type)
+        let nullability: UInt8 = switch typeInput.nullability {
+        case .nonNull: 0
+        case .nullable: 1
+        case .platformType: 2
         }
+
+        let literal: (tag: UInt8, bits: UInt64)
+        var negated = false
+        if hasDefault {
+            let expression = defaultExpression.flatMap(ast.arena.expr)
+            if case let .unaryExpr(.unaryMinus, operand, _) = expression {
+                literal = serializationLiteralInput(ast.arena.expr(operand))
+                negated = true
+            } else {
+                literal = serializationLiteralInput(expression)
+            }
+        } else {
+            literal = (SerializationLiteralTag.absent, 0)
+        }
+
+        let decision = requireLeanResult(LeanParser.runWordBatch([JVMSerializerDefaultsInput(
+            typeTag: typeInput.tag, nullability: nullability, literalTag: literal.tag,
+            negated: negated, bits: literal.bits
+        )])?.first)
+        guard let kind = JVMSerialKind(rawValue: decision.kind) else { return nil }
+
+        let defaultValue: JVMSerialDefault?
+        switch decision.defaultTag {
+        case SerializationLiteralTag.absent:
+            defaultValue = nil
+        case SerializationLiteralTag.null:
+            defaultValue = .null
+        default:
+            let bits = decision.bits
+            switch JVMSerialKind(rawValue: decision.defaultTag) {
+            case .boolean: defaultValue = .constant(.boolean(bits != 0))
+            case .int: defaultValue = .constant(.int(Int32(truncatingIfNeeded: bits)))
+            case .long: defaultValue = .constant(.long(Int64(bitPattern: bits)))
+            case .float: defaultValue = .constant(.float(Float(bitPattern: UInt32(truncatingIfNeeded: bits))))
+            case .double: defaultValue = .constant(.double(Double(bitPattern: bits)))
+            case .string:
+                let value = InternedString(rawValue: Int32(truncatingIfNeeded: bits))
+                defaultValue = .constant(.string(context.interner.resolve(value)))
+            default:
+                preconditionFailure("Invalid Lean JVM serializer constant tag")
+            }
+        }
+        return (kind, decision.nullable, defaultValue)
     }
 
     func serializationPlan(for plan: JVMClassPlan) -> JVMSerializationPlan? {
@@ -246,14 +274,11 @@ extension JVMProgramBuilder {
             guard parameter.isProperty, !parameter.isVararg,
                   let property = propertiesByName[name],
                   let propertyType = symbols.propertyType(for: property.symbol),
-                  let (kind, nullable) = serialKind(propertyType),
-                  !hasUnsupportedSerializationAnnotation(symbols.annotations(for: property.symbol))
+                  !hasUnsupportedSerializationAnnotation(symbols.annotations(for: property.symbol)),
+                  let field = serializationField(
+                      propertyType, hasDefault: parameter.hasDefaultValue, defaultExpression: parameter.defaultValue
+                  )
             else { return nil }
-            var defaultValue: JVMSerialDefault?
-            if parameter.hasDefaultValue {
-                guard let literal = serialDefault(parameter.defaultValue, kind: kind, nullable: nullable) else { return nil }
-                defaultValue = literal
-            }
             var serialName = name
             switch serialNameOverride(symbols.annotations(for: property.symbol)) {
             case .absent: break
@@ -263,9 +288,9 @@ extension JVMProgramBuilder {
             elements.append(JVMSerialElement(
                 propertyName: name,
                 serialName: serialName,
-                kind: kind,
-                isNullable: nullable,
-                defaultValue: defaultValue
+                kind: field.kind,
+                isNullable: field.nullable,
+                defaultValue: field.defaultValue
             ))
         }
         guard elements.count == propertiesByName.count else { return nil }
