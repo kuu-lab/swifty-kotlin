@@ -658,10 +658,9 @@ extension JVMFunctionBuilder {
         guard let binding = program.sema.bindings.callBinding(for: id),
               program.inlineDeclarations[binding.chosenCallee] == nil,
               let entry = program.textLibraryMethods[binding.chosenCallee] else { return nil }
-        if let isRaw = stdlibBitReinterpretIsRaw(binding.chosenCallee, args: args),
-           let receiver = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id),
-           let emitted = try emitBitReinterpret(callee: binding.chosenCallee, receiver: receiver, isRaw: isRaw, id: id) {
-            return JVMIntrinsicResult(value: emitted)
+        if let intrinsic = try stdlibBitIntrinsic(binding.chosenCallee, args: args), !intrinsic.takesArgument,
+           let receiver = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id) {
+            return JVMIntrinsicResult(value: try emitBitIntrinsic(intrinsic, operand: receiver, id: id))
         }
         if isStdlibUnsignedArrayViewConversion(binding.chosenCallee, args: args),
            let receiver = try receiverValue ?? receiver.map(requireValue) ?? implicitExtensionReceiver(id) {

@@ -31,6 +31,10 @@ extension BundledStdlibExecutionTests {
             lambda-branch:CCE
             lambda-inferred:CCE
             lambda-generic:CCE
+            named-char:n
+            trailing-char:t
+            named-value-class:v
+            trailing-value-class:w
             lambda-typed:CCE
             null-any:true
             null-int:true

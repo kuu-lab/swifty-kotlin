@@ -83,11 +83,7 @@ extension JVMBackendTests {
             import kotlin.time.Duration.Companion.seconds
             fun main() { println("3".seconds) }
             """
-            let compiled = try compile(source, root: root, mode: .jvmJar)
-            #expect(compiled.0 != 0)
-            #expect(compiled.1.contains { $0.severity == .error })
-            #expect(!compiled.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("hello.jar").path))
+            try assertJVMDiagnosticsInWorkspace(source, root: root, severity: .error, forbidICE: true, outputShouldBeAbsent: true)
 
             do {
                 _ = try jvmTool("kotlinc", ["hello.kt", "-cp", try m11Runtime(), "-d", "reference.jar"], root: root)

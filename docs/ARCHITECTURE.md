@@ -241,15 +241,12 @@ Tests/
  +-- KSwiftKCLITests/         # CLI 統合テスト
  +-- LSPServerTests/          # LSP サーバテスト
  +-- Scripts/                # SwiftPM target ではない Python helper tests
- +-- ARCH-025/                # Kotlin compiler testData の適合サブセット台帳 (manifest.tsv / ledger.tsv / fixtures/、Scripts/*_arch025_testdata.sh で運用。swift test には接続しない)
- +-- CrashCorpus/             # mutation fuzzer のプロセス安全性オラクル用に最小化した .kt + .expect
 ```
 
 ### Synthetic member link tests
 
 `Tests/CompilerCoreTests/Sema/*SyntheticMemberLinkTests*.swift` と `*SourceMigrationTests*` / メンバー単位 `*FunctionTests*` の簿記テスト群は 2026-09 に撤去済み。
-stdlib メンバーの挙動カバレッジは `Scripts/diff_cases/`（JVM kotlinc との実行差分）と GoldenCases が担い、JVM 参照側で比較できない API は `// SKIP-DIFF (DEBT-DIFF-001)` ケースとして残す。
-新しい stdlib メンバーを追加するときは、シンボル内部をピンする単体テストではなく diff_cases / golden ケースを足す。
+stdlib の E2E 挙動差分は `Scripts/diff_cases/` のドメインスイートで JVM `kotlinc` と比較し、型・構文の仕様は GoldenCases と Lean の証明で固定する。`compile_fail/` は不正コードのコンパイル拒否一致だけを確認する。kotlinc を oracle にできない候補専用ケースはこのスイートに入れない。
 
 ### Codegen 実行テスト資産 (fixture 駆動)
 
@@ -422,13 +419,13 @@ Compiler plugin passes (`CompilerPluginRegistry.plugins(for: ctx.options).flatMa
 
 ## 10. CI ジョブ構成
 
-CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と merge_group で走る最小ゲート、`.github/workflows/nightly-full.yml` は毎朝 04:00 JST（`cron: '0 19 * * *'`）に master で 1 回走る集約バッチで、全件検証に加えて JS annotations evidence・mutation fuzzer・監査・kotlinx-io レーンなどのスケジュール系処理もすべてここに入る。`workflow_dispatch` で任意のブランチに対しても実行できる。Ubuntu 系ジョブは Swift 6.3、`SWIFT_XSWIFTC_FLAGS` による言語モード 6 + strict concurrency、`SWIFT_BUILD_SYSTEM=native` を共有する（kotlinx-io native / Apple candidate は macOS runner を使う）。
+CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と merge_group で走る最小ゲート、`.github/workflows/nightly-full.yml` は毎朝 04:00 JST（`cron: '0 19 * * *'`）に master で 1 回走る集約バッチで、全件検証に加えて JS annotations evidence・監査などのスケジュール系処理もすべてここに入る。`workflow_dispatch` で任意のブランチに対しても実行できる。Ubuntu 系ジョブは Swift 6.3、`SWIFT_XSWIFTC_FLAGS` による言語モード 6 + strict concurrency、`SWIFT_BUILD_SYSTEM=native` を共有する。
 
 `ci.yml`（ruleset の必須チェックは `CI gate` だけ）:
 
 | ジョブ | 内容 |
 |---|---|
-| `repository-checks` | Action pin 検証、`TODO.md` タスク ID 重複、fuzzer キーワード、テスト並列度設定、npm ci 限定チェック、Kotlin compiler archive 検証ポリシー、`jscpd --config .jscpd-ci.json`（閾値超過で失敗） |
+| `repository-checks` | Action pin 検証、`TODO.md` タスク ID 重複、テスト並列度設定、npm ci 限定チェック、Kotlin compiler archive 検証ポリシー、`jscpd --config .jscpd-ci.json`（閾値超過で失敗） |
 | `swift-checks` | 単一ジョブ `Build all targets`。`Scripts/build_swift_tests.sh` で全ターゲットのテストバンドルをビルドするだけで、テストは実行しない（`SmokeTests` は PR ゲートから外れ、nightly の `verify-core` shard 1 で実行する） |
 | `ci-gate` | 上記全ジョブの成功を集約する。ジョブを増減しても ruleset の変更は不要 |
 
@@ -442,15 +439,10 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 | `refactoring-metrics` | `Scripts/loc_report.sh`（artifact `refactoring-metrics-<run id>`） |
 | `build-release-kswiftc` | `swift build -c release --product kswiftc` を 1 回だけ実行し `kswiftc-release-<run id>` artifact にする |
 | `verify-js-annotations` | release `kswiftc` artifact を使い、JS annotation の fixture を 4 分割して source/artifact × O0/O2 で実行。artifact `js-annotations-evidence-<run id>-shard-<0–3>` |
-| `verify-diff` | release `kswiftc` を展開し、JDK 21 + kotlinc 2.4.20 で `Scripts/diff_kotlinc.sh` を O0 は 4 シャード、O2 は 8 シャードに分けて実行。O0 shard 1 は `Scripts/diff_diagnostics.sh` も実行。失敗時は `kotlinc-diff-regression-<run id>-<O0\|O2>-shard-<n>` artifact |
-| `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` マーカー付きケースを `kswiftc --emit jar` + `java -Xverify:all -cp` で実行し kotlinc 参照と diff。JVM stdlib jar を `Scripts/validate_jvm_stdlib.py` で静的検証。artifact `kotlinc-diff-jvm-<run id>` |
-| `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` マーカー付きケースを `kswiftc --target wasm32-wasi` + `node:wasi` / `wasmtime`（engine マトリクス）で実行し kotlinc 参照と diff。artifact `kotlinc-diff-wasm-<run id>-<engine>` |
-| `mutation-fuzzer` | `build-release-kswiftc` の release artifact を再利用し、`Scripts/mutate_diff_cases.py` でコミット済み crash corpus（`Tests/CrashCorpus`）を replay してから bounded fuzz を実行（seed 23023・64 ケース・900 秒）。artifact `nightly-mutation-fuzzer-<run id>` |
+| `verify-diff` | JDK 21 + kotlinc 2.4.20 と release `kswiftc` でドメインスイートを O0 / O2 で一度ずつ実行し、`compile_fail/` は両コンパイラの拒否一致を確認 |
+| `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` 付きスイートを kotlinc 参照と実行比較し、JVM stdlib jar も静的検証 |
+| `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` 付きスイートを `node:wasi` / `wasmtime` で kotlinc 参照と実行比較 |
 | `audits` | `build-debug-tests` のバンドルを `--skip-build` で再利用し、`Scripts/dead_code_audit.sh` と `DUMP_SURFACE=1` の `FictionAuditDumpTests` を実行。artifact `nightly-audits-<run id>` |
-| `kotlinx-io-reference` | `Scripts/kotlinx_io_upstream` の上流リファレンスを JVM（ubuntu-latest）と Native common/Apple（macos-26）で実行。artifact `kotlinx-io-reference-<kind>-<run id>` |
-| `kotlinx-io-apple-candidate` | macos-26 で Darwin SDK + brew LLVM を構成し、`kotlinx_io_upstream/apple/run_candidate.py` の Apple IO 候補ゲートを実行。artifact `io-apple-candidate-<run id>-<attempt>` |
-
-macOS runner 上での検証は `nightly-full.yml` の `kotlinx-io-reference`（native, macos-26）と `kotlinx-io-apple-candidate`（macos-26、brew LLVM + Darwin SDK を明示）が担う。
 
 セットアップアクション（`.github/actions/`）:
 - [`setup-self-hosted`](../.github/actions/setup-self-hosted/action.yml) — Linux / macOS ランナーの共通準備
@@ -458,7 +450,7 @@ macOS runner 上での検証は `nightly-full.yml` の `kotlinx-io-reference`（
 - [`setup-llvm`](../.github/actions/setup-llvm/action.yml) — `llvm-dev` を導入し `llvm-config` から `KSWIFTK_LLVM_DYLIB` 等を導出（`verify-self-hosted` のみ）
 - [`setup-swiftpm-cache`](../.github/actions/setup-swiftpm-cache/action.yml) — `.build` を actions/cache から復元。`swift-checks`（ci.yml）と `build-debug-tests` / `build-release-kswiftc`（nightly-full.yml）が `save: "false"`（restore-only）で使用し、バリアントごとに `fast` / `release-kswiftc` のキーを使う
 
-`setup-llvm` で LLVM を明示的に導入するのは `verify-self-hosted` と `mutation-fuzzer`（`kotlinx-io-apple-candidate` は brew の LLVM を `KSWIFTK_LLVM_DYLIB` に設定する）。`verify-diff` / `verify-jvm-diff` / `verify-wasm` は `setup-llvm` を使わず、release `kswiftc` が実行時に `KSWIFTK_LLVM_DYLIB` または既定候補パスから `libLLVM` を `dlopen` する（§2。WASM エミッタは LLVM 非依存）。
+`setup-llvm` で LLVM を明示的に導入するのは `verify-self-hosted`。`verify-diff` / `verify-jvm-diff` / `verify-wasm` は `setup-llvm` を使わず、release `kswiftc` が実行時に `KSWIFTK_LLVM_DYLIB` または既定候補パスから `libLLVM` を `dlopen` する（§2。WASM エミッタは LLVM 非依存）。
 
 ### ビルドとテスト実行の分離
 
@@ -478,7 +470,7 @@ CI では `swift-checks`（`ci.yml`）と `build-debug-tests` / `verify-core` / 
 
 ### CI 失敗時のデバッグ（短い手順）
 
-- **kotlinc diff が落ちた場合**: `verify-diff` ジョブの **Summary**（`Scripts/diff_kotlinc_ci_summary.sh` が生成）と **Artifacts**（`kotlinc-diff-regression-<run id>-shard-<n>`、TSV と失敗ケースディレクトリ）を確認。全文ログでは `FAIL ` で検索。`gh run view <id> --log-failed` だけでは、`continue-on-error` により diff 本体のステップが「失敗扱い」にならず **差分ログが出ない**ことがある。
+- **kotlinc diff が落ちた場合**: `verify-diff` / `verify-jvm-diff` / `verify-wasm` のジョブログで `FAIL ` と最初の compile / stdout 差分を確認する。
 - **テスト / スモーク**: 各 verify ジョブの Summary（"Reproduce hints"）にローカル再現用コマンドを記載。`jscpd` 失敗時も `repository-checks` の Summary を確認。
 
 ---
@@ -532,7 +524,7 @@ CI では `swift-checks`（`ci.yml`）と `build-debug-tests` / `verify-core` / 
 |---|---|---|
 | フェーズ単体テスト | `Tests/CompilerCore{Frontend,Sema,KIRLowering}Tests/{Phase}/`（Lexer/Parser/AST→Frontend、Sema、KIR/Lowering→KIRLowering） | `bash Scripts/swift_test.sh --filter {TestClass}` |
 | ゴールデンテスト | `Tests/CompilerCoreTests/GoldenCases/` | `bash Scripts/swift_test.sh --filter Golden` |
-| kotlinc 回帰テスト | `Scripts/diff_cases/*.kt` | `bash Scripts/diff_kotlinc.sh Scripts/diff_cases` |
+| kotlinc E2E 差分 | `Scripts/diff_cases/*.kt` と `compile_fail/` | `bash Scripts/diff_kotlinc.sh Scripts/diff_cases` |
 | Codegen 実行テスト (fixture) | `Tests/CompilerBackendTests/Fixtures/<領域>/<ケース>/{*.kt,expected.txt}` | `bash Scripts/swift_test.sh --filter CodegenBackendFixtureTests` |
 | E2E スモークテスト | `Tests/CompilerCoreTests/Integration/SmokeTests.swift` | `bash Scripts/swift_test.sh --filter SmokeTests` |
 

@@ -604,7 +604,6 @@ package struct KnownCompilerNames {
     let kotlinJvmJvmRecordFQName: [InternedString]
     let kotlinSuppressFQName: [InternedString]
     let kotlinOptInFQName: [InternedString]
-    let kotlinAnnotationAnnotationRetentionFQName: [InternedString]
     let javaUtilCollectionsPackageFQName: [InternedString]
     let javaUtilCollectionsNewSetFromMapFQName: [InternedString]
     let javaUtilCollectionsCheckedListFQName: [InternedString]
@@ -648,9 +647,6 @@ package struct KnownCompilerNames {
     let iterableSourceHOFNames: Set<InternedString>
     let primitiveArraySourceMemberNames: Set<InternedString>
     let arraySourceBackedNames: Set<InternedString>
-    let intRangeSourceBackedHOFNames: Set<InternedString>
-    let unsignedRangeSourceBackedHOFNames: Set<InternedString>
-    let supportedRangeMemberNames: Set<InternedString>
     let jvmSourceCollectionCalls: Set<InternedString>
     let sourceBackedCollectionMemberNames: Set<InternedString>
     let sourceBackedTrailingLambdaMemberNames: Set<InternedString>
@@ -1248,7 +1244,6 @@ package struct KnownCompilerNames {
         kotlinJvmJvmRecordFQName = ["kotlin", "jvm", "JvmRecord"].map(interner.intern)
         kotlinSuppressFQName = ["kotlin", "Suppress"].map(interner.intern)
         kotlinOptInFQName = ["kotlin", "OptIn"].map(interner.intern)
-        kotlinAnnotationAnnotationRetentionFQName = ["kotlin", "annotation", "AnnotationRetention"].map(interner.intern)
         javaUtilCollectionsPackageFQName = ["java", "util", "Collections"].map(interner.intern)
         javaUtilCollectionsNewSetFromMapFQName = ["java", "util", "Collections", "newSetFromMap"].map(interner.intern)
         javaUtilCollectionsCheckedListFQName = ["java", "util", "Collections", "checkedList"].map(interner.intern)
@@ -1442,42 +1437,6 @@ package struct KnownCompilerNames {
             // rejected, emitting an unresolved `_name` symbol that only failed at
             // link time (KUU-4453).
             "copyOf", "copyOfRange", "copyInto", "contains",
-        ].map { interner.intern($0) })
-        intRangeSourceBackedHOFNames = Set([
-            "toList", "average", "sorted",
-            "forEach", "map", "mapIndexed", "mapNotNull",
-            "filter", "filterIndexed", "filterNot",
-            "reduce", "reduceIndexed", "fold", "foldIndexed",
-            "find", "findLast",
-            "firstOrNull", "lastOrNull",
-            "any", "all", "none",
-            "chunked", "windowed",
-            "take", "drop",
-            "random", "randomOrNull",
-        ].map { interner.intern($0) })
-        unsignedRangeSourceBackedHOFNames = Set([
-            "map", "mapIndexed", "mapNotNull",
-            "filter", "filterIndexed", "filterNot",
-            "forEach",
-            "reduce", "reduceIndexed", "fold", "foldIndexed",
-            "find", "findLast",
-            "firstOrNull", "lastOrNull",
-            "any", "all", "none",
-            "chunked", "windowed", "take", "drop",
-            "isEmpty", "toList", "count", "sum", "reversed",
-            "sorted",
-        ].map { interner.intern($0) })
-        supportedRangeMemberNames = Set([
-            "start", "end", "endInclusive", "endExclusive", "first", "last", "count",
-            "toList", "forEach", "map", "mapIndexed", "mapNotNull",
-            "filter", "filterIndexed", "filterNot",
-            "reduce", "reduceIndexed", "fold", "foldIndexed",
-            "find", "findLast", "firstOrNull", "lastOrNull", "randomOrNull",
-            "any", "all", "none",
-            "chunked", "windowed",
-            "reversed", "step", "sum",
-            "random",
-            "take", "drop", "sorted",
         ].map { interner.intern($0) })
         jvmSourceCollectionCalls = Set([
             "groupBy", "associate", "associateBy", "associateWith", "partition", "zip", "zipWithNext", "joinToString",

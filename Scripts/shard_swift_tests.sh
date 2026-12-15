@@ -164,6 +164,8 @@ kswiftk_setup_compile_cache_env
 # Select the same build system used by build_swift_tests.sh.
 build_system_arg=()
 kswiftk_append_build_system_flag build_system_arg
+fast_build_list_args=()
+kswiftk_append_fast_build_flags fast_build_list_args "$SCRIPT_DIR/.." list
 
 # swiftbuild creates per-test-target products, so both `swift test list` and
 # `swift test` need to be told which product to load.
@@ -188,7 +190,7 @@ if [[ "$mode" == "dynamic" ]]; then
     # List everything and apply the requested shard prefix locally.
     test_list=""
     if ! test_list="$(
-        swift test list --skip-build "${list_product_arg[@]}" "${build_system_arg[@]}" \
+        swift test list --skip-build "${fast_build_list_args[@]}" "${list_product_arg[@]}" "${build_system_arg[@]}" \
             | awk -v filter="$list_filter" -v exclude="$list_exclude" \
                 '$0 ~ filter && (exclude == "" || $0 !~ exclude) { print }' \
             | sort

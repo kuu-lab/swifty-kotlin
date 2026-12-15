@@ -166,28 +166,13 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "NameBasedForLoopDestructuring",
-                emit: .executable,
-                outputPath: output,
-                frontendFlags: ["name-based-destructuring=complete"]
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout == "1,2\n3,4\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "NameBasedForLoopDestructuring",
+            expected: "1,2\n3,4\n",
+            frontendFlags: ["name-based-destructuring=complete"],
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -198,28 +183,13 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             for ((value, index) in arr.withIndex()) println("$value:$index")
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "NameBasedIndexedValueForLoopDestructuring",
-                emit: .executable,
-                outputPath: output,
-                frontendFlags: ["name-based-destructuring=complete"]
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout == "a:0\nb:1\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "NameBasedIndexedValueForLoopDestructuring",
+            expected: "a:0\nb:1\n",
+            frontendFlags: ["name-based-destructuring=complete"],
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -236,28 +206,13 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "NameBasedDestructuringPropertyAliases",
-                emit: .executable,
-                outputPath: output,
-                frontendFlags: ["name-based-destructuring=complete"]
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout == "OK,1\nOK,1\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "NameBasedDestructuringPropertyAliases",
+            expected: "OK,1\nOK,1\n",
+            frontendFlags: ["name-based-destructuring=complete"],
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -317,8 +272,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             f(listOf(0, 2, 4))
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "f", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -354,8 +308,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
@@ -379,8 +332,7 @@ struct CodegenBackendInterfaceIterableForLoopTests {
             }
         }
         """
-        let ctx = makeContextFromSource(source)
-        try runToLowering(ctx)
+        let ctx = try loweringContext(from: source, includeStdlib: true)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)

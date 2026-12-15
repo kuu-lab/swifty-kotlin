@@ -24,31 +24,49 @@ extension JVMProgramBuilder {
         }
         result.extraFields += fields + [enumValuesField(plan), enumEntriesField(plan)]
     }
+
+    private func enumEntryInitialization(
+        _ entry: EnumEntryDecl, in plan: JVMClassPlan
+    ) throws -> (owner: String, parameterTypes: [JVMValueType], parameters: [ValueParamDecl], binding: CallBinding?) {
+        let ownerName = sema.symbols.symbol(plan.symbol)!.fqName
+        let entrySymbol = sema.symbols.lookupAll(fqName: ownerName + [entry.name]).first {
+            sema.symbols.symbol($0)?.kind == .field
+        }
+        let body = entrySymbol.flatMap { classes[$0] }
+        let binding = entrySymbol.flatMap { sema.bindings.enumEntryConstructorBinding(for: $0) }
+        guard let initialization = LeanParser.planJVMEnumEntry(
+            owner: plan.symbol, name: entry.name, bodyOwner: body?.enumParent, bodyName: body?.enumEntry?.name,
+            bound: binding?.chosenCallee, primary: plan.constructors.first { $0.2 }?.0,
+            declared: plan.constructors.map(\.0)
+        ), let constructor = methods[initialization.constructor],
+           let parameters = sourceParameters[initialization.constructor] else {
+            throw JVMFrontendError(message: "Missing JVM enum entry constructor.", range: entry.range)
+        }
+        let owner = (initialization.usesEntryClass ? body : nil)?.name ?? plan.name
+        return (owner, constructor.parameters, parameters, binding)
+    }
+
     func enumMethods(_ plan: JVMClassPlan) throws -> [JVMFunction] {
         let type = JVMValueType.reference(plan.name, nullable: false), arrayType = enumValuesField(plan).type
-        let primary = plan.constructors.first { $0.2 }
-        guard let primary, methods[primary.0] != nil else { throw JVMFrontendError(message: "Missing JVM enum primary constructor.") }
         let b = try nominalBuilder(plan, name: "<clinit>", staticBody: true)
         let entries = plan.declaration!.enumEntries
         var values: [JVMValue] = []
         for (ordinal, entry) in entries.enumerated() {
             let name = context.interner.resolve(entry.name)
-            let child = classes.values.first { $0.enumParent == plan.symbol && $0.enumEntry?.name == entry.name }
-            let allocated = try b.value(.reference(child?.name ?? plan.name, nullable: false))
-            b.instructions.append(.allocate(allocated.type.referenceName!, allocated))
+            let initialization = try enumEntryInitialization(entry, in: plan)
+            let allocated = try b.value(.reference(initialization.owner, nullable: false))
+            b.instructions.append(.allocate(initialization.owner, allocated))
             var args = [try b.constant(.string(name), .string), try b.constant(.int(Int32(ordinal)), .int)]
-            let entrySymbol = sema.symbols.lookupAll(fqName: sema.symbols.symbol(plan.symbol)!.fqName + [entry.name]).first { sema.symbols.symbol($0)?.kind == .field }
-            let binding = entrySymbol.flatMap { sema.bindings.enumEntryConstructorBinding(for: $0) }
-            let constructorSymbol = binding?.chosenCallee ?? primary.0
-            guard plan.constructors.contains(where: { $0.0 == constructorSymbol }),
-                  let constructor = methods[constructorSymbol] else {
-                throw JVMFrontendError(message: "Missing JVM enum entry constructor.", range: entry.range)
-            }
-            let ordered = try b.arguments(entry.constructorArgs, binding: binding, parameters: constructor.parameters, declarations: sourceParameters[constructorSymbol])
+            let ordered = try b.arguments(
+                entry.constructorArgs, binding: initialization.binding, parameters: initialization.parameterTypes,
+                declarations: initialization.parameters
+            )
             args += ordered.values
-            if ordered.masks.contains(where: { $0 != 0 }) { args += try b.maskArguments(ordered.masks, constructor: true) }
+            if LeanParser.needsJVMEnumEntryDefaultArguments(ordered.masks) {
+                args += try b.maskArguments(ordered.masks, constructor: true)
+            }
             let params = args.map(\.type)
-            let ctor = JVMForeignMethod(owner: allocated.type.referenceName!, name: "<init>", descriptor: "(" + params.map(\.descriptor).joined() + ")V", parameters: params, result: allocated.type, isStatic: false, isInterface: false, isAbstract: false)
+            let ctor = JVMForeignMethod(owner: initialization.owner, name: "<init>", descriptor: "(" + params.map(\.descriptor).joined() + ")V", parameters: params, result: allocated.type, isStatic: false, isInterface: false, isAbstract: false)
             b.instructions += [.foreignCall(ctor, receiver: allocated, arguments: args, result: nil), .putStatic(enumField(plan, name: name), allocated)]
             values.append(allocated)
         }
@@ -148,22 +166,24 @@ extension JVMProgramBuilder {
         return function
     }
 
-    func emitEnumEntryConstructor(_ plan: JVMClassPlan) throws -> JVMFunction {
-        let parent = classes[plan.enumParent!]!, primary = parent.constructors.first { $0.2 }!
-        let params: [JVMValueType] = [.string, .int] + methods[primary.0]!.parameters
-        let b = try nominalBuilder(plan, name: "<init>", parameters: params)
-        let ctor = JVMForeignMethod(owner: parent.name, name: "<init>", descriptor: "(" + params.map(\.descriptor).joined() + ")V", parameters: params, result: .reference(parent.name, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
-        b.instructions.append(.foreignCall(ctor, receiver: b.thisValue, arguments: Array(b.locals.dropFirst()), result: nil))
-        b.scopes = [[:]]
-        try emitInitializers(plan, builder: b, object: b.thisValue!)
-        if !b.terminated { b.instructions.append(.returnValue(nil)) }
-        var f = b.finish(constructor: true); f.access = 0; return f
+    func emitEnumEntryConstructors(_ plan: JVMClassPlan) throws -> [JVMFunction] {
+        let parent = classes[plan.enumParent!]!
+        let initialization = try enumEntryInitialization(plan.enumEntry!, in: parent)
+        let params: [JVMValueType] = [.string, .int] + initialization.parameterTypes
+        let declarations = initialization.parameters
+        let direct = try emitEnumEntryConstructor(plan, parent: parent, parameters: params, access: 0)
+        guard declarations.contains(where: \.hasDefaultValue) else { return [direct] }
+        let masks = LeanDefaultMaskLayoutPlanner.wordCount(paramCount: declarations.count)
+        let marker = JVMValueType.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)
+        let defaults = try emitEnumEntryConstructor(
+            plan, parent: parent, parameters: params + Array(repeating: .int, count: masks) + [marker], access: 0x1000
+        )
+        return [direct, defaults]
     }
 
-    func emitEnumEntryDefaultConstructor(_ plan: JVMClassPlan) throws -> JVMFunction? {
-        let parent = classes[plan.enumParent!]!, primary = parent.constructors.first { $0.2 }!
-        guard primary.1.valueParams.contains(where: \.hasDefaultValue) else { return nil }
-        let params: [JVMValueType] = [.string, .int] + methods[primary.0]!.parameters + Array(repeating: .int, count: (primary.1.valueParams.count + 31) / 32) + [.reference("kotlin/jvm/internal/DefaultConstructorMarker", nullable: true)]
+    private func emitEnumEntryConstructor(
+        _ plan: JVMClassPlan, parent: JVMClassPlan, parameters params: [JVMValueType], access: UInt16
+    ) throws -> JVMFunction {
         let b = try nominalBuilder(plan, name: "<init>", parameters: params)
         let arguments = Array(b.locals.dropFirst())
         let ctor = JVMForeignMethod(owner: parent.name, name: "<init>", descriptor: "(" + params.map(\.descriptor).joined() + ")V", parameters: params, result: .reference(parent.name, nullable: false), isStatic: false, isInterface: false, isAbstract: false)
@@ -171,7 +191,7 @@ extension JVMProgramBuilder {
         b.scopes = [[:]]
         try emitInitializers(plan, builder: b, object: b.thisValue!)
         if !b.terminated { b.instructions.append(.returnValue(nil)) }
-        var f = b.finish(constructor: true); f.access = 0x1000; return f
+        var f = b.finish(constructor: true); f.access = access; return f
     }
 
     func enumRuntime() -> [JVMClass] {

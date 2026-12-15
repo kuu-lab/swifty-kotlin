@@ -402,393 +402,389 @@ struct AnnotationSemanticTests {
             """
         ]
 
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
-            try runSema(ctx)
-
-            do {
-                let samplePath = paths[0]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                let v0 = diagnostics.contains(where: isError)
-                #expect(v0, "Expected deprecated(error) diagnostic, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[1]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.isEmpty, "Expected deprecated(error) diagnostic to be suppressed, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[2]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.isEmpty, "Expected stdlib deprecation diagnostics to be suppressed, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[3]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                let v1 = diagnostics.contains(where: isWarning)
-                #expect(v1, "Expected deprecated(warning) diagnostic, got: \(sampleDiags)")
-                let v2 = diagnostics.contains(where: isError)
-                #expect(!v2, "Did not expect deprecated(error) diagnostic for default level")
-            }
-            do {
-                let samplePath = paths[4]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                let v3 = diagnostics.contains(where: isWarning)
-                #expect(v3, "Expected deprecated warning on companion call, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[5]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
-                let v4 = diagnostics.contains(where: isWarning)
-                #expect(v4, "Expected deprecated warning, got: \(sampleDiags)")
-                #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
-                #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi()'"])
-            }
-            do {
-                let samplePath = paths[6]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
-                #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
-                #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi()'"])
-            }
-            do {
-                let samplePath = paths[7]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
-                let v5 = diagnostics.contains(where: isError)
-                #expect(v5, "Expected deprecated error, got: \(sampleDiags)")
-                #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
-            }
-            do {
-                let samplePath = paths[8]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
-                #expect(!(diagnostics[0].message.contains("Replace with:")), "Did not expect replaceWith message, got: \(diagnostics[0].message)")
-                #expect(diagnostics[0].codeActions.isEmpty, "Did not expect code actions for empty replaceWith")
-            }
-            do {
-                let samplePath = paths[9]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.isEmpty, "Expected DeprecatedSinceKotlin target uses to be accepted, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[10]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected file-target diagnostic for DeprecatedSinceKotlin, got: \(sampleDiags)")
-                let v7 = diagnostics.allSatisfy(isError)
-                #expect(v7, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[11]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for toChar(), got: \(sampleDiags)")
-                let v8 = diagnostics.contains(where: isError)
-                #expect(v8, "Expected deprecated error for toChar(), got: \(sampleDiags)")
-                #expect(diagnostics[0].message.contains("toChar"), "Expected toChar() in message, got: \(diagnostics[0].message)")
-            }
-            do {
-                let samplePath = paths[12]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for subSequence(), got: \(sampleDiags)")
-                let v9 = diagnostics.contains(where: isWarning)
-                #expect(v9, "Expected deprecated warning for subSequence(), got: \(sampleDiags)")
-                #expect(diagnostics[0].message.contains("subSequence"), "Expected subSequence() in message, got: \(diagnostics[0].message)")
-            }
-            do {
-                let samplePath = paths[13]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for createTempDir(), got: \(sampleDiags)")
-                let v10 = diagnostics.contains(where: isError)
-                #expect(v10, "Expected deprecated error for createTempDir(), got: \(sampleDiags)")
-                #expect(diagnostics[0].message.contains("createTempDir"), "Expected createTempDir() in message, got: \(diagnostics[0].message)")
-            }
-            do {
-                let samplePath = paths[14]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" }
-
-                #expect(diagnostics.count == 1, "Expected exactly one unchecked-cast warning from unsuppressed function, got: \(diagnostics)")
-                let v11 = diagnostics.allSatisfy(isWarning)
-                #expect(v11, "Unchecked-cast diagnostics should be warnings")
-            }
-            do {
-                let samplePath = paths[15]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" }
-
-                #expect(diagnostics.count == 1, "Expected exactly one unchecked-cast warning from unsuppressed function, got: \(diagnostics)")
-                let v12 = diagnostics.allSatisfy(isWarning)
-                #expect(v12, "Unchecked-cast diagnostics should be warnings")
-            }
-            do {
-                let samplePath = paths[16]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                #expect(sampleDiags.isEmpty, "Expected AnnotationTarget smoke test to compile cleanly, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[17]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                #expect(sampleDiags.isEmpty, "Expected OverloadResolutionByLambdaReturnType smoke test to compile cleanly, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[18]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                #expect(sampleDiags.isEmpty, "Expected ExperimentalTypeInference smoke test to compile cleanly, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[19]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                #expect(sampleDiags.isEmpty, "Expected OptIn smoke test to compile cleanly, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[20]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                #expect(sampleDiags.isEmpty, "Expected SubclassOptInRequired smoke test to compile cleanly, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[21]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected one annotation-target diagnostic, got: \(sampleDiags)")
-                let v14 = diagnostics.allSatisfy(isError)
-                #expect(v14, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[22]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-CONTEXT-FN-TYPE" }
-
-                #expect(diagnostics.count == 1, "Expected one context-function-type diagnostic, got: \(sampleDiags)")
-                let v15 = diagnostics.allSatisfy(isError)
-                #expect(v15, "Context-function-type diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[23]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected class-only annotation target diagnostic, got: \(sampleDiags)")
-                let v17 = diagnostics.allSatisfy(isError)
-                #expect(v17, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[24]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.isEmpty, "Expected @MustUseReturnValues to be accepted on classes, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[25]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.isEmpty, "Expected @file:MustUseReturnValues to be accepted, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[26]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected file-or-class annotation target diagnostic, got: \(sampleDiags)")
-                let v19 = diagnostics.allSatisfy(isError)
-                #expect(v19, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[27]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.isEmpty, "Expected BuilderInference target uses to be accepted, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[28]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected class-target diagnostic for BuilderInference, got: \(sampleDiags)")
-                let v23 = diagnostics.allSatisfy(isError)
-                #expect(v23, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[29]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.isEmpty, "Expected @IgnorableReturnValue to be accepted on functions, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[30]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected function-only annotation target diagnostic, got: \(sampleDiags)")
-                let v25 = diagnostics.allSatisfy(isError)
-                #expect(v25, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[31]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected class-only annotation target diagnostic, got: \(sampleDiags)")
-                let v28 = diagnostics.allSatisfy(isError)
-                #expect(v28, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[32]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-
-                #expect(sampleDiags.isEmpty, "Expected ParameterName on a type use to compile, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[33]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected ParameterName to reject class use, got: \(sampleDiags)")
-                let v31 = diagnostics.allSatisfy(isError)
-                #expect(v31, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[34]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.isEmpty, "Expected PublishedApi declaration targets to be accepted, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[35]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected PublishedApi to reject file target, got: \(sampleDiags)")
-                let v34 = diagnostics.allSatisfy(isError)
-                #expect(v34, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[36]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
-
-                #expect(diagnostics.count == 1, "Expected DslMarker to reject regular class use, got: \(sampleDiags)")
-                let v35 = diagnostics.allSatisfy(isError)
-                #expect(v35, "Annotation-target diagnostics should be errors")
-            }
-            do {
-                let samplePath = paths[37]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                #expect(sampleDiags.isEmpty, "Expected custom DslMarker annotation to compile, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[38]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DATA-COPY-VISIBILITY" }
-
-                #expect(diagnostics.isEmpty, "Expected DATA_CLASS_COPY_VISIBILITY suppression alias to suppress diagnostic, got: \(sampleDiags)")
-            }
-            do {
-                let samplePath = paths[39]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 2, "Expected only unsuppressed error/warning diagnostics, got: \(sampleDiags)")
-                #expect(diagnostics.contains(where: isError), "Expected errorSince to promote the diagnostic, got: \(diagnostics)")
-                #expect(diagnostics.contains(where: isWarning), "Expected warningSince to retain a warning, got: \(diagnostics)")
-                #expect(diagnostics.contains(where: { $0.message.contains("sinceError") }))
-                #expect(diagnostics.contains(where: { $0.message.contains("sinceWarning") }))
-                #expect(!diagnostics.contains(where: { $0.message.contains("sinceFuture") }))
-                #expect(!diagnostics.contains(where: { $0.message.contains("sinceFutureWarningOnly") }))
-            }
-            do {
-                let samplePath = paths[40]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 2, "Expected two hidden deprecation diagnostics, got: \(sampleDiags)")
-                #expect(diagnostics.allSatisfy(isError), "Hidden-level deprecations should be errors, got: \(diagnostics)")
-            }
-            do {
-                let samplePath = paths[41]
-                let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
-
-                let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
-
-                #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for LEXICAL_ORDER, got: \(sampleDiags)")
-                #expect(diagnostics.allSatisfy(isError), "LEXICAL_ORDER should be a deprecation error, got: \(diagnostics)")
-            }
-
+        let ctx = try semaContext(from: sources, expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
+
+        do {
+            let samplePath = ctx.inputPath()
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            let v0 = diagnostics.contains(where: isError)
+            #expect(v0, "Expected deprecated(error) diagnostic, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(1)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.isEmpty, "Expected deprecated(error) diagnostic to be suppressed, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(2)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.isEmpty, "Expected stdlib deprecation diagnostics to be suppressed, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(3)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            let v1 = diagnostics.contains(where: isWarning)
+            #expect(v1, "Expected deprecated(warning) diagnostic, got: \(sampleDiags)")
+            let v2 = diagnostics.contains(where: isError)
+            #expect(!v2, "Did not expect deprecated(error) diagnostic for default level")
+        }
+        do {
+            let samplePath = ctx.inputPath(4)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            let v3 = diagnostics.contains(where: isWarning)
+            #expect(v3, "Expected deprecated warning on companion call, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(5)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
+            let v4 = diagnostics.contains(where: isWarning)
+            #expect(v4, "Expected deprecated warning, got: \(sampleDiags)")
+            #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
+            #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi()'"])
+        }
+        do {
+            let samplePath = ctx.inputPath(6)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
+            #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
+            #expect(diagnostics[0].codeActions.map(\.title) == ["Replace with 'newApi()'"])
+        }
+        do {
+            let samplePath = ctx.inputPath(7)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
+            let v5 = diagnostics.contains(where: isError)
+            #expect(v5, "Expected deprecated error, got: \(sampleDiags)")
+            #expect(diagnostics[0].message.contains("Replace with: newApi()"), "Expected replaceWith message, got: \(diagnostics[0].message)")
+        }
+        do {
+            let samplePath = ctx.inputPath(8)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic, got: \(sampleDiags)")
+            #expect(!(diagnostics[0].message.contains("Replace with:")), "Did not expect replaceWith message, got: \(diagnostics[0].message)")
+            #expect(diagnostics[0].codeActions.isEmpty, "Did not expect code actions for empty replaceWith")
+        }
+        do {
+            let samplePath = ctx.inputPath(9)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.isEmpty, "Expected DeprecatedSinceKotlin target uses to be accepted, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(10)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected file-target diagnostic for DeprecatedSinceKotlin, got: \(sampleDiags)")
+            let v7 = diagnostics.allSatisfy(isError)
+            #expect(v7, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(11)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for toChar(), got: \(sampleDiags)")
+            let v8 = diagnostics.contains(where: isError)
+            #expect(v8, "Expected deprecated error for toChar(), got: \(sampleDiags)")
+            #expect(diagnostics[0].message.contains("toChar"), "Expected toChar() in message, got: \(diagnostics[0].message)")
+        }
+        do {
+            let samplePath = ctx.inputPath(12)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for subSequence(), got: \(sampleDiags)")
+            let v9 = diagnostics.contains(where: isWarning)
+            #expect(v9, "Expected deprecated warning for subSequence(), got: \(sampleDiags)")
+            #expect(diagnostics[0].message.contains("subSequence"), "Expected subSequence() in message, got: \(diagnostics[0].message)")
+        }
+        do {
+            let samplePath = ctx.inputPath(13)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for createTempDir(), got: \(sampleDiags)")
+            let v10 = diagnostics.contains(where: isError)
+            #expect(v10, "Expected deprecated error for createTempDir(), got: \(sampleDiags)")
+            #expect(diagnostics[0].message.contains("createTempDir"), "Expected createTempDir() in message, got: \(diagnostics[0].message)")
+        }
+        do {
+            let samplePath = ctx.inputPath(14)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" }
+
+            #expect(diagnostics.count == 1, "Expected exactly one unchecked-cast warning from unsuppressed function, got: \(diagnostics)")
+            let v11 = diagnostics.allSatisfy(isWarning)
+            #expect(v11, "Unchecked-cast diagnostics should be warnings")
+        }
+        do {
+            let samplePath = ctx.inputPath(15)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-UNCHECKED-CAST" }
+
+            #expect(diagnostics.count == 1, "Expected exactly one unchecked-cast warning from unsuppressed function, got: \(diagnostics)")
+            let v12 = diagnostics.allSatisfy(isWarning)
+            #expect(v12, "Unchecked-cast diagnostics should be warnings")
+        }
+        do {
+            let samplePath = ctx.inputPath(16)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected AnnotationTarget smoke test to compile cleanly, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(17)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected OverloadResolutionByLambdaReturnType smoke test to compile cleanly, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(18)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected ExperimentalTypeInference smoke test to compile cleanly, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(19)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected OptIn smoke test to compile cleanly, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(20)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected SubclassOptInRequired smoke test to compile cleanly, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(21)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected one annotation-target diagnostic, got: \(sampleDiags)")
+            let v14 = diagnostics.allSatisfy(isError)
+            #expect(v14, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(22)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-CONTEXT-FN-TYPE" }
+
+            #expect(diagnostics.count == 1, "Expected one context-function-type diagnostic, got: \(sampleDiags)")
+            let v15 = diagnostics.allSatisfy(isError)
+            #expect(v15, "Context-function-type diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(23)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected class-only annotation target diagnostic, got: \(sampleDiags)")
+            let v17 = diagnostics.allSatisfy(isError)
+            #expect(v17, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(24)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.isEmpty, "Expected @MustUseReturnValues to be accepted on classes, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(25)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.isEmpty, "Expected @file:MustUseReturnValues to be accepted, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(26)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected file-or-class annotation target diagnostic, got: \(sampleDiags)")
+            let v19 = diagnostics.allSatisfy(isError)
+            #expect(v19, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(27)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.isEmpty, "Expected BuilderInference target uses to be accepted, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(28)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected class-target diagnostic for BuilderInference, got: \(sampleDiags)")
+            let v23 = diagnostics.allSatisfy(isError)
+            #expect(v23, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(29)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.isEmpty, "Expected @IgnorableReturnValue to be accepted on functions, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(30)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected function-only annotation target diagnostic, got: \(sampleDiags)")
+            let v25 = diagnostics.allSatisfy(isError)
+            #expect(v25, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(31)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected class-only annotation target diagnostic, got: \(sampleDiags)")
+            let v28 = diagnostics.allSatisfy(isError)
+            #expect(v28, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(32)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+
+            #expect(sampleDiags.isEmpty, "Expected ParameterName on a type use to compile, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(33)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected ParameterName to reject class use, got: \(sampleDiags)")
+            let v31 = diagnostics.allSatisfy(isError)
+            #expect(v31, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(34)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.isEmpty, "Expected PublishedApi declaration targets to be accepted, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(35)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected PublishedApi to reject file target, got: \(sampleDiags)")
+            let v34 = diagnostics.allSatisfy(isError)
+            #expect(v34, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(36)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }
+
+            #expect(diagnostics.count == 1, "Expected DslMarker to reject regular class use, got: \(sampleDiags)")
+            let v35 = diagnostics.allSatisfy(isError)
+            #expect(v35, "Annotation-target diagnostics should be errors")
+        }
+        do {
+            let samplePath = ctx.inputPath(37)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            #expect(sampleDiags.isEmpty, "Expected custom DslMarker annotation to compile, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(38)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DATA-COPY-VISIBILITY" }
+
+            #expect(diagnostics.isEmpty, "Expected DATA_CLASS_COPY_VISIBILITY suppression alias to suppress diagnostic, got: \(sampleDiags)")
+        }
+        do {
+            let samplePath = ctx.inputPath(39)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 2, "Expected only unsuppressed error/warning diagnostics, got: \(sampleDiags)")
+            #expect(diagnostics.contains(where: isError), "Expected errorSince to promote the diagnostic, got: \(diagnostics)")
+            #expect(diagnostics.contains(where: isWarning), "Expected warningSince to retain a warning, got: \(diagnostics)")
+            #expect(diagnostics.contains(where: { $0.message.contains("sinceError") }))
+            #expect(diagnostics.contains(where: { $0.message.contains("sinceWarning") }))
+            #expect(!diagnostics.contains(where: { $0.message.contains("sinceFuture") }))
+            #expect(!diagnostics.contains(where: { $0.message.contains("sinceFutureWarningOnly") }))
+        }
+        do {
+            let samplePath = ctx.inputPath(40)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 2, "Expected two hidden deprecation diagnostics, got: \(sampleDiags)")
+            #expect(diagnostics.allSatisfy(isError), "Hidden-level deprecations should be errors, got: \(diagnostics)")
+        }
+        do {
+            let samplePath = ctx.inputPath(41)
+            let sampleDiags = diagnosticsForPath(samplePath, in: ctx)
+
+            let diagnostics = sampleDiags.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+
+            #expect(diagnostics.count == 1, "Expected one deprecated diagnostic for LEXICAL_ORDER, got: \(sampleDiags)")
+            #expect(diagnostics.allSatisfy(isError), "LEXICAL_ORDER should be a deprecation error, got: \(diagnostics)")
         }
     }
 
@@ -846,7 +842,7 @@ struct AnnotationSemanticTests {
         ]
 
         try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
 
             let sema = try #require(ctx.sema)

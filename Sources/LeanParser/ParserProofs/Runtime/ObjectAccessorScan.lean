@@ -15,6 +15,7 @@ structure Input where
 structure Result where
   position : UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨UInt64.ofNat (oaScan (input.tokens.toList.map UInt64.toNat) input.startIndex.toNat (input.allowIncomplete != 0))⟩
 

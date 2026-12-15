@@ -8,6 +8,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testInheritedToStringVirtualCallUsesRegisteredAnySlotABI() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         open class Base {
             override fun toString(): String = "base"
@@ -24,15 +25,19 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source, moduleName: "KUU3214InheritedToStringArtifact")
-        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "child\nchild\nbase\n"
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3214InheritedToStringArtifact",
+            expected: "child\nchild\nbase\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
         )
     }
 
     @Test
     func testDelegatedToStringThroughDeepInterfaceHierarchy() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         interface Node
 
@@ -84,8 +89,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source, moduleName: "KUU3214DelegatedToStringArtifact")
-        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "OK\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3214DelegatedToStringArtifact",
+            expected: "OK\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }

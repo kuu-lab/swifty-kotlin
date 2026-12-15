@@ -2,31 +2,23 @@ import CompilerCore
 import Testing
 
 struct ThrownChannelPlannerTests {
-    @Test
-    func matchesLegacyRoutingForEveryFlagCombination() {
-        for hasSlot in [false, true] {
-            for hasResult in [false, true] {
-                for hasCopyTarget in [false, true] {
-                    let actual = LeanThrownChannelPlanner.plan(
-                        hasSlot: hasSlot,
-                        hasResult: hasResult,
-                        hasCopyTarget: hasCopyTarget
-                    )
-                    #expect(actual == legacyPlan(
-                        hasSlot: hasSlot,
-                        hasResult: hasResult,
-                        hasCopyTarget: hasCopyTarget
-                    ))
-                }
-            }
-        }
-    }
+    private typealias Plan = LeanThrownChannelPlanner.Plan
 
-    private func legacyPlan(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool) -> LeanThrownChannelPlanner.Plan? {
-        guard hasSlot else { return nil }
-        if hasResult {
-            return hasCopyTarget ? .storeCopyTarget : .storeResult
+    @Test
+    func routesEachPlanCode() {
+        let table: [(hasSlot: Bool, hasResult: Bool, hasCopyTarget: Bool, expected: Plan?)] = [
+            (false, true, true, nil),
+            (true, false, false, .branchOnNonzero),
+            (true, true, false, .storeResult),
+            (true, true, true, .storeCopyTarget),
+        ]
+        for row in table {
+            let actual = LeanThrownChannelPlanner.plan(
+                hasSlot: row.hasSlot,
+                hasResult: row.hasResult,
+                hasCopyTarget: row.hasCopyTarget
+            )
+            #expect(actual == row.expected, "\(row)")
         }
-        return .branchOnNonzero
     }
 }

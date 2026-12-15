@@ -7,34 +7,21 @@ import Testing
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func weakReferenceGetPreservesClassTypeArgument(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let source = """
-            import java.lang.ref.WeakReference
+        let source = """
+        import java.lang.ref.WeakReference
 
-            fun main() {
-                val typed: WeakReference<String> = WeakReference("typed")
-                val value: String? = typed.get()
-                println(value?.length)
-                val payload = "hello"
-                val inferred = WeakReference(payload)
-                println(inferred.get()?.length)
-                typed.clear()
-                println(typed.get() == null)
-            }
-            """
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
-            let appArguments = mode == .jvmJar
-                ? ["-jar", artifact.path]
-                : ["-cp", artifact.path, "HelloKt"]
-            let execution = try java(appArguments)
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "5\n5\ntrue\n")
-            #expect(execution.stderr.isEmpty)
+        fun main() {
+            val typed: WeakReference<String> = WeakReference("typed")
+            val value: String? = typed.get()
+            println(value?.length)
+            val payload = "hello"
+            val inferred = WeakReference(payload)
+            println(inferred.get()?.length)
+            typed.clear()
+            println(typed.get() == null)
         }
+        """
+        try assertJVMOutput(source, expected: "5\n5\ntrue\n", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -67,15 +54,7 @@ extension JVMBackendTests {
                 println(c.get())
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [dependency])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + dependency, "HelloKt"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "41\n7\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "41\n7\n", mode: mode, classpath: [dependency], useJarLauncher: false)
         }
     }
 
@@ -105,15 +84,7 @@ extension JVMBackendTests {
                 println(v.read())
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [dependency])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + dependency, "HelloKt"])
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == "hello\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "hello\n", mode: mode, classpath: [dependency], useJarLauncher: false)
         }
     }
 }

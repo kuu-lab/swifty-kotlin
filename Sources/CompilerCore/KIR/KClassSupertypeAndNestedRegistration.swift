@@ -4,66 +4,23 @@ func kclassSupertypeDisplayNamesJoined(
     interner: StringInterner
 ) -> String? {
     guard let symbol = sema.symbols.symbol(symbolID) else { return nil }
-    let fqName = symbol.fqName.map { interner.resolve($0) }.joined(separator: ".")
-    if fqName == "kotlin.Any" {
-        return nil
-    }
-    if symbol.kind == .annotationClass {
-        // kotlin-reflect reports annotation classes as extending
-        // kotlin.Annotation and kotlin.Any regardless of the Sema-recorded
-        // implicit Any edge.
-        return "kotlin.Annotation|kotlin.Any"
-    }
-
-    var entries: [(display: String, isClassKind: Bool)] = []
-    for superSymbolID in sema.symbols.directSupertypes(for: symbolID) {
-        guard let superSymbol = sema.symbols.symbol(superSymbolID),
+    let entries: [(display: String, isClass: Bool)] = sema.symbols.directSupertypes(for: symbolID).compactMap {
+        guard let superSymbol = sema.symbols.symbol($0),
               let display = kclassSupertypeDisplayName(
                   child: symbolID,
                   superSymbol: superSymbol,
                   sema: sema,
                   interner: interner
-              ),
-              !display.isEmpty,
-              !entries.contains(where: { $0.display == display })
-        else { continue }
-        entries.append((display, superSymbol.kind == .class))
+              )
+        else { return nil }
+        return (display, superSymbol.kind == .class)
     }
-
-    switch symbol.kind {
-    case .enumClass:
-        if !entries.contains(where: { $0.display.hasPrefix("kotlin.Enum") }) {
-            let enumArg = fqName.isEmpty ? interner.resolve(symbol.name) : fqName
-            entries.insert(("kotlin.Enum<\(enumArg)>", true), at: 0)
-        }
-    case .interface:
-        if !entries.contains(where: { $0.display == "kotlin.Any" }) {
-            entries.append(("kotlin.Any", true))
-        }
-    default:
-        if entries.isEmpty {
-            entries = [("kotlin.Any", true)]
-        } else {
-            let hasRealClassSuper = entries.contains {
-                $0.isClassKind && $0.display != "kotlin.Any"
-            }
-            if hasRealClassSuper {
-                // JVM lists kotlin.Any only when it is the direct superclass.
-                entries.removeAll { $0.display == "kotlin.Any" }
-            } else if !entries.contains(where: { $0.display == "kotlin.Any" }) {
-                entries.append(("kotlin.Any", true))
-            }
-        }
-    }
-
-    // kotlin-reflect always lists the implicit kotlin.Any last, after declared
-    // supertypes; Sema may record its implicit Any edge ahead of declared
-    // interfaces, so normalize it to the trailing position.
-    if let anyIndex = entries.firstIndex(where: { $0.display == "kotlin.Any" }),
-       anyIndex != entries.count - 1 {
-        entries.append(entries.remove(at: anyIndex))
-    }
-    return entries.map(\.display).joined(separator: "|")
+    return LeanParser.kclassSupertypesJoined(
+        kind: symbol.kind,
+        qualifiedName: symbol.fqName.map { interner.resolve($0) }.joined(separator: "."),
+        simpleName: interner.resolve(symbol.name),
+        entries: entries
+    )
 }
 
 private func kclassSupertypeDisplayName(

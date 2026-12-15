@@ -32,16 +32,16 @@ extension StdlibArtifactRegressionTests {
             (artifact, .O2),
         ]
         for (library, level) in lanes {
-            let result = try runStdlibArtifact(
-                source: source,
+            try assertKotlinExecutableOutput(
+                source,
                 moduleName: "JavaClassDeclaredConstructors",
-                useArtifact: false,
+                expected: "OK\nOK\n",
+                expectEmptyStderr: true,
+                optLevel: level,
                 stdlibLibraryPath: library,
-                optLevel: level
+                allowDefaultStdlibLibrary: false,
+                requireNoDiagnosticErrors: true
             )
-            #expect(result.exitCode == 0)
-            #expect(result.stderr.isEmpty)
-            #expect(result.stdout == "OK\nOK\n")
         }
     }
 }

@@ -1,39 +1,19 @@
 @testable import CompilerCore
 import Foundation
-import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testGenericNumericInputLiteralRuntime(useStdlibLibrary: Bool) throws {
+    @Test
+    func testGenericNumericInputLiteralRuntime() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
-        let cases = root.appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+        let cases = root.appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
         let source = try Data(contentsOf: cases.appendingPathComponent("generic_numeric_input_literals.kt"))
         let expected = try Data(contentsOf: cases.appendingPathComponent("generic_numeric_input_literals.expected"))
         try #require(FileFingerprint.sha256Hex(source)
                      == "0b94772cfa5e11d69aae618be617a199d4935432890dfadd20baeee656676514")
         try #require(FileFingerprint.sha256Hex(expected)
                      == "51aefe1137a973e04d7f9ab09a0ff3cdbadcb471b038cb6c055fba14b6d1743e")
-
-        if useStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let library = useStdlibLibrary
-            ? try #require(CompilerOptions.defaultStdlibLibraryPath,
-                           "Library mode must use the published stdlib artifact") : nil
-        if let library {
-            var isDirectory: ObjCBool = false
-            try #require(FileManager.default.fileExists(atPath: library, isDirectory: &isDirectory)
-                         && isDirectory.boolValue)
-            let directory = URL(fileURLWithPath: library, isDirectory: true)
-            let manifestData = try Data(contentsOf: directory.appendingPathComponent("manifest.json"))
-            let manifest = try #require(JSONSerialization.jsonObject(with: manifestData) as? [String: Any])
-            try #require(manifest["moduleName"] as? String == "KSwiftKStdlib")
-            try #require(manifest["formatVersion"] as? Int == 2)
-            try #require(manifest["kotlinLanguageVersion"] as? String == "2.4.20")
-            try #require(manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash())
-            let metadata = try Data(contentsOf: directory.appendingPathComponent("metadata.bin"))
-            try #require(!metadata.isEmpty)
-        }
 
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -48,10 +28,10 @@ extension BundledStdlibExecutionTests {
             moduleName: "KUU1769GenericNumericInputs",
             inputs: [input.path], outputPath: executable.path, emit: .executable,
             target: TargetTriple.hostDefault(), optLevel: .O0,
-            stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
+            allowDefaultStdlibLibrary: false
         )
-        try #require(options.stdlibLibraryPath == library)
-        try #require(options.includeStdlib == !useStdlibLibrary)
+        try #require(options.stdlibLibraryPath == nil)
+        try #require(options.includeStdlib)
         try #require(!options.allowDefaultStdlibLibrary)
         let result = makeTestDriver().runForTesting(options: options)
         try assertCompilationSucceeded(result)

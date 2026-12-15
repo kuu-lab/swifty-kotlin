@@ -45,7 +45,7 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nLRtrue\ntrue\ntrue\nfalse\nfalse\ntrue\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nLRtrue\ntrue\ntrue\nfalse\nfalse\ntrue\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])

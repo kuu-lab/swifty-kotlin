@@ -31,7 +31,8 @@ extension JVMBackendTests {
             """.write(to: root.appendingPathComponent("Library.kt"), atomically: true, encoding: .utf8)
             _ = try jvmTool("kotlinc", ["Library.kt", "-d", "library.jar"], root: root)
             let library = root.appendingPathComponent("library.jar").path
-            let result = try compile("""
+            try assertJVMOutputInWorkspace(
+                """
             import dependency.Report
             import dependency.Settings
             import dependency.configure
@@ -44,11 +45,13 @@ extension JVMBackendTests {
                 println(greeting())
                 println(Settings().label())
             }
-            """, root: root, mode: .jvmJar, classpath: [library])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(["-cp", root.appendingPathComponent("hello.jar").path + ":" + library + ":" + m11Runtime(), "HelloKt"])
-            #expect(execution.stdout == "true\ntrue\nHello, world\ndisabled\n")
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: "true\ntrue\nHello, world\ndisabled\n",
+                classpath: [library],
+                runtimeClasspath: m11Runtime().components(separatedBy: ":"),
+                useJarLauncher: false
+            )
         }
     }
 }

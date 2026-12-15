@@ -30,14 +30,13 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func genericLocalFunctionAcceptsExplicitTypeArgumentsAndShadowsEnumIntrinsic() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         enum class Color { RED, GREEN, BLUE }
         fun main() {
             fun <T : Enum<T>> enumValueOf(name: String): String = "LOCAL:$name"
             println(enumValueOf<Color>("BLUE"))
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
         let ast = try #require(ctx.ast)
@@ -54,7 +53,7 @@ struct LocalExtensionFunctionTests {
         let binding = try #require(sema.bindings.callBindings.values.first {
             $0.chosenCallee == symbol
         })
-        let colorSymbol = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Color")]))
+        let colorSymbol = try #require(ctx.symbol("Color"))
         let colorType = sema.types.make(.classType(ClassType(
             classSymbol: colorSymbol,
             args: [],
@@ -65,7 +64,7 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func localFunctionParametersRequireExplicitTypes() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             fun foo(x) {
                 fun bar(y) {
@@ -73,8 +72,7 @@ struct LocalExtensionFunctionTests {
                 }
             }
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0033", atLeast: true)], includeStdlib: true)
 
         let missingTypeDiagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-0033"
@@ -84,18 +82,17 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func anonymousFunctionParametersCanUseTheExpectedFunctionType() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(): (Int) -> Int {
             return fun(value) { return value + 1 }
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func localInterfaceExtensionsResolveInRegularAndSuspendFunctions() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface Src {
             val size: Long
             val buffer: ByteArray
@@ -115,8 +112,7 @@ struct LocalExtensionFunctionTests {
             fun Src.helper2(): Long = size
             val z = s.helper2()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -140,7 +136,7 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func nestedExtensionAndShadowedParameterDoNotCaptureOuterReceiver() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         interface Src { val size: Long }
         fun Src.outer(s: Src): Long {
             fun independent(s: Src): Long {
@@ -153,8 +149,7 @@ struct LocalExtensionFunctionTests {
             fun read(): Long = size
             return read()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -172,13 +167,12 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func receiverSurvivesParsingAndBindsThis() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe(): Int {
             fun Int.twice(): Int = this * 2
             return 3.twice()
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -242,14 +236,15 @@ struct LocalExtensionFunctionTests {
         """,
     ])
     func acceptsLocalExtensionReceivers(source: String) throws {
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
     func localNullablePrimitiveOperatorWinsInsideImplicitLambda() throws {
-        try withTemporaryFile(contents: """
+        let ctx = try kirContext(
+            from: """
         infix operator fun Int?.plus(a: Int): Int = -100
         fun foo(f: (Int?) -> Int): Int = f(0)
         fun box(): Int {
@@ -258,32 +253,30 @@ struct LocalExtensionFunctionTests {
             if (foo { it plus 1 } != 3) return -2
             return 0
         }
-        """) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        """,
+            includeStdlib: false
+        )
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-            let localPlus = try #require(localFunctionSymbol(
-                named: ctx.interner.intern("plus"),
-                in: ast,
-                sema: sema
-            ))
-            let localPlusCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == localPlus }
-            #expect(localPlusCalls.count == 2, "Both operator and infix syntax should bind the local plus: \(localPlusCalls)")
-        }
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let localPlus = try #require(localFunctionSymbol(
+            named: ctx.interner.intern("plus"),
+            in: ast,
+            sema: sema
+        ))
+        let localPlusCalls = sema.bindings.callBindings.values.filter { $0.chosenCallee == localPlus }
+        #expect(localPlusCalls.count == 2, "Both operator and infix syntax should bind the local plus: \(localPlusCalls)")
     }
 
     @Test
     func liftedCallPassesCaptureBeforeReceiverAndValueParameters() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun probe(base: Int): Int {
             fun Int.add(extra: Int): Int = base + this + extra
             return 3.add(4)
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let sema = try #require(ctx.sema)
@@ -305,35 +298,32 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func ordinaryLocalFunctionStillRejectsThisOutsideReceiverScope() throws {
-        let ctx = makeContextFromSource("fun probe() { fun invalid(): Int = this }")
-        try runSema(ctx)
+        let ctx = try semaContext(from: "fun probe() { fun invalid(): Int = this }", expecting: [.anySeverity("KSWIFTK-SEMA-0051", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
 
     @Test
     func localExtensionIsNotVisibleOutsideItsDeclarationScope() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun declare() {
             fun Int.localOnly(): Int = this
             println(2.localOnly())
         }
         fun probe(): Int = 3.localOnly()
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
 
     @Test
     func applicableMemberStillShadowsLocalExtension() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class Choice { fun select(): Int = 30 }
         fun probe(): Int {
             fun Choice.select(): Int = 99
             return Choice().select()
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -343,22 +333,21 @@ struct LocalExtensionFunctionTests {
         })
         let local = try #require(sema.bindings.identifierSymbol(for: ExprID(rawValue: Int32(localID))))
         #expect(!sema.bindings.callBindings.values.contains { $0.chosenCallee == local })
-        let choice = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Choice")]))
-        let member = try #require(sema.symbols.lookup(fqName: ["Choice", "select"].map(ctx.interner.intern)))
+        let choice = try #require(ctx.symbol("Choice"))
+        let member = try #require(ctx.symbol("Choice.select"))
         #expect(sema.symbols.parentSymbol(for: member) == choice)
         #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == member })
     }
 
     @Test
     func localExtensionIsConsideredWhenMemberIsInapplicable() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Choice { fun select(text: String): Int = 40 }
         fun probe(): Int {
             fun Choice.select(n: Int): Int = n + 1
             return Choice().select(2)
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -421,15 +410,14 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func localExtensionOnClassReceiverInvokesThroughLexicalCallee() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class OuterDelegate
         fun ordinaryLocalCall() {
             fun OuterDelegate.read(): Int = 4
             println(OuterDelegate().read())
             OuterDelegate().read()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -443,26 +431,24 @@ struct LocalExtensionFunctionTests {
 
     @Test
     func localExtensionInvocationPreservesBareNameRejection() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         class OuterDelegate
         fun probe() {
             fun OuterDelegate.read(): Int = 4
             val reference = OuterDelegate().read
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.anySeverity("KSWIFTK-SEMA-0309", atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0309" })
     }
 
     @Test
     func bareLocalExtensionReferenceIsRejectedWithoutThisDiagnostic() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         fun probe() {
             fun Int.twice(): Int = this * 2
             val reference = ::twice
         }
-        """)
-        try runSema(ctx)
+        """, expecting: [.error(atLeast: true)], includeStdlib: true)
         #expect(ctx.diagnostics.hasError)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0051" })
     }
@@ -496,7 +482,7 @@ struct LocalExtensionFunctionTests {
         // body (`f() { } + x` continues only on the same line). The parser used
         // to swallow the newline `+x`/`-x` into the preceding declaration, so
         // no unary expression was built and the local `operator fun` never ran.
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runToKIR(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
@@ -523,14 +509,13 @@ struct LocalExtensionFunctionTests {
         // function value. Declared in the same block as a same-named
         // `String.() -> Boolean` local, `"1".foo()` must bind the function —
         // Kotlin prints `true`, while invoking the value prints `false`.
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun probe(): Boolean {
             val foo: String.() -> Boolean = { false }
             fun String.foo(): Boolean { return true }
             return "1".foo()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -549,14 +534,13 @@ struct LocalExtensionFunctionTests {
         // function type sit on the same implicit-receiver tier, where the
         // declaration wins (`B.test3` in the Kotlin `extensionFunInvoke`
         // test prints `true`).
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         class Box {
             val foo: String.() -> Boolean = { false }
             fun String.foo(): Boolean = true
             fun probe(): Boolean = "1".foo()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -574,7 +558,7 @@ struct LocalExtensionFunctionTests {
         // KUU-3791: a local extension function declared inside a deeper
         // lexical level still wins over a `val` in an enclosing scope —
         // `"1".foo()` binds the function, not the outer callable value.
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun probe(): Boolean {
             val foo: String.() -> Boolean = { false }
             fun inner(): Boolean {
@@ -583,8 +567,7 @@ struct LocalExtensionFunctionTests {
             }
             return inner()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -603,7 +586,7 @@ struct LocalExtensionFunctionTests {
         // a nested body shadows an outer local extension function, so
         // `"1".foo()` keeps invoking the value (`false`) instead of binding
         // the function.
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun probe(): Boolean {
             fun String.foo(): Boolean = true
             fun inner(): Boolean {
@@ -612,8 +595,7 @@ struct LocalExtensionFunctionTests {
             }
             return inner()
         }
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

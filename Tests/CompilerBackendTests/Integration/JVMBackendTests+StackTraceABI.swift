@@ -32,11 +32,7 @@ extension JVMBackendTests {
             #expect(precompiled.exitCode == 0, "\(precompiled.stderr)")
             #expect(precompiled.stdout == reference.stdout)
 
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [(file, source)], name: "candidate.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let candidate = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "StackTraceProbeKt"])
-            #expect(candidate.exitCode == 0, "\(candidate.stderr)")
-            #expect(candidate.stdout == reference.stdout)
+            try assertJVMAppOutput(root: root, sources: [(file, source)], name: "candidate.jar", classpath: [own.path], mainClass: "StackTraceProbeKt", expected: reference.stdout)
         }
     }
 }

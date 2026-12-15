@@ -317,7 +317,7 @@ struct GoldenHarnessFixtureOwnedRenderingTests {
     /// bindings.
     @Test
     func renderingLeavesSemaStateUnmodified() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
         package sample
 
         data class Name(val value: String)
@@ -327,8 +327,7 @@ struct GoldenHarnessFixtureOwnedRenderingTests {
             n.copy("b")
             val listed = listOf(n)
         }
-        """)
-        try runSema(ctx)
+        """, includeStdlib: true)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let sourceFileID = try #require(ctx.sourceManager.fileIDs().first {

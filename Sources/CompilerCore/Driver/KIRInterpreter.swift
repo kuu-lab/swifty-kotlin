@@ -46,6 +46,31 @@ private enum IValue: Equatable {
     case string(String)
     case unit
     case null
+
+    var equalityOperand: (kind: UInt8, bits: UInt64) {
+        switch self {
+        case .null: (0, 0)
+        case let .int(value): (1, UInt64(bitPattern: value))
+        case .string, .unit: (2, 0)
+        }
+    }
+}
+
+private enum InterpreterComparison: UInt8 {
+    case boxedFloat = 0
+    case boxedDouble = 1
+    case nullableBoxedFloat = 2
+    case nullableBoxedDouble = 3
+    case nullablePrimitiveEqual = 4
+    case nullablePrimitiveNotEqual = 5
+}
+
+private enum InterpreterComparisonOutcome: UInt8 {
+    case unequal = 0
+    case equal = 1
+    case expectedInteger = 2
+    case hostEquality = 3
+    case hostInequality = 4
 }
 
 private struct InterpreterBail: Error {
@@ -177,7 +202,7 @@ final class KIRInterpreterEngine {
         case let .failure(reason):
             return reason
         case .unavailable:
-            return analyzeLegacy(entry: entry)
+            preconditionFailure("Lean interpreter graph analysis could not encode or decode this module")
         }
     }
 
@@ -290,45 +315,6 @@ final class KIRInterpreterEngine {
         default:
             return nil
         }
-    }
-
-    private func analyzeLegacy(entry: KIRFunction) -> String? {
-        var visited: Set<SymbolID> = [entry.symbol]
-        var worklist = [entry]
-        while let function = worklist.popLast() {
-            let name = interner.resolve(function.name)
-            if function.isSuspend { return "suspend function \(name)" }
-            let paramSymbols = Set(function.params.map(\.symbol))
-            for instruction in function.body {
-                switch instruction {
-                case .nop, .beginBlock, .endBlock, .label, .jump, .jumpIfEqual, .jumpIfNotNull,
-                     .copy, .returnUnit, .returnValue:
-                    break
-                case let .constValue(_, value):
-                    switch value {
-                    case .intLiteral, .longLiteral, .boolLiteral, .stringLiteral, .charLiteral, .unit, .null:
-                        break
-                    case let .symbolRef(symbol) where paramSymbols.contains(symbol) || globalSymbols.contains(symbol):
-                        break
-                    default:
-                        return "constant \(value) in \(name)"
-                    }
-                case let .loadGlobal(_, symbol), let .storeGlobal(_, symbol):
-                    guard globalSymbols.contains(symbol) else { return "external global in \(name)" }
-                case let .call(symbol, callee, _, _, _, _, isSuperCall, _):
-                    guard !isSuperCall else { return "super call in \(name)" }
-                    guard let resolved = resolveCallee(symbol: symbol, name: callee) else {
-                        return "call to \(interner.resolve(callee)) in \(name)"
-                    }
-                    if case let .user(target) = resolved, visited.insert(target.symbol).inserted {
-                        worklist.append(target)
-                    }
-                default:
-                    return "instruction \(instruction) in \(name)"
-                }
-            }
-        }
-        return nil
     }
 
     private func labelIndex(for function: KIRFunction) -> [Int32: Int] {
@@ -467,8 +453,50 @@ final class KIRInterpreterEngine {
             }
             return v
         }
-        func narrow32(_ v: Int64) -> Int64 { Int64(Int32(truncatingIfNeeded: v)) }
         func flag(_ condition: Bool) -> IValue { .int(condition ? 1 : 0) }
+        func compare(_ comparison: InterpreterComparison, peerFlag: Int64 = 0) throws -> IValue {
+            let lhs = args[0].equalityOperand
+            let rhs = args[1].equalityOperand
+            let input = InterpreterEqualityInput(
+                comparison: comparison.rawValue,
+                lhsKind: lhs.kind,
+                rhsKind: rhs.kind,
+                lhsBits: lhs.bits,
+                rhsBits: rhs.bits,
+                peerFlag: UInt64(bitPattern: peerFlag)
+            )
+            guard let result = LeanParser.bindings?.scalars.interpreterEquality.call(input),
+                  let outcome = InterpreterComparisonOutcome(rawValue: result.outcome)
+            else {
+                throw InterpreterBail(reason: "\(name): Lean equality unavailable")
+            }
+            switch outcome {
+            case .unequal: return flag(false)
+            case .equal: return flag(true)
+            case .expectedInteger: throw InterpreterBail(reason: "\(name): expected integer operand")
+            case .hostEquality: return flag(args[0] == args[1])
+            case .hostInequality: return flag(args[0] != args[1])
+            }
+        }
+
+        func evaluateInteger(
+            _ operation: LeanParser.IntegerOperation,
+            width: LeanParser.IntegerWidth = .int64,
+            unary: Bool = false
+        ) throws -> IValue {
+            let lhs = try int(0)
+            let rhs = unary ? 0 : try int(1)
+            do {
+                return .int(try LeanParser.evaluateFixedWidthInteger(
+                    width: width, operation: operation, lhs: lhs, rhs: rhs
+                ))
+            } catch {
+                switch error {
+                case .divisionByZero: throw InterpreterBail(reason: "division by zero")
+                case .unavailable: throw InterpreterBail(reason: "\(name): Lean integer arithmetic unavailable")
+                }
+            }
+        }
 
         switch name {
         case "kk_unbox_int_static", "kk_unbox_bool_static", "kk_unbox_long_static",
@@ -478,92 +506,44 @@ final class KIRInterpreterEngine {
              "kk_unbox_int", "kk_unbox_bool", "kk_unbox_long":
             guard args.count == 1 else { throw InterpreterBail(reason: "\(name): arity") }
             return args[0]
-        case "kk_int_narrow": return .int(narrow32(try int(0)))
-        case "kk_uint_narrow": return .int(try int(0) & 0xFFFF_FFFF)
-        case "kk_op_add": return .int(try int(0) &+ int(1))
-        case "kk_op_sub": return .int(try int(0) &- int(1))
-        case "kk_op_mul": return .int(try int(0) &* int(1))
-        case "kk_op_div", "kk_op_mod", "kk_op_rem":
-            let lhs = try int(0), rhs = try int(1)
-            guard rhs != 0 else { throw InterpreterBail(reason: "division by zero") }
-            if lhs == .min && rhs == -1 { return .int(name == "kk_op_div" ? .min : 0) }
-            return .int(name == "kk_op_div" ? lhs / rhs : lhs % rhs)
+        case "kk_int_narrow": return try evaluateInteger(.signedNarrow, width: .int32, unary: true)
+        case "kk_uint_narrow": return try evaluateInteger(.unsignedNarrow, width: .int32, unary: true)
+        case "kk_op_add", "__kk_int_range_induction_add": return try evaluateInteger(.add)
+        case "kk_op_sub": return try evaluateInteger(.subtract)
+        case "kk_op_mul": return try evaluateInteger(.multiply)
+        case "kk_op_div": return try evaluateInteger(.divide)
+        case "kk_op_mod", "kk_op_rem": return try evaluateInteger(.remainder)
         case "kk_op_eq":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] == args[1])
         case "kk_op_ne":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
             return flag(args[0] != args[1])
-        case "kk_double_equals":
-            let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-            let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_float_equals":
-            let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-            let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_nullable_double_equals":
+        case "kk_double_equals", "kk_float_equals":
+            guard args.count >= 2 else { throw InterpreterBail(reason: "\(name): expected integer operand") }
+            return try compare(name == "kk_double_equals" ? .boxedDouble : .boxedFloat)
+        case "kk_nullable_double_equals", "kk_nullable_float_equals":
             guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            let lhsNull = args[0] == .null, rhsNull = args[1] == .null
-            if lhsNull || rhsNull { return flag(lhsNull && rhsNull) }
-            let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-            let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
-        case "kk_nullable_float_equals":
-            guard args.count == 2 else { throw InterpreterBail(reason: "\(name): arity") }
-            let lhsNull = args[0] == .null, rhsNull = args[1] == .null
-            if lhsNull || rhsNull { return flag(lhsNull && rhsNull) }
-            let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-            let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-            return flag((a.isNaN && b.isNaN) || a.bitPattern == b.bitPattern)
+            return try compare(name == "kk_nullable_double_equals" ? .nullableBoxedDouble : .nullableBoxedFloat)
         case "kk_nullable_primitive_eq", "kk_nullable_primitive_ne":
             guard args.count == 3, case let .int(peerFlag) = args[2] else {
                 throw InterpreterBail(reason: "\(name): arity")
             }
-            // Mirrors runtimeNullablePrimitiveEqualityCheck: flag 0/1 use
-            // value equality once nullness is ruled out; flags 2-5 mark a
-            // Double/Float peer and compare IEEE-754 (boxes are identity in
-            // the interpreter, so a raw word is already the payload bits).
-            let equal: Bool
-            if peerFlag >= 2 {
-                let nullableIsNull = args[0] == .null
-                let peerIsNull = (peerFlag == 4 || peerFlag == 5) && args[1] == .null
-                if nullableIsNull || peerIsNull {
-                    equal = nullableIsNull && peerIsNull
-                } else if peerFlag == 2 || peerFlag == 4 {
-                    let a = Double(bitPattern: UInt64(bitPattern: try int(0)))
-                    let b = Double(bitPattern: UInt64(bitPattern: try int(1)))
-                    equal = a == b
-                } else {
-                    let a = Float(bitPattern: UInt32(truncatingIfNeeded: try int(0)))
-                    let b = Float(bitPattern: UInt32(truncatingIfNeeded: try int(1)))
-                    equal = a == b
-                }
-            } else {
-                let nullableIsNull = args[0] == .null
-                let peerIsNull = peerFlag != 0 && args[1] == .null
-                equal = nullableIsNull || peerIsNull
-                    ? nullableIsNull && peerIsNull
-                    : args[0] == args[1]
-            }
-            return flag(name == "kk_nullable_primitive_eq" ? equal : !equal)
+            let comparison: InterpreterComparison = name == "kk_nullable_primitive_eq"
+                ? .nullablePrimitiveEqual : .nullablePrimitiveNotEqual
+            return try compare(comparison, peerFlag: peerFlag)
         case "kk_op_lt": return flag(try int(0) < int(1))
         case "kk_op_le", "__kk_int_range_induction_le": return flag(try int(0) <= int(1))
         case "kk_op_gt": return flag(try int(0) > int(1))
         case "kk_op_ge": return flag(try int(0) >= int(1))
-        case "__kk_int_range_induction_add": return .int(try int(0) &+ int(1))
         case "kk_op_and": return flag(try int(0) != 0 && int(1) != 0)
         case "kk_op_or": return flag(try int(0) != 0 || int(1) != 0)
         case "kk_op_not": return flag(try int(0) == 0)
-        case "kk_bitwise_and": return .int(try int(0) & int(1))
-        case "kk_bitwise_or": return .int(try int(0) | int(1))
-        case "kk_bitwise_xor": return .int(try int(0) ^ int(1))
-        case "kk_op_ishl":
-            let lhs = try int(0), amount = try int(1) & 31
-            return .int(narrow32(lhs << amount))
-        case "kk_op_ishr":
-            let lhs = try int(0), amount = try int(1) & 31
-            return .int(narrow32(lhs) >> amount)
+        case "kk_bitwise_and": return try evaluateInteger(.bitwiseAnd)
+        case "kk_bitwise_or": return try evaluateInteger(.bitwiseOr)
+        case "kk_bitwise_xor": return try evaluateInteger(.bitwiseXor)
+        case "kk_op_ishl": return try evaluateInteger(.shl, width: .int32)
+        case "kk_op_ishr": return try evaluateInteger(.narrowedShr, width: .int32)
         case "__kk_string_concat_flat":
             guard args.count == 2, case let .string(l) = args[0], case let .string(r) = args[1] else {
                 throw InterpreterBail(reason: "string concat of non-string operands")

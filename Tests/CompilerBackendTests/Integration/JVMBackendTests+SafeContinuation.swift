@@ -50,19 +50,17 @@ extension JVMBackendTests {
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func safeContinuationRequiresVisibilitySuppression(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let result = try compile("""
-            import kotlin.coroutines.*
+        try assertJVMDiagnostics(
+            """
+        import kotlin.coroutines.*
 
-            fun probe(completion: Continuation<Int>) {
-                SafeContinuation(completion)
-            }
-            """, root: root, mode: mode)
-            #expect(result.0 != 0)
-            assertExpectedDiagnostics([
-                .error("KSWIFTK-SEMA-0044", containing: "SafeContinuation")
-            ], in: result.1)
+        fun probe(completion: Continuation<Int>) {
+            SafeContinuation(completion)
         }
+        """,
+            expectedDiagnostics: [.error("KSWIFTK-SEMA-0044", containing: "SafeContinuation")],
+            mode: mode
+        )
     }
 }
 #endif

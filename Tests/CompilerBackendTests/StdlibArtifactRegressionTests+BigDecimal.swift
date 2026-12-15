@@ -98,48 +98,49 @@ extension StdlibArtifactRegressionTests {
     @Test(arguments: [0, 2])
     func testBigDecimalNumberConversionsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_number_conversions.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/big_decimal_number_conversions.expected"
+            "Tests/SharedFixtures/Kotlin/big_decimal_number_conversions.expected"
         )
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "KUU2233_BigDecimal_\(optLevel.rawValue)",
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 
     @Test(arguments: [0, 2])
     func testBigDecimalArithmeticThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_arithmetic.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/big_decimal_arithmetic.expected"
+            "Tests/SharedFixtures/Kotlin/big_decimal_arithmetic.expected"
         )
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "KUU3061_BigDecimalArithmetic_\(optLevel.rawValue)",
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 
     @Test(arguments: [0, 2])
     func testBigDecimalRemUnaryMinusIncDecOperatorsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import java.math.BigDecimal
 
@@ -189,58 +190,57 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "BigDecimalOperators_\(optLevel.rawValue)",
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 
     @Test(arguments: [0, 2])
     func testBigDecimalDoubleConstructorThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_constructors.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/big_decimal_constructors.expected"
+            "Tests/SharedFixtures/Kotlin/big_decimal_constructors.expected"
         )
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "KUU3367_BigDecimalConstructors_\(optLevel.rawValue)",
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 
     @Test(arguments: [0, 2])
     func testPrimitiveToBigDecimalThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("kuu_3400_primitive_to_big_decimal.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
-            "Scripts/diff_cases/kuu_3400_primitive_to_big_decimal.expected"
+            "Tests/SharedFixtures/Kotlin/kuu_3400_primitive_to_big_decimal.expected"
         )
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "KUU3400_PrimitiveBigDecimal_\(optLevel.rawValue)",
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 
@@ -249,6 +249,7 @@ extension StdlibArtifactRegressionTests {
     @Test(arguments: [0, 2])
     func testNullableBigDecimalEqualityThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import java.math.BigDecimal
 
@@ -292,16 +293,15 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "NullableBigDecimalEquality_\(optLevel.rawValue)",
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-            "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 }

@@ -24,13 +24,7 @@ extension JVMBackendTests {
         }
         """
 
-        try withWorkspace { root in
-            let compilation = try compile(source, root: root, mode: .jvmJar)
-            try #require(compilation.0 == 0, Comment(rawValue: compilation.1.map(\.message).joined(separator: "\n")))
-            let artifact = root.appendingPathComponent("hello.jar")
-            let result = try java(["-Xverify:all", "-cp", artifact.path + ":" + m11Runtime(), "HelloKt"])
-            #expect(result.stdout == "before\nMATCHED\ntrue\n3\n")
-        }
+        try assertJVMOutput(source, expected: "before\nMATCHED\ntrue\n3\n", runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 #endif

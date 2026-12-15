@@ -517,19 +517,9 @@ struct LibraryMetadataImportIntegrationTests {
         fun probe(a: Long, b: Long): Long = maxOf(a, b)
         fun probeInts(a: Int, b: Int): Int = maxOf(a, b)
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "KxIoShadow",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
+        let ctx = try kirContext(from: source, moduleName: "KxIoShadow", emit: .kirDump, includeStdlib: false, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        }
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -541,23 +531,20 @@ struct LibraryMetadataImportIntegrationTests {
         @kotlin.RequiresOptIn(level = kotlin.RequiresOptIn.Level.WARNING)
         public annotation class DelicateIoApi
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "KotlinxIoAnnotationShadow",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
+        let ctx = try kirContext(
+            from: source,
+            moduleName: "KotlinxIoAnnotationShadow",
+            emit: .kirDump,
+            includeStdlib: false,
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false
+        )
 
-            #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
-            let duplicateWarnings = ctx.diagnostics.diagnostics.filter {
-                $0.code == "KSWIFTK-SEMA-0102"
-            }
-            #expect(duplicateWarnings.isEmpty, "Unexpected duplicate-stub warnings: \(duplicateWarnings)")
+        #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
+        let duplicateWarnings = ctx.diagnostics.diagnostics.filter {
+            $0.code == "KSWIFTK-SEMA-0102"
         }
+        #expect(duplicateWarnings.isEmpty, "Unexpected duplicate-stub warnings: \(duplicateWarnings)")
     }
 
     @Test
@@ -668,9 +655,7 @@ struct LibraryMetadataImportIntegrationTests {
 
                 #expect(!appCtx.diagnostics.hasError, "\(appCtx.diagnostics.diagnostics)")
                 let sema = try #require(appCtx.sema)
-                let functionOnly = try #require(sema.symbols.lookup(
-                    fqName: ["targetprobe", "shadow", "FunctionOnly"].map(appCtx.interner.intern)
-                ))
+                let functionOnly = try #require(appCtx.symbol("targetprobe.shadow.FunctionOnly"))
                 #expect(sema.symbols.annotations(for: functionOnly).contains {
                     $0.annotationFQName == "targetprobe.shadow.Target"
                 })
@@ -893,9 +878,7 @@ struct LibraryMetadataImportIntegrationTests {
                 let sema = try #require(appCtx.sema)
                 let kir = try #require(appCtx.kir)
                 let mainName = KnownCompilerNames(interner: appCtx.interner).main
-                let propertySymbol = try #require(sema.symbols.lookup(
-                    fqName: ["extdemo", "doubled"].map(appCtx.interner.intern)
-                ))
+                let propertySymbol = try #require(appCtx.symbol("extdemo.doubled"))
                 let getterSymbol = try #require(sema.symbols.extensionPropertyGetterAccessor(for: propertySymbol))
                 #expect(sema.symbols.accessorOwnerProperty(for: getterSymbol) == propertySymbol)
                 let getterLink = appCtx.interner.intern(getterLinkName)
@@ -936,26 +919,23 @@ struct LibraryMetadataImportIntegrationTests {
         class Derived: Base
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let semaCtx = makeCompilationContext(inputs: [path], moduleName: "LayoutSema", emit: .kirDump)
-            try runToKIR(semaCtx)
+        let semaCtx = try kirContext(from: source, moduleName: "LayoutSema", emit: .kirDump, includeStdlib: true)
 
-            let sema = try #require(semaCtx.sema)
-            let base = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Base"].map(semaCtx.interner.intern))
-                .compactMap { sema.symbols.symbol($0) }
-                .first(where: { symbol in symbol.kind == .class }))
-            let derived = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Derived"].map(semaCtx.interner.intern))
-                .compactMap { sema.symbols.symbol($0) }
-                .first(where: { symbol in symbol.kind == .class }))
+        let sema = try #require(semaCtx.sema)
+        let base = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Base"].map(semaCtx.interner.intern))
+            .compactMap { sema.symbols.symbol($0) }
+            .first(where: { symbol in symbol.kind == .class }))
+        let derived = try #require(sema.symbols.lookupAll(fqName: ["layoutdemo", "Derived"].map(semaCtx.interner.intern))
+            .compactMap { sema.symbols.symbol($0) }
+            .first(where: { symbol in symbol.kind == .class }))
 
-            let baseLayout = sema.symbols.nominalLayout(for: base.id)
-            let derivedLayout = sema.symbols.nominalLayout(for: derived.id)
-            #expect(baseLayout != nil)
-            #expect(derivedLayout != nil)
-            #expect(baseLayout?.objectHeaderWords == 2)
-            #expect((baseLayout?.instanceSizeWords ?? 0) >= 2)
-            #expect(derivedLayout?.superClass == base.id)
-        }
+        let baseLayout = sema.symbols.nominalLayout(for: base.id)
+        let derivedLayout = sema.symbols.nominalLayout(for: derived.id)
+        #expect(baseLayout != nil)
+        #expect(derivedLayout != nil)
+        #expect(baseLayout?.objectHeaderWords == 2)
+        #expect((baseLayout?.instanceSizeWords ?? 0) >= 2)
+        #expect(derivedLayout?.superClass == base.id)
 
         try withCompiledLibrary(source: source, moduleName: "LayoutLib") { libraryPath in
             let metadataText = try Data(contentsOf: URL(fileURLWithPath: libraryPath + "/metadata.bin"))

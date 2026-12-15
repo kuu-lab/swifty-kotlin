@@ -76,30 +76,15 @@ extension StdlibArtifactRegressionTests {
             println(result)
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "FunInterfaceSuspendInvokeBoundReference",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "OK\nOK\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FunInterfaceSuspendInvokeBoundReference",
+            expected: "OK\nOK\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -275,31 +260,15 @@ extension StdlibArtifactRegressionTests {
             println("intercepts:${interceptor.calls}")
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "SuspendFunctionReferenceInterceptor",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == "value:42\nintercepts:1\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "SuspendFunctionReferenceInterceptor",
+            expected: "value:42\nintercepts:1\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -345,31 +314,15 @@ extension StdlibArtifactRegressionTests {
             println(runSuspendVersioned { extensionReference("O", "K") })
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "IntroducedAtSuspendMemberReferences",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "OK\nAK\nOK\nOK\nOK\n",
-                "stderr: \(result.stderr)"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "IntroducedAtSuspendMemberReferences",
+            expected: "OK\nAK\nOK\nOK\nOK\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -378,33 +331,17 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/suspend_control_flow_condition_immediate_resume.kt"
+            "Tests/SharedFixtures/Kotlin/suspend_control_flow_condition_immediate_resume.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "SuspendControlFlowConditionImmediateResume",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == "if-true:if-false:while:while:do:do\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "SuspendControlFlowConditionImmediateResume",
+            expected: "if-true:if-false:while:while:do:do\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -413,33 +350,17 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/coroutine_suspend_in_for_body.kt"
+            "Tests/SharedFixtures/Kotlin/coroutine_suspend_in_for_body.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "CoroutineSuspendInForBody",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == "OK.|OK.|#20#25#30.\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "CoroutineSuspendInForBody",
+            expected: "OK.|OK.|#20#25#30.\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
@@ -448,33 +369,17 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/coroutine_suspend_break_continue.kt"
+            "Tests/SharedFixtures/Kotlin/coroutine_suspend_break_continue.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "SuspendBreakContinueControlFlow",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                    == "OQW.\nabiof.\no1xo2\nAasBb.\n"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "SuspendBreakContinueControlFlow",
+            expected: "OQW.\nabiof.\no1xo2\nAasBb.\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
@@ -483,14 +388,51 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/coroutine_context_override_dispatch.kt"
+            "Tests/SharedFixtures/Kotlin/coroutine_context_override_dispatch.kt"
+        ), encoding: .utf8)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "CoroutineContextOverrideDispatch",
+            expected: "0\ntrue\ntrue\ntrue\ntrue\n13\ntrue\ntrue\ninherited plus\n16\ntrue\ntrue\ntrue\ntrue\nstart:item:item\nfold override\nplus override\nplus override\nplus override\ntrue\n",
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func testContinuationContextOverrides(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: repoRoot.appendingPathComponent(
+            "Tests/SharedFixtures/Kotlin/continuation_context_override.kt"
+        ), encoding: .utf8)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ContinuationContextOverrides",
+            expected: "true\ngetter\ntrue\ntrue\ntrue\n7\n42\n",
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
+    }
+
+    @Test(arguments: [false, true])
+    func testContinuationInterceptorThroughPrecompiledStdlibArtifact(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let source = try String(contentsOf: repoRoot.appendingPathComponent(
+            "Tests/SharedFixtures/Kotlin/stdlib_kotlin_coroutines_ContinuationInterceptor_ContinuationInterceptor_n.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString).path
             let ctx = makeCompilationContext(
                 inputs: [userPath],
-                moduleName: "CoroutineContextOverrideDispatch",
+                moduleName: "ContinuationInterceptorArtifact",
                 emit: .executable,
                 outputPath: outputBase,
                 includeStdlib: !useArtifact,
@@ -498,50 +440,20 @@ extension StdlibArtifactRegressionTests {
                 allowDefaultStdlibLibrary: false
             )
             try runToKIR(ctx)
+            try #require(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
             try LoweringPhase().run(ctx)
             try CodegenPhase().run(ctx)
             try LinkPhase().run(ctx)
             let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == "0\ntrue\ntrue\ntrue\ntrue\n13\ntrue\ntrue\ninherited plus\n16\ntrue\ntrue\ntrue\ntrue\nstart:item:item\nfold override\nplus override\nplus override\nplus override\ntrue\n")
+            #expect(result.exitCode == 0, "stderr: \(result.stderr)")
+            let expected = String(repeating: "true\n", count: 15) + "resumed\ndefault released\n1\n"
+            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected)
         }
-    }
-
-    @Test(arguments: [false, true])
-    func testContinuationContextOverrides(useArtifact: Bool) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/continuation_context_override.kt"
-        ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
-            moduleName: "ContinuationContextOverrides",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\ngetter\ntrue\ntrue\ntrue\n7\n42\n")
-    }
-
-    @Test(arguments: [false, true])
-    func testContinuationInterceptorThroughPrecompiledStdlibArtifact(useArtifact: Bool) throws {
-        let repoRoot = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/stdlib_kotlin_coroutines_ContinuationInterceptor_ContinuationInterceptor_n.kt"
-        ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
-            moduleName: "ContinuationInterceptorArtifact",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        let expected = String(repeating: "true\n", count: 15) + "resumed\ndefault released\n1\n"
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected)
     }
 
     @Test
     func testNativeDispatcherInterceptorThroughPrecompiledStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlin.coroutines.*
         import kotlinx.coroutines.Dispatchers
@@ -560,13 +472,19 @@ extension StdlibArtifactRegressionTests {
             println("released")
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "NativeInterceptorArtifact")
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\nreleased\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "NativeInterceptorArtifact",
+            expected: "true\nreleased\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
     func testCoroutineInternalApisAndIsDispatchNeeded() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
         import kotlinx.coroutines.internal.recoverStackTrace
@@ -590,11 +508,14 @@ extension StdlibArtifactRegressionTests {
             println("rec:${recovered === boom}:${recovered.message}")
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "CoroutineInternalApis")
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                == "member:true\nunconfined:false\ntop:false\nrec:true:boom\n"
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "CoroutineInternalApis",
+            expected: "member:true\nunconfined:false\ntop:false\nrec:true:boom\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
     }
 
@@ -608,7 +529,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/dispatchers_to_string.kt"
+            "Tests/SharedFixtures/Kotlin/dispatchers_to_string.kt"
         ), encoding: .utf8)
         try withTemporaryFile(contents: source) { userPath in
             let outputBase = FileManager.default.temporaryDirectory
@@ -659,13 +580,19 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testCoroutineIntrinsicFallbackThroughPrecompiledStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         fun main() {
             println("ok")
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "CoroutineIntrinsicArtifact")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "ok\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "CoroutineIntrinsicArtifact",
+            expected: "ok\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test(arguments: [0, 2])

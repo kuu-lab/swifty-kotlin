@@ -14,19 +14,18 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         for (fileName, expected) in cases {
             let source = try diffCaseSource(fileName)
-            for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+            for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
                 for optLevel in [OptimizationLevel.O0, .O2] {
-                    let result = try runStdlibArtifact(
-                        source: source,
+                    try assertKotlinExecutableOutput(
+                        source,
                         moduleName: "ObjectLiteralStringReceiver",
-                        useArtifact: false,
+                        expected: expected,
+                        expectEmptyStderr: true,
+                        optLevel: optLevel,
                         stdlibLibraryPath: libraryPath,
-                        optLevel: optLevel
+                        allowDefaultStdlibLibrary: false,
+                        requireNoDiagnosticErrors: true
                     )
-                    let route = "\(fileName), \(surface), \(optLevel)"
-                    #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-                    #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-                    #expect(result.stdout == expected, "\(route): \(String(reflecting: result.stdout))")
                 }
             }
         }

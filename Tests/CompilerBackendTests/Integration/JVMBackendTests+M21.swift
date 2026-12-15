@@ -155,14 +155,7 @@ extension JVMBackendTests {
         #"fun bad(f: suspend kotlin.sequences.SequenceScope<Int>.() -> Unit) = sequence<Int> { f.invoke(this) }"#,
     ])
     func m21InvalidBuildersPreserveOutput(source: String) throws {
-        try withWorkspace { root in
-            let output = root.appendingPathComponent("hello.jar"), sentinel = Data("previous jar".utf8)
-            try sentinel.write(to: output)
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 1, "\(source)")
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
-            #expect(try Data(contentsOf: output) == sentinel)
-        }
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
     }
 
     @Test

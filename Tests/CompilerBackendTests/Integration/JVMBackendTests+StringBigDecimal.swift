@@ -6,13 +6,17 @@ import Testing
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func stringToBigDecimalResolvesAndExecutes(mode: EmitMode) throws {
-        try assertJVMOutput("""
-            fun main() {
-                println("1.5".toBigDecimal().toString())
-                println("42".toBigDecimal().toString())
-                println("1.5".toBigDecimal() > "1.4".toBigDecimal())
-            }
-            """, expected: "1.5\n42\ntrue\n", mode: mode)
+        try assertJVMOutput(
+            """
+        fun main() {
+            println("1.5".toBigDecimal().toString())
+            println("42".toBigDecimal().toString())
+            println("1.5".toBigDecimal() > "1.4".toBigDecimal())
+        }
+        """,
+            expected: "1.5\n42\ntrue\n",
+            mode: mode
+        )
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])

@@ -7,6 +7,7 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test
     func testConcurrentThreadStartsAndJoins() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlin.concurrent.thread
         import kotlin.concurrent.timer
@@ -59,25 +60,33 @@ extension StdlibArtifactRegressionTests {
             println("main finished")
         }
         """
-        let result = try runStdlibArtifact(
-            source: source,
-            moduleName: "ConcurrentThread",
-            timeout: 20
-        )
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stderr.contains("Exception in thread \"failing\" java.lang.IllegalStateException: failure"))
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "worker\nfalse\nworker\ntrue\n7\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ninvalid priority\nsurvived\nmain finished\nnon-daemon finished\n")
+        try withTemporaryFile(contents: source) { inputPath in
+            let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: outputPath) }
+            let context = try runCodegenPipeline(inputPath: inputPath, moduleName: "ConcurrentThread", outputPath: outputPath, optLevel: .O0, allowDefaultStdlibLibrary: false, stdlibLibraryPath: artifactPath, prepareTestStdlibCache: false)
+            try assertNoDiagnosticErrors(context)
+            try LinkPhase().run(context)
+            let result = try CommandRunner.run(executable: outputPath, arguments: [], timeout: 20)
+            #expect(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stderr.contains("Exception in thread \"failing\" java.lang.IllegalStateException: failure"))
+            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "worker\nfalse\nworker\ntrue\n7\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\ninvalid priority\nsurvived\nmain finished\nnon-daemon finished\n")
+        }
     }
 
     @Test
     func testThreadIsRunnableThroughStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("kuu_4283_thread_runnable.kt", file: #filePath)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "ThreadRunnable",
+            expected: "true\ntrue\nthread\nother\nthread-body\ntrue\nfalse\nthread-body\ndone\ntrue\n",
+            optLevel: .O0,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false,
+            requireNoDiagnosticErrors: true,
             timeout: 20
         )
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\ntrue\nthread\nother\nthread-body\ntrue\nfalse\nthread-body\ndone\ntrue\n")
     }
 }

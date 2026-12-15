@@ -39,15 +39,9 @@ extension JVMBackendTests {
                 println(stringArray.\(subclassName)(stringArray))
             }
             """
-            let compilation = try compile(source, root: root, mode: .jvmJar)
-            try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
-            let app = root.appendingPathComponent("hello.jar").path
             let expected = "true\nfalse\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\n"
-
-            let official = try java(["-cp", app + ":" + (try m11Runtime()), "HelloKt"])
-            #expect(official.exitCode == 0, "\(official.stderr)")
-            #expect(official.stdout == expected)
-            #expect(official.stderr.isEmpty)
+            let app = root.appendingPathComponent("hello.jar").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
 
             let ownStdlib = try ownStdlibLibrary()
             let own = try java(["-cp", app + ":" + ownStdlib.path, "HelloKt"])
@@ -75,15 +69,9 @@ extension JVMBackendTests {
                 println(superclass(Dog::class))
             }
             """
-            let compilation = try compile(source, root: root, mode: .jvmJar)
-            try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
-            let app = root.appendingPathComponent("hello.jar").path
             let expected = "true\ntrue\n"
-
-            let official = try java(["-cp", app + ":" + (try m11Runtime()), "HelloKt"])
-            #expect(official.exitCode == 0, "\(official.stderr)")
-            #expect(official.stdout == expected)
-            #expect(official.stderr.isEmpty)
+            let app = root.appendingPathComponent("hello.jar").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, runtimeClasspath: m11Runtime().components(separatedBy: ":"), useJarLauncher: false)
 
             let ownStdlib = try ownStdlibLibrary()
             let own = try java(["-cp", app + ":" + ownStdlib.path, "HelloKt"])

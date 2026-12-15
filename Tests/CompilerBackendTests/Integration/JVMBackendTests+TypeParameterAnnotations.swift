@@ -105,9 +105,7 @@ extension JVMBackendTests {
         """
 
         try withWorkspace { root in
-            let compiled = try compile(source, root: root, mode: .jvmJar)
-            #expect(compiled.0 != 0)
-            #expect(compiled.1.contains { $0.message.contains("not applicable to a type parameter") })
+            try assertJVMDiagnosticsInWorkspace(source, root: root, messageContains: "not applicable to a type parameter")
 
             do {
                 _ = try jvmTool("kotlinc", ["hello.kt", "-d", "invalid.jar"], root: root)

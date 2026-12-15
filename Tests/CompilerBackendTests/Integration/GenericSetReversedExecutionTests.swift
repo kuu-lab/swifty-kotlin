@@ -64,7 +64,7 @@ struct GenericSetReversedExecutionTests {
     func originalDfsTopologicalSortRunsUnchanged(fromSource: Bool, optimization: Int) throws {
         let source = try String(
             contentsOf: repository.appendingPathComponent(
-                "Scripts/reference_cases/kuu_1874_dfs_topological_sort.kt"
+                "Tests/CompilerBackendTests/Fixtures/KUU-1874/kuu_1874_dfs_topological_sort.kt"
             ),
             encoding: .utf8
         )

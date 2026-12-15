@@ -19,13 +19,10 @@ import Testing
             override val length: Int get() = 2
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
-            #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
-        }
+        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
     }
 
     @Test func nonExtensionPropertyIgnoresSameNamedInterfaceExtensionMember() throws {
@@ -39,13 +36,10 @@ import Testing
             val length: Int get() = 1
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, includeStdlib: false)
 
-            assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
-            #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
-        }
+        assertNoDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
+        #expect(!context.diagnostics.hasError, "Unexpected diagnostics: \(context.diagnostics.diagnostics)")
     }
 
     @Test func extensionPropertyStillRequiresOverrideForInterfaceExtensionMember() throws {
@@ -58,12 +52,9 @@ import Testing
             val Box.length: Int get() = 2
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let context = makeCompilationContext(inputs: [path], includeStdlib: false)
-            try runSema(context)
+        let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-OVERRIDE", atLeast: true)], includeStdlib: false)
 
-            assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
-        }
+        assertHasDiagnostic("KSWIFTK-SEMA-OVERRIDE", in: context)
     }
 }
 #endif

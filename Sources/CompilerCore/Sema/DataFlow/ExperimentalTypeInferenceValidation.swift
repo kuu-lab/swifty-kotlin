@@ -1,5 +1,3 @@
-import Foundation
-
 extension DataFlowSemaPhase {
     func validateExperimentalTypeInferenceOptIn(
         ast: ASTModule,
@@ -299,7 +297,8 @@ extension DataFlowSemaPhase {
             return false
         }
 
-        return parseOptInMarkerNames(arguments).contains {
+        let values = arguments.map { SemaAnnotationArgument.value($0) }
+        return LeanParser.optInMarkerNames(in: values).contains {
             optInMarkerNameMatchesExperimentalVersionOverloading(
                 $0,
                 file: file,
@@ -333,34 +332,6 @@ extension DataFlowSemaPhase {
             .split(separator: ".")
             .map { interner.intern(String($0)) }
         return symbolInfo.fqName == expectedFQName
-    }
-
-    private func parseOptInMarkerNames(_ arguments: [String]) -> [String] {
-        var names: [String] = []
-        var seen: Set<String> = []
-        let regex = OptInMarkerClassParser.classReferenceRegex
-
-        for argument in arguments {
-            let value = SemaAnnotationArgument.value(argument)
-            let nsValue = value as NSString
-            let matches = regex.matches(
-                in: value,
-                range: NSRange(location: 0, length: nsValue.length)
-            )
-            for match in matches {
-                guard match.numberOfRanges > 1 else {
-                    continue
-                }
-                let trimmed = nsValue.substring(with: match.range(at: 1))
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "[]()"))
-                if !trimmed.isEmpty, seen.insert(trimmed).inserted {
-                    names.append(trimmed)
-                }
-            }
-        }
-
-        return names
     }
 
     private func resolveAnnotationClassSymbol(

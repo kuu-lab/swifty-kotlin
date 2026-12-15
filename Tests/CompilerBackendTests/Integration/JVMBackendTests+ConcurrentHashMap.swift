@@ -29,7 +29,7 @@ extension JVMBackendTests {
             println(m["k"])
         }
         """
-        try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -58,7 +58,7 @@ extension JVMBackendTests {
             println(readWeak(refs, "missing"))
         }
         """
-        try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -74,7 +74,7 @@ extension JVMBackendTests {
             println(xs.contains(1))
         }
         """
-        try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])

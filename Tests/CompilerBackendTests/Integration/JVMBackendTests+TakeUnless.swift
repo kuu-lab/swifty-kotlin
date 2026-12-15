@@ -61,7 +61,7 @@ extension JVMBackendTests {
             println(v)
         }
         """
-        try assertJVMOutput(source, expected: "null\nhi\nnull\ntrue\n-1\n5\n7\n3\n9\n5\n", mode: mode)
+        try assertJVMOutput(source, expected: "null\nhi\nnull\ntrue\n-1\n5\n7\n3\n9\n5\n", mode: mode, useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -81,7 +81,7 @@ extension JVMBackendTests {
             println(e)
         }
         """
-        try assertJVMOutput(source, expected: "\n11\n", mode: mode)
+        try assertJVMOutput(source, expected: "\n11\n", mode: mode, useJarLauncher: false)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -275,11 +275,7 @@ extension JVMBackendTests {
             println(x)
         }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            try #require(result.0 != 0, "expected definite-assignment failure")
-            #expect(result.1.contains { $0.message.contains("must be initialized") })
-        }
+        try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -328,11 +324,7 @@ extension JVMBackendTests {
         }
         fun main() { f("hi") }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            try #require(result.0 != 0, "expected definite-assignment failure")
-            #expect(result.1.contains { $0.message.contains("must be initialized") })
-        }
+        try assertJVMDiagnostics(source, messageContains: "must be initialized", mode: mode)
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])

@@ -20,6 +20,7 @@ private def wordAt (words : Array UInt64) (index : Nat) : UInt64 :=
 private def idsFrom (words : Array UInt64) (start count : Nat) : List Nat :=
   (List.range count).map fun i => (wordAt words (start + i)).toNat
 
+-- @describe word
 def run (input : ScanInput) : ScanResult :=
   let words := input.words
   let nPairs := (wordAt words 0).toNat

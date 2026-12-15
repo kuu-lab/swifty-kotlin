@@ -25,24 +25,26 @@ extension JVMBackendTests {
             let classes = root.appendingPathComponent("classes").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Category.java", "Counts.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
-            let (app, status, diagnostics) = try m22Build(
+            try assertJVMOutputInWorkspace(
+                """
+                            import fixture.Category
+                            import fixture.Counts
+                            @Category class Without
+                            @Category(String::class) class With
+                            fun main() {
+                                println(Counts.size(Without::class.java))
+                                println(Counts.size(With::class.java))
+                            }
+                            """,
                 root: root,
-                sources: [("Main.kt", """
-                import fixture.Category
-                import fixture.Counts
-                @Category class Without
-                @Category(String::class) class With
-                fun main() {
-                    println(Counts.size(Without::class.java))
-                    println(Counts.size(With::class.java))
-                }
-                """)],
-                name: "app.jar", classpath: [classes]
+                expected: "0\n1\n",
+                moduleName: "M22",
+                inputName: "Main.kt",
+                classpath: [classes],
+                mainClass: "MainKt",
+useJarLauncher: false,
+                                javaOptions: ["-Xverify:all"]
             )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + classes, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "0\n1\n")
         }
     }
 }

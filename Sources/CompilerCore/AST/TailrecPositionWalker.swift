@@ -1,4 +1,6 @@
 enum TailrecPositionWalker {
+    private typealias ChildRole = LeanBindings.Runtime.TailrecPositionStep.ChildRole
+
     static func visit(
         _ id: ExprID,
         in arena: ASTArena,
@@ -11,12 +13,19 @@ enum TailrecPositionWalker {
         onSelfCall: ((ExprID, Bool) -> Void)? = nil
     ) {
         guard let node = arena.expr(id) else { return }
-        func child(_ id: ExprID, result: Bool = false, nested: Bool? = nil, inTry: Bool? = nil) {
-            visit(id, in: arena, isValuePosition: result,
+        func child(_ id: ExprID, role: ChildRole = .operand) {
+            let state = requireLeanResult(LeanParser.bindings?.scalars.tailrecPositionStep.call(TailrecPositionStepInput(
+                role: role,
+                resultPosition: isValuePosition,
+                nested: nestedScope,
+                inTry: inTryRegion,
+                includeLabeledReturns: includeLabeledReturns
+            )))
+            visit(id, in: arena, isValuePosition: state.resultPosition,
                   includeLabeledReturns: includeLabeledReturns,
                   inlineLambdaArguments: inlineLambdaArguments,
-                  nestedScope: nested ?? nestedScope,
-                  inTryRegion: inTry ?? inTryRegion,
+                  nestedScope: state.nested,
+                  inTryRegion: state.inTry,
                   onCandidate: onCandidate,
                   onSelfCall: onSelfCall)
         }
@@ -50,13 +59,7 @@ enum TailrecPositionWalker {
         switch node {
         case let .returnExpr(value, label, _):
             if let value {
-                if !nestedScope && !inTryRegion,
-                   label == nil || includeLabeledReturns
-                {
-                    child(value, result: true)
-                } else {
-                    child(value)
-                }
+                child(value, role: label == nil ? .returnValue : .labeledReturnValue)
             }
         case let .call(callee, _, args, _):
             if isValuePosition {
@@ -92,22 +95,22 @@ enum TailrecPositionWalker {
             }
         case let .ifExpr(condition, yes, no, _):
             child(condition)
-            child(yes, result: isValuePosition)
-            if let no { child(no, result: isValuePosition) }
+            child(yes, role: .result)
+            if let no { child(no, role: .result) }
         case let .whenExpr(subject, branches, fallback, _):
             if let subject { child(subject) }
             for branch in branches {
                 for condition in branch.conditions { child(condition) }
                 if let guard_ = branch.guard_ { child(guard_) }
-                child(branch.body, result: isValuePosition)
+                child(branch.body, role: .result)
             }
-            if let fallback { child(fallback, result: isValuePosition) }
+            if let fallback { child(fallback, role: .result) }
         case let .blockExpr(statements, trailing, _):
             for statement in statements { child(statement) }
-            if let trailing { child(trailing, result: isValuePosition) }
+            if let trailing { child(trailing, role: .result) }
         case let .binary(op, lhs, rhs, _):
             child(lhs)
-            child(rhs, result: op == .elvis && isValuePosition)
+            child(rhs, role: op == .elvis ? .result : .operand)
         case let .whileExpr(condition, body, _, _), let .doWhileExpr(body, condition, _, _):
             child(condition)
             child(body)
@@ -144,21 +147,21 @@ enum TailrecPositionWalker {
         case let .callableRef(receiver, _, _):
             if let receiver { child(receiver) }
         case let .lambdaLiteral(_, body, _, _):
-            child(body, nested: true)
+            child(body, role: .nestedBody)
         case let .localFunDecl(_, _, _, _, body, _, _, _, _):
-            for exprID in bodyExprs(body) { child(exprID, nested: true) }
+            for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
         case let .localNominalDecl(declID, _):
             for body in memberFunBodies(declID) {
-                for exprID in bodyExprs(body) { child(exprID, nested: true) }
+                for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
             }
         case let .objectLiteral(_, declID, _):
             for body in memberFunBodies(declID) {
-                for exprID in bodyExprs(body) { child(exprID, nested: true) }
+                for exprID in bodyExprs(body) { child(exprID, role: .nestedBody) }
             }
         case let .tryExpr(body, catchClauses, finallyExpr, _):
-            child(body, inTry: true)
-            for clause in catchClauses { child(clause.body, inTry: true) }
-            if let finallyExpr { child(finallyExpr, inTry: true) }
+            child(body, role: .tryBody)
+            for clause in catchClauses { child(clause.body, role: .tryBody) }
+            if let finallyExpr { child(finallyExpr, role: .tryBody) }
         case .intLiteral, .longLiteral, .uintLiteral, .ulongLiteral, .floatLiteral, .doubleLiteral,
              .charLiteral, .nullLiteral, .boolLiteral, .stringLiteral, .nameRef,
              .breakExpr, .continueExpr, .superRef, .thisRef:

@@ -48,11 +48,7 @@ extension JVMBackendTests {
             #expect(precompiled.exitCode == 0, "\(precompiled.stderr)")
             #expect(precompiled.stdout == reference.stdout)
 
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("RandomProbe.kt", source)], name: "candidate.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let candidate = try java(["-Xverify:all", "-cp", app.path + ":" + own.path, "RandomProbeKt"])
-            #expect(candidate.exitCode == 0, "\(candidate.stderr)")
-            #expect(candidate.stdout == reference.stdout)
+            try assertJVMOutputInWorkspace(source, root: root, expected: reference.stdout, moduleName: "M22", inputName: "RandomProbe.kt", classpath: [own.path], mainClass: "RandomProbeKt", useJarLauncher: false, javaOptions: ["-Xverify:all"])
         }
     }
 }

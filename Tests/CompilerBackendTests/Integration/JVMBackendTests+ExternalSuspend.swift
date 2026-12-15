@@ -128,7 +128,9 @@ extension JVMBackendTests {
             _ = try jvmTool("kotlinc", ["Provider.kt", "-d", "provider.jar"], root: root)
             let provider = root.appendingPathComponent("provider.jar")
 
-            let compiled = try compile("""
+            let runtime = try m11Runtime()
+            try assertJVMOutputInWorkspace(
+                """
             import fixture.Widget
             import fixture.render
             import kotlin.coroutines.*
@@ -147,16 +149,13 @@ extension JVMBackendTests {
                 }
                 work.startCoroutine(Done())
             }
-            """, root: root, mode: .jvmJar, classpath: [provider.path])
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-
-            let runtime = try m11Runtime()
-            let execution = try java([
-                "-cp", root.appendingPathComponent("hello.jar").path + ":" + provider.path + ":" + runtime,
-                "HelloKt",
-            ])
-            #expect(execution.stderr.isEmpty)
-            #expect(execution.stdout == "42\ndone\n")
+            """,
+                root: root,
+                expected: "42\ndone\n",
+                classpath: [provider.path],
+                runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
         }
     }
 

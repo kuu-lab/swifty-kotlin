@@ -69,6 +69,36 @@ extension ZipArchiveTests {
     }
 
     @Test
+    func extraFieldShiftsPayloadBounds() throws {
+        var builder = ZipBuilder()
+        builder.addStored("a.txt", "payload", extra: [0x55, 0x54, 0x05, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05])
+        let archive = try ZipArchive(bytes: builder.build())
+        let entry = try #require(archive.entry(named: "a.txt"))
+        // 30 (fixed local header) + 5 (name) + 9 (extra) ..< +7 (payload)
+        #expect(entry.dataRange == 44 ..< 51)
+        #expect(try archive.contents(of: entry) == Array("payload".utf8))
+    }
+
+    @Test
+    func centralValuesAuthoritativeOverLocalHeaderFields() throws {
+        var builder = ZipBuilder()
+        builder.addStored("a.txt", "payload")
+        var bytes = builder.build()
+        // Corrupt the local header's method, crc, and sizes: the central
+        // directory values are authoritative for payload boundaries, matching
+        // the pre-migration Swift implementation.
+        bytes[8] = 99 // local method
+        bytes[14] ^= 0xFF // local crc low byte
+        bytes[18] = 0 // local compressed size low byte
+        bytes[22] = 0 // local uncompressed size low byte
+        let archive = try ZipArchive(bytes: bytes)
+        let entry = try #require(archive.entry(named: "a.txt"))
+        #expect(entry.compressionMethod == 0)
+        #expect(entry.dataRange == 35 ..< 42)
+        #expect(try archive.contents(of: entry) == Array("payload".utf8))
+    }
+
+    @Test
     func incompletePackedFixtureHasNoEndRecord() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .appendingPathComponent("Fixtures/demo.klib")

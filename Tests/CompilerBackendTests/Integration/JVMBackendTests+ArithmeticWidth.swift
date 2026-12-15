@@ -20,7 +20,7 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "-2147483648\n-2147483648\n1410065408\n2147483648\n-9223372036854775808\n9223372036854775807\n-1\nc\n_\n5\n3.0\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "-2147483648\n-2147483648\n1410065408\n2147483648\n-9223372036854775808\n9223372036854775807\n-1\nc\n_\n5\n3.0\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

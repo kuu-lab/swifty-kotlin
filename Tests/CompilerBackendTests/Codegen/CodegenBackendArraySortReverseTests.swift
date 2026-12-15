@@ -88,24 +88,16 @@ struct CodegenBackendArraySortReverseTests {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/array_sort_reverse_remaining.kt"
+            "Tests/SharedFixtures/Kotlin/array_sort_reverse_remaining.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ArraySortReverse", emit: .executable,
-                outputPath: outputBase, includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == Self.expected)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ArraySortReverse",
+            expected: Self.expected,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }
 #endif

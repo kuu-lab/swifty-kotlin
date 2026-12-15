@@ -94,8 +94,16 @@ extension CallTypeChecker {
         onResolved: ((SymbolID, CallBinding) -> Void)? = nil
     ) -> TypeID? {
         let sema = ctx.sema
-        let scopedCandidates = invocationCandidateFilter == nil
-            ? ctx.cachedScopeLookup(calleeName) : ctx.scope.lookupMergingChain(calleeName)
+        let scopedCandidates = if invocationCandidateFilter == nil {
+            ctx.cachedScopeLookup(calleeName, hasAdditionalDispatchReceiver: { property in
+                guard let getter = sema.symbols.extensionPropertyGetterAccessor(for: property) else {
+                    return false
+                }
+                return importedObjectDispatchReceiverOwners(named: calleeName, candidates: [getter], ctx: ctx)[getter] != nil
+            })
+        } else {
+            ctx.scope.lookupMergingChain(calleeName)
+        }
         let visible = ctx.filterByVisibility(scopedCandidates).visible
         // `visible` keeps only the innermost scope tier, so a nearer
         // non-extension binding (an unrelated class member or local `val`

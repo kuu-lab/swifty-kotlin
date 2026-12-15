@@ -16,7 +16,7 @@ struct MemberRequirementKey: Hashable {
 func collectInheritedAbstractMembers(
     for classSymbol: SymbolID,
     symbols: SymbolTable
-) -> [SymbolID] {
+) -> (members: [SymbolID], visitedNominals: Set<SymbolID>) {
     var abstractMembersByKey: [MemberRequirementKey: [SymbolID]] = [:]
     var concreteOwnersByKey: [MemberRequirementKey: [SymbolID]] = [:]
     var visited: Set<SymbolID> = [classSymbol]
@@ -68,7 +68,7 @@ func collectInheritedAbstractMembers(
             }
         }
     }
-    return result.sorted(by: { $0.rawValue < $1.rawValue })
+    return (result.sorted(by: { $0.rawValue < $1.rawValue }), visited)
 }
 
 private func isNominalSubtypeViaDirectSupertypes(
@@ -252,6 +252,12 @@ func abstractMemberViewFromClass(
     }
 }
 
+private enum DelegationResultMatch: UInt8 {
+    case reject = 0
+    case accept = 1
+    case checkSubtype = 2
+}
+
 private func delegationProvides(
     _ provided: DelegatedProvidedMember,
     forAbstractMember view: (parameterTypes: [TypeID], resultType: TypeID, extensionReceiverType: TypeID?, isSuspend: Bool, isMutable: Bool),
@@ -259,11 +265,24 @@ private func delegationProvides(
     kind: SymbolKind,
     types: TypeSystem
 ) -> Bool {
-    guard provided.name == name, provided.kind == kind,
-          (provided.extensionReceiverType != nil) == (view.extensionReceiverType != nil),
-          provided.isSuspend == view.isSuspend,
-          provided.isMutable || !view.isMutable
-    else { return false }
+    let shape = AbstractMemberDelegationShapeInput(
+        providedName: UInt32(bitPattern: provided.name.rawValue),
+        requiredName: UInt32(bitPattern: name.rawValue),
+        providedKind: provided.kind == .property ? 1 : 0,
+        requiredKind: kind == .property ? 1 : 0,
+        providedParameterCount: UInt64(provided.parameterTypes.count),
+        requiredParameterCount: UInt64(view.parameterTypes.count),
+        providedHasExtensionReceiver: provided.extensionReceiverType == nil ? 0 : 1,
+        requiredHasExtensionReceiver: view.extensionReceiverType == nil ? 0 : 1,
+        providedSuspend: provided.isSuspend ? 1 : 0,
+        requiredSuspend: view.isSuspend ? 1 : 0,
+        providedMutable: provided.isMutable ? 1 : 0,
+        requiredMutable: view.isMutable ? 1 : 0
+    )
+    let bindings = requireLeanResult(LeanParser.bindings).scalars
+    guard requireLeanResult(bindings.abstractMemberDelegationShape.call(shape)).eligible == 1 else {
+        return false
+    }
     if let providedReceiver = provided.extensionReceiverType,
        let abstractReceiver = view.extensionReceiverType,
        !methodIdentityParameterTypesMatch(
@@ -279,15 +298,23 @@ private func delegationProvides(
         interfaceParameterTypes: view.parameterTypes,
         types: types
     ) else { return false }
-    if view.isMutable {
-        return provided.resultType == view.resultType
+
+    let resultsEqual = provided.resultType == view.resultType
+    let hasTypeParameters = !resultsEqual && !view.isMutable && (
+        types.typeContainsAnyTypeParam(provided.resultType) || types.typeContainsAnyTypeParam(view.resultType)
+    )
+    let result = requireLeanResult(bindings.abstractMemberDelegationResult.call(
+        AbstractMemberDelegationResultInput(
+            resultsEqual: resultsEqual ? 1 : 0,
+            requiredMutable: view.isMutable ? 1 : 0,
+            hasTypeParameters: hasTypeParameters ? 1 : 0
+        )
+    ))
+    switch requireLeanResult(DelegationResultMatch(rawValue: result.matchPlan)) {
+    case .reject: return false
+    case .accept: return true
+    case .checkSubtype: return types.isSubtype(provided.resultType, view.resultType)
     }
-    if types.typeContainsAnyTypeParam(provided.resultType)
-        || types.typeContainsAnyTypeParam(view.resultType)
-    {
-        return provided.resultType == view.resultType
-    }
-    return types.isSubtype(provided.resultType, view.resultType)
 }
 
 func unimplementedAbstractMembers(
@@ -298,49 +325,26 @@ func unimplementedAbstractMembers(
     types: TypeSystem,
     interner _: StringInterner
 ) -> [SymbolID] {
-    // A `by`-delegated interface covers members inherited through its
-    // super-interfaces too: `class C : MutableMap<K,V> by m` must not owe an
-    // implementation for `Map.values`, which is declared on MutableMap's
-    // parent interface rather than on MutableMap itself (BUG-240).
-    var delegatedPairs: [(declaringClass: SymbolID, interface: SymbolID)] =
-        delegatedInterfaces.map { (classSymbol, $0) }
-    var delegatedQueue = delegatedInterfaces
-    var classAncestorQueue = symbols.directSupertypes(for: classSymbol)
-    var visitedClassAncestors: Set<SymbolID> = [classSymbol]
-    while let ancestor = classAncestorQueue.popLast() {
-        guard let ancestorSym = symbols.symbol(ancestor),
-              ancestorSym.kind == .class || ancestorSym.kind == .object
-                || ancestorSym.kind == .enumClass || ancestorSym.kind == .annotationClass,
-              visitedClassAncestors.insert(ancestor).inserted
-        else {
-            continue
-        }
-        for ancestorInterface in symbols.delegatedInterfaces(forClass: ancestor) {
-            delegatedQueue.append(ancestorInterface)
-            delegatedPairs.append((ancestor, ancestorInterface))
-        }
-        classAncestorQueue.append(contentsOf: symbols.directSupertypes(for: ancestor))
-    }
-
-    var delegatedNominals: Set<SymbolID> = []
-    while let interface = delegatedQueue.popLast() {
-        guard delegatedNominals.insert(interface).inserted else { continue }
-        for supertype in symbols.directSupertypes(for: interface)
-        where symbols.symbol(supertype)?.kind == .interface {
-            delegatedQueue.append(supertype)
-        }
-    }
+    let inherited = collectInheritedAbstractMembers(for: classSymbol, symbols: symbols)
+    // Materialize this class's reachable inherited metadata before building the
+    // graph snapshot; unrelated lazy library shells remain unmaterialized.
+    let delegationTraversal = requireLeanResult(LeanAbstractMemberDelegationTraversal.plan(
+        for: classSymbol,
+        directDelegatedInterfaces: delegatedInterfaces,
+        reachableNominals: inherited.visitedNominals,
+        symbols: symbols
+    ))
 
     let providedMembers = delegatedProvidedMembers(
-        delegations: delegatedPairs, symbols: symbols, types: types
+        delegations: delegationTraversal.pairs, symbols: symbols, types: types
     )
 
-    return collectInheritedAbstractMembers(for: classSymbol, symbols: symbols).filter { abstractMember in
+    return inherited.members.filter { abstractMember in
         guard let abstractSym = symbols.symbol(abstractMember) else {
             return false
         }
         if let owner = symbols.parentSymbol(for: abstractMember),
-           delegatedNominals.contains(owner)
+           delegationTraversal.delegatedNominals.contains(owner)
         {
             return false
         }

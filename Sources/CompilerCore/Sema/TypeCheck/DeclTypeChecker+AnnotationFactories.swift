@@ -16,41 +16,67 @@ extension DeclTypeChecker {
         var records = sema.symbols.annotations(for: symbol)
         for annotation in annotations {
             guard let usageID = annotation.usageID,
-                  let index = records.firstIndex(where: { $0.usageID == usageID }),
-                  records[index].factorySymbol == nil,
-                  records[index].annotationFQName != KnownCompilerAnnotation.metadata.qualifiedName,
-                  let annotationSymbol = sema.symbols.lookup(fqName: records[index].annotationFQName.split(separator: ".").map {
-                      ctx.interner.intern(String($0))
-                  }), sema.symbols.symbol(annotationSymbol)?.kind == .annotationClass,
-                  var tokens = annotation.constructionTokens,
-                  let first = tokens.first, let last = tokens.last
+                  let index = records.firstIndex(where: { $0.usageID == usageID })
             else { continue }
 
-            let annotationFQName = sema.symbols.symbol(annotationSymbol)?.fqName ?? []
-            let annotationFQNameText = annotationFQName.map(ctx.interner.resolve).joined(separator: ".")
-            let constructors = sema.symbols.lookupAll(fqName: annotationFQName + [ctx.interner.intern("<init>")])
-                .compactMap { sema.symbols.symbol($0) }
-            guard constructors.contains(where: {
-                $0.declSite != nil || sema.symbols.externalLinkName(for: $0.id) != nil
-            }) else { continue }
-
-            // These Kotlin/JS annotations are validated from their annotation
-            // records by the JS-specific Sema validators below. Replaying a
-            // fully-qualified annotation name as an ordinary expression can
-            // spuriously report the package root as unresolved when invalid
-            // arguments already have a precise annotation diagnostic.
-            let hasDedicatedJSArgumentValidation = switch annotationFQNameText {
-            case "kotlin.js.JsFileName":
-                true
-            case "kotlin.js.JsExport", "kotlin.js.ExperimentalJsExport",
-                 "kotlin.js.JsStatic", "kotlin.js.ExperimentalJsStatic":
-                !annotation.arguments.isEmpty
-            case "kotlin.js.ExperimentalJsFileName":
-                annotation.useSiteTarget == "file" && !annotation.arguments.isEmpty
-            default:
-                false
+            let initialRecord = records[index]
+            guard let recordDecision = LeanParser.annotationFactoryStageDecision(
+                phase: .record,
+                recordFQName: initialRecord.annotationFQName,
+                factoryAlreadyExists: initialRecord.factorySymbol != nil
+            ) else {
+                preconditionFailure("Lean annotation factory record decision is unavailable")
             }
-            if hasDedicatedJSArgumentValidation { continue }
+            switch recordDecision {
+            case .skip, .metadata:
+                continue
+            case .resolveConstruction:
+                break
+            default:
+                preconditionFailure("Lean annotation factory returned an invalid record decision")
+            }
+
+            let annotationFQNamePath = initialRecord.annotationFQName.split(separator: ".").map {
+                ctx.interner.intern(String($0))
+            }
+            let annotationSymbol = sema.symbols.lookup(fqName: annotationFQNamePath)
+            let annotationDeclaration = annotationSymbol.flatMap { sema.symbols.symbol($0) }
+            let annotationFQName = annotationDeclaration?.fqName ?? []
+            let annotationFQNameText = annotationFQName.map(ctx.interner.resolve).joined(separator: ".")
+            let constructors = annotationDeclaration?.kind == .annotationClass
+                ? sema.symbols.lookupAll(fqName: annotationFQName + [ctx.interner.intern("<init>")])
+                    .compactMap { sema.symbols.symbol($0) }
+                : []
+            let hasAvailableConstructor = constructors.contains(where: {
+                $0.declSite != nil || sema.symbols.externalLinkName(for: $0.id) != nil
+            })
+            let constructionTokens = annotation.constructionTokens
+            let hasConstructionTokens = constructionTokens?.first != nil && constructionTokens?.last != nil
+            guard let typeCheckDecision = LeanParser.annotationFactoryStageDecision(
+                phase: .typeCheck,
+                recordFQName: initialRecord.annotationFQName,
+                resolvedFQName: annotationFQNameText,
+                argumentCount: annotation.arguments.count,
+                useSiteTarget: annotation.useSiteTarget,
+                factoryAlreadyExists: initialRecord.factorySymbol != nil,
+                annotationClassExists: annotationDeclaration?.kind == .annotationClass,
+                constructionTokensExist: hasConstructionTokens,
+                availableConstructorExists: hasAvailableConstructor
+            ) else {
+                preconditionFailure("Lean annotation factory type-check decision is unavailable")
+            }
+            switch typeCheckDecision {
+            case .skip, .dedicatedJSValidation:
+                continue
+            case .continueTypeChecking:
+                break
+            default:
+                preconditionFailure("Lean annotation factory returned an invalid type-check decision")
+            }
+            guard let annotationSymbol, var tokens = constructionTokens,
+                  let first = tokens.first, let last = tokens.last else {
+                preconditionFailure("Lean annotation factory type-check decision requires a resolved construction")
+            }
 
             if AnnotationParsingSupport.constructionArgumentListStart(in: tokens, name: annotation.name) == nil {
                 tokens.append(Token(kind: .symbol(.lParen), range: last.range))
@@ -109,10 +135,22 @@ extension DeclTypeChecker {
                 markers: sema.bindings.validatedAnnotationOptInMarkers[usageID] ?? []
             )
             _ = driver.inferExpr(construction, ctx: constructionContext, locals: &locals)
-            guard sema.bindings.callBindings[construction] != nil else { continue }
+            let typeCheckSucceeded = sema.bindings.callBindings[construction] != nil
+            guard typeCheckSucceeded else { continue }
             validateAnnotationArguments(construction, ctx: ctx)
-            guard resolvedAnnotationRetention(records[index], symbols: sema.symbols, interner: ctx.interner) == .runtime
-            else { continue }
+            let runtimeRetention = resolvedAnnotationRetention(
+                records[index], symbols: sema.symbols, interner: ctx.interner
+            ) == .runtime
+            guard let factoryDecision = LeanParser.annotationFactoryStageDecision(
+                phase: .runtimeFactory,
+                recordFQName: initialRecord.annotationFQName,
+                factoryAlreadyExists: records[index].factorySymbol != nil,
+                typeCheckSucceeded: typeCheckSucceeded,
+                runtimeRetention: runtimeRetention
+            ) else {
+                preconditionFailure("Lean annotation factory generation decision is unavailable")
+            }
+            guard factoryDecision == .createRuntimeFactory else { continue }
             let name = ctx.interner.intern("$annotationFactory$\(symbol.rawValue)$\(index)")
             let factory = sema.symbols.define(
                 kind: .function, name: name, fqName: [name], declSite: first.range,
@@ -166,7 +204,18 @@ extension DeclTypeChecker {
 
     func validatePendingAnnotationConstants() {
         for (expression, ctx, isDefault) in pendingAnnotationConstants {
-            guard !isAnnotationConstant(expression, ctx: ctx, depth: 0) else { continue }
+            guard let isConstant = LeanParser.annotationConstant(expression, ctx: ctx, folds: { id in
+                if self.annotationConstantEvaluator == nil {
+                    self.annotationConstantEvaluator = ConstPropertyEvaluator(
+                        ast: ctx.ast, sema: ctx.sema, interner: ctx.interner
+                    )
+                }
+                return self.annotationConstantEvaluator?.constantExpression(id) != nil
+            }) else {
+                LeanParser.reportUnavailable(ctx.sema.diagnostics, at: ctx.ast.arena.exprRange(expression))
+                break
+            }
+            guard !isConstant else { continue }
             ctx.sema.diagnostics.error(
                 "KSWIFTK-SEMA-ANNOTATION-ARGUMENT-CONST",
                 isDefault ? "Annotation default values must be compile-time constants." : "Annotation arguments must be compile-time constants.",
@@ -183,43 +232,5 @@ extension DeclTypeChecker {
         default: return
         }
         for argument in arguments { pendingAnnotationConstants.append((argument.expr, ctx, false)) }
-    }
-
-    private func isAnnotationConstant(_ id: ExprID, ctx: TypeInferenceContext, depth: Int) -> Bool {
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        guard depth < 64, let expression = ctx.ast.arena.expr(id) else { return false }
-        if annotationConstantEvaluator == nil {
-            annotationConstantEvaluator = ConstPropertyEvaluator(ast: ctx.ast, sema: ctx.sema, interner: ctx.interner)
-        }
-        if annotationConstantEvaluator?.constantExpression(id) != nil { return true }
-        func constant(_ id: ExprID) -> Bool { isAnnotationConstant(id, ctx: ctx, depth: depth + 1) }
-        func constantSymbol() -> Bool {
-            guard let symbolID = ctx.sema.bindings.identifierSymbols[id],
-                  let symbol = ctx.sema.symbols.symbol(symbolID) else { return false }
-            guard symbol.kind == .field,
-                  let owner = ctx.sema.symbols.lookup(fqName: Array(symbol.fqName.dropLast())) else { return false }
-            return ctx.sema.symbols.symbol(owner)?.kind == .enumClass
-        }
-        switch expression {
-        case .nameRef: return constantSymbol()
-        case let .callableRef(receiver, member, _):
-            guard member == knownNames.className, let receiver,
-                  let symbolID = ctx.sema.bindings.identifierSymbols[receiver],
-                  let kind = ctx.sema.symbols.symbol(symbolID)?.kind else { return false }
-            return [.class, .interface, .object, .enumClass, .annotationClass, .typeAlias].contains(kind)
-        case let .call(_, _, arguments, _), let .memberCall(_, _, _, arguments, _):
-            if arguments.isEmpty, constantSymbol() { return true }
-            guard let binding = ctx.sema.bindings.callBindings[id],
-                  let callee = ctx.sema.symbols.symbol(binding.chosenCallee) else { return false }
-            let isArrayFactory = callee.fqName.count == 2
-                && callee.fqName[0] == knownNames.kotlin
-                && KnownCompilerNames(interner: ctx.interner).arrayFactoryFunctionNames.contains(callee.name)
-            let isAnnotationConstructor = callee.kind == .constructor
-                && ctx.sema.symbols.lookup(fqName: Array(callee.fqName.dropLast())).flatMap {
-                    ctx.sema.symbols.symbol($0)?.kind
-                } == .annotationClass
-            return (isArrayFactory || isAnnotationConstructor) && arguments.allSatisfy { constant($0.expr) }
-        default: return false
-        }
     }
 }

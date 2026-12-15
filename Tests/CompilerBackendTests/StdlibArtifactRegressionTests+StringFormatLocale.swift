@@ -47,26 +47,28 @@ extension StdlibArtifactRegressionTests {
     @Test(arguments: [false, true], [false, true])
     func testStringFormatLocaleExtensionOutput(useArtifact: Bool, optimize: Bool) throws {
         let optLevel: OptimizationLevel = optimize ? .O2 : .O0
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("string_format_locale_extension.kt", file: #filePath)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "StringFormatLocaleExtension",
-            useArtifact: useArtifact,
-            optLevel: optLevel
-        )
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-        literal
-        x
-        nullable
-        a|b
-        null
-        a
-        a|b
-        companion
-        A
-        true
+            expected: """
+            literal
+            x
+            nullable
+            a|b
+            null
+            a
+            a|b
+            companion
+            A
+            true
 
-        """)
+            """,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

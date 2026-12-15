@@ -38,11 +38,11 @@ extension JVMBackendTests {
         """
 
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, classpath: runtimeJars)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
             let jar = root.appendingPathComponent("hello.jar").path
-            let execution = try java(["-cp", jar + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == """
+            try assertJVMOutputInWorkspace(
+                source,
+                root: root,
+                expected: """
             15
             15
             1
@@ -57,8 +57,11 @@ extension JVMBackendTests {
             rejected
             rejected
 
-            """)
-            #expect(execution.stderr.isEmpty)
+            """,
+                classpath: runtimeJars,
+                runtimeClasspath: runtime.components(separatedBy: ":"),
+                useJarLauncher: false
+            )
 
             try """
             public final class CharDigitJavaConsumer {

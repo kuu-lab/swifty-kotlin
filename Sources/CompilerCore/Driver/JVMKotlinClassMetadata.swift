@@ -57,6 +57,14 @@ struct JVMKotlinTypeAliasInfo {
 
 extension JVMKotlinClassMetadata {
     static func read(_ annotation: JVMAnnotation) throws -> Self? {
+        do {
+            return try decodeAnnotation(annotation)
+        } catch is KlibFormatError {
+            throw JVMClassReader.Invalid()
+        }
+    }
+
+    private static func decodeAnnotation(_ annotation: JVMAnnotation) throws -> Self? {
         func value(_ key: String) -> JVMAnnotationValue? {
             annotation.values.first { $0.0 == key }?.1
         }
@@ -67,8 +75,8 @@ extension JVMKotlinClassMetadata {
         let kind: Int
         if case let .constant(.int(raw)) = value("k") { kind = Int(raw) } else { kind = 1 }
         guard [1, 2, 5].contains(kind), !strings("d1").isEmpty else { return nil }
-        var stream = JVMMetadataWire(bytes: decode(strings("d1"))[...])
-        let stringTable = try JVMMetadataMessage(stream.lengthDelimited())
+        var stream = ProtoCursor(decode(strings("d1"))[...])
+        let stringTable = try JVMMetadataMessage(stream.readLengthDelimited())
         let names = try resolveStrings(strings("d2"), table: stringTable)
         let message = try JVMMetadataMessage(stream.remaining)
         let decoder = try JVMKotlinMetadataTypes(names: names, table: message.message(30))
@@ -119,65 +127,28 @@ extension JVMKotlinClassMetadata {
                     typeAliases: typeAliases, isPackage: !isClass)
     }
 
-    private static func decode(_ strings: [String]) -> [UInt8] {
+    static func decode(_ strings: [String]) -> [UInt8] {
         let units = strings.flatMap { $0.utf16 }
-        guard let marker = units.first else { return [] }
-        if marker == 0 { return units.dropFirst().map { UInt8(truncatingIfNeeded: $0) } }
-        // The legacy encoding stores seven payload bits per code unit.
-        var buffer: UInt16 = 0
-        var bits = 0
-        var result: [UInt8] = []
-        for unit in units.dropFirst(marker == 0xFFFF ? 1 : 0) {
-            buffer |= ((unit &- 1) & 0x7F) << bits
-            bits += 7
-            if bits >= 8 {
-                result.append(UInt8(truncatingIfNeeded: buffer))
-                buffer >>= 8
-                bits -= 8
-            }
+        guard let decoded = LeanParser.kotlinMetadataD1Decode(units: units) else {
+            preconditionFailure("Lean Kotlin metadata d1 decoder is unavailable")
         }
-        return result
+        return decoded
     }
 
     private static func resolveStrings(_ strings: [String], table: JVMMetadataMessage) throws -> [String] {
-        // The predefined indices are part of Kotlin's JVM metadata format.
-        let builtin = [
-            "Any", "Nothing", "Unit", "Throwable", "Number", "Byte", "Double", "Float", "Int",
-            "Long", "Short", "Boolean", "Char", "CharSequence", "String", "Comparable", "Enum",
-            "Array", "ByteArray", "DoubleArray", "FloatArray", "IntArray", "LongArray", "ShortArray",
-            "BooleanArray", "CharArray", "Cloneable", "Annotation", "collections/Iterable",
-            "collections/MutableIterable", "collections/Collection", "collections/MutableCollection",
-            "collections/List", "collections/MutableList", "collections/Set", "collections/MutableSet",
-            "collections/Map", "collections/MutableMap", "collections/Map.Entry", "collections/MutableMap.MutableEntry",
-            "collections/Iterator", "collections/MutableIterator", "collections/ListIterator", "collections/MutableListIterator",
-        ]
-        var names: [String] = []
-        for record in try table.messages(1) {
-            let count = record.integer(1) ?? 1
-            guard count > 0, count <= strings.count - names.count else { throw JVMClassReader.Invalid() }
-            let substring = try record.integers(4)
-            let replacements = try record.integers(5)
-            for _ in 0..<count {
-                let source: String
-                if let literal = record.bytes(6) { source = String(decoding: literal, as: UTF8.self) }
-                else if let index = record.integer(2), builtin.indices.contains(index) { source = "kotlin/" + builtin[index] }
-                else { source = strings[names.count] }
-                var units = Array(source.utf16)
-                if substring.count >= 2, substring[0] <= substring[1], substring[1] <= units.count {
-                    units = Array(units[substring[0]..<substring[1]])
-                }
-                if replacements.count >= 2, let old = UInt16(exactly: replacements[0]),
-                   let new = UInt16(exactly: replacements[1]) {
-                    units = units.map { $0 == old ? new : $0 }
-                }
-                let operation = record.integer(3) ?? 0
-                if operation == 2, units.count >= 2 { units = Array(units.dropFirst().dropLast()) }
-                var resolved = String(decoding: units, as: UTF16.self)
-                if operation == 1 || operation == 2 { resolved = resolved.replacingOccurrences(of: "$", with: ".") }
-                names.append(resolved)
-            }
+        let records = try table.messages(1).map { record in
+            LeanParser.JVMMetadataStringRecord(
+                count: record.integer(1) ?? 1,
+                literal: record.bytes(6),
+                predefined: record.integer(2),
+                substring: try record.integers(4),
+                replacement: try record.integers(5),
+                operation: record.integer(3) ?? 0
+            )
         }
-        names.append(contentsOf: strings.dropFirst(names.count))
+        guard let names = LeanParser.resolveJVMMetadataStrings(strings, records: records) else {
+            throw JVMClassReader.Invalid()
+        }
         return names
     }
 }
@@ -397,34 +368,6 @@ private struct JVMKotlinMetadataTypes {
     }
 }
 
-private struct JVMMetadataWire {
-    var bytes: ArraySlice<UInt8>
-
-    var remaining: ArraySlice<UInt8> { bytes }
-
-    mutating func varint() throws -> UInt64 {
-        var result: UInt64 = 0
-        for shift in stride(from: 0, through: 63, by: 7) {
-            guard let byte = bytes.popFirst(), shift != 63 || byte <= 1 else { throw JVMClassReader.Invalid() }
-            result |= UInt64(byte & 0x7F) << shift
-            if byte & 0x80 == 0 { return result }
-        }
-        throw JVMClassReader.Invalid()
-    }
-
-    mutating func take(_ count: Int) throws -> ArraySlice<UInt8> {
-        guard count <= bytes.count else { throw JVMClassReader.Invalid() }
-        let result = bytes.prefix(count)
-        bytes = bytes.dropFirst(count)
-        return result
-    }
-
-    mutating func lengthDelimited() throws -> ArraySlice<UInt8> {
-        guard let length = Int(exactly: try varint()) else { throw JVMClassReader.Invalid() }
-        return try take(length)
-    }
-}
-
 private struct JVMMetadataMessage {
     enum Field {
         case integer(UInt64)
@@ -434,16 +377,16 @@ private struct JVMMetadataMessage {
     let fields: [Int: [Field]]
 
     init(_ bytes: ArraySlice<UInt8>) throws {
-        var stream = JVMMetadataWire(bytes: bytes)
+        var stream = ProtoCursor(bytes)
         var fields: [Int: [Field]] = [:]
-        while !stream.remaining.isEmpty {
-            let key = try stream.varint()
+        while !stream.isAtEnd {
+            let key = try stream.readVarint()
             guard let number = Int(exactly: key >> 3), number > 0 else { throw JVMClassReader.Invalid() }
             switch key & 7 {
-            case 0: fields[number, default: []].append(.integer(try stream.varint()))
-            case 2: fields[number, default: []].append(.bytes(try stream.lengthDelimited()))
-            case 1: _ = try stream.take(8)
-            case 5: _ = try stream.take(4)
+            case 0: fields[number, default: []].append(.integer(try stream.readVarint()))
+            case 2: fields[number, default: []].append(.bytes(try stream.readLengthDelimited()))
+            case 1: _ = try stream.readBytes(8)
+            case 5: _ = try stream.readBytes(4)
             default: throw JVMClassReader.Invalid()
             }
         }
@@ -462,9 +405,9 @@ private struct JVMMetadataMessage {
             case .integer(let value):
                 if let value = Int(exactly: value) { result.append(value) }
             case .bytes(let bytes):
-                var stream = JVMMetadataWire(bytes: bytes)
-                while !stream.remaining.isEmpty {
-                    if let value = Int(exactly: try stream.varint()) { result.append(value) }
+                var stream = ProtoCursor(bytes)
+                while !stream.isAtEnd {
+                    if let value = Int(exactly: try stream.readVarint()) { result.append(value) }
                 }
             }
         }

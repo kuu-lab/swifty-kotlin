@@ -32,7 +32,7 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "GPVS.\nGPT.\nGPVS.\nGPT.\n#\n7\nU\nU\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "GPVS.\nGPT.\nGPVS.\nGPT.\n#\n7\nU\nU\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

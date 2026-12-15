@@ -181,8 +181,8 @@ struct BaseGenericConstructorExpectedTypeTests {
         #expect(!compilation.diagnostics.hasError)
         let sema = try #require(compilation.sema)
         let ast = try #require(compilation.ast)
-        let base = try #require(sema.symbols.lookup(fqName: [compilation.interner.intern("Base")]))
-        let child = try #require(sema.symbols.lookup(fqName: [compilation.interner.intern("Child")]))
+        let base = try #require(compilation.symbol("Base"))
+        let child = try #require(compilation.symbol("Child"))
         var candidates = sema.symbols.allSymbols().filter {
             $0.kind == .constructor && sema.symbols.parentSymbol(for: $0.id) == child
         }.map(\.id)
@@ -331,7 +331,7 @@ struct BaseGenericConstructorExpectedTypeTests {
             Issue.record("Expected a POS class type")
             return
         }
-        let pos = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("POS")]))
+        let pos = try #require(ctx.symbol("POS"))
         let parameter = try #require(sema.types.allTypeParameterSymbols(for: pos).first)
         let lexicalParameter = sema.types.make(.typeParam(TypeParamType(
             symbol: parameter, nullability: .nonNull
@@ -372,8 +372,8 @@ struct BaseGenericConstructorExpectedTypeTests {
             Issue.record("Expected a POS class type")
             return
         }
-        let pos = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("POS")]))
-        let wrap = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern("Wrap")]))
+        let pos = try #require(ctx.symbol("POS"))
+        let wrap = try #require(ctx.symbol("Wrap"))
         let parameter = try #require(sema.types.allTypeParameterSymbols(for: pos).first)
         let lexicalParameter = sema.types.make(.typeParam(TypeParamType(
             symbol: parameter, nullability: .nonNull
@@ -397,13 +397,13 @@ struct BaseGenericConstructorExpectedTypeTests {
     }
 
     private func makeTestContext(_ source: String, fromSource: Bool = false) throws -> CompilationContext {
-        if fromSource { return makeContextFromSource(source) }
+        if fromSource { return makeContextFromSource(source, includeStdlib: true) }
         TestStdlibCache.shared.prepare()
         let library = try #require(CompilerOptions.defaultStdlibLibraryPath, "Shared stdlib artifact must be available")
         let manifest = URL(fileURLWithPath: library).appendingPathComponent("manifest.json")
         try #require(FileManager.default.fileExists(atPath: manifest.path), "Shared stdlib artifact must have a manifest")
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kt").path
-        let ctx = makeCompilationContext(inputs: [path], stdlibLibraryPath: library)
+        let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         return ctx
     }

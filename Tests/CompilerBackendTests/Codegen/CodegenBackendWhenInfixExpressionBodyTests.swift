@@ -12,26 +12,19 @@ struct CodegenBackendWhenInfixExpressionBodyTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/when_expression_body_infix_to.kt"
+            "Tests/SharedFixtures/Kotlin/when_expression_body_infix_to.kt"
         ), encoding: .utf8)
         let artifact = stdlibFromSource ? nil : try testStdlibArtifactPath()
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path,
-                moduleName: "WhenInfixExpressionBody",
-                outputPath: output,
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifact
-            )
-            #expect(!ctx.diagnostics.hasError)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stderr.isEmpty)
-            #expect(result.stdout == "(1, 3)\n(1, 3)\n(2, 3)\n(1, 3)\n(2, 3)\n(1, 3)\n(2, 3)\n4\n5\n6\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "WhenInfixExpressionBody",
+            expected: "(1, 3)\n(1, 3)\n(2, 3)\n(1, 3)\n(2, 3)\n(1, 3)\n(2, 3)\n4\n5\n6\n",
+            expectEmptyStderr: true,
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }
 #endif

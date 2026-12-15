@@ -99,17 +99,7 @@ extension JVMBackendTests {
             println(capitalBuilder.findLastAnyOf(supplementary, ignoreCase = true))
         }
         """#
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar, includeJVMRuntime: true)
-            let diagnostics = result.1.map { diagnostic in
-                let range = diagnostic.primaryRange.map { "\($0.start.offset)..<\($0.end.offset)" } ?? "unknown"
-                return "\(range): \(diagnostic.message)"
-            }.joined(separator: "\n")
-            try #require(result.0 == 0, "\(diagnostics)")
-            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
-            #expect(execution.stdout == "-1\nnull\n-1\nnull\n2\n(2, )\n2\n(2, )\n3\n(3, )\n-1\nnull\n3\n(3, )\n2\n(2, )\n0\n0\n(0, 𐐨)\n(0, 𐐨)\n-1\n-1\nnull\nnull\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: "-1\nnull\n-1\nnull\n2\n(2, )\n2\n(2, )\n3\n(3, )\n-1\nnull\n3\n(3, )\n2\n(2, )\n0\n0\n(0, 𐐨)\n(0, 𐐨)\n-1\n-1\nnull\nnull\n", includeJVMRuntime: true)
     }
 }
 #endif

@@ -27,19 +27,9 @@ extension JVMBackendTests {
                 println(buffer.int)
             }
             """
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
-            let appArguments = mode == .jvmJar
-                ? ["-jar", artifact.path]
-                : ["-cp", artifact.path, "HelloKt"]
-            let execution = try java(appArguments)
             let expected = "124\nQUI=\n2024-02-29\n2024-02-29\n42\n"
-            #expect(execution.exitCode == 0, "\(execution.stderr)")
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode)
 
             let consumerSource = root.appendingPathComponent("JdkConsumer.java")
             let consumerClasses = root.appendingPathComponent("consumer", isDirectory: true)
@@ -70,15 +60,7 @@ extension JVMBackendTests {
 
     @Test
     func rejectsMissingJDKTypeFromDefaultClasspath() throws {
-        try withWorkspace { root in
-            let result = try compile(
-                "import java.math.NoSuchBigInteger\nfun main() { println(NoSuchBigInteger.ZERO) }",
-                root: root,
-                mode: .jvmJar
-            )
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" })
-        }
+        try assertJVMDiagnostics("import java.math.NoSuchBigInteger\nfun main() { println(NoSuchBigInteger.ZERO) }", code: "KSWIFTK-SEMA-UNRESOLVED-IMPORT", severity: .error)
     }
 }
 #endif

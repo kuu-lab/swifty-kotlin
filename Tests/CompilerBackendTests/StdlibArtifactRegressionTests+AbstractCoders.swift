@@ -7,6 +7,7 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test
     func testAbstractEncoderAndDecoderSkeletonsThroughStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.serialization.*
         import kotlinx.serialization.descriptors.*
@@ -75,12 +76,18 @@ extension StdlibArtifactRegressionTests {
             }
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "AbstractCoders")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-        [x, 7, label, seven]
-        Point(x=3, label=three)
-        null: 'null' is not supported by default
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "AbstractCoders",
+            expected: """
+            [x, 7, label, seven]
+            Point(x=3, label=three)
+            null: 'null' is not supported by default
 
-        """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

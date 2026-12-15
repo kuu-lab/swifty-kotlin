@@ -9,7 +9,17 @@ extension JVMBackendTests {
     func mutableListReplaceAllMatchesKotlinAndJavaConsumers(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
-            let result = try compile("""
+            let expected = """
+[2, 3, 4]
+[3, 1, 2]
+[30, 10, 20]
+empty=[] visited=0
+15
+[31, 10, 20]
+""" + "\n"
+            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            try assertJVMOutputInWorkspace(
+                """
             fun newNumbers(): MutableList<Int> = mutableListOf(1, 2, 3)
 
             fun incrementNumbers(values: MutableList<Int>) {
@@ -43,21 +53,13 @@ extension JVMBackendTests {
                 println(ordered.removeAt(1))
                 println(ordered)
             }
-            """, root: root, mode: mode, classpath: [library.path])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let execution = try java(["-cp", artifact + ":" + library.path, "HelloKt"])
-            let expected = """
-            [2, 3, 4]
-            [3, 1, 2]
-            [30, 10, 20]
-            empty=[] visited=0
-            15
-            [31, 10, 20]
-            """ + "\n"
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            """,
+                root: root,
+                expected: expected,
+                mode: mode,
+                classpath: [library.path],
+                useJarLauncher: false
+            )
 
             let javaConsumer = root.appendingPathComponent("MutableListReplaceAllJavaConsumer.java")
             try """
@@ -99,18 +101,13 @@ extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func mutableListReplaceAllRejectsReadOnlyList(mode: EmitMode) throws {
         let library = try ownStdlibRuntime()
-        try withWorkspace { root in
-            let source = """
-            fun main() {
-                val values: List<Int> = listOf(1, 2, 3)
-                values.replaceAll { it + 1 }
-            }
-            """
-            let result = try compile(source, root: root, mode: mode, classpath: [library.path])
-            #expect(result.0 != 0)
-            #expect(result.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0024" })
-            #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+        let source = """
+        fun main() {
+            val values: List<Int> = listOf(1, 2, 3)
+            values.replaceAll { it + 1 }
         }
+        """
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, mode: mode, classpath: [library.path])
     }
 }
 #endif

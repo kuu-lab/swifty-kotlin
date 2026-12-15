@@ -11,7 +11,7 @@ struct ProducerFlowBuilderExecutionTests {
 
     private func fixture(_ suffix: String) throws -> String {
         try String(contentsOf: repository.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_flow_builder_inference.\(suffix)"), encoding: .utf8)
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_builder_inference.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])

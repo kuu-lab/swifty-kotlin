@@ -6,6 +6,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Prototypes of every kswiftk_lean_* @[export] and @[extern] function, generated
+// by Scripts/build_lean.sh from the C that Lean emitted. Bridges must not redeclare them.
+#include "GeneratedLeanFFI.h"
+
 // Helpers shared by Bridge.c and the feature bridges in Bridge/*.c.
 // They stay internal to liblean_parser; Swift resolves only kswiftk_lean_* entry points.
 #define KSWIFTK_LEAN_INTERNAL __attribute__((visibility("hidden")))
@@ -20,7 +24,6 @@ typedef uint64_t (*parse_file_item_fn)(void *, uint8_t);
 typedef size_t (*emit_file_item_fn)(void *, uint8_t, size_t);
 typedef uint8_t (*constraint_bound_subtype_fn)(void *, uint32_t, uint32_t);
 typedef void (*constraint_bound_output_fn)(void *, uint8_t, size_t, uint32_t, uint64_t);
-typedef void (*write_local_destructuring_fn)(void *, size_t, size_t, size_t);
 typedef void (*liveness_write_word_fn)(void *, size_t, size_t, uint64_t, uint8_t);
 
 typedef struct {
@@ -32,7 +35,6 @@ typedef struct {
     void *file_state;
     parse_file_item_fn parse_file_item;
     emit_file_item_fn emit_file_item;
-    write_local_destructuring_fn write_local_destructuring;
     // Feature bridges keep their extra callbacks behind this pointer instead of adding fields here.
     void *feature;
 } parser_callbacks;
@@ -43,14 +45,14 @@ KSWIFTK_LEAN_INTERNAL bool kswiftk_lean_bridge_prepare_thread(void);
 // Consumes an `IO UInt64` result. Returns UINT64_MAX when the computation failed.
 KSWIFTK_LEAN_INTERNAL uint64_t kswiftk_lean_bridge_unpack_uint64(lean_object *result);
 
-typedef lean_object *(*kswiftk_lean_batch_compute)(size_t, size_t, lean_object *);
+typedef lean_object *(*kswiftk_lean_batch_compute)(size_t, size_t);
 
 // Runs a batch ABI computation. See ParserProofs/README.md for the status codes.
 KSWIFTK_LEAN_INTERNAL int32_t kswiftk_lean_bridge_run_batch(
     uint32_t version, const uint64_t *input, size_t input_count, uint64_t *output,
     size_t output_capacity, size_t *written_count, kswiftk_lean_batch_compute compute);
 
-typedef lean_object *(*kswiftk_lean_word_plan_compute)(size_t, uint64_t, lean_object *);
+typedef lean_object *(*kswiftk_lean_word_plan_compute)(size_t, uint64_t);
 
 // Runs a word-plan computation through kswiftk_lean_word_plan_read_input and
 // kswiftk_lean_word_plan_write_output. Returns the word count, or UINT64_MAX on failure.

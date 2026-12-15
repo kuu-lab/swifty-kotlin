@@ -11,7 +11,7 @@ struct SerializationExceptionsTests {
     }
 
     private func fixture(_ suffix: String) throws -> String {
-        try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/serialization_exceptions.\(suffix)"), encoding: .utf8)
+        try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_exceptions.\(suffix)"), encoding: .utf8)
     }
 
     @Test(arguments: [false, true], [0, 2])
@@ -89,7 +89,7 @@ struct SerializationExceptionsTests {
 
     @Test(arguments: [false, true], [false, true])
     func missingFieldExceptionRetainsTheExperimentalWarning(fromSource: Bool, optedIn: Bool) throws {
-        let source = try String(contentsOf: repository.appendingPathComponent("Scripts/reference_cases/serialization_exceptions_no_optin.kt"), encoding: .utf8)
+        let source = try String(contentsOf: repository.appendingPathComponent("Tests/CompilerBackendTests/Fixtures/Serialization/serialization_exceptions_no_optin.kt"), encoding: .utf8)
         let context = try analyze(
             (optedIn ? "@file:OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)\n" : "") + source,
             fromSource: fromSource

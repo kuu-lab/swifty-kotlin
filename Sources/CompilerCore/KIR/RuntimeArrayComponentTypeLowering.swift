@@ -7,97 +7,62 @@ func runtimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
     interner: StringInterner,
     instructions: inout Instructions
 ) -> KIRExprID where Instructions.Element == KIRInstruction {
-    var activeTypes: Set<TypeID> = []
-    var activeParameters: Set<SymbolID> = []
-    return boundedRuntimeArrayComponentTypeExpr(
-        for: type, useReifiedToken: useReifiedToken, context: context, sema: sema,
-        arena: arena, interner: interner, instructions: &instructions,
-        activeTypes: &activeTypes, activeParameters: &activeParameters
-    )
-}
-
-private func boundedRuntimeArrayComponentTypeExpr<Instructions: RangeReplaceableCollection>(
-    for type: TypeID,
-    useReifiedToken: Bool,
-    context: KIRLoweringContext?,
-    sema: SemaModule,
-    arena: KIRArena,
-    interner: StringInterner,
-    instructions: inout Instructions,
-    activeTypes: inout Set<TypeID>,
-    activeParameters: inout Set<SymbolID>
-) -> KIRExprID where Instructions.Element == KIRInstruction {
     func integer(_ value: Int64) -> KIRExprID {
         let result = arena.appendExpr(.intLiteral(value), type: sema.types.intType)
         instructions.append(.constValue(result: result, value: .intLiteral(value)))
         return result
     }
-    var insertedTypes: [TypeID] = []
-    var insertedParameters: [SymbolID] = []
-    defer {
-        for type in insertedTypes { activeTypes.remove(type) }
-        for parameter in insertedParameters { activeParameters.remove(parameter) }
-    }
-    var erased = sema.types.makeNonNullable(type)
-    while true {
-        guard activeTypes.count < 64, activeTypes.insert(erased).inserted else { return integer(0) }
-        insertedTypes.append(erased)
-        guard case let .typeParam(parameter) = sema.types.kind(of: erased) else { break }
-        if useReifiedToken,
-           sema.symbols.symbol(parameter.symbol)?.flags.contains(.reifiedTypeParameter) == true {
-            let symbol = SyntheticSymbolScheme.reifiedKTypeSymbol(for: parameter.symbol)
-            let capturedKType: KIRExprID
-            if let captured = context?.localValue(for: symbol) {
-                capturedKType = captured
-            } else {
-                let fallback = arena.appendExpr(.symbolRef(symbol), type: sema.types.intType)
-                instructions.append(.constValue(result: fallback, value: .symbolRef(symbol)))
-                capturedKType = fallback
-            }
-            let descriptor = arena.appendTemporary(type: sema.types.intType)
-            instructions.append(.call(
-                callee: interner.intern("__kk_ktype_component_descriptor"),
-                arguments: [capturedKType], result: descriptor, canThrow: false
-            ))
-            return descriptor
+
+    let plan = LeanParser.runtimeArrayComponentPlan(
+        for: type, useReifiedToken: useReifiedToken, sema: sema, interner: interner
+    )
+    var component: KIRExprID
+    if let parameter = plan.reifiedParameter {
+        let symbol = SyntheticSymbolScheme.reifiedKTypeSymbol(for: parameter)
+        let capturedKType: KIRExprID
+        if let captured = context?.localValue(for: symbol) {
+            capturedKType = captured
+        } else {
+            capturedKType = arena.appendExpr(.symbolRef(symbol), type: sema.types.intType)
+            instructions.append(.constValue(result: capturedKType, value: .symbolRef(symbol)))
         }
-        guard activeParameters.insert(parameter.symbol).inserted else { return integer(0) }
-        insertedParameters.append(parameter.symbol)
-        erased = sema.types.makeNonNullable(
-            sema.symbols.typeParameterUpperBounds(for: parameter.symbol).first ?? sema.types.anyType
-        )
-    }
-    let nested: KIRExprID
-    if let element = referenceArrayElementType(erased, sema: sema, interner: interner) {
-        nested = boundedRuntimeArrayComponentTypeExpr(
-            for: element, useReifiedToken: useReifiedToken, context: context, sema: sema,
-            arena: arena, interner: interner, instructions: &instructions,
-            activeTypes: &activeTypes, activeParameters: &activeParameters
-        )
-        guard arena.expr(nested) != .intLiteral(0) else { return nested }
+        component = arena.appendTemporary(type: sema.types.intType)
+        instructions.append(.call(
+            callee: interner.intern("__kk_ktype_component_descriptor"),
+            arguments: [capturedKType], result: component, canThrow: false
+        ))
     } else {
-        nested = integer(0)
+        component = integer(0)
     }
-    if case let .classType(nominal) = sema.types.kind(of: erased) {
-        appendTypeAncestryRegistrations(
-            rootSymbol: nominal.classSymbol, sema: sema, arena: arena,
-            interner: interner, instructions: &instructions
-        )
+
+    for classifier in plan.classifiers {
+        if case let .classType(nominal) = sema.types.kind(of: classifier) {
+            appendTypeAncestryRegistrations(
+                rootSymbol: nominal.classSymbol, sema: sema, arena: arena,
+                interner: interner, instructions: &instructions
+            )
+        }
+        let token = integer(RuntimeTypeCheckToken.encode(type: classifier, sema: sema, interner: interner))
+        let descriptor = arena.appendTemporary(type: sema.types.intType)
+        instructions.append(.call(
+            callee: interner.intern("__kk_array_component_type"),
+            arguments: [token, component], result: descriptor, canThrow: false
+        ))
+        component = descriptor
     }
-    let token = integer(RuntimeTypeCheckToken.encode(type: erased, sema: sema, interner: interner))
-    let descriptor = arena.appendTemporary(type: sema.types.intType)
-    instructions.append(.call(callee: interner.intern("__kk_array_component_type"), arguments: [token, nested], result: descriptor, canThrow: false))
-    return descriptor
+    return component
+}
+
+func referenceArrayComponentProjection(_ type: TypeID?, sema: SemaModule, interner: StringInterner) -> TypeArg? {
+    guard let type, case let .classType(nominal) = sema.types.kind(of: type),
+          sema.symbols.symbol(nominal.classSymbol)?.fqName == [interner.intern("kotlin"), interner.intern("Array")]
+    else { return nil }
+    return nominal.args.first
 }
 
 func referenceArrayElementType(_ type: TypeID?, sema: SemaModule, interner: StringInterner) -> TypeID? {
-    guard let type, case let .classType(nominal) = sema.types.kind(of: type),
-          sema.symbols.symbol(nominal.classSymbol)?.fqName == [interner.intern("kotlin"), interner.intern("Array")],
-          let argument = nominal.args.first else { return nil }
-    switch argument {
-    case let .invariant(type), let .out(type): return type
-    case .in, .star: return sema.types.anyType
-    }
+    guard let projection = referenceArrayComponentProjection(type, sema: sema, interner: interner) else { return nil }
+    return LeanParser.runtimeArrayProjectedElement(projection, anyType: sema.types.anyType)
 }
 
 @discardableResult

@@ -18,17 +18,7 @@ extension JVMBackendTests {
                 println(malformed.decodeToString())
             }
             """#
-            let app = try m22Build(
-                root: root,
-                sources: [("main.kt", source)],
-                name: "app.jar",
-                classpath: [library.path]
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let execution = try java(["-cp", app.0.path + ":" + library.path, "MainKt"])
-            #expect(execution.stdout == "AB\nあ\n\n\u{FFFD}(\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("main.kt", source)], classpath: [library.path], expected: "AB\nあ\n\n\u{FFFD}(\n", expectEmptyStderr: true)
 
             let javaSource = #"""
             public class ByteArrayDecodeToStringJavaConsumer {
@@ -63,15 +53,7 @@ extension JVMBackendTests {
             #expect(javaConsumer.stdout == "AB\n\u{FFFD}(\n")
             #expect(javaConsumer.stderr.isEmpty)
 
-            let rejected = try compile(
-                "fun main() { intArrayOf(65).decodeToString() }",
-                root: root,
-                mode: .jvmJar,
-                classpath: [library.path]
-            )
-            #expect(rejected.0 != 0)
-            #expect(rejected.1.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0024" })
-            #expect(!rejected.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
+            try assertJVMDiagnosticsInWorkspace("fun main() { intArrayOf(65).decodeToString() }", root: root, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, classpath: [library.path])
         }
     }
 }

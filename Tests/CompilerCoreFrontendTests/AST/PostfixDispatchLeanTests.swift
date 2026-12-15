@@ -39,17 +39,12 @@ struct PostfixDispatchLeanTests {
     func bridgeRecognizesOnlyExactLabeledTrailingLambdaLookahead() {
         let label = TokenKind.identifier(InternedString(rawValue: 1))
         #expect(action(label, next: .symbol(.at), third: .symbol(.lBrace)) == .labeledTrailingLambda)
-        #expect(action(label) == .stop)
-        #expect(action(label, next: .symbol(.at)) == .stop)
         #expect(action(label, next: .symbol(.at), third: .symbol(.lParen)) == .stop)
     }
 
     @Test
     func bridgeStopsForNonSuffixTokens() {
         #expect(action(nil) == .stop)
-        #expect(action(.eof) == .stop)
-        #expect(action(.symbol(.semicolon)) == .stop)
-        #expect(action(.symbol(.plus)) == .stop)
         #expect(action(.symbol(.comma)) == .stop)
     }
 

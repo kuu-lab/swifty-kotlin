@@ -6,8 +6,8 @@ import Testing
 extension JVMBackendTests {
     @Test
     func memberExtensionPropertiesKeepBothReceivers() throws {
-        try withWorkspace { root in
-            let result = try compile("""
+        try assertJVMOutput(
+            """
             class Formatter(private val prefix: String) {
                 private var stored = 0
                 private val String.label get() = prefix + this
@@ -29,14 +29,11 @@ extension JVMBackendTests {
                 println(formatter.format(null))
                 formatter.update("abc")
             }
-            """, root: root, mode: .jvmJar)
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java([
-                "-cp", root.appendingPathComponent("hello.jar").path + ":" + m11Runtime(), "HelloKt",
-            ])
-            #expect(execution.stdout == "> abc=5\nnull\n12\n")
-            #expect(execution.stderr.isEmpty)
-        }
+            """,
+            expected: "> abc=5\nnull\n12\n",
+            runtimeClasspath: m11Runtime().components(separatedBy: ":"),
+            useJarLauncher: false
+        )
     }
 }
 #endif

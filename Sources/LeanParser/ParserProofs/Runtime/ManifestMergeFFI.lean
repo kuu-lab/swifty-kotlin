@@ -27,11 +27,10 @@ opaque writeWord (context : USize) (word : UInt64) : IO Unit
 mutual
 partial def parseChildren (read : Nat → UInt64) (idx count : Nat) (acc : List MMNode) : Option (List MMNode × Nat) :=
   match count with
-  | 0 => some (acc, idx)
-  | n + 1 =>
-    match parseTree read idx with
-    | none => none
-    | some (node, next) => parseChildren read next n (acc ++ [node])
+  | 0 => some (acc.reverse, idx)
+  | n + 1 => do
+    let (node, next) ← parseTree read idx
+    parseChildren read next n (node :: acc)
 
 /-- Parse one tree from the input starting at `start`. Returns the node and
     the index just past it, or none on malformed input. -/
@@ -42,9 +41,9 @@ partial def parseTree (read : Nat → UInt64) (start : Nat) : Option (MMNode × 
   let childCount := (read (start + 3 + 2 * attrCount)).toNat
   let attrs := (List.range attrCount).map (fun i =>
     ((read (start + 3 + 2 * i)).toNat, (read (start + 4 + 2 * i)).toNat))
-  match parseChildren read (start + 4 + 2 * attrCount) childCount [] with
-  | none => none
-  | some (children, next) => some (⟨keyId, nameId, attrs, children⟩, next)
+  do
+    let (children, next) ← parseChildren read (start + 4 + 2 * attrCount) childCount []
+    some (⟨keyId, nameId, attrs, children⟩, next)
 end
 
 /-- Serialize a tree pre-order into the output. -/
@@ -77,9 +76,9 @@ def compute (context : USize) (inputCount : UInt64) : IO UInt64 := do
     idx := idx + 1
     let mut path : List Nat := []
     for _ in [0:len] do
-      path := path ++ [(readWord context (UInt64.ofNat idx)).toNat]
+      path := (readWord context (UInt64.ofNat idx)).toNat :: path
       idx := idx + 1
-    removals := path :: removals
+    removals := path.reverse :: removals
   if inputCount < UInt64.ofNat (idx + 3) then
     return failure
   match parseTree readF idx with

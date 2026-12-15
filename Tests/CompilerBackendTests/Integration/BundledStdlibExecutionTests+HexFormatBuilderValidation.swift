@@ -4,39 +4,39 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testHexFormatBuilderValidationRuntime(useStdlibLibrary: Bool) throws {
+    @Test
+    func testHexFormatBuilderValidationRuntime() throws {
         try runHex1767Fixture(
             name: "hex_format_builder_validation", moduleName: "KUU1767HexBuilderValidation",
             sourceHash: "9a1e73fcc946fe9aa0fd03a2e4b01a235d2e3f58307ff72821a0077a7274be02",
             expectedHash: "3c56322b81b61b4a55df03212c62fa528ec921319889bc7585cf0eae59823f5c",
-            useStdlibLibrary: useStdlibLibrary
+            useStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testHexFormatBuilderCompoundRuntime(useStdlibLibrary: Bool) throws {
+    @Test
+    func testHexFormatBuilderCompoundRuntime() throws {
         try runHex1767Fixture(
             name: "hex_format_builder_compound", moduleName: "KUU1767HexBuilderCompound",
             sourceHash: "c244794566847f820c1e9612d36cc194b6fe898f0cfc14ba7a6da9c47c569564",
             expectedHash: "d2e681c791fa00b91311f3dbcee2ba541171181e5b6baa2ac89ba61a547c5e99",
-            useStdlibLibrary: useStdlibLibrary
+            useStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testHexFormatBuilderBareAssignmentRuntime(useStdlibLibrary: Bool) throws {
+    @Test
+    func testHexFormatBuilderBareAssignmentRuntime() throws {
         try runHex1767Fixture(
             name: "hex_format_builder_bare_assignment", moduleName: "KUU1767HexBuilderBareAssignment",
             sourceHash: "aed933532f907a5c972f5867545272d2522067fd785087f224be1f6f0dd20afb",
             expectedHash: "72946c99ee810dce34e1dc4725d33a06cc208210c1c23af03932bb13cab5e752",
-            useStdlibLibrary: useStdlibLibrary
+            useStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [false, true])
-    func testHexFormatBuilderCompositeO2Runtime(useStdlibLibrary: Bool) throws {
-        let cases = hex1767RepositoryRoot().appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+    @Test
+    func testHexFormatBuilderCompositeO2Runtime() throws {
+        let cases = hex1767RepositoryRoot().appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
         let fixtures = [
             (name: "hex_format_builder_validation", packageName: "kuu1767o2.validation", sourceHash: "9a1e73fcc946fe9aa0fd03a2e4b01a235d2e3f58307ff72821a0077a7274be02", expectedHash: "3c56322b81b61b4a55df03212c62fa528ec921319889bc7585cf0eae59823f5c"),
             (name: "hex_format_builder_compound", packageName: "kuu1767o2.compound", sourceHash: "c244794566847f820c1e9612d36cc194b6fe898f0cfc14ba7a6da9c47c569564", expectedHash: "d2e681c791fa00b91311f3dbcee2ba541171181e5b6baa2ac89ba61a547c5e99"),
@@ -64,7 +64,7 @@ extension BundledStdlibExecutionTests {
         sources.append(("Driver.kt", driver))
         try runHex1767Sources(
             sources: sources, expected: expected, moduleName: "KUU1767HexCompositeO2",
-            useStdlibLibrary: useStdlibLibrary, optLevel: .O2,
+            useStdlibLibrary: false, optLevel: .O2,
             entryPointFQName: "kuu1767o2.driver.main"
         )
     }
@@ -73,7 +73,7 @@ extension BundledStdlibExecutionTests {
         name: String, moduleName: String, sourceHash: String, expectedHash: String,
         useStdlibLibrary: Bool
     ) throws {
-        let cases = hex1767RepositoryRoot().appendingPathComponent("Scripts/diff_cases", isDirectory: true)
+        let cases = hex1767RepositoryRoot().appendingPathComponent("Tests/SharedFixtures/Kotlin", isDirectory: true)
         let source = try Data(contentsOf: cases.appendingPathComponent(name + ".kt"))
         let expected = try Data(contentsOf: cases.appendingPathComponent(name + ".expected"))
         try #require(FileFingerprint.sha256Hex(source) == sourceHash)

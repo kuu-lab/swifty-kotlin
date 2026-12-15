@@ -7,6 +7,7 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test
     func testFileUseLinesListResultMemberAccessThroughArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let fixtureURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("KSwiftK-FileUseLines-\(UUID().uuidString).txt")
         try Data("alpha\nbeta\n".utf8).write(to: fixtureURL)
@@ -23,9 +24,15 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source, moduleName: "Bug238FileUseLinesArtifact")
-        #expect(result.exitCode == 0, "\(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "2\nalpha\n")
-        #expect(result.stderr.isEmpty)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "Bug238FileUseLinesArtifact",
+            expected: "2\nalpha\n",
+            expectEmptyStderr: true,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

@@ -15,6 +15,7 @@ structure StrategyInput where
 structure StrategyResult where
   tag : UInt8
 
+-- @describe scalar
 def run (input : StrategyInput) : StrategyResult :=
   match ParserProofs.selectStrategy
       (input.lateinitForm != 0) (input.scopeFunction != 0) (input.noArgs != 0)

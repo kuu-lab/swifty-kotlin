@@ -9,31 +9,24 @@ extension StdlibArtifactRegressionTests {
     func testBigIntegerCompareToAndPriorityQueueAcrossStdlibSurfaces() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        let caseBase = repoRoot.appendingPathComponent("Scripts/diff_cases/big_integer_compare_to")
+        let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/big_integer_compare_to")
         let source = caseBase.appendingPathExtension("kt").path
         let expected = try String(
             contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8
         )
         let artifactPath = try Self.buildStdlibArtifact()
 
-        for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
+        for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+            try assertKotlinExecutableOutput(
                 inputPath: source,
                 moduleName: "KUU2822BigIntegerCompareTo",
-                outputPath: outputBase,
+                expected: expected,
+                expectEmptyStderr: true,
                 optLevel: .O0,
+                stdlibLibraryPath: libraryPath,
                 allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: libraryPath
+                requireNoDiagnosticErrors: true
             )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(surface): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(surface): \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(surface)")
         }
     }
 
@@ -44,28 +37,20 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
 
         for caseName in ["big_integer_value_equality"] {
-            let caseBase = repoRoot.appendingPathComponent("Scripts/diff_cases/\(caseName)")
+            let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(caseName)")
             let expected = try String(contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8)
-            for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+            for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
                 for optLevel in [OptimizationLevel.O0, .O2] {
-                    let outputBase = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: outputBase) }
-                    let context = try runCodegenPipeline(
+                    try assertKotlinExecutableOutput(
                         inputPath: caseBase.appendingPathExtension("kt").path,
                         moduleName: "BigIntegerEquality",
-                        outputPath: outputBase,
+                        expected: expected,
+                        expectEmptyStderr: true,
                         optLevel: optLevel,
+                        stdlibLibraryPath: libraryPath,
                         allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: libraryPath
+                        requireNoDiagnosticErrors: true
                     )
-                    try assertNoDiagnosticErrors(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: outputBase, arguments: [])
-                    let route = "\(caseName), \(surface), \(optLevel)"
-                    #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-                    #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-                    #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(route)")
                 }
             }
         }
@@ -85,7 +70,7 @@ extension StdlibArtifactRegressionTests {
             ("big_integer_zero_controls", "0\n0\n0\n0\n0\n0\n1\n1\n-6\n408\n0\n"),
         ] {
             let source = try String(
-                contentsOf: repoRoot.appendingPathComponent("Scripts/diff_cases/\(fixture).kt"),
+                contentsOf: repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(fixture).kt"),
                 encoding: .utf8
             )
             try withTemporaryFile(contents: source) { inputPath in

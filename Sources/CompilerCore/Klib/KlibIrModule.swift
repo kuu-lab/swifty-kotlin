@@ -105,28 +105,7 @@ package struct KlibIrModule {
     }
 
     package func publicSignature(_ signatureIndex: Int, fileIndex: Int) throws -> KlibPublicSignature? {
-        try publicSignature(signatureIndex, fileIndex: fileIndex, depth: 0)
-    }
-
-    private func publicSignature(_ signatureIndex: Int, fileIndex: Int, depth: Int) throws -> KlibPublicSignature? {
-        guard depth < 64 else { throw KlibFormatError.corruptProto("recursive IR signature") }
-        switch try signature(signatureIndex, fileIndex: fileIndex) {
-        case .common(let packageName, let declarationName, let memberId, let flags, _):
-            return try .common(
-                packageName: packageName.map { try string($0, fileIndex: fileIndex) },
-                declarationName: declarationName.map { try string($0, fileIndex: fileIndex) },
-                memberId: memberId, flags: flags
-            )
-        case .accessor(let property, let name, let hash, let flags, _):
-            guard let property = try publicSignature(Int(property), fileIndex: fileIndex, depth: depth + 1) else { return nil }
-            return try .accessor(property: property, name: string(name, fileIndex: fileIndex), hashId: hash, flags: flags)
-        case .composite(let container, let inner):
-            guard let container = try publicSignature(Int(container), fileIndex: fileIndex, depth: depth + 1),
-                  let inner = try publicSignature(Int(inner), fileIndex: fileIndex, depth: depth + 1) else { return nil }
-            return .composite(container: container, inner: inner)
-        case .fileLocal, .scopedLocal, .local, .file:
-            return nil
-        }
+        try LeanKlibPublicSignature.resolve(signatureIndex, fileIndex: fileIndex, in: self)
     }
 
     package func string(_ index: Int32, fileIndex: Int) throws -> String {

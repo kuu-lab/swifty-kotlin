@@ -113,37 +113,30 @@ struct ListTransformFilterPreservationTests {
     /// prefix would make the synthetic check pass by looking at nothing.
     @Test
     func bundledStdlibLeavesNoSyntheticListTransformOverload() throws {
-        try withTemporaryFile(contents: "fun main() { val xs = listOf(1, 2).map { it * 2 } }") { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListTransformSyntheticSurface",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: "fun main() { val xs = listOf(1, 2).map { it * 2 } }", moduleName: "ListTransformSyntheticSurface", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let sema = try #require(ctx.sema)
-            let collectionsFQName = ["kotlin", "collections"].map(ctx.interner.intern)
-            let listFQName = collectionsFQName + [ctx.interner.intern("List")]
-            for name in Self.listTransformFilterNames {
-                let memberName = ctx.interner.intern(name)
-                let candidates = sema.symbols.lookupAll(fqName: listFQName + [memberName])
-                    + sema.symbols.lookupAll(fqName: collectionsFQName + [memberName])
-                #expect(
-                    !candidates.isEmpty,
-                    """
-                    \(name): neither kotlin.collections.List.\(name) nor \
-                    kotlin.collections.\(name) resolves, so the synthetic check \
-                    below would be vacuous
-                    """
-                )
-                let synthetic = candidates
-                    .filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
-                #expect(
-                    synthetic.isEmpty,
-                    "\(name) must have no synthetic overload alongside the bundled stdlib"
-                )
-            }
+        let sema = try #require(ctx.sema)
+        let collectionsFQName = ["kotlin", "collections"].map(ctx.interner.intern)
+        let listFQName = collectionsFQName + [ctx.interner.intern("List")]
+        for name in Self.listTransformFilterNames {
+            let memberName = ctx.interner.intern(name)
+            let candidates = sema.symbols.lookupAll(fqName: listFQName + [memberName])
+                + sema.symbols.lookupAll(fqName: collectionsFQName + [memberName])
+            #expect(
+                !candidates.isEmpty,
+                """
+                \(name): neither kotlin.collections.List.\(name) nor \
+                kotlin.collections.\(name) resolves, so the synthetic check \
+                below would be vacuous
+                """
+            )
+            let synthetic = candidates
+                .filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }
+            #expect(
+                synthetic.isEmpty,
+                "\(name) must have no synthetic overload alongside the bundled stdlib"
+            )
         }
     }
 
@@ -211,58 +204,51 @@ struct ListTransformFilterPreservationTests {
     func listTransformFilterCallsSurviveCollectionLiteralLowering(
         shape: (label: String, callee: String, statement: String)
     ) throws {
-        try withTemporaryFile(contents: "fun main() { \(shape.statement) }") { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "ListTransformPreserve\(shape.label)",
-                emit: .kirDump
+        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "ListTransformPreserve\(shape.label)", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(shape.label) diagnostics: \(ctx.diagnostics.diagnostics)")
+
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
+
+        let preserved = Self.calls(named: shape.callee, in: body, interner: ctx.interner)
+        #expect(
+            !preserved.isEmpty,
+            "\(shape.label): `\(shape.callee)` must stay a source call; callees: \(callees)"
+        )
+        let rewritten = callees.filter(Self.isListTransformRuntimeCallee)
+        #expect(
+            rewritten.isEmpty,
+            "\(shape.label): lowering must not redirect to a List transform runtime bridge; got \(rewritten)"
+        )
+
+        let sema = try #require(ctx.sema)
+        for call in preserved {
+            let symbolID = try #require(
+                call.symbol,
+                "\(shape.label): the preserved call must carry a resolved symbol"
             )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(shape.label) diagnostics: \(ctx.diagnostics.diagnostics)")
-
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-
-            let preserved = Self.calls(named: shape.callee, in: body, interner: ctx.interner)
             #expect(
-                !preserved.isEmpty,
-                "\(shape.label): `\(shape.callee)` must stay a source call; callees: \(callees)"
+                sema.symbols.isSourceBackedSymbol(symbolID),
+                "\(shape.label): `\(shape.callee)` must resolve to a source-backed declaration"
             )
-            let rewritten = callees.filter(Self.isListTransformRuntimeCallee)
             #expect(
-                rewritten.isEmpty,
-                "\(shape.label): lowering must not redirect to a List transform runtime bridge; got \(rewritten)"
+                sema.symbols.symbol(symbolID)?.flags.contains(.synthetic) != true,
+                "\(shape.label): `\(shape.callee)` must not resolve to a synthetic stub"
             )
-
-            let sema = try #require(ctx.sema)
-            for call in preserved {
-                let symbolID = try #require(
-                    call.symbol,
-                    "\(shape.label): the preserved call must carry a resolved symbol"
-                )
-                #expect(
-                    sema.symbols.isSourceBackedSymbol(symbolID),
-                    "\(shape.label): `\(shape.callee)` must resolve to a source-backed declaration"
-                )
-                #expect(
-                    sema.symbols.symbol(symbolID)?.flags.contains(.synthetic) != true,
-                    "\(shape.label): `\(shape.callee)` must not resolve to a synthetic stub"
-                )
-                #expect(
-                    sema.symbols.externalLinkName(for: symbolID) == nil,
-                    "\(shape.label): `\(shape.callee)` must not carry an external link name"
-                )
-                let fileID = try #require(
-                    sema.symbols.sourceFileID(for: symbolID),
-                    "\(shape.label): missing source file for `\(shape.callee)`"
-                )
-                let sourcePath = ctx.sourceManager.path(of: fileID)
-                #expect(
-                    sourcePath.hasPrefix("__bundled_kotlin/"),
-                    "\(shape.label): `\(shape.callee)` must come from the bundled stdlib; got \(sourcePath)"
-                )
-            }
+            #expect(
+                sema.symbols.externalLinkName(for: symbolID) == nil,
+                "\(shape.label): `\(shape.callee)` must not carry an external link name"
+            )
+            let fileID = try #require(
+                sema.symbols.sourceFileID(for: symbolID),
+                "\(shape.label): missing source file for `\(shape.callee)`"
+            )
+            let sourcePath = ctx.sourceManager.path(of: fileID)
+            #expect(
+                sourcePath.hasPrefix("__bundled_kotlin/"),
+                "\(shape.label): `\(shape.callee)` must come from the bundled stdlib; got \(sourcePath)"
+            )
         }
     }
 
@@ -283,28 +269,21 @@ struct ListTransformFilterPreservationTests {
     func sharedTransformNamesStayPreservedForMapReceivers(
         shape: (callee: String, statement: String)
     ) throws {
-        try withTemporaryFile(contents: "fun main() { \(shape.statement) }") { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "MapReceiverPreserve\(shape.callee)",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(shape.callee) diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "MapReceiverPreserve\(shape.callee)", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(shape.callee) diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                !Self.calls(named: shape.callee, in: body, interner: ctx.interner).isEmpty,
-                "Map.\(shape.callee) must stay a source call; callees: \(callees)"
-            )
-            #expect(
-                !LoweringTestRuntime.operations(in: callees).contains("map_" + shape.callee),
-                "Map.\(shape.callee) must not be handed to the runtime bridge; callees: \(callees)"
-            )
-        }
+        #expect(
+            !Self.calls(named: shape.callee, in: body, interner: ctx.interner).isEmpty,
+            "Map.\(shape.callee) must stay a source call; callees: \(callees)"
+        )
+        #expect(
+            !LoweringTestRuntime.operations(in: callees).contains("map_" + shape.callee),
+            "Map.\(shape.callee) must not be handed to the runtime bridge; callees: \(callees)"
+        )
     }
 
     /// `mapIndexed` / `mapNotNull` / `filterIndexed` / `filterNot` stayed in
@@ -324,32 +303,25 @@ struct ListTransformFilterPreservationTests {
     func sharedTransformNamesStayPreservedForRangeReceivers(
         shape: (callee: String, statement: String)
     ) throws {
-        try withTemporaryFile(contents: "fun main() { \(shape.statement) }") { path in
-            let ctx = makeCompilationContext(
-                inputs: [path],
-                moduleName: "RangeReceiverPreserve\(shape.callee)",
-                emit: .kirDump
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(shape.callee) diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try kirContext(from: "fun main() { \(shape.statement) }", moduleName: "RangeReceiverPreserve\(shape.callee)", emit: .kirDump, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(shape.callee) diagnostics: \(ctx.diagnostics.diagnostics)")
 
-            let module = try runCollectionLiteralPassOnly(ctx)
-            let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
+        let module = try runCollectionLiteralPassOnly(ctx)
+        let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
+        let callees = extractCallees(from: body, interner: ctx.interner)
 
-            #expect(
-                !Self.calls(named: shape.callee, in: body, interner: ctx.interner).isEmpty,
-                "IntRange.\(shape.callee) must stay a source call; callees: \(callees)"
-            )
-            let rangeBridged = callees.filter {
-                guard let operation = LoweringTestRuntime.operation(of: $0) else { return false }
-                return operation.hasPrefix("range_") && operation.hasSuffix(shape.callee)
-            }
-            #expect(
-                rangeBridged.isEmpty,
-                "IntRange.\(shape.callee) must not be handed to the runtime bridge; got \(rangeBridged)"
-            )
+        #expect(
+            !Self.calls(named: shape.callee, in: body, interner: ctx.interner).isEmpty,
+            "IntRange.\(shape.callee) must stay a source call; callees: \(callees)"
+        )
+        let rangeBridged = callees.filter {
+            guard let operation = LoweringTestRuntime.operation(of: $0) else { return false }
+            return operation.hasPrefix("range_") && operation.hasSuffix(shape.callee)
         }
+        #expect(
+            rangeBridged.isEmpty,
+            "IntRange.\(shape.callee) must not be handed to the runtime bridge; got \(rangeBridged)"
+        )
     }
 }
 #endif

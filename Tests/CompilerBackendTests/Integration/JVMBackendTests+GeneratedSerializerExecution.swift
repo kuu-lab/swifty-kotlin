@@ -83,5 +83,70 @@ extension JVMBackendTests {
                 """)
         }
     }
+
+    @Test(.enabled(if: serializationRuntimeClasspath.count >= 3))
+    func generatedSerializerRoundTripsLiteralDefaultBoundaries() throws {
+        try withWorkspace { root in
+            let source = #"""
+                import kotlinx.serialization.Serializable
+                import kotlinx.serialization.json.Json
+
+                @Serializable
+                class Defaults(
+                    val small: Byte = -128,
+                    val medium: Short = 32767,
+                    val low: Int = -2147483648,
+                    val high: Int = 2147483647,
+                    val wide: Long = 2147483648,
+                    val negative: Long = -9223372036854775807L,
+                    val single: Float = -1.5f,
+                    val double: Double = -0.0,
+                    val letter: Char = '界',
+                    val label: String? = "local",
+                    val absent: String? = null,
+                    val enabled: Boolean = true,
+                )
+
+                @Serializable
+                class UnsupportedType(val value: Any? = null)
+
+                @Serializable
+                class UnsupportedDefault(val value: Int = 1 + 2)
+
+                fun main() {
+                    val serializer = Defaults.serializer()
+                    val defaults = Json.decodeFromString(serializer, "{}")
+                    println("${defaults.small} ${defaults.medium} ${defaults.low} ${defaults.high}")
+                    println("${defaults.wide} ${defaults.negative} ${defaults.single} ${defaults.double}")
+                    println("${defaults.letter} ${defaults.label} ${defaults.absent} ${defaults.enabled}")
+                    println(Json.encodeToString(serializer, defaults))
+                    println(Json.encodeToString(serializer, Json.decodeFromString(serializer, "{\"low\":0,\"single\":1.5,\"absent\":\"x\"}")))
+                }
+                """#
+            let (exitCode, diagnostics) = try compile(source, root: root, mode: .jvmJar, classpath: serializationRuntimeClasspath)
+            try #require(exitCode == 0, "\(diagnostics.map(\.message))")
+            let jar = root.appendingPathComponent("hello.jar")
+            let listed = try jvmTool("jar", ["tf", jar.path], root: root)
+            try #require(listed.exitCode == 0, "\(listed.stderr)")
+            let entries = Set(listed.stdout.split(separator: "\n"))
+            #expect(entries.contains("Defaults$$serializer.class"))
+            #expect(entries.contains("UnsupportedType.class"))
+            #expect(entries.contains("UnsupportedDefault.class"))
+            #expect(!entries.contains("UnsupportedType$$serializer.class"))
+            #expect(!entries.contains("UnsupportedDefault$$serializer.class"))
+
+            let classpath = ([jar.path] + serializationRuntimeClasspath).joined(separator: ":")
+            let result = try java(["-cp", classpath, "HelloKt"])
+            try #require(result.exitCode == 0, "\(result.stderr)")
+            #expect(result.stdout == """
+                -128 32767 -2147483648 2147483647
+                2147483648 -9223372036854775807 -1.5 -0.0
+                界 local null true
+                {}
+                {"low":0,"single":1.5,"absent":"x"}
+
+                """)
+        }
+    }
 }
 #endif

@@ -22,26 +22,28 @@ extension JVMBackendTests {
             let classes = root.appendingPathComponent("classes").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Items.java", "Strings.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
-            let (app, status, diagnostics) = try m22Build(
+            try assertJVMOutputInWorkspace(
+                """
+                            import fixture.Items
+                            import fixture.Strings
+                            import java.util.*
+                            fun first(items: Items<String>): String = items[0]
+                            fun asList(items: Items<String>): List<String> = items
+                            fun main() {
+                                val items = Strings.value()
+                                println(first(items))
+                                println(asList(items)[0])
+                            }
+                            """,
                 root: root,
-                sources: [("Main.kt", """
-                import fixture.Items
-                import fixture.Strings
-                import java.util.*
-                fun first(items: Items<String>): String = items[0]
-                fun asList(items: Items<String>): List<String> = items
-                fun main() {
-                    val items = Strings.value()
-                    println(first(items))
-                    println(asList(items)[0])
-                }
-                """)],
-                name: "app.jar", classpath: [classes]
+                expected: "ok\nok\n",
+                moduleName: "M22",
+                inputName: "Main.kt",
+                classpath: [classes],
+                mainClass: "MainKt",
+useJarLauncher: false,
+                                javaOptions: ["-Xverify:all"]
             )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", app.path + ":" + classes, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "ok\nok\n")
         }
     }
 }

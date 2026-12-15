@@ -30,10 +30,7 @@ extension JVMBackendTests {
             """
             let stdlib = try ownStdlibLibrary()
             let classpath = [library.path, stdlib.path]
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "dev/true\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "dev/true\n")
         }
     }
 }

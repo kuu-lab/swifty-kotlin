@@ -12,28 +12,12 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/sequence_chunked_transform_capture.kt"
+            "Tests/SharedFixtures/Kotlin/sequence_chunked_transform_capture.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "SequenceChunkedTransformCaptures",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "SequenceChunkedTransformCaptures",
+            expected: """
             [3, 7, 5]
             [[1, 2], [3, 4], [5]]
             [3, 7, 5]
@@ -49,12 +33,16 @@ extension StdlibArtifactRegressionTests {
             transform
             size 0 must be greater than zero.
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test
     func testLongRangeExpressionIteratorThroughPrecompiledStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         fun main() {
             val iterator = (Long.MAX_VALUE - 1L..Long.MAX_VALUE).iterator()
@@ -67,31 +55,41 @@ extension StdlibArtifactRegressionTests {
             println(typedIterator.hasNext())
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "LongRangeExpressionIteratorArtifact")
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "LongRangeExpressionIteratorArtifact",
+            expected: """
             9223372036854775806
             9223372036854775807
             false
             -9223372036854775808
             false
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
     func testEmptySequenceWithIndexSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = try diffCaseSource("sequence_withindex.kt", file: #filePath)
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "[IndexedValue(index=0, value=10), IndexedValue(index=1, value=20), IndexedValue(index=2, value=30)]\n[IndexedValue(index=0, value=10)]\n[]\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "[IndexedValue(index=0, value=10), IndexedValue(index=1, value=20), IndexedValue(index=2, value=30)]\n[IndexedValue(index=0, value=10)]\n[]\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testArrayAsSequenceFilterIsInstanceSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -101,14 +99,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "[1, 3]\n[two]\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "[1, 3]\n[two]\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testSequenceFlatMapAndLineSequenceSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -118,14 +120,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "[1, 10, 2, 20]\n[0, 10, 1, 20]\n[line1, line2]\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "[1, 10, 2, 20]\n[0, 10, 1, 20]\n[line1, line2]\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testSequenceReduceSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -135,14 +141,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "15\n6\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "15\n6\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testRangeHOFDoesNotUseSameNamedMutableMapIteratorFromArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -151,14 +161,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source, moduleName: "KSP1022RangeArtifact")
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "15\n41\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KSP1022RangeArtifact",
+            expected: "15\n41\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testUIntProgressionOpenMembersDispatchOnFactoryBox() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         fun main() {
             val positive = UIntProgression.fromClosedRange(2u, 11u, 3)
@@ -171,9 +185,12 @@ extension StdlibArtifactRegressionTests {
             println(positive == negative)
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "UIntProgressionFactoryVtable")
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "2..11 step 3\n10 downTo 1 step 3\n2..6 step 1\ntrue\nfalse\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "UIntProgressionFactoryVtable",
+            expected: "2..11 step 3\n10 downTo 1 step 3\n2..6 step 1\ntrue\nfalse\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 }

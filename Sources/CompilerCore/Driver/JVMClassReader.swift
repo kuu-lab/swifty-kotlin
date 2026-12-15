@@ -188,23 +188,21 @@ struct JVMClassReader {
         var annotations: [JVMAnnotation] = []
         var annotationDefault: JVMAnnotationValue?
         var parameterAnnotations: [[JVMAnnotation]] = []
-        var codeRange: (offset: Int, size: Int)?
     }
 
-    private mutating func methodAttributes(parseAnnotations: Bool, parseParameters: Bool, captureCode: Bool = false) throws -> MethodAttributes {
+    private mutating func methodAttributes(
+        _ layout: LeanParser.JVMRawMethodLayout, parseAnnotations: Bool, parseParameters: Bool
+    ) throws -> MethodAttributes {
         var attributes = MethodAttributes()
-        let count = try u2()
-        for _ in 0..<count {
-            let nameIndex = Int(try u2())
-            let size = try u4()
-            let end = offset + Int(size)
+        for attribute in layout.attributes {
+            let size = attribute.payload.count
+            let end = attribute.payload.upperBound
+            let nameIndex = attribute.nameIndex
+            offset = attribute.payload.lowerBound
             let attributeName = try text(nameIndex)
             if attributeName == "Signature" {
                 guard attributes.signature == nil, size == 2 else { throw Invalid() }
                 attributes.signature = try text(Int(u2()))
-            } else if captureCode, attributeName == "Code" {
-                attributes.codeRange = (offset, Int(size))
-                try skip(Int(size))
             } else if parseAnnotations, attributeName == "AnnotationDefault" {
                 attributes.annotationDefault = try readAnnotationValue(limit: end)
             } else if parseAnnotations, attributeName == "RuntimeVisibleAnnotations" {
@@ -221,10 +219,11 @@ struct JVMClassReader {
                     else { attributes.parameterAnnotations[index] += annotations }
                 }
             } else {
-                try skip(Int(size))
+                offset = end
             }
             guard offset == end else { throw Invalid() }
         }
+        offset = layout.end
         return attributes
     }
     private mutating func classAttributes(hasKotlinMetadata: Bool, parseAnnotations: Bool) throws -> (
@@ -545,36 +544,46 @@ struct JVMClassReader {
         let methodCount = try u2()
         let parseAnnotations = flags & 0x2000 != 0 || hasMetroAnnotation
         let rawPool = hasReifiedMarkerName ? (try?JVMRawConstantPool.parse(bytes, at: 8).pool) : nil
+        let codeNameIndices = rawPool == nil ? [] : Set(strings.compactMap { index, name in
+            name == "Code" ? index : nil
+        })
         for _ in 0..<methodCount {
-            let access = try u2(), nameIndex = try u2(), descriptorIndex = try u2()
-            let methodName = try text(Int(nameIndex)), descriptor = try text(Int(descriptorIndex))
-            let isDefaultArgumentMethod = access & 0x1009 == 0x1009 && methodName.hasSuffix("$default")
-            let isSyntheticConstructor = hasKotlinMetadata && access & 0x1001 == 0x1001 && methodName == "<init>"
-                && descriptor.hasSuffix("Lkotlin/jvm/internal/DefaultConstructorMarker;)V")
-            let isValueAdapter = hasKotlinMetadata && ["box-impl", "unbox-impl", "constructor-impl"].contains(methodName)
-            let isReifiedGlanceAction = hasKotlinMetadata && name == "androidx/glance/action/StartActivityActionKt"
-                && methodName == "actionStartActivity" && descriptor == "(Landroidx/glance/action/ActionParameters;)Landroidx/glance/action/Action;"
-            let isReifiedWorkBuilder = hasKotlinMetadata && name == "androidx/work/OneTimeWorkRequestKt"
-                && methodName == "OneTimeWorkRequestBuilder" && descriptor == "()Landroidx/work/OneTimeWorkRequest$Builder;"
-            let isKotlinMetadataSynthetic = hasKotlinMetadata && access & 0x1000 != 0 && access & 0x0040 == 0
-                && !isDefaultArgumentMethod && !isValueAdapter && !isSyntheticConstructor
-                && !isReifiedGlanceAction && !isReifiedWorkBuilder
-            let isReifiedContextService = hasKotlinMetadata && access & 0x1009 == 0x1009
-                && JVMAndroidXContextService.isEntry(owner: name, name: methodName, descriptor: descriptor)
-            let isReifiedActivityViewModel = hasKotlinMetadata && access & 0x1009 == 0x1009
-                && JVMAndroidXActivityViewModel.isEntry(owner: name, name: methodName, descriptor: descriptor)
-            let isReifiedHiltViewModel = hasKotlinMetadata && access & 0x1009 == 0x1009
-                && JVMClasspathIndex.isReifiedHiltViewModel(owner: name, name: methodName, descriptor: descriptor)
+            guard let layout = LeanParser.scanJVMRawMethod(bytes, at: offset, codeNameIndices: codeNameIndices) else {
+                throw Invalid()
+            }
+            let access = layout.access
+            let methodName = try text(layout.nameIndex), descriptor = try text(layout.descriptorIndex)
+            guard let accessDecision = LeanParser.jvmClassfileAccessDecision(
+                access: Int(access),
+                hasKotlinMetadata: hasKotlinMetadata,
+                hasMetroAnnotation: hasMetroAnnotation,
+                owner: name,
+                name: methodName,
+                descriptor: descriptor
+            ) else {
+                preconditionFailure("Lean JVM classfile access planner is unavailable")
+            }
+            func accessBit(_ position: Int) -> Bool {
+                LeanParser.jvmClassfileAccessBit(accessDecision, position)
+            }
+            let isDefaultArgumentMethod = accessBit(0)
+            let isSyntheticConstructor = accessBit(1)
+            let isValueAdapter = accessBit(2)
+            let isReifiedGlanceAction = accessBit(3)
+            let isReifiedWorkBuilder = accessBit(4)
+            let isReifiedContextService = accessBit(5)
+            let isReifiedActivityViewModel = accessBit(6)
+            let isReifiedHiltViewModel = accessBit(7)
+            let isKotlinMetadataSynthetic = accessBit(8)
             let methodInfo = try methodAttributes(
-                parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
-                parseParameters: hasMetroAnnotation,
-                captureCode: rawPool != nil
+                layout, parseAnnotations: parseAnnotations || hasComposableAnnotation || hasJvmOverloads || isKotlinMetadataSynthetic,
+                parseParameters: hasMetroAnnotation
             )
-            let isMetroAccessor = hasMetroAnnotation && ((methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides } || methodName == "<init>") && access & 0x0002 != 0
-                || access & 0x1009 == 0x1009 && methodName.hasPrefix("access$"))
-            let isPackageConstructor = methodName == "<init>" && access & 0x0007 == 0
-            let isPackagePrivate = !hasKotlinMetadata && access & 0x0007 == 0
-            if isMetroAccessor || ((access & 0x0005 != 0 || isPackageConstructor || isPackagePrivate) && (access & 0x1040 == 0 || access & 0x0040 != 0 || hasKotlinMetadata || isDefaultArgumentMethod || isValueAdapter || isSyntheticConstructor || isReifiedGlanceAction || isReifiedWorkBuilder || isReifiedContextService || isReifiedActivityViewModel || isReifiedHiltViewModel)), methodName != "<clinit>",
+            let hasProvidesAnnotation = methodInfo.annotations.contains { $0.descriptor == JVMMetro.provides }
+            let isMetroAccessor = accessBit(hasProvidesAnnotation ? 10 : 9)
+            let isPackageConstructor = accessBit(11)
+            let isPackagePrivate = accessBit(12)
+            if accessBit(hasProvidesAnnotation ? 14 : 13), methodName != "<clinit>",
                let signature = try? (descriptorCache?.parse(descriptor) ?? JVMDescriptor.parse(descriptor)),
                signature.0.reduce(0, { $0 + $1.width }) <= (access & 8 != 0 ? 255 : 254) {
                 var method = JVMForeignMethod(owner: name, name: methodName, descriptor: descriptor,
@@ -595,8 +604,8 @@ struct JVMClassReader {
                 method.annotationDefault = methodInfo.annotationDefault
                 method.parameterAnnotations = methodInfo.parameterAnnotations
                 method.genericSignature = methodInfo.signature
-                if let rawPool, let range = methodInfo.codeRange, access & 0x0400 == 0, methodName != "<init>" {
-                    let body = JVMReifiedBody(classBytes: bytes, codeOffset: range.offset, codeSize: range.size)
+                if let rawPool, let range = layout.code, access & 0x0400 == 0, methodName != "<init>" {
+                    let body = JVMReifiedBody(classBytes: bytes, codeOffset: range.lowerBound, codeSize: range.count)
                     if let analysis = try? body.analyze(pool: rawPool), analysis.requiresReification { method.reifiedBody = body }
                 }
                 if isMetroAccessor { metroAccessors.append(method) }

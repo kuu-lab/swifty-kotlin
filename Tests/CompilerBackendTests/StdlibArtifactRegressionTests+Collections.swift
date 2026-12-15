@@ -10,22 +10,10 @@ extension StdlibArtifactRegressionTests {
     func testUserCollectionClassNamesPreserveDispatch(useArtifact: Bool) throws {
         let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let source = try diffCaseSource("kuu1939_user_collection_class_names.kt", file: #filePath)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath], moduleName: "UserCollectionClassNames",
-                emit: .executable, outputPath: outputBase,
-                includeStdlib: !useArtifact, stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "UserCollectionClassNames",
+            expected: """
             user-add-called
             false
             user-HashMap.get
@@ -42,8 +30,11 @@ extension StdlibArtifactRegressionTests {
             false
             9
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     private static func abstractCollectionSource() throws -> String {
@@ -53,27 +44,24 @@ extension StdlibArtifactRegressionTests {
     @Test
     func testMutableFactoriesWidenThroughPrecompiledStdlibArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
-        try withTemporaryFile(contents: """
+        let ctx = try kirContext(
+            from: """
         fun main() {
             val list = mutableListOf(1, 2, 3)
             val listIterable: MutableIterable<Int> = list
             val set = mutableSetOf(1, 2, 3)
             val setIterable: MutableIterable<Int> = set
         }
-        """) { userPath in
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "MutableCollectionFactoryArtifact",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Mutable collection factories should widen through MutableIterable: \(ctx.diagnostics.diagnostics)"
-            )
-        }
+        """,
+            moduleName: "MutableCollectionFactoryArtifact",
+            emit: .kirDump,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Mutable collection factories should widen through MutableIterable: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     @Test
@@ -90,25 +78,14 @@ extension StdlibArtifactRegressionTests {
             println(sublisted.size)
         }
         """) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
+            try assertKotlinExecutableOutput(
+                inputPath: userPath,
                 moduleName: "ListReturnDefaultArtifact",
-                emit: .executable,
-                outputPath: outputBase,
+                expected: "2\n2\n2\n",
                 includeStdlib: true,
-                allowDefaultStdlibLibrary: true
+                allowDefaultStdlibLibrary: true,
+                requireNoDiagnosticErrors: true
             )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "2\n2\n2\n")
         }
     }
 
@@ -205,36 +182,30 @@ extension StdlibArtifactRegressionTests {
     @Test
     func testAbstractCollectionOverrideThroughBundledSource() throws {
         let source = try Self.abstractCollectionSource()
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "Bug200Source",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: true
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "0\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "Bug200Source",
+            expected: "0\n",
+            includeStdlib: true
+        )
     }
 
     @Test
     func testAbstractCollectionOverrideThroughPrecompiledStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try Self.abstractCollectionSource()
-        let result = try runStdlibArtifact(source: source, moduleName: "Bug200Artifact")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "0\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "Bug200Artifact",
+            expected: "0\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testMaxOfComparableThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -244,14 +215,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "banana\ncherry\ndate\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "banana\ncherry\ndate\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testSumByDoubleLiteralInImportedInlineKIR() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -260,10 +235,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "147.0\n0.0\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "147.0\n0.0\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -326,6 +304,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testFilterIsInstanceSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -337,25 +316,33 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "[hello, world]\n[1, 2, 3]\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "[hello, world]\n[1, 2, 3]\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testVarianceGenericsStringItableBridgeSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = try diffCaseSource("variance_generics.kt", file: #filePath)
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "variance test\nconsumed: hello from feeder\nstored: new value\ninvariant value\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "variance test\nconsumed: hello from feeder\nstored: new value\ninvariant value\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testArrayDequeThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -374,10 +361,10 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
             3
             1
             3
@@ -387,11 +374,15 @@ extension StdlibArtifactRegressionTests {
             3
             false
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testInlineStdlibFunctionReadingBundledClassPropertySharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -401,10 +392,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "{a=1, b=2}\n{c=3}\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "{a=1, b=2}\n{c=3}\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -427,24 +421,16 @@ extension StdlibArtifactRegressionTests {
             return ObservedMap().size
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "AbstractMapSizeOverrideArtifact",
-                emit: .kirDump,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Overriding imported AbstractMap.size should not be rejected: \(ctx.diagnostics.diagnostics)"
-            )
-        }
+        let ctx = try kirContext(from: source, moduleName: "AbstractMapSizeOverrideArtifact", emit: .kirDump, includeStdlib: false, stdlibLibraryPath: artifactPath)
+        #expect(
+            !ctx.diagnostics.hasError,
+            "Overriding imported AbstractMap.size should not be rejected: \(ctx.diagnostics.diagnostics)"
+        )
     }
 
     @Test
     func testLinkedHashSetOpenMembersDispatchOnFactoryBox() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         class Tags : LinkedHashSet<String>()
 
@@ -468,9 +454,12 @@ extension StdlibArtifactRegressionTests {
             println(makeSet().size)
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "LinkedHashSetFactoryVtable")
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "1\ntrue\n1\ntrue\n1\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "LinkedHashSetFactoryVtable",
+            expected: "1\ntrue\n1\ntrue\n1\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 }

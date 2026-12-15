@@ -8,35 +8,39 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testStringLengthPropertyReferencesPreserveGetterABI(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/callable_ref_string_length.kt"
+            "Tests/SharedFixtures/Kotlin/callable_ref_string_length.kt"
         ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "StringLengthPropertyReferences",
-            useArtifact: useArtifact
-        )
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-        [1, 2]
-        3
-        [0, 6]
-        4
-        5
-        [0, 2, 2]
-        6
-        6
-        6
-        6
-        [[x], [yy]]
-        [z]
+            expected: """
+            [1, 2]
+            3
+            [0, 6]
+            4
+            5
+            [0, 2, 2]
+            6
+            6
+            6
+            6
+            [[x], [yy]]
+            [z]
 
-        """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test
     func testBuildStringReceiverGetSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -44,14 +48,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "abcb\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "abcb\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testStringContainsSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -60,25 +68,33 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "true\nfalse\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "true\nfalse\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testCharSequenceSubSequenceThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = try diffCaseSource("char_sequence_member_access.kt", file: #filePath)
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "5\n6\no\nr\nor\n3\nb\nc\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "5\n6\no\nr\nor\n3\nb\nc\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testStringIndentFormattingThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = #"""
         fun marker(value: String) {
@@ -102,10 +118,10 @@ extension StdlibArtifactRegressionTests {
         }
         """#
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
             line1/line2
             alpha/beta
             alpha/beta
@@ -116,11 +132,15 @@ extension StdlibArtifactRegressionTests {
             alpha/beta
             > alpha/> beta
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testTrimIndentAndMarginConstantResultsAreInterned() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = #"""
         fun constantIndent() = """
             Hello,
@@ -144,12 +164,32 @@ extension StdlibArtifactRegressionTests {
         }
         """#
 
-        let result = try runStdlibArtifact(source: source, moduleName: "StringIndentConstants")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\ntrue\ntrue\n")
+        try withTemporaryFile(contents: source) { userPath in
+            let outputBase = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .path
+            let ctx = CompilerTestSupport.makeCompilationContext(
+                inputs: [userPath],
+                moduleName: "StringIndentConstants",
+                emit: .executable,
+                outputPath: outputBase,
+                includeStdlib: false,
+                stdlibLibraryPath: artifactPath,
+                allowDefaultStdlibLibrary: false
+            )
+            try runToKIR(ctx)
+            try LoweringPhase().run(ctx)
+            try CodegenPhase().run(ctx)
+            try LinkPhase().run(ctx)
+
+            let result = try CommandRunner.run(executable: outputBase, arguments: [])
+            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "true\ntrue\ntrue\n")
+        }
     }
 
     @Test
     func testInlineOnlyCallInsideSplicedLambdaThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -161,9 +201,12 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "a=b,k=v\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "a=b,k=v\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 }

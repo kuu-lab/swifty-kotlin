@@ -21,7 +21,7 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "abc\nabc\nabc\nLRabc\nabc\nnull\nc\n_\n-1\n5\n3.0\n", mode: mode, classpath: [library.path])
+        try assertJVMOutput(source, expected: "abc\nabc\nabc\nLRabc\nabc\nnull\nc\n_\n-1\n5\n3.0\n", mode: mode, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

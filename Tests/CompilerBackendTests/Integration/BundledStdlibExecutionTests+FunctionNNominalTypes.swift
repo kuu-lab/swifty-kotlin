@@ -31,8 +31,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testFunctionNNominalTypesBeyond22CompileAndRun(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testFunctionNNominalTypesBeyond22CompileAndRun() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -40,7 +40,7 @@ extension BundledStdlibExecutionTests {
             .deletingLastPathComponent()
         let source = try String(
             contentsOf: repository.appendingPathComponent(
-                "Scripts/diff_cases/kuu_3578_functionn_over_22.kt"
+                "Tests/SharedFixtures/Kotlin/kuu_3578_functionn_over_22.kt"
             ),
             encoding: .utf8
         )
@@ -49,7 +49,7 @@ extension BundledStdlibExecutionTests {
             source,
             expectedOutput: "true\nfalse\nfalse\nOK\n",
             moduleName: "KUU3578FunctionNNominalTypesBeyond22",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

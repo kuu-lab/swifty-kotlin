@@ -111,28 +111,24 @@ extension TypeCheckHelpers {
         diagnostics: DiagnosticEngine
     ) {
         guard !requirements.isEmpty else { return }
-        if let plan = optInFirstDiagnosticPlanWithLean(requirements, ctx: ctx) {
-            for event in plan {
-                let requirement = requirements[event.index]
-                let messageSuffix = requirement.message.isEmpty ? "" : " \(requirement.message)"
-                let diagnosticMessage = "'\(requirement.markerName)' requires opt-in. " +
-                    "Annotate the usage with '@\(requirement.markerName)' or '@OptIn(\(requirement.markerName)::class)'.\(messageSuffix)"
-                if event.level == 0 {
-                    diagnostics.warning("KSWIFTK-SEMA-OPT-IN", diagnosticMessage, range: range)
-                } else {
-                    diagnostics.error("KSWIFTK-SEMA-OPT-IN", diagnosticMessage, range: range)
-                }
+        let plan = optInFirstDiagnosticPlanWithLean(requirements, ctx: ctx)
+        for event in plan {
+            let requirement = requirements[event.index]
+            let messageSuffix = requirement.message.isEmpty ? "" : " \(requirement.message)"
+            let diagnosticMessage = "'\(requirement.markerName)' requires opt-in. " +
+                "Annotate the usage with '@\(requirement.markerName)' or '@OptIn(\(requirement.markerName)::class)'.\(messageSuffix)"
+            if event.level == 0 {
+                diagnostics.warning("KSWIFTK-SEMA-OPT-IN", diagnosticMessage, range: range)
+            } else {
+                diagnostics.error("KSWIFTK-SEMA-OPT-IN", diagnosticMessage, range: range)
             }
-            return
         }
-        emitOptInRequirementsLegacy(requirements, ctx: ctx, range: range, diagnostics: diagnostics)
     }
 
     private func optInFirstDiagnosticPlanWithLean(
         _ requirements: [OptInRequirement],
         ctx: TypeInferenceContext
-    ) -> [(index: Int, level: Int)]? {
-        guard requirements.count < 4096 else { return nil }
+    ) -> [(index: Int, level: Int)] {
         let optedInMarkers = activeOptInMarkers(in: ctx)
         var markerKeys: [SymbolID: Int] = [:]
         var bytes: [UInt8] = []
@@ -142,7 +138,9 @@ extension TypeCheckHelpers {
             if let existing = markerKeys[requirement.markerSymbol] {
                 key = existing
             } else {
-                guard markerKeys.count < 65536 else { return nil }
+                guard markerKeys.count < 65536 else {
+                    preconditionFailure("Too many distinct opt-in markers for the Lean encoding")
+                }
                 key = markerKeys.count
                 markerKeys[requirement.markerSymbol] = key
             }
@@ -154,59 +152,27 @@ extension TypeCheckHelpers {
             case .error: bytes.append(1)
             }
         }
-        guard let plan = LeanParser.optInFirstDiagnostics(
+        let plan = requireLeanResult(LeanParser.optInFirstDiagnostics(
             bytes: bytes,
             requirementCount: requirements.count
-        ) else { return nil }
+        ))
         var seenMarkers: Set<Int> = []
         var lastIndex = -1
         for event in plan {
-            guard event.index >= 0, event.index < requirements.count, event.index > lastIndex else { return nil }
+            guard event.index >= 0, event.index < requirements.count, event.index > lastIndex else {
+                preconditionFailure("Lean opt-in plan returned invalid event indexes")
+            }
             let requirement = requirements[event.index]
             let key = markerKeys[requirement.markerSymbol] ?? -1
             let expectedLevel = requirement.level == .warning ? 0 : 1
             guard event.level == expectedLevel,
                   !optedInMarkers.contains(requirement.markerSymbol),
-                  seenMarkers.insert(key).inserted else { return nil }
+                  seenMarkers.insert(key).inserted else {
+                preconditionFailure("Lean opt-in plan is inconsistent with the input requirements")
+            }
             lastIndex = event.index
         }
         return plan
-    }
-
-    func emitOptInRequirementsLegacy(
-        _ requirements: [OptInRequirement],
-        ctx: TypeInferenceContext,
-        range: SourceRange?,
-        diagnostics: DiagnosticEngine
-    ) {
-        guard !requirements.isEmpty else { return }
-        var reportedMarkers: Set<SymbolID> = []
-        let optedInMarkers = activeOptInMarkers(in: ctx)
-        for requirement in requirements {
-            guard !optedInMarkers.contains(requirement.markerSymbol),
-                  reportedMarkers.insert(requirement.markerSymbol).inserted else {
-                continue
-            }
-
-            let messageSuffix = requirement.message.isEmpty ? "" : " \(requirement.message)"
-            let diagnosticMessage = "'\(requirement.markerName)' requires opt-in. " +
-                "Annotate the usage with '@\(requirement.markerName)' or '@OptIn(\(requirement.markerName)::class)'.\(messageSuffix)"
-
-            switch requirement.level {
-            case .warning:
-                diagnostics.warning(
-                    "KSWIFTK-SEMA-OPT-IN",
-                    diagnosticMessage,
-                    range: range
-                )
-            case .error:
-                diagnostics.error(
-                    "KSWIFTK-SEMA-OPT-IN",
-                    diagnosticMessage,
-                    range: range
-                )
-            }
-        }
     }
 
     func checkOptInForType(
@@ -664,47 +630,74 @@ extension TypeCheckHelpers {
         }
     }
 
+    private enum RequiresOptInArgumentKind: UInt8 {
+        case positional = 1
+        case message = 2
+        case level = 3
+    }
+
     private func parseRequiresOptInArguments(
         _ arguments: [String]
     ) -> (message: String, level: OptInLevel) {
-        var namedArgs: [String: String] = [:]
-        var positionalArgs: [String] = []
-
+        var values: [String] = []
+        var bytes: [UInt8] = []
         for raw in arguments {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 continue
             }
-            if let (name, value) = splitOptInNamedArgument(trimmed) {
-                namedArgs[name.lowercased()] = value
+            let value: String
+            let kind: RequiresOptInArgumentKind
+            if let (name, namedValue) = splitOptInNamedArgument(trimmed) {
+                value = namedValue
+                switch name.lowercased() {
+                case "message": kind = .message
+                case "level": kind = .level
+                default: continue
+                }
             } else {
-                positionalArgs.append(trimmed)
+                value = trimmed
+                kind = .positional
             }
+            values.append(value)
+            bytes.append(kind.rawValue)
+            if kind != .message {
+                appendOptInLevelBytes(value, to: &bytes)
+            }
+            bytes.append(0)
         }
 
-        let message = normalizeAnnotationStringLiteral(namedArgs["message"] ?? positionalArgs.first ?? "")
-        let levelCandidate = namedArgs["level"] ?? positionalArgs.first(where: { parseOptInLevel($0) != nil })
-        return (
-            message: message,
-            level: parseOptInLevel(levelCandidate) ?? .error
-        )
+        guard let selection = LeanParser.runScan(RequiresOptInArgumentsInput(bytes: bytes)) else {
+            preconditionFailure("Lean RequiresOptIn argument selection returned an invalid result")
+        }
+        let message: String
+        if let messageIndex = selection.messageIndex {
+            guard messageIndex < UInt64(values.count) else {
+                preconditionFailure("Lean RequiresOptIn argument selection returned an invalid result")
+            }
+            message = normalizeAnnotationStringLiteral(values[Int(messageIndex)])
+        } else {
+            message = ""
+        }
+        let level: OptInLevel = switch selection.level {
+        case .warning: .warning
+        case .error: .error
+        }
+        return (message, level)
     }
 
-    private func parseOptInLevel(_ raw: String?) -> OptInLevel? {
-        guard var raw else {
-            return nil
-        }
-        raw = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        raw = normalizeAnnotationStringLiteral(raw)
-        let normalized = raw.replacingOccurrences(of: " ", with: "")
-        let levelName = normalized.split(separator: ".").last.map(String.init)?.uppercased() ?? normalized.uppercased()
-        return switch levelName {
-        case "WARNING":
-            .warning
-        case "ERROR":
-            .error
-        default:
-            nil
+    private func appendOptInLevelBytes(_ raw: String, to bytes: inout [UInt8]) {
+        let normalized = normalizeAnnotationStringLiteral(raw).replacingOccurrences(of: " ", with: "")
+        // Swift splits only at standalone period graphemes. Preserve that boundary and prevent
+        // NULs in legacy metadata from being read as record terminators.
+        for character in normalized {
+            if character == "." {
+                bytes.append(46)
+            } else {
+                bytes.append(contentsOf: String(character).uppercased().utf8.map { byte in
+                    byte == 0 || byte == 46 ? 63 : byte
+                })
+            }
         }
     }
 

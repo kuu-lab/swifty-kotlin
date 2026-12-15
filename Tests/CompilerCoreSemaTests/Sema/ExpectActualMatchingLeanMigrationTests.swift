@@ -1,0 +1,177 @@
+#if canImport(Testing)
+@testable import CompilerCore
+@testable import CompilerTestSupport
+import Foundation
+import Testing
+
+@Suite
+struct ExpectActualMatchingLeanMigrationTests {
+    private static let missing = "KSWIFTK-MPP-UNRESOLVED"
+    private static let optionalExpectationAnnotation = """
+    package kotlin
+    annotation class OptionalExpectation
+    """
+
+    @Test
+    func sourceChecksTopLevelExpectsBeforeAliasAndNestedMembers() throws {
+        let ctx = try semaContext(from: [
+            Self.optionalExpectationAnnotation,
+            """
+            package mpp
+            expect object ZMissing { fun child(): Int }
+            expect object AMissing
+            @kotlin.OptionalExpectation
+            expect annotation class Marker(val value: Int)
+            expect class Api {
+                fun pick(value: Int): Int
+                fun resolved(value: Int): Int
+            }
+            """,
+            """
+            package mpp
+            class Platform {
+                fun pick(value: String): Int = 1
+                fun pick(value: Boolean): Int = 2
+                fun resolved(value: String): Int = 3
+                fun resolved(value: Int): Int = 4
+            }
+            actual typealias Api = Platform
+            """,
+        ], expecting: [
+            .error(Self.missing, containing: "'mpp.ZMissing'."),
+            .error(Self.missing, containing: "'mpp.AMissing'."),
+            .error(Self.missing, containing: "'mpp.ZMissing.child'."),
+            .error(Self.missing, containing: "'mpp.Api.pick'. Found 2 actual candidates"),
+        ], includeStdlib: false)
+
+        let messages = ctx.errorDiagnostics.map(\.message)
+        let orderedNames = ["ZMissing", "AMissing", "ZMissing.child", "Api.pick"]
+        #expect(zip(messages, orderedNames).allSatisfy { $0.contains("'mpp.\($1)'.") }, "\(messages)")
+
+        let sema = try #require(ctx.sema)
+        let resolved = try #require(declarations("mpp.Api.resolved", in: ctx).first)
+        let actual = try #require(sema.symbols.actualSymbol(for: resolved.id))
+        let signature = try #require(sema.symbols.functionSignature(for: actual))
+        #expect(signature.parameterTypes == [sema.types.intType])
+        let platformOverloads = try declarations("mpp.Platform.resolved", in: ctx)
+        #expect(platformOverloads.contains { $0.id == actual })
+    }
+
+    @Test
+    func commonModuleReportsWrongKindDirectActualAndSuppressesMissingOptionalActual() throws {
+        let ctx = try semaContext(from: [
+            Self.optionalExpectationAnnotation,
+            """
+            package mpp
+            expect object Missing
+            expect object WrongKind
+            @kotlin.OptionalExpectation
+            expect annotation class Marker
+            """,
+            """
+            package mpp
+            actual fun WrongKind(): Int = 0
+            actual fun Marker(): Int = 0
+            """,
+        ], expecting: [
+            .error(Self.missing, containing: "'mpp.WrongKind'. No actual candidates"),
+        ], frontendFlags: ["common-module"], includeStdlib: false)
+
+        #expect(ctx.errorDiagnostics.count == 1)
+    }
+
+    @Test(arguments: [false, true], [false, true])
+    func klibCandidatesRespectOriginOptionalityAndDiagnosticOrder(indexed: Bool, commonModule: Bool) throws {
+        let library = try makeLibrary(indexed: indexed)
+        defer { try? FileManager.default.removeItem(at: library) }
+
+        try withTemporaryFile(contents: """
+        package mpp
+        actual fun overloaded(): Int = 1
+        actual fun overloaded(value: Int): Int = value
+        """) { path in
+            let ctx = makeCompilationContext(
+                inputs: [path],
+                searchPaths: [library.path],
+                frontendFlags: commonModule ? ["common-module"] : [],
+                includeStdlib: false
+            )
+            try runSema(ctx)
+
+            let sema = try #require(ctx.sema)
+            let overloads = try declarations("mpp.overloaded", in: ctx)
+            let expected = try #require(overloads.first { $0.flags.contains(.expectDeclaration) })
+            let importedActual = try #require(overloads.first {
+                $0.flags.contains([.actualDeclaration, .importedLibrary])
+            })
+            let selected = try #require(sema.symbols.actualSymbol(for: expected.id))
+            #expect(selected != importedActual.id)
+            #expect(sema.symbols.functionSignature(for: selected)?.parameterTypes.isEmpty == true)
+
+            let marker = try #require(declarations("mpp.Marker", in: ctx).first)
+            #expect(marker.flags.contains([.expectDeclaration, .importedLibrary]))
+            #expect(sema.symbols.actualSymbol(for: marker.id) == nil)
+
+            let topLevel = try ["Owner", "zMissing", "aMissing", "importedOnly"].map { name in
+                let symbol = try #require(declarations("mpp.\(name)", in: ctx).first { $0.flags.contains(.expectDeclaration) })
+                let depth = sema.symbols.parentSymbol(for: symbol.id) == nil ? 0 : 1
+                return (name: name, depth: depth, id: symbol.id.rawValue)
+            }
+            let owner = try #require(topLevel.first { $0.name == "Owner" })
+            let nested = try #require(declarations("mpp.Owner.child", in: ctx).first)
+            #expect(sema.symbols.parentSymbol(for: nested.id)?.rawValue == owner.id)
+            let names = topLevel.sorted { ($0.depth, $0.id) < ($1.depth, $1.id) }.map(\.name) + ["Owner.child"]
+            let diagnostics = ctx.errorDiagnostics
+            if commonModule {
+                #expect(diagnostics.isEmpty)
+            } else {
+                #expect(diagnostics.map(\.code) == Array(repeating: Self.missing, count: names.count))
+                let expectedMessages = names.map { name in
+                    "Missing matching 'actual' declaration for expect symbol 'mpp.\(name)'. No actual candidates found with same FQ name."
+                }
+                #expect(diagnostics.map(\.message) == expectedMessages)
+            }
+        }
+    }
+
+    private func declarations(_ name: String, in ctx: CompilationContext) throws -> [SemanticSymbol] {
+        let symbols = try #require(ctx.sema?.symbols)
+        let fqName = name.split(separator: ".").map { ctx.interner.intern(String($0)) }
+        return symbols.lookupAll(fqName: fqName).compactMap { symbols.symbol($0) }
+    }
+
+    private func makeLibrary(indexed: Bool) throws -> URL {
+        let records = [
+            MetadataRecord(kind: .class, mangledName: "common_owner", fqName: "mpp.Owner", isExpect: true),
+            MetadataRecord(kind: .function, mangledName: "common_child", fqName: "mpp.Owner.child", typeSignature: "F0<I>", isExpect: true),
+            MetadataRecord(kind: .function, mangledName: "common_z", fqName: "mpp.zMissing", typeSignature: "F0<I>", isExpect: true),
+            MetadataRecord(kind: .function, mangledName: "common_a", fqName: "mpp.aMissing", typeSignature: "F0<I>", isExpect: true),
+            MetadataRecord(
+                kind: .annotationClass, mangledName: "common_marker", fqName: "mpp.Marker",
+                annotations: [MetadataAnnotationRecord(annotationFQName: "kotlin.OptionalExpectation")],
+                isExpect: true
+            ),
+            MetadataRecord(kind: .function, mangledName: "common_overload", fqName: "mpp.overloaded", typeSignature: "F0<I>", isExpect: true),
+            MetadataRecord(kind: .function, mangledName: "platform_overload", fqName: "mpp.overloaded", typeSignature: "F0<I>", isActual: true),
+            MetadataRecord(kind: .function, mangledName: "common_imported", fqName: "mpp.importedOnly", typeSignature: "F0<I>", isExpect: true),
+            MetadataRecord(kind: .function, mangledName: "platform_imported", fqName: "mpp.importedOnly", typeSignature: "F0<I>", isActual: true),
+        ]
+        let library = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".kklib")
+        try FileManager.default.createDirectory(at: library, withIntermediateDirectories: true)
+        do {
+            let formatVersion = indexed ? 2 : 1
+            let manifest = """
+            { "formatVersion": \(formatVersion), "moduleName": "Common", "metadata": "metadata.bin" }
+            """
+            let encoder = MetadataEncoder()
+            let metadata = indexed ? encoder.serializeCompactIndexed(records) : Data(encoder.serialize(records).utf8)
+            try manifest.write(to: library.appendingPathComponent("manifest.json"), atomically: true, encoding: .utf8)
+            try metadata.write(to: library.appendingPathComponent("metadata.bin"), options: .atomic)
+            return library
+        } catch {
+            try? FileManager.default.removeItem(at: library)
+            throw error
+        }
+    }
+}
+#endif

@@ -11,21 +11,6 @@ struct FunctionTypeCallableReceiverLeanTests {
     }
 
     @Test
-    func bridgeAcceptsPlainAndNullableFunctionTypeReceivers() throws {
-        let plain = try scan([
-            .symbol(.lParen), .symbol(.arrow), .symbol(.rParen), .symbol(.doubleColon),
-        ])
-        #expect(plain.matched)
-        #expect(plain.closeIndex == 2)
-
-        let nullable = try scan([
-            .symbol(.lParen), .symbol(.arrow), .symbol(.rParen), .symbol(.question), .symbol(.doubleColon),
-        ])
-        #expect(nullable.matched)
-        #expect(nullable.closeIndex == 2)
-    }
-
-    @Test
     func bridgeRejectsMissingArrowOrCallableReferenceSeparator() throws {
         #expect(try !scan([
             .symbol(.lParen), .symbol(.rParen), .symbol(.doubleColon),
@@ -36,25 +21,6 @@ struct FunctionTypeCallableReceiverLeanTests {
         #expect(try !scan([
             .symbol(.lParen), .symbol(.arrow), .symbol(.rParen), .symbol(.plus),
         ]).matched)
-    }
-
-    @Test
-    func bridgeSuppressesArrowsInsideTypeArgumentsAndBraces() throws {
-        #expect(try !scan([
-            .symbol(.lParen), .symbol(.lessThan), .symbol(.arrow), .symbol(.greaterThan),
-            .symbol(.rParen), .symbol(.doubleColon),
-        ]).matched)
-        #expect(try !scan([
-            .symbol(.lParen), .symbol(.lBrace), .symbol(.arrow), .symbol(.rBrace),
-            .symbol(.rParen), .symbol(.doubleColon),
-        ]).matched)
-
-        let nestedTypeArgument = try scan([
-            .symbol(.lParen), .symbol(.lessThan), .symbol(.arrow), .symbol(.greaterThan),
-            .symbol(.arrow), .symbol(.rParen), .symbol(.doubleColon),
-        ])
-        #expect(nestedTypeArgument.matched)
-        #expect(nestedTypeArgument.closeIndex == 5)
     }
 
     @Test

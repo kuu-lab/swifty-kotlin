@@ -8,54 +8,56 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testJavaRegexPatternMatcherRegion(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/java_util_regex_pattern_matcher.kt"
+            "Tests/SharedFixtures/Kotlin/java_util_regex_pattern_matcher.kt"
         ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "JavaRegexPatternMatcher",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0)
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-        true
-        6
-        word
-        2
-        false
-        true
-        a
-        0
-        1
-        false
-        illegal-state
-        true
-        word
-        true
-        WORD
-        a+
-        2
-        true
-        true
-        false
-        a|b
-        a|b||
-        a|b,c
-        abc
-        a|b|c
-        true
-        true
-        true
-        word
-        2
-        axbx
-        axb34
-        $1
-        a<12>b<34>
+            expected: """
+            true
+            6
+            word
+            2
+            false
+            true
+            a
+            0
+            1
+            false
+            illegal-state
+            true
+            word
+            true
+            WORD
+            a+
+            2
+            true
+            true
+            false
+            a|b
+            a|b||
+            a|b,c
+            abc
+            a|b|c
+            true
+            true
+            true
+            word
+            2
+            axbx
+            axb34
+            $1
+            a<12>b<34>
 
-        """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -64,24 +66,12 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/unit_return_singleton.kt"
+            "Tests/SharedFixtures/Kotlin/unit_return_singleton.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath], moduleName: "UnitReturnSingleton",
-                emit: .executable, outputPath: outputBase,
-                includeStdlib: !useArtifact, stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "UnitReturnSingleton",
+            expected: """
             true
             true
             true
@@ -105,12 +95,16 @@ extension StdlibArtifactRegressionTests {
             kotlin.Unit
             kotlin.Unit
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
     func testOutputStreamBulkWritesPreserveBytes(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = """
         import kotlinx.io.*
         import java.io.IOException
@@ -146,36 +140,38 @@ extension StdlibArtifactRegressionTests {
             }
         }
         """
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "OutputStreamBulkWrites",
-            useArtifact: useArtifact
-        )
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-        15
-        104
-        105
-        106
-        0
-        127
-        -128
-        -1
-        -1
-        0
-        104
-        105
-        106
-        -128
-        -1
-        65
-        Underlying sink is closed.
-        Underlying sink is closed.
+            expected: """
+            15
+            104
+            105
+            106
+            0
+            127
+            -128
+            -1
+            -1
+            0
+            104
+            105
+            106
+            -128
+            -1
+            65
+            Underlying sink is closed.
+            Underlying sink is closed.
 
-        """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testDurationCompareToSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.time.Duration.Companion.seconds
@@ -187,14 +183,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "1\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "1\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testCloseableUseSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import java.io.Closeable
@@ -214,14 +214,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "using r1\nr1 closed\nresult=42\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "using r1\nr1 closed\nresult=42\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testRandomNextBytesSizeSharedPath() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.random.Random
@@ -232,14 +236,18 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "8\n8\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "8\n8\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testKotlinVersionThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -259,10 +267,10 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
             2.1.0
             2.1.20
             2/1/20
@@ -275,11 +283,15 @@ extension StdlibArtifactRegressionTests {
             true
             2.4.20
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testPreconditionSmartCastThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -329,10 +341,10 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
             5
             5
             6
@@ -344,6 +356,9 @@ extension StdlibArtifactRegressionTests {
             5
             5
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 }

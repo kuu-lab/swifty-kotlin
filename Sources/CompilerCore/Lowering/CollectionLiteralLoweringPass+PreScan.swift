@@ -155,16 +155,6 @@ extension CollectionLiteralLoweringSupport {
             callee: callee, arguments: arguments, result: result, lookup: lookup,
             state: &state
         )
-        if let result, !arguments.isEmpty, state.rangeExprIDs.contains(arguments[0].rawValue) {
-            let listProducingRangeHOFs: Set<InternedString> = [
-                lookup.toListName, lookup.mapName, lookup.mapIndexedName, lookup.mapNotNullName,
-                lookup.filterName, lookup.filterIndexedName, lookup.filterNotName,
-                lookup.chunkedName, lookup.windowedName, lookup.takeName, lookup.dropName, lookup.sortedName,
-            ]
-            if listProducingRangeHOFs.contains(callee) {
-                state.listExprIDs.insert(result.rawValue)
-            }
-        }
     }
 
     private func classifyFactoryCall(
@@ -272,33 +262,22 @@ extension CollectionLiteralLoweringSupport {
         lookup: CollectionLiteralLookupTables,
         state: inout CollectionRewriteState
     ) {
-        guard let result, !arguments.isEmpty else { return }
-        let src = arguments[0].rawValue
-        if callee == lookup.groupByName || callee == lookup.associateByName
-            || callee == lookup.associateWithName || callee == lookup.associateName
-            || callee == lookup.associateByToName || callee == lookup.associateWithToName
-            || callee == lookup.groupByToName,
-            state.listExprIDs.contains(src)
-        {
-            state.mapExprIDs.insert(result.rawValue)
-        } else if callee == lookup.mapName, state.mapExprIDs.contains(src) {
-            state.listExprIDs.insert(result.rawValue)
-        } else if callee == lookup.filterName, state.mapExprIDs.contains(src) {
-            state.mapExprIDs.insert(result.rawValue)
-        } else if callee == lookup.mapValuesName || callee == lookup.mapKeysName
-                    || callee == lookup.filterKeysName || callee == lookup.filterValuesName,
-                  state.mapExprIDs.contains(src) {
-            state.mapExprIDs.insert(result.rawValue)
-        } else if callee == lookup.toListName, state.mapExprIDs.contains(src) {
-            state.listExprIDs.insert(result.rawValue)
-        } else if callee == lookup.takeName || callee == lookup.dropName
-            || callee == lookup.reversedName || callee == lookup.asReversedName || callee == lookup.sortedName || callee == lookup.distinctName
-            || callee == lookup.shuffledName
-            || callee == lookup.scanName || callee == lookup.runningFoldName,
-            state.listExprIDs.contains(src)
-        {
-            state.listExprIDs.insert(result.rawValue)
+        guard let result, let source = arguments.first,
+              let operation = lookup.directCallOperations[callee]
+        else {
+            return
         }
+
+        let facts = requireLeanResult(LeanParser.bindings?.scalars.collectionCallPropagation.call(
+            CollectionCallPropagationInput(
+                operation: operation.rawValue,
+                listReceiver: state.listExprIDs.contains(source.rawValue) ? 1 : 0,
+                mapReceiver: state.mapExprIDs.contains(source.rawValue) ? 1 : 0,
+                rangeReceiver: state.rangeExprIDs.contains(source.rawValue) ? 1 : 0
+            )
+        ))
+        if facts.addList != 0 { state.listExprIDs.insert(result.rawValue) }
+        if facts.addMap != 0 { state.mapExprIDs.insert(result.rawValue) }
     }
 
     private func handleVirtualCallInstruction(

@@ -8,18 +8,19 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testChannelSendChannelSubtype(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/channel_send_channel_subtype.kt"
+            "Tests/SharedFixtures/Kotlin/channel_send_channel_subtype.kt"
         ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "ChannelSendChannelSubtype",
-            useArtifact: useArtifact
+            expected: "false\ntrue\ntrue\n7\n9\ntrue\ntrue\ntrue\nvalue\ntrue\n",
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
         )
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
-            "false\ntrue\ntrue\n7\n9\ntrue\ntrue\ntrue\nvalue\ntrue\n")
     }
 
     @Test(arguments: [true, false], [0, 2])
@@ -28,31 +29,22 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu3641_channel_receive_element_type.kt"
+            "Tests/SharedFixtures/Kotlin/kuu3641_channel_receive_element_type.kt"
         ), encoding: .utf8)
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU3641ChannelReceive_\(fromSource)_O\(optimization)",
-                outputPath: output,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath,
-                includeStdlib: fromSource,
-                prepareTestStdlibCache: false
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stderr.isEmpty)
-            #expect(result.stdout == "42\ntrue\nout\n9\n11\nnull\nnull\n13\nclosed\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3641ChannelReceive_\(fromSource)_O\(optimization)",
+            expected: "42\ntrue\nout\n9\n11\nnull\nnull\n13\nclosed\n",
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            includeStdlib: fromSource,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [true, false], [0, 2])
@@ -98,30 +90,16 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_channel_ex_nullable_message.kt"
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_channel_ex_nullable_message.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "ChannelExceptionsNullableMessage",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
-                "send closed\nreceive closed\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ChannelExceptionsNullableMessage",
+            expected: "send closed\nreceive closed\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -130,28 +108,12 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu1133_producer_scope_closed_for_send.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1133_producer_scope_closed_for_send.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "ProducerScopeClosedForSend",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ProducerScopeClosedForSend",
+            expected: """
             channel open: false
             channel closed: true
             callbackFlow open: false,false,false
@@ -161,12 +123,16 @@ extension StdlibArtifactRegressionTests {
             produce open: false,false,false
             produce closed: true,true,true
 
-            """)
-        }
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test
     func testChannelSendApisThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.channels.*
@@ -198,9 +164,12 @@ extension StdlibArtifactRegressionTests {
             println("done")
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "ChannelSendApis")
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == "trySend ok: true\nclose(cause): true\nclosed: true\ncause: boom\nsum: 3\nempty: false\nps: ok\nps closed: false\ngot: 11\ndone\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ChannelSendApis",
+            expected: "trySend ok: true\nclose(cause): true\nclosed: true\ncause: boom\nsum: 3\nempty: false\nps: ok\nps closed: false\ngot: 11\ndone\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 }

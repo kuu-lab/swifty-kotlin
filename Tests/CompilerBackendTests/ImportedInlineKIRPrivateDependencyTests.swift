@@ -51,6 +51,146 @@ struct ImportedInlineKIRPrivateDependencyTests {
     }
 
     @Test
+    func inlineDependencyRootsUseTheEarliestAvailableBody() {
+        let (sema, _, types, interner) = makeSemaModule()
+        let arena = KIRArena()
+        let module = KIRModule(files: [], arena: arena)
+
+        func reference(_ rawValue: Int32) -> KIRInstruction {
+            .call(symbol: SymbolID(rawValue: rawValue), callee: interner.intern("target"),
+                  arguments: [], result: nil, canThrow: false)
+        }
+
+        for (index, isInline) in [true, true, true, true, false].enumerated() {
+            let symbol = SymbolID(rawValue: Int32(-100 - index))
+            _ = arena.appendDecl(.function(KIRFunction(
+                symbol: symbol, name: interner.intern("body"), params: [], returnType: types.unitType,
+                body: [reference(Int32(-10 - index))], isSuspend: false, isInline: isInline
+            )))
+            switch index {
+            case 0:
+                module.inlineBodiesBeforeFinallyLowering[symbol] = [reference(-20)]
+                module.inlineBodiesBeforeCoroutineLowering[symbol] = [reference(-21)]
+            case 1:
+                module.inlineBodiesBeforeCoroutineLowering[symbol] = [reference(-22)]
+            case 3:
+                module.inlineBodiesBeforeFinallyLowering[symbol] = []
+                module.inlineBodiesBeforeCoroutineLowering[symbol] = [reference(-23)]
+            case 4:
+                module.inlineBodiesBeforeFinallyLowering[symbol] = [reference(-24)]
+            default:
+                break
+            }
+        }
+
+        #expect(InlineMetadataDependencies.collect(module: module, sema: sema) ==
+            Set([SymbolID(rawValue: -20), SymbolID(rawValue: -22), SymbolID(rawValue: -12)]))
+    }
+
+    @Test
+    func recursiveTypeParameterBoundsKeepTransitivePrivateMetadata() throws {
+        let (sema, symbols, types, interner) = makeSemaModule()
+        func define(_ name: String, kind: SymbolKind) -> SymbolID {
+            let name = interner.intern(name)
+            return symbols.define(kind: kind, name: name, fqName: [name], declSite: nil, visibility: .private, flags: [])
+        }
+
+        let helper = define("helper", kind: .function)
+        let owner = define("Owner", kind: .class)
+        let nominalParameter = define("T", kind: .typeParameter)
+        let functionParameter = define("U", kind: .typeParameter)
+        let leaf = define("Leaf", kind: .class)
+        let unused = define("Unused", kind: .class)
+
+        let nominalParameterType = types.make(.typeParam(TypeParamType(symbol: nominalParameter)))
+        let functionParameterType = types.make(.typeParam(TypeParamType(symbol: functionParameter)))
+        let ownerOfParameter = types.make(.classType(ClassType(
+            classSymbol: owner, args: [.out(nominalParameterType)]
+        )))
+        let leafType = types.make(.classType(ClassType(classSymbol: leaf)))
+
+        types.setNominalTypeParameterSymbols([nominalParameter], for: owner)
+        symbols.setParentSymbol(owner, for: nominalParameter)
+        symbols.setParentSymbol(helper, for: functionParameter)
+        symbols.setTypeParameterUpperBounds([ownerOfParameter, leafType], for: nominalParameter)
+        symbols.setTypeParameterUpperBounds([ownerOfParameter], for: functionParameter)
+        symbols.setFunctionSignature(FunctionSignature(
+            parameterTypes: [], returnType: functionParameterType, typeParameterSymbols: [functionParameter]
+        ), for: helper)
+
+        let arena = KIRArena()
+        _ = arena.appendDecl(.function(KIRFunction(
+            symbol: SymbolID(rawValue: -100), name: interner.intern("inlineRoot"), params: [],
+            returnType: types.unitType,
+            body: [.call(symbol: helper, callee: interner.intern("helper"), arguments: [],
+                         result: nil, canThrow: false)],
+            isSuspend: false, isInline: true
+        )))
+        let required = InlineMetadataDependencies.collect(module: KIRModule(files: [], arena: arena), sema: sema)
+        #expect(required == Set([helper, owner, nominalParameter, functionParameter, leaf]))
+
+        let records = MetadataEncoder().buildRecords(
+            symbols: symbols, types: types, moduleName: "RecursiveInlineDependencies", interner: interner,
+            functionLinkNames: [:], requiredNonPublicSymbols: required
+        )
+        for symbol in [helper, owner, leaf] {
+            let name = interner.resolve(try #require(symbols.symbol(symbol)).name)
+            #expect(records.contains { $0.fqName == name && $0.visibility == .private })
+        }
+        let unusedName = interner.resolve(try #require(symbols.symbol(unused)).name)
+        #expect(!records.contains { $0.fqName == unusedName })
+    }
+
+    @Test
+    func emittedKlibKeepsOnlyReachableInternalDependencies() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let librarySource = directory.appendingPathComponent("Library.kt")
+        try """
+        package inlinefixture
+
+        @PublishedApi internal fun seed(): Int = 17
+        @PublishedApi internal fun unused(): Int = 0
+        inline fun answer(value: () -> Int): Int = seed() + value()
+        """.write(to: librarySource, atomically: true, encoding: .utf8)
+        let libraryBase = directory.appendingPathComponent("InlineFixture")
+        let driver = makeTestDriver()
+        try assertCompilationSucceeded(driver.runForTesting(options: CompilerOptions(
+            moduleName: "InlineFixture", inputs: [librarySource.path], outputPath: libraryBase.path,
+            emit: .library, target: .wasmWASI, includeStdlib: false, allowDefaultStdlibLibrary: false
+        )))
+
+        let library = libraryBase.appendingPathExtension("kklib")
+        let data = try Data(contentsOf: library.appendingPathComponent("metadata.bin"))
+        let metadata = try #require(IndexedMetadataFile(data: data))
+        let records = metadata.entries.map(\.record)
+        let seed = try #require(records.first { $0.fqName == "inlinefixture.seed" })
+        #expect(seed.visibility == .internal)
+        #expect(!records.contains { $0.fqName == "inlinefixture.unused" })
+        let answer = try #require(records.first { $0.fqName == "inlinefixture.answer" })
+        let inlineBody = library.appendingPathComponent("inline-kir")
+            .appendingPathComponent(MetadataEncoder.inlineKIRFileName(for: answer.mangledName))
+        #expect(FileManager.default.fileExists(atPath: inlineBody.path))
+
+        let consumerSource = directory.appendingPathComponent("Main.kt")
+        try """
+        import inlinefixture.answer
+
+        fun main() { val result = answer { 25 } }
+        """.write(to: consumerSource, atomically: true, encoding: .utf8)
+        let output = directory.appendingPathComponent("main.wasm")
+        try assertCompilationSucceeded(driver.runForTesting(options: CompilerOptions(
+            moduleName: "InlineConsumer", inputs: [consumerSource.path], outputPath: output.path,
+            emit: .executable, searchPaths: [library.path], target: .wasmWASI,
+            includeStdlib: false, allowDefaultStdlibLibrary: false
+        )))
+        let wasm = try Data(contentsOf: output)
+        #expect(wasm.starts(with: [0x00, 0x61, 0x73, 0x6D]))
+    }
+
+    @Test
     func defaultGlobalAndPrivateNominalDependenciesRemainImplementationDetails() throws {
         let producer = """
         package dependencies

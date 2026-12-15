@@ -7,16 +7,22 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test(arguments: [false, true])
     func testConsumerStateDataClassWithSourceAndFreshArtifact(useArtifact: Bool) throws {
+        let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = """
         package demo
         class State(val value: Int)
         data class Work(val state: State)
         fun main() { println(Work(State(10)).state.value) }
         """
-        let result = try runStdlibArtifact(source: source, useArtifact: useArtifact)
-        #expect(result.exitCode == 0)
-        #expect(result.stdout == "10\n")
-        #expect(result.stderr.isEmpty)
+        try assertKotlinExecutableOutput(
+            source,
+            expected: "10\n",
+            expectEmptyStderr: true,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: ["State", "demo.State", "ImportedState", "Nested.State"])
@@ -29,26 +35,20 @@ extension StdlibArtifactRegressionTests {
         class Nested { class State(val value: Int) }
         data class Work(val state: \(typeName))
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            let sema = try #require(ctx.sema)
-            let expectedFQName = typeName == "Nested.State" ? ["demo", "Nested", "State"] : ["demo", "State"]
-            let expected = try #require(sema.symbols.lookup(fqName: expectedFQName.map(ctx.interner.intern)))
-            for (member, isCopy) in [("component1", false), ("copy", true)] {
-                let symbol = try #require(sema.symbols.lookup(fqName: ["demo", "Work", member].map(ctx.interner.intern)))
-                let signature = try #require(sema.symbols.functionSignature(for: symbol))
-                let type = try #require(isCopy ? signature.parameterTypes.first : signature.returnType)
-                guard case let .classType(classType) = sema.types.kind(of: type) else {
-                    Issue.record("Expected a nominal type for \(member)")
-                    continue
-                }
-                #expect(classType.classSymbol == expected)
+        let ctx = try semaContext(from: source, includeStdlib: false, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let expectedFQName = typeName == "Nested.State" ? ["demo", "Nested", "State"] : ["demo", "State"]
+        let expected = try #require(sema.symbols.lookup(fqName: expectedFQName.map(ctx.interner.intern)))
+        for (member, isCopy) in [("component1", false), ("copy", true)] {
+            let symbol = try #require(sema.symbols.lookup(fqName: ["demo", "Work", member].map(ctx.interner.intern)))
+            let signature = try #require(sema.symbols.functionSignature(for: symbol))
+            let type = try #require(isCopy ? signature.parameterTypes.first : signature.returnType)
+            guard case let .classType(classType) = sema.types.kind(of: type) else {
+                Issue.record("Expected a nominal type for \(member)")
+                continue
             }
+            #expect(classType.classSymbol == expected)
         }
     }
 
@@ -88,14 +88,8 @@ extension StdlibArtifactRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
@@ -113,13 +107,7 @@ extension StdlibArtifactRegressionTests {
             println(state.value)
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(
-                inputs: [path], includeStdlib: false, stdlibLibraryPath: artifact,
-                allowDefaultStdlibLibrary: false
-            )
-            try runSema(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        }
+        let ctx = try semaContext(from: source, includeStdlib: false, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 }

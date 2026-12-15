@@ -27,16 +27,16 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
             for optLevel in [OptimizationLevel.O0, .O2] {
-                let result = try runStdlibArtifact(
-                    source: source,
+                try assertKotlinExecutableOutput(
+                    source,
                     moduleName: "KUU2039_\(surface)_\(optLevel.rawValue)",
-                    useArtifact: false,
+                    expected: expected,
+                    expectEmptyStderr: true,
+                    optLevel: optLevel,
                     stdlibLibraryPath: libraryPath,
-                    optLevel: optLevel
+                    allowDefaultStdlibLibrary: false,
+                    requireNoDiagnosticErrors: true
                 )
-                #expect(result.exitCode == 0, "\(surface) \(optLevel): \(result.stderr)")
-                #expect(result.stderr.isEmpty, "\(surface) \(optLevel): \(result.stderr)")
-                #expect(result.stdout == expected, "\(surface) \(optLevel): \(String(reflecting: result.stdout))")
             }
         }
     }

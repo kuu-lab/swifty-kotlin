@@ -12,15 +12,16 @@ extension StdlibArtifactRegressionTests {
         let expected = "true\nfalse\ntrue\nkotlin.jvm.JvmWildcard\nkotlin.jvm.JvmSuppressWildcards\nvalue\n"
 
         for library in [nil, artifact] as [String?] {
-            let result = try runStdlibArtifact(
-                source: source,
+            try assertKotlinExecutableOutput(
+                source,
                 moduleName: "JvmWildcardAnnotations",
-                useArtifact: false,
-                stdlibLibraryPath: library
+                expected: expected,
+                expectEmptyStderr: true,
+                optLevel: .O0,
+                stdlibLibraryPath: library,
+                allowDefaultStdlibLibrary: false,
+                requireNoDiagnosticErrors: true
             )
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stderr.isEmpty)
-            #expect(result.stdout == expected)
         }
 
         try withTemporaryFile(contents: "import kotlin.jvm.JvmWildcard\n@JvmWildcard class Invalid") { input in

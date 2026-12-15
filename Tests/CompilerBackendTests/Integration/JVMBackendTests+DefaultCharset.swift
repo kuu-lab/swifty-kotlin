@@ -8,24 +8,16 @@ extension JVMBackendTests {
     /// platform declaration of `java.nio.charset.Charset`, not only `forName`.
     @Test
     func charsetDefaultCharsetResolvesAndRunsOnJvm() throws {
-        try withWorkspace { root in
-            let source = """
-            import java.nio.charset.Charset
+        let source = """
+        import java.nio.charset.Charset
 
-            fun main() {
-                println(Charset.defaultCharset().name())
-                val charset: Charset = Charset.defaultCharset()
-                println(charset.name() == Charset.forName("UTF-8").name())
-            }
-            """
-            let (app, status, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", source)], name: "default-charset.jar"
-            )
-            try #require(status == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Dfile.encoding=UTF-8", "-Xverify:all", "-cp", app.path, "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "UTF-8\ntrue\n")
+        fun main() {
+            println(Charset.defaultCharset().name())
+            val charset: Charset = Charset.defaultCharset()
+            println(charset.name() == Charset.forName("UTF-8").name())
         }
+        """
+        try assertJVMOutput(source, expected: "UTF-8\ntrue\n", moduleName: "M22", inputName: "Main.kt", mainClass: "MainKt", useJarLauncher: false, javaOptions: ["-Dfile.encoding=UTF-8", "-Xverify:all"])
     }
 }
 #endif

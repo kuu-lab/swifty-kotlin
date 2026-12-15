@@ -106,16 +106,16 @@ extension StdlibArtifactRegressionTests {
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
             for level in [OptimizationLevel.O0, .O2] {
-                let result = try runStdlibArtifact(
-                    source: source,
+                try assertKotlinExecutableOutput(
+                    source,
                     moduleName: "JavaIOReaderWrap",
-                    useArtifact: false,
+                    expected: expected,
+                    expectEmptyStderr: true,
+                    optLevel: level,
                     stdlibLibraryPath: library,
-                    optLevel: level
+                    allowDefaultStdlibLibrary: false,
+                    requireNoDiagnosticErrors: true
                 )
-                #expect(result.exitCode == 0)
-                #expect(result.stderr.isEmpty)
-                #expect(result.stdout == expected)
             }
         }
     }

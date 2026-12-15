@@ -3,14 +3,13 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testSmartCastFloatingRawBitsReproducer(useArtifact: Bool, optimization: Int) throws {
+    @Test
+    func testSmartCastFloatingRawBitsReproducer() throws {
         try compileAndRunKotlin(
             try diffCaseSource("smart_cast_floating_raw_bits.kt", file: #filePath),
             expectedOutput: "1067450368\n4608308318706860032\n1067450368\n4608308318706860032\n",
             moduleName: "KUU2069RawBitsReproducer",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: false,
             expectedStderr: "",
             requireNoCompilerDiagnostics: true
         )

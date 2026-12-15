@@ -1,6 +1,3 @@
-/-
-Record-shaped local slot allocation step for the generated word binding.
--/
 import ParserProofs.LocalSlotAllocation
 
 namespace ParserProofs.Runtime.LocalSlotAllocation
@@ -10,11 +7,10 @@ structure Input where
   width : UInt64
 
 structure Result where
-  next : UInt64
+  next : Option Nat
 
+-- @describe word
 def run (input : Input) : Result :=
-  match allocateStep input.nextSlot.toNat input.width.toNat with
-  | none => ⟨(18446744073709551615 : UInt64)⟩
-  | some (_, next) => ⟨UInt64.ofNat next⟩
+  ⟨(allocateStep input.nextSlot.toNat input.width.toNat).map Prod.snd⟩
 
 end ParserProofs.Runtime.LocalSlotAllocation

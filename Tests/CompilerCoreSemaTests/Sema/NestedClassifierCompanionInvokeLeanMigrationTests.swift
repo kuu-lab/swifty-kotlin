@@ -1,0 +1,110 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Testing
+@testable import CompilerTestSupport
+
+@Suite
+struct NestedClassifierCompanionInvokeLeanMigrationTests {
+    private let slotObjectSelf: UInt64 = 0
+    private let slotCompanionBlock: UInt64 = 1
+    private let slotCompanion: UInt64 = 2
+
+    @Test
+    func leanBridgeKeepsReceiverSlotPriorityOrder() throws {
+        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
+            objectSelfPresent: true,
+            companionBlockPresent: true,
+            companionPresent: true
+        ) == [slotObjectSelf, slotCompanionBlock, slotCompanion])
+        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
+            objectSelfPresent: false,
+            companionBlockPresent: true,
+            companionPresent: true
+        ) == [slotCompanionBlock, slotCompanion])
+        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
+            objectSelfPresent: true,
+            companionBlockPresent: false,
+            companionPresent: false
+        ) == [slotObjectSelf])
+        #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
+            objectSelfPresent: false,
+            companionBlockPresent: false,
+            companionPresent: false
+        ) == [])
+    }
+
+    private func invokeOwnerNames(in source: String) throws -> [String] {
+        let ctx = makeContextFromSource(source, includeStdlib: false)
+        try runSema(ctx)
+        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let sema = try #require(ctx.sema)
+        let ast = try #require(ctx.ast)
+        let names = ast.arena.exprs.indices.compactMap { index -> String? in
+            let id = ExprID(rawValue: Int32(index))
+            guard sema.bindings.isInvokeOperatorCall(id),
+                  let binding = sema.bindings.callBinding(for: id),
+                  let ownerID = sema.symbols.parentSymbol(for: binding.chosenCallee),
+                  let owner = sema.symbols.symbol(ownerID)
+            else {
+                return nil
+            }
+            return ctx.interner.resolve(owner.name)
+        }
+        return names
+    }
+
+    @Test
+    func nestedObjectSelfInvokeIsSelected() throws {
+        let names = try invokeOwnerNames(in: """
+        interface Contract {
+            object Entry { operator fun invoke(text: String): String = "obj:" + text }
+        }
+        fun value(): String = Contract.Entry("inner")
+        """)
+        #expect(names == ["Entry"])
+    }
+
+    @Test
+    func companionBlockInvokeWinsBeforeSourceCompanionObject() throws {
+        let names = try invokeOwnerNames(in: """
+        interface Contract {
+            class Entry {
+                companion { operator fun invoke(text: String): String = "block:" + text }
+                companion object { operator fun invoke(text: String): String = "object:" + text }
+            }
+        }
+        fun value(): String = Contract.Entry("inner")
+        """)
+        #expect(names == ["$CompanionBlocks"])
+    }
+
+    @Test
+    func nonOperatorCompanionBlockInvokeDoesNotStopCompanionObjectLookup() throws {
+        let names = try invokeOwnerNames(in: """
+        interface Contract {
+            class Entry {
+                companion { fun invoke(text: String): String = "block:" + text }
+                companion object { operator fun invoke(text: String): String = "object:" + text }
+            }
+        }
+        fun value(): String = Contract.Entry("inner")
+        """)
+        #expect(names == ["Companion"])
+    }
+
+    @Test
+    func invisibleOnlyFirstOperatorSetStopsBeforeSourceCompanionObject() throws {
+        let ctx = makeContextFromSource("""
+        interface Contract {
+            class Entry {
+                companion { private operator fun invoke(text: String): String = "block:" + text }
+                companion object { operator fun invoke(text: String): String = "object:" + text }
+            }
+        }
+        fun value(): String = Contract.Entry("inner")
+        """, includeStdlib: false)
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0040"], "\(ctx.diagnostics.diagnostics)")
+    }
+}
+#endif

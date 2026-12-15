@@ -36,6 +36,16 @@ final class RuntimeSequenceIteratorBox {
                     seq: seq,
                     source: .builder(coroutine.freshIterator())
                 )
+            case let .pullSource(produce):
+                pullCursor = RuntimeSequencePullIteratorCursor(
+                    seq: seq,
+                    source: .pull(produce: produce)
+                )
+            case .concatSource, .minusSource:
+                pullCursor = RuntimeSequencePullIteratorCursor(
+                    seq: seq,
+                    source: .composite(RuntimeSequenceCompositeSourceCursor(step: firstStep))
+                )
             default:
                 break
             }
@@ -75,6 +85,8 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
         case seeded(seed: Int, fnPtr: Int, closureRaw: Int)
         case nullable(fnPtr: Int, closureRaw: Int)
         case builder(RuntimeSequenceCoroutine)
+        case pull(produce: () -> Int?)
+        case composite(RuntimeSequenceCompositeSourceCursor)
     }
 
     private let seq: RuntimeSequenceBox
@@ -94,7 +106,8 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
         self.source = source
         transformSteps = seq.steps.filter {
             switch $0 {
-            case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+            case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource,
+                 .concatSource, .minusSource:
                 false
             default:
                 true
@@ -214,6 +227,157 @@ fileprivate final class RuntimeSequencePullIteratorCursor {
                 return nil
             }
             return nextValue
+        case let .pull(produce):
+            guard let nextValue = produce() else {
+                exhausted = true
+                return nil
+            }
+            return nextValue
+        case let .composite(cursor):
+            return cursor.next(outThrown: outThrown)
+        }
+    }
+}
+
+fileprivate final class RuntimeSequenceCompositeSourceCursor {
+    private enum Operation {
+        case concat(lhsRaw: Int, rhsRaw: Int)
+        case minus(sourceRaw: Int, element: Int)
+    }
+
+    private let operation: Operation
+    private var lhsCursor: RuntimeSequenceSourceIterator?
+    private var rhsCursor: RuntimeSequenceSourceIterator?
+    private var sourceCursor: RuntimeSequenceSourceIterator?
+    private var lhsStarted = false
+    private var rhsStarted = false
+    private var sourceStarted = false
+    private var lhsExhausted = false
+    private var removedFirstMatch = false
+
+    init(step: SequenceStepKind) {
+        switch step {
+        case let .concatSource(lhsRaw, rhsRaw):
+            operation = .concat(lhsRaw: lhsRaw, rhsRaw: rhsRaw)
+        case let .minusSource(sourceRaw, element):
+            operation = .minus(sourceRaw: sourceRaw, element: element)
+        default:
+            fatalError("RuntimeSequenceCompositeSourceCursor requires a composite source step")
+        }
+    }
+
+    func next(outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+        switch operation {
+        case let .concat(lhsRaw, rhsRaw):
+            if !lhsStarted {
+                lhsStarted = true
+                lhsCursor = RuntimeSequenceSourceIterator.make(from: lhsRaw, outThrown: outThrown)
+                if (outThrown?.pointee ?? 0) != 0 { return nil }
+            }
+            if !lhsExhausted {
+                if let element = lhsCursor?.next(outThrown: outThrown) {
+                    return element
+                }
+                if (outThrown?.pointee ?? 0) != 0 { return nil }
+                lhsExhausted = true
+            }
+            if !rhsStarted {
+                rhsStarted = true
+                rhsCursor = RuntimeSequenceSourceIterator.make(from: rhsRaw, outThrown: outThrown)
+                if (outThrown?.pointee ?? 0) != 0 { return nil }
+            }
+            return rhsCursor?.next(outThrown: outThrown)
+        case let .minus(sourceRaw, element):
+            if !sourceStarted {
+                sourceStarted = true
+                sourceCursor = RuntimeSequenceSourceIterator.make(from: sourceRaw, outThrown: outThrown)
+                if (outThrown?.pointee ?? 0) != 0 { return nil }
+            }
+            while let value = sourceCursor?.next(outThrown: outThrown) {
+                if !removedFirstMatch && runtimeLookupValuesEqual(value, element) {
+                    removedFirstMatch = true
+                    continue
+                }
+                return value
+            }
+            return nil
+        }
+    }
+}
+
+fileprivate final class RuntimeSequenceSourceIterator {
+    private enum Source {
+        case sequence(RuntimeSequenceIteratorBox)
+        case elements([Int])
+        case runtimeIterator(Int)
+    }
+
+    private let source: Source
+    private var index = 0
+
+    private init(source: Source) {
+        self.source = source
+    }
+
+    static func make(from rawValue: Int, outThrown: UnsafeMutablePointer<Int>?) -> RuntimeSequenceSourceIterator? {
+        if let seq = runtimeSequenceBox(from: rawValue) {
+            return RuntimeSequenceSourceIterator(source: .sequence(RuntimeSequenceIteratorBox(seq: seq)))
+        }
+        if let list = runtimeListBox(from: rawValue) {
+            return RuntimeSequenceSourceIterator(source: .elements(list.elements))
+        }
+        if let set = runtimeSetBox(from: rawValue) {
+            return RuntimeSequenceSourceIterator(source: .elements(set.elements))
+        }
+        if let range = runtimeRangeBox(from: rawValue) {
+            return RuntimeSequenceSourceIterator(source: .elements(runtimeRangeIterableElements(range)))
+        }
+        if let array = runtimeArrayBoxExcludingObjects(from: rawValue) {
+            return RuntimeSequenceSourceIterator(source: .elements(array.elements))
+        }
+        if runtimeObjectBox(from: rawValue) != nil {
+            let iteratorFnPtr = kk_itable_lookup_dynamic(rawValue, Int(runtimeSequenceInterfaceTypeID), 0)
+            guard iteratorFnPtr != 0 else {
+                fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: sequence plus/minus received a non-Sequence object")
+            }
+            let iteratorFn = unsafeBitCast(
+                iteratorFnPtr,
+                to: (@convention(c) (Int, UnsafeMutablePointer<Int>?) -> Int).self
+            )
+            var thrown = 0
+            let iteratorRaw = iteratorFn(rawValue, &thrown)
+            if thrown != 0 {
+                if let outThrown {
+                    outThrown.pointee = thrown
+                } else {
+                    fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: sequence iterator() threw while evaluating plus/minus")
+                }
+                return nil
+            }
+            return RuntimeSequenceSourceIterator(source: .runtimeIterator(iteratorRaw))
+        }
+        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: sequence plus/minus received an invalid source handle")
+    }
+
+    func next(outThrown: UnsafeMutablePointer<Int>?) -> Int? {
+        switch source {
+        case let .sequence(iterator):
+            guard iterator.hasNext(outThrown: outThrown) else { return nil }
+            if (outThrown?.pointee ?? 0) != 0 { return nil }
+            let element = iterator.next(outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return nil }
+            return element
+        case let .elements(elements):
+            guard index < elements.count else { return nil }
+            let element = elements[index]
+            index += 1
+            return element
+        case let .runtimeIterator(iteratorRaw):
+            let hasNext = runtimeIteratorMethodCall(iteratorRaw, methodSlot: 0, outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 || hasNext == 0 { return nil }
+            let element = runtimeIteratorMethodCall(iteratorRaw, methodSlot: 1, outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return nil }
+            return element
         }
     }
 }
@@ -906,6 +1070,15 @@ private func runtimeSequenceTransformElement(
             outThrown: outThrown,
             yield: yield
         )
+    case .concatSource, .minusSource:
+        runtimeSequenceTransformElement(
+            element,
+            steps: steps,
+            stepIndex: stepIndex + 1,
+            state: state,
+            outThrown: outThrown,
+            yield: yield
+        )
     case let .chunkedTransformStep(size, fnPtr, closureRaw):
         let chunkSize = max(1, size)
         var buffer = state.chunkedBuffers[stepIndex, default: []]
@@ -1016,7 +1189,8 @@ func runtimeTraverseSequenceWithState(
     }
     let transformSteps = seq.steps.filter {
         switch $0 {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource,
+             .concatSource, .minusSource:
             false
         default:
             true
@@ -1069,6 +1243,36 @@ func runtimeTraverseSequenceWithState(
                 guard let element = produce() else { break }
                 emit(element)
                 if state.stop { break }
+            }
+            if (outThrown?.pointee ?? 0) == 0 {
+                runtimeSequenceFlushChunkedTransforms(
+                    transformSteps,
+                    state: state,
+                    outThrown: outThrown,
+                    yield: yield
+                )
+            }
+            return
+        case let .concatSource(lhsRaw, rhsRaw):
+            let source = RuntimeSequenceCompositeSourceCursor(step: .concatSource(lhsRaw: lhsRaw, rhsRaw: rhsRaw))
+            while !state.stop {
+                guard let element = source.next(outThrown: outThrown) else { break }
+                emit(element)
+            }
+            if (outThrown?.pointee ?? 0) == 0 {
+                runtimeSequenceFlushChunkedTransforms(
+                    transformSteps,
+                    state: state,
+                    outThrown: outThrown,
+                    yield: yield
+                )
+            }
+            return
+        case let .minusSource(sourceRaw, element):
+            let source = RuntimeSequenceCompositeSourceCursor(step: .minusSource(sourceRaw: sourceRaw, element: element))
+            while !state.stop {
+                guard let nextElement = source.next(outThrown: outThrown) else { break }
+                emit(nextElement)
             }
             if (outThrown?.pointee ?? 0) == 0 {
                 runtimeSequenceFlushChunkedTransforms(
@@ -1572,7 +1776,8 @@ func evaluateSequence(
 
     for step in seq.steps {
         switch step {
-        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource:
+        case .source, .valueSource, .stringSource, .builder, .generator, .nullableGenerator, .lazyBuilder, .pullSource,
+             .concatSource, .minusSource:
             break
         case let .mapStep(fnPtr, closureRaw):
             elements = applyMapStep(elements, fnPtr: fnPtr, closureRaw: closureRaw, outThrown: nil)

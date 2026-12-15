@@ -27,3 +27,8 @@ annotation class Transient
 @Retention(AnnotationRetention.BINARY)
 @MustBeDocumented
 public annotation class JvmSuppressWildcards(val suppress: Boolean = true)
+
+@Target(AnnotationTarget.TYPE)
+@Retention(AnnotationRetention.BINARY)
+@MustBeDocumented
+public annotation class JvmWildcard

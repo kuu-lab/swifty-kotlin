@@ -76,6 +76,38 @@ enum TailrecLoweringPlanner {
         return plans
     }
 
+    static func pruneUnreachableJoins(_ instructions: [KIRInstruction]) -> [KIRInstruction]? {
+        var input: [UInt64] = [UInt64(instructions.count)]
+        input.reserveCapacity(1 + instructions.count * 2)
+        for instruction in instructions {
+            // These tags use the ControlFlowBlocks.instructionAt wire format.
+            let flow: (kind: UInt64, target: Int32) = switch instruction {
+            case let .label(label): (1, label)
+            case let .jump(label): (2, label)
+            case let .jumpIfEqual(_, _, label), let .jumpIfNotNull(_, label): (3, label)
+            case .returnValue, .returnUnit, .rethrow, .nonLocalReturn: (4, 0)
+            case .beginBlock, .endBlock: (5, 0)
+            default: (0, 0)
+            }
+            input.append(flow.kind)
+            input.append(UInt64(UInt32(bitPattern: flow.target)))
+        }
+
+        guard let result = LeanParser.runScan(TailrecJoinPruningInput(words: input)),
+              result.valid == 1
+        else { return nil }
+
+        var pruned: [KIRInstruction] = []
+        pruned.reserveCapacity(result.indices.count)
+        var previous = -1
+        for word in result.indices {
+            guard word < UInt64(instructions.count), Int(word) > previous else { return nil }
+            previous = Int(word)
+            pruned.append(instructions[previous])
+        }
+        return pruned
+    }
+
     private static func word(_ id: Int32?) -> UInt64 {
         id.map { UInt64(UInt32(bitPattern: $0)) } ?? .max
     }

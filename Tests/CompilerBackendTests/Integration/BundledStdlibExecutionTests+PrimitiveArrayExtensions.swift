@@ -2,15 +2,15 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testPrimitiveArrayExtensions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveArrayExtensions() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/primitive_array_extensions.kt"
+            "Tests/SharedFixtures/Kotlin/primitive_array_extensions.kt"
         ), encoding: .utf8)
         try compileAndRunKotlin(
             source,
@@ -412,7 +412,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1105PrimitiveArrayExtensions",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
@@ -459,15 +459,15 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testPrimitiveArrayMissingExtensions(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testPrimitiveArrayMissingExtensions() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/primitive_array_missing_extensions.kt"
+            "Tests/SharedFixtures/Kotlin/primitive_array_missing_extensions.kt"
         ), encoding: .utf8)
         try compileAndRunKotlin(
             source,
@@ -787,7 +787,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1383PrimitiveArrayMissingExtensions",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

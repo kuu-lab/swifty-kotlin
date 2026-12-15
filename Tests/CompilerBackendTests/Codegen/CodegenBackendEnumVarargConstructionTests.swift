@@ -5,6 +5,24 @@ import Testing
 @Suite(.serialized)
 struct CodegenBackendEnumVarargConstructionTests {
     @Test
+    func testVarargPropertyUsesStableEntryStorage() throws {
+        try assertKotlinOutput(
+            """
+            enum class E(vararg val items: Int) { A(1, 2) }
+
+            fun main() {
+                val items = E.A.items
+                println(items === E.A.items)
+                items[0] = 7
+                println(E.A.items[0])
+            }
+            """,
+            moduleName: "EnumVarargStableStorage",
+            expected: "true\n7\n"
+        )
+    }
+
+    @Test
     func defaultsBeyondTheCallABIMaskRemainEvaluated() throws {
         let precedingParameters = (0 ..< 63).map { "p\($0): Int = \($0)" }.joined(separator: ", ")
         try assertKotlinOutput(
@@ -16,6 +34,30 @@ struct CodegenBackendEnumVarargConstructionTests {
             """,
             moduleName: "EnumVarargWideDefaults",
             expected: "99\n1, 2\n"
+        )
+    }
+
+    @Test
+    func parameterPlanSupportsWideNamedDefaultsAndEarlierReferences() throws {
+        var parameters = (0 ..< 63).map { index in
+            index == 1 ? "val p1: Int = next()" : "val p\(index): Int = \(index)"
+        }
+        parameters.append("vararg val items: Int")
+        parameters.append("val linked: Int = p1 + p62")
+        try assertKotlinOutput(
+            """
+            var counter = 0
+            fun next(): Int { counter++; return counter }
+            enum class E(\(parameters.joined(separator: ", "))) {
+                A(p62 = next(), p0 = next())
+            }
+            fun main() {
+                println("${E.A.p0}:${E.A.p1}:${E.A.p62}:${E.A.items.size}:${E.A.linked}")
+                println(counter)
+            }
+            """,
+            moduleName: "EnumWideNamedDefaultPlan",
+            expected: "2:3:1:0:4\n3\n"
         )
     }
 
@@ -41,7 +83,7 @@ struct CodegenBackendEnumVarargConstructionTests {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/enum_entry_vararg_constructor.kt"
+            "Tests/SharedFixtures/Kotlin/enum_entry_vararg_constructor.kt"
         ), encoding: .utf8)
         try assertKotlinOutput(
             source,

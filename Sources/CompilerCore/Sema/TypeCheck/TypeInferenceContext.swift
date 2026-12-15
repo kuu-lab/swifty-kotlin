@@ -353,18 +353,16 @@ struct TypeInferenceContext: CustomStringConvertible {
         }
     }
 
+    func qualifiedThisReceiver(label: InternedString) -> (label: InternedString, type: TypeID, symbol: SymbolID?)? {
+        outerReceiverTypes.last { $0.label == label }
+    }
+
     func resolveQualifiedThis(label: InternedString) -> TypeID? {
-        for entry in outerReceiverTypes.reversed() where entry.label == label {
-            return entry.type
-        }
-        return nil
+        qualifiedThisReceiver(label: label)?.type
     }
 
     func resolveQualifiedThisReceiverSymbol(label: InternedString) -> SymbolID? {
-        for entry in outerReceiverTypes.reversed() where entry.label == label {
-            return entry.symbol
-        }
-        return nil
+        qualifiedThisReceiver(label: label)?.symbol
     }
 
     func enumEntryReceiverSymbol(forQualifiedThisLabel label: InternedString) -> SymbolID? {
@@ -702,7 +700,10 @@ struct TypeInferenceContext: CustomStringConvertible {
     /// class's scope, where the actual member lives under the actual class and
     /// never appears among the candidates — dropping the expect symbol there
     /// leaves no candidates at all (KUU-3934).
-    func cachedScopeLookup(_ name: InternedString) -> [SymbolID] {
+    func cachedScopeLookup(
+        _ name: InternedString,
+        hasAdditionalDispatchReceiver: (SymbolID) -> Bool = { _ in false }
+    ) -> [SymbolID] {
         let results: [SymbolID] = if let cache = semaCacheContext {
             cache.lookupInScope(name, scope: scope)
         } else {
@@ -711,7 +712,7 @@ struct TypeInferenceContext: CustomStringConvertible {
         return results.filter {
             !isExpectDeclarationSupersededByActual($0, among: results)
                 && !isImportedSymbolShadowedBySource($0)
-                && isScopeMemberVisibleFromReceivers($0)
+                && (isScopeMemberVisibleFromReceivers($0) || hasAdditionalDispatchReceiver($0))
         }
     }
 

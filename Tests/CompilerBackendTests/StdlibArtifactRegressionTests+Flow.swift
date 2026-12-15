@@ -8,18 +8,16 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testFlowTakeFirstAbort(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_take_first_abort.kt"
+            "Tests/SharedFixtures/Kotlin/flow_take_first_abort.kt"
         ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "FlowTakeFirstAbort",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+            expected: """
             Requested element count 0 should be positive
             Requested element count -1 should be positive
             start
@@ -50,11 +48,17 @@ extension StdlibArtifactRegressionTests {
             downstream
             upstream
 
-            """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
     func testFlowTerminalLogicThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.flow.*
@@ -89,9 +93,10 @@ extension StdlibArtifactRegressionTests {
             Unit
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "FlowTerminalLogic")
-        #expect(result.exitCode == 0)
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowTerminalLogic",
+            expected: """
             false
             true
             true
@@ -104,11 +109,16 @@ extension StdlibArtifactRegressionTests {
             false
             predicate failure
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
     func testFlowAccumulatorsAndCollectorThroughSharedStdlibArtifact(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.flow.*
@@ -145,13 +155,10 @@ extension StdlibArtifactRegressionTests {
             Unit
         }
         """
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "FlowAccumulatorsAndCollector",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0)
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+            expected: """
             [x, x1, x12]
             [x, x1, x12]
             0:a
@@ -166,23 +173,25 @@ extension StdlibArtifactRegressionTests {
             forwarded:13
             action failure
 
-            """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
     func testFlowEnumErasedElements(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_enum_erased_elements.kt"
+            "Tests/SharedFixtures/Kotlin/flow_enum_erased_elements.kt"
         ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "FlowEnumErasedElements",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+            expected: """
             [RED]
             [RED, GREEN]
             true
@@ -199,23 +208,26 @@ extension StdlibArtifactRegressionTests {
             [42]
             [kotlin.Unit]
 
-            """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [false, true])
     func testFlowBoolErasedElements(useArtifact: Bool) throws {
+        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/flow_bool_erased_elements.kt"
+            "Tests/SharedFixtures/Kotlin/flow_bool_erased_elements.kt"
         ), encoding: .utf8)
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "FlowBoolErasedElements",
-            useArtifact: useArtifact
-        )
-        #expect(result.exitCode == 0, "stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+            expected: """
             [true]
             [false]
             [true, false]
@@ -240,11 +252,17 @@ extension StdlibArtifactRegressionTests {
             [true, false]
             true
 
-            """)
+            """,
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test
     func testFlowCollectSuspendConversionThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.flow.*
         import kotlinx.coroutines.runBlocking
@@ -266,8 +284,13 @@ extension StdlibArtifactRegressionTests {
             runFailure(failure)
         }
         """
-        let result = try runStdlibArtifact(source: source, moduleName: "FlowCollectSuspendConversion")
-        #expect(result.exitCode == 0)
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "12\n13\n19\nconverted\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "FlowCollectSuspendConversion",
+            expected: "12\n13\n19\nconverted\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

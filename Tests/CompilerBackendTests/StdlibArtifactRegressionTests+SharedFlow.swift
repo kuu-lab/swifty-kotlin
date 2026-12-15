@@ -8,6 +8,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testSharedFlowThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlinx.coroutines.runBlocking
@@ -32,10 +33,10 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
             true
             [2, 3]
             class=2
@@ -45,7 +46,10 @@ extension StdlibArtifactRegressionTests {
             iface=3
             [5, 6]
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -54,7 +58,7 @@ extension StdlibArtifactRegressionTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_flow_share_surface.kt"
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_flow_share_surface.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath, expected: """
             collector=1
@@ -210,7 +214,7 @@ extension StdlibArtifactRegressionTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kotlinx_coroutines_produce_actor_basic.kt"
+            "Tests/SharedFixtures/Kotlin/kotlinx_coroutines_produce_actor_basic.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath,
                                     expected: "produced total: 60\ncaptured: 2\nlooped last: 9\nactor got: 107\nactor got: 108\ndone\n")
@@ -222,31 +226,25 @@ extension StdlibArtifactRegressionTests {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: root.appendingPathComponent(
-            "Scripts/diff_cases/kuu1127_produce_actor_stored_blocks.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1127_produce_actor_stored_blocks.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath,
                                     expected: "uncaptured: 3\nsingle: 6\ncaptured: 9\nforwarded: 15\nactor: 33\n")
     }
 
     private func expectFlowSharingOutput(_ source: String, artifactPath: String?, expected: String) throws {
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath], moduleName: "TestModule", emit: .executable,
-                outputPath: outputBase, includeStdlib: artifactPath == nil, stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected)
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: expected,
+            includeStdlib: artifactPath == nil,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
     func testStateFlowThroughSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlinx.coroutines.runBlocking
@@ -275,10 +273,10 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source)
-        let normalizedStdout = result.stdout
-            .replacingOccurrences(of: "\r\n", with: "\n")
-        #expect(normalizedStdout == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
             10
             20
             30
@@ -287,7 +285,10 @@ extension StdlibArtifactRegressionTests {
             3
             [6]
 
-            """)
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test(arguments: [false, true])
@@ -296,50 +297,38 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu1296_mutable_flow_hierarchy.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1296_mutable_flow_hierarchy.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "MutableFlowHierarchy",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: fromSource,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "MutableFlowHierarchy",
+            expected: """
+            true
+            false
+            10
+            true
+            12
+            [12]
+            0
+            true
+            [12]
+            true
+            true
+            13
+            state reset unsupported
+            0
+            true
+            [21]
+            []
+            false
+            false
+            null
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                true
-                false
-                10
-                true
-                12
-                [12]
-                0
-                true
-                [12]
-                true
-                true
-                13
-                state reset unsupported
-                0
-                true
-                [21]
-                []
-                false
-                false
-                null
-
-                """)
-        }
+            """,
+            includeStdlib: fromSource,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -348,32 +337,20 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu1465_mutable_shared_flow_subscription_count.kt"
+            "Tests/SharedFixtures/Kotlin/kuu1465_mutable_shared_flow_subscription_count.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "MutableSharedFlowSubscriptionCount",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: fromSource,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "MutableSharedFlowSubscriptionCount",
+            expected: """
+            1
+            0
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                1
-                0
-
-                """)
-        }
+            """,
+            includeStdlib: fromSource,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -630,54 +607,41 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: fromSource,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: """
+            0
+            shared=1/count=1
+            shared=2/count=1
+            0
+            [3]
+            exception/count=0
+            nested=2
+            outer=1
+            0
+            true
+            true
+            true
+            true
+            true
+            true
+            true
+            invalid buffer
+            state=5/count=1
+            0
+            6
+            [6]
+            true
+            [6]
+            7
+            state exception/count=0
+            count snapshot=0
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                0
-                shared=1/count=1
-                shared=2/count=1
-                0
-                [3]
-                exception/count=0
-                nested=2
-                outer=1
-                0
-                true
-                true
-                true
-                true
-                true
-                true
-                true
-                invalid buffer
-                state=5/count=1
-                0
-                6
-                [6]
-                true
-                [6]
-                7
-                state exception/count=0
-                count snapshot=0
-
-                """)
-        }
+            """,
+            includeStdlib: fromSource,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test(arguments: [false, true])
@@ -791,7 +755,7 @@ extension StdlibArtifactRegressionTests {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
-            "Scripts/diff_cases/kuu2685_mutable_state_flow_concurrency.kt"
+            "Tests/SharedFixtures/Kotlin/kuu2685_mutable_state_flow_concurrency.kt"
         ), encoding: .utf8)
         try expectFlowSharingOutput(source, artifactPath: artifactPath, expected: """
             false

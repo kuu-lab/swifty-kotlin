@@ -83,12 +83,6 @@ struct CodegenBackendFixtureTests {
             .appendingPathComponent("Fixtures", isDirectory: true)
     }()
 
-    private static let diffCasesRoot: URL = fixturesRoot
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .deletingLastPathComponent()
-        .appendingPathComponent("Scripts/diff_cases", isDirectory: true)
-
     private func discoverFixtures() throws -> [Fixture] {
         let fm = FileManager.default
         let root = Self.fixturesRoot
@@ -113,22 +107,6 @@ struct CodegenBackendFixtureTests {
                 .sorted()
             let relativePath = url.path.replacingOccurrences(of: root.path + "/", with: "")
 
-            let diffCaseURL = url.appendingPathComponent("diff_case.txt")
-            if ktFiles.isEmpty, fm.fileExists(atPath: diffCaseURL.path) {
-                let name = try String(contentsOf: diffCaseURL, encoding: .utf8)
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-                let expected = try String(contentsOf: expectedURL, encoding: .utf8)
-                    .replacingOccurrences(of: "\r\n", with: "\n")
-                fixtures.append(
-                    Fixture(
-                        sourcePath: Self.diffCasesRoot.appendingPathComponent(name).path,
-                        expected: expected,
-                        relativePath: relativePath
-                    )
-                )
-                continue
-            }
-
             guard ktFiles.count == 1 else {
                 Issue.record(
                     "fixture \(relativePath) は .kt を 1 つだけ含む必要がある（検出: \(ktFiles)）"
@@ -151,20 +129,10 @@ struct CodegenBackendFixtureTests {
 
     private func runFixture(_ fixture: Fixture) {
         do {
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
+            try assertKotlinExecutableOutput(
                 inputPath: fixture.sourcePath,
                 moduleName: Self.moduleName(for: fixture.relativePath),
-                emit: .executable,
-                outputPath: outputBase
-            )
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(
-                normalizedStdout == fixture.expected,
-                "fixture \(fixture.relativePath) の stdout が expected.txt と一致しない"
+                expected: fixture.expected
             )
         } catch {
             Issue.record("fixture \(fixture.relativePath) の実行に失敗: \(error)")

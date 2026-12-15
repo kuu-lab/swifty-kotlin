@@ -83,12 +83,7 @@ extension JVMBackendTests {
     func kuu4734TextCallableReferencesCompileWithoutClasspath(mode: EmitMode) throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":").filter { !$0.hasSuffix("kotlin-reflect.jar") }.joined(separator: ":")
-            let compiled = try compile(Self.kuu4734TextReferenceSource(printReference: true), root: root, mode: mode)
-            try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-            let generated = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-            #expect(generated.stdout == Self.kuu4734TextReferenceExpected(printReference: true))
-            #expect(generated.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(Self.kuu4734TextReferenceSource(printReference: true), root: root, expected: Self.kuu4734TextReferenceExpected(printReference: true), mode: mode, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
             #expect(reference.stdout == Self.kuu4734TextReferenceExpected(printReference: true))
@@ -145,11 +140,7 @@ extension JVMBackendTests {
                 println((withText as kotlin.reflect.KFunction<*>).call("abc", { _: Char -> Odd() }))
             }
             """
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: "app.jar", mode: .jvmJar, classpath: [library.path])
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-            let execution = try java(["-cp", app.0.path + ":" + library.path, "HelloKt"])
-            #expect(execution.stdout == "a\nabab\n[a, b]\nTbc\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], classpath: [library.path], mainClass: "HelloKt", expected: "a\nabab\n[a, b]\nTbc\n", expectEmptyStderr: true)
         }
     }
 

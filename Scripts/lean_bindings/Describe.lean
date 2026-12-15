@@ -1,269 +1,86 @@
 import Lean
-import ParserProofs.Runtime.ParcelMethodSelection
-import ParserProofs.Runtime.AllOpenSelection
-import ParserProofs.Runtime.CaptureVariance
-import ParserProofs.Runtime.GlbDecision
-import ParserProofs.Runtime.LubNullability
-import ParserProofs.Runtime.NullabilitySubtype
-import ParserProofs.Runtime.ProjectionSubtype
-import ParserProofs.Runtime.NominalAlignment
-import ParserProofs.Runtime.ClosureCapturePlan
-import ParserProofs.Runtime.SafeMemberCall
-import ParserProofs.Runtime.CoroutineResumePlan
-import ParserProofs.Runtime.NullAssertPlan
-import ParserProofs.Runtime.SubstituteNullability
-import ParserProofs.Runtime.SubtypeDecomposition
-import ParserProofs.Runtime.SuspendConversion
-import ParserProofs.Runtime.FlatStringReturn
-import ParserProofs.Runtime.PhysicalRepr
-import ParserProofs.Runtime.PhysicalFieldIndex
-import ParserProofs.Runtime.ValueClassReadPlan
-import ParserProofs.Runtime.SymbolRecognition
-import ParserProofs.Runtime.ExternalCalleeNames
-import ParserProofs.Runtime.EnumEntriesRewrite
-import ParserProofs.Runtime.CharacterLiteralRecovery
-import ParserProofs.Runtime.BacktickedIdentifier
-import ParserProofs.Runtime.LexerTrivia
-import ParserProofs.Runtime.MethodUpperBoundSets
-import ParserProofs.Runtime.MethodTypeParameterBounds
-import ParserProofs.Runtime.SuppressionRange
-import ParserProofs.Runtime.DiagnosticOverflow
-import ParserProofs.Runtime.LocalSlotAllocation
-import ParserProofs.Runtime.ClosureWritesPreserve
-import ParserProofs.Runtime.FunctionSubtype
-import ParserProofs.Runtime.MaxStackBound
-import ParserProofs.Runtime.SpillSlotLayout
-import ParserProofs.Runtime.LoopExitInitialization
-import ParserProofs.Runtime.ExceptionGuard
-import ParserProofs.Runtime.InlineThrowRoute
-import ParserProofs.Runtime.FlatStringArgument
-import ParserProofs.Runtime.LabeledLambdaBinding
-import ParserProofs.Runtime.TypeAliasCycles
-import ParserProofs.Runtime.KIRLabelVerification
-import ParserProofs.Runtime.ProtoVarint
-import ParserProofs.Runtime.IntegerLiteral
-import ParserProofs.Runtime.LambdaBodyPlanStatement
-import ParserProofs.Runtime.LambdaBodyPlanBlock
-import ParserProofs.Runtime.LambdaBodyRanges
-import ParserProofs.Runtime.LambdaDestructuringClose
-import ParserProofs.Runtime.LambdaDestructuring
-import ParserProofs.Runtime.LambdaParamSegment
-import ParserProofs.Runtime.ControlFlowBlocks
-import ParserProofs.Runtime.KlibIrIndex
-import ParserProofs.Runtime.KlibUVarint
-import ParserProofs.Runtime.KlibBinaryEncoding
-import ParserProofs.Runtime.ProtoFixed32
-import ParserProofs.Runtime.IntegerNarrowing
-import ParserProofs.Runtime.JVMNumericConversion
-import ParserProofs.Runtime.JVMAnnotationPrimitive
-import ParserProofs.Runtime.JVMNarrowingOpcode
-import ParserProofs.Runtime.JVMMetadataMemberSignature
-import ParserProofs.Runtime.OverrideVisibility
-import ParserProofs.Runtime.ExpressionStart
-import ParserProofs.Runtime.BinaryOperator
-import ParserProofs.Runtime.BinaryPrecedence
-import ParserProofs.Runtime.AnnotationUseSiteTarget
-import ParserProofs.Runtime.BinaryRightAssociative
-import ParserProofs.Runtime.JVMBranchPatch
-import ParserProofs.Runtime.JVMInverseBranch
-import ParserProofs.Runtime.ThrownChannelPlan
-import ParserProofs.Runtime.ProjectionComposition
-import ParserProofs.Runtime.IndexedAccessControl
-import ParserProofs.Runtime.DeclarationVisibilityPlan
-import ParserProofs.Runtime.AccessorVisibility
-import ParserProofs.Runtime.ComposeMaskPlan
-import ParserProofs.Runtime.LEB128Unsigned
-import ParserProofs.Runtime.LEB128Signed
-import ParserProofs.Runtime.DefaultMaskLayout
-import ParserProofs.Runtime.VerificationTypeTag
-import ParserProofs.Runtime.ValueClassCarrier
-import ParserProofs.Runtime.SuspendArgumentReshape
-import ParserProofs.Runtime.AdaptedReferenceRouting
-import ParserProofs.Runtime.GCFrameExit
-import ParserProofs.Runtime.CoroutineReachabilityScan
-import ParserProofs.Runtime.FreshFlowOwnership
-import ParserProofs.Runtime.GCRootClearanceScan
-import ParserProofs.Runtime.ConstantIntegerArithmetic
-import ParserProofs.Runtime.InlineExpansionBudget
-import ParserProofs.Runtime.WasmControlFlowIntervalsScan
-import ParserProofs.Runtime.WasmTypeImportFunctionScan
-import ParserProofs.Runtime.PropertyAccessorSlotsScan
-import ParserProofs.Runtime.StackMapFramesScan
-import ParserProofs.Runtime.JVMClassSignatureScan
-import ParserProofs.Runtime.DoWhileScan
-import ParserProofs.Runtime.EnumHeaderScan
-import ParserProofs.Runtime.NamedTypeScan
-import ParserProofs.Runtime.InlineAccessorScan
-import ParserProofs.Runtime.ObjectAccessorScan
-import ParserProofs.Runtime.InlineBodyScan
-import ParserProofs.Runtime.ContextParamsScan
-import ParserProofs.Runtime.BoxingDecision
-import ParserProofs.Runtime.PoolPlacement
-import ParserProofs.Runtime.ReifiedPatchPlan
-import ParserProofs.Runtime.JVMReifiedType
-import ParserProofs.Runtime.MangledTypeParameterIDs
-import ParserProofs.Runtime.JvmOverloadsPlan
-import ParserProofs.Runtime.MetroQualifierKey
-import ParserProofs.Runtime.ErasedBridgeChecks
-import ParserProofs.Runtime.IntroducedAtPlans
-import ParserProofs.Runtime.InterpreterGraph
-import ParserProofs.Runtime.EntryPointSelection
-import ParserProofs.Runtime.FingerprintIDNormalization
-import ParserProofs.Runtime.ComparableCharComponents
-import ParserProofs.Runtime.DeprecationSeverity
-import ParserProofs.Runtime.OptInFirstDiagnostics
-import ParserProofs.Runtime.AnnotationMemberType
-import ParserProofs.Runtime.IntroducedAtVersion
-import ParserProofs.Runtime.PluginOptions
-import ParserProofs.Runtime.WatchIncremental
-import ParserProofs.Runtime.LombokPropertySelection
-import ParserProofs.Runtime.ReflectionMetadataSerialization
-import ParserProofs.Runtime.LinkerArgumentTokenize
 
 open Lean Meta Elab Command
+
+private def describeSimpleEnum? (name : Name) : MetaM (Option Json) := do
+  let env ← getEnv
+  let some (.inductInfo indVal) := env.find? name
+    | return none
+  if isPrivateName name then
+    throwError "private inductive {name} cannot be exported"
+  if (getStructureInfo? env name).isSome then
+    throwError "structure {name} is not supported as a field type"
+  if !indVal.levelParams.isEmpty || indVal.numParams != 0 || indVal.numIndices != 0 ||
+      indVal.isRec || indVal.isUnsafe || indVal.ctors.isEmpty then
+    throwError "unsupported inductive {name}: only simple non-recursive fieldless enumerations are supported"
+  let cases ← indVal.ctors.mapM fun ctor => do
+    let some (.ctorInfo ctorVal) := env.find? ctor
+      | throwError "missing constructor info for {ctor}"
+    if ctorVal.numParams != 0 || ctorVal.numFields != 0 then
+      throwError "inductive {name} constructor {ctor} carries payload fields"
+    let .str _ caseName := ctor
+      | throwError "unsupported constructor name {ctor}"
+    return toJson caseName
+  return some <| Json.mkObj [
+    ("kind", toJson "enum"),
+    ("name", toJson name.toString),
+    ("cases", Json.arr cases.toArray)
+  ]
+
+private partial def describeFieldType (allowSeq : Bool) (allowOption : Bool) (field : Name) (type : Expr) : MetaM Json := do
+  match type with
+  | .const scalar [] =>
+    if [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64].contains scalar then
+      return toJson scalar.toString
+    if allowSeq && scalar == ``ByteArray then
+      return toJson scalar.toString
+    if let some enumJson ← describeSimpleEnum? scalar then
+      return enumJson
+    let reduced ← whnfR type
+    if reduced != type then
+      return ← describeFieldType allowSeq allowOption field reduced
+    throwError "unsupported field {field}: {type}"
+  | .app (.const fn _) arg =>
+    if allowOption && fn == ``Option then
+      let inner ← describeFieldType false false field arg
+      return Json.mkObj [("kind", toJson "option"), ("inner", inner)]
+    if allowSeq then
+      match arg with
+      | .const elem [] =>
+        if fn == ``Array && elem == ``UInt64 then
+          return toJson "Array UInt64"
+        if fn == ``List && elem == ``Nat then
+          return toJson "List Nat"
+      | _ => pure ()
+    let reduced ← whnfR type
+    if reduced != type then
+      return ← describeFieldType allowSeq allowOption field reduced
+    throwError "unsupported field {field}: {type}"
+  | _ =>
+    let reduced ← whnfR type
+    if reduced != type then
+      return ← describeFieldType allowSeq allowOption field reduced
+    throwError "unsupported field {field}: {type}"
 
 private def describeRecord (name : Name) : MetaM Json := do
   let some info := getStructureInfo? (← getEnv) name
     | throwError "{name} must be a record"
   let fields ← info.fieldNames.mapM fun field => do
     let type := (← getConstInfo (name ++ field)).type.getForallBody
-    match type with
-    | .const scalar [] =>
-      unless [``Bool, ``Nat, ``UInt8, ``UInt16, ``UInt32, ``UInt64, ``ByteArray].contains scalar do
-        throwError "unsupported field {field}: {type}"
-      return Json.arr #[toJson field.toString, toJson scalar.toString]
-    | .app (.const arr _) (.const elem []) =>
-      if arr == ``Array && elem == ``UInt64 then
-        return Json.arr #[toJson field.toString, toJson "Array UInt64"]
-      else throwError "unsupported field {field}: {type}"
-    | _ => throwError "unsupported field {field}: {type}"
+    let typeJson ← describeFieldType true true field type
+    return Json.arr #[toJson field.toString, typeJson]
   if fields.isEmpty then throwError "empty record {name}"
   return Json.mkObj [("name", toJson name.toString), ("fields", Json.arr fields)]
 
 elab "#describe " abi:ident fn:ident : command => liftTermElabM do
   let name ← realizeGlobalConstNoOverloadWithInfo fn
+  let env ← getEnv
+  let some moduleIdx := env.getModuleIdxFor? name
+    | throwError "expected an imported declaration: {name}"
+  let moduleName := env.allImportedModuleNames[moduleIdx.toNat]!
   let .forallE _ (.const arg []) (.const result []) _ := (← getConstInfo name).type
     | throwError "expected one record parameter and one record result"
-  let schema := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
+  let signature := Json.mkObj [("abi", toJson abi.getId.toString), ("function", toJson name.toString),
     ("input", ← describeRecord arg), ("output", ← describeRecord result)]
+  let schema := Json.mkObj [("module", toJson moduleName.toString), ("signature", signature)]
   IO.println schema.compress
-
-#describe scalar ParserProofs.Runtime.CaptureVariance.run
-#describe scalar ParserProofs.Runtime.GlbDecision.run
-#describe scalar ParserProofs.Runtime.LubNullability.run
-#describe scalar ParserProofs.Runtime.NullabilitySubtype.run
-#describe scalar ParserProofs.Runtime.ProjectionSubtype.run
-#describe scalar ParserProofs.Runtime.NominalAlignment.run
-#describe scalar ParserProofs.Runtime.SafeMemberCall.run
-#describe word ParserProofs.Runtime.ClosureCapturePlan.run
-#describe scalar ParserProofs.Runtime.CoroutineResumePlan.run
-#describe scalar ParserProofs.Runtime.NullAssertPlan.run
-#describe scalar ParserProofs.Runtime.SubstituteNullability.run
-#describe scalar ParserProofs.Runtime.SubtypeDecomposition.run
-#describe scalar ParserProofs.Runtime.SuspendConversion.run
-#describe scalar ParserProofs.Runtime.FlatStringReturn.run
-#describe scalar ParserProofs.Runtime.PhysicalRepr.run
-#describe scalar ParserProofs.Runtime.PhysicalFieldIndex.run
-#describe scalar ParserProofs.Runtime.ValueClassReadPlan.run
-#describe scalar ParserProofs.Runtime.SymbolRecognition.run
-#describe scalar ParserProofs.Runtime.ExternalCalleeNames.run
-#describe scalar ParserProofs.Runtime.EnumEntriesRewrite.run
-#describe word ParserProofs.Runtime.CharacterLiteralRecovery.run
-#describe word ParserProofs.Runtime.BacktickedIdentifier.run
-#describe word ParserProofs.Runtime.LexerTrivia.run
-#describe word ParserProofs.Runtime.BoxingDecision.run
-#describe scalar ParserProofs.Runtime.PoolPlacement.run#describe word ParserProofs.Runtime.MethodUpperBoundSets.run
-#describe word ParserProofs.Runtime.MethodTypeParameterBounds.run
-#describe word ParserProofs.Runtime.SuppressionRange.run
-#describe scalar ParserProofs.Runtime.DiagnosticOverflow.run
-#describe word ParserProofs.Runtime.LocalSlotAllocation.run
-#describe word ParserProofs.Runtime.ClosureWritesPreserve.run
-#describe word ParserProofs.Runtime.FunctionSubtype.run
-#describe word ParserProofs.Runtime.MaxStackBound.run
-#describe word ParserProofs.Runtime.SpillSlotLayout.run
-#describe word ParserProofs.Runtime.LoopExitInitialization.run
-#describe word ParserProofs.Runtime.ExceptionGuard.run
-#describe word ParserProofs.Runtime.InlineThrowRoute.run
-#describe word ParserProofs.Runtime.FlatStringArgument.run
-#describe word ParserProofs.Runtime.LabeledLambdaBinding.run
-#describe word ParserProofs.Runtime.TypeAliasCycles.run
-#describe word ParserProofs.Runtime.KIRLabelVerification.run
-#describe word ParserProofs.Runtime.ProtoVarint.run
-#describe word ParserProofs.Runtime.IntegerLiteral.run
-#describe scalar ParserProofs.Runtime.ReifiedPatchPlan.run
-#describe scalar ParserProofs.Runtime.JVMReifiedType.run
-#describe word ParserProofs.Runtime.LambdaBodyPlanStatement.run
-#describe word ParserProofs.Runtime.LambdaBodyPlanBlock.run
-#describe word ParserProofs.Runtime.LambdaBodyRanges.run
-#describe word ParserProofs.Runtime.LambdaDestructuringClose.run
-#describe word ParserProofs.Runtime.LambdaDestructuring.run
-#describe word ParserProofs.Runtime.LambdaParamSegment.run
-#describe word ParserProofs.Runtime.ControlFlowBlocks.run
-#describe word ParserProofs.Runtime.KlibIrIndex.run
-#describe word ParserProofs.Runtime.KlibUVarint.run
-#describe word ParserProofs.Runtime.KlibBinaryEncoding.run
-#describe word ParserProofs.Runtime.ProtoFixed32.run
-#describe scalar ParserProofs.Runtime.IntegerNarrowing.run
-#describe scalar ParserProofs.Runtime.JVMNumericConversion.run
-#describe scalar ParserProofs.Runtime.JVMAnnotationPrimitive.run
-#describe scalar ParserProofs.Runtime.JVMNarrowingOpcode.run
-#describe scalar ParserProofs.Runtime.JVMMetadataMemberSignature.run
-#describe scalar ParserProofs.Runtime.OverrideVisibility.run
-#describe scalar ParserProofs.Runtime.ExpressionStart.run
-#describe scalar ParserProofs.Runtime.BinaryOperator.run
-#describe scalar ParserProofs.Runtime.BinaryPrecedence.run
-#describe scalar ParserProofs.Runtime.AnnotationUseSiteTarget.run
-#describe scalar ParserProofs.Runtime.BinaryRightAssociative.run
-#describe word ParserProofs.Runtime.JVMBranchPatch.run
-#describe scalar ParserProofs.Runtime.ThrownChannelPlan.run
-#describe word ParserProofs.Runtime.ProjectionComposition.run
-#describe word ParserProofs.Runtime.IndexedAccessControl.run
-#describe word ParserProofs.Runtime.DeclarationVisibilityPlan.run
-#describe scalar ParserProofs.Runtime.AccessorVisibility.run
-#describe word ParserProofs.Runtime.ComposeMaskPlan.run
-#describe word ParserProofs.Runtime.LEB128Unsigned.run
-#describe word ParserProofs.Runtime.LEB128Signed.run
-#describe word ParserProofs.Runtime.DefaultMaskLayout.run
-#describe word ParserProofs.Runtime.VerificationTypeTag.run
-#describe word ParserProofs.Runtime.ValueClassCarrier.run
-#describe word ParserProofs.Runtime.SuspendArgumentReshape.run
-#describe word ParserProofs.Runtime.AdaptedReferenceRouting.run
-#describe word ParserProofs.Runtime.GCFrameExit.run
-#describe word ParserProofs.Runtime.CoroutineReachabilityScan.run
-#describe word ParserProofs.Runtime.FreshFlowOwnership.run
-#describe word ParserProofs.Runtime.GCRootClearanceScan.run
-#describe word ParserProofs.Runtime.ConstantIntegerArithmetic.run
-#describe word ParserProofs.Runtime.InlineExpansionBudget.run
-#describe word ParserProofs.Runtime.WasmControlFlowIntervalsScan.run
-#describe word ParserProofs.Runtime.WasmTypeImportFunctionScan.run
-#describe word ParserProofs.Runtime.PropertyAccessorSlotsScan.run
-#describe word ParserProofs.Runtime.StackMapFramesScan.run
-#describe word ParserProofs.Runtime.JVMClassSignatureScan.run
-#describe word ParserProofs.Runtime.DoWhileScan.run
-#describe word ParserProofs.Runtime.EnumHeaderScan.run
-#describe word ParserProofs.Runtime.NamedTypeScan.run
-#describe word ParserProofs.Runtime.InlineAccessorScan.run
-#describe word ParserProofs.Runtime.ObjectAccessorScan.run
-#describe word ParserProofs.Runtime.InlineBodyScan.run
-#describe word ParserProofs.Runtime.ContextParamsScan.run
-#describe word ParserProofs.Runtime.MangledTypeParameterIDs.run
-#describe word ParserProofs.Runtime.JvmOverloadsPlan.run
-#describe word ParserProofs.Runtime.MetroQualifierKey.run
-#describe word ParserProofs.Runtime.ErasedBridgeChecks.run
-#describe word ParserProofs.Runtime.IntroducedAtPlans.run
-#describe word ParserProofs.Runtime.ComparableCharComponents.run
-#describe word ParserProofs.Runtime.DeprecationSeverity.run
-#describe word ParserProofs.Runtime.OptInFirstDiagnostics.run
-#describe word ParserProofs.Runtime.InterpreterGraph.run
-#describe word ParserProofs.Runtime.EntryPointSelection.run
-#describe word ParserProofs.Runtime.IntroducedAtVersion.run
-#describe word ParserProofs.Runtime.PluginOptions.run
-#describe word ParserProofs.Runtime.WatchIncremental.run
-#describe word ParserProofs.Runtime.LombokPropertySelection.run
-#describe word ParserProofs.Runtime.FingerprintIDNormalization.run
-#describe word ParserProofs.Runtime.AnnotationMemberType.run
-#describe word ParserProofs.Runtime.ReflectionMetadataSerialization.run
-#describe word ParserProofs.Runtime.ParcelMethodSelection.run
-#describe word ParserProofs.Runtime.AllOpenSelection.run
-#describe word ParserProofs.Runtime.LinkerArgumentTokenize.run
-#describe scalar ParserProofs.Runtime.JVMInverseBranch.run

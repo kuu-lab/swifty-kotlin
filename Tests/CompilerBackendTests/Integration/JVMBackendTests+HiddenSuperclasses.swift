@@ -92,13 +92,8 @@ extension JVMBackendTests {
                 println(child.fixedSize); println(KotlinChild().callProtected())
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [classpath])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let expected = "7\n102\n23\n40\n5\n6\n51\n62\n73\n31\n7\n5\n88\n1\n1\n17\n202\n7\n19\n90\n"
-            let execution = try java(["-cp", artifact + ":" + dependency.path, "HelloKt"])
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", dependency.path, "-include-runtime", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + dependency.path, "HelloKt"])
             #expect(reference.stdout == expected)
@@ -115,15 +110,9 @@ extension JVMBackendTests {
                 #expect(result.0 == 1, "\(expression)")
                 #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") }, "\(expression)")
             }
-            let finalOverride = try compile("class Derived : dep.Child() { override fun fixed(): Int = 9 }", root: root, mode: .jvmJar, classpath: [dependency.path])
-            #expect(finalOverride.0 == 1)
-            #expect(finalOverride.1.contains { $0.severity == .error && $0.message.contains("final") })
-            let finalSubclass = try compile("class Derived : dep.FinalChild()", root: root, mode: .jvmJar, classpath: [dependency.path])
-            #expect(finalSubclass.0 == 1)
-            #expect(finalSubclass.1.contains { $0.severity == .error && $0.message.contains("final") })
-            let finalProperty = try compile("class Derived : dep.Child() { override val fixedSize: Int get() = 9 }", root: root, mode: .jvmJar, classpath: [dependency.path])
-            #expect(finalProperty.0 == 1)
-            #expect(finalProperty.1.contains { $0.severity == .error && $0.message.contains("final") })
+            try assertJVMDiagnosticsInWorkspace("class Derived : dep.Child() { override fun fixed(): Int = 9 }", root: root, messageContains: "final", severity: .error, expectedExitCode: 1, classpath: [dependency.path])
+            try assertJVMDiagnosticsInWorkspace("class Derived : dep.FinalChild()", root: root, messageContains: "final", severity: .error, expectedExitCode: 1, classpath: [dependency.path])
+            try assertJVMDiagnosticsInWorkspace("class Derived : dep.Child() { override val fixedSize: Int get() = 9 }", root: root, messageContains: "final", severity: .error, expectedExitCode: 1, classpath: [dependency.path])
         }
     }
 }

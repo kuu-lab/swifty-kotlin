@@ -54,12 +54,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "KUU1944LinkedHashMapSubclass",
-            useArtifact: useArtifact
+            expected: "b,a\n2,1\n",
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
-        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-        #expect(result.stdout == "b,a\n2,1\n")
     }
 }

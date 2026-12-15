@@ -5,12 +5,12 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testKUU2462UnsignedUpperBoundLiteralsRun(useStdlibLibrary: Bool) throws {
+    @Test
+    func testKUU2462UnsignedUpperBoundLiteralsRun() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let minimumPath = root.appendingPathComponent(
-            "Scripts/diff_cases/kuu_2462_generic_unsigned_upper_bound.kt"
+            "Tests/SharedFixtures/Kotlin/kuu_2462_generic_unsigned_upper_bound.kt"
         )
         let publicPath = root.appendingPathComponent(
             "Tests/CompilerBackendTests/Fixtures/KUU2462/smartCastOnBothEndsGeneric.kt"
@@ -22,21 +22,19 @@ extension BundledStdlibExecutionTests {
         try #require(FileFingerprint.sha256Hex(publicOriginal)
                      == "3dcdc1d17365a50b3540337a7d273a2385ce87ecfc2f3c1ea997b8d469b37295")
 
-        if useStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let library = useStdlibLibrary
-            ? try #require(CompilerOptions.defaultStdlibLibraryPath,
-                           "Library mode must use the published stdlib artifact") : nil
         // The original box test exercises generic range membership, which has
         // a separate source-stdlib runtime issue. Keep its executable check on
-        // the artifact lane while covering the minimized inference case in both.
-        var programs: [(name: String, sources: [Data])] = [("Minimum", [minimum])]
-        if useStdlibLibrary {
-            programs.append(
-                ("PublicOriginal", [publicOriginal, Data("fun main() { println(box()) }\n".utf8)])
-            )
-        }
+        // the artifact lane while the minimized diff case runs on sources.
+        let programs: [(name: String, sources: [Data], useLibrary: Bool)] = [
+            ("Minimum", [minimum], false),
+            ("PublicOriginal", [publicOriginal, Data("fun main() { println(box()) }\n".utf8)], true),
+        ]
 
         for program in programs {
+            if program.useLibrary { TestStdlibCache.shared.prepare() }
+            let library = program.useLibrary
+                ? try #require(CompilerOptions.defaultStdlibLibraryPath,
+                               "Library mode must use the published stdlib artifact") : nil
             let directory = FileManager.default.temporaryDirectory
                 .appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -60,7 +58,7 @@ extension BundledStdlibExecutionTests {
                 allowDefaultStdlibLibrary: false
             )
             try #require(options.stdlibLibraryPath == library)
-            #expect(options.includeStdlib == !useStdlibLibrary)
+            #expect(options.includeStdlib == !program.useLibrary)
             let result = makeTestDriver().runForTesting(options: options)
             try assertCompilationSucceeded(result)
             try #require(FileManager.default.isExecutableFile(atPath: executable.path))

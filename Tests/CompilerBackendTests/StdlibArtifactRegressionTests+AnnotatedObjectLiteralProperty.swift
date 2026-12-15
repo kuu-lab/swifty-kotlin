@@ -11,18 +11,18 @@ extension StdlibArtifactRegressionTests {
         optimization: Int
     ) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+        let artifact = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = try diffCaseSource("annotated_object_literal_property.kt", file: #filePath)
 
-        let result = try runStdlibArtifact(
-            source: source,
+        try assertKotlinExecutableOutput(
+            source,
             moduleName: "KUU2198AnnotatedObjectLiteralProperty",
-            useArtifact: useArtifact,
-            optLevel: optLevel
+            expected: "0\n1\n2\n3\n4\n",
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifact,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
         )
-        let surface = useArtifact ? "fresh .kklib" : "source"
-        let route = "\(surface), O\(optimization)"
-        #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-        #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-        #expect(result.stdout == "0\n1\n2\n3\n4\n", "\(route): \(String(reflecting: result.stdout))")
     }
 }

@@ -68,50 +68,75 @@ extension LambdaLowerer {
             } else {
                 setterValueParameterName = nil
             }
+            let receiverInfo = targetSymbol.flatMap { sema.symbols.symbol($0) }
+            let receiverOwnerIsClassLike: Bool = {
+                guard let receiverInfo,
+                      let ownerSymbol = sema.symbols.lookup(fqName: Array(receiverInfo.fqName.dropLast())),
+                      let owner = sema.symbols.symbol(ownerSymbol) else { return false }
+                return [.class, .interface, .object, .enumClass, .annotationClass].contains(owner.kind)
+            }()
+            let plans = requireLeanResult(CallableReflectionParameterPlanner.plan(
+                parameterCount: types.count,
+                receiverCount: receiverCount,
+                contextParameterCount: contextParameterCount,
+                contextParameterSymbolCount: signature?.contextParameterSymbols.count ?? 0,
+                valueParameterSymbolCount: signature?.valueParameterSymbols.count ?? 0,
+                optionalFlags: signature?.valueParameterHasDefaultValues ?? [],
+                varargFlags: signature?.valueParameterIsVararg ?? [],
+                isSetter: isSetter,
+                hasReceiverTargetInfo: receiverInfo != nil,
+                receiverMatchesContext: signature.map { signature in
+                    signature.receiverType.map(signature.contextReceiverTypes.contains) ?? false
+                } ?? false,
+                isExtensionPropertyReceiver: targetSymbol.map {
+                    sema.symbols.extensionPropertyReceiverType(for: $0) != nil
+                } ?? false,
+                receiverOwnerIsClassLike: receiverOwnerIsClassLike
+            ))
+            func parameterName(from symbols: [SymbolID], index: Int?) -> String? {
+                guard let index, symbols.indices.contains(index),
+                      let symbol = sema.symbols.symbol(symbols[index]) else { return nil }
+                return interner.resolve(symbol.name)
+            }
             var elements: [KIRExprID] = []
             for (index, type) in types.enumerated() {
-                let contextIndex = index - receiverCount
-                let isContext = contextIndex >= 0 && contextIndex < contextParameterCount
-                let valueIndex = index - receiverCount - contextParameterCount
-                let boundContextCount = max((signature?.contextParameterSymbols.count ?? 0) - contextParameterCount, 0)
-                let contextSymbolIndex = boundContextCount + contextIndex
-                let parameterSymbol = isContext && signature?.contextParameterSymbols.indices.contains(contextSymbolIndex) == true
-                    ? signature?.contextParameterSymbols[contextSymbolIndex]
-                    : valueIndex >= 0 && valueIndex < (signature?.valueParameterSymbols.count ?? 0)
-                        ? signature?.valueParameterSymbols[valueIndex] : nil
-                let name = isSetter && index == types.count - 1 ? setterValueParameterName
-                    : parameterSymbol.flatMap { sema.symbols.symbol($0) }.map { interner.resolve($0.name) }
-                let optional = valueIndex >= 0 && valueIndex < (signature?.valueParameterHasDefaultValues.count ?? 0)
-                    && signature?.valueParameterHasDefaultValues[valueIndex] == true
-                // RuntimeKParameterFlags: bit0 = isOptional, bit1 = isVararg.
-                let vararg = valueIndex >= 0 && valueIndex < (signature?.valueParameterIsVararg.count ?? 0)
-                    && signature?.valueParameterIsVararg[valueIndex] == true
-                let parameterFlags = (optional ? 1 : 0) | (vararg ? 2 : 0)
-                let parameterKind = index < receiverCount
-                    ? callableReceiverParameterKind(targetSymbol: targetSymbol, signature: signature, sema: sema)
-                    : isContext ? 3 : 2
-                let declarationType = vararg && signature?.parameterTypes.indices.contains(valueIndex) == true
-                    ? signature?.parameterTypes[valueIndex] : nil
-                let reflectedType = vararg && packedPublicParameters && type != declarationType ? type : callableReflectionParameterType(
-                    type, isVararg: vararg, declarationType: declarationType, sema: sema, interner: interner
+                let plan = plans[index]
+                let name: String? = switch plan.nameSource {
+                case .none:
+                    nil
+                case .setter:
+                    setterValueParameterName
+                case .context:
+                    parameterName(from: signature?.contextParameterSymbols ?? [], index: plan.nameIndex)
+                case .value:
+                    parameterName(from: signature?.valueParameterSymbols ?? [], index: plan.nameIndex)
+                }
+                let parameterFlags = (plan.isOptional ? 1 : 0) | (plan.isVararg ? 2 : 0)
+                let declarationType = plan.isVararg
+                    ? plan.valueParameterIndex.flatMap { valueIndex in
+                        signature?.parameterTypes.indices.contains(valueIndex) == true
+                            ? signature?.parameterTypes[valueIndex] : nil
+                    } : nil
+                let reflectedType = plan.isVararg && packedPublicParameters && type != declarationType ? type : callableReflectionParameterType(
+                    type, isVararg: plan.isVararg, declarationType: declarationType, sema: sema, interner: interner
                 )
                 let metadataType = reflectedTypes?.indices.contains(index) == true
                     ? reflectedTypes![index] : type
-                let metadataReflectedType = vararg
+                let metadataReflectedType = plan.isVararg
                     ? callableReflectionParameterType(
                         metadataType, isVararg: true, declarationType: metadataType,
                         sema: sema, interner: interner
                     )
                     : metadataType
-                let reflectedTypeName = callableReflectionTypeName(
-                    of: metadataReflectedType, sema: sema, interner: interner
+                let reflectedTypeName = sema.types.renderDisplayName(
+                    of: metadataReflectedType, symbols: sema.symbols, interner: interner, reflectionModule: sema
                 )
                 let args = [integer(index), name.map(string) ?? {
                     let null = arena.appendExpr(.null, type: sema.types.nullableAnyType)
                     instructions.append(.constValue(result: null, value: .null))
                     return null
                 }(), string(reflectedTypeName),
-                integer(parameterFlags), integer(parameterKind),
+                integer(parameterFlags), integer(plan.kind),
                 integer(Int(RuntimeTypeCheckToken.encode(type: reflectedType, sema: sema, interner: interner))),
                 integer(Int((targetSymbol ?? callableSymbol).rawValue) * 2 + (isSetter ? 1 : 0) + 1)]
                 let result = arena.appendTemporary(type: sema.types.anyType)
@@ -129,7 +154,7 @@ extension LambdaLowerer {
                     arguments: [result, parameterKType],
                     result: nil, canThrow: false
                 ))
-                if vararg, let declarationType,
+                if plan.isVararg, let declarationType,
                    primitiveVarargArrayType(elementType: declarationType, sema: sema, interner: interner) == nil {
                     let component = runtimeArrayComponentTypeExpr(
                         for: declarationType, useReifiedToken: false, sema: sema,
@@ -216,12 +241,7 @@ extension LambdaLowerer {
            [.class, .interface, .object, .enumClass, .annotationClass].contains(owner.kind) {
             flags |= 64
         }
-        let visibility: Int = switch info?.visibility ?? .public {
-        case .public: 0
-        case .protected: 1
-        case .internal: 2
-        case .private: 3
-        }
+        let visibility = (info?.visibility ?? .public).kCallableOrdinal
         let setter: KIRExprID
         let setterParameters: KIRExprID
         if let setterSymbol {
@@ -268,36 +288,6 @@ extension LambdaLowerer {
                 annotations: sema.symbols.annotations(for: targetSymbol)
             )
         }
-    }
-
-    /// Internal `RuntimeKParameterBox.kind` for a leading receiver slot:
-    /// 0 = INSTANCE (dispatch receiver), 1 = EXTENSION_RECEIVER,
-    /// 3 = CONTEXT. `FunctionSignature.receiverType` conflates explicit
-    /// extension receivers with the owning-class dispatch receiver, so
-    /// the declared owner is recovered from the target's FQ name:
-    /// top-level extensions keep the package owner (KSP-INF-011
-    /// reparenting only changes parentSymbol), while member functions
-    /// resolve to a nominal owner. Member-extension callables cannot be
-    /// referenced in Kotlin, so a single receiver slot suffices.
-    private func callableReceiverParameterKind(
-        targetSymbol: SymbolID?,
-        signature: FunctionSignature?,
-        sema: SemaModule
-    ) -> Int {
-        guard let targetSymbol, let info = sema.symbols.symbol(targetSymbol) else { return 0 }
-        if let receiverType = signature?.receiverType,
-           signature?.contextReceiverTypes.contains(receiverType) == true {
-            return 3
-        }
-        if sema.symbols.extensionPropertyReceiverType(for: targetSymbol) != nil {
-            return 1
-        }
-        if let ownerSymbol = sema.symbols.lookup(fqName: Array(info.fqName.dropLast())),
-           let owner = sema.symbols.symbol(ownerSymbol),
-           [.class, .interface, .object, .enumClass, .annotationClass].contains(owner.kind) {
-            return 0
-        }
-        return 1
     }
 
     private func makePackedConstructorReflectionWrapper(
@@ -672,80 +662,4 @@ func callableReflectionParameterType(
         return elementType
     }
     return sema.types.make(.classType(ClassType(classSymbol: arraySymbol, args: [.out(elementType)])))
-}
-
-private func callableReflectionTypeName(
-    of type: TypeID,
-    sema: SemaModule,
-    interner: StringInterner
-) -> String {
-    func nullabilitySuffix(_ nullability: Nullability) -> String {
-        nullability == .nullable ? "?" : ""
-    }
-
-    func typeArgumentName(_ argument: TypeArg) -> String {
-        switch argument {
-        case let .invariant(type):
-            callableReflectionTypeName(of: type, sema: sema, interner: interner)
-        case let .out(type):
-            "out \(callableReflectionTypeName(of: type, sema: sema, interner: interner))"
-        case let .in(type):
-            "in \(callableReflectionTypeName(of: type, sema: sema, interner: interner))"
-        case .star:
-            "*"
-        }
-    }
-
-    switch sema.types.kind(of: type) {
-    case .error:
-        return "<error>"
-    case .unit:
-        return "kotlin.Unit"
-    case .nullableUnit:
-        return "kotlin.Unit?"
-    case .platformUnit:
-        return "kotlin.Unit!"
-    case let .nothing(nullability):
-        return "kotlin.Nothing\(nullabilitySuffix(nullability))"
-    case let .any(nullability):
-        return "kotlin.Any\(nullabilitySuffix(nullability))"
-    case let .stringStruct(nullability):
-        return "kotlin.String\(nullabilitySuffix(nullability))"
-    case let .primitive(primitive, nullability):
-        return "kotlin.\(primitive.kotlinName)\(nullabilitySuffix(nullability))"
-    case let .classType(classType):
-        let className = sema.symbols.symbol(classType.classSymbol)
-            .map { RuntimeTypeCheckToken.reflectionQualifiedName(of: $0, sema: sema, interner: interner) }
-            .flatMap { $0.isEmpty ? nil : $0 }
-            ?? sema.types.displayName(of: type, symbols: sema.symbols, interner: interner)
-        let arguments = classType.args.isEmpty
-            ? ""
-            : "<" + classType.args.map(typeArgumentName).joined(separator: ", ") + ">"
-        return "\(className)\(arguments)\(nullabilitySuffix(classType.nullability))"
-    case let .typeParam(typeParameter):
-        let name = sema.symbols.symbol(typeParameter.symbol).map { interner.resolve($0.name) } ?? "T"
-        return "\(name)\(nullabilitySuffix(typeParameter.nullability))"
-    case let .functionType(functionType):
-        let contextPrefix = functionType.contextReceivers.isEmpty
-            ? ""
-            : "context(" + functionType.contextReceivers
-                .map { callableReflectionTypeName(of: $0, sema: sema, interner: interner) }
-                .joined(separator: ", ") + ") "
-        let receiverPrefix = functionType.receiver
-            .map { "\(callableReflectionTypeName(of: $0, sema: sema, interner: interner))." } ?? ""
-        let suspendPrefix = functionType.isSuspend ? "suspend " : ""
-        let parameters = functionType.params
-            .map { callableReflectionTypeName(of: $0, sema: sema, interner: interner) }
-            .joined(separator: ", ")
-        let returnType = callableReflectionTypeName(of: functionType.returnType, sema: sema, interner: interner)
-        let functionName = "\(contextPrefix)\(suspendPrefix)\(receiverPrefix)(\(parameters)) -> \(returnType)"
-        return functionType.nullability == .nullable ? "(\(functionName))?" : functionName
-    case let .intersection(types):
-        return types
-            .map { callableReflectionTypeName(of: $0, sema: sema, interner: interner) }
-            .joined(separator: " & ")
-    case let .kClassType(kClassType):
-        let argument = callableReflectionTypeName(of: kClassType.argument, sema: sema, interner: interner)
-        return "kotlin.reflect.KClass<\(argument)>\(nullabilitySuffix(kClassType.nullability))"
-    }
 }

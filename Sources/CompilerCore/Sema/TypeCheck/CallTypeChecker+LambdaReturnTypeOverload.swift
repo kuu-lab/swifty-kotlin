@@ -16,56 +16,13 @@ extension CallTypeChecker {
         ctx: TypeInferenceContext
     ) -> [SymbolID: SymbolID] {
         guard let name, let file = ctx.currentASTFile else { return [:] }
-        let imports = file.imports.filter {
-            $0.isWildcard || ($0.alias ?? $0.path.last) == name
-        }
-        guard !imports.isEmpty else { return [:] }
-
-        var result: [SymbolID: SymbolID] = [:]
-        for candidate in candidates {
-            guard let symbol = ctx.sema.symbols.symbol(candidate),
-                  symbol.kind == .function
-            else { continue }
-            let accessorProperty = ctx.sema.symbols.accessorOwnerProperty(for: candidate)
-                ?? ctx.sema.symbols.parentSymbol(for: candidate).flatMap { parent in
-                    ctx.sema.symbols.symbol(parent)?.kind == .property ? parent : nil
-                }
-            let importedMemberName = accessorProperty.flatMap { ctx.sema.symbols.symbol($0)?.name }
-                ?? symbol.name
-            let dispatchOwner = ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate)
-                ?? accessorProperty.flatMap { ctx.sema.symbols.parentSymbol(for: $0) }
-                ?? ctx.sema.symbols.parentSymbol(for: candidate)
-            guard let dispatchOwner,
-                  let ownerSymbol = ctx.sema.symbols.symbol(dispatchOwner),
-                  ownerSymbol.kind == .class || ownerSymbol.kind == .interface || ownerSymbol.kind == .object
-            else { continue }
-
-            for importDecl in imports {
-                let ownerPath: [InternedString]
-                if importDecl.isWildcard {
-                    ownerPath = importDecl.path
-                } else {
-                    guard importDecl.path.last == importedMemberName else { continue }
-                    ownerPath = Array(importDecl.path.dropLast())
-                }
-                let importedObjects = ctx.sema.symbols.lookupAll(fqName: ownerPath)
-                if ctx.sema.symbols.isJVMJavaMethod(candidate),
-                   importedObjects.contains(where: {
-                       ctx.sema.symbols.companionObjectSymbolIfKnown(for: $0) == dispatchOwner
-                   }) {
-                    result[candidate] = dispatchOwner
-                    break
-                }
-                if let object = importedObjects.first(where: { object in
-                    ctx.sema.symbols.symbol(object)?.kind == .object
-                        && ctx.sema.types.isNominalSubtypeSymbol(object, of: dispatchOwner)
-                }) {
-                    result[candidate] = object
-                    break
-                }
-            }
-        }
-        return result
+        return LeanParser.importedObjectDispatchReceivers(
+            named: name,
+            imports: file.imports,
+            candidates: candidates,
+            symbols: ctx.sema.symbols,
+            types: ctx.sema.types
+        )
     }
 
     func importedObjectDispatchReceiverTypes(
@@ -296,6 +253,7 @@ extension CallTypeChecker {
         callRange: SourceRange,
         candidates: [SymbolID],
         preInferredNonLambdaArgTypes: [Int: TypeID] = [:],
+        reusePreInferredNumericArguments: Bool = false,
         expectedTypeOverrides: [Int: TypeID] = [:],
         expectedTypeHintIndices: Set<Int> = [],
         contextualCallResultType: TypeID? = nil,
@@ -350,6 +308,18 @@ extension CallTypeChecker {
         var discardedExpectedTypeHintIndices: Set<Int> = []
         var argumentCtx = ctx
 
+        func inferNumericArgument(_ argument: CallArgument, at index: Int, expectedType: TypeID?) -> TypeID {
+            if reusePreInferredNumericArguments,
+               let cachedType = preInferredNonLambdaArgTypes[index],
+               expectedType == nil || expectedType == cachedType
+            {
+                return cachedType
+            }
+            return driver.inferExpr(
+                argument.expr, ctx: argumentCtx, locals: &locals, expectedType: expectedType
+            )
+        }
+
         for (index, argument) in args.enumerated() {
             guard let argumentExpr = ast.arena.expr(argument.expr) else {
                 continue
@@ -370,8 +340,8 @@ extension CallTypeChecker {
                     candidates: candidates,
                     sema: sema
                 )
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                    argument.expr, ctx: argumentCtx, locals: &locals, expectedType: literalExpectedType
+                inferredNonLambdaArgTypes[index] = inferNumericArgument(
+                    argument, at: index, expectedType: literalExpectedType
                 )
             case .uintLiteral:
                 let literalExpectedType = uniformUnsignedLiteralParameterType(
@@ -380,8 +350,8 @@ extension CallTypeChecker {
                     candidates: candidates,
                     sema: sema
                 )
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                    argument.expr, ctx: argumentCtx, locals: &locals, expectedType: literalExpectedType
+                inferredNonLambdaArgTypes[index] = inferNumericArgument(
+                    argument, at: index, expectedType: literalExpectedType
                 )
             case .unaryExpr(let op, let operandID, _):
                 guard (op == .unaryPlus || op == .unaryMinus),
@@ -398,8 +368,8 @@ extension CallTypeChecker {
                     candidates: candidates,
                     sema: sema
                 )
-                inferredNonLambdaArgTypes[index] = driver.inferExpr(
-                    argument.expr, ctx: argumentCtx, locals: &locals, expectedType: literalExpectedType
+                inferredNonLambdaArgTypes[index] = inferNumericArgument(
+                    argument, at: index, expectedType: literalExpectedType
                 )
             default:
                 if let expectedType = expectedTypeOverrides[index],
@@ -1709,7 +1679,7 @@ extension CallTypeChecker {
         }
     }
 
-    private func hasOverloadResolutionByLambdaReturnTypeAnnotation(
+    func hasOverloadResolutionByLambdaReturnTypeAnnotation(
         symbol: SymbolID,
         sema: SemaModule
     ) -> Bool {

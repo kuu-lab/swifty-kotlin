@@ -29,10 +29,7 @@ extension JVMBackendTests {
             fun main() { println(measure { Token.label() }) }
             """
             let classpath = [library.path, stdlib.path]
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "companion\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "companion\n")
         }
     }
 }

@@ -3,22 +3,6 @@ import Testing
 
 @Suite("Local slot allocation planner")
 struct LocalSlotPlannerTests {
-    private func fallback(nextSlot: Int, width: Int) -> LeanLocalSlotPlanner.Decision {
-        guard width > 0, nextSlot + width <= 65_535 else { return .rejected }
-        return .allocated(nextSlot + width)
-    }
-
-    @Test("Authoritative decision matches fallback across width sequences")
-    func parityWithFallback() {
-        for width in [1, 2] {
-            for nextSlot in [0, 1, 2, 100, 65_533, 65_534, 65_535, 65_536] {
-                let lean = LeanLocalSlotPlanner.decide(nextSlot: nextSlot, width: width)
-                let legacy = fallback(nextSlot: nextSlot, width: width)
-                #expect(lean == legacy, "nextSlot \(nextSlot) width \(width): lean \(lean) legacy \(legacy)")
-            }
-        }
-    }
-
     @Test("Sequences of mixed widths stay non-overlapping within the limit")
     func sequencesNonOverlapping() {
         var next = 0
@@ -51,12 +35,10 @@ struct LocalSlotPlannerTests {
     func directGeneratedWordBatch() {
         let rows = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: 3, width: 2)])
         #expect(rows?.first?.next == 5)
-        // zero width -> rejection sentinel
         let rejected = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: 3, width: 0)])
-        #expect(rejected?.first?.next == UInt64.max)
-        // overflow of the JVM local limit -> rejection sentinel
+        #expect(rejected?.first?.next == nil)
         let overflow = LeanParser.runWordBatch([LocalSlotAllocationInput(nextSlot: 65_535, width: 1)])
-        #expect(overflow?.first?.next == UInt64.max)
+        #expect(overflow?.first?.next == nil)
     }
 
 }

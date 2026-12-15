@@ -8,13 +8,19 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testImplicitNoArgConstructorLinksWithSharedStdlibArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         class P
         fun main() { P(); println("ok") }
         """
 
-        let result = try runStdlibArtifact(source: source, moduleName: "KUU3020ImplicitConstructorArtifact")
-        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "ok\n")
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3020ImplicitConstructorArtifact",
+            expected: "ok\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 }

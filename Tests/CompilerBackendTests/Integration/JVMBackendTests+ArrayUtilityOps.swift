@@ -12,9 +12,9 @@ extension JVMBackendTests {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        let fixture = repository.appendingPathComponent("Scripts/diff_cases/array_utility_ops.kt")
+        let fixture = repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_utility_ops.kt")
         let expected = try String(
-            contentsOf: repository.appendingPathComponent("Scripts/diff_cases/array_utility_ops.expected"),
+            contentsOf: repository.appendingPathComponent("Tests/SharedFixtures/Kotlin/array_utility_ops.expected"),
             encoding: .utf8
         )
         let source = try String(contentsOf: fixture, encoding: .utf8)
@@ -25,16 +25,8 @@ extension JVMBackendTests {
             // Put the repository facade before kotlin-stdlib so execution uses this implementation.
             _ = try jvmTool("kotlinc", ["-nowarn", "-Xallow-kotlin-package", implementation.path, "-d", implementationJar.path], root: root)
 
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
             let runtime = try m11Runtime()
-            let output = mode == .jvmJar
-                ? root.appendingPathComponent("hello.jar").path
-                : root.appendingPathComponent("classes").path
-            let execution = try java(["-cp", output + ":" + implementationJar.path + ":" + runtime, "HelloKt"])
-            #expect(execution.stdout == expected)
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, runtimeClasspath: [implementationJar.path] + runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 }

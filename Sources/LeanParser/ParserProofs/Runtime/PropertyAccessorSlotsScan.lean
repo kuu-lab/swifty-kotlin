@@ -16,7 +16,7 @@ structure Result where
   output : Array UInt64
 
 private def inputAt (values : Array UInt64) (index : Nat) : UInt64 :=
-  if h : index < values.size then values[index] else 0
+  values.getD index 0
 
 private def decodeOptional (word : UInt64) : Option Nat :=
   if word == 0 then none else some (word.toNat - 1)
@@ -25,6 +25,7 @@ private def encodeOptional : Option Nat → UInt64
   | none => 0
   | some slot => UInt64.ofNat (slot + 1)
 
+-- @describe word
 def run (input : Input) : Result :=
   let values := input.values
   if values.size < 2 then ⟨0, #[]⟩ else

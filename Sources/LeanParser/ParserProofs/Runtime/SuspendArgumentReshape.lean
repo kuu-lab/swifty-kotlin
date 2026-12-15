@@ -12,6 +12,7 @@ structure Input where
 structure Result where
   indices : Array UInt64
 
+-- @describe word
 def run (input : Input) : Result :=
   ⟨((ParserProofs.reshapeSuspendArgIndices input.argCount.toNat input.masks.toNat).map UInt64.ofNat).toArray⟩
 

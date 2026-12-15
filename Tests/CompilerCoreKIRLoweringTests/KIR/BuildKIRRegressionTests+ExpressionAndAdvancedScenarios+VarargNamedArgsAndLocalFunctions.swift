@@ -78,7 +78,7 @@ extension BuildKIRRegressionTests {
             }
             """
         ]
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToKIR(ctx)
         return ctx
     }
@@ -95,7 +95,7 @@ extension BuildKIRRegressionTests {
             fun main4() = sum(1, 2, 3)
             """
         ]
-        let ctx = makeContextFromSources(sources)
+        let ctx = makeContextFromSources(sources, includeStdlib: true)
         try runToLowering(ctx)
         return ctx
     }
@@ -105,11 +105,10 @@ extension BuildKIRRegressionTests {
     }
     @Test func testNamedVarargArrayUsesSpreadPacking() throws {
         let runtime = try RuntimeNames()
-        let ctx = makeContextFromSource("""
+        let ctx = try kirContext(from: """
         fun collect(vararg xs: Int, y: Int = 9): Int = xs.size + y
         fun namedArray(xs: IntArray): Int = collect(xs = xs)
-        """)
-        try runToKIR(ctx)
+        """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "namedArray", in: module, interner: ctx.interner)
@@ -141,7 +140,7 @@ extension BuildKIRRegressionTests {
             collect(*arr)
         }
         """
-        let ctx = makeContextFromSource(source)
+        let ctx = makeContextFromSource(source, includeStdlib: true)
         try runFrontend(ctx)
 
         let ast = try #require(ctx.ast)

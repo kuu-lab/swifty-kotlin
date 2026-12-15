@@ -149,7 +149,7 @@ struct RegexSemaLoweringTests {
         if let cached = Self._sharedSema { return cached }
         var result: (CompilationContext, [String])?
         try withTemporaryFiles(contents: Self.sharedSemaSources) { paths in
-            let ctx = makeCompilationContext(inputs: paths)
+            let ctx = makeCompilationContext(inputs: paths, includeStdlib: true)
             try runSema(ctx)
             result = (ctx, paths)
         }
@@ -326,14 +326,7 @@ struct RegexSemaLoweringTests {
             """,
         ]
 
-        var result: CompilationContext?
-        try withTemporaryFiles(contents: sources) { paths in
-            let ctx = makeCompilationContext(inputs: paths, emit: .kirDump)
-            try runToKIR(ctx)
-            result = ctx
-        }
-
-        let ctx = try #require(result)
+        let ctx = try kirContext(from: sources, emit: .kirDump, includeStdlib: true)
         Self._sharedRegexKIRCtx = ctx
         return ctx
     }

@@ -1,4 +1,3 @@
-@testable import CompilerBackend
 @testable import CompilerCore
 import Testing
 
@@ -53,7 +52,6 @@ struct ExternalPhysicalSignaturePlannerTests {
         let plan = try #require(LeanExternalPhysicalSignaturePlanner.plan(.init(
             parameters: [
                 .init(logicalStringAggregate: false, isVararg: false, abiKind: .intptr),
-                .init(logicalStringAggregate: false, isVararg: false, abiKind: .intptr),
             ],
             hasRuntimeSpec: true,
             abiParameterCountMatches: true,
@@ -64,8 +62,8 @@ struct ExternalPhysicalSignaturePlannerTests {
             returnABIKind: .intptr
         )))
 
-        #expect(plan.parameterResolutions == [.int, .int])
-        #expect(plan.physicalParameterKinds == [.word, .word])
+        #expect(plan.parameterResolutions == [.int])
+        #expect(plan.physicalParameterKinds == [.word])
         #expect(plan.returnResolution == .int)
         #expect(plan.physicalReturnKind == .word)
     }

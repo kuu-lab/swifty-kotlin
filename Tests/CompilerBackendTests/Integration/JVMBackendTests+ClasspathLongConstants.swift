@@ -29,15 +29,7 @@ extension JVMBackendTests {
             }
             """
             let classes = root.appendingPathComponent("deps").path
-            let result = try compile(source, root: root, mode: mode, classpath: [classes])
-            try #require(result.0 == 0, "\(result.1.map(\.message))")
-
-            let arguments = mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
-            let execution = try java(arguments)
-            #expect(execution.stdout == "-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n", mode: mode, classpath: [classes], useJarLauncher: mode == .jvmJar)
         }
     }
 }

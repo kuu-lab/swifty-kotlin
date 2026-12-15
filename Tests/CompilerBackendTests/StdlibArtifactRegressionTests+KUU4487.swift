@@ -8,6 +8,7 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testAbstractReceiverToStringVirtualCallUsesUniformRawSlotABI() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         sealed class Base
         class ImplA(val v: Int) : Base() {
@@ -42,11 +43,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        let result = try runStdlibArtifact(source: source, moduleName: "KUU4487AbstractReceiverToStringArtifact")
-        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-        #expect(
-            result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                == "A1\ntrue\nD3\nDC(v=9)\nDC2(v=8)\n"
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU4487AbstractReceiverToStringArtifact",
+            expected: "A1\ntrue\nD3\nDC(v=9)\nDC2(v=8)\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
         )
     }
 }
