@@ -1,7 +1,8 @@
 name: Setup Lean parser cache
 description: |
-  Restore the Lean Lake build tree and bundled Lean parser artifacts, and
-  optionally save them on trusted default-branch runs. Callers should run
+  Restore the Lean Lake build tree, Lake dependency checkouts, and bundled
+  Lean parser artifacts, and optionally save them on trusted default-branch
+  runs. Callers should run
   `bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh` after
   restoring so any stale or partial cache falls back cleanly to a rebuild.
 
@@ -28,7 +29,10 @@ runs:
       shell: bash
       run: |
         lean_hash="$(bash Scripts/build_lean.sh --print-source-fingerprint)"
-        schema="v3"
+        # v4 adds Sources/LeanParser/.lake/packages. actions/cache does not
+        # overwrite an existing key, so a schema bump is what drops v3 entries
+        # that were saved without the Lake dependency checkout.
+        schema="v4"
         prefix="lean-parser-${schema}-${{ runner.os }}-${{ runner.arch }}-"
         primary="${prefix}${lean_hash}"
 
@@ -42,6 +46,7 @@ runs:
       with:
         path: |
           Sources/LeanParser/.lake/build
+          Sources/LeanParser/.lake/packages
           Sources/CompilerCore/LeanParserResources
           Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
           Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
@@ -59,6 +64,7 @@ runs:
       with:
         path: |
           Sources/LeanParser/.lake/build
+          Sources/LeanParser/.lake/packages
           Sources/CompilerCore/LeanParserResources
           Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
           Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
