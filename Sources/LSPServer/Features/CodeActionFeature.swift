@@ -282,11 +282,9 @@ public enum CodeActionFeature {
         fileID: FileID,
         sourceManager: SourceManager
     ) -> LSPRange? {
-        guard isNonNegative(range.start), isNonNegative(range.end), isOrdered(range) else {
-            return nil
-        }
-        guard positionIsWithinDocument(range.start, fileID: fileID, sourceManager: sourceManager),
-              positionIsWithinDocument(range.end, fileID: fileID, sourceManager: sourceManager),
+        let documentLength = sourceManager.contents(of: fileID).count
+        let documentEnd = sourceManager.lspPosition(of: SourceLocation(file: fileID, offset: documentLength))
+        guard LeanLSPCodeActionFilter.acceptsRequestRange(filterRange(range), documentEnd: documentEnd),
               let startOffset = sourceManager.offset(
                   ofLine: range.start.line,
                   utf16Character: range.start.character,
@@ -302,24 +300,6 @@ public enum CodeActionFeature {
             return nil
         }
         return range
-    }
-
-    private static func positionIsWithinDocument(
-        _ position: LSPPosition,
-        fileID: FileID,
-        sourceManager: SourceManager
-    ) -> Bool {
-        let endOffset = sourceManager.contents(of: fileID).count
-        let end = sourceManager.lspPosition(of: SourceLocation(file: fileID, offset: endOffset))
-        return (position.line, position.character) <= (end.line, end.character)
-    }
-
-    private static func isNonNegative(_ position: LSPPosition) -> Bool {
-        position.line >= 0 && position.character >= 0
-    }
-
-    private static func isOrdered(_ range: LSPRange) -> Bool {
-        (range.start.line, range.start.character) <= (range.end.line, range.end.character)
     }
 
     private static func isHorizontalWhitespace(_ scalar: Unicode.Scalar) -> Bool {
