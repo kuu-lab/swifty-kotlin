@@ -95,9 +95,9 @@ theorem code_payload (bodies : List (Option ByteArray)) :
   rw [encodeCode, bytes_foldl appendBody (frame ∘ bodyBytes) bytes_appendBody, bytes_appendLEB]
   rfl
 
-theorem missing_body_frame : frame (bodyBytes none) = [2, 0, 0x0B] := by native_decide
+theorem missing_body_frame : frame (bodyBytes none) = [2, 0, 0x0B] := by decide +kernel
 
-theorem present_empty_body_frame : frame (bodyBytes (some ByteArray.empty)) = [0] := by native_decide
+theorem present_empty_body_frame : frame (bodyBytes (some ByteArray.empty)) = [0] := by decide +kernel
 
 theorem data_section_absent : encodeData [] = none := rfl
 

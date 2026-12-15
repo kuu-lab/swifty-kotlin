@@ -160,7 +160,7 @@ theorem mvMerge_representative_precedence_order :
       (mvMerge [mvEntry "g" "m" "parent"] [mvEntry "g" "m" "child"]
         [[mvEntry "g" "m" "bom1", mvEntry "g" "bom" "first"], [mvEntry "g" "bom" "second"]]) =
         some (mvBytes "first") := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.MavenManagedVersions
 
@@ -236,15 +236,15 @@ def mpProp (key value : String) : MPProperty := (mpBytes key, mpBytes value)
 theorem mpStep_replaces_only_first_placeholder :
     mpExpandStep (mpBytes "a${x}b${y}c") [mpProp "x" "X", mpProp "y" "Y"] =
       some (mpBytes "aXb${y}c") := by
-  native_decide
+  decide +kernel
 
 theorem mpUnknown_key_stops_before_later_known_key :
     mpExpand (mpBytes "${missing}${x}") [mpProp "x" "X"] = mpBytes "${missing}${x}" := by
-  native_decide
+  decide +kernel
 
 theorem mpUnclosed_marker_returns_current_text :
     mpExpand (mpBytes "a${x") [mpProp "x" "X"] = mpBytes "a${x" := by
-  native_decide
+  decide +kernel
 
 theorem mpChain_length_eight_completes_and_length_nine_stops_at_budget :
     mpExpand (mpBytes "${a0}") [
@@ -257,12 +257,12 @@ theorem mpChain_length_eight_completes_and_length_nine_stops_at_budget :
       mpProp "a3" "${a4}", mpProp "a4" "${a5}", mpProp "a5" "${a6}",
       mpProp "a6" "${a7}", mpProp "a7" "${a8}", mpProp "a8" "z"
     ] = mpBytes "${a8}" := by
-  native_decide
+  decide +kernel
 
 theorem mpSelf_and_mutual_cycles_stop_at_budget :
     mpExpand (mpBytes "${a}") [mpProp "a" "${a}"] = mpBytes "${a}" ∧
     mpExpand (mpBytes "${a}") [mpProp "a" "${b}", mpProp "b" "${a}"] = mpBytes "${a}" := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.MavenPOMExpansion
 

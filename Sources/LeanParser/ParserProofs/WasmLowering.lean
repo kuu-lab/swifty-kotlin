@@ -666,7 +666,9 @@ private def wlLinearInput (reuse : Bool) : WLInput := {
 
 theorem wlStraight_line_disjoint_values_reuse_slots_but_reserve_parameters :
     wlPlan (wlLinearInput true) = ⟨[(10, 2), (11, 2), (12, 2)], 3, 11⟩ := by
-  native_decide
+  simp [wlPlan, wlLinearInput, wlScanDefs, wlScanUses, wlRecordSpan, wlIntervals,
+    wlExtendInterval, wlBoundaryInRange, Std.HashMap.getD_insert, Std.HashMap.getElem_insert]
+  decide +kernel
 
 theorem wlOverlapping_loop_carried_values_do_not_share_slots :
     let input : WLInput := {
@@ -680,11 +682,15 @@ theorem wlOverlapping_loop_carried_values_do_not_share_slots :
     }
     let result := wlPlan input
     (wlLookup 10 result.assignments, wlLookup 11 result.assignments, result.scratchLocal) = (1, 2, 3) := by
-  native_decide
+  simp [wlPlan, wlScanDefs, wlScanUses, wlRecordSpan, wlIntervals,
+    wlExtendInterval, wlBoundaryInRange, Std.HashMap.getD_insert, Std.HashMap.getElem_insert]
+  decide +kernel
 
 theorem wlDisabled_reuse_gives_every_expression_a_unique_slot :
     wlPlan (wlLinearInput false) = ⟨[(10, 2), (11, 3), (12, 4)], 5, 13⟩ := by
-  native_decide
+  simp [wlPlan, wlLinearInput, wlScanDefs, wlScanUses, wlRecordSpan, wlIntervals,
+    wlExtendInterval, wlBoundaryInRange, Std.HashMap.getD_insert, Std.HashMap.getElem_insert]
+  decide +kernel
 
 end ParserProofs.WasmLocalSlots
 
