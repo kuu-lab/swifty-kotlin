@@ -424,6 +424,67 @@ struct CodegenBackendStringHOFEdgeCasesTests {
     }
 
     @Test
+    func testCodegenStringSignedIntRadixParsingBoundaries() throws {
+        try assertKotlinOutput(
+            """
+            fun main() {
+                println("-80000000".toInt(16))
+                println("+7FFFFFFF".toIntOrNull(16))
+                println("80000000".toIntOrNull(16))
+                println("-80000001".toIntOrNull(16))
+                println("٢Ｆ".toIntOrNull(16))
+                println("𝟙".toIntOrNull())
+                println("²".toIntOrNull())
+                println("7\\uD800".toIntOrNull())
+                println("00".toIntOrNull(2))
+                println("z".toIntOrNull(36))
+                println("2".toIntOrNull(2))
+                println("-".toIntOrNull())
+                println("+".toIntOrNull())
+                println("".toIntOrNull())
+                println(" 1".toIntOrNull())
+                println("−1".toIntOrNull())
+                println("-0".toIntOrNull())
+                println("-2147483648".toInt())
+                println("2147483648".toIntOrNull())
+                println(("٠".repeat(2048) + "١").toIntOrNull())
+                try { "".toIntOrNull(1) } catch (e: IllegalArgumentException) { println(e.message) }
+                try { "1".toInt(37) } catch (e: IllegalArgumentException) { println(e.message) }
+                try { "bad!".toInt() } catch (e: NumberFormatException) { println(e.message) }
+                try { "bad!".toInt(16) } catch (e: NumberFormatException) { println(e.message) }
+            }
+            """,
+            moduleName: "StringSignedIntRadix",
+            expected: """
+            -2147483648
+            2147483647
+            null
+            null
+            47
+            null
+            null
+            null
+            0
+            35
+            null
+            null
+            null
+            null
+            null
+            null
+            0
+            -2147483648
+            null
+            1
+            radix 1 was not in valid range 2..36
+            radix 37 was not in valid range 2..36
+            For input string: "bad!"
+            For input string: "bad!" under radix 16
+            """ + "\n"
+        )
+    }
+
+    @Test
     func testCodegenStringPureKotlinNumberParsing() throws {
         let source = """
         fun main() {

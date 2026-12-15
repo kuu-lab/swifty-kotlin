@@ -603,6 +603,11 @@ enum LeanAnonymousExposurePlanner {
             }
         }
 
+        let leanNullability: LeanBindings.AnonymousExposure.Nullability = switch inputNullability {
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        case .platformType: .platformType
+        }
         let result = requireLeanResult(LeanParser.runScan(AnonymousExposureInput(
             supertypes: supertypeWords,
             ownerIsPrivate: ownerIsPrivate,
@@ -611,27 +616,29 @@ enum LeanAnonymousExposurePlanner {
             symbolIsClass: symbolIsClass,
             symbolIsSynthetic: symbolIsSynthetic,
             symbolIsObjectLiteralSynthetic: symbolIsObjectLiteral,
-            nullability: inputNullability.transportOrdinal
+            nullability: leanNullability
         )))
-        let nullability = requireLeanResult(Nullability.fromTransportOrdinal(result.nullability))
+        let nullability: Nullability = switch result.nullability {
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        case .platformType: .platformType
+        }
         switch result.action {
-        case 0:
+        case .keepPrivate:
             return .keepPrivate
-        case 1:
+        case .descend:
             return .descend
-        case 2:
+        case .keepNominal:
             return .keepNominal(nullability)
-        case 3:
-            guard result.selectedIndex < UInt64(supertypeSymbols.count) else {
+        case .exposeSupertype:
+            guard let selectedIndex = result.selectedIndex, selectedIndex < UInt64(supertypeSymbols.count) else {
                 preconditionFailure("Lean anonymous exposure selected an invalid supertype index.")
             }
-            return .exposeSupertype(supertypeSymbols[Int(result.selectedIndex)], nullability)
-        case 4:
+            return .exposeSupertype(supertypeSymbols[Int(selectedIndex)], nullability)
+        case .exposeAny:
             return .exposeAny(nullability)
-        case 5:
+        case .rejectMultipleSupertypes:
             return .rejectMultipleSupertypes
-        default:
-            preconditionFailure("Lean anonymous exposure returned an unknown action.")
         }
     }
 

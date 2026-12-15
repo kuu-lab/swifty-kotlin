@@ -148,11 +148,11 @@ theorem kotlin_array_invariant_recurses_instance :
     let enumNode : TypeNode := ⟨3, 0, 1, 0, 0, 0⟩
     let projectedEnumNode : TypeNode := ⟨3, 0, 2, 0, 0, 0⟩
     validNode arrayName [arrayNode, enumNode] 0 2 = true ∧
-    validNode arrayName [arrayNode, projectedEnumNode] 0 2 = false := by native_decide
+    validNode arrayName [arrayNode, projectedEnumNode] 0 2 = false := by decide +kernel
 
 theorem primitive_array_names_are_legal_instance :
     isPrimitiveArrayName (utf8 "kotlin.IntArray") = true ∧
-    isPrimitiveArrayName (utf8 "kotlin.String") = false := by native_decide
+    isPrimitiveArrayName (utf8 "kotlin.String") = false := by decide +kernel
 
 end ParserProofs.AnnotationMemberType
 
