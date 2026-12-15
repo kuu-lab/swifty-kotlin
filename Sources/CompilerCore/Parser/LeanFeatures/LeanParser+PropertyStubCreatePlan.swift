@@ -6,13 +6,13 @@ extension LeanParser {
     }()
 
     static func propertyStubCreatePlan(
-        isLocal: UInt8,
+        isLocal: Bool,
         ownerKind: UInt8,
-        hasExtensionReceiver: UInt8,
-        isMutable: UInt8,
-        wrapperAvailable: UInt8,
-        hasDelegateValue: UInt8
-    ) -> UInt16? {
+        hasExtensionReceiver: Bool,
+        isMutable: Bool,
+        wrapperAvailable: Bool,
+        hasDelegateValue: Bool
+    ) -> PropertyStubCreatePlanResult? {
         propertyStubCreatePlanScalar?.call(
             PropertyStubCreatePlanInput(
                 isLocal: isLocal,
@@ -22,6 +22,6 @@ extension LeanParser {
                 wrapperAvailable: wrapperAvailable,
                 hasDelegateValue: hasDelegateValue
             )
-        )?.tag
+        )
     }
 }
