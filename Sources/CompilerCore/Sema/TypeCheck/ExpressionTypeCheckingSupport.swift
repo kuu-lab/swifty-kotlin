@@ -603,7 +603,7 @@ enum LeanAnonymousExposurePlanner {
             }
         }
 
-        let leanInputNullability: LeanBindings.AnonymousExposure.Nullability = switch inputNullability {
+        let leanNullability: LeanBindings.AnonymousExposure.Nullability = switch inputNullability {
         case .nonNull: .nonNull
         case .nullable: .nullable
         case .platformType: .platformType
@@ -616,7 +616,7 @@ enum LeanAnonymousExposurePlanner {
             symbolIsClass: symbolIsClass,
             symbolIsSynthetic: symbolIsSynthetic,
             symbolIsObjectLiteralSynthetic: symbolIsObjectLiteral,
-            nullability: leanInputNullability
+            nullability: leanNullability
         )))
         let nullability: Nullability = switch result.nullability {
         case .nonNull: .nonNull

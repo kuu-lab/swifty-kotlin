@@ -192,6 +192,6 @@ def run (input : ScanInput) : ScanResult := Id.run do
   return ⟨indices⟩
 
 theorem run_preserves_diagnostic_order :
-    (run ⟨⟨#[0, 1, 3, 5, 1, 9, 1]⟩⟩).words = #[1, 4, 6] := by native_decide
+    (run ⟨⟨#[0, 1, 3, 5, 1, 9, 1]⟩⟩).words = #[1, 4, 6] := by decide +kernel
 
 end ParserProofs.Runtime.OrphanActualDiagnostics

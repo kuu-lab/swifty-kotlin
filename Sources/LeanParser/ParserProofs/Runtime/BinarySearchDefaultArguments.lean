@@ -43,16 +43,19 @@ theorem editsHaveArgumentSlots (input : Input) :
     | .insertZero | .replaceFromIndex => input.argumentCount > 3
     | .replaceToIndex | .replaceBounds => input.argumentCount > 4
     | _ => True := by
-  cases hComp : input.comparatorOverload
-  · simp [plan, hComp]
+  by_cases comparator : input.comparatorOverload = false
+  · simp [plan, comparator]
+  have hcomp : input.comparatorOverload = true := by
+    cases h : input.comparatorOverload <;> simp_all
   by_cases mask : input.defaultMask = 0
   · by_cases short : input.argumentCount ≤ 3
-    · simp [plan, hComp, mask, short]
+    · simp [plan, hcomp, mask, short]
     by_cases singleBound : input.argumentCount = 4
-    · cases hLabel : input.lastLabelIsToIndex <;>
-        simp [plan, hComp, mask, singleBound, hLabel]
-    · simp [plan, hComp, mask, short, singleBound]
-  · simp only [plan, hComp, Bool.not_true, Bool.false_eq_true, ↓reduceIte, mask]
+    · cases label : input.lastLabelIsToIndex <;>
+        simp [plan, hcomp, mask, singleBound, label]
+    · simp [plan, hcomp, mask, short, singleBound]
+  · rw [plan, hcomp]
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, mask]
     by_cases zero : input.defaultMask &&& 4 ≠ 0 ∧ input.argumentCount > 3
     · rw [ite_eq_left zero]
       by_cases size : input.defaultMask &&& 8 ≠ 0 ∧ input.argumentCount > 4

@@ -25,7 +25,7 @@ structure ScanInput where
 
 structure ScanResult where
   action : Action
-  selectedIndex : Option UInt64
+  selectedIndex : Option Nat
   nullability : Nullability
 
 -- @describe word
@@ -45,7 +45,7 @@ def run (input : ScanInput) : ScanResult :=
   | .keepPrivate => ⟨.keepPrivate, none, nullability⟩
   | .descend => ⟨.descend, none, nullability⟩
   | .keepNominal => ⟨.keepNominal, none, nullability⟩
-  | .exposeSupertype index => ⟨.exposeSupertype, some index.toUInt64, nullability⟩
+  | .exposeSupertype index => ⟨.exposeSupertype, some index, nullability⟩
   | .exposeAny => ⟨.exposeAny, none, nullability⟩
   | .rejectMultipleSupertypes => ⟨.rejectMultipleSupertypes, none, nullability⟩
 
