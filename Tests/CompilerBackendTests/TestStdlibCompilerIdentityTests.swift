@@ -4,7 +4,7 @@ import Foundation
 import Testing
 
 @Suite
-struct TestStdlibWorkerProvenanceTests {
+struct TestStdlibCompilerIdentityTests {
     @Test
     func testRequestIdsDoNotInvalidateCompilerEnvironment() {
         let original = ["CODEX_TOOL_CALL_ID": "first", "SDKROOT": "/sdk"]
