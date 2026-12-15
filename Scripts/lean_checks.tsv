@@ -62,6 +62,7 @@ ffi	^CompilerBackendTests\.WasmCodegenTests/functionName
 ffi	^CompilerBackendTests\.WasmCodegenTests/memberThunk
 ffi	^CompilerBackendTests\.WasmCodegenTests/runsNullablePrimitiveEqualityHelpersUnderNodeWASI
 ffi	^CompilerBackendTests\.WasmCodegenTests/selectsUniqueWasmExports
+ffi	^CompilerBackendTests\.WasmCodegenTests/stringShim
 ffi	^CompilerBackendTests\.WasmCodegenTests/unsignedRangeIntrinsic
 ffi	^CompilerBackendTests\.WasmCodegenTests/virtualCall
 ffi	^CompilerBackendTests\.WasmCodegenTests/wasmCodeData.*

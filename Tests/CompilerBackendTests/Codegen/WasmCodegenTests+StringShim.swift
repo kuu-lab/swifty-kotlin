@@ -4,7 +4,7 @@ import Testing
 
 extension WasmCodegenTests {
     @Test
-    func wasmStringShimSelectsOverloadsAndArityBoundaries() {
+    func stringShimSelectsOverloadsAndArityBoundaries() {
         let cases: [(String, Int, Bool, String?)] = [
             ("joinToString", 6, false, "__kk_string_joinToString"),
             ("joinToString$default", 7, false, "__kk_wasm_join_to_string_full"),
@@ -29,9 +29,19 @@ extension WasmCodegenTests {
     }
 
     @Test
-    func wasmStringShimResolvesSymbolLessForwarder() {
+    func stringShimResolvesSymbolLessForwarder() {
         let module = KIRModule(files: [], arena: KIRArena())
         let context = WasmModuleContext(kir: module, interner: interner, symbols: nil, types: nil, isWASI: true)
+        context.helperIndexByName["__kk_string_joinToString/4"] = 41
+        let join = context.resolveCallee(
+            name: "joinToString", symbol: nil, argumentCount: 4, argumentTypes: [nil, nil, nil, nil]
+        )
+        if case let .emittedHelper(index) = join {
+            #expect(index == 41)
+        } else {
+            Issue.record("Expected the short join helper without a default suffix")
+        }
+
         context.helperIndexByName["__kk_wasm_string_last_index_of_nostart/4"] = 42
         let resolution = context.resolveCallee(
             name: "lastIndexOf$default", symbol: nil, argumentCount: 4, argumentTypes: [nil, nil, nil, nil]

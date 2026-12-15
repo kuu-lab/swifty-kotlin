@@ -436,6 +436,8 @@ final class WasmModuleContext {
         case "lazyOf":
             return argumentTypes.count == 1 ? "kk_lazy_of" : nil
         default:
+            // Skip the scan for ordinary calls. Lean selects the actual helper.
+            guard name == "joinToString" || name.hasSuffix("$default") else { return nil }
             return selectWasmStringShimWithLean(
                 name: name, argumentCount: argumentTypes.count, isChar: isChar(1)
             )
