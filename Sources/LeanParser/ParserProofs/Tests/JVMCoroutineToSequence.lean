@@ -1,5 +1,65 @@
-import ParserProofs.JVMSequenceSuspension
+import ParserProofs.JVMToJvm
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Tests.JVMCoroutineMemberPlan
+
+open ParserProofs.JVMCoroutineMemberPlan
+
+example : decodeMemberName "resumeWith".toUTF8.toList = .resumeWith := by native_decide
+example : decodeMemberName "unknown".toUTF8.toList = .other := by native_decide
+
+example :
+    decide {
+      member := .isSuccess
+      argumentCount := 0
+      hasSuspendFunctionType := false
+      suspendFunctionHasReceiver := false
+      createCoroutineCalleeValid := false
+      isContinuationReceiver := false
+      isResultReceiver := true
+    } = ⟨.resultIsSuccess, true, .none⟩ := by decide
+
+example :
+    decide {
+      member := .isSuccess
+      argumentCount := 1
+      hasSuspendFunctionType := false
+      suspendFunctionHasReceiver := false
+      createCoroutineCalleeValid := false
+      isContinuationReceiver := false
+      isResultReceiver := true
+    } = passThrough := by decide
+
+example :
+    decide {
+      member := .resumeWith
+      argumentCount := 1
+      hasSuspendFunctionType := false
+      suspendFunctionHasReceiver := false
+      createCoroutineCalleeValid := false
+      isContinuationReceiver := true
+      isResultReceiver := true
+    } = ⟨.continuationResume, true, .single⟩ := by decide
+
+example :
+    decide {
+      member := .createCoroutine
+      argumentCount := 1
+      hasSuspendFunctionType := true
+      suspendFunctionHasReceiver := true
+      createCoroutineCalleeValid := true
+      isContinuationReceiver := false
+      isResultReceiver := false
+    } = ⟨.unsupportedSuspendFunctionArity, true, .allSupplied⟩ := by decide
+
+end ParserProofs.Tests.JVMCoroutineMemberPlan
+end
+
+section
 namespace ParserProofs.Tests.JVMSequenceSuspension
 
 open ParserProofs.JVMSequenceSuspension
@@ -46,3 +106,4 @@ example : diagnosticPosition scopeContext
     { position := 42, receiver := .other, stdlibBuilder := true } = none := rfl
 
 end ParserProofs.Tests.JVMSequenceSuspension
+end
