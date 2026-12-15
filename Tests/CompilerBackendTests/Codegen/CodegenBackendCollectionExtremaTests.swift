@@ -31,9 +31,13 @@ struct CodegenBackendCollectionExtremaTests {
             println((1..6).maxBy { it % 4 })
             println(mapOf("a" to 3, "b" to 7).minByOrNull { it.value }?.key)
             try { println(emptyList<Int>().max()) } catch (e: NoSuchElementException) { println("NSEE") }
+        println(listOf(1.0, Double.NaN, 3.0).min())
+        println(setOf(1.0, Double.NaN).minOrNull())
+        println(listOf(1.0f, Float.NaN).min())
+        println(sequenceOf(1.0, Double.NaN).min())
         }
         """
-        try assertKotlinOutput(source, moduleName: "CollectionExtrema", expected: "9\n-1.0\n1.5\nVer(n=5)\na\n5\n5\ncccc\nnull\nyyy\nqq\n3\na\nNSEE\n")
+        try assertKotlinOutput(source, moduleName: "CollectionExtrema", expected: "9\n-1.0\n1.5\nVer(n=5)\na\n5\n5\ncccc\nnull\nyyy\nqq\n3\na\nNSEE\nNaN\nNaN\nNaN\nNaN\n")
     }
 }
 #endif
