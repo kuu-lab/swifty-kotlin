@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# shellcheck disable=SC2148
-run_lean_check '^CompilerCoreSemaTests\.LibraryManifestSchemaLeanMigrationTests/(hashIsOnlyRequestedForStdlibWithANonemptyHash)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.LibraryManifestSchemaLeanMigrationTests/(oldAndNewLibrariesImport|warningOnlyLegacyLibraryImports|absentAndWrongTypeFieldsUseMissingFieldDiagnostics|matchingStdlibHashUsesDeclaredOrDefaultProfile|missingStdlibTargetAndHashReject|stdlibReportsAllSchemaDiagnosticsInOrder|canonicallyEquivalentTargetsStillMatch)' "$@"

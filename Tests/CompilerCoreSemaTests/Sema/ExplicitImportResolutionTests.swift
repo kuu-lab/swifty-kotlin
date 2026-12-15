@@ -309,9 +309,12 @@ struct ExplicitImportResolutionTests {
 
     @Test(arguments: [false, true])
     func unusedUnresolvedExplicitImportsAreDiagnosed(useArtifact: Bool) throws {
-        let source = try repositoryFileSource(
-            "docs/fixtures/js_annotations/diagnostics/collection_imports.kt"
-        )
+        let source = """
+        import kotlin.js.collections.asJsMapView
+        import kotlin.js.collections.asJsReadonlyArrayView
+        import kotlin.js.collections.asJsSetView
+        fun main() {}
+        """
         let ctx = try context(source: source, useArtifact: useArtifact)
         try runSema(ctx)
 

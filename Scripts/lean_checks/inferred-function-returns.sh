@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.InferredFunctionReturnLeanTests/(leanDecisionsDecodeEveryAction)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.InferredFunctionReturnLeanTests/(forwardDeclaredExpressionBodyInfersReturnBeforeUse|mutuallyRecursiveInferredReturnsEmitOneRecursiveDiagnosticPerFunction|repeatedRecursiveReferencesDoNotDuplicateTheDiagnostic|rollbackReemitsASpeculativeProbeErrorExactlyOnce)' "$@"

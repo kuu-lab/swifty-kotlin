@@ -5,67 +5,35 @@
 | Script | CI | Purpose |
 |---|---|---|
 | `build_lean.sh` | ✓ | Build the Lean parser resource bundled by SwiftPM |
-| `check_lean.sh` | ✓ | Check Lean proofs and run feature registrations from `lean_checks/` |
+| `check_lean.sh` | ✓ | Run Lean regression checks declared in `lean_checks.tsv` (via `check_lean.py`) |
 | `swift_test.sh` | ✓ | `swift test` wrapper: parallel defaults, grouped failure summary, golden-update hint, GitHub annotations, crash-signal retry |
-| `swift_build.sh` | – | Coordinate focused local `swift build` invocations with test builds across worktrees |
-| `summarize_stdlib_timings.py` | – | Summarize opt-in stdlib artifact build durations and overlap across processes |
+| `swift_build.sh` | – | Thin `swift build` wrapper matching `swift_test.sh` flags |
 | `shard_swift_tests.sh` | ✓ | Split one slow test target across CI jobs (`--mode dynamic` per-test / `--mode static` per-suite) |
-| `js_annotations/run_ci.py` | ✓ | JVM-independent annotation/view/reflection source/artifact O0/O2 matrix, runner regressions, and KUU-1480 evidence; see [handoff](../docs/js-annotations-ci-evidence.md) |
 | `diff_kotlinc.sh` | ✓ | Compare `kswiftc` E2E behavior with the real `kotlinc` oracle over compact domain suites |
-| `real_programs/run.py` | – | Run the [23 pinned public Kotlin consumers](real_programs/round1/README.md) against Kotlin 2.3.10 and native O0/O2 with one fresh shared stdlib; compare exit code, stdout, and stderr |
-| `loc_report.sh` | – | Refactoring guard metrics as TSV (LoC by directory, `kk_` literals, TODO/FIXME counts) |
-| `dead_code_audit.sh` | – | Audit `@_cdecl kk_*` runtime symbols unreachable from the compiler |
-| `benchmark_stdlib_hof.sh` | – | Runtime micro-benchmark harness over `benchmark_cases/` (median wall-clock per case) |
-| `benchmark_preflight.py` | – | Preflight A/B `kswiftc` pairs: matched build config plus successful non-empty compile output |
-| `test_benchmark_preflight.sh` | ✓ | Regression test for benchmark preflight config and output guards |
 | `test_all.sh` | ✓ | Run every `Scripts/test_*.sh` regression test and summarize; new `test_*.sh` files are picked up automatically |
-| `check_todo_ids.sh` | ✓ | Detect duplicate task IDs in `TODO.md` |
-| `check_workflow_npm_install.sh` | ✓ | Forbid ad-hoc `npm install`/`npx`/etc. in GitHub workflows/actions — npm-based CI tools go through `.github/ci-tools/` lockfile + `npm ci --ignore-scripts` |
 | `validate_runtime_abi_links.sh` | – | Shorthand for the `RuntimeABIExternalLinkValidationTests` filter |
 | `validate_jvm_stdlib.py` | – | Check Kotlin class/member references in repository-built JVM stdlib and consumer JARs; see [JVM stdlib](../docs/jvm-stdlib.md) |
-| `check_atomicfu_api_reference.py` | – | Verify the pinned kotlinx.atomicfu 0.33.0 KLIB/JVM snapshots, target-aware declaration index, and unsupported API names |
-| `generate_atomicfu_api_index.py` | – | Build the deterministic per-declaration common/native API ledger with source provenance, visibility, overloads, and annotations (`--output PATH` writes it for inspection) |
-| `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, build-slot coordination, compiler-cache flags, Testing plugin paths |
+| `lib/common.sh` | (sourced) | Shared Swift script helpers: worker detection, compiler-cache flags, Testing plugin paths |
 | `lib/scriptkit.py` | (imported) | Shared Python helpers (`sha256_*`, `write_json`, `run_process` with process-group timeout kill); consumers add `sys.path.insert(0, str(Path(__file__).resolve().parents[N]))` for the `Scripts/` dir, then `from lib.scriptkit import ...` |
 
 ## Lean regression checks
 
-Add a feature-named `.sh` file under `Scripts/lean_checks/`. The runner loads
-each file in filename order from the repository root. Use the feature's
-anchored Swift Testing filter and forward `"$@"` to preserve caller options.
+Add an entry to `Scripts/lean_checks.tsv` (tab-separated `<scope>\t<filter>[\t<attr>]`, sorted by scope and filter):
 
-`run_lean_check` registers Lean parser/FFI contract checks for the PR lane.
-Register full Sema pipeline cases with `run_lean_integration_check`; these run
-in the `all` and `sema` scopes, while the PR workflow selects `ffi`. Set
-`LEAN_CHECK_SCOPE=all` for both categories (the local default), or `ffi` / `sema`
-to select one category.
+- `ffi` scope runs in both the PR lane (`ci.yml`) and nightly (`nightly-full.yml`).
+- `sema` scope runs in `all` and `sema` scopes (`LEAN_CHECK_SCOPE=all|ffi|sema`, default `all`).
+- Optional third column for special cases:
+  - `oracle=<File.lean>:<ENV_VAR>` generates the oracle from `Tests/Formal/<File.lean>` once per run and exports `<ENV_VAR>`.
+  - `env=<KEY>=<VALUE>` isolates checks that require a behavioral flag (such as `KSWIFTK_KIR_VERIFY=1`) into their own `swift test` invocation.
 
-```bash
-run_lean_check '^CompilerCoreFrontendTests\.ExampleLeanParityTests/' "$@"
+```tsv
+ffi	^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/	oracle=TypeArguments.lean:KSWIFTK_TYPE_ARGUMENTS_ORACLE
+ffi	^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels	env=KSWIFTK_KIR_VERIFY=1
+ffi	^CompilerCoreFrontendTests\.ExampleLeanParityTests/
+sema	^CompilerCoreSemaTests\.ExampleIntegrationTests/
 ```
 
-`swift test` holds an exclusive lock on `.build` for its whole run, so the
-runner does not spawn one process per registration. Instead it records every
-`run_lean_check` and `run_lean_integration_check` call, then merges checks that
-share the same test module, environment requirements, and forwarded arguments into a single
-`swift test --filter` invocation whose regex alternates the member filters.
-Environment variables that differ from the ambient environment (exported
-oracle paths, `KSWIFTK_*` prefix assignments) become per-group requirements,
-so checks that need different environments still run in separate processes.
-Identical filters with the same module, environment, and forwarded arguments
-are scheduled once even when more than one feature registration includes them.
-`LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
-
-Set feature-specific environment variables on the helper invocation. For a
-test that consumes an oracle, pass the filename under `Tests/Formal/` and the
-environment variable the Swift test reads. The helper generates each oracle
-once per run and shares it across registrations that use the same Lean file.
-
-```bash
-KSWIFTK_KIR_VERIFY=1 run_lean_check '^CompilerCoreKIRLoweringTests\.KIRVerifierTests/leanLabels' "$@"
-run_lean_oracle_check TypeArguments.lean KSWIFTK_TYPE_ARGUMENTS_ORACLE \
-    '^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/' "$@"
-```
+`check_lean.py` (invoked by `check_lean.sh`) groups checks that share the same environment (and test module under `swiftbuild`) into a single `swift test --filter` invocation, merging additive oracle variables. `LEANCHECK_DRY_RUN=1` prints the computed groups without running anything.
 
 ## swift_test.sh
 
@@ -73,7 +41,6 @@ run_lean_oracle_check TypeArguments.lean KSWIFTK_TYPE_ARGUMENTS_ORACLE \
 
 - Tune XCTest and Swift Testing workers (including Golden): `SWIFT_TEST_WORKERS=4 bash Scripts/swift_test.sh`
 - Tune build jobs: `SWIFT_TEST_BUILD_JOBS=4 bash Scripts/swift_test.sh`
-- Tune concurrent local builds across worktrees: `SWIFT_BUILD_SLOTS=2 bash Scripts/swift_test.sh`
 - Disable parallel mode: `bash Scripts/swift_test.sh --no-parallel`
 
 `SWIFT_TEST_WORKERS` must be a positive integer. Explicit Swift Testing
@@ -95,58 +62,10 @@ builds, and `--skip-build` are left unchanged because narrowing them could omit
 tests or select a product that was not built. `SWIFT_TEST_PRODUCT` or an
 explicit `--test-product` overrides automatic selection.
 
-Before building, a single simple `Module.Suite` or `Module.Suite/test` filter
-is checked against the suite and method declarations in that test target's
-Swift sources. Both unanchored and anchored forms are supported. This is a
-source-level check, not SwiftPM test discovery; complex regexes are left to
-SwiftPM. If a test is
-generated or inherited and cannot be found this way, set
-`SWIFT_TEST_SOURCE_PREFLIGHT=0`. If SwiftPM reports that a filtered run matched
-no tests, the wrapper fails instead of reporting success. For an existing,
-up-to-date test build, `swift test list --skip-build` can show the registered
-names; it must not be used as evidence for changes that have not been built.
-
-Locally, `swift_test.sh` and `swift_build.sh` share a limit of two SwiftPM
-builds at a time across worktrees and divide detected build jobs between those
-slots. Use the build wrapper for focused builds so it participates in the same
-limit, for example `bash Scripts/swift_build.sh --product kswiftc`. The slot is released
-when SwiftPM reports `Build complete!`, so a slow test does not occupy a build
-slot. The optional worker link described below reacquires a slot only when a
-test requests the stdlib cache.
-`SWIFT_BUILD_SLOTS` changes the limit; `0` disables it.
-`SWIFT_TEST_BUILD_JOBS` for tests, `SWIFT_BUILD_JOBS` for builds, and explicit
-`-j`/`--jobs` take precedence over the automatic per-build job count. CI keeps
-its existing behavior unless slots are explicitly configured. `--skip-build`
-does not acquire a slot. The shared slot
-directory defaults to `/tmp/kswiftk-swift-build-slots-<uid>` and can be
-overridden with `SWIFT_BUILD_SLOT_DIR`; all cooperating worktrees must use
-the same directory and slot count. If Python 3 is unavailable, the wrapper
-warns and skips the cross-worktree limit. Direct `swift build`, `swift test`,
-and other scripts do not participate in the limit. If SwiftPM does not emit
-its normal build-complete marker, the slot remains held until it exits.
-
-For focused macOS `swiftbuild` runs of `CompilerCoreTests` or
-`CompilerBackendTests`, the build-slot wrapper can identify an isolated stdlib
-builder linked from the same compiler objects as the test image. It only does
-so when those objects and the toolchain stay unchanged across a test relink,
-the link inputs are known, and the running image and builder match the recorded
-hashes. The worker and test process also compare bundled sources, LLVM, target,
-OS, and environment. A later test-only relink can then reuse the worker's
-stdlib artifact without making test code part of its cache key. Interrupted
-builds use distinct staging paths; staging older than an hour is reclaimed only
-when neither the parent nor worker holds its attempt lock.
-
-The first run after a compiler change, other build systems or configurations,
-custom linker/compiler flags, and any missing or uncertain proof use the full
-test-image fingerprint and compiler environment instead. If that environment
-cannot be identified, shared reuse is disabled. A worker cache may therefore
-need one fresh build before later test-only changes can reuse it. Set
-`KSWIFTK_TEST_STDLIB_PROVENANCE_DISABLE=1` to disable the optimization, or
-`KSWIFTK_TEST_STDLIB_PROVENANCE_DEBUG=1` to diagnose why proof was unavailable.
-The request waits up to 15 seconds for a build slot and proof, then safely falls
-back; `KSWIFTK_TEST_STDLIB_PROVENANCE_WAIT` can set a limit up to 600 seconds.
-Disabling build slots, using `--skip-build`, and invoking `swift test` directly
-also leave the optimization off.
+If SwiftPM reports that a filtered run matched no tests, the wrapper fails
+instead of reporting success. For an existing, up-to-date test build,
+`swift test list --skip-build` can show the registered names; it must not be
+used as evidence for changes that have not been built.
 
 To reduce Golden and other frontend test CPU time locally, build CompilerCore
 with the same debug optimization setting used by CI:
@@ -159,23 +78,6 @@ This opts CompilerCore into `-O` while keeping the debug build configuration.
 It can make stepping through CompilerCore code less direct; omit the setting
 when debugging the compiler. Run without `--skip-build` when changing it so
 the compiler is rebuilt with the requested optimization level.
-
-To measure overlapping stdlib artifact builds across worktrees, set the same
-`KSWIFTK_STDLIB_TIMINGS` path for the test or compiler processes under study:
-
-```bash
-KSWIFTK_STDLIB_TIMINGS=/tmp/kswiftk-stdlib-timings.jsonl bash Scripts/swift_test.sh --filter '<test>'
-python3 Scripts/summarize_stdlib_timings.py /tmp/kswiftk-stdlib-timings.jsonl
-```
-
-The opt-in JSONL log records start/end events for in-process artifact builders
-and `kswiftc --stdlib-only`, including elapsed time and success. It does not
-record source paths or change cache behavior. The summary reports completed,
-failed, incomplete and invalid spans, peak overlap, and duration percentiles.
-An interrupted process can leave an incomplete span; overlap counts use only
-completed spans. Wall-clock changes can invalidate an interval. Logging is
-best-effort and the parent directory must already exist. Keep the file in a
-private location when collecting measurements from concurrent worktrees.
 
 If a run crashes with a signal (e.g. `*** Signal 11: ...` / `exited with
 unexpected signal code`) and no per-test failure line was parsed, the whole
@@ -217,38 +119,6 @@ Validate compiler runtime link names against `RuntimeABISpec`:
 bash Scripts/validate_runtime_abi_links.sh
 ```
 
-## Atomicfu API reference
-
-Verify the pinned 0.33.0 upstream ABI snapshots, generated per-declaration
-index, exact pinned source bytes, declaration annotation arguments and visibility,
-effective KLIB target scopes, and excluded `compareAndExchange` / `load`
-/ `store` / `MemoryOrder` names:
-
-```bash
-python3 Scripts/check_atomicfu_api_reference.py
-```
-
-The 155-row ABI-identity index (150 common/native declarations plus five
-explicitly excluded inherited JS/Wasm identities; the common/native declarations
-span 126 unique rendered signatures) is built in memory from the pinned
-`atomicfu.klib.api` by every consumer, so no copy is checked in. The schema-2
-index separates direct, enclosing and file annotations. All Native rows have
-verified source evidence; the five excluded JS/Wasm rows explicitly keep unknown
-annotation facts because that target source is unavailable. Source registration and runtime requirements remain unfinished:
-
-```bash
-python3 Scripts/generate_atomicfu_api_index.py --output /tmp/atomicfu-index.json
-python3 Tests/Scripts/test_atomicfu_api_index.py
-```
-
-## TODO hygiene
-
-Detect duplicate task IDs in `TODO.md`:
-
-```bash
-bash Scripts/check_todo_ids.sh
-```
-
 ## Golden update workflow
 
 1. Run only the affected golden suite without updating fixtures. For example,
@@ -270,14 +140,6 @@ git diff -- Tests/CompilerCoreTests/GoldenCases
 ```bash
 UPDATE_GOLDEN=1 bash Scripts/swift_test.sh --filter CompilerCoreTests.GoldenSemaGoldenTests/matchesGolden -Xswiftc -swift-version -Xswiftc 6
 ```
-
-   The Golden tests run `GoldenHarnessWorker` from `./.build/debug/` of the
-   current directory (or `$GOLDEN_HARNESS_WORKER`), **not** from a
-   `--scratch-path` build. When you build into a separate scratch path, point
-   `GOLDEN_HARNESS_WORKER` at that build's worker; otherwise the stale worker
-   cannot read the freshly built stdlib artifact, silently falls back to
-   source mode, and `UPDATE_GOLDEN=1` rewrites hundreds of goldens with broken
-   output.
 
 4. Re-review fixture changes and ensure only intended files changed:
 
@@ -333,9 +195,7 @@ checksum-verified kotlinx-coroutines 1.11.0 JVM jar, cached under `.build/`.
 The candidate stdlib is built once per runner invocation, or supplied through
 `DIFF_STDLIB_LIBRARY`, `DIFF_JVM_STDLIB_JAR`, or `DIFF_WASM_STDLIB`.
 `DIFF_KSWIFTC_FLAGS`, `DIFF_COMPILE_TIMEOUT`, and `DIFF_RUN_TIMEOUT` configure
-candidate flags and process timeouts. `Scripts/measurement_cases/` owns the
-small `hello.kt` input used by stdlib injection measurements; it is not part
-of the differential corpus.
+candidate flags and process timeouts.
 
 ## CI test sharding
 
@@ -354,64 +214,4 @@ bash Scripts/shard_swift_tests.sh --mode dynamic --list-filter '^CompilerCore(Fr
   --shard-index 0 --shard-count 6
 bash Scripts/shard_swift_tests.sh --mode static --tests-dir Tests/RuntimeTests \
   --target-prefix RuntimeTests
-```
-
-## Refactoring guard metrics
-
-`loc_report.sh` emits the metrics used as the RF-series refactor gate,
-including phase-target path counts for Sema/DataFlow, TypeCheck, and legacy
-CallLowerer files (see `docs/refactoring-metrics.md` for the tracked baseline
-and CI artifact name):
-
-```bash
-bash Scripts/loc_report.sh > after.tsv
-```
-
-## Dead-code audit
-
-`dead_code_audit.sh` lists `@_cdecl kk_*` runtime symbols that no compiler
-path can emit (run with `--help` for the exclusion pipeline; retained symbols and
-their reason codes are tracked in `docs/dead-code-audit.md`):
-
-```bash
-bash Scripts/dead_code_audit.sh --verbose
-```
-
-The `Nightly Full Verification` workflow (`.github/workflows/nightly-full.yml`)
-runs this audit together with the fiction audit every night on `master`
-(04:00 JST), and when dispatched manually on any ref. Its summary and the
-intermediate audit files are retained as a 30-day GitHub Actions artifact
-(`nightly-audits-<run id>`). To run the same CI lane against a branch before
-merging, dispatch it with `gh workflow run nightly-full.yml --ref <branch>`;
-the command above is the local equivalent.
-
-## Ktor build probe
-
-`ktor_build.sh` sparse-clones pinned snapshots of Ktor's core `common` source
-sets (`ktor-io`, `ktor-utils`, `ktor-http`) and their kotlinx-io dependency
-into a cache dir outside the repo, compiles each with `kswiftc --emit
-library`, and writes a per-module TSV of diagnostic-code counts. It is a
-diagnostic probe, not a CI-wired regression test — a module failing to
-compile is expected until the remaining gaps close.
-
-A warm cache checkout is re-pointed to the requested `KTOR_TAG` /
-`KOTLINX_IO_TAG` before compiling: a requested tag whose commit already
-matches HEAD is reused without network access (several tags on one commit
-all count, so offline warm-cache runs keep working); anything else is
-fetched on demand — branch requests always re-fetch so they track remote
-advances, and win over a same-named tag — and it is a hard failure, leaving
-the cache untouched, when the requested revision cannot be fetched and the
-cache is not already at it, or when the cache has local changes. Any
-revision change also drops previously compiled `.kklib` module artifacts,
-and the output dir records which source revisions produced them, so
-`--module` runs never link dependencies built from older sources — even
-when `KTOR_BUILD_CACHE_DIR` points at a different checkout sharing the same
-output dir. `--no-fetch` keeps its explicit reuse-whatever-is-cached
-semantics. `Scripts/test_ktor_build_revision.sh` covers this behavior and
-is picked up by `Scripts/test_all.sh`.
-
-```bash
-bash Scripts/ktor_build.sh                  # fetch + compile all modules
-bash Scripts/ktor_build.sh --no-fetch        # reuse an existing checkout
-bash Scripts/ktor_build.sh --module ktor_io  # compile a single module
 ```

@@ -32,7 +32,6 @@ Package.swift
  +-- LSPServer            (library)     Language Server Protocol 実装
  +-- KSwiftLSPCLI         (executable)  LSP サーバ CLI エントリポイント -> kswift-lsp
  +-- GoldenHarnessSupport (library)     ゴールデンテスト共通ハーネス
- +-- GoldenHarnessWorker  (executable)  ゴールデンテスト実行ワーカー
  +-- CompilerTestSupport  (library)     テスト共通ヘルパー (assertion / filesystem / pipeline / KIR・LLVM)
  +-- TestStdlibCache      (library)     テスト用 bundled stdlib .kklib を 1 回だけビルドして共有する content-addressed キャッシュ
  +-- Runtime              (target; product `KotlinRuntime`) GC / coroutine / boxing ヘルパー
@@ -46,10 +45,10 @@ KSwiftKCLI           --> CompilerCore, CompilerBackend
                          CompilerCore    --> RuntimeABI, CSHA256
 KSwiftLSPCLI         --> LSPServer, CompilerCore, CompilerBackend
                          LSPServer       --> CompilerCore
-GoldenHarnessWorker  --> GoldenHarnessSupport --> CompilerCore
+GoldenHarnessSupport --> CompilerCore
 CompilerTestSupport  --> CompilerCore, RuntimeABI
 TestStdlibCache      --> CompilerCore, CompilerBackend
-CompilerCoreTests    --> CompilerCore, CompilerTestSupport, GoldenHarnessSupport, GoldenHarnessWorker, TestStdlibCache
+CompilerCoreTests    --> CompilerCore, CompilerTestSupport, GoldenHarnessSupport, TestStdlibCache
 CompilerCoreFrontendTests    --> CompilerCore, CompilerTestSupport, RuntimeABI
 CompilerCoreSemaTests        --> CompilerCore, CompilerTestSupport, TestStdlibCache, RuntimeABI
 CompilerCoreKIRLoweringTests --> CompilerCore, CompilerTestSupport, TestStdlibCache, RuntimeABI
@@ -419,13 +418,13 @@ Compiler plugin passes (`CompilerPluginRegistry.plugins(for: ctx.options).flatMa
 
 ## 10. CI ジョブ構成
 
-CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と merge_group で走る最小ゲート、`.github/workflows/nightly-full.yml` は毎朝 04:00 JST（`cron: '0 19 * * *'`）に master で 1 回走る集約バッチで、全件検証に加えて JS annotations evidence・監査などのスケジュール系処理もすべてここに入る。`workflow_dispatch` で任意のブランチに対しても実行できる。Ubuntu 系ジョブは Swift 6.3、`SWIFT_XSWIFTC_FLAGS` による言語モード 6 + strict concurrency、`SWIFT_BUILD_SYSTEM=native` を共有する。
+CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と merge_group で走る最小ゲート、`.github/workflows/nightly-full.yml` は毎朝 04:00 JST（`cron: '0 19 * * *'`）に master で 1 回走る集約バッチで、全件検証に加えて監査などのスケジュール系処理もすべてここに入る。`workflow_dispatch` で任意のブランチに対しても実行できる。Ubuntu 系ジョブは Swift 6.3、`SWIFT_XSWIFTC_FLAGS` による言語モード 6 + strict concurrency、`SWIFT_BUILD_SYSTEM=native` を共有する。
 
 `ci.yml`（ruleset の必須チェックは `CI gate` だけ）:
 
 | ジョブ | 内容 |
 |---|---|
-| `repository-checks` | Action pin 検証、`TODO.md` タスク ID 重複、テスト並列度設定、npm ci 限定チェック、Kotlin compiler archive 検証ポリシー、`jscpd --config .jscpd-ci.json`（閾値超過で失敗） |
+| `repository-checks` | Action pin 検証 |
 | `swift-checks` | 単一ジョブ `Build all targets`。`Scripts/build_swift_tests.sh` で全ターゲットのテストバンドルをビルドするだけで、テストは実行しない（`SmokeTests` は PR ゲートから外れ、nightly の `verify-core` shard 1 で実行する） |
 | `ci-gate` | 上記全ジョブの成功を集約する。ジョブを増減しても ruleset の変更は不要 |
 
@@ -436,16 +435,13 @@ CI は 2 つの workflow に分かれる。`.github/workflows/ci.yml` は PR と
 | `build-debug-tests` | `Scripts/build_swift_tests.sh` でコンパイラと全テストターゲットをデバッグビルドし、`swift-debug-tests-<run id>` artifact にする（1 回だけ） |
 | `verify-core` | `build-debug-tests` の成果物を展開し、`CompilerCore{Frontend,Sema,KIRLowering,}Tests` の 4 ターゲットをメソッド単位の動的シャード（8 分割）で実行。Golden 4 スイートは `KSWIFTK_GOLDEN_SHARD_INDEX/COUNT` で分割。shard 1 だけ `SmokeTests` と `FrontendParallelBenchmarkTests` も実行。LLVM 不要 |
 | `verify-self-hosted` | 同じ成果物で `CompilerBackendTests` を静的シャード（8 分割）で実行。shard 1 だけ `RuntimeTests`（直列・チャンク）/ `RuntimeTestsParallel` / `KSwiftKCLITests` / `LSPServerTests` も実行。`setup-llvm` で LLVM を導入 |
-| `refactoring-metrics` | `Scripts/loc_report.sh`（artifact `refactoring-metrics-<run id>`） |
 | `build-release-kswiftc` | `swift build -c release --product kswiftc` を 1 回だけ実行し `kswiftc-release-<run id>` artifact にする |
-| `verify-js-annotations` | release `kswiftc` artifact を使い、JS annotation の fixture を 4 分割して source/artifact × O0/O2 で実行。artifact `js-annotations-evidence-<run id>-shard-<0–3>` |
 | `verify-diff` | JDK 21 + kotlinc 2.4.20 と release `kswiftc` でドメインスイートを O0 / O2 で一度ずつ実行し、`compile_fail/` は両コンパイラの拒否一致を確認 |
 | `verify-jvm-diff` | `DIFF_BACKEND=jvm` で `// DIFF_JVM` 付きスイートを kotlinc 参照と実行比較し、JVM stdlib jar も静的検証 |
 | `verify-wasm` | `DIFF_BACKEND=wasm` で `// DIFF_WASM` 付きスイートを `node:wasi` / `wasmtime` で kotlinc 参照と実行比較 |
-| `audits` | `build-debug-tests` のバンドルを `--skip-build` で再利用し、`Scripts/dead_code_audit.sh` と `DUMP_SURFACE=1` の `FictionAuditDumpTests` を実行。artifact `nightly-audits-<run id>` |
 
 セットアップアクション（`.github/actions/`）:
-- [`setup-self-hosted`](../.github/actions/setup-self-hosted/action.yml) — Linux / macOS ランナーの共通準備
+- [`setup-kotlinc`](../.github/actions/setup-kotlinc/action.yml) — pin 済み `kotlinc` のダウンロード（リトライ付き）・SHA-256 検証・展開
 - [`setup-swift`](../.github/actions/setup-swift/action.yml) — 指定バージョン（6.3）の Swift ツールチェーンを用意し、バージョン一致を検証
 - [`setup-llvm`](../.github/actions/setup-llvm/action.yml) — `llvm-dev` を導入し `llvm-config` から `KSWIFTK_LLVM_DYLIB` 等を導出（`verify-self-hosted` のみ）
 - [`setup-swiftpm-cache`](../.github/actions/setup-swiftpm-cache/action.yml) — `.build` を actions/cache から復元。`swift-checks`（ci.yml）と `build-debug-tests` / `build-release-kswiftc`（nightly-full.yml）が `save: "false"`（restore-only）で使用し、バリアントごとに `fast` / `release-kswiftc` のキーを使う
@@ -471,7 +467,7 @@ CI では `swift-checks`（`ci.yml`）と `build-debug-tests` / `verify-core` / 
 ### CI 失敗時のデバッグ（短い手順）
 
 - **kotlinc diff が落ちた場合**: `verify-diff` / `verify-jvm-diff` / `verify-wasm` のジョブログで `FAIL ` と最初の compile / stdout 差分を確認する。
-- **テスト / スモーク**: 各 verify ジョブの Summary（"Reproduce hints"）にローカル再現用コマンドを記載。`jscpd` 失敗時も `repository-checks` の Summary を確認。
+- **テスト / スモーク**: 各 verify ジョブの Summary（"Reproduce hints"）にローカル再現用コマンドを記載。
 
 ---
 
