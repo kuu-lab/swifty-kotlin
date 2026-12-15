@@ -5,7 +5,7 @@
    non-Kotlin, 2 Kotlin non-file, or 3 Kotlin file facade. The schema carries
    the facade class input, then the store producer, the default-factory
    producer, and the ViewModelLazy class inputs in guard order. -/
-import ParserProofs.AndroidXActivityViewModel
+import ParserProofs.AndroidXActivityToContext
 
 namespace ParserProofs.Runtime.AndroidXActivityViewModelClasspath
 

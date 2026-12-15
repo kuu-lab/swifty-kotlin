@@ -3,7 +3,7 @@
    by UTF-8 bytes. Method flags are bit 0 static, bit 1 protected, and bit 2
    package-private. Class status is 0 missing, 1 non-Kotlin, 2 Kotlin non-file,
    or 3 Kotlin file facade. -/
-import ParserProofs.AndroidXContextService
+import ParserProofs.AndroidXActivityToContext
 
 namespace ParserProofs.Runtime.AndroidXContextServiceClasspath
 
