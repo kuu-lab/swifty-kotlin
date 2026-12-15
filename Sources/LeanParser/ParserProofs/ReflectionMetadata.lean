@@ -325,7 +325,7 @@ theorem rmSimpleName_swift_split_examples :
     rmSimpleName (rmUtf8 "main") = rmUtf8 "main" ∧
     rmSimpleName (rmUtf8 "foo.") = rmUtf8 "foo" ∧
     rmSimpleName (rmUtf8 "...") = rmUtf8 "..." := by
-  native_decide
+  decide +kernel
 
 theorem rmSerialization_layout_instance :
     let records := [
@@ -802,6 +802,8 @@ def plan (nodes : List ClassNode) (mode : RootMode) (root : Nat)
 
 private def nominal : UInt64 := 6
 private def nonNominal : UInt64 := 3
+private theorem isNominalToken_nominal : isNominalToken nominal = true := by decide
+private theorem isNominalToken_nonNominal : isNominalToken nonNominal = false := by decide
 
 private def edge (symbol : Nat) (token : UInt64 := nominal) : Edge :=
   ⟨symbol, token⟩
@@ -827,7 +829,8 @@ theorem diamond_registration_is_ordered_and_deduplicated :
         .postMetadata 3, .exit,
         .postMetadata 1, .exit
       ] [3, 4, 2, 1] := by
-  native_decide
+  simp [plan, diamondNodes, node, edge, nodeMapOf, stepBudget, edgeCount]
+  repeat (rw [run]; simp [emit, isNominalToken_nominal, Std.HashMap.getElem_insert])
 
 private def cyclicNodes : List ClassNode :=
   [node 10 [edge 20], node 20 [] [edge 10] true true]
@@ -843,7 +846,8 @@ theorem seeded_cycle_preserves_sealed_edge_order :
         .sealedEdge 20 10,
         .postMetadata 20, .exit
       ] [20, 10] := by
-  native_decide
+  simp [plan, cyclicNodes, node, edge, nodeMapOf, stepBudget, edgeCount, Std.HashMap.getElem_insert]
+  repeat (rw [run]; simp [emit, isNominalToken_nominal])
 
 /-- Token eligibility is part of traversal, not a Swift prefilter: a
 non-nominal direct supertype is skipped even when it has not been visited. -/
@@ -854,7 +858,8 @@ theorem non_nominal_supertype_is_not_expanded :
         .token 3, .enter 3, .preMetadata 3, .postMetadata 3, .exit,
         .postMetadata 1, .exit
       ] [3, 1] := by
-  native_decide
+  simp [plan, node, edge, nodeMapOf, stepBudget, edgeCount]
+  repeat (rw [run]; simp [emit, isNominalToken_nominal, isNominalToken_nonNominal, Std.HashMap.getElem_insert])
 
 /-- Metadata activation is deduplicated, but duplicate sealed edge entries in
 the source graph remain duplicate edge registrations, matching the legacy
@@ -869,7 +874,8 @@ theorem duplicate_sealed_edges_keep_edge_effects_without_duplicate_metadata :
         .sealedEdge 1 2,
         .postMetadata 1, .exit
       ] [2, 1] := by
-  native_decide
+  simp [plan, node, edge, nodeMapOf, stepBudget, edgeCount]
+  repeat (rw [run]; simp [emit, Std.HashMap.getElem_insert])
 
 
 /-- The typed bridge is incremental: traversal stops at the first nominal
@@ -877,14 +883,15 @@ edge whose target node is absent and asks Swift to materialize exactly that
 symbol, rather than requiring a Swift-side transitive prewalk. -/
 theorem missing_nominal_supertype_requests_only_that_symbol :
     plan [node 1 [edge 2]] .fullVisit 1 [] = .needsSymbol 2 := by
-  native_decide
+  simp [plan, node, edge, nodeMapOf, stepBudget, edgeCount, run, isNominalToken_nominal]
 
 /-- An initially visited edge is ignored before token emission, matching the
 legacy `where !visited` filter even when its node is present. -/
 theorem initially_visited_supertype_emits_no_token :
     plan [node 1 [edge 2], node 2] .fullVisit 1 [2] =
       .complete [.enter 1, .preMetadata 1, .postMetadata 1, .exit] [1, 2] := by
-  native_decide
+  simp [plan, node, edge, nodeMapOf, stepBudget, edgeCount]
+  repeat (rw [run]; simp [emit, Std.HashMap.getElem_insert])
 
 end ParserProofs.KClassAncestorRegistration
 

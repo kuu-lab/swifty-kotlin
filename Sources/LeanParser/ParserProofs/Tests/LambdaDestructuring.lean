@@ -117,6 +117,6 @@ private def rangesSane (tokens : List LDToken) : Bool :=
     (ranges.zip ranges.tail).all (fun pair => pair.1.2 ≤ pair.2.1)
 
 theorem rangesSaneExhaustiveSmall :
-    [1, 2, 3, 4].all (fun n => (sequences n).all rangesSane) = true := by native_decide
+    [1, 2, 3, 4].all (fun n => (sequences n).all rangesSane) = true := by decide +kernel
 
 end ParserProofs.Tests.LambdaDestructuring

@@ -133,9 +133,6 @@ func runtimeElementToString(_ elem: Int) -> String {
         return runtimeUnsignedArrayToString(elem, box: arrayBox)
             ?? runtimeArrayIdentityToString(elem)
     }
-    if let sbBox = tryCast(ptr, to: RuntimeStringBuilderBox.self) {
-        return sbBox.stringValue
-    }
     if let atomicRefBox = tryCast(ptr, to: AtomicRefBox.self) {
         return runtimeElementToString(atomicRefBox.load())
     }
