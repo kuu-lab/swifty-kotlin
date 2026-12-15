@@ -1629,6 +1629,7 @@ extension CallLowerer {
             callee = "__kk_list_zip_transform"
             canThrow = true
         case (knownNames.zipWithNext, 1):
+            guard !usesKotlinZipWithNextPairOverload(chosenCallee, sema: sema) else { return nil }
             callee = "__kk_list_zipWithNext"
             canThrow = false
         case (knownNames.zipWithNext, 3):
