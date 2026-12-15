@@ -364,7 +364,7 @@ struct LocalVariableCallableReferenceTests {
             val p = ::shadowed
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -394,7 +394,7 @@ struct LocalVariableCallableReferenceTests {
             }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -422,7 +422,7 @@ struct LocalVariableCallableReferenceTests {
             val f = ::localFn
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)

@@ -205,7 +205,7 @@ struct NullableExpectedNestedLambdaTests {
             """, includeStdlib: includeStdlib)
             #expect(
                 !ctx.diagnostics.hasError,
-                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.diagnostics.diagnostics.filter { $0.severity == .error })"
+                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.errorDiagnostics)"
             )
         }
     }
@@ -221,7 +221,7 @@ struct NullableExpectedNestedLambdaTests {
             """, includeStdlib: includeStdlib)
             #expect(
                 !ctx.diagnostics.hasError,
-                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.diagnostics.diagnostics.filter { $0.severity == .error })"
+                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.errorDiagnostics)"
             )
         }
     }
@@ -236,7 +236,7 @@ struct NullableExpectedNestedLambdaTests {
             """, includeStdlib: includeStdlib)
             #expect(
                 !ctx.diagnostics.hasError,
-                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.diagnostics.diagnostics.filter { $0.severity == .error })"
+                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.errorDiagnostics)"
             )
         }
     }
@@ -250,7 +250,7 @@ struct NullableExpectedNestedLambdaTests {
         """, includeStdlib: false)
         #expect(
             !ctx.diagnostics.hasError,
-            "diagnostics: \(ctx.diagnostics.diagnostics.filter { $0.severity == .error })"
+            "diagnostics: \(ctx.errorDiagnostics)"
         )
     }
 
@@ -278,7 +278,7 @@ struct NullableExpectedNestedLambdaTests {
             """, includeStdlib: includeStdlib)
             #expect(
                 !ctx.diagnostics.hasError,
-                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.diagnostics.diagnostics.filter { $0.severity == .error })"
+                "includeStdlib=\(includeStdlib) diagnostics: \(ctx.errorDiagnostics)"
             )
         }
     }

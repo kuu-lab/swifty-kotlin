@@ -402,7 +402,7 @@ struct ImplicitIntegerCoercionTests {
             frontendFlags: ["+ImplicitSignedToUnsignedIntegerConversion"],
             includeStdlib: false
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 5, "Expected five rejected coercions, got: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0473" }, "Unexpected diagnostics: \(errors)")
     }
@@ -450,7 +450,7 @@ struct ImplicitAnyMemberCallResolutionTests {
         fun Char.onChar(): String = toString()
         fun Boolean.onBool(): String = toString()
         """], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
 
         let ast = try #require(ctx.ast)
@@ -487,7 +487,7 @@ struct ImplicitAnyMemberCallResolutionTests {
             fun render(): String = toString()
         }
         """], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
 
         let ast = try #require(ctx.ast)

@@ -44,7 +44,7 @@ struct ArrayDequeCollectionConformanceTests {
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected toCollection destinations to infer cleanly, got: \(errors)")
     }
 
@@ -72,7 +72,7 @@ struct ArrayDequeCollectionConformanceTests {
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected ArrayDeque collection conformance, got: \(errors)")
         let sema = try #require(ctx.sema)
         let collections = ["kotlin", "collections"].map(ctx.interner.intern)
@@ -196,7 +196,7 @@ struct ArrayListSubclassTests {
         """
         let ctx = try makeContext(source: source, useArtifact: useArtifact)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics with useArtifact=\(useArtifact): \(errors)")
     }
 }
@@ -239,7 +239,7 @@ struct ArrayMapIndexedNotNullTests {
         fun literalCodes(): List<Int> = arrayOf(object : HasCode { override val code = 1 }).map { it.code }
         """
         let ctx = try semaContext(from: source, emit: .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected vararg's projected Array receiver to resolve map: \(errors)")
     }
 
@@ -321,7 +321,7 @@ struct ArrayWithIndexTests {
             """
         }.joined(separator: "\n") + "\nfun main() {}"
         let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -361,7 +361,7 @@ struct ArrayWithIndexTests {
             fun main() {}
             """
         let ctx = try semaContext(from: source, emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -407,9 +407,7 @@ struct ArrayWithIndexTests {
             """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter {
-            $0.severity == .error
-        }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected unsigned withIndex/for-in diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)

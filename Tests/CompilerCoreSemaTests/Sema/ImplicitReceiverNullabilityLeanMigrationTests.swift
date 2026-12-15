@@ -5,10 +5,7 @@ import Testing
 @Suite
 struct ImplicitReceiverNullabilityLeanMigrationTests {
     private func expectAccepted(_ source: String) throws {
-        let ctx = makeContextFromSource(source, includeStdlib: false)
-        try runSema(ctx)
-        let errors = ctx.errorDiagnostics
-        #expect(errors.isEmpty, "\(errors)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
     }
 
     private func expectUnsafeRejection(_ source: String) throws {

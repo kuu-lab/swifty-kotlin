@@ -434,6 +434,6 @@ private func assertLabelDoesNotDenoteFunction(_ label: String, in ctx: Compilati
 }
 
 private func assertNoErrors(in ctx: CompilationContext) {
-    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+    let errors = ctx.errorDiagnostics
     #expect(errors.isEmpty, "Expected no errors, got: \(errors.map { "\($0.code): \($0.message)" })")
 }

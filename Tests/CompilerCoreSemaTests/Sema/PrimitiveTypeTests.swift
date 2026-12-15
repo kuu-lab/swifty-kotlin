@@ -265,7 +265,7 @@ struct LongLiteralOverloadResolutionTests {
             }
             """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: false)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0002" }.count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0002").count == 1)
     }
 
     @Test func testRandomNextLongAcceptsIntegerLiterals() throws {
@@ -455,7 +455,7 @@ struct NarrowPrimitiveCompareToTests {
             s.compareTo(null)
         }
         """, expecting: [.error(count: 6)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 6, "\(errors)")
     }
 

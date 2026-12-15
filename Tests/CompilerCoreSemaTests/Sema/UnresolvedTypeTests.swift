@@ -28,7 +28,7 @@ struct UnresolvedSupertypeDiagnosticTests {
     }
 
     private func errorCodes(_ ctx: CompilationContext) -> [String] {
-        ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        ctx.errorDiagnostics.map(\.code)
     }
 
     @Test func unresolvableSuperclassIsReported() throws {
@@ -449,7 +449,7 @@ struct EponymousExtensionResolutionTests {
             let delegate = try #require(ctx.symbol("library.getCancellationException"))
             #expect(sema.bindings.callBindings.values.contains { $0.chosenCallee == delegate })
         } else {
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.count == 1, "An unimported extension must remain unavailable: \(errors)")
         }
     }

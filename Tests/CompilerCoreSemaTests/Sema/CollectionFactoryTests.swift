@@ -50,7 +50,7 @@ struct BoundedLinkedHashMapConstructorInferenceTests {
         fun <T, C : MutableCollection<in T>> Iterable<T>.consumeCollection(destination: C): C = destination
         fun <T> Iterable<T>.arrayListControl() = consumeCollection(ArrayList())
         """, expecting: [.error(count: 1)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
 
         let sema = try #require(ctx.sema)
         #expect(errors.count == 1, "Expected only the incompatible value type to fail: \(errors)")
@@ -134,7 +134,7 @@ struct TreeCollectionComparatorResolutionTests {
         try JVMPreparationPhase().run(context)
         try runSema(context)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Expected JVM TreeSet/TreeMap comparator overrides to resolve: \(errors)")
     }
 }
@@ -154,7 +154,7 @@ struct DistinctSingletonIdentityTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "Only distinct anonymous object types should be rejected: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" })
         #expect(errors.first?.message.contains("unrelated anonymous object types") == true)
@@ -173,7 +173,7 @@ struct DistinctSingletonIdentityTests {
         fun rightNullable(a: A, b: B?) = a \(op) b
         fun bothNullable(a: A?, b: B?) = a \(op) b
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0471", atLeast: true)], includeStdlib: true)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 5, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0471" && $0.message.contains("unrelated singleton types") })
     }

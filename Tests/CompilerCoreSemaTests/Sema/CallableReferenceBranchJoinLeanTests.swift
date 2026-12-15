@@ -83,7 +83,7 @@ struct CallableReferenceBranchJoinLeanTests {
 
     @Test
     func productionIfWhenAndPropertyReferenceBranches() throws {
-        let ctx = makeContextFromSource("""
+        let ctx = try semaContext(from: """
             fun narrowWhen(): String = "narrow"
             fun wideWhen(): Any = "wide"
             fun wideIf(): Any = "wide"
@@ -100,8 +100,6 @@ struct CallableReferenceBranchJoinLeanTests {
             fun chooseMixed(flag: Boolean, holder: Holder<String>) =
                 if (flag) holder::propertyForJoin else ::wideMixed
             """)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Unexpected errors: \(ctx.diagnostics.diagnostics)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
         let narrowReference = try #require(reference(named: "narrowWhen", in: ast, interner: ctx.interner))

@@ -290,7 +290,7 @@ struct ContinuationFactoryTypeInferenceTests {
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let call = try call(named: "Continuation", path: ctx.inputPath(), in: ctx)
@@ -428,7 +428,7 @@ struct ReceiveCatchingInlineTypeInferenceTests {
         """,
             includeStdlib: false
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected the extension receiver to specialize the callback input, got: \(errors.map { "\($0.code): \($0.message)" })"
@@ -467,7 +467,7 @@ struct ReceiveCatchingInlineTypeInferenceTests {
         """,
             includeStdlib: false
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected receiveImpl's callback result to infer as ChannelResult<E>, got: \(errors.map { "\($0.code): \($0.message)" })"
@@ -556,12 +556,7 @@ struct FlowMemberAvailabilityTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
-            try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
-            #expect(errors.isEmpty, "Expected valid Flow calls to keep resolving: \(errors)")
-        }
+        _ = try semaContext(from: source, includeStdlib: true)
     }
 }
 

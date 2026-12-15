@@ -315,9 +315,7 @@ struct ExplicitImportResolutionTests {
         let ctx = try context(source: source, useArtifact: useArtifact)
         try runSema(ctx)
 
-        let unresolvedImports = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT"
-        }
+        let unresolvedImports = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT")
         #expect(DiagnosticRegistry.lookup("KSWIFTK-SEMA-UNRESOLVED-IMPORT")?.pass == "SEMA")
         #expect(unresolvedImports.count == 3, "Expected all three unused imports to be rejected: \(ctx.diagnostics.diagnostics)")
     }
@@ -403,9 +401,7 @@ struct ExplicitImportResolutionTests {
         """
         let ctx = try context(source: source, useArtifact: useArtifact)
         try runSema(ctx)
-        let unresolvedImports = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT"
-        }
+        let unresolvedImports = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT")
         #expect(unresolvedImports.count == 1, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -425,7 +421,7 @@ struct ExplicitImportResolutionTests {
         let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0027" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0027")
         #expect(diagnostics.count == 1, "Expected the object wildcard import to be rejected: \(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.first?.message == "Cannot import on demand from object 'Holder'.")
     }
@@ -462,7 +458,7 @@ struct ExplicitImportResolutionTests {
         """
         let ctx = try context(source: source, useArtifact: true)
         try runSema(ctx)
-        let ambiguous = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0003" }
+        let ambiguous = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0003")
         #expect(!ambiguous.isEmpty, "Expected star-import ambiguity: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -914,7 +910,7 @@ struct ExplicitImportResolutionTests {
         let ctx = try context(source: source, useArtifact: useArtifact)
         try runSema(ctx)
 
-        let unresolvedImports = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-UNRESOLVED-IMPORT" }
+        let unresolvedImports = ctx.diagnosticsWithCode("KSWIFTK-SEMA-UNRESOLVED-IMPORT")
         #expect(unresolvedImports.isEmpty, "Aliased useContents import must resolve: \(unresolvedImports)")
     }
 

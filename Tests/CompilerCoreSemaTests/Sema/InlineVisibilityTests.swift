@@ -83,7 +83,7 @@ struct InlineOnlyImportResolutionTests {
         if usePrecompiledStdlib {
             #expect(ctx.options.stdlibLibraryPath != nil)
         }
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0044" }, "\(ctx.diagnostics.diagnostics)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0024" })
@@ -309,7 +309,7 @@ struct PublicCoroutineBuilderSourceTests {
             block.startCoroutine("abc", completion)
         suspend fun value(): Int = suspendCoroutine<Int> { continuation -> continuation.resume(42) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         let symbols = try #require(ctx.sema?.symbols)
         let prefix = ["kotlin", "coroutines"].map(ctx.interner.intern)

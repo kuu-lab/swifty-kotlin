@@ -76,7 +76,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
         }
         """)
         try? runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0025" }, "\(errors)")
         #expect(errors.allSatisfy { $0.primaryRange?.start.file != nil })
@@ -108,7 +108,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
         """
         let ctx = contextWithoutStdlib(source)
         try? runSema(ctx)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0025" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0025")
         #expect(diagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
         let diagnostic = try #require(diagnostics.first)
         #expect(diagnostic.message == "Unresolved type 'Missing'.")
@@ -128,7 +128,7 @@ struct GenericClassPropertyInitTypeParamScopeTests {
         }
         """)
         try? runSema(ctx)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0025" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0025")
         #expect(diagnostics.count == 2, "\(ctx.diagnostics.diagnostics)")
         let ranges = try diagnostics.map { try #require($0.primaryRange) }
         #expect(Set(ranges).count == 2)

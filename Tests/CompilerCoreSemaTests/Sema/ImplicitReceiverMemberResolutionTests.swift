@@ -356,7 +356,7 @@ import Testing
         fun writeVal(b: Box?): Unit = scopeOf(b) { ro = 1 }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         // kotlinc reports UNSAFE_CALL on all three writes plus a second
         // val-reassignment error on `ro = 1`.
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 3, "\(errors)")
@@ -397,7 +397,7 @@ import Testing
         fun outerShadow(s: String?, o: Outer): Int = scopeOf(o) { scopeOf(s) { length } }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
         let ast = try #require(ctx.ast)
@@ -422,7 +422,7 @@ import Testing
         fun outerCallable(h: Handler?, o: Handler): Int = scopeOf(o) { scopeOf(h) { run() } }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
         let ast = try #require(ctx.ast)
@@ -454,7 +454,7 @@ import Testing
         fun viaEquals(s: String?): Boolean = scopeOf(s) { equals("x") }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
