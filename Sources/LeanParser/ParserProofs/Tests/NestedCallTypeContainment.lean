@@ -23,7 +23,7 @@ private def wideEdge (_type index : Nat) : Option Nat :=
 
 example :
     Id.run ((contains (recordNode wideShape) (recordChild wideEdge) .nothing (budget 0) 0).run #[]) ==
-      (true, #[(0, none), (0, some 0), (0, some 1), (1, none)]) := by native_decide
+      (true, #[(0, none), (0, some 0), (0, some 1), (1, none)]) := by decide +kernel
 
 example :
     Id.run ((contains (recordNode wideShape) (recordChild wideEdge) .nothing (budget 7) 0).run #[]) ==

@@ -36,7 +36,7 @@ theorem nullablePrimitiveAndProjectionShapesMatchExactly :
       (node typeArgumentsTag 0 0 0 0 0 0 0 1 ++ typeParameter 10) #[0, 1]
       (node typeArgumentsTag 0 0 0 0 0 0 0 1 ++ typeParameter 20) #[1, 1]
       (#[u 10, u 20]) #[] 0 0) = false := by
-  native_decide
+  decide +kernel
 
 private def functionNodes (suspend parameterSymbol : Nat) : Array UInt64 :=
   node functionTag 0 0 suspend 1 1 1 0 4
@@ -49,7 +49,7 @@ theorem functionReceiverContextSuspendAndTypeParameterShapesMatch :
       (#[u 10, u 20]) #[] 0 0) = true ∧
     matchWords (encode (functionNodes 1 10) functionEdges (functionNodes 0 20) functionEdges
       (#[u 10, u 20]) #[] 0 0) = false := by
-  native_decide
+  decide +kernel
 
 private def kClassAndIntersectionNodes : Array UInt64 :=
   node intersectionTag 0 0 0 0 0 0 0 2
@@ -70,6 +70,6 @@ theorem kClassAndIntersectionChildrenAreComparedRecursively :
         ++ node kClassTag 1 0 0 0 0 0 2 1
         ++ typeParameter 20 ++ intNode)
       kClassAndIntersectionEdges (#[u 10, u 20]) #[] 0 0) = false := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.Tests.ExpectActualTypeShape

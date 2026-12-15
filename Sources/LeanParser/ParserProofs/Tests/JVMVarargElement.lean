@@ -5,14 +5,14 @@ namespace ParserProofs.Tests.JVMVarargElement
 
 open ParserProofs.JVMVarargElement
 
-example : selectAction ⟨true, true, true, true, true⟩ .changed = .specialized := by native_decide
-example : selectAction ⟨true, true, true, true, true⟩ .unchanged = .erased := by native_decide
-example : selectAction ⟨true, true, true, true, true⟩ .unknown = .needsSubstitution := by native_decide
-example : selectAction ⟨false, true, true, true, true⟩ .unknown = .erased := by native_decide
-example : selectAction ⟨true, false, true, true, true⟩ .unknown = .erased := by native_decide
-example : selectAction ⟨true, true, false, true, true⟩ .unknown = .erased := by native_decide
-example : selectAction ⟨true, true, true, false, true⟩ .unknown = .erased := by native_decide
-example : selectAction ⟨true, true, true, true, false⟩ .unknown = .erased := by native_decide
+example : selectAction ⟨true, true, true, true, true⟩ .changed = .specialized := by decide
+example : selectAction ⟨true, true, true, true, true⟩ .unchanged = .erased := by decide
+example : selectAction ⟨true, true, true, true, true⟩ .unknown = .needsSubstitution := by decide
+example : selectAction ⟨false, true, true, true, true⟩ .unknown = .erased := by decide
+example : selectAction ⟨true, false, true, true, true⟩ .unknown = .erased := by decide
+example : selectAction ⟨true, true, false, true, true⟩ .unknown = .erased := by decide
+example : selectAction ⟨true, true, true, false, true⟩ .unknown = .erased := by decide
+example : selectAction ⟨true, true, true, true, false⟩ .unknown = .erased := by decide
 
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
     ⟨true, true, true, true, true, .changed⟩).action = .specialized := by native_decide

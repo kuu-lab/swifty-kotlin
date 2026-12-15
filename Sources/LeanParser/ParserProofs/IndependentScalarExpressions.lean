@@ -261,18 +261,19 @@ theorem traversal_closure_instances :
     rawReachableIndexes traversalProbeNodes [1] = [1, 2] ∧
     rawReachableIndexes traversalProbeNodes [2] = [2] ∧
     reachableIndexes traversalProbeNodes [0] = [0, 1, 2] := by
-  native_decide
+  simp [reachableIndexes, rawReachableIndexes, traversalFuel, totalChildCount, traverseFast, traversalProbeNodes]
+  decide
 
 theorem binary_operator_boundary_instances :
     validNode ⟨.binary, 0, 0, 14, false, false, false, false, false, []⟩ = true ∧
     validNode ⟨.binary, 0, 0, 15, false, false, false, false, false, []⟩ = false := by
-  native_decide
+  decide
 
 theorem local_decl_boundary_instances :
     validNode ⟨.localDecl, 0, 0, 0, false, false, true, false, false, []⟩ = true ∧
     validNode ⟨.localDecl, 0, 0, 0, true, false, true, false, false, []⟩ = false ∧
     validNode ⟨.localDecl, 0, 0, 0, false, true, true, false, false, []⟩ = false ∧
     validNode ⟨.localDecl, 0, 0, 0, false, false, false, false, false, []⟩ = false := by
-  native_decide
+  decide
 
 end ParserProofs.IndependentScalarExpressions
