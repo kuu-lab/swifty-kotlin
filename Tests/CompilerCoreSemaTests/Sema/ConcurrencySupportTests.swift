@@ -411,7 +411,7 @@ struct WorkerExecuteReceiverTests {
             includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 4, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
     }
@@ -438,7 +438,7 @@ struct WorkerExecuteReceiverTests {
             includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0430" })
     }
@@ -468,7 +468,7 @@ struct WorkerExecuteReceiverTests {
             includeStdlib: true,
             allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0430")
     }

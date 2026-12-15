@@ -1,7 +1,7 @@
 import ParserProofs.LSPDiagnostics
 import Init.Omega
 import Init
-import Std.Data.HashSet.Basic
+import Std.Data.HashSet.Lemmas
 import ParserProofs.GeneratedEnumCodes
 
 set_option warningAsError true
@@ -141,14 +141,12 @@ def swiftIntNegativeLimit : Nat := 9223372036854775808
 def scanSlotMagnitude (bytes : ByteInput) (pos finish limit accumulated : Nat) : Nat → Option Nat
   | 0 => none
   | fuel + 1 =>
-    if pos < finish then
-      match decimalDigitValue (bytes.read pos).toNat with
-      | none => none
-      | some digit =>
-        if accumulated > (limit - digit) / 10 then
-          none
-        else
-          scanSlotMagnitude bytes (pos + 1) finish limit (accumulated * 10 + digit) fuel
+    if pos < finish then do
+      let digit ← decimalDigitValue (bytes.read pos).toNat
+      if accumulated > (limit - digit) / 10 then
+        none
+      else
+        scanSlotMagnitude bytes (pos + 1) finish limit (accumulated * 10 + digit) fuel
     else
       some accumulated
 
@@ -313,22 +311,22 @@ theorem lfEmpty_arguments_are_valid :
 theorem lfConsecutive_pairs_are_extracted_once_in_order :
     lfPlan [lfBytes "a.o", lfForceLoadFlag, lfBytes "/a.a", lfForceLoadFlag, lfBytes "/b.a", lfBytes "-dead_strip"] =
       ⟨true, [lfBytes "/a.a", lfBytes "/b.a"], [lfBytes "a.o", lfBytes "-dead_strip"]⟩ := by
-  native_decide
+  decide +kernel
 
 theorem lfTrailing_flag_is_invalid_but_kept :
     lfPlan [lfBytes "a.o", lfForceLoadFlag] =
       ⟨false, [], [lfBytes "a.o", lfForceLoadFlag]⟩ := by
-  native_decide
+  decide +kernel
 
 theorem lfRelative_pair_is_invalid_and_removed :
     lfPlan [lfForceLoadFlag, lfBytes "relative.a", lfBytes "-dead_strip"] =
       ⟨false, [], [lfBytes "-dead_strip"]⟩ := by
-  native_decide
+  decide +kernel
 
 theorem lfNon_pair_arguments_keep_input_order :
     lfPlan [lfBytes "one.o", lfBytes "-Xlinker", lfBytes "-dead_strip", lfBytes "-o", lfBytes "out"] =
       ⟨true, [], [lfBytes "one.o", lfBytes "-Xlinker", lfBytes "-dead_strip", lfBytes "-o", lfBytes "out"]⟩ := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.LinkerForceLoadPlan
 
@@ -368,7 +366,7 @@ theorem first_output_option_controls_acceptance :
       (["-o", "other", "-o", "marker"].map lfBytes) = false ∧
     outputFollowsFirstOption (lfBytes "marker")
       (["-o", "marker", "-o", "other"].map lfBytes) = true := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.LinkerArgumentShape
 
@@ -473,25 +471,25 @@ theorem ltWhitespace_splits_only_outside_quotes :
     ltTokenize (ltBytes "a b") = some [ltBytes "a", ltBytes "b"] ∧
     ltTokenize (ltBytes "'a b'") = some [ltBytes "a b"] ∧
     ltTokenize (ltBytes "\"a b\"") = some [ltBytes "a b"] := by
-  native_decide
+  decide +kernel
 
 theorem ltEmpty_and_adjacent_quotes_are_preserved :
     ltTokenize (ltBytes "''") = some [[]] ∧
     ltTokenize (ltBytes "\"\"") = some [[]] ∧
     ltTokenize (ltBytes "'a'\"b\"") = some [ltBytes "ab"] := by
-  native_decide
+  decide +kernel
 
 theorem ltBackslash_state_dependence :
     ltTokenize (ltBytes "'\\x'") = some [ltBytes "\\x"] ∧
     ltTokenize (ltBytes "\"\\x\"") = some [ltBytes "x"] ∧
     ltTokenize (ltBytes "\\x") = some [ltBytes "x"] := by
-  native_decide
+  decide +kernel
 
 theorem ltTerminal_error_examples :
     ltTokenize (ltBytes "'unfinished") = none ∧
     ltTokenize (ltBytes "\"unfinished") = none ∧
     ltTokenize (ltBytes "unfinished\\") = none := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.LinkerArgumentTokenize
 
@@ -612,7 +610,7 @@ theorem first_target_order_survives_copy_and_throw_duplicates :
       .virtualCall (some 4) (some 15),
       .copy 12
     ] = [4, 9, 12, 15] := by
-  native_decide
+  simp [plan, assignedTargets, appendFirst]
 
 theorem assignment_targets_preserve_duplicates_within_instruction :
     assignedTargets (.call (some 4) (some 4)) = [4, 4] := rfl
@@ -764,7 +762,7 @@ theorem nmCombining_character_uses_supplied_character_count :
       signature := asciiBytes "_"
     } = asciiBytes "_KK_M__1é__" ++ asciiBytes (nativeNameManglingSymbolCode symbolKindFunction)
       ++ asciiBytes "___" := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.NativeNameMangling
 

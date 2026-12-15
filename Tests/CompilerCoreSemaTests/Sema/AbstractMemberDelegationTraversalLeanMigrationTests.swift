@@ -76,7 +76,7 @@ struct AbstractMemberDelegationTraversalLeanMigrationTests {
     @Test
     func delegatedMutableMapCoversMapParentAndSuperclassDelegation() throws {
         let ctx = try semaContext()
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 1, "Got: \(abstractErrors)")
         #expect(abstractErrors.first?.message.contains("missing") == true)
     }
@@ -84,7 +84,7 @@ struct AbstractMemberDelegationTraversalLeanMigrationTests {
     @Test
     func inheritedDiamondAndRepeatedDelegationOnlyReportUnrelatedMissingMember() throws {
         let ctx = try semaContext()
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 1, "Got: \(abstractErrors)")
         #expect(abstractErrors.first?.message.contains("missing") == true)
     }

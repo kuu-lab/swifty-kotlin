@@ -37,11 +37,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = [dependency.path, stdlib.path]
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", consumer)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "SESSION\nsession\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", consumer)], classpath: classpath, expected: "SESSION\nsession\n")
         }
     }
 }

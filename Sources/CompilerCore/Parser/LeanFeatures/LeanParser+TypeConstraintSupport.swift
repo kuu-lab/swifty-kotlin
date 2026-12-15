@@ -532,23 +532,23 @@ extension LeanParser {
     }()
 
     static func signatureVarianceScalar(
-        kind: UInt8,
-        declVariance: UInt8,
+        kind: LeanBindings.ArgKind,
+        declVariance: LeanBindings.Variance,
         parameterPosition: Bool,
         suppressed: Bool,
         argumentFinal: Bool,
         forcedWildcard: Bool
-    ) -> UInt8? {
+    ) -> LeanBindings.SigPrefix? {
         signatureVarianceScalarBinding?.call(
             SignatureVarianceInput(
                 kind: kind,
                 declVariance: declVariance,
-                parameterPosition: parameterPosition ? 1 : 0,
-                suppressed: suppressed ? 1 : 0,
-                argumentFinal: argumentFinal ? 1 : 0,
-                forcedWildcard: forcedWildcard ? 1 : 0
+                parameterPosition: parameterPosition,
+                suppressed: suppressed,
+                argumentFinal: argumentFinal,
+                forcedWildcard: forcedWildcard
             )
-        )?.tag
+        )?.sigPrefix
     }
 }
 
@@ -559,8 +559,18 @@ extension LeanParser {
         SuspendConversionScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func suspendConversionDecision(targetIsSuspendFunction: UInt8, kind: UInt8, isSuspend: UInt8, nonNull: UInt8) -> UInt8? {
-        suspendConversionScalarBinding?.call(SuspendConversionInput(targetIsSuspendFunction: targetIsSuspendFunction, kind: kind, isSuspend: isSuspend, nonNull: nonNull))?.tag
+    static func suspendConversionDecision(
+        targetIsSuspendFunction: Bool,
+        kind: UInt8,
+        isSuspend: Bool,
+        nonNull: Bool
+    ) -> LeanBindings.ConversionDecision? {
+        suspendConversionScalarBinding?.call(SuspendConversionInput(
+            targetIsSuspendFunction: targetIsSuspendFunction,
+            kind: kind,
+            isSuspend: isSuspend,
+            nonNull: nonNull
+        ))?.decision
     }
 }
 

@@ -75,7 +75,7 @@ struct InapplicableMemberExtensionResolutionTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 2)
+            #expect(ctx.errorDiagnostics.count == 2)
         }
     }
 
@@ -362,7 +362,7 @@ struct NonCallablePropertyCallShadowingTests {
     ])
     func privateNonCallableMemberPropertyDoesNotReportPrivateAccessOnCall(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        let codes = ctx.errorDiagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-0024"), "\(ctx.diagnostics.diagnostics)")
         #expect(!codes.contains("KSWIFTK-SEMA-0040"), "\(ctx.diagnostics.diagnostics)")
     }
@@ -376,7 +376,7 @@ struct NonCallablePropertyCallShadowingTests {
     ])
     func privateCallableMemberPropertyStillReportsPrivateAccessOnCall(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        let codes = ctx.errorDiagnostics.map(\.code)
         #expect(codes.contains("KSWIFTK-SEMA-0040"), "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -562,7 +562,7 @@ struct ComparisonOperatorChainingTests {
 
         let ctx = try #require(context)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 4, "Expected only the four relational chains to fail, got: \(errors)")
     }
 }

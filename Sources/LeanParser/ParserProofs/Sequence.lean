@@ -575,51 +575,51 @@ namespace ParserProofs.SequenceProvenanceFacts
 -- `sequenceSourceObject`, bit 12 `listIterator`, bit 16 `sequenceType`.
 
 /-- A lone runtime-box fact is decisive. -/
-example : representation (1 <<< 4) = .runtimeBox := by native_decide
+example : representation (1 <<< 4) = .runtimeBox := by decide
 
 /-- A lone source-object fact is decisive. -/
-example : representation (1 <<< 5) = .sourceObject := by native_decide
+example : representation (1 <<< 5) = .sourceObject := by decide
 
 /-- A statically Sequence-typed value of unknown origin stays unknown even
     though the static bit is set. -/
-example : representation (1 <<< 16) = .unknown := by native_decide
+example : representation (1 <<< 16) = .unknown := by decide
 
 /-- A lone unrelated runtime fact (here `listIterator`, bit 12) is positive
     evidence against Sequence. -/
-example : representation (1 <<< 12) = .notSequence := by native_decide
+example : representation (1 <<< 12) = .notSequence := by decide
 
 /-- A lone static collection fact (here `list`, bit 0) is positive evidence
     against Sequence. -/
-example : representation (1 <<< 0) = .notSequence := by native_decide
+example : representation (1 <<< 0) = .notSequence := by decide
 
 /-- The empty input carries no evidence either way. -/
-example : representation 0 = .unknown := by native_decide
+example : representation 0 = .unknown := by decide
 
 /-- The contradictory pair produced by a branch merge is unknown, and
     resolution drops it to the empty mask. -/
 example :
     representation ((1 <<< 4) ||| (1 <<< 5)) = .unknown ∧
-    resolveProvenance ((1 <<< 4) ||| (1 <<< 5)) = 0 := by native_decide
+    resolveProvenance ((1 <<< 4) ||| (1 <<< 5)) = 0 := by decide
 
 /-- Provenance mixed with an unrelated runtime fact is unknown on both the
     box and the source-object side. -/
 example :
     representation ((1 <<< 4) ||| (1 <<< 12)) = .unknown ∧
-    representation ((1 <<< 5) ||| (1 <<< 12)) = .unknown := by native_decide
+    representation ((1 <<< 5) ||| (1 <<< 12)) = .unknown := by decide
 
 /-- Provenance wins over static evidence: a runtime box that is also
     statically Sequence-typed is still a decisive box. -/
-example : representation ((1 <<< 4) ||| (1 <<< 16)) = .runtimeBox := by native_decide
+example : representation ((1 <<< 4) ||| (1 <<< 16)) = .runtimeBox := by decide
 
 /-- A static `.sequenceType` shadowed by other static facts stays unknown:
     the static bit 16 dominates the static-type axis. -/
-example : representation ((1 <<< 16) ||| (1 <<< 0)) = .unknown := by native_decide
+example : representation ((1 <<< 16) ||| (1 <<< 0)) = .unknown := by decide
 
 /-- Resolution of a clashing union preserves every unrelated fact: the
     merged `listIterator` evidence survives and decides `notSequence`. -/
 example :
     representation (resolveProvenance ((1 <<< 4) ||| (1 <<< 5) ||| (1 <<< 12))) = .notSequence := by
-  native_decide
+  decide
 
 /-- The seeded-union scenario end to end: two branches copy a runtime box
     and a source object into one slot; the union is contradictory, resolution
@@ -628,10 +628,10 @@ example :
     let union := (1 <<< 4) ||| (1 <<< 5)
     representation union = .unknown ∧
     resolveProvenance union = 0 ∧
-    representation (resolveProvenance union) = representation 0 := by native_decide
+    representation (resolveProvenance union) = representation 0 := by decide
 
 /-- Resolution is transparent for every mask without a clash. -/
-example : resolveProvenance ((1 <<< 4) ||| (1 <<< 16)) = (1 <<< 4) ||| (1 <<< 16) := by native_decide
+example : resolveProvenance ((1 <<< 4) ||| (1 <<< 16)) = (1 <<< 4) ||| (1 <<< 16) := by decide
 
 end ParserProofs.SequenceProvenanceFacts
 
@@ -681,10 +681,9 @@ def asciiBytes (text : String) : List UInt8 := text.toUTF8.data.toList
 def splitNames : List UInt8 → Option (List UInt8 × List UInt8)
   | [] => none
   | 0 :: rest => some ([], rest)
-  | byte :: rest =>
-    match splitNames rest with
-    | some (head, tail) => some (byte :: head, tail)
-    | none => none
+  | byte :: rest => do
+    let (head, tail) ← splitNames rest
+    some (byte :: head, tail)
 
 def terminalBySimpleName (name : List UInt8) : Option Terminal :=
   if name == asciiBytes "first" then some .first
@@ -706,14 +705,12 @@ def terminalByFQName (name : List UInt8) : Option Terminal :=
   else if name == asciiBytes "kotlin.sequences.count" || name == asciiBytes "kotlin.collections.count" then some .count
   else none
 
-def terminalForInput (input : Input) : Option Terminal :=
-  match splitNames input.names with
-  | none => none
-  | some (calleeName, declarationFQName) =>
-    if input.hasResolvedSymbol then
-      if input.isFunctionSymbol then terminalByFQName declarationFQName else none
-    else
-      terminalBySimpleName calleeName
+def terminalForInput (input : Input) : Option Terminal := do
+  let (calleeName, declarationFQName) ← splitNames input.names
+  if input.hasResolvedSymbol then
+    if input.isFunctionSymbol then terminalByFQName declarationFQName else none
+  else
+    terminalBySimpleName calleeName
 
 def decide (input : Input) : Decision :=
   if input.sourceBackedSymbol && input.hasReceiver && input.receiver != .runtimeBox then

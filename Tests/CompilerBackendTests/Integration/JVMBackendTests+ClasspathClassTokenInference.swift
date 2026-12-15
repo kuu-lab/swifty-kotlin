@@ -42,10 +42,7 @@ extension JVMBackendTests {
                 println(services.castService("alarm", Services.Alarm::class.java).ring())
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "ring\nring\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "ring\nring\n")
         }
     }
 }

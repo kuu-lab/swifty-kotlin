@@ -141,7 +141,7 @@ struct NullableReceiverEqualsTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Expected one nullable-receiver error, got: \(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0026", "Unexpected diagnostics: \(errors)")
     }
@@ -187,7 +187,7 @@ struct NullableReceiverToStringTests {
             // The diagnostics below are the assertion for this regression.
         }
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Nullable String and null-literal toString() should resolve, got: \(errors)"
@@ -389,9 +389,7 @@ struct NullableLocalIncrementAssignmentTypeTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0303", atLeast: true)], includeStdlib: true)
 
-        let incrementAssignmentErrors = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0303"
-        }
+        let incrementAssignmentErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0303")
         #expect(incrementAssignmentErrors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
 }

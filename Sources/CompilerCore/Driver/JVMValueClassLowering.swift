@@ -7,6 +7,28 @@ private struct JVMValueClassInfo {
     let sourceField: JVMField
 }
 
+private enum JVMValueClassConversionPlan: UInt8 {
+    case identity = 0
+    case box = 1
+    case boxWithNullGuard = 2
+    case unbox = 3
+    case unboxWithNullGuard = 4
+    case ordinary = 5
+
+    private static let binding = JVMValueClassConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
+
+    static func select(source: JVMValueType, target: JVMValueType, sourceHasCarrier: Bool, targetHasCarrier: Bool) -> Self {
+        let input = JVMValueClassConversionInput(
+            sameType: source == target ? 1 : 0,
+            sourceHasCarrier: sourceHasCarrier ? 1 : 0,
+            targetHasCarrier: targetHasCarrier ? 1 : 0,
+            sourceNullable: source.isNullable ? 1 : 0,
+            targetNullable: target.isNullable ? 1 : 0
+        )
+        return requireLeanResult(binding?.call(input).flatMap { Self(rawValue: $0.code) })
+    }
+}
+
 extension JVMProgramBuilder {
     func lowerValueClasses(_ input: JVMProgram) throws -> JVMProgram {
         var output = input
@@ -45,40 +67,48 @@ extension JVMProgramBuilder {
             valueSignatures[plan.name] = (try signatureType(semantic), try signatureType(semantic, parameterPosition: true), plan.declaration!.typeParams.map { context.interner.resolve($0.name) })
         }
         var resolvedSignatures: Set<String> = []
-        func resolveSignature(_ name: String) {
+        func resolveSignature(_ name: String) throws {
             guard resolvedSignatures.insert(name).inserted, let info = values[name],
                   info.sourceField.type.descriptor != info.underlying.descriptor,
                   let inner = info.sourceField.type.referenceName, values[inner] != nil else { return }
-            resolveSignature(inner)
+            try resolveSignature(inner)
             let logical = valueSignatures[name]!
             var result = rawFunction(name, name: "$signature", parameters: [], result: info.sourceField.type, access: 9, locals: [], instructions: [])
             result.genericSignature = "()" + logical.underlying
             let reference = JVMFunctionReference(name: "$signature", parameters: [], result: info.underlying)
-            let outputSignature = adaptedValueSignature(result, reference: reference, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst(2)) } ?? info.underlying.descriptor
+            let outputSignature = try adaptedValueSignature(result, reference: reference, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst(2)) } ?? info.underlying.descriptor
             var input = rawFunction(name, name: "$signature", parameters: [info.sourceField.type], result: .unit, access: 9, locals: [], instructions: [])
             input.genericSignature = "(" + logical.underlying + ")V"
             let inputRef = JVMFunctionReference(name: "$signature", parameters: [info.underlying], result: .unit)
-            let inputSignature = adaptedValueSignature(input, reference: inputRef, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst().dropLast(2)) } ?? info.underlying.descriptor
+            let inputSignature = try adaptedValueSignature(input, reference: inputRef, receiverOffset: 0, values: valueSignatures).map { String($0.dropFirst().dropLast(2)) } ?? info.underlying.descriptor
             valueSignatures[name] = (outputSignature, inputSignature, logical.parameters)
         }
-        for name in values.keys { resolveSignature(name) }
+        for name in values.keys { try resolveSignature(name) }
         func importedCarrier(_ type: JVMValueType) -> JVMValueType? {
             guard !type.isNullable else { return nil }
             return context.jvmImports?.importedValueCarrier(for: type)
         }
-        func physical(_ type: JVMValueType) -> JVMValueType {
-            guard let name = type.referenceName, let value = values[name] else {
-                return importedCarrier(type) ?? type
+        func valueClassCarrier(_ type: JVMValueType) -> (owner: String, underlying: JVMValueType, physical: JVMValueType)? {
+            guard let name = type.referenceName else { return nil }
+            guard let value = values[name] else {
+                guard let carrier = importedCarrier(type), carrier != type else { return nil }
+                return (name, carrier, carrier)
             }
+            let representation: JVMValueType
             switch LeanValueClassCarrierPlanner.authoritativeChoice(
                 nullable: type.isNullable,
                 underlyingIsReference: value.underlying.referenceName != nil,
                 underlyingIsNullable: value.underlying.isNullable
             ) {
-            case .eraseUnderlying: return value.underlying
-            case .nullableReferenceUnderlying: return .reference(value.underlying.referenceName!, nullable: true)
-            case .keepBoxed: return type
+            case .eraseUnderlying: representation = value.underlying
+            case .nullableReferenceUnderlying: representation = .reference(value.underlying.referenceName!, nullable: true)
+            case .keepBoxed: return nil
             }
+            guard representation != type else { return nil }
+            return (name, value.underlying, representation)
+        }
+        func physical(_ type: JVMValueType) -> JVMValueType {
+            valueClassCarrier(type)?.physical ?? type
         }
         func unsignedResult(_ type: JVMValueType) -> JVMSuspendValueResult? {
             guard case let .unsignedArray(_, nullable) = type else { return nil }
@@ -100,46 +130,52 @@ extension JVMProgramBuilder {
             return b
         }
         func convert(_ source: JVMValue, to target: JVMValueType, b: JVMFunctionBuilder) throws -> JVMValue {
-            if source.type == target { return source }
-            let targetCarrier = physical(target)
-            if let name = target.referenceName, targetCarrier != target,
-               let carrier = values[name]?.underlying ?? importedCarrier(target) {
-                let method = JVMForeignMethod(owner: name, name: "box-impl", descriptor: "(" + carrier.descriptor + ")L" + name + ";", parameters: [carrier], result: .reference(name, nullable: false), isStatic: true, isInterface: false, isAbstract: false)
-                let result = try b.value(target)
-                let end = b.label()
-                if target.isNullable {
-                    let check = try b.value(.boolean), null = try b.constant(.null, source.type), nonnull = b.label()
-                    b.instructions += [.referenceCompare(.equal, source, null, check), .jumpIfFalse(check, nonnull), .constant(.null, result)]
-                    b.jump(end); b.mark(nonnull)
-                }
-                b.instructions.append(.foreignCall(method, receiver: nil, arguments: [try b.convert(source, to: carrier)], result: result))
-                if target.isNullable { b.mark(end) }
-                return result
+            let isIdentity = source.type == target
+            let sourceCarrier = isIdentity ? nil : valueClassCarrier(source.type)
+            let targetCarrier = isIdentity ? nil : valueClassCarrier(target)
+            let plan = JVMValueClassConversionPlan.select(
+                source: source.type, target: target,
+                sourceHasCarrier: sourceCarrier != nil, targetHasCarrier: targetCarrier != nil
+            )
+
+            func guardNull(result: JVMValue, end: Int) throws {
+                let check = try b.value(.boolean), null = try b.constant(.null, source.type), nonnull = b.label()
+                b.instructions += [.referenceCompare(.equal, source, null, check), .jumpIfFalse(check, nonnull), .constant(.null, result)]
+                b.jump(end); b.mark(nonnull)
             }
-            if let name = source.type.referenceName, physical(source.type) != source.type,
-               let carrier = values[name]?.underlying ?? importedCarrier(source.type) {
+
+            switch plan {
+            case .identity:
+                return source
+            case .box, .boxWithNullGuard:
+                let (name, carrier, _) = requireLeanResult(targetCarrier)
+                let method = JVMForeignMethod(owner: name, name: "box-impl", descriptor: "(" + carrier.descriptor + ")L" + name + ";", parameters: [carrier], result: .reference(name, nullable: false), isStatic: true, isInterface: false, isAbstract: false)
                 let result = try b.value(target), end = b.label()
-                if source.type.isNullable {
-                    let check = try b.value(.boolean), null = try b.constant(.null, source.type), nonnull = b.label()
-                    b.instructions += [.referenceCompare(.equal, source, null, check), .jumpIfFalse(check, nonnull), .constant(.null, result)]
-                    b.jump(end); b.mark(nonnull)
-                }
+                if plan == .boxWithNullGuard { try guardNull(result: result, end: end) }
+                b.instructions.append(.foreignCall(method, receiver: nil, arguments: [try b.convert(source, to: carrier)], result: result))
+                if plan == .boxWithNullGuard { b.mark(end) }
+                return result
+            case .unbox, .unboxWithNullGuard:
+                let (name, carrier, _) = requireLeanResult(sourceCarrier)
+                let result = try b.value(target), end = b.label()
+                if plan == .unboxWithNullGuard { try guardNull(result: result, end: end) }
                 let method = JVMForeignMethod(owner: name, name: "unbox-impl", descriptor: "()" + carrier.descriptor, parameters: [], result: carrier, isStatic: false, isInterface: false, isAbstract: false)
                 b.instructions.append(.foreignCall(method, receiver: source, arguments: [], result: result))
-                if source.type.isNullable { b.mark(end) }
+                if plan == .unboxWithNullGuard { b.mark(end) }
                 return result
+            case .ordinary:
+                return try b.convert(source, to: target)
             }
-            return try b.convert(source, to: target)
         }
         func hidden(_ original: JVMFunction) -> JVMFunction {
             var f = original; f.isSynthetic = true; f.access = (f.access ?? (f.isPrivate ? 10 : 9)) | 0x1000
             return f
         }
-        func finish(_ b: JVMFunctionBuilder, original: JVMFunction, reference: JVMFunctionReference, offset: Int = 0) -> JVMFunction {
+        func finish(_ b: JVMFunctionBuilder, original: JVMFunction, reference: JVMFunctionReference, offset: Int = 0) throws -> JVMFunction {
             var result = original; result.reference = reference; result.locals = b.locals; result.instructions = b.instructions
             result.handlers = b.handlers; result.parameterCount = reference.parameters.count + (b.isStaticBody ? 0 : 1)
             result.access = (original.access ?? (original.isPrivate ? 2 : 1)) & ~UInt16(0x0408) | (b.isStaticBody ? 8 : 0)
-            result.genericSignature = adaptedValueSignature(original, reference: reference, receiverOffset: offset, values: valueSignatures); result.metadataParameterOffset = offset
+            result.genericSignature = try adaptedValueSignature(original, reference: reference, receiverOffset: offset, values: valueSignatures); result.metadataParameterOffset = offset
             result.sourceName = original.sourceName ?? original.reference.name
             if offset > 0 {
                 result.parameterAnnotations = Array(repeating: [], count: offset) + original.parameterAnnotations
@@ -251,7 +287,7 @@ extension JVMProgramBuilder {
                 b.instructions.append(.foreignCall(target, receiver: receiver, arguments: args, result: returned))
                 b.instructions.append(.returnValue(try returned.map { try convert($0, to: result, b: b) }))
             }
-            var adapter = finish(b, original: original, reference: physicalRef, offset: ownValue != nil && !isStatic ? 1 : 0)
+            var adapter = try finish(b, original: original, reference: physicalRef, offset: ownValue != nil && !isStatic ? 1 : 0)
             if original.isSuspend, ref.result.referenceName != nil,
                physical(ref.result) != ref.result, physical(ref.result).referenceName != nil {
                 adapter.suspendValueResult = JVMSuspendValueResult(boxed: ref.result, underlying: physical(ref.result))
@@ -445,7 +481,7 @@ extension JVMProgramBuilder {
                     if !isDefault {
                         let returnSignature = info.underlying.referenceName?.hasPrefix("[") == true ? info.underlying.descriptor : valueSignatures[info.name]!.underlying
                         let virtual = JVMFunctionReference(name: name, parameters: params, result: .unit)
-                        let adapted = adaptedValueSignature(source, reference: virtual, receiverOffset: 0, values: valueSignatures)
+                        let adapted = try adaptedValueSignature(source, reference: virtual, receiverOffset: 0, values: valueSignatures)
                         if let adapted, let close = adapted.lastIndex(of: ")") {
                             factory.genericSignature = (output.classes[i].typeParameters.isEmpty ? "" : "<" + output.classes[i].typeParameters.map(\.signature).joined() + ">") + String(adapted[...close]) + (returnSignature.hasPrefix("T") ? info.underlying.descriptor : returnSignature)
                         }

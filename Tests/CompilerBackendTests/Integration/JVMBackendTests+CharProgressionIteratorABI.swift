@@ -37,16 +37,7 @@ extension JVMBackendTests {
             #expect(own.stdout == "a\nb\nc\nd\nx\n")
             #expect(own.stderr.isEmpty)
 
-            let officialClasspathApp = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: "official-classpath-app.jar",
-                classpath: officialRuntime.components(separatedBy: ":")
-            )
-            try #require(officialClasspathApp.1 == 0, "\(officialClasspathApp.2.map(\.message))")
-            let officialClasspathRun = try java(["-cp", officialClasspathApp.0.path + ":" + officialRuntime, "MainKt"])
-            #expect(officialClasspathRun.stdout == "a\nb\nc\nd\nx\n")
-            #expect(officialClasspathRun.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: "official-classpath-app.jar", classpath: officialRuntime.components(separatedBy: ":"), expected: "a\nb\nc\nd\nx\n", expectEmptyStderr: true)
         }
     }
 }

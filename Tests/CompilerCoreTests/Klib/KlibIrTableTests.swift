@@ -5,53 +5,69 @@ import Testing
 @Suite
 struct KlibIrTableTests {
 
-    private static func legacyReadInt32(_ bytes: [UInt8], at offset: Int) -> Result<Int32, KlibFormatError> {
-        guard offset >= 0, bytes.count >= 4, offset <= bytes.count - 4 else {
-            return .failure(.corruptChunk("truncated Int32 at offset \(offset)"))
-        }
-        return .success(Int32(bitPattern: UInt32(bytes[offset]) << 24
-            | UInt32(bytes[offset + 1]) << 16
-            | UInt32(bytes[offset + 2]) << 8
-            | UInt32(bytes[offset + 3])))
+    private static func declarationWords(_ words: [Int32]) -> [UInt8] {
+        var bytes: [UInt8] = []
+        for word in words { appendInt32(&bytes, word) }
+        return bytes
     }
 
     @Test
-    func readInt32MatchesLegacyKnownVectors() throws {
-        let vectors: [([UInt8], Int32)] = [
-            ([0x00, 0x00, 0x00, 0x00], 0),
-            ([0x01, 0x23, 0x45, 0x67], 0x0123_4567),
-            ([0xFE, 0xDC, 0xBA, 0x99], -0x0123_4567),
-            ([0xFF, 0xFF, 0xFF, 0xFF], -1),
-            ([0x7F, 0xFF, 0xFF, 0xFF], .max),
-            ([0x80, 0x00, 0x00, 0x00], .min),
-        ]
-        for (word, value) in vectors {
-            for (bytes, offset) in [(word, 0), ([0xAB] + word, 1), ([0xAB] + word + [0xCD], 1)] {
-                let legacy = Self.legacyReadInt32(bytes, at: offset)
-                #expect(legacy == .success(value))
-                try checkInt32(bytes, at: offset, against: legacy)
+    func declarationRowHonorsSignedCountsAndSliceBounds() throws {
+        let empty = Self.declarationWords([0])
+        #expect(try KlibIrDeclarationTable(bytes: empty).count == 0)
+        for (start, end) in [(-1, 4), (0, 5), (1, 4), (4, 3), (0, -1), (Int.max, Int.max)] {
+            #expect(throws: KlibFormatError.corruptChunk("truncated declaration header")) {
+                _ = try KlibIrDeclarationTable(bytes: empty, at: start, end: end)
+            }
+        }
+        for count in [Int32.min, -1, 1, Int32.max] {
+            #expect(throws: KlibFormatError.corruptChunk("invalid declaration count \(count)")) {
+                _ = try KlibIrDeclarationTable(bytes: Self.declarationWords([count]))
             }
         }
     }
 
     @Test
-    func readInt32MatchesLegacyTruncationAndOffsets() throws {
-        let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
-        for available in 0 ..< bytes.count {
-            let prefix = Array(bytes.prefix(available))
-            try checkInt32(prefix, at: 0, against: Self.legacyReadInt32(prefix, at: 0))
+    func declarationCoordinatesRespectHeaderAndEndExclusiveLimit() throws {
+        for (offset, size): (Int32, Int32) in [(-1, 0), (15, 0), (17, 0), (16, -1), (16, 1), (16, .max)] {
+            let bytes = Self.declarationWords([1, -7, offset, size]) + [0xAA]
+            #expect(throws: KlibFormatError.corruptChunk("declaration -7 coordinates out of bounds")) {
+                _ = try KlibIrDeclarationTable(bytes: bytes, end: 16)
+            }
         }
-        for offset in [Int.min, -1, 1, 2, 3, 4, 5, Int.max] {
-            try checkInt32(bytes, at: offset, against: Self.legacyReadInt32(bytes, at: offset))
+        let bytes = Self.declarationWords([1, .min, 16, 0])
+        let table = try KlibIrDeclarationTable(bytes: bytes)
+        #expect(try table.element(.min).isEmpty)
+    }
+
+    @Test
+    func declarationCoordinatesAreCheckedBeforeDuplicateIds() {
+        let prefix = Self.declarationWords([2, -2, 28, 0, -2])
+        #expect(throws: KlibFormatError.corruptChunk("duplicate declaration id -2")) {
+            _ = try KlibIrDeclarationTable(bytes: prefix + Self.declarationWords([28, 0]))
+        }
+        #expect(throws: KlibFormatError.corruptChunk("declaration -2 coordinates out of bounds")) {
+            _ = try KlibIrDeclarationTable(bytes: prefix + Self.declarationWords([27, 0]))
         }
     }
 
-    private func checkInt32(_ bytes: [UInt8], at offset: Int, against legacy: Result<Int32, KlibFormatError>) throws {
-        switch legacy {
-        case let .success(value):
-            #expect(try KlibChunkIO.readInt32(bytes, at: offset) == value)
-        case let .failure(error):
-            #expect(throws: error) { _ = try KlibChunkIO.readInt32(bytes, at: offset) }
+    @Test
+    func declarationScanReturnsAllTriplesBeyondBridgeSlack() throws {
+        let count: Int32 = 128
+        var words = [count]
+        for id in 0 ..< count { words += [id, 4 + 12 * count, 1] }
+        let table = try KlibIrDeclarationTable(bytes: Self.declarationWords(words) + [0xAA])
+        #expect(table.count == Int(count))
+        #expect(Array(try table.element(count - 1)) == [0xAA])
+    }
+
+    @Test
+    func readInt32RejectsOutOfRangeOffsets() {
+        let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
+        for offset in [-1, Int.max] {
+            #expect(throws: KlibFormatError.corruptChunk("truncated Int32 at offset \(offset)")) {
+                _ = try KlibChunkIO.readInt32(bytes, at: offset)
+            }
         }
     }
 

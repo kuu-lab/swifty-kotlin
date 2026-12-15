@@ -21,6 +21,6 @@ private def shiftedArrayNode : TypeNode := ⟨annotationMemberTypeNodeKindClass,
 private def shiftedEnumNode : TypeNode := ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 1, 0, 2 * fixedWidth + arrayFq.length, enumFq.length⟩
 private def arrayEnumBytes := encodeNode shiftedArrayNode ++ encodeNode shiftedEnumNode ++ arrayEnumStrings
 
-example : isLegal arrayEnumBytes 2 = true := by native_decide
+example : isLegal arrayEnumBytes 2 = true := by decide +kernel
 
 end ParserProofs.Tests.AnnotationMemberType

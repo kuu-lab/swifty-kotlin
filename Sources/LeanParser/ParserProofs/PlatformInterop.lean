@@ -470,7 +470,7 @@ def retainedIndices (params : List Parameter) (threshold : Option Nat) : List Na
   retainedIndicesFrom params threshold 0
 
 def containsNat (values : List Nat) (needle : Nat) : Bool :=
-  values.any (· == needle)
+  values.contains needle
 
 def stableDefaultIndicesFrom (params : List Parameter) (retained : List Nat) (sourceIndex wrapperIndex : Nat) : Bool :=
   match params with
@@ -543,39 +543,36 @@ def overloadPlans (params : List Parameter) (versionCount : Nat) (includeJvmOver
 def encodePlan (plan : Plan) : List Nat :=
   [if plan.preservesDefaults then 1 else 0, plan.indices.length] ++ plan.indices
 
-def flatten : List (List Nat) → List Nat
-  | [] => []
-  | plan :: rest => plan ++ flatten rest
-
 def encodePlans (plans : List Plan) : List Nat :=
-  [plans.length] ++ flatten (plans.map encodePlan)
+  [plans.length] ++ (plans.map encodePlan).flatten
 
 def encodeOverloadPlans (params : List Parameter) (versionCount : Nat) (includeJvmOverloads : Bool) : List Nat :=
   encodePlans (overloadPlans params versionCount includeJvmOverloads)
 
-theorem unversioned_parameters_are_retained_instance :
-  overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨2,true,false⟩] 2 false =
-    [⟨[0], true⟩, ⟨[0,1], true⟩] := by
-  decide
+theorem invalid_parameters_have_no_plans
+    (params : List Parameter) (versionCount : Nat) (includeJvmOverloads : Bool)
+    (hInvalid : validParameters params = false) :
+    overloadPlans params versionCount includeJvmOverloads = [] := by
+  simp [overloadPlans, hInvalid]
 
-theorem duplicate_indices_prefer_default_preserving_plan_instance :
-  overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩] 1 true =
-    [⟨[0], true⟩] := by
-  decide
+theorem upsertPlan_preserves_length_when_duplicate (plan : Plan) (plans : List Plan)
+    (hDup : (plans.any fun existing => existing.indices == plan.indices) = true) :
+    (upsertPlan plan plans).length = plans.length := by
+  simp [upsertPlan, hDup]
 
-theorem duplicate_jvm_overload_plans_are_unified_instance :
-  overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨2,true,false⟩] 2 true =
-    [⟨[0], true⟩, ⟨[0,1], true⟩] := by
-  decide
+theorem upsertPlan_appends_new_indices (plan : Plan) (plans : List Plan)
+    (hFresh : (plans.any fun existing => existing.indices == plan.indices) = false) :
+    upsertPlan plan plans = plans ++ [plan] := by
+  simp [upsertPlan, hFresh]
 
-theorem shifted_default_positions_reject_version_plan_instance :
-  overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨0,true,false⟩] 1 true =
-    [⟨[0,1], false⟩, ⟨[0], false⟩] := by
-  decide
+theorem jvmPlans_length (params : List Parameter) :
+    (jvmPlans params).length = trailingDefaultCount params := by
+  simp [jvmPlans]
 
-theorem invalid_versioned_vararg_has_no_plans :
-    overloadPlans [⟨1,true,true⟩] 1 false = [] := by
-  decide
+theorem encodeOverloadPlans_head (params : List Parameter) (versionCount : Nat) (includeJvmOverloads : Bool) :
+    (encodeOverloadPlans params versionCount includeJvmOverloads).head? =
+      some (overloadPlans params versionCount includeJvmOverloads).length := by
+  simp [encodeOverloadPlans, encodePlans]
 
 end ParserProofs.IntroducedAtPlans
 
@@ -691,14 +688,17 @@ def compareAt (left right : List VToken) (index : Nat) : Int :=
   | none, some r => -compareToken r (implicitDefault r)
   | none, none => 0
 
+private def compareTrailingRight : List VToken → Int
+  | [] => 0
+  | token :: rest =>
+    let result := -compareToken token (implicitDefault token)
+    if result != 0 then result else compareTrailingRight rest
+
 def compareTokens : List VToken → List VToken → Int
-  | [], [] => 0
+  | [], right => compareTrailingRight right
   | token :: rest, [] =>
     let result := compareToken token (implicitDefault token)
     if result != 0 then result else compareTokens rest []
-  | [], token :: rest =>
-    let result := -compareToken token (implicitDefault token)
-    if result != 0 then result else compareTokens [] rest
   | leftToken :: leftRest, rightToken :: rightRest =>
     let result := compareToken leftToken rightToken
     if result != 0 then result else compareTokens leftRest rightRest
@@ -706,22 +706,39 @@ def compareTokens : List VToken → List VToken → Int
 def compareVersions (left right : List UInt8) : Int :=
   compareTokens (tokenize left) (tokenize right)
 
-theorem equivalent_spellings_instance :
-    compareVersions ("1rc1".toUTF8.data.toList) ("1cr1".toUTF8.data.toList) = 0 ∧
-    compareVersions ("1.0".toUTF8.data.toList) ("1.0.0".toUTF8.data.toList) = 0 ∧
-    compareVersions ("1a".toUTF8.data.toList) ("1alpha".toUTF8.data.toList) = 0 := by
-  native_decide
+private theorem compareBytes_refl (xs : List UInt8) : compareBytes xs xs = 0 := by
+  induction xs with
+  | nil => rfl
+  | cons x rest ih =>
+    simp [compareBytes, ih]
 
-theorem numeric_lengths_do_not_require_fixed_width_instance :
-    compareVersions ("0000000000000000000000000000000000000002".toUTF8.data.toList)
-      ("10".toUTF8.data.toList) = -1 := by
-  native_decide
+theorem compareToken_refl (token : VToken) : compareToken token token = 0 := by
+  cases token with
+  | number ds => simp [compareToken, compareBytes_refl]
+  | qualifier qs => simp [compareToken, compareBytes_refl]
 
-theorem release_rank_order_instance :
-    compareVersions ("1rc1".toUTF8.data.toList) ("1ga".toUTF8.data.toList) = -1 ∧
-    compareVersions ("1beta".toUTF8.data.toList) ("1rc1".toUTF8.data.toList) = -1 ∧
-    compareVersions ("1zz".toUTF8.data.toList) ("1".toUTF8.data.toList) = -1 := by
-  native_decide
+theorem compareTokens_refl (tokens : List VToken) : compareTokens tokens tokens = 0 := by
+  induction tokens with
+  | nil => simp [compareTokens, compareTrailingRight]
+  | cons t rest ih =>
+    simp [compareTokens, compareToken_refl, ih]
+
+theorem compareVersions_refl (version : List UInt8) : compareVersions version version = 0 :=
+  compareTokens_refl (tokenize version)
+
+theorem compareToken_number_shorter_is_less (l r : List UInt8) (hLt : l.length < r.length) :
+    compareToken (.number l) (.number r) = -1 := by
+  have hNe : l.length ≠ r.length := Nat.ne_of_lt hLt
+  simp [compareToken, hNe, hLt]
+
+theorem compareToken_qualifier_rank_order (l r : List UInt8) (hLt : qualifierRank l < qualifierRank r) :
+    compareToken (.qualifier l) (.qualifier r) = -1 := by
+  have hNe : qualifierRank l ≠ qualifierRank r := Nat.ne_of_lt hLt
+  simp [compareToken, hNe, hLt]
+
+theorem compareToken_number_greater_than_qualifier (n q : List UInt8) :
+    compareToken (.number n) (.qualifier q) = 1 ∧
+    compareToken (.qualifier q) (.number n) = -1 := ⟨rfl, rfl⟩
 
 end ParserProofs.IntroducedAtVersion
 
@@ -810,13 +827,23 @@ def selectPlan (kind : CalleeKind) (facts : ReceiverFacts) : Plan :=
     unmarkHOFArgumentsAfterBind := applies
   }
 
-theorem exact_family_spellings_are_recognized_instance :
-    calleeKind (utf8 "elementAt") = .elementAt ∧
-      calleeKind (utf8 "elementAtOrElse") = .elementAtOrElse ∧
-      calleeKind (utf8 "elementAtOrNull") = .elementAtOrNull ∧
-      calleeKind (utf8 "elementAtOr") = .other ∧
-      calleeKind (utf8 "first") = .other := by
-  native_decide
+theorem exact_family_spellings_are_recognized (bytes : List UInt8) :
+    (bytes = utf8 "elementAt" → calleeKind bytes = .elementAt) ∧
+    (bytes = utf8 "elementAtOrElse" → calleeKind bytes = .elementAtOrElse) ∧
+    (bytes = utf8 "elementAtOrNull" → calleeKind bytes = .elementAtOrNull) ∧
+    (bytes ≠ utf8 "elementAt" → bytes ≠ utf8 "elementAtOrElse" → bytes ≠ utf8 "elementAtOrNull" →
+      calleeKind bytes = .other) := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro h; simp [calleeKind, h]
+  · intro h
+    have hNe : utf8 "elementAtOrElse" ≠ utf8 "elementAt" := by native_decide
+    simp [calleeKind, h, hNe]
+  · intro h
+    have hNe1 : utf8 "elementAtOrNull" ≠ utf8 "elementAt" := by native_decide
+    have hNe2 : utf8 "elementAtOrNull" ≠ utf8 "elementAtOrElse" := by native_decide
+    simp [calleeKind, h, hNe1, hNe2]
+  · intro h1 h2 h3
+    simp [calleeKind, h1, h2, h3]
 
 theorem applies_iff_family_and_receiver_eligible (kind : CalleeKind) (facts : ReceiverFacts) :
     (selectPlan kind facts).applies = true ↔
@@ -832,12 +859,13 @@ theorem receiver_eligibility_excludes_sequence_and_requires_collection_or_iterab
   | mk sequence collection iterable argumentCount safeCall =>
       cases sequence <;> cases collection <;> cases iterable <;> simp [receiverEligible]
 
-theorem family_arities_instance :
-    expectedArgumentCount .elementAt = 1 ∧
-      expectedArgumentCount .elementAtOrElse = 2 ∧
-      expectedArgumentCount .elementAtOrNull = 1 ∧
-      expectedArgumentCount .other = 0 := by
-  decide
+theorem family_arities (kind : CalleeKind) :
+    expectedArgumentCount kind =
+      match kind with
+      | .elementAtOrElse => 2
+      | .elementAt | .elementAtOrNull => 1
+      | .other => 0 := by
+  cases kind <;> rfl
 
 theorem arity_acceptance_requires_applicable_exact_count (kind : CalleeKind) (facts : ReceiverFacts) :
     (selectPlan kind facts).arityAccepted = true ↔
@@ -1290,14 +1318,12 @@ def digitValue (radix : Nat) : Nat → Option Nat :=
     so overflowing spellings are invalid rather than arbitrary-precision. -/
 def parseDigits32 (radix : Nat) (accumulated : Nat) : List Nat → Option Nat
   | [] => some accumulated
-  | scalar :: rest =>
-    match digitValue radix scalar with
-    | none => none
-    | some digit =>
-      if accumulated > (4294967295 - digit) / radix then
-        none
-      else
-        parseDigits32 radix (accumulated * radix + digit) rest
+  | scalar :: rest => do
+    let digit ← digitValue radix scalar
+    if accumulated > (4294967295 - digit) / radix then
+      none
+    else
+      parseDigits32 radix (accumulated * radix + digit) rest
 
 def dropLeadingPlus (digits : List Nat) : List Nat :=
   match digits with
@@ -1326,10 +1352,9 @@ def numericEntityValue (body : List Nat) : Option Nat :=
 def validUnicodeScalar (value : Nat) : Bool :=
   value ≤ 0x10FFFF && !(0xD800 ≤ value && value ≤ 0xDFFF)
 
-def numericEntityScalar (body : List Nat) : Option Nat :=
-  match numericEntityValue body with
-  | some value => if validUnicodeScalar value then some value else none
-  | none => none
+def numericEntityScalar (body : List Nat) : Option Nat := do
+  let value ← numericEntityValue body
+  if validUnicodeScalar value then some value else none
 
 def successPlan (scalar next : Nat) : EntityPlan := ⟨.success, scalar, next⟩
 def missingSemicolonPlan (next : Nat) : EntityPlan := ⟨.missingSemicolon, 0, next⟩

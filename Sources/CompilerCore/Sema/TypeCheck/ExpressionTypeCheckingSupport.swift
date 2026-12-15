@@ -367,48 +367,107 @@ extension TypeCheckHelpers {
         sema: SemaModule
     ) -> Bool {
         guard !inferenceParameters.isEmpty else { return false }
-        func contains(_ candidate: TypeID) -> Bool {
-            callableReferenceExpectedTypeHasInferenceParameters(
-                candidate, inferenceParameters: inferenceParameters, sema: sema
-            )
-        }
-        switch sema.types.kind(of: sema.types.makeNonNullable(type)) {
-        case let .typeParam(typeParam):
-            return typeParam.capture == nil && inferenceParameters.contains(typeParam.symbol)
-        case let .classType(classType):
-            return sema.types.allTypeArguments(for: classType).contains { argument in
-                switch argument {
-                case let .invariant(inner), let .out(inner), let .in(inner):
-                    return contains(inner)
-                case .star:
-                    return false
-                }
-            }
-        case let .functionType(functionType):
-            return functionType.contextReceivers.contains(where: contains)
-                || (functionType.receiver.map(contains) ?? false)
-                || functionType.params.contains(where: contains)
-                || contains(functionType.returnType)
-        case let .kClassType(kClassType):
-            return contains(kClassType.argument)
-        case let .intersection(members):
-            return members.contains(where: contains)
-        default:
-            return false
-        }
+        return callableReferenceInferenceContext(
+            type, inferenceParameters: inferenceParameters, types: sema.types, normalize: true
+        ).contains
     }
 
     func postponedCallableReferenceReturnTypeParameter(
         _ type: TypeID?, inferenceParameters: Set<SymbolID>, sema: SemaModule
     ) -> SymbolID? {
-        guard let type, case let .functionType(function) = sema.types.kind(of: type),
-              case let .typeParam(parameter) = sema.types.kind(of: function.returnType),
-              inferenceParameters.contains(parameter.symbol) else { return nil }
-        let inputs = function.contextReceivers + (function.receiver.map { [$0] } ?? []) + function.params
-        guard !inputs.contains(where: { input in
-            inferenceParameters.contains { sema.types.typeContainsTypeParam(input, symbol: $0) }
-        }) else { return nil }
-        return parameter.symbol
+        guard let type, !inferenceParameters.isEmpty else { return nil }
+        let result = callableReferenceInferenceContext(
+            type, inferenceParameters: inferenceParameters, types: sema.types, normalize: false
+        )
+        return UInt32(exactly: result.postponed).map { SymbolID(rawValue: Int32(bitPattern: $0)) }
+    }
+
+    private func callableReferenceInferenceContext(
+        _ type: TypeID, inferenceParameters: Set<SymbolID>, types: TypeSystem, normalize: Bool
+    ) -> CallableReferenceInferenceContextResult {
+        var graph = CallableReferenceTypeGraph(types: types, normalize: normalize)
+        graph.encode(type)
+        let parameters = inferenceParameters.map { UInt64(UInt32(bitPattern: $0.rawValue)) }
+        let result = requireLeanResult(LeanParser.runScan(CallableReferenceInferenceContextInput(
+            words: graph.nodes + graph.children + parameters,
+            nodeWordCount: UInt64(graph.nodes.count),
+            childCount: UInt64(graph.children.count)
+        )))
+        precondition(result.valid, "The bundled Lean library rejected a callable reference type graph.")
+        return result
+    }
+}
+
+private struct CallableReferenceTypeGraph {
+    private enum Kind: UInt64 {
+        case leaf = 0
+        case parameter = 1
+        case capturedParameter = 2
+        case composite = 3
+        case function = 4
+    }
+
+    let types: TypeSystem
+    let normalize: Bool
+    private(set) var nodes: [UInt64] = []
+    private(set) var children: [UInt64] = []
+    private var indices: [TypeID: UInt64] = [:]
+
+    init(types: TypeSystem, normalize: Bool) {
+        self.types = types
+        self.normalize = normalize
+    }
+
+    // Nodes are written after their children. Each composite stores the end of its
+    // child range, and a function stores its return type as the final child.
+    @discardableResult
+    mutating func encode(_ type: TypeID) -> UInt64 {
+        let type = normalize ? types.makeNonNullable(type) : type
+        if let index = indices[type] { return index }
+
+        let kind: Kind
+        let payload: UInt64
+        switch types.kind(of: type) {
+        case let .typeParam(parameter):
+            kind = parameter.capture == nil ? .parameter : .capturedParameter
+            payload = UInt64(UInt32(bitPattern: parameter.symbol.rawValue))
+        case let .classType(classType):
+            kind = .composite
+            payload = encodeChildren(types.allTypeArguments(for: classType).compactMap { argument in
+                switch argument {
+                case let .invariant(inner), let .out(inner), let .in(inner): inner
+                case .star: nil
+                }
+            })
+        case let .functionType(function):
+            kind = .function
+            var components = function.contextReceivers
+            if let receiver = function.receiver { components.append(receiver) }
+            components.append(contentsOf: function.params)
+            components.append(function.returnType)
+            payload = encodeChildren(components)
+        case let .kClassType(kClassType):
+            kind = .composite
+            payload = encodeChildren([kClassType.argument])
+        case let .intersection(members):
+            kind = .composite
+            payload = encodeChildren(members)
+        default:
+            kind = .leaf
+            payload = 0
+        }
+
+        let index = UInt64(nodes.count / 2)
+        nodes.append(kind.rawValue)
+        nodes.append(payload)
+        indices[type] = index
+        return index
+    }
+
+    private mutating func encodeChildren(_ types: [TypeID]) -> UInt64 {
+        let childIndices = types.map { encode($0) }
+        children.append(contentsOf: childIndices)
+        return UInt64(children.count)
     }
 }
 
@@ -544,6 +603,11 @@ enum LeanAnonymousExposurePlanner {
             }
         }
 
+        let leanNullability: LeanBindings.AnonymousExposure.Nullability = switch inputNullability {
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        case .platformType: .platformType
+        }
         let result = requireLeanResult(LeanParser.runScan(AnonymousExposureInput(
             supertypes: supertypeWords,
             ownerIsPrivate: ownerIsPrivate,
@@ -552,27 +616,29 @@ enum LeanAnonymousExposurePlanner {
             symbolIsClass: symbolIsClass,
             symbolIsSynthetic: symbolIsSynthetic,
             symbolIsObjectLiteralSynthetic: symbolIsObjectLiteral,
-            nullability: inputNullability.transportOrdinal
+            nullability: leanNullability
         )))
-        let nullability = requireLeanResult(Nullability.fromTransportOrdinal(result.nullability))
+        let nullability: Nullability = switch result.nullability {
+        case .nonNull: .nonNull
+        case .nullable: .nullable
+        case .platformType: .platformType
+        }
         switch result.action {
-        case 0:
+        case .keepPrivate:
             return .keepPrivate
-        case 1:
+        case .descend:
             return .descend
-        case 2:
+        case .keepNominal:
             return .keepNominal(nullability)
-        case 3:
-            guard result.selectedIndex < UInt64(supertypeSymbols.count) else {
+        case .exposeSupertype:
+            guard let selectedIndex = result.selectedIndex, selectedIndex < UInt64(supertypeSymbols.count) else {
                 preconditionFailure("Lean anonymous exposure selected an invalid supertype index.")
             }
-            return .exposeSupertype(supertypeSymbols[Int(result.selectedIndex)], nullability)
-        case 4:
+            return .exposeSupertype(supertypeSymbols[Int(selectedIndex)], nullability)
+        case .exposeAny:
             return .exposeAny(nullability)
-        case 5:
+        case .rejectMultipleSupertypes:
             return .rejectMultipleSupertypes
-        default:
-            preconditionFailure("Lean anonymous exposure returned an unknown action.")
         }
     }
 

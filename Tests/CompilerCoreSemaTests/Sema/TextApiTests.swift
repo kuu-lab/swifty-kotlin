@@ -540,7 +540,7 @@ struct RegexOptionEnumTests {
         fun pickCanonEq(): RegexOption = RegexOption.CANON_EQ
         """
         let ctx = runSemaCollectingDiagnostics(source)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let v = errors.map { "\($0.code): \($0.message)" }
         #expect(
             errors.isEmpty,
@@ -558,7 +558,7 @@ struct RegexOptionEnumTests {
         fun makeIgnoreCaseRegex(): Regex = Regex("hello", RegexOption.IGNORE_CASE)
         """
         let ctx = runSemaCollectingDiagnostics(source)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let v = errors.map { "\($0.code): \($0.message)" }
         #expect(
             errors.isEmpty,

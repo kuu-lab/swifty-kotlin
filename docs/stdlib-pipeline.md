@@ -10,8 +10,7 @@ Kotlin ソースで stdlib を実装するための設計メモ。TODO.md の Ph
 **ゴール**: stdlib の純ロジック（イテレーション・変換・比較・整形等）を Kotlin ソースとして実装し、
 コンパイラ（Swift）側は「言語コア + ランタイムブリッジ」だけを持つ状態にする。
 
-- `HeaderHelpers+Synthetic*`（規模は `Scripts/loc_report.sh` の `header_helpers_synthetic_total_lines` が正。
-  2026-07-06 時点で 121 ファイル / 約8.2万行）を、(a) 削除・(b) Kotlin 移行・(c) 真の組込残留の
+- `HeaderHelpers+Synthetic*`（2026-07-06 時点で 121 ファイル / 約8.2万行）を、(a) 削除・(b) Kotlin 移行・(c) 真の組込残留の
   3分類（§9）に沿って縮減する
 - 挙動の正は **kotlinc 2.4.20**。`Scripts/diff_kotlinc.sh` を回帰 oracle とする
 - ランタイム ABI 表面を「ユーザーコードから直接呼ばれる `kk_*`」から
@@ -296,8 +295,8 @@ Golden ハーネスはケースの `stdlib-profile` を優先する。`source` �
    `--no-stdlib` を対にした**全フェーズ差分**を計測する（RF-STDLIB-006）。`Lex`/`Parse` の
    `bundled-stdlib` subphase は原因分析用に併記するが、注入コストそのものにはしない。
 2. 計測ゲート: stdlib 注入による全フェーズ差分が、同一条件の基準値から **+100ms** 以上増えたら
-   キャッシュ着手のトリガーとする（[`docs/refactoring-metrics.md`](refactoring-metrics.md) で正式化済み:
-   `Scripts/measurement_cases/bundled_stdlib_injection.kt` を使った基準値中央値 **3472.27ms**、
+   キャッシュ着手のトリガーとする（[`docs/refactoring-metrics.md`](refactoring-metrics.md) の過去ベースライン:
+   `bundled_stdlib_injection.kt` を使った基準値中央値 **3472.27ms**、
    トリガー = 中央値 **≥ 3572.27ms**）。compiler binary、入力、emit mode、frontend flags のいずれかが
    変わる場合は基準値を再計測する。
 3. diff runner の対象を高価値な end-to-end 相互作用と再現バグに絞り、単体構文や compiler diagnostics の比較を含めない。
@@ -454,7 +453,7 @@ fiction audit ダンプを起点に棚卸し）:
 | `HeaderHelpers+SyntheticRegexStubs.swift` | deleted | (b) | ~~Regex public stdlib source migration candidate.~~ **完了・ファイル削除済み**（KSP-1521, 2026-08-23）。`MatchResult` / `Destructured` の nominal anchor は bundled Kotlin source に統合し、engine bridge は保持。 |
 | `HeaderHelpers+SyntheticResultStubs.swift` | 584 | (b) | ~~M13 `Result` source migration~~ **完了・ファイル削除済み**（KSP-304, PR #4566, 2026-07-08）。 |
 | `HeaderHelpers+SyntheticScopeFunctionStubs.swift` | deleted | (b) | `run`/`with`/`apply`/`let`/`also`/`takeIf`/`takeUnless` は bundled `kotlin/Standard.kt` へ移行済み。`use`/`usePinned`/`useContents` は compiler residual として別経路に残る。`context`/`contextOf` は KSP-603 で `Stdlib/kotlin/ContextParameters.kt` へ移行済み。 |
-| `HeaderHelpers+SyntheticSequenceRegistrationHelpers.swift` | deleted | (b) | ~~M4 sequence registration helper surface.~~ **完了・ファイル削除済み**（KSP-1519, 2026-09-13）。トップレベル `sequence`/`iterator` builder は `Stdlib/kotlin/sequences/SequenceBuilder.kt` へ移行。`registerSyntheticSystemMember`/`registerSyntheticTopLevelFunction`（汎用ヘルパー）は `HeaderHelpers+SyntheticJavaIOStreamStubs.swift` へ、`registerSyntheticSequenceStub`/`ensureSyntheticSequenceStub`（`Sequence` interface 自体の fallback shell）は `HeaderHelpers+SyntheticCollectionTypeFallbacks.swift` へ退避。残余メンバーは `HeaderHelpers+SyntheticSequenceResidualStubs.swift` に分離。`yield`/`yieldAll` の `__kk_sequence_builder_*` への解決は Lowering 層の名前文字列書き換え（下記 (c) 表）による恒久仕様のため対象外。 |
+| `HeaderHelpers+SyntheticSequenceRegistrationHelpers.swift` | deleted | (b) | ~~M4 sequence registration helper surface.~~ **完了・ファイル削除済み**（KSP-1519, 2026-09-13）。トップレベル `sequence`/`iterator` builder は `Stdlib/kotlin/sequences/SequenceFactories.kt` へ移行。`registerSyntheticSystemMember`/`registerSyntheticTopLevelFunction`（汎用ヘルパー）は `HeaderHelpers+SyntheticJavaIOStreamStubs.swift` へ、`registerSyntheticSequenceStub`/`ensureSyntheticSequenceStub`（`Sequence` interface 自体の fallback shell）は `HeaderHelpers+SyntheticCollectionTypeFallbacks.swift` へ退避。残余メンバーは `HeaderHelpers+SyntheticSequenceResidualStubs.swift` に分離。`yield`/`yieldAll` の `__kk_sequence_builder_*` への解決は Lowering 層の名前文字列書き換え（下記 (c) 表）による恒久仕様のため対象外。 |
 | `HeaderHelpers+SyntheticSequenceTerminalStubs.swift` | deleted | (b) | **完了・ファイル削除済み**（KSP-694）。KSP-441〜446/KSP-308 での Kotlin 化に伴い不要スタブを削除、未移行の純残余は `+SyntheticSequenceResidualStubs.swift` へ移行。KUU-1258 で Kotlin に存在しない `Sequence.takeLast`/`takeLastWhile`/`reversed` の登録を削除。 |
 | `HeaderHelpers+SyntheticSequenceResidualStubs.swift` | 0 (deleted) | (a)/(b) cleanup | **完了・ファイル削除済み**。残余メンバー `Sequence.random()` / `randomOrNull()` は本家 kotlin-stdlib に存在しない架空 API であるため、合成スタブファイル・バケット登録・Runtime `@_cdecl`・`RuntimeABISpec`・Lowering フォールバックを全て削除。Sequence fallback shell は `registerSyntheticCollectionStubs`（`+SyntheticCollectionResiduals.swift`）へ統合。 |
 | `HeaderHelpers+SyntheticSerializationStubs.swift` | 850 | (a) | ~~`kotlinx.serialization` compatibility~~ **完了・ファイル削除済み**（CLEANUP-STUB-121, 2026-08-06）。target-out として Runtime/ABI ともに除去。 |
@@ -861,12 +860,11 @@ Atomic の内訳:
 3. 優先規則（§5）により Kotlin 版が解決されることを確認し、**同一 PR で**対応する
    合成スタブ・`CallTypeChecker`/`CallLowerer` の特殊処理・runtime `@_cdecl` を削除
    （または `__kk_*` へ降格）する
-4. 必須ゲート（AGENTS.md）: `swift_test.sh` 全体 / Golden / `diff_kotlinc.sh` green、
-   `loc_report.sh` で `HeaderHelpers+Synthetic*` 行数と `"kk_` リテラル数の減少を確認する
-5. TODO.md の該当タスクを更新する
+4. 検証ゲート（AGENTS.md）: 変更に関係するテスト・Golden・`diff_kotlinc.sh`（対象ケース）を確認し、
+   `HeaderHelpers+Synthetic*` 行数と `"kk_` リテラル数が悪化していないことを確認する
 
-進捗メトリクス = `loc_report.sh` の (i) `HeaderHelpers+Synthetic*` 合計行数、(ii) `"kk_` リテラル数、
-(iii) `interner.resolve == "..."` 数。すべて単調減少がゲート。
+進捗メトリクス = (i) `HeaderHelpers+Synthetic*` 合計行数、(ii) `"kk_` リテラル数、
+(iii) `interner.resolve == "..."` 数。
 
 ## 11. 実装順序
 

@@ -300,86 +300,100 @@ struct MathOverloadResolutionTests {
         return results
     }
 
-    // MARK: - abs family (Int / Long / Double / Float)
-
-    @Test func testAbsIntOverload() throws {
-        let source = "fun f(x: Int): Int = abs(x)"
-        let signature = try resolvedSourceBackedSignature(forCall: "abs", inFunction: "absInt", withSource: source)
-        #expect(signature == "(Int) -> Int")
+    @Test(arguments: [
+        ("abs", "absInt", "fun f(x: Int): Int = abs(x)", "(Int) -> Int"),
+        ("abs", "absLong", "fun f(x: Long): Long = abs(x)", "(Long) -> Long"),
+        ("abs", "absDouble", "fun f(x: Double): Double = abs(x)", "(Double) -> Double"),
+        ("abs", "absFloat", "fun f(x: Float): Float = abs(x)", "(Float) -> Float"),
+        ("sqrt", "sqrtDouble", "fun f(x: Double): Double = sqrt(x)", "(Double) -> Double"),
+        ("sqrt", "sqrtFloat", "fun f(x: Float): Float = sqrt(x)", "(Float) -> Float"),
+        ("sign", "signDouble", "fun f(x: Double): Double = sign(x)", "(Double) -> Double"),
+        ("sign", "signFloat", "fun f(x: Float): Float = sign(x)", "(Float) -> Float"),
+    ])
+    func testSourceBackedMathSignatures(callName: String, functionName: String, source: String, expected: String) throws {
+        let signature = try resolvedSourceBackedSignature(forCall: callName, inFunction: functionName, withSource: source)
+        #expect(signature == expected)
     }
 
-    @Test func testAbsLongOverload() throws {
-        let source = "fun f(x: Long): Long = abs(x)"
-        let signature = try resolvedSourceBackedSignature(forCall: "abs", inFunction: "absLong", withSource: source)
-        #expect(signature == "(Long) -> Long")
-    }
-
-    @Test func testAbsDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = abs(x)"
-        let signature = try resolvedSourceBackedSignature(forCall: "abs", inFunction: "absDouble", withSource: source)
-        #expect(signature == "(Double) -> Double")
-    }
-
-    @Test func testAbsFloatOverload() throws {
-        let source = "fun f(x: Float): Float = abs(x)"
-        let signature = try resolvedSourceBackedSignature(forCall: "abs", inFunction: "absFloat", withSource: source)
-        #expect(signature == "(Float) -> Float")
-    }
-
-    // MARK: - sqrt family (Double / Float)
-
-    @Test func testSqrtDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = sqrt(x)"
-        let link = try resolvedLink(forCall: "sqrt", inFunction: "sqrtDouble", withSource: source)
+    @Test(arguments: [
+        ("sqrt", "sqrtDouble", "fun f(x: Double): Double = sqrt(x)"),
+        ("sqrt", "sqrtFloat", "fun f(x: Float): Float = sqrt(x)"),
+        ("pow", "powDouble", "fun f(x: Double, y: Double): Double = x.pow(y)"),
+        ("pow", "powFloat", "fun f(x: Float, y: Float): Float = x.pow(y)"),
+        ("pow", "powDoubleInt", "fun f(x: Double, n: Int): Double = x.pow(n)"),
+        ("pow", "powFloatInt", "fun f(x: Float, n: Int): Float = x.pow(n)"),
+        ("IEEErem", "ieeeRemDouble", "fun f(x: Double, y: Double): Double = x.IEEErem(y)"),
+        ("IEEErem", "ieeeRemFloat", "fun f(x: Float, y: Float): Float = x.IEEErem(y)"),
+        ("nextTowards", "nextTowardsDouble", "fun f(x: Double, y: Double): Double = x.nextTowards(y)"),
+        ("nextTowards", "nextTowardsFloat", "fun f(x: Float, y: Float): Float = x.nextTowards(y)"),
+        ("withSign", "withSignDoubleDouble", "fun f(x: Double, y: Double): Double = x.withSign(y)"),
+        ("withSign", "withSignDoubleInt", "fun f(x: Double, sign: Int): Double = x.withSign(sign)"),
+        ("withSign", "withSignFloatFloat", "fun f(x: Float, y: Float): Float = x.withSign(y)"),
+        ("withSign", "withSignFloatInt", "fun f(x: Float, sign: Int): Float = x.withSign(sign)"),
+        ("round", "roundDouble", "fun f(x: Double): Double = round(x)"),
+        ("round", "roundFloat", "fun f(x: Float): Float = round(x)"),
+        ("ceil", "ceilDouble", "fun f(x: Double): Double = ceil(x)"),
+        ("ceil", "ceilFloat", "fun f(x: Float): Float = ceil(x)"),
+        ("floor", "floorDouble", "fun f(x: Double): Double = floor(x)"),
+        ("floor", "floorFloat", "fun f(x: Float): Float = floor(x)"),
+        ("atan2", "atan2Double", "fun f(y: Double, x: Double): Double = atan2(y, x)"),
+        ("atan2", "atan2Float", "fun f(y: Float, x: Float): Float = atan2(y, x)"),
+        ("log", "logTwoArgDouble", "fun f(x: Double, base: Double): Double = log(x, base)"),
+        ("log", "logTwoArgFloat", "fun f(x: Float, base: Float): Float = log(x, base)"),
+        ("hypot", "hypotDouble", "fun f(x: Double, y: Double): Double = hypot(x, y)"),
+        ("hypot", "hypotFloat", "fun f(x: Float, y: Float): Float = hypot(x, y)"),
+        ("cbrt", "cbrtDouble", "fun f(x: Double): Double = cbrt(x)"),
+        ("cbrt", "cbrtFloat", "fun f(x: Float): Float = cbrt(x)"),
+        ("truncate", "truncateDouble", "fun f(x: Double): Double = truncate(x)"),
+        ("truncate", "truncateFloat", "fun f(x: Float): Float = truncate(x)"),
+        ("roundToInt", "roundToIntDouble", "fun f(x: Double): Int = x.roundToInt()"),
+        ("roundToInt", "roundToIntFloat", "fun f(x: Float): Int = x.roundToInt()"),
+        ("roundToLong", "roundToLongDouble", "fun f(x: Double): Long = x.roundToLong()"),
+        ("roundToLong", "roundToLongFloat", "fun f(x: Float): Long = x.roundToLong()"),
+        ("ulp", "ulpDouble", "fun f(x: Double): Double = x.ulp"),
+        ("ulp", "ulpFloat", "fun f(x: Float): Float = x.ulp"),
+        ("nextUp", "nextUpDouble", "fun f(x: Double): Double = x.nextUp()"),
+        ("nextUp", "nextUpFloat", "fun f(x: Float): Float = x.nextUp()"),
+        ("nextDown", "nextDownDouble", "fun f(x: Double): Double = x.nextDown()"),
+        ("nextDown", "nextDownFloat", "fun f(x: Float): Float = x.nextDown()"),
+    ])
+    func testSourceBackedMathOverloads(callName: String, functionName: String, source: String) throws {
+        let link = try resolvedLink(forCall: callName, inFunction: functionName, withSource: source)
         #expect(link == nil)
     }
 
-    @Test func testSqrtFloatOverload() throws {
-        let source = "fun f(x: Float): Float = sqrt(x)"
-        let link = try resolvedLink(forCall: "sqrt", inFunction: "sqrtFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - pow family (Double / Float, floating and Int exponents)
-
-    @Test func testPowDoubleOverload() throws {
-        let source = "fun f(x: Double, y: Double): Double = x.pow(y)"
-        let link = try resolvedLink(forCall: "pow", inFunction: "powDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testPowRemainingOverloads() throws {
-        let cases: [(function: String, source: String, expectedLink: String?)] = [
-            ("powFloat", "fun f(x: Float, y: Float): Float = x.pow(y)", nil),
-            ("powDoubleInt", "fun f(x: Double, n: Int): Double = x.pow(n)", nil),
-            ("powFloatInt", "fun f(x: Float, n: Int): Float = x.pow(n)", nil),
-        ]
-
-        for testCase in cases {
-            let link = try resolvedLink(forCall: "pow", inFunction: testCase.function, withSource: testCase.source)
-            #expect(link == testCase.expectedLink)
+    @Test(arguments: [
+        ("trig", ["sin", "cos", "tan", "asin", "acos", "atan"]),
+        ("hyperbolic", ["sinh", "cosh", "tanh"]),
+        ("inverseHyperbolic", ["acosh", "asinh", "atanh"]),
+        ("logExp", ["exp", "ln", "log2", "log10", "expm1", "ln1p"]),
+    ], ["Double", "Float"])
+    func testMathFunctionFamiliesAreSourceBacked(family: (String, [String]), type: String) throws {
+        let (prefix, names) = family
+        let links = try resolvedLinkForFirstMatchingCall(
+            names: Set(names),
+            inFunction: "\(prefix)\(type)",
+            withSource: "fun f(x: \(type)): \(type)"
+        )
+        for name in names {
+            #expect(links[name] == "<source>")
         }
     }
 
-    @Test func testIEEEremNextTowardsAndWithSignOverloads() throws {
-        let cases: [(name: String, function: String, source: String, expectedLink: String?)] = [
-            ("IEEErem", "ieeeRemDouble", "fun f(x: Double, y: Double): Double = x.IEEErem(y)", nil),
-            ("IEEErem", "ieeeRemFloat", "fun f(x: Float, y: Float): Float = x.IEEErem(y)", nil),
-            ("nextTowards", "nextTowardsDouble", "fun f(x: Double, y: Double): Double = x.nextTowards(y)", nil),
-            ("nextTowards", "nextTowardsFloat", "fun f(x: Float, y: Float): Float = x.nextTowards(y)", nil),
-            ("withSign", "withSignDoubleDouble", "fun f(x: Double, y: Double): Double = x.withSign(y)", nil),
-            ("withSign", "withSignDoubleInt", "fun f(x: Double, sign: Int): Double = x.withSign(sign)", nil),
-            ("withSign", "withSignFloatFloat", "fun f(x: Float, y: Float): Float = x.withSign(y)", nil),
-            ("withSign", "withSignFloatInt", "fun f(x: Float, sign: Int): Float = x.withSign(sign)", nil),
-        ]
-
-        for testCase in cases {
-            let link = try resolvedLink(
-                forCall: testCase.name,
-                inFunction: testCase.function,
-                withSource: testCase.source
-            )
-            #expect(link == testCase.expectedLink)
+    @Test func testMinMaxOverloadMatrix() throws {
+        for name in ["max", "min"] {
+            for type in ["Double", "Float", "Int", "Long", "UInt", "ULong"] {
+                let source = "fun f(a: \(type), b: \(type)): \(type) = \(name)(a, b)"
+                let signature = try resolvedSourceBackedSignature(
+                    forCall: name,
+                    inFunction: "\(name)\(type)",
+                    withSource: source
+                )
+                #expect(
+                    signature == "(\(type), \(type)) -> \(type)",
+                    "\(name)(\(type), \(type)) should resolve to the matching overload, got \(signature ?? "nil")"
+                )
+            }
         }
     }
 
@@ -403,375 +417,6 @@ struct MathOverloadResolutionTests {
         #expect(ctx.diagnostics.hasError, "Expected member-only math helpers to reject top-level calls.")
     }
 
-    // MARK: - round / ceil / floor family (Double / Float)
-
-    @Test func testRoundDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = round(x)"
-        let link = try resolvedLink(forCall: "round", inFunction: "roundDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testRoundFloatOverload() throws {
-        let source = "fun f(x: Float): Float = round(x)"
-        let link = try resolvedLink(forCall: "round", inFunction: "roundFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testCeilDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = ceil(x)"
-        let link = try resolvedLink(forCall: "ceil", inFunction: "ceilDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testCeilFloatOverload() throws {
-        let source = "fun f(x: Float): Float = ceil(x)"
-        let link = try resolvedLink(forCall: "ceil", inFunction: "ceilFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testFloorDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = floor(x)"
-        let link = try resolvedLink(forCall: "floor", inFunction: "floorDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testFloorFloatOverload() throws {
-        let source = "fun f(x: Float): Float = floor(x)"
-        let link = try resolvedLink(forCall: "floor", inFunction: "floorFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - Trig family (Double / Float): sin / cos / tan / asin / acos / atan
-
-    @Test func testTrigDoubleFamilyOverloads() throws {
-        let source = """
-        fun f(x: Double): Double {
-            val a = sin(x)
-            val b = cos(x)
-            val c = tan(x)
-            val d = asin(x)
-            val e = acos(x)
-            val f = atan(x)
-            return a + b + c + d + e + f
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["sin", "cos", "tan", "asin", "acos", "atan"],
-            inFunction: "trigDouble",
-            withSource: source
-        )
-        #expect(links["sin"] == "<source>")
-        #expect(links["cos"] == "<source>")
-        #expect(links["tan"] == "<source>")
-        #expect(links["asin"] == "<source>")
-        #expect(links["acos"] == "<source>")
-        #expect(links["atan"] == "<source>")
-    }
-
-    @Test func testTrigFloatFamilyOverloads() throws {
-        let source = """
-        fun f(x: Float): Float {
-            val a = sin(x)
-            val b = cos(x)
-            val c = tan(x)
-            val d = asin(x)
-            val e = acos(x)
-            val f = atan(x)
-            return a + b + c + d + e + f
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["sin", "cos", "tan", "asin", "acos", "atan"],
-            inFunction: "trigFloat",
-            withSource: source
-        )
-        #expect(links["sin"] == "<source>")
-        #expect(links["cos"] == "<source>")
-        #expect(links["tan"] == "<source>")
-        #expect(links["asin"] == "<source>")
-        #expect(links["acos"] == "<source>")
-        #expect(links["atan"] == "<source>")
-    }
-
-    // MARK: - atan2 family (Double / Float)
-
-    @Test func testAtan2DoubleOverload() throws {
-        let source = "fun f(y: Double, x: Double): Double = atan2(y, x)"
-        let link = try resolvedLink(forCall: "atan2", inFunction: "atan2Double", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testAtan2FloatOverload() throws {
-        let source = "fun f(y: Float, x: Float): Float = atan2(y, x)"
-        let link = try resolvedLink(forCall: "atan2", inFunction: "atan2Float", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - Hyperbolic family (Double / Float): sinh / cosh / tanh
-
-    @Test func testHyperbolicDoubleFamilyOverloads() throws {
-        let source = """
-        fun f(x: Double): Double {
-            val a = sinh(x)
-            val b = cosh(x)
-            val c = tanh(x)
-            return a + b + c
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["sinh", "cosh", "tanh"],
-            inFunction: "hyperbolicDouble",
-            withSource: source
-        )
-        #expect(links["sinh"] == "<source>")
-        #expect(links["cosh"] == "<source>")
-        #expect(links["tanh"] == "<source>")
-    }
-
-    @Test func testHyperbolicFloatFamilyOverloads() throws {
-        let source = """
-        fun f(x: Float): Float {
-            val a = sinh(x)
-            val b = cosh(x)
-            val c = tanh(x)
-            return a + b + c
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["sinh", "cosh", "tanh"],
-            inFunction: "hyperbolicFloat",
-            withSource: source
-        )
-        #expect(links["sinh"] == "<source>")
-        #expect(links["cosh"] == "<source>")
-        #expect(links["tanh"] == "<source>")
-    }
-
-    // MARK: - Inverse hyperbolic family (Double / Float): acosh / asinh / atanh
-
-    @Test func testInverseHyperbolicDoubleFamilyOverloads() throws {
-        let source = """
-        fun f(x: Double): Double {
-            val a = acosh(x)
-            val b = asinh(x)
-            val c = atanh(x)
-            return a + b + c
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["acosh", "asinh", "atanh"],
-            inFunction: "inverseHyperbolicDouble",
-            withSource: source
-        )
-        #expect(links["acosh"] == "<source>")
-        #expect(links["asinh"] == "<source>")
-        #expect(links["atanh"] == "<source>")
-    }
-
-    @Test func testInverseHyperbolicFloatFamilyOverloads() throws {
-        let source = """
-        fun f(x: Float): Float {
-            val a = acosh(x)
-            val b = asinh(x)
-            val c = atanh(x)
-            return a + b + c
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["acosh", "asinh", "atanh"],
-            inFunction: "inverseHyperbolicFloat",
-            withSource: source
-        )
-        #expect(links["acosh"] == "<source>")
-        #expect(links["asinh"] == "<source>")
-        #expect(links["atanh"] == "<source>")
-    }
-
-    // MARK: - log / exp family (Double / Float)
-
-    @Test func testLogExpDoubleFamilyOverloads() throws {
-        let source = """
-        fun f(x: Double): Double {
-            val a = exp(x)
-            val b = ln(x)
-            val c = log2(x)
-            val d = log10(x)
-            val e = expm1(x)
-            val f = ln1p(x)
-            return a + b + c + d + e + f
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["exp", "ln", "log2", "log10", "expm1", "ln1p"],
-            inFunction: "logExpDouble",
-            withSource: source
-        )
-        #expect(links["exp"] == "<source>")
-        #expect(links["ln"] == "<source>")
-        #expect(links["log2"] == "<source>")
-        #expect(links["log10"] == "<source>")
-        #expect(links["expm1"] == "<source>")
-        #expect(links["ln1p"] == "<source>")
-    }
-
-    @Test func testLogExpFloatFamilyOverloads() throws {
-        let source = """
-        fun f(x: Float): Float {
-            val a = exp(x)
-            val b = ln(x)
-            val c = log2(x)
-            val d = log10(x)
-            val e = expm1(x)
-            val f = ln1p(x)
-            return a + b + c + d + e + f
-        }
-        """
-        let links = try resolvedLinkForFirstMatchingCall(
-            names: ["exp", "ln", "log2", "log10", "expm1", "ln1p"],
-            inFunction: "logExpFloat",
-            withSource: source
-        )
-        #expect(links["exp"] == "<source>")
-        #expect(links["ln"] == "<source>")
-        #expect(links["log2"] == "<source>")
-        #expect(links["log10"] == "<source>")
-        #expect(links["expm1"] == "<source>")
-        #expect(links["ln1p"] == "<source>")
-    }
-
-    @Test func testLogTwoArgDoubleOverload() throws {
-        let source = "fun f(x: Double, base: Double): Double = log(x, base)"
-        let link = try resolvedLink(forCall: "log", inFunction: "logTwoArgDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testLogTwoArgFloatOverload() throws {
-        let source = "fun f(x: Float, base: Float): Float = log(x, base)"
-        let link = try resolvedLink(forCall: "log", inFunction: "logTwoArgFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - hypot family (Double / Float)
-
-    @Test func testHypotDoubleOverload() throws {
-        let source = "fun f(x: Double, y: Double): Double = hypot(x, y)"
-        let link = try resolvedLink(forCall: "hypot", inFunction: "hypotDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testHypotFloatOverload() throws {
-        let source = "fun f(x: Float, y: Float): Float = hypot(x, y)"
-        let link = try resolvedLink(forCall: "hypot", inFunction: "hypotFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - min / max family (Double / Float / Int / Long / UInt / ULong)
-
-    @Test func testMinMaxOverloadMatrix() throws {
-        for name in ["max", "min"] {
-            for type in ["Double", "Float", "Int", "Long", "UInt", "ULong"] {
-                let source = "fun f(a: \(type), b: \(type)): \(type) = \(name)(a, b)"
-                let signature = try resolvedSourceBackedSignature(
-                    forCall: name,
-                    inFunction: "\(name)\(type)",
-                    withSource: source
-                )
-                #expect(
-                    signature == "(\(type), \(type)) -> \(type)",
-                    "\(name)(\(type), \(type)) should resolve to the matching overload, got \(signature ?? "nil")"
-                )
-            }
-        }
-    }
-
-    // MARK: - cbrt family (Double / Float)
-
-    @Test func testCbrtDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = cbrt(x)"
-        let link = try resolvedLink(forCall: "cbrt", inFunction: "cbrtDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testCbrtFloatOverload() throws {
-        let source = "fun f(x: Float): Float = cbrt(x)"
-        let link = try resolvedLink(forCall: "cbrt", inFunction: "cbrtFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - sign family (Double / Float)
-
-    @Test func testSignDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = sign(x)"
-        let signature = try resolvedSourceBackedSignature(forCall: "sign", inFunction: "signDouble", withSource: source)
-        #expect(signature == "(Double) -> Double")
-    }
-
-    @Test func testSignFloatOverload() throws {
-        let source = "fun f(x: Float): Float = sign(x)"
-        let signature = try resolvedSourceBackedSignature(forCall: "sign", inFunction: "signFloat", withSource: source)
-        #expect(signature == "(Float) -> Float")
-    }
-
-    // MARK: - truncate family (Double / Float)
-
-    @Test func testTruncateDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = truncate(x)"
-        let link = try resolvedLink(forCall: "truncate", inFunction: "truncateDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testTruncateFloatOverload() throws {
-        let source = "fun f(x: Float): Float = truncate(x)"
-        let link = try resolvedLink(forCall: "truncate", inFunction: "truncateFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    // MARK: - roundToInt / roundToLong (Double / Float)
-
-    @Test func testRoundToIntDoubleOverload() throws {
-        let source = "fun f(x: Double): Int = x.roundToInt()"
-        let link = try resolvedLink(forCall: "roundToInt", inFunction: "roundToIntDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testRoundToIntFloatOverload() throws {
-        let source = "fun f(x: Float): Int = x.roundToInt()"
-        let link = try resolvedLink(forCall: "roundToInt", inFunction: "roundToIntFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testRoundToLongDoubleOverload() throws {
-        let source = "fun f(x: Double): Long = x.roundToLong()"
-        let link = try resolvedLink(forCall: "roundToLong", inFunction: "roundToLongDouble", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testRoundToLongFloatOverload() throws {
-        let source = "fun f(x: Float): Long = x.roundToLong()"
-        let link = try resolvedLink(forCall: "roundToLong", inFunction: "roundToLongFloat", withSource: source)
-        #expect(link == nil)
-    }
-
-    @Test func testFloatingPrecisionExtensionsAreSourceBacked() throws {
-        let cases: [(name: String, function: String, source: String)] = [
-            ("ulp", "ulpDouble", "fun f(x: Double): Double = x.ulp"),
-            ("ulp", "ulpFloat", "fun f(x: Float): Float = x.ulp"),
-            ("nextUp", "nextUpDouble", "fun f(x: Double): Double = x.nextUp()"),
-            ("nextUp", "nextUpFloat", "fun f(x: Float): Float = x.nextUp()"),
-            ("nextDown", "nextDownDouble", "fun f(x: Double): Double = x.nextDown()"),
-            ("nextDown", "nextDownFloat", "fun f(x: Float): Float = x.nextDown()"),
-        ]
-
-        for testCase in cases {
-            let link = try resolvedLink(
-                forCall: testCase.name,
-                inFunction: testCase.function,
-                withSource: testCase.source
-            )
-            #expect(link == nil, "(testCase.name) should resolve to Kotlin source")
-        }
-    }
-
     @Test func testMathExtensionsRequireExplicitImport() throws {
         let source = """
         fun roundToIntWithoutImport(x: Double): Int = x.roundToInt()
@@ -780,30 +425,14 @@ struct MathOverloadResolutionTests {
         fun absWithoutImport(x: Double): Double = abs(x)
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
-            try runSema(ctx)
-
+        let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
+        for name in ["roundToInt", "roundToLong", "absoluteValue", "abs"] {
             #expect(
-                ctx.diagnostics.diagnostics.contains { $0.message.contains("roundToInt") },
-                "roundToInt must require an explicit import, got: \(ctx.diagnostics.diagnostics)"
-            )
-            #expect(
-                ctx.diagnostics.diagnostics.contains { $0.message.contains("roundToLong") },
-                "roundToLong must require an explicit import, got: \(ctx.diagnostics.diagnostics)"
-            )
-            #expect(
-                ctx.diagnostics.diagnostics.contains { $0.message.contains("absoluteValue") },
-                "absoluteValue must require an explicit import, got: \(ctx.diagnostics.diagnostics)"
-            )
-            #expect(
-                ctx.diagnostics.diagnostics.contains { $0.message.contains("abs") },
-                "abs must require an explicit import, got: \(ctx.diagnostics.diagnostics)"
+                ctx.diagnostics.diagnostics.contains { $0.message.contains(name) },
+                "\(name) must require an explicit import, got: \(ctx.diagnostics.diagnostics)"
             )
         }
     }
-
-    // MARK: - Unofficial rounding mode helpers
 
     @Test func testUnofficialRoundingModeHelpersAreNotResolvedFromKotlinMath() throws {
         let source = """
@@ -816,15 +445,9 @@ struct MathOverloadResolutionTests {
         """
 
         let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
-
         #expect(ctx.diagnostics.hasError)
-        let v = ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") }
-        #expect(v,
-            "Expected sema diagnostics for unofficial rounding helpers"
-        )
+        #expect(ctx.diagnostics.diagnostics.contains { $0.code.hasPrefix("KSWIFTK-SEMA") })
     }
-
-    // MARK: - Mixed-type overload disambiguation (Int vs Double vs Float in same scope)
 
     @Test func testAbsSelectsDistinctOverloadsForDifferentTypes() throws {
         let ctx = try sharedCtx()
@@ -848,23 +471,6 @@ struct MathOverloadResolutionTests {
         #expect(chosenCallees.count == 4, "Expected one chosen callee per abs call")
         #expect(Set(chosenCallees).count == 4, "Each abs overload should resolve to a different declaration")
     }
-
-    @Test func testSqrtSelectsDistinctSourceBackedOverloadsForDoubleAndFloat() throws {
-        let doubleSignature = try resolvedSourceBackedSignature(
-            forCall: "sqrt",
-            inFunction: "sqrtDouble",
-            withSource: "fun f(x: Double): Double = sqrt(x)"
-        )
-        let floatSignature = try resolvedSourceBackedSignature(
-            forCall: "sqrt",
-            inFunction: "sqrtFloat",
-            withSource: "fun f(x: Float): Float = sqrt(x)"
-        )
-        #expect(doubleSignature == "(Double) -> Double")
-        #expect(floatSignature == "(Float) -> Float")
-    }
-
-    // MARK: - FQN (fully-qualified) call resolution (PARITY-SEMA-003)
 
     private func resolvedLinkForFQNCall(
         lastComponent: String,
@@ -896,25 +502,13 @@ struct MathOverloadResolutionTests {
         return nil
     }
 
-    @Test func testFQNAbsOverloadsResolveWithoutRuntimeLink() throws {
-        for type in ["Int", "Double"] {
-            let source = "fun f(x: \(type)): \(type) = kotlin.math.abs(x)"
-            let link = try resolvedLinkForFQNCall(
-                lastComponent: "abs",
-                inFunction: "fqnAbs\(type)",
-                withSource: source
-            )
-            #expect(link == nil, "FQN abs(\(type)) is Kotlin-source backed, got \(link ?? "nil")")
-        }
-    }
-
-    @Test func testFQNSqrtDoubleOverload() throws {
-        let source = "fun f(x: Double): Double = kotlin.math.sqrt(x)"
-        let link = try resolvedLinkForFQNCall(
-            lastComponent: "sqrt",
-            inFunction: "fqnSqrtDouble",
-            withSource: source
-        )
+    @Test(arguments: [
+        ("abs", "fqnAbsInt", "fun f(x: Int): Int = kotlin.math.abs(x)"),
+        ("abs", "fqnAbsDouble", "fun f(x: Double): Double = kotlin.math.abs(x)"),
+        ("sqrt", "fqnSqrtDouble", "fun f(x: Double): Double = kotlin.math.sqrt(x)"),
+    ])
+    func testFQNMathOverloadsResolveWithoutRuntimeLink(name: String, functionName: String, source: String) throws {
+        let link = try resolvedLinkForFQNCall(lastComponent: name, inFunction: functionName, withSource: source)
         #expect(link == nil)
     }
 

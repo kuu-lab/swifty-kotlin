@@ -50,35 +50,17 @@ theorem protectedVisibilityRespectsPolicy :
   ⟨rfl, rfl⟩
 
 structure Input where
-  visibility : UInt8
-  allowProtected : UInt8
-  packageRestricted : UInt8
-  inheritsOwner : UInt8
-  publishedAPI : UInt8
+  visibility : DeclVisibility
+  allowProtected : Bool
+  packageRestricted : Bool
+  inheritsOwner : Bool
+  publishedAPI : PublishedAPIStatus
 
 structure Result where
-  action : UInt8
-
-@[inline] private def decodeVisibility : UInt8 → DeclVisibility
-  | 0 => .publicDecl
-  | 2 => .internalDecl
-  | 3 => .protectedDecl
-  | _ => .privateDecl
-
-@[inline] private def decodePublishedAPI : UInt8 → PublishedAPIStatus
-  | 0 => .unchecked
-  | 2 => .present
-  | _ => .absent
-
-@[inline] private def encodeAction : Action → UInt8
-  | .reject => 0
-  | .readPublishedAPI => 1
-  | .inheritOwner => 2
-  | .checkOwnerAllowingProtected => 3
+  action : Action
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  ⟨encodeAction (next (decodeVisibility input.visibility) (input.allowProtected != 0)
-    (input.packageRestricted != 0) (input.inheritsOwner != 0) (decodePublishedAPI input.publishedAPI))⟩
+  ⟨next input.visibility input.allowProtected input.packageRestricted input.inheritsOwner input.publishedAPI⟩
 
 end ParserProofs.Runtime.PublicAPIVisibility

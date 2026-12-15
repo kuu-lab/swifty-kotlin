@@ -277,7 +277,7 @@ struct UnsignedRandomExtensionScopeTests {
                         path: "__bundled_unsigned_random.kt", contents: Data(declarations.utf8), origin: .bundledStdlib
                     )
                     do { try runSema(ctx) } catch { }
-                    let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                    let errors = ctx.errorDiagnostics
                     if imports == "import kotlin.random.Random" {
                         #expect(errors.count == 2, "\(receiver): \(errors)")
                         #expect(errors.allSatisfy { $0.message.contains("Unresolved") })
@@ -286,6 +286,24 @@ struct UnsignedRandomExtensionScopeTests {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    func samePackageExposesUnsignedExtensionsWithoutImports() throws {
+        let source = """
+        package kotlin.random
+
+        fun uintBits(random: Random): UInt = random.nextUInt()
+        fun ulongBits(): ULong = Random.Default.nextULong()
+        """
+        try withTemporaryFile(contents: source) { path in
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
+            _ = ctx.sourceManager.addFile(
+                path: "__bundled_unsigned_random.kt", contents: Data(declarations.utf8), origin: .bundledStdlib
+            )
+            try runSema(ctx)
+            #expect(ctx.errorDiagnostics.isEmpty, "\(ctx.errorDiagnostics)")
         }
     }
 
@@ -310,7 +328,7 @@ struct UnsignedRandomExtensionScopeTests {
                 path: "__bundled_unsigned_random.kt", contents: Data(declarations.utf8), origin: .bundledStdlib
             )
             do { try runSema(ctx) } catch { }
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.count == 2, "\(errors)")
             #expect(errors.allSatisfy { $0.message.contains("Unresolved") })
         }
@@ -331,7 +349,7 @@ struct UnsignedIndexedAssignmentTests {
             println(a[0])
         }
         """, includeStdlib: true)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let diagnostics = ctx.errorDiagnostics
         #expect(diagnostics.isEmpty, "\(diagnostics)")
         try expectAssignedType(elementName, ctx: ctx)
     }
@@ -348,7 +366,7 @@ struct UnsignedIndexedAssignmentTests {
             slot[0] = \(literal)
         }
         """, includeStdlib: true)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let diagnostics = ctx.errorDiagnostics
         #expect(diagnostics.isEmpty, "\(diagnostics)")
         let assignment = try expectAssignedType(elementName, ctx: ctx)
         let sema = try #require(ctx.sema)

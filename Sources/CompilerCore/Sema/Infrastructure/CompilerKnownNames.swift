@@ -241,7 +241,6 @@ package struct KnownCompilerNames {
     let ulongProgression: InternedString
 
     let regex: InternedString
-    let stringBuilder: InternedString
     let sequence: InternedString
     let continuation: InternedString
     let suspendCoroutine: InternedString
@@ -647,9 +646,6 @@ package struct KnownCompilerNames {
     let iterableSourceHOFNames: Set<InternedString>
     let primitiveArraySourceMemberNames: Set<InternedString>
     let arraySourceBackedNames: Set<InternedString>
-    let intRangeSourceBackedHOFNames: Set<InternedString>
-    let unsignedRangeSourceBackedHOFNames: Set<InternedString>
-    let supportedRangeMemberNames: Set<InternedString>
     let jvmSourceCollectionCalls: Set<InternedString>
     let sourceBackedCollectionMemberNames: Set<InternedString>
     let sourceBackedTrailingLambdaMemberNames: Set<InternedString>
@@ -674,7 +670,6 @@ package struct KnownCompilerNames {
     let arrayFactoryFunctionNames: Set<InternedString>
 
     let kotlinRegexFQName: [InternedString]
-    let kotlinStringBuilderFQName: [InternedString]
     let kotlinSequenceFQName: [InternedString]
     let kotlinContinuationFQName: [InternedString]
     let kotlinSuspendCoroutineFQName: [InternedString]
@@ -764,7 +759,6 @@ package struct KnownCompilerNames {
         ulongProgression = interner.intern("ULongProgression")
 
         regex = interner.intern("Regex")
-        stringBuilder = interner.intern("StringBuilder")
         sequence = interner.intern("Sequence")
         continuation = interner.intern("Continuation")
         suspendCoroutine = interner.intern("suspendCoroutine")
@@ -839,7 +833,6 @@ package struct KnownCompilerNames {
         let coroutinesIntrinsics = interner.intern("intrinsics")
 
         kotlinRegexFQName = [kotlin, kotlinText, regex]
-        kotlinStringBuilderFQName = [kotlin, kotlinText, stringBuilder]
         kotlinSequenceFQName = [kotlin, kotlinSequences, sequence]
         kotlinContinuationFQName = [kotlin, kotlinCoroutines, continuation]
         kotlinSuspendCoroutineFQName = [kotlin, kotlinCoroutines, suspendCoroutine]
@@ -1336,7 +1329,7 @@ package struct KnownCompilerNames {
             "map", "filter", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
             "fold", "foldRight", "reduce", "reduceOrNull", "reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed", "reduceIndexed", "reduceIndexedOrNull",
             "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed",
-            "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "indexOf", "lastIndexOf", "contains", "containsAll", "firstOrNull", "lastOrNull",
+            "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "contains", "containsAll", "firstOrNull", "lastOrNull",
             "associateBy", "associateWith", "associate", "associateTo", "associateByTo", "associateWithTo", "groupByTo",
             "filterTo", "filterNotTo", "mapTo", "flatMapTo", "mapNotNullTo", "mapIndexedTo", "flatMapIndexedTo",
             "mapIndexedNotNullTo", "filterIndexedTo", "filterNotNullTo",
@@ -1441,42 +1434,6 @@ package struct KnownCompilerNames {
             // link time (KUU-4453).
             "copyOf", "copyOfRange", "copyInto", "contains",
         ].map { interner.intern($0) })
-        intRangeSourceBackedHOFNames = Set([
-            "toList", "average", "sorted",
-            "forEach", "map", "mapIndexed", "mapNotNull",
-            "filter", "filterIndexed", "filterNot",
-            "reduce", "reduceIndexed", "fold", "foldIndexed",
-            "find", "findLast",
-            "firstOrNull", "lastOrNull",
-            "any", "all", "none",
-            "chunked", "windowed",
-            "take", "drop",
-            "random", "randomOrNull",
-        ].map { interner.intern($0) })
-        unsignedRangeSourceBackedHOFNames = Set([
-            "map", "mapIndexed", "mapNotNull",
-            "filter", "filterIndexed", "filterNot",
-            "forEach",
-            "reduce", "reduceIndexed", "fold", "foldIndexed",
-            "find", "findLast",
-            "firstOrNull", "lastOrNull",
-            "any", "all", "none",
-            "chunked", "windowed", "take", "drop",
-            "isEmpty", "toList", "count", "sum", "reversed",
-            "sorted",
-        ].map { interner.intern($0) })
-        supportedRangeMemberNames = Set([
-            "start", "end", "endInclusive", "endExclusive", "first", "last", "count",
-            "toList", "forEach", "map", "mapIndexed", "mapNotNull",
-            "filter", "filterIndexed", "filterNot",
-            "reduce", "reduceIndexed", "fold", "foldIndexed",
-            "find", "findLast", "firstOrNull", "lastOrNull", "randomOrNull",
-            "any", "all", "none",
-            "chunked", "windowed",
-            "reversed", "step", "sum",
-            "random",
-            "take", "drop", "sorted",
-        ].map { interner.intern($0) })
         jvmSourceCollectionCalls = Set([
             "groupBy", "associate", "associateBy", "associateWith", "partition", "zip", "zipWithNext", "joinToString",
             "map", "mapIndexed", "mapNotNull", "mapIndexedNotNull", "filter", "filterNot", "filterIndexed", "filterNotNull",
@@ -1543,13 +1500,6 @@ package struct KnownCompilerNames {
 
     func isRegexSymbol(_ symbol: SemanticSymbol) -> Bool {
         symbol.name == regex || symbolMatches(symbol, fqName: kotlinRegexFQName)
-    }
-
-    func isStringBuilderSymbol(_ symbol: SemanticSymbol) -> Bool {
-        if symbolMatches(symbol, fqName: kotlinStringBuilderFQName) {
-            return true
-        }
-        return symbol.name == stringBuilder && symbol.fqName.isEmpty
     }
 
     /// True for runtime-backed atomic box classes whose constructors are

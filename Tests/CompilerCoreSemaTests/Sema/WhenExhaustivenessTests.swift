@@ -36,7 +36,7 @@ struct WhenExhaustivenessSuppressionTests {
             """)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0004", in: ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
     }
 
@@ -120,7 +120,7 @@ struct WhenExhaustivenessSuppressionTests {
                 }
             }
             """, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
-        let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0071" }
+        let matching = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0071")
         #expect(matching.count == 1, "Expected exactly one SEMA-0071 (from `g`), got: \(matching)")
     }
 
@@ -218,24 +218,6 @@ struct WhenCoverageLeanTests {
         )
         let iterations = 30_000
 
-        func previousSwiftCoverage() -> Bool {
-            [DataFlowValue.boolean(true), .boolean(false)].allSatisfy { value in
-                switch value {
-                case let .boolean(value):
-                    return value ? branches.hasTrueCase : branches.hasFalseCase
-                case .null, .symbol:
-                    return false
-                }
-            }
-        }
-
-        var swiftPasses = 0
-        let swiftStart = DispatchTime.now().uptimeNanoseconds
-        for _ in 0 ..< iterations {
-            if previousSwiftCoverage() { swiftPasses += 1 }
-        }
-        let swiftElapsed = DispatchTime.now().uptimeNanoseconds - swiftStart
-
         var leanPasses = 0
         let leanStart = DispatchTime.now().uptimeNanoseconds
         for _ in 0 ..< iterations {
@@ -245,14 +227,9 @@ struct WhenCoverageLeanTests {
         }
         let leanElapsed = DispatchTime.now().uptimeNanoseconds - leanStart
 
-        #expect(leanPasses == swiftPasses)
-        let swiftPerCall = swiftElapsed / UInt64(iterations)
+        #expect(leanPasses == iterations)
         let leanPerCall = leanElapsed / UInt64(iterations)
-        let ratio = Double(leanElapsed) / Double(max(swiftElapsed, 1))
-        print(
-            "KUU-4812 Boolean when hot path: Swift \(swiftPerCall) ns/call; "
-                + "Lean plus Swift conversion \(leanPerCall) ns/call (\(String(format: "%.1fx", ratio)) of Swift)"
-        )
+        print("KUU-4812 Boolean when hot path: Lean plus Swift conversion \(leanPerCall) ns/call")
     }
 }
 
@@ -338,7 +315,7 @@ struct WhenCallableReferenceInvocationTests {
         fun rejectBranch() = (if (true) ::maybe else ::absent)(1)
         fun rejectArgument(flag: Boolean) = (if (flag) ::maybe else ::fixedInt)(missingArg)
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let errorLines = Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
         })

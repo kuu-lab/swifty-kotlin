@@ -84,19 +84,36 @@ enum JVMMetadata {
             var p = Proto()
             switch t {
             case let .function(parameters, result, receiver, nullable, suspend, context, _):
-                let inputs = context + [receiver].compactMap { $0 } + parameters
-                if suspend {
-                    // Kotlin metadata records the lowered FunctionN shape and
-                    // marks it as suspend so foreign reflection restores R.
-                    let continuation = JVMKotlinType.named("kotlin/coroutines/Continuation", [JVMKotlinTypeArgument(type: result, variance: 2)], nullable: false)
-                    let runtime = inputs + [continuation, .named("kotlin/Any", [], nullable: true)]
-                    p.bytes = sourceType(.named("kotlin/Function" + String(inputs.count + 1), runtime.map { JVMKotlinTypeArgument(type: $0, variance: 2) }, nullable: nullable))
-                    p.int(1, 1)
-                } else {
-                    p.bytes = sourceType(.named("kotlin/Function" + String(inputs.count), (inputs + [result]).map { JVMKotlinTypeArgument(type: $0, variance: 2) }, nullable: nullable))
+                let layout = JVMMetadataFunctionLayout.plan(
+                    contextCount: context.count, valueCount: parameters.count,
+                    hasReceiver: receiver != nil, isSuspend: suspend
+                )
+                let arguments: [JVMKotlinType] = layout.argumentGroups.flatMap { group in
+                    switch group {
+                    case .context: return context
+                    case .receiver:
+                        guard let receiver else { preconditionFailure("Missing JVM metadata extension receiver") }
+                        return [receiver]
+                    case .values: return parameters
+                    case .result: return [result]
+                    case .continuation:
+                        return [.named("kotlin/coroutines/Continuation", [
+                            JVMKotlinTypeArgument(type: result, variance: 2)
+                        ], nullable: false)]
+                    case .nullableAny: return [.named("kotlin/Any", [], nullable: true)]
+                    }
                 }
-                if receiver != nil { var annotation = Proto(); annotation.int(1, index("kotlin/ExtensionFunctionType")); p.data(100, annotation.bytes) }
-                if !context.isEmpty {
+                p.bytes = sourceType(.named(
+                    "kotlin/Function" + String(layout.arity),
+                    arguments.map { JVMKotlinTypeArgument(type: $0, variance: 2) },
+                    nullable: nullable
+                ))
+                if layout.flags != 0 { p.int(1, layout.flags) }
+                if layout.extensionAnnotation {
+                    var annotation = Proto(); annotation.int(1, index("kotlin/ExtensionFunctionType"))
+                    p.data(100, annotation.bytes)
+                }
+                if layout.contextAnnotation {
                     var value = Proto(); value.int(1, 3); value.int(2, context.count << 1)
                     var argument = Proto(); argument.int(1, index("count")); argument.data(2, value.bytes)
                     var annotation = Proto(); annotation.int(1, index("kotlin/ContextFunctionTypeParams")); annotation.data(2, argument.bytes)
@@ -145,31 +162,25 @@ enum JVMMetadata {
             var proto = Proto(); if flags != 0 { proto.int(1, flags) }; proto.int(2, index(name)); proto.data(3, source.map(sourceType) ?? type(parameterType)); if let vararg { proto.data(4, sourceType(vararg)) }; return proto.bytes
         }
         func contract(_ function: JVMFunction) -> Data? {
-            var effects: [Data] = []
-            if let condition = function.normalReturnConditionParameter,
-               function.parameterNames.indices.contains(condition) {
-                // A normal return implies that this one-based value parameter
-                // is true. These fields follow metadata.proto's Contract model.
-                var expression = Proto(); expression.int(2, condition + 1)
-                var effect = Proto(); effect.int(1, 0); effect.data(3, expression.bytes)
-                effects.append(effect.bytes)
-            }
-            for (parameter, kind) in function.callsInPlaceEffects.sorted(by: { $0.key < $1.key }) {
-                let invocation: Int
-                switch kind {
-                case .atMostOnce: invocation = 0
-                case .exactlyOnce: invocation = 1
-                case .atLeastOnce: invocation = 2
-                case .unknown: continue
-                }
-                var argument = Proto(); argument.int(2, parameter + 1)
-                var effect = Proto(); effect.int(1, 1); effect.data(2, argument.bytes); effect.int(4, invocation)
-                effects.append(effect.bytes)
-            }
-            guard !effects.isEmpty else { return nil }
             var result = Proto()
-            for effect in effects { result.data(1, effect) }
-            return result.bytes
+            for planned in jvmMetadataContractEffects(for: function) {
+                var effect = Proto()
+                switch planned {
+                case let .normalReturn(parameter):
+                    var expression = Proto()
+                    expression.int(2, parameter)
+                    effect.int(1, 0)
+                    effect.data(3, expression.bytes)
+                case let .callsInPlace(parameter, invocation):
+                    var argument = Proto()
+                    argument.int(2, parameter)
+                    effect.int(1, 1)
+                    effect.data(2, argument.bytes)
+                    effect.int(4, invocation)
+                }
+                result.data(1, effect.bytes)
+            }
+            return result.bytes.isEmpty ? nil : result.bytes
         }
         func function(_ function: JVMFunction) throws -> Data {
             let ref = function.reference
@@ -205,12 +216,25 @@ enum JVMMetadata {
                     customAccessor: property.customSetter, inlineAccessor: property.isSetterInline)))
                 proto.data(6, parameter(setter.parameterNames.first ?? "value", property.type, property.kotlinType))
             }
+            guard let plan = LeanJVMPropertySignature.plan(for: property, hasGetter: getter != nil) else {
+                throw JVMEmissionError.limit("Lean JVM property signature planner is unavailable.")
+            }
             var jvm = Proto()
-            if let field = property.delegateField ?? property.field ?? property.relocatedField { jvm.data(1, signature(field.name, field.type.descriptor)) }
-            else if property.modifiers.contains(.const) { jvm.data(1, signature(property.name, property.type.descriptor)) }
-            if let carrier = property.annotationsMethod { jvm.data(2, signature(carrier.name, carrier.descriptor)) }
-            if !property.modifiers.contains(.const), getter != nil { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
-            if let method = property.setter { jvm.data(4, signature(method.name, method.descriptor)) }
+            let field: JVMField? = switch plan.fieldSource {
+            case .none, .constant: nil
+            case .delegateField: property.delegateField
+            case .backingField: property.field
+            case .relocatedField: property.relocatedField
+            }
+            if let field { jvm.data(1, signature(field.name, field.type.descriptor)) }
+            if plan.fieldSource == .constant { jvm.data(1, signature(property.name, property.type.descriptor)) }
+            if plan.emitAnnotationsMethod, let carrier = property.annotationsMethod {
+                jvm.data(2, signature(carrier.name, carrier.descriptor))
+            }
+            if plan.emitGetter { jvm.data(3, signature(property.getter.name, property.getter.descriptor)) }
+            if plan.emitSetter, let method = property.setter {
+                jvm.data(4, signature(method.name, method.descriptor))
+            }
             if flags.jvmFlags != 0 { proto.int(101, flags.jvmFlags) }
             proto.data(100, jvm.bytes); return proto.bytes
         }

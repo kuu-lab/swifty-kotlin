@@ -529,7 +529,7 @@ extension LeanParser {
     )
 
     static func sourceLineStarts(_ contents: Data) -> [Int] {
-        guard let result = runScan(SourceLineStartsInput(bytes: Array(contents)), capacityBoost: 2) else {
+        guard let result = runScan(SourceLineStartsInput(bytes: Array(contents)), capacityBoost: contents.count + 1) else {
             preconditionFailure("Lean could not build the source line index")
         }
         return result.starts.map { Int($0) }

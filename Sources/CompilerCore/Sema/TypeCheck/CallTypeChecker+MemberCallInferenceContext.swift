@@ -102,7 +102,8 @@ extension CallTypeChecker {
 
         if let result = tryInferClassRefMemberCall(
             request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx, locals: &locals
+            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            expectedType: request.expectedType, locals: &locals
         ) {
             return result
         }
@@ -357,6 +358,7 @@ extension CallTypeChecker {
         }
         if samConstructorTarget(named: request.calleeName, qualifiedName: fqnPath, ctx: request.ctx) != nil {
             var samFactoryCandidates: [SymbolID]?
+            var inferredNonSamArgTypes: [Int: TypeID] = [:]
             if let samType = inferSamConvertedCallExpr(
                 request.id,
                 calleeName: request.calleeName,
@@ -367,7 +369,8 @@ extension CallTypeChecker {
                 locals: &locals,
                 expectedType: request.expectedType,
                 explicitTypeArgs: request.explicitTypeArgs,
-                samFactoryCandidates: &samFactoryCandidates
+                samFactoryCandidates: &samFactoryCandidates,
+                inferredNonSamArgTypes: &inferredNonSamArgTypes
             ) {
                 request.sema.bindings.markFQNTopLevelCallExpr(request.id)
                 return samType

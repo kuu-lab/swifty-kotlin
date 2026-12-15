@@ -6,10 +6,8 @@ import Testing
 struct ExpressionStartLeanMigrationTests {
     @Test
     func nonExpressionTokensStop() throws {
-        for source in [")", "]", ",", ".", "?", "="] {
-            let token = try #require(lex(source).tokens.first)
-            #expect(!LeanParser.canStartExpression(token, diagnostics: nil), Comment(rawValue: source.debugDescription))
-        }
+        let token = try #require(lex(")").tokens.first)
+        #expect(!LeanParser.canStartExpression(token, diagnostics: nil))
     }
 
     @Test

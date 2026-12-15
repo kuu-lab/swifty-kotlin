@@ -39,17 +39,17 @@ struct PropertyInitializationLeanTests {
         let diagnostic = LeanParser.propertyInitializationDiagnostic(
             PropertyInitializationInput(
                 modifiers: 0,
-                owner: 0,
-                ownerIsExpect: 0,
-                allowsImperativeInit: 0,
-                defersInitialization: 0,
-                hasInitializer: hasInitializer ? 1 : 0,
-                hasDelegate: 0,
-                hasExplicitBackingField: 0,
-                isExtension: 0,
-                isVar: 0,
-                getter: 2,
-                setter: 0
+                owner: .file,
+                ownerIsExpect: false,
+                allowsImperativeInit: false,
+                defersInitialization: false,
+                hasInitializer: hasInitializer,
+                hasDelegate: false,
+                hasExplicitBackingField: false,
+                isExtension: false,
+                isVar: false,
+                getter: .withBody,
+                setter: .absent
             ),
             usesBackingField: scan()
         )

@@ -22,7 +22,7 @@ struct FunctionValueSamConversionTests {
         fun explicit(s: S, action: (Int) -> Int): Int = s.choose(action)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let member = try #require(ctx.symbol("S.choose"))
@@ -102,7 +102,7 @@ struct FunctionValueSamConversionTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Each function-type bound must adapt to its matching SAM: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(sema.bindings.samConversionExprs.count == 2)
@@ -162,7 +162,7 @@ struct FunctionValueSamConversionTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
         let sema = try #require(ctx.sema)
@@ -219,7 +219,7 @@ struct FunctionValueSamConversionTests {
         fun test(action: (Int) -> Int): Int = use(action)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         #expect(try #require(ctx.sema).bindings.samConversionExprs.count == 1)
     }
@@ -232,7 +232,7 @@ struct FunctionValueSamConversionTests {
         fun test(action: (Int) -> Int): Int = use(action)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         #expect(try #require(ctx.sema).bindings.samConversionExprs.isEmpty)
     }

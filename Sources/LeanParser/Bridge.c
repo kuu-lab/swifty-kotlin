@@ -26,7 +26,7 @@ typedef struct {
 extern void lean_initialize_runtime_module(void);
 extern void lean_initialize_thread(void);
 extern void lean_finalize_thread(void);
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmBranchDepth(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmLoweringRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TypeArgumentsFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_StringLiteralScanFFI(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_LocalDestructuringFFI(uint8_t builtin);
@@ -36,7 +36,7 @@ extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_TailrecPlan
 
 static uint64_t unpack_scan_result(lean_object *result);
 
-extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmStaticDataLayoutFFI(uint8_t builtin);
+extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_WasmSectionsRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_JVMClassfileRuntime(uint8_t builtin);
 extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_IdentifierRecognitionFFI(uint8_t builtin);
 
@@ -179,9 +179,9 @@ int kswiftk_lean_parser_init(void) {
         return 0;
     }
 
-    lean_object *wasm_branch_depth_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmBranchDepth(1);
-    ok = lean_io_result_is_ok(wasm_branch_depth_result);
-    lean_dec_ref(wasm_branch_depth_result);
+    lean_object *wasm_lowering_runtime_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmLoweringRuntime(1);
+    ok = lean_io_result_is_ok(wasm_lowering_runtime_result);
+    lean_dec_ref(wasm_lowering_runtime_result);
     if (!ok) {
         return 0;
     }
@@ -215,9 +215,9 @@ int kswiftk_lean_parser_init(void) {
     if (!ok) {
         return 0;
     }
-    lean_object *wasm_data_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmStaticDataLayoutFFI(1);
-    ok = lean_io_result_is_ok(wasm_data_result);
-    lean_dec_ref(wasm_data_result);
+    lean_object *wasm_sections_runtime_result = initialize_leanParserProofs_ParserProofs_Runtime_WasmSectionsRuntime(1);
+    ok = lean_io_result_is_ok(wasm_sections_runtime_result);
+    lean_dec_ref(wasm_sections_runtime_result);
     if (!ok) {
         return 0;
     }

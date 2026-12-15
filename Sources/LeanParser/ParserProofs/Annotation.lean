@@ -155,7 +155,7 @@ theorem kotlin_array_invariant_recurses
     (hChild : directChildren nodes index = [(childIndex, child)]) :
     validNode bytes nodes index (fuel + 1) =
       (child.projection == 1 && validNode bytes nodes childIndex fuel) := by
-  have hNotPrimArr : isPrimitiveArrayName (utf8 "kotlin.Array") = false := by native_decide
+  have hNotPrimArr : isPrimitiveArrayName (utf8 "kotlin.Array") = false := by decide +kernel
   rw [validNode]
   simp only [List.getD_eq_getElem?_getD, hAt, Option.getD_some, hKind, hNonNull,
     annotationMemberTypeNodeKindClass, annotationMemberTypeNodeKindPrimitive,

@@ -10,6 +10,14 @@ func jvmMemberKey(_ method: JVMForeignMethod) -> String {
     method.name + method.descriptor
 }
 
+private struct JVMInterfaceDefaultCandidate {
+    let method: JVMForeignMethod
+    let owner: String
+    let origin: SymbolID
+    let isSource: Bool
+    let isShadowed: Bool
+}
+
 extension JVMProgramBuilder {
     func sourceInterfaceParents(of symbol: SymbolID) -> [JVMClassPlan] {
         sema.symbols.directSupertypes(for: symbol).compactMap { parent in
@@ -259,13 +267,17 @@ extension JVMProgramBuilder {
         return nil
     }
 
-    func interfaceSymbolIsSubtype(_ child: SymbolID, of parent: SymbolID, visited: Set<SymbolID> = []) -> Bool {
-        if child == parent { return true }
-        var visited = visited
-        guard visited.insert(child).inserted else { return false }
-        return sema.symbols.directSupertypes(for: child).contains { candidate in
-            sema.symbols.symbol(candidate)?.kind == .interface && interfaceSymbolIsSubtype(candidate, of: parent, visited: visited)
+    private func interfaceAncestors(of symbol: SymbolID) -> Set<SymbolID> {
+        var visited: Set<SymbolID> = [symbol]
+        var stack = [symbol]
+        while let child = stack.popLast() {
+            for parent in sema.symbols.directSupertypes(for: child)
+                where sema.symbols.symbol(parent)?.kind == .interface && visited.insert(parent).inserted {
+                stack.append(parent)
+            }
         }
+        visited.remove(symbol)
+        return visited
     }
 
     func foreignInterfaceDefaultAccessorIsConcrete(_ accessor: JVMForeignMethod, owner: String) -> Bool {
@@ -335,69 +347,110 @@ extension JVMProgramBuilder {
         return methods
     }
 
+    private func legacyInterfaceDefault(for candidate: JVMInterfaceDefaultCandidate) -> JVMForeignMethod? {
+        let interfaceType = JVMValueType.reference(candidate.owner, nullable: false)
+        let parameters = [interfaceType] + candidate.method.parameters
+        let descriptor = "(" + parameters.map(\.descriptor).joined() + ")" + candidate.method.result.descriptor
+        return context.jvmImports?.classes[candidate.owner + "$DefaultImpls"]?.methods.first {
+            $0.isStatic && $0.name == candidate.method.name && $0.descriptor == descriptor
+        }
+    }
+
     func interfaceDefaultForwarders(_ plan: JVMClassPlan, existing: [JVMFunction]) -> [JVMFunction] {
         guard !plan.isInterface else { return [] }
-        let directInterfaces = sema.symbols.directSupertypes(for: plan.symbol).filter { sema.symbols.symbol($0)?.kind == .interface }
-        let mostSpecific = directInterfaces.filter { candidate in
-            !directInterfaces.contains { other in
-                other != candidate && interfaceSymbolIsSubtype(other, of: candidate)
-            }
-        }.sorted { $0.rawValue < $1.rawValue }
+        let directInterfaces = sema.symbols.directSupertypes(for: plan.symbol)
+            .filter { sema.symbols.symbol($0)?.kind == .interface }
+            .sorted { $0.rawValue < $1.rawValue }
+        guard !directInterfaces.isEmpty else { return [] }
+
+        var ancestorsByInterface: [SymbolID: Set<SymbolID>] = [:]
+        func strictAncestors(_ symbol: SymbolID) -> Set<SymbolID> {
+            if let cached = ancestorsByInterface[symbol] { return cached }
+            let ancestors = interfaceAncestors(of: symbol)
+            ancestorsByInterface[symbol] = ancestors
+            return ancestors
+        }
+        let roots = requireLeanResult(LeanParser.mostSpecificInterfaceDefaults(directInterfaces) { child, parent in
+            strictAncestors(child).contains(parent)
+        })
         let inheritedFromClass = inheritedClassMethodSignatures(plan, includeInterfaceDefaults: false)
-        let blocked = inheritedFromClass.union(existing.filter { !$0.isPrivate }.map { $0.reference.name + $0.reference.descriptor })
+        var existingPrivateByKey: [String: [Bool]] = [:]
+        for function in existing {
+            let key = function.reference.name + function.reference.descriptor
+            existingPrivateByKey[key, default: []].append(function.isPrivate)
+        }
         let interfaceSymbolByName = classes.reduce(into: [String: SymbolID]()) { result, entry in
             if entry.value.isInterface { result[entry.value.name] = entry.key }
         }
-        var selected: [String: (method: JVMForeignMethod, owner: String, symbol: SymbolID, source: Bool)] = [:]
-        for symbol in mostSpecific {
-            let candidates: [(method: JVMForeignMethod, owner: String, source: Bool)]
+
+        var candidatesByKey: [String: [JVMInterfaceDefaultCandidate]] = [:]
+        for symbol in roots {
             if let interface = classes[symbol] {
-                let sourceMethods = effectiveInterfaceMethods(interface)
-                let sourceOverrides = Set(declaredInterfaceMethods(interface).map(jvmMemberKey))
-                let inheritedForeign = sema.symbols.directSupertypes(for: symbol)
-                    .filter { classes[$0] == nil && sema.symbols.symbol($0)?.kind == .interface }
-                    .flatMap { foreignInterfaceDefaultMethods(for: $0).map { (key: $0.key, value: $0.value) } }
-                    .filter { !sourceOverrides.contains($0.key) }
-                    .map { (method: $0.value.method, owner: $0.value.owner, source: false) }
-                candidates = sourceMethods.values.filter { !$0.isAbstract }.map { (method: $0, owner: interface.name, source: true) }
-                    + inheritedForeign
+                for (key, method) in effectiveInterfaceMethods(interface) {
+                    candidatesByKey[key, default: []].append(
+                        JVMInterfaceDefaultCandidate(method: method, owner: interface.name, origin: symbol, isSource: true, isShadowed: false)
+                    )
+                }
+                let declarations = Set(declaredInterfaceMethods(interface).map(jvmMemberKey))
+                for parent in sema.symbols.directSupertypes(for: symbol) where classes[parent] == nil && sema.symbols.symbol(parent)?.kind == .interface {
+                    for (key, candidate) in foreignInterfaceDefaultMethods(for: parent) {
+                        candidatesByKey[key, default: []].append(
+                            JVMInterfaceDefaultCandidate(method: candidate.method, owner: candidate.owner, origin: symbol, isSource: false, isShadowed: declarations.contains(key))
+                        )
+                    }
+                }
             } else {
-                candidates = foreignInterfaceDefaultMethods(for: symbol).values.map { (method: $0.method, owner: $0.owner, source: false) }
-            }
-            for candidate in candidates.sorted(by: { jvmMemberKey($0.method) < jvmMemberKey($1.method) }) {
-                let key = jvmMemberKey(candidate.method)
-                guard let prior = selected[key] else {
-                    selected[key] = (candidate.method, candidate.owner, symbol, candidate.source)
-                    continue
-                }
-                let declarationSymbol = interfaceSymbolByName[candidate.method.owner]
-                let priorDeclarationSymbol = interfaceSymbolByName[prior.method.owner]
-                let isMoreSpecific: Bool
-                if let declarationSymbol, let priorDeclarationSymbol {
-                    isMoreSpecific = declarationSymbol != priorDeclarationSymbol
-                        && interfaceSymbolIsSubtype(declarationSymbol, of: priorDeclarationSymbol)
-                } else {
-                    isMoreSpecific = interfaceSymbolIsSubtype(symbol, of: prior.symbol)
-                }
-                if isMoreSpecific {
-                    selected[key] = (candidate.method, candidate.owner, symbol, candidate.source)
+                for (key, candidate) in foreignInterfaceDefaultMethods(for: symbol) {
+                    candidatesByKey[key, default: []].append(
+                        JVMInterfaceDefaultCandidate(method: candidate.method, owner: candidate.owner, origin: symbol, isSource: false, isShadowed: false)
+                    )
                 }
             }
         }
-        return selected.keys.sorted().compactMap { key in
-            guard !blocked.contains(key), let candidate = selected[key] else { return nil }
+        guard !candidatesByKey.isEmpty else { return [] }
+        let keys = candidatesByKey.keys.sorted()
+        let candidates = keys.map { key in
+            candidatesByKey[key, default: []].map { candidate in
+                (candidate: candidate, legacyDefault: candidate.isSource ? nil : legacyInterfaceDefault(for: candidate))
+            }
+        }
+        let groups = keys.enumerated().map { index, key in
+            LeanParser.InterfaceDefaultGroup(
+                hasInheritedClassMethod: inheritedFromClass.contains(key),
+                existingPrivate: existingPrivateByKey[key, default: []],
+                candidates: candidates[index].map { candidate, legacy in
+                    LeanParser.InterfaceDefaultCandidate(
+                        origin: candidate.origin,
+                        declaration: interfaceSymbolByName[candidate.method.owner],
+                        isSource: candidate.isSource,
+                        isAbstract: candidate.method.isAbstract,
+                        isShadowed: candidate.isShadowed,
+                        hasLegacyDefault: legacy != nil
+                    )
+                }
+            )
+        }
+        let selections = requireLeanResult(LeanParser.interfaceDefaultForwarderSelections(groups, strictAncestors: strictAncestors))
+        return selections.enumerated().compactMap { groupIndex, selection in
+            guard let selection else { return nil }
+            let (candidate, legacyDefault) = candidates[groupIndex][selection.index]
             let target: JVMForeignMethod
-            let interfaceType = JVMValueType.reference(candidate.owner, nullable: false)
-            let parameters = [interfaceType] + candidate.method.parameters
-            let defaultDescriptor = "(" + parameters.map(\.descriptor).joined() + ")" + candidate.method.result.descriptor
-            let dispatchOwner = candidate.source ? candidate.owner : (try? className(candidate.symbol)) ?? candidate.owner
-            if !candidate.source,
-               let legacyDefault = context.jvmImports?.classes[candidate.owner + "$DefaultImpls"]?.methods.first(where: {
-                $0.isStatic && $0.name == candidate.method.name && $0.descriptor == defaultDescriptor
-            }) {
-                target = legacyDefault
-            } else {
-                target = interfaceDefaultDispatchMethod(candidate.method, owner: dispatchOwner, special: true)
+            let receiver: JVMForwardReceiver
+            let includeInstanceInArguments: Bool
+            switch selection.dispatch {
+            case .source:
+                target = interfaceDefaultDispatchMethod(candidate.method, owner: candidate.owner, special: true)
+                receiver = .instance
+                includeInstanceInArguments = false
+            case .foreignSpecial:
+                let owner = (try? className(candidate.origin)) ?? candidate.owner
+                target = interfaceDefaultDispatchMethod(candidate.method, owner: owner, special: true)
+                receiver = .none
+                includeInstanceInArguments = true
+            case .foreignLegacy:
+                target = requireLeanResult(legacyDefault)
+                receiver = .none
+                includeInstanceInArguments = true
             }
             var function = forwarder(
                 owner: plan.name,
@@ -406,9 +459,9 @@ extension JVMProgramBuilder {
                 result: candidate.method.result,
                 access: 0x0041,
                 target: target,
-                receiver: candidate.source ? .instance : .none,
+                receiver: receiver,
                 argumentOffset: 0,
-                includeInstanceInArguments: !candidate.source
+                includeInstanceInArguments: includeInstanceInArguments
             )
             function.isSynthetic = false
             return function

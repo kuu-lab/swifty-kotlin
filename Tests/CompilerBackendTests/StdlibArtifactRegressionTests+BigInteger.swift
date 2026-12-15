@@ -16,24 +16,17 @@ extension StdlibArtifactRegressionTests {
         )
         let artifactPath = try Self.buildStdlibArtifact()
 
-        for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
+        for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+            try assertKotlinExecutableOutput(
                 inputPath: source,
                 moduleName: "KUU2822BigIntegerCompareTo",
-                outputPath: outputBase,
+                expected: expected,
+                expectEmptyStderr: true,
                 optLevel: .O0,
+                stdlibLibraryPath: libraryPath,
                 allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: libraryPath
+                requireNoDiagnosticErrors: true
             )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(surface): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(surface): \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(surface)")
         }
     }
 
@@ -46,26 +39,18 @@ extension StdlibArtifactRegressionTests {
         for caseName in ["big_integer_value_equality"] {
             let caseBase = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/\(caseName)")
             let expected = try String(contentsOf: caseBase.appendingPathExtension("expected"), encoding: .utf8)
-            for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
+            for (_, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
                 for optLevel in [OptimizationLevel.O0, .O2] {
-                    let outputBase = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: outputBase) }
-                    let context = try runCodegenPipeline(
+                    try assertKotlinExecutableOutput(
                         inputPath: caseBase.appendingPathExtension("kt").path,
                         moduleName: "BigIntegerEquality",
-                        outputPath: outputBase,
+                        expected: expected,
+                        expectEmptyStderr: true,
                         optLevel: optLevel,
+                        stdlibLibraryPath: libraryPath,
                         allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: libraryPath
+                        requireNoDiagnosticErrors: true
                     )
-                    try assertNoDiagnosticErrors(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: outputBase, arguments: [])
-                    let route = "\(caseName), \(surface), \(optLevel)"
-                    #expect(result.exitCode == 0, "\(route): \(result.stderr)")
-                    #expect(result.stderr.isEmpty, "\(route): \(result.stderr)")
-                    #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected, "\(route)")
                 }
             }
         }

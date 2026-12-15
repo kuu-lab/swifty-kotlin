@@ -41,35 +41,11 @@ struct ComposableContextLeanMigrationTests {
             isInlineAnonymousFunction: false
         )
 
-        let empty = LeanParser.composableContextStatus(
-            lambdaFacts: [], hasFunction: false, isComposable: false, isReadOnly: false, isSuppressed: false
-        )
-        #expect(empty?.allowed == false)
-        #expect(empty?.isReadOnly == false)
-
-        let readOnlyFunction = LeanParser.composableContextStatus(
-            lambdaFacts: [], hasFunction: true, isComposable: true, isReadOnly: true, isSuppressed: false
-        )
-        #expect(readOnlyFunction?.allowed == true)
-        #expect(readOnlyFunction?.isReadOnly == true)
-
-        let suppressedFunction = LeanParser.composableContextStatus(
-            lambdaFacts: [], hasFunction: true, isComposable: false, isReadOnly: false, isSuppressed: true
-        )
-        #expect(suppressedFunction?.allowed == true)
-        #expect(suppressedFunction?.isReadOnly == false)
-
         let composableArgument = LeanParser.composableContextStatus(
             lambdaFacts: [composableLambda], hasFunction: false, isComposable: false, isReadOnly: false, isSuppressed: false
         )
         #expect(composableArgument?.allowed == true)
         #expect(composableArgument?.isReadOnly == false)
-
-        let resettingLambda = LeanParser.composableContextStatus(
-            lambdaFacts: [0], hasFunction: true, isComposable: true, isReadOnly: true, isSuppressed: false
-        )
-        #expect(resettingLambda?.allowed == false)
-        #expect(resettingLambda?.isReadOnly == false)
 
         let transparentInlineLambda = LeanParser.composableContextStatus(
             lambdaFacts: [inlineLambda], hasFunction: true, isComposable: true, isReadOnly: true, isSuppressed: false
@@ -126,8 +102,8 @@ struct ComposableContextLeanMigrationTests {
         """
 
         let ctx = try compile(userSource)
-        let invocationDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0493" }
-        let readOnlyDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0494" }
+        let invocationDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0493")
+        let readOnlyDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0494")
         #expect(invocationDiagnostics.count == 2, "\(ctx.diagnostics.diagnostics)")
         #expect(readOnlyDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
 

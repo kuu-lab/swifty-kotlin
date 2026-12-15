@@ -806,47 +806,55 @@ extension DataFlowSemaPhase {
         ownerSymbol: SymbolID,
         ctx: OpenFinalOverrideContext
     ) {
-        guard !candidates.isEmpty else {
-            let memberSym = ctx.bindings.declSymbols[memberDeclID]
-                .flatMap { ctx.symbols.symbol($0) }
-            if memberSym?.kind == .function {
-                if hasSourceBackedInheritedFunction(
-                    named: memberName,
-                    for: ownerSymbol,
-                    ctx: ctx
-                ) || (hasCompleteInheritedMemberIndex(for: ownerSymbol, ctx: ctx)
-                    && !hasInheritedFunctionNamesake(
-                        named: memberName,
-                        for: ownerSymbol,
-                        ctx: ctx
-                    )) {
-                    diagnoseOverrideNothing(
-                        memberName: memberName,
-                        memberRange: memberRange,
-                        ctx: ctx
-                    )
+        var action = LeanParser.enumEntryOverrideAction(after: .hasCandidates, answer: !candidates.isEmpty)
+        var parentIndex = candidates.startIndex
+        while true {
+            switch action {
+            case .checkParent:
+                guard parentIndex != candidates.endIndex else { return }
+                let parent = candidates[parentIndex]
+                let overridable = ctx.symbols.symbol(parent.memberID).map {
+                    isMemberOverridable($0, parent: parent)
                 }
-            } else if hasCompleteInheritedMemberIndex(for: ownerSymbol, ctx: ctx) {
+                action = LeanParser.enumEntryOverrideAction(after: .parentIsOverridable, answer: overridable)
+                if action == .checkParent {
+                    parentIndex += 1
+                }
+            case .checkMemberKind:
+                let member = ctx.bindings.declSymbols[memberDeclID].flatMap { ctx.symbols.symbol($0) }
+                action = LeanParser.enumEntryOverrideAction(after: .isFunction, answer: member?.kind == .function)
+            case .checkSourceBackedFunction:
+                let sourceBacked = hasSourceBackedInheritedFunction(named: memberName, for: ownerSymbol, ctx: ctx)
+                action = LeanParser.enumEntryOverrideAction(after: .hasSourceBackedFunction, answer: sourceBacked)
+            case .checkFunctionIndex, .checkOtherMemberIndex:
+                let complete = hasCompleteInheritedMemberIndex(for: ownerSymbol, ctx: ctx)
+                let check: LeanParser.EnumEntryOverrideCheck = action == .checkFunctionIndex
+                    ? .hasCompleteFunctionIndex
+                    : .hasCompleteOtherMemberIndex
+                action = LeanParser.enumEntryOverrideAction(after: check, answer: complete)
+            case .checkFunctionNamesake:
+                let namesake = hasInheritedFunctionNamesake(named: memberName, for: ownerSymbol, ctx: ctx)
+                action = LeanParser.enumEntryOverrideAction(after: .hasFunctionNamesake, answer: namesake)
+            case .reportOverrideNothing:
                 diagnoseOverrideNothing(
                     memberName: memberName,
                     memberRange: memberRange,
                     ctx: ctx
                 )
+                return
+            case .reportFinalParent:
+                let parent = candidates[parentIndex]
+                let name = ctx.interner.resolve(memberName)
+                let ownerName = ctx.interner.resolve(parent.ownerName)
+                ctx.diagnostics.error(
+                    "KSWIFTK-SEMA-FINAL",
+                    "'\(name)' in '\(ownerName)' is final and cannot be overridden.",
+                    range: memberRange
+                )
+                return
+            case .finish:
+                return
             }
-            return
-        }
-        for parent in candidates {
-            guard let parentSym = ctx.symbols.symbol(parent.memberID),
-                  !isMemberOverridable(parentSym, parent: parent)
-            else { continue }
-            let name = ctx.interner.resolve(memberName)
-            let ownerName = ctx.interner.resolve(parent.ownerName)
-            ctx.diagnostics.error(
-                "KSWIFTK-SEMA-FINAL",
-                "'\(name)' in '\(ownerName)' is final and cannot be overridden.",
-                range: memberRange
-            )
-            return
         }
     }
 

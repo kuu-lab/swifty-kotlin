@@ -12,7 +12,7 @@ struct LocalNominalAnnotationTargetTests {
         import kotlinx.serialization.*
         fun main() { @Required class Wrong(@param:Transient val value: Int) }
         """], fromSource: fromSource)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" })
         #expect(errors.contains { $0.message.contains("Required") })
@@ -448,7 +448,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         """, fromSource: fromSource)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
         let sema = try #require(ctx.sema)
@@ -485,7 +485,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         """, fromSource: fromSource)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -518,7 +518,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         }
         """, fromSource: fromSource)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -539,7 +539,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         """, fromSource: fromSource)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -555,7 +555,7 @@ struct LocalNominalGenericMemberMethodTypeParameterTests {
         """, fromSource: fromSource)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "An Int argument must not satisfy the CharSequence bound")
     }
 

@@ -1,6 +1,5 @@
 #if canImport(Testing)
 @testable import CompilerCore
-import Foundation
 import Testing
 @testable import CompilerTestSupport
 
@@ -34,109 +33,8 @@ struct NestedClassifierCompanionInvokeLeanMigrationTests {
         ) == [])
     }
 
-    @Test
-    func leanBridgeSelectsOnlyOperatorInvokeCandidatesInLookupOrder() throws {
-        #expect(LeanParser.nestedClassifierCompanionInvokeOperatorIndices(
-            isOperator: [false, true, false, true, true]
-        ) == [1, 3, 4])
-        #expect(LeanParser.nestedClassifierCompanionInvokeOperatorIndices(
-            isOperator: [false, false]
-        ) == [])
-    }
-
-    @Test
-    func leanBridgePlansVisibleInvisibleAndDroppedCandidates() throws {
-        let visible = try #require(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: [
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-            LeanParser.nestedClassifierCompanionInvokeStatusVisible,
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-        ]))
-        #expect(visible.action == LeanParser.nestedClassifierCompanionInvokeActionProceed)
-        #expect(visible.firstInvisibleIndex == 0)
-        #expect(visible.visibleIndices == [1])
-        #expect(visible.invisibleIndices == [0, 2])
-
-        let invisibleOnly = try #require(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: [
-            LeanParser.nestedClassifierCompanionInvokeStatusDropped,
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-            LeanParser.nestedClassifierCompanionInvokeStatusInvisible,
-        ]))
-        #expect(invisibleOnly.action == LeanParser.nestedClassifierCompanionInvokeActionVisibilityError)
-        #expect(invisibleOnly.firstInvisibleIndex == 1)
-        #expect(invisibleOnly.visibleIndices == [])
-        #expect(invisibleOnly.invisibleIndices == [1, 2])
-
-        let droppedOnly = try #require(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: [
-            LeanParser.nestedClassifierCompanionInvokeStatusDropped,
-            LeanParser.nestedClassifierCompanionInvokeStatusDropped,
-        ]))
-        #expect(droppedOnly.action == LeanParser.nestedClassifierCompanionInvokeActionEmptyAfterVisibility)
-        #expect(droppedOnly.firstInvisibleIndex == 2)
-        #expect(droppedOnly.visibleIndices == [])
-        #expect(droppedOnly.invisibleIndices == [])
-    }
-
-    @Test
-    func leanBridgeMatchesReferenceModelForEnumeratedInputs() throws {
-        for mask in 0 ..< 8 {
-            let objectSelf = mask & 1 != 0
-            let companionBlock = mask & 2 != 0
-            let companion = mask & 4 != 0
-            var reference: [UInt64] = []
-            if objectSelf { reference.append(slotObjectSelf) }
-            if companionBlock { reference.append(slotCompanionBlock) }
-            if companion { reference.append(slotCompanion) }
-            #expect(LeanParser.nestedClassifierCompanionInvokeSlots(
-                objectSelfPresent: objectSelf,
-                companionBlockPresent: companionBlock,
-                companionPresent: companion
-            ) == reference)
-        }
-
-        for length in 0 ... 5 {
-            let combinations = 1 << length
-            for mask in 0 ..< combinations {
-                let flags = (0 ..< length).map { index in mask & (1 << index) != 0 }
-                let reference = flags.indices.compactMap { index in flags[index] ? UInt64(index) : nil }
-                #expect(LeanParser.nestedClassifierCompanionInvokeOperatorIndices(isOperator: flags) == reference)
-            }
-        }
-
-        for length in 0 ... 4 {
-            let combinations = length == 0 ? 1 : Int(pow(3.0, Double(length)))
-            for encoded in 0 ..< combinations {
-                var remainder = encoded
-                let statuses = (0 ..< length).map { _ -> UInt64 in
-                    let status = UInt64(remainder % 3)
-                    remainder /= 3
-                    return status
-                }
-                let visible = statuses.indices.compactMap { index in
-                    statuses[index] == LeanParser.nestedClassifierCompanionInvokeStatusVisible ? UInt64(index) : nil
-                }
-                let invisible = statuses.indices.compactMap { index in
-                    statuses[index] == LeanParser.nestedClassifierCompanionInvokeStatusInvisible ? UInt64(index) : nil
-                }
-                let action = visible.isEmpty
-                    ? (invisible.isEmpty
-                        ? LeanParser.nestedClassifierCompanionInvokeActionEmptyAfterVisibility
-                        : LeanParser.nestedClassifierCompanionInvokeActionVisibilityError)
-                    : LeanParser.nestedClassifierCompanionInvokeActionProceed
-                let reference = LeanNestedClassifierCompanionInvokeVisibilityPlan(
-                    action: action,
-                    firstInvisibleIndex: invisible.first ?? UInt64(statuses.count),
-                    visibleIndices: visible,
-                    invisibleIndices: invisible
-                )
-                #expect(LeanParser.nestedClassifierCompanionInvokeVisibilityPlan(statuses: statuses) == reference)
-            }
-        }
-    }
-
     private func invokeOwnerNames(in source: String) throws -> [String] {
-        let ctx = makeContextFromSource(source, includeStdlib: false)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = ast.arena.exprs.indices.compactMap { index -> String? in

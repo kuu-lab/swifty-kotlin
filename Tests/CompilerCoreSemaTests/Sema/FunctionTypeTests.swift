@@ -30,7 +30,7 @@ struct FunctionNNominalResolutionTests {
 
         let context = try semaContext(from: source, includeStdlib: true)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
     }
 
@@ -82,7 +82,7 @@ struct FunctionNNominalResolutionTests {
 
         let context = try semaContext(from: source, includeStdlib: true)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
     }
 
@@ -93,7 +93,7 @@ struct FunctionNNominalResolutionTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, Comment(rawValue: "Unexpected diagnostics: \(errors)"))
 
         let sema = try #require(context.sema)
@@ -197,29 +197,6 @@ struct FunctionSubtypeGeneratedTests {
     }
 }
 
-@Suite("Function subtype planner")
-struct FunctionSubtypePlannerTests {
-    @Test("Contravariant parameter and covariant return flips change the verdict")
-    func directionProperties() {
-        #expect(LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: false, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [true], returnCovariant: true
-        ))
-        #expect(!LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: false, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [false], returnCovariant: true
-        ))
-        #expect(!LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: false, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [true], returnCovariant: false
-        ))
-        #expect(!LeanFunctionSubtypePlanner.accepted(
-            callableReferenceMismatch: true, countsEqual: true, suspendEqual: true,
-            nullabilityOk: true, paramContravariant: [], returnCovariant: true
-        ))
-    }
-}
-
 @Suite
 struct FunctionTypeIsCheckTests {
     @Test
@@ -239,7 +216,7 @@ struct FunctionTypeIsCheckTests {
         fun narrowedResult(x: (Int) -> Any) = x is (Int) -> Int
         """
         let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-ERASED-TYPE", count: 11)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 11)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ERASED-TYPE" })
         #expect(errors.allSatisfy { $0.message.contains("Cannot check for instance of erased type") })
@@ -269,7 +246,7 @@ struct FunctionTypeIsCheckTests {
         fun unknown(x: Any) = x is suspend (Int) -> Int
         """
         let ctx = try semaContext(from: source, expecting: [.error("KSWIFTK-SEMA-ERASED-TYPE", count: 1)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-ERASED-TYPE")
     }

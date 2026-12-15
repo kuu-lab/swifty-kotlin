@@ -12,11 +12,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             let own = try ownStdlibLibrary()
             for runtime in [try m11Runtime(), own.path] {
-                let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: runtime.components(separatedBy: ":"))
-                try #require(app.1 == 0, "\(app.2.map(\.message))")
-                let result = try java(["-Xverify:all", "-cp", app.0.path + ":" + runtime, "HelloKt"])
-                #expect(result.stdout == expected)
-                #expect(result.stderr.isEmpty)
+                try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
             }
         }
     }

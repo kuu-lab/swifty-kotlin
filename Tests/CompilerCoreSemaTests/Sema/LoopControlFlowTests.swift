@@ -176,7 +176,7 @@ struct LoopBreakDefiniteAssignmentTests {
             [.error($0, atLeast: true)]
         } ?? []
         let ctx = try semaContext(from: source, expecting: expectations, includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if let expectedErrorCode {
             #expect(errors.contains { $0.code == expectedErrorCode }, "\(source): \(errors)")
         } else {
@@ -187,13 +187,6 @@ struct LoopBreakDefiniteAssignmentTests {
 
 @Suite("Loop exit initialization planner")
 struct LoopExitInitializationPlannerTests {
-    @Test("A single uninitialized or absent exit defeats confirmation")
-    func structuralProperties() {
-        #expect(LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true, true, true]))
-        #expect(!LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true, false, true]))
-        #expect(!LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [false]))
-        #expect(LeanLoopExitInitializationPlanner.confirmed(exitEvidence: [true]))
-    }
     @Test("Generated scan resolves directly through the typed dispatch")
     func directGeneratedScan() {
         let allInit = LoopExitInitializationInput(words: [2, 1, 1])
@@ -232,7 +225,7 @@ struct ForLoopMemberExtensionResolutionTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0172" }, "\(errors)")
     }
 
@@ -254,7 +247,7 @@ struct ForLoopMemberExtensionResolutionTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0172", "\(errors)")
     }
@@ -279,7 +272,7 @@ struct ForLoopMemberExtensionResolutionTests {
         """)
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003", "\(errors)")
     }

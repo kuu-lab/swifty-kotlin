@@ -60,10 +60,9 @@ def splitAtFirst (needle : UInt8) : List UInt8 → Option (List UInt8 × List UI
   | byte :: rest =>
     if byte == needle then
       some ([], rest)
-    else
-      match splitAtFirst needle rest with
-      | none => none
-      | some (before, after) => some (byte :: before, after)
+    else do
+      let (before, after) ← splitAtFirst needle rest
+      some (byte :: before, after)
 
 def unsignedDigitsValueLoop : List UInt8 → Nat → Option Nat
   | [], value => some value
@@ -82,41 +81,31 @@ def unsignedDigitsValue : List UInt8 → Option Nat
 def parseInt32Bits : List UInt8 → Option Nat
   | [] => none
   | sign :: rest =>
-    if sign == 43 then
-      match unsignedDigitsValue rest with
-      | none => none
-      | some magnitude =>
-        if magnitude <= 2147483647 then some magnitude else none
-    else if sign == 45 then
-      match unsignedDigitsValue rest with
-      | none => none
-      | some magnitude =>
-        if magnitude <= 2147483648 then some ((4294967296 - magnitude) % 4294967296) else none
-    else
-      match unsignedDigitsValue (sign :: rest) with
-      | none => none
-      | some magnitude =>
-        if magnitude <= 2147483647 then some magnitude else none
+    if sign == 43 then do
+      let magnitude ← unsignedDigitsValue rest
+      if magnitude <= 2147483647 then some magnitude else none
+    else if sign == 45 then do
+      let magnitude ← unsignedDigitsValue rest
+      if magnitude <= 2147483648 then some ((4294967296 - magnitude) % 4294967296) else none
+    else do
+      let magnitude ← unsignedDigitsValue (sign :: rest)
+      if magnitude <= 2147483647 then some magnitude else none
 
 /-- Parse `$enumConstructorProperty$<owner>$<property>` and
     `$enumPropertySetter$<owner>$<property>` placeholders. The owner ID is
     only a lookup key in the caller's symbol table; the stable helper emitted
     from the parse is independent of that ID. -/
 def parsePlaceholder (bytes : List UInt8) (argumentCount : Nat) (symbolIsNil : Bool) :
-    Option PlaceholderParse :=
-  match selectAccess bytes argumentCount symbolIsNil with
-  | none => none
-  | some access =>
+    Option PlaceholderParse := do
+    let access ← selectAccess bytes argumentCount symbolIsNil
     let remainder := bytes.drop (accessPrefix access).length
-    match splitAtFirst dollarByte remainder with
-    | none => none
-    | some (digits, property) =>
+    do
+      let (digits, property) ← splitAtFirst dollarByte remainder
       if property.isEmpty then
         none
-      else
-        match parseInt32Bits digits with
-        | none => none
-        | some classIDBits => some ⟨access, classIDBits, property⟩
+      else do
+        let classIDBits ← parseInt32Bits digits
+        some ⟨access, classIDBits, property⟩
 
 structure RewritePlan where
   rewrite : Bool
@@ -219,7 +208,7 @@ theorem getter_parse_extracts_id_and_property
     simp [List.append_assoc]
   rw [hAssoc]
   unfold parsePlaceholder selectAccess hasPrefixBytes
-  simp only [beq_self_eq_true, Bool.true_and, hTake, ↓reduceIte, accessPrefix, hDrop]
+  simp only [beq_self_eq_true, Bool.true_and, hTake, ↓reduceIte, accessPrefix, hDrop, Option.bind_eq_bind, Option.bind_some]
   rw [splitAtFirst_preserves_later_separators dollarByte digits property hNoDollar]
   cases property with
   | nil => exact absurd rfl hNonEmpty
@@ -244,7 +233,7 @@ theorem setter_parse_extracts_id_and_property
   unfold parsePlaceholder selectAccess hasPrefixBytes
   have hNe21 : ¬ ((2 : Nat) == 1) = true := by decide
   simp only [hNe21, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
-    beq_self_eq_true, Bool.true_and, hTake, accessPrefix, hDrop]
+    beq_self_eq_true, Bool.true_and, hTake, accessPrefix, hDrop, Option.bind_eq_bind, Option.bind_some]
   rw [splitAtFirst_preserves_later_separators dollarByte digits property hNoDollar]
   cases property with
   | nil => exact absurd rfl hNonEmpty
@@ -291,7 +280,7 @@ theorem parsePlaceholder_rejects_empty_property (digits : List UInt8)
     simp [List.append_assoc]
   rw [hAssoc]
   unfold parsePlaceholder selectAccess hasPrefixBytes
-  simp only [beq_self_eq_true, Bool.true_and, hTake, ↓reduceIte, accessPrefix, hDrop]
+  simp only [beq_self_eq_true, Bool.true_and, hTake, ↓reduceIte, accessPrefix, hDrop, Option.bind_eq_bind, Option.bind_some]
   rw [splitAtFirst_preserves_later_separators dollarByte digits [] hNoDollar]
   rfl
 

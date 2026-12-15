@@ -17,7 +17,7 @@ struct CallableReferenceAnyToStringTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -95,7 +95,7 @@ struct CallableReferenceBuiltinNameCollisionTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
-            result = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            result = ctx.errorDiagnostics
         }
         return result
     }
@@ -227,7 +227,7 @@ struct CallableReferenceCompanionFunctionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -377,7 +377,7 @@ struct CallableReferenceMemberExtensionFallbackTests {
         val ambiguous: (Box, Int) -> String = Box::render
         """
         let context = try frontend(source, fromSource: fromSource)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
     }
@@ -406,7 +406,7 @@ struct CallableReferenceSamConversionTests {
         let source = try diffCaseSource("callable_ref_sam_as_argument.kt", file: #filePath)
 
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Callable reference passed to a fun-interface parameter should type-check, got: \(errors)"
@@ -451,7 +451,7 @@ struct CallableReferenceUnitCoercionTests {
         fun use(sink: StringSink): String = "oak".apply2(sink::add)
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A bound Boolean reference should adapt to a Unit block: \(errors)")
     }
 

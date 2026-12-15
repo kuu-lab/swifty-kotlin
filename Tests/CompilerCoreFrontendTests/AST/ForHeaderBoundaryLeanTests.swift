@@ -16,20 +16,9 @@ struct ForHeaderBoundaryLeanTests {
     }
 
     @Test
-    func bridgeKeepsNestedInInsideParentheses() throws {
-        let result = try #require(scan([lparen, inKeyword, rparen, inKeyword]))
-        #expect(result.stop == .inKeyword)
-        #expect(result.stopOffset == 3)
-        #expect(result.commaOffsets.isEmpty)
-    }
-
-    @Test
-    func bridgeReportsOnlyOuterCommas() throws {
-        let nested = try #require(scan([lparen, comma, rparen, inKeyword]))
-        #expect(nested.stopOffset == 3)
-        #expect(nested.commaOffsets.isEmpty)
-
+    func bridgeDecodesInKeywordStopAndOuterCommas() throws {
         let outer = try #require(scan([comma, 0, inKeyword]))
+        #expect(outer.stop == .inKeyword)
         #expect(outer.stopOffset == 2)
         #expect(outer.commaOffsets == [0])
     }

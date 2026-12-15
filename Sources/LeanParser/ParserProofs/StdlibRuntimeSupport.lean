@@ -259,10 +259,9 @@ def selectTargets (row : Row) (file : SourceFile) : Option TargetSelection :=
     none
   else if row.basenameNominals.isEmpty then
     some ⟨row.names, baseOwnerKind row⟩
-  else
-    match lookupBasenameNominal row.basenameNominals (lastPathComponent file.path) with
-    | none => none
-    | some nominal => some ⟨[nominal], ownerBasenameNominal⟩
+  else do
+    let nominal ← lookupBasenameNominal row.basenameNominals (lastPathComponent file.path)
+    some ⟨[nominal], ownerBasenameNominal⟩
 
 def declKindSelected (rowKind declKind : Nat) : Bool :=
   if rowKind == rowKindClassOnly then
@@ -281,10 +280,8 @@ def targetsCovered (row : Row) (file : SourceFile) (targets : List Text) : Bool 
 
 def fileAction (row : Row) (file : SourceFile) (fileIndex : Nat) : Option FileAction :=
   if (row.packageFQName.isEmpty || row.packageFQName == file.packageFQName) &&
-      (!row.bundledStdlibOnly || file.isBundledStdlib) && file.hasFileScope then
-    match selectTargets row file with
-    | none => none
-    | some selection =>
+      (!row.bundledStdlibOnly || file.isBundledStdlib) && file.hasFileScope then do
+      let selection ← selectTargets row file
       if targetsCovered row file selection.targets then
         some ⟨fileIndex, selection.ownerKind, selection.targets⟩
       else
@@ -316,9 +313,9 @@ def basenameNominalInternAction (row : Row) (file : SourceFile) (fileIndex : Nat
       (row.paths.isEmpty || containsText row.paths file.path) &&
       !row.basenameNominals.isEmpty then
     let basename := lastPathComponent file.path
-    match findBasenameNominalIndexFrom row.basenameNominals basename 0 with
-    | some index => some ⟨fileIndex, index⟩
-    | none => none
+    do
+      let index ← findBasenameNominalIndexFrom row.basenameNominals basename 0
+      some ⟨fileIndex, index⟩
   else
     none
 
@@ -655,7 +652,7 @@ theorem current_package_wins_before_imports :
         { path := aliasInB, receiverMatches := true }
       ]
     } = .sourcePackage := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, pkgA, pkgB]
 
 theorem direct_import_wins_before_receiver_parent_for_same_import :
     choose {
@@ -666,7 +663,7 @@ theorem direct_import_wins_before_receiver_parent_for_same_import :
       ]
       imports := [{ path := aliasInA, receiverMatches := true }]
     } = .directImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, aliasInA]
 
 theorem imports_are_inspected_in_source_order :
     choose {
@@ -680,7 +677,7 @@ theorem imports_are_inspected_in_source_order :
         { path := pkgB, receiverMatches := false }
       ]
     } = .parentImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, pkgB, aliasInA]
 
 theorem direct_import_in_source_order_wins :
     choose {
@@ -694,7 +691,7 @@ theorem direct_import_in_source_order_wins :
         { path := aliasInA, receiverMatches := true }
       ]
     } = .directImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, pkgB]
 
 theorem receiver_alias_match_selects_parent_package :
     choose {
@@ -702,7 +699,7 @@ theorem receiver_alias_match_selects_parent_package :
       candidates := [{ hasSymbol := true, package := pkgA }]
       imports := [{ path := aliasInA, receiverMatches := true }]
     } = .parentImport 0 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, aliasInA]
 
 theorem receiver_alias_mismatch_continues_to_later_imports :
     choose {
@@ -716,7 +713,7 @@ theorem receiver_alias_mismatch_continues_to_later_imports :
         { path := aliasInB, receiverMatches := true }
       ]
     } = .parentImport 1 := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, pkgB, aliasInA, aliasInB]
 
 theorem receiver_alias_mismatch_alone_has_no_selection :
     choose {
@@ -724,7 +721,7 @@ theorem receiver_alias_mismatch_alone_has_no_selection :
       candidates := [{ hasSymbol := true, package := pkgA }]
       imports := [{ path := aliasInA, receiverMatches := false }]
     } = .none := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA, aliasInA]
 
 theorem unrelated_imports_have_no_selection :
     choose {
@@ -735,7 +732,7 @@ theorem unrelated_imports_have_no_selection :
         { path := [7, 8], receiverMatches := true }
       ]
     } = .none := by
-  native_decide
+  simp [choose, validPackages, candidatePackage, selectImportWithSet, pkgA]
 
 end ParserProofs.BundledStdlibPackageSelection
 
@@ -897,7 +894,7 @@ def rdNoABI : RDABIEvidence := ⟨[], [], []⟩
 theorem rdDirectObjects_precede_product_directories :
     rdRootPaths ⟨[rdPath "RuntimeArray.swift.o"], rdNoABI,
       [⟨rdPath "Runtime.build", [rdPath "Runtime.o"], rdNoABI⟩]⟩ = [rdPath "RuntimeArray.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdFirst_nonempty_product_directory_is_selected :
     rdRootPaths ⟨[], rdNoABI,
@@ -905,54 +902,54 @@ theorem rdFirst_nonempty_product_directory_is_selected :
        ⟨rdPath "Runtime-t.build", [rdPath "XCBuild/Runtime.o"], rdNoABI⟩,
        ⟨rdPath "Runtime.build", [rdPath "Later/Runtime.o"], rdNoABI⟩]⟩ =
       [rdPath "XCBuild/Runtime.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdFirst_search_root_precedes_later_roots :
     rdFirstRootPaths
       [⟨[rdPath "llbuild/Runtime.swift.o"], rdNoABI, []⟩,
        ⟨[rdPath "scratch/Runtime.swift.o"], rdNoABI, []⟩] =
       [rdPath "llbuild/Runtime.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdPrimary_abi_build_precedes_secondary_and_flat_objects :
     rdABIPaths ⟨[rdPath "RuntimeABI.build/Primary.o"],
       [rdPath "RuntimeABI-t.build/Secondary.o"],
       [rdNamed "RuntimeABI.o" "RuntimeABI.o"]⟩ =
       [rdPath "RuntimeABI.build/Primary.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdSecondary_abi_build_precedes_flat_objects :
     rdABIPaths ⟨[], [rdPath "RuntimeABI-t.build/Secondary.o"],
       [rdNamed "RuntimeABI.o" "RuntimeABI.o"]⟩ =
       [rdPath "RuntimeABI-t.build/Secondary.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdFlat_abi_objects_use_exact_names_and_order :
     rdABIPaths ⟨[], [],
       [rdNamed "Other.o" "Other.o", rdNamed "RuntimeABI.swift.o" "RuntimeABI.swift.o",
        rdNamed "RuntimeABI.o" "RuntimeABI.o"]⟩ =
       [rdPath "RuntimeABI.o", rdPath "RuntimeABI.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdRuntime_objects_merge_with_selected_abi_objects :
     rdRootPaths ⟨[], rdNoABI,
       [⟨rdPath "Runtime-t.build", [rdPath "Runtime-t.build/Runtime.o"],
         ⟨[rdPath "RuntimeABI.build/RuntimeABI.o"], [], []⟩⟩]⟩ =
       [rdPath "Runtime-t.build/Runtime.o", rdPath "RuntimeABI.build/RuntimeABI.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdWhole_module_fallback_uses_exact_names_and_is_gated :
     rdPlan ⟨[], true,
       [rdNamed "Modules/Runtime.o" "Modules/Runtime.o", rdNamed "CompilerCore.o" "CompilerCore.o",
        rdNamed "Runtime.swift.o" "Runtime.swift.o"], rdNoABI⟩ =
       [rdPath "Runtime.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdWhole_module_fallback_is_skipped_when_standard_objects_exist :
     rdPlan ⟨[⟨[rdPath "Runtime.build/Runtime.swift.o"], rdNoABI, []⟩], true,
       [rdNamed "Runtime.o" "Runtime.o"], rdNoABI⟩ =
       [rdPath "Runtime.build/Runtime.swift.o"] := by
-  native_decide
+  decide +kernel
 
 theorem rdWhole_module_fallback_is_disabled_without_permission :
     rdPlan ⟨[], false, [rdNamed "Runtime.o" "Runtime.o"], rdNoABI⟩ = [] := by
@@ -1552,13 +1549,13 @@ theorem spDeclaredPackage_first_match_concrete :
     spDeclaredPackage
       (("\n package ignored\npackage \u00a0kotlin.test;;\t\npackage kotlin.io\n".toUTF8.toList).map
         fun byte => UInt64.ofNat byte.toNat) = utf8 "kotlin.test" := by
-  native_decide
+  decide +kernel
 
 theorem spDeclaredPackage_crlf_is_one_character_concrete :
     spDeclaredPackage
       (("header\r\npackage kotlin.test\r\n".toUTF8.toList).map
         fun byte => UInt64.ofNat byte.toNat) = [] := by
-  native_decide
+  decide +kernel
 
 theorem spFull_accepts_all (exactExcluded prefixExcluded : List SPBytes) (packages : List SPBytes) :
     spDecisions ⟨0, exactExcluded, prefixExcluded, packages⟩ =
@@ -1576,7 +1573,7 @@ theorem spPrefix_boundary_concrete :
       prefixExcluded := [utf8 "kotlin.test"],
       packages := [utf8 "kotlin.test", utf8 "kotlin.test.assertions", utf8 "kotlin.testing"]
     } = [false, false, true] := by
-  native_decide
+  decide +kernel
 
 theorem spExact_does_not_propagate_concrete :
     spDecisions {
@@ -1585,7 +1582,7 @@ theorem spExact_does_not_propagate_concrete :
       prefixExcluded := [],
       packages := [utf8 "kotlinx.atomicfu", utf8 "kotlinx.atomicfu.locks"]
     } = [false, true] := by
-  native_decide
+  decide +kernel
 
 theorem spOutput_order_is_input_order_concrete :
     spDecisions {
@@ -1594,7 +1591,7 @@ theorem spOutput_order_is_input_order_concrete :
       prefixExcluded := [utf8 "kotlin.test"],
       packages := [utf8 "kotlin.testing", utf8 "kotlin.test.assertions", utf8 "kotlin.collections"]
     } = [true, false, true] := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.StdlibPackageInclusion
 

@@ -28,7 +28,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0172" }, "\(errors)")
     }
 
@@ -42,7 +42,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, allowDefaultStdlibLibrary: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let missingIteratorErrors = errors.filter { $0.code == "KSWIFTK-SEMA-0172" }
         #expect(missingIteratorErrors.count == 2, "\(errors)")
     }
@@ -69,7 +69,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0172" }, "\(errors)")
     }
 
@@ -85,7 +85,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0172" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0172")
         #expect(errors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -98,7 +98,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0172" }.count == 2, "\(errors)")
     }
 
@@ -117,7 +117,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, includeStdlib: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0432" }.count == 1, "\(errors)")
     }
 
@@ -451,7 +451,7 @@ struct ForLoopReceiverValidationTests {
         }
         """)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0022" }, "\(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0087" }, "\(errors)")
     }
@@ -477,7 +477,7 @@ struct ForLoopReceiverValidationTests {
         }
         """)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0026" }, "\(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0022" }, "\(errors)")
     }
@@ -574,7 +574,7 @@ struct ForLoopReceiverValidationTests {
         }
         """, allowDefaultStdlibLibrary: true)
         do { try runSema(ctx) } catch {}
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-PARSE-0029" }, "\(errors)")
     }
 

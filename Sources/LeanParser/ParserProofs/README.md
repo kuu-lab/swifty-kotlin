@@ -49,7 +49,7 @@ The Maven version comparison is the reference example.
 | Lean export | `ParserProofs/Runtime/<Feature>FFI.lean` | `@[export]` entry points and `@[extern]` callbacks. Use an alphanumeric file name. |
 | C bridge | `Bridge/<Feature>.c` | Include `../BridgeSupport.h`. Do not declare `kswiftk_lean_*` prototypes: `Scripts/build_lean.sh` generates them from the Lean IR into `GeneratedLeanFFI.h`, which `BridgeSupport.h` includes. Call `kswiftk_lean_bridge_prepare_thread()` before Lean code, and use `kswiftk_lean_bridge_unpack_uint64` or `kswiftk_lean_bridge_run_batch` for results. |
 | Swift | `Sources/CompilerCore/Parser/LeanFeatures/LeanParser+<Feature>.swift` | Declare the `@convention(c)` type and resolve it once with `LeanParser.featureSymbol(_:as:)`. |
-| Test | A Swift test suite for the feature | Register it in `Scripts/check_lean.sh` when CI must run it with the Lean runner. |
+| Test | A Swift test suite for the feature | Register it in `Scripts/lean_checks.tsv` when CI must run it with the Lean runner. |
 
 Do not add an initialization block to `kswiftk_lean_parser_init`.
 `Scripts/build_lean.sh` generates a call to the initializer of every module in
@@ -79,7 +79,7 @@ Boxing decisions use the shared word-buffer entry point. JVM constant-pool place
 
 Declare the operation under `ParserProofs.Runtime` and annotate its entry point in that `.lean` file with `-- @describe word` or `-- @describe scalar` (which registers `ParserProofs.Runtime.<Module>.run`; an explicit `-- @describe <abi> <function>` pair is also accepted). `Scripts/build_lean.sh` discovers `-- @describe` directives from `Sources/LeanParser/ParserProofs/Runtime/*.lean` and synthesizes the `#describe` driver at build time so concurrent PRs do not conflict on a central manifest. The word ABI accepts records of unsigned words, word-sized natural numbers and booleans. The scalar ABI accepts fixed-width unsigned integer fields and packs the result into a single integer with a spare value for runtime failure. Both symbol lookup and dispatch distinguish schema revisions.
 
-Run `bash Scripts/build_lean.sh` to regenerate the Swift, C and Lean bindings from the elaborated types; they are build artifacts and are not committed. `bash Scripts/build_lean.sh --generate-bindings` regenerates them without relinking the parser library. To compare the migrated operations with a built pre-migration checkout, run `bash Scripts/experiments/typed_lean/run.sh /path/to/baseline`.
+Run `bash Scripts/build_lean.sh` to regenerate the Swift, C and Lean bindings from the elaborated types; they are build artifacts and are not committed. `bash Scripts/build_lean.sh --generate-bindings` regenerates them without relinking the parser library.
 
 ## Batch ABI for Sema, KIR, and code generation
 

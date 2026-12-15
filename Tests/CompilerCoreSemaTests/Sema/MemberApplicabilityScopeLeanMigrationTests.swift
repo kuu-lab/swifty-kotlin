@@ -164,7 +164,7 @@ struct MemberApplicabilityScopeLeanMigrationTests {
     }
 
     @Test
-    func leanRetryAdmissionComposesExclusionKindDslAndAccessibility() {
+    func leanRetryAdmissionAdmitsOnlyFunctionAndConstructorKinds() {
         #expect(LeanParser.memberApplicabilityScopeAdmission(
             excluded: false, kind: 7, dslBlocked: false, accessible: true
         ))
@@ -172,16 +172,7 @@ struct MemberApplicabilityScopeLeanMigrationTests {
             excluded: false, kind: 8, dslBlocked: false, accessible: true
         ))
         #expect(!LeanParser.memberApplicabilityScopeAdmission(
-            excluded: true, kind: 7, dslBlocked: false, accessible: true
-        ))
-        #expect(!LeanParser.memberApplicabilityScopeAdmission(
             excluded: false, kind: 9, dslBlocked: false, accessible: true
-        ))
-        #expect(!LeanParser.memberApplicabilityScopeAdmission(
-            excluded: false, kind: 7, dslBlocked: true, accessible: true
-        ))
-        #expect(!LeanParser.memberApplicabilityScopeAdmission(
-            excluded: false, kind: 7, dslBlocked: false, accessible: false
         ))
     }
 

@@ -291,9 +291,7 @@ struct ClassDeprecationTests {
         """
         let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
-        let deprecated = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-DEPRECATED"
-        }
+        let deprecated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
         #expect(deprecated.count == 2, "Expected both constructor calls to be deprecated, got: \(deprecated)")
         #expect(deprecated.allSatisfy { $0.severity == .error })
         #expect(deprecated.allSatisfy { $0.message.contains("gone") })
@@ -308,9 +306,7 @@ struct ClassDeprecationTests {
         """
         let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
-        let deprecated = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-DEPRECATED"
-        }
+        let deprecated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
         #expect(deprecated.count == 1, "Expected the bundled legacy atomic constructor to be deprecated, got: \(deprecated)")
         #expect(deprecated.first?.severity == .error)
         #expect(deprecated.first?.message.contains("Use kotlin.concurrent.atomics.AtomicReference instead.") == true)
@@ -334,9 +330,7 @@ struct ClassDeprecationTests {
         """
         let ctx = try semaContext(from: [source], expecting: [.anySeverity("KSWIFTK-SEMA-DEPRECATED", atLeast: true)], includeStdlib: true)
 
-        let deprecated = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-DEPRECATED"
-        }
+        let deprecated = ctx.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
         #expect(deprecated.count == 5, "Expected diagnostics for three type references and two supertypes, got: \(deprecated)")
         #expect(deprecated.allSatisfy { $0.severity == .error })
         #expect(deprecated.contains { $0.message.contains("error class") })

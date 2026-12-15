@@ -92,7 +92,7 @@ struct PrivateMemberCandidateSelectionTests {
     private func assertNoSemaErrors(_ source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 }
@@ -190,9 +190,7 @@ struct PrivateMemberExtensionTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true)
 
-        let privateAccessErrors = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0040"
-        }
+        let privateAccessErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0040")
         #expect(privateAccessErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -247,7 +245,7 @@ struct PrivateMemberExtensionTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0040", atLeast: true)], includeStdlib: true)
 
-        let privateAccessErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0040" }
+        let privateAccessErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0040")
         #expect(privateAccessErrors.count == 1, "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -265,7 +263,7 @@ struct PrivateNestedComparableTests {
         }
         fun main() { println(Solver().run())}
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected error codes: \(errors.map(\.code))")
     }
 }
@@ -292,7 +290,7 @@ struct PrivateNestedContainsFoldTests {
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: true)
     }
@@ -300,7 +298,7 @@ struct PrivateNestedContainsFoldTests {
     @Test(arguments: [false, true], ["{ acc in it }", "{ range -> acc in range }", "{ it.contains(acc) }"])
     func nestedPredicatePreservesElementType(nested: Bool, predicate: String) throws {
         let ctx = try semaContext(from: program(nested: nested, predicate: predicate), includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: nested)
     }
@@ -311,7 +309,7 @@ struct PrivateNestedContainsFoldTests {
         let ctx = try semaContext(from: explicitPropertyType
             ? source.replacingOccurrences(of: "private val maps=", with: "private val maps:List<Set<Range>> = ")
             : source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         try expectPredicateBindings(in: ctx, nested: true)
     }
@@ -332,7 +330,7 @@ struct PrivateNestedContainsFoldTests {
             .replacingOccurrences(of: "fun solve():Long", with: "fun solve(wrong:\(argumentType)):Long")
             .replacingOccurrences(of: "fun main(){println(Solver().solve())}", with: "")
         let ctx = try semaContext(from: source, expecting: [.error(count: 1)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1)
         #expect(errors.allSatisfy { $0.code == expectedCode },
                 "Reject the contains operand after resolving the predicate parameter: \(errors)")
@@ -450,7 +448,7 @@ struct PrivateNestedWildcardImportTests {
             #expect(scope.lookup(ctx.interner.intern("D")).contains(nestedType))
             #expect(!VisibilityChecker(symbols: sema.symbols, sourceManager: ctx.sourceManager, interner: ctx.interner)
                 .isAccessible(try #require(sema.symbols.symbol(nestedType)), fromFile: fileID, enclosingClass: nil))
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(!errors.isEmpty, "Expected the inaccessible nested type use to be rejected")
             #expect(errors.allSatisfy { ["KSWIFTK-SEMA-0040", "KSWIFTK-SEMA-0023"].contains($0.code) }, "Unexpected diagnostics: \(errors)")
         }

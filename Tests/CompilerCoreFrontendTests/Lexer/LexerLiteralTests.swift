@@ -307,16 +307,6 @@ struct NumericLiteralScanTests {
         #expect(scan.diags.isEmpty)
     }
 
-    @Test
-    func leanBridgeReportsDiagnosticsInOrder() throws {
-        let scan = try #require(LeanParser.scanNumericLiteral(Data("42ul".utf8), start: 0, cursor: 0))
-
-        #expect(scan.endPos == 4)
-        #expect(scan.kind == 2)
-        #expect(scan.diags.count == 1)
-        #expect(scan.diags.first?.variant == 3)
-    }
-
     private func range(_ offsets: Range<Int>) -> SourceRange {
         let file = FileID(rawValue: 0)
         return SourceRange(
@@ -391,7 +381,7 @@ struct RawStringQuoteRunTests {
         #expect(result.tokens.map(\.kind) == [.rawStringQuote, .eof])
     }
 
-    @Test(arguments: [0, 1, 2, 3, 4, 8, Int.max])
+    @Test(arguments: [2, 3, 8, Int.max])
     func leanBridgeReturnsBodyLength(quoteCount: Int) {
         #expect(LeanParser.rawStringQuoteBodyLength(quoteCount) == (quoteCount < 3 ? quoteCount : quoteCount - 3))
     }

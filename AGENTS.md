@@ -24,15 +24,14 @@ bash Scripts/swift_test.sh --filter CompilerBackendTests                        
 ```
 
 - テストは全 target が Swift Testing（XCTest は全廃済み、`import XCTest` を新規に追加しない）。並列実行だとスイート単位の実行件数サマリが出ず 0 tests に見えることがある。実行確認には `--no-parallel` を付ける。
-- ワーカー数などの環境変数、Runtime ABI リンク検証（`validate_runtime_abi_links.sh`）、TODO ID 重複検出（`check_todo_ids.sh`）等の補助スクリプトは [`Scripts/README.md`](Scripts/README.md) を参照。
+- ワーカー数などの環境変数、Runtime ABI リンク検証（`validate_runtime_abi_links.sh`）等の補助スクリプトは [`Scripts/README.md`](Scripts/README.md) を参照。
 
 ### 動作確認の最小スコープ
 
 ローカルの動作確認は**変更に関係する範囲だけ**で良い。全テスト・全ゴールデン・全 diff ケースの総ざらいを既定の締め作業にしない（全体は CI が回す）。
 
 - 既定: 変更を直接カバーするテストがある場合は `bash Scripts/swift_test.sh --filter <test>` を先に実行する。テストコマンドが必要なテスト成果物をビルドするため、別途 `swift build` を重ねない
-- テストの型名と関数名をソースで確認し、モジュールが分かる場合は `--filter '^CompilerCoreTests\.SuiteName/testName'` のように先頭と区切りを明示する。`swiftbuild` では該当テスト製品だけを自動選択する。単純な指定はビルド前にソース照合し、SwiftPM の no-match は失敗として扱う（生成・継承テストの例外や制約は [`Scripts/README.md`](Scripts/README.md)）
-- ローカルの `swift_test.sh` と `swift_build.sh` は worktree 間で同時ビルドを既定 2 本に制限し、ビルド完了後に枠を解放する。`SWIFT_BUILD_SLOTS`、`SWIFT_TEST_BUILD_JOBS`、`SWIFT_BUILD_JOBS` で調整できる。直接の `swift build` や他のスクリプトはこの制御の対象外なので、並行作業全体の負荷にも注意する
+- テストの型名と関数名をソースで確認し、モジュールが分かる場合は `--filter '^CompilerCoreTests\.SuiteName/testName'` のように先頭と区切りを明示する。`swiftbuild` では該当テスト製品だけを自動選択する。SwiftPM の no-match は失敗として扱う
 - 直接カバーするテストがない場合は `bash Scripts/swift_build.sh --target <target>` または `bash Scripts/swift_build.sh --product <product>` で対象だけを確認する。より広い依存範囲に影響する変更、狭い確認では原因を診断できない場合、または明示的に求められた場合に限り、全体のビルドを行う
 - 同じ worktree でチケットを続けて扱う場合は `.build` を保持し、SwiftPM の増分ビルド成果物を再利用する。別 worktree 間で `.build` や `--scratch-path` を共有しない。同じ master commit だけでは作業差分・ツールチェーン・ビルド設定が同一とは限らず、同時書き込みも競合し得る
 - 標準ライブラリ成果物や Runtime オブジェクトなど、内容 fingerprint に基づく共有キャッシュは SwiftPM の `.build` と分けて利用する
@@ -68,7 +67,7 @@ DIFF_BACKEND=jvm bash Scripts/diff_kotlinc.sh Scripts/diff_cases/foo.kt   # JVM 
 
 CI で diff が落ちたとき: nightly の kotlinc diff は `FAIL <file>` と最終 `Summary` をジョブログへ出す。ケース用の TSV / failure artifact は作らない。`gh run view RUN_ID --log-failed` で該当 step を確認する。
 
-CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）、JS annotation evidence、dead-code / fiction audit。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
+CI は 2 段構成。PR と merge_group では最小ゲート（`.github/workflows/ci.yml`: リポジトリチェック + 全ターゲットのデバッグビルド、必須チェックは `CI gate` 1 つ）だけが走り、`SmokeTests` は含まれない（nightly の `verify-core` shard 1 で実行）。それ以外のバッチ処理はすべて `.github/workflows/nightly-full.yml`（毎朝 04:00 JST、master）に集約されている: CompilerCore/Backend/Runtime/CLI/LSP の全テスト、kotlinc diff（O0 / O2 の全 domain suite）と JVM / WASM バックエンドレーン（`// DIFF_JVM` / `// DIFF_WASM` マーカー付き suite のみ）。マージ前に全件を確認したい PR は `gh workflow run nightly-full.yml --ref <branch>` で手動実行する。
 
 ### リファクタ PR のゲート
 
@@ -79,8 +78,6 @@ bash Scripts/swift_test.sh
 bash Scripts/swift_test.sh --filter Golden
 bash Scripts/diff_kotlinc.sh Scripts/diff_cases
 ```
-
-`Scripts/loc_report.sh` で変更前後の TSV を比較し、ディレクトリ別行数、`HeaderHelpers+Synthetic*` 合計行数、KIR/Lowering TODO/FIXME 数、`"kk_` リテラル数、`interner.resolve == "..."` 数、Runtime の `kk_cdecl_count` / `__kk_cdecl_count` の悪化がないことは（動作確認とは別のチェックとして）引き続き確認する（ベースラインは [`docs/refactoring-metrics.md`](docs/refactoring-metrics.md)）。`kk_` 減 + `__kk_` 増の降格ペアは理由コード付きなら許容するが、`__kk_cdecl_count` の純増は§13-2の理由コードと影響範囲をPR本文に明記する。その他の意図的な悪化も、PR 本文に理由・影響範囲・フォローアップ TODO を明記する。
 
 ## 長時間ゲートの委譲と自己検証
 
@@ -138,7 +135,7 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - `CompilerBackend` — Native/Wasm Codegen + Link と JVM classfile/JAR/DEX/APK emission。LLVM は `LLVMCAPIBindings+Loading.swift` で `libLLVM` を dlopen する動的ロード方式（システムターゲットなし）。JVM/Wasm は LLVM 非依存
 - `KSwiftKCLI` → `kswiftc` / `LSPServer` + `KSwiftLSPCLI` → `kswift-lsp`
 - `Runtime` — GC・coroutine・boxing / `RuntimeABI` — ABI 契約の共有境界 / `RuntimeCAtomics`・`CSQLite` — atomic shim と SQLite C API
-- `GoldenHarnessSupport` / `GoldenHarnessWorker` — ゴールデンテストハーネス
+- `GoldenHarnessSupport` — ゴールデンテストハーネス
 - `Sources/CompilerCore/Stdlib/kotlin/`（`kotlinx/` も同階層） — Kotlin ソース化された stdlib。`Bundle.module` リソースとして同梱。docs では `Stdlib/kotlin/...` と短縮表記する（[`docs/stdlib-pipeline.md`](docs/stdlib-pipeline.md)）
 - `CompilerTestSupport` / `TestStdlibCache` — テスト共有ヘルパーと、bundled stdlib を一度だけ `.kklib` にプリコンパイルして全テストで再利用するキャッシュ
 - `Tests/RuntimeTestsParallel` — 並列実行できる Runtime テストの分離ターゲット（`RuntimeTests` 本体は CI で直列実行）
@@ -170,6 +167,7 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - Backend の実行テスト（compile → link → run → stdout アサート）は `assertKotlinOutput` / `compileAndRunKotlin`（`Tests/CompilerBackendTests/Integration/TestSupport/`）を使う
 - 実ファイルパス・特殊な emit/searchPaths・パイプライン例外を catch して診断だけ見る等、DSL で表現できないケースは従来どおり `withTemporaryFile` + `makeCompilationContext` を使ってよい
 - 回帰テストは引き続き「1 修正 = 1 ファイル / `+拡張` ファイル」構造を維持する（並行 PR のマージコンフリクト回避のため、ファイル統合はしない）
+- Lean 移行 PR では、移行前の Swift 実装をテスト内に再実装して比較する legacy / fallback / reference parity テストを追加しない。代わりに、仕様・境界値・エラーケースに対する明示的な期待値テストと、必要に応じた統合テストを書く
 
 ## Cursor Cloud specific instructions
 
@@ -202,7 +200,7 @@ CI の [`.github/actions/setup-llvm/action.yml`](.github/actions/setup-llvm/acti
 ```bash
 swift build
 bash Scripts/swift_test.sh --filter SmokeTests -Xswiftc -swift-version -Xswiftc 6
-.build/debug/kswiftc Scripts/measurement_cases/hello.kt -o /tmp/hello && /tmp/hello
+.build/debug/kswiftc path/to/file.kt -o /tmp/hello && /tmp/hello
 ```
 
 - **スモーク**: `SmokeTests` はドライバ・KIR・LLVM オブジェクト生成まで（約 3 分、初回はテスト用バイナリのビルド込み）。
@@ -227,9 +225,8 @@ bash Scripts/swift_test.sh --filter SmokeTests -Xswiftc -swift-version -Xswiftc 
 | [`docs/spec.md`](docs/spec.md) | フェーズ別実装仕様（Swift 型・API レベル） |
 | [`docs/stdlib-pipeline.md`](docs/stdlib-pipeline.md) | Stdlib の Kotlin ソース化: 3層モデル・優先規則・ブリッジ規約・移行プレイブック・移行ガバナンス（§13: 完了=enforcing / ブリッジ入場審査 / Capability Matrix / 粒度ルール） |
 | [`docs/debugging.md`](docs/debugging.md) | DWARF / lldb デバッグガイド |
-| [`docs/refactoring-metrics.md`](docs/refactoring-metrics.md) | LoC / jscpd / stdlib 注入コストのベースライン（リファクタゲートの比較基準） |
+| [`docs/refactoring-metrics.md`](docs/refactoring-metrics.md) | LoC / stdlib 注入コストのベースライン（リファクタゲートの比較基準） |
 | [`Scripts/README.md`](Scripts/README.md) | swift_test.sh の環境変数・補助スクリプト一覧 |
-| [`TODO.md`](TODO.md) | 未完了タスク一覧 |
 
 ## 言語設定
 - 回答や指示への応答は、常に日本語で行ってください。

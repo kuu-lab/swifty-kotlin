@@ -5,16 +5,16 @@ namespace ParserProofs.Runtime.JVMVarargSpreadPlan
 open ParserProofs.JVMVarargElement
 
 structure Input where
-  spread : UInt8
-  componentIsReference : UInt8
+  spread : Bool
+  componentIsReference : Bool
 
 structure Result where
-  copyArray : UInt8
+  copyArray : Bool
 
 -- @describe scalar
 def run (input : Input) : Result :=
   let representation : ArrayRepresentation :=
-    if input.componentIsReference != 0 then .reference else .primitive
-  ⟨if spreadNeedsCopy (input.spread != 0) representation then 1 else 0⟩
+    if input.componentIsReference then .reference else .primitive
+  ⟨spreadNeedsCopy input.spread representation⟩
 
 end ParserProofs.Runtime.JVMVarargSpreadPlan

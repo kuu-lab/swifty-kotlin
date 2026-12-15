@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.ComponentOperatorExtensionLeanTests/(scopedOrderWinsWithoutLoadingFallback|fallbackSelectsLowestEligibleSymbol|noEligibleCandidateReturnsNil)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.ComponentOperatorExtensionLeanTests/(memberAndExtensionComponentsAreInferredInDeclarationAndLoop)' "$@"

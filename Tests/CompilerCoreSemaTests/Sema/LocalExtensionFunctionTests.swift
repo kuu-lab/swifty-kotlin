@@ -74,9 +74,7 @@ struct LocalExtensionFunctionTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0033", atLeast: true)], includeStdlib: true)
 
-        let missingTypeDiagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0033"
-        }
+        let missingTypeDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0033")
         #expect(missingTypeDiagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
     }
 

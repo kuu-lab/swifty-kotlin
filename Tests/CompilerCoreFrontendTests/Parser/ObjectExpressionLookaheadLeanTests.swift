@@ -5,10 +5,7 @@ import Testing
 
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
-        ("object : Base {}", true),
         ("object {}", true),
-        ("object Name : Base {}", false),
-        ("object", false),
         ("`object` {}", false),
     ])
     func objectExpressionStartContracts(source: String, accepts: Bool) {

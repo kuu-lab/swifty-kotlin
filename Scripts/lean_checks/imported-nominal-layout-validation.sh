@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.LibraryMetadataLayoutValidationTests/(preservesCharacterBoundariesInLayoutSlots|countsOnlyNonemptyLayoutEntriesEvenWhenTheyHaveNoIndex)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.LibraryMetadataLayoutValidationTests/(rejectsOutOfRangeLayoutMetadata|rejectsOnlyTheFirstInvalidLayoutField|restoresVtableSlotsFromKklibSearchPath|acceptsMaximumLayoutValuesForEmptyAndPopulatedLayouts)' "$@"

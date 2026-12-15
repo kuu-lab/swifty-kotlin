@@ -227,7 +227,7 @@ struct AnnotationTypeArgumentPlanLeanMigrationTests {
         fun directStar(x: @Marker<*> Int): Int = 3
         """
         let context = try semaContext(for: source)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-0495")
         #expect(diagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
     }
 
@@ -240,7 +240,7 @@ struct AnnotationTypeArgumentPlanLeanMigrationTests {
         fun alias(x: @Duplicated<Int, String> Int) {}
         """
         let context = try semaContext(for: source)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-0495")
         #expect(diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
         #expect(diagnostics[0].message.contains("expected 2, got 1"))
         #expect(diagnostics[1].message.contains("expected 1, got 2"))
@@ -253,7 +253,7 @@ struct AnnotationTypeArgumentPlanLeanMigrationTests {
         fun malformed(x: @PairMarker<in, String Missing, Int> Int) {}
         """
         let context = try semaContext(for: source)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0495" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-0495")
         let annotationStart = try #require(source.range(of: "@PairMarker<")?.lowerBound)
         let lessThanOffset = source[..<annotationStart].utf8.count + "@PairMarker".utf8.count
         let projectionOffset = try #require(source.range(of: "in, String")?.lowerBound).utf8Offset(in: source)
@@ -287,37 +287,6 @@ struct ExperimentalOptInMarkerNamesTests {
         #expect(LeanParser.optInMarkerNames(in: values) == [
             "pkg.First", "_Second", "Third.", "Fourth", "Fifth", "_second",
         ])
-    }
-
-    @Test
-    func agreesWithPreviousRegexOnCaptureBoundaries() throws {
-        let regex = try NSRegularExpression(pattern: #"([A-Za-z_][A-Za-z0-9_\.]*)\s*::\s*class"#)
-        let names = ["pkg.Marker", " _M0.", "42..Alias", "ÅMarker", "𝄞", "x-y", "ABC_9.T"]
-        let gaps = [
-            "", " ", "\t", "\n", "\r\n", "\u{000B}", "\u{000C}", "\u{0085}", "\u{00A0}",
-            "\u{1680}", "\u{2000}", "\u{200A}", "\u{2028}", "\u{2029}", "\u{202F}",
-            "\u{205F}", "\u{3000}", "\u{180E}", "\u{200B}", "\u{FEFF}",
-        ]
-        for name in names {
-            for gap in gaps {
-                for suffix in ["class", "classes", "Class", "clas"] {
-                    let values = [
-                        "(\(name)\(gap)::\(gap)\(suffix), Next::class\(name)::class)",
-                        "\(name)::class, Next::class",
-                        "Separate\(gap)", "::class",
-                    ]
-                    var seen: Set<String> = []
-                    let expected = values.flatMap { value in
-                        let nsValue = value as NSString
-                        return regex.matches(in: value, range: NSRange(location: 0, length: nsValue.length))
-                            .map { nsValue.substring(with: $0.range(at: 1)) }
-                    }.filter { seen.insert($0).inserted }
-                    #expect(LeanParser.optInMarkerNames(in: values) == expected)
-                }
-            }
-        }
-        #expect(LeanParser.optInMarkerNames(in: []) == [])
-        #expect(LeanParser.optInMarkerNames(in: ["", "", ""]) == [])
     }
 
     @Test

@@ -298,16 +298,15 @@ theorem member_extension_captures_both_receivers :
     ∧ (plan facts).extensionMember = true := by
   decide
 
-/-- An inner-class constructor capture applies even though the constructor is
-    not a member: the bound receiver is the enclosing instance. -/
-theorem inner_constructor_captures_enclosing_instance :
+theorem inner_constructor_captures_enclosing
+    (hasReference : Bool) :
     let facts : Facts := ⟨⟨true, true, false, true⟩, ⟨false, false, false, false⟩, false,
       ⟨false, false, false, false⟩, ⟨false, false, false, false⟩,
-      false, false, false, false, false⟩
+      false, false, false, hasReference, false⟩
     (plan facts).innerConstructor = true
     ∧ (plan facts).needsBound = true
     ∧ (plan facts).needsDispatch = false := by
-  decide
+  cases hasReference <;> decide
 
 /-- A static or top-level target captures no receiver at all. -/
 theorem static_target_captures_nothing :
@@ -543,51 +542,45 @@ win and disables the priority rewrite. -/
 def structuralCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) :=
   if facts.hasApplicableImplicitMembers then
     none
-  else
-    match facts.calleeName with
-    | none => none
-    | some calleeName =>
-      let importedPaths := explicitImportPaths facts.imports calleeName
-      if importedPaths.isEmpty then
+  else do
+    let calleeName ← facts.calleeName
+    let importedPaths := explicitImportPaths facts.imports calleeName
+    if importedPaths.isEmpty then
+      none
+    else
+      let imported := importedCandidateEntries facts importedPaths
+      let samePackage := samePackageCandidateEntries facts
+      if imported.isEmpty || samePackage.isEmpty ||
+          !(facts.candidates.all fun candidate =>
+            candidateInPriorityPartition facts importedPaths candidate) then
         none
       else
-        let imported := importedCandidateEntries facts importedPaths
-        let samePackage := samePackageCandidateEntries facts
-        if imported.isEmpty || samePackage.isEmpty ||
-            !(facts.candidates.all fun candidate =>
-              candidateInPriorityPartition facts importedPaths candidate) then
-          none
-        else
-          some imported
+        some imported
 
 /-- Functional-literal fit is a fact produced by Swift's type-directed parameter
 mapping probe. Lean performs only the tier filtering decision: without a
 functional literal every imported candidate remains eligible; with one, only
 candidates whose function-typed parameters accept that literal shape remain. -/
-def applicabilityCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) :=
-  match structuralCandidates facts with
-  | none => none
-  | some imported =>
-    let eligible :=
-      if facts.hasFunctionalLiteralArgs then
-        imported.filter fun entry => entry.1.functionalLiteralFit
-      else
-        imported
-    if eligible.isEmpty then none else some eligible
+def applicabilityCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) := do
+  let imported ← structuralCandidates facts
+  let eligible :=
+    if facts.hasFunctionalLiteralArgs then
+      imported.filter fun entry => entry.1.functionalLiteralFit
+    else
+      imported
+  if eligible.isEmpty then none else some eligible
 
 /-- Swift's overload probe remains authoritative for type checking. Its result
 is folded back as per-candidate viability facts; the explicit tier is selected
 only when at least one candidate that survived the functional-literal filter is
 viable. The returned tier deliberately contains all those candidates, not just
 the viable subset, preserving the original overload resolution behavior. -/
-def finalCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) :=
-  match applicabilityCandidates facts with
-  | none => none
-  | some eligible =>
-    if eligible.any fun entry => entry.1.probeViable then
-      some eligible
-    else
-      none
+def finalCandidates (facts : Facts) : Option (List (CandidateFact × Nat)) := do
+  let eligible ← applicabilityCandidates facts
+  if eligible.any fun entry => entry.1.probeViable then
+    some eligible
+  else
+    none
 
 def candidatesForPhase (facts : Facts) : SelectionPhase → Option (List (CandidateFact × Nat))
   | .structural => structuralCandidates facts
@@ -637,95 +630,86 @@ theorem missing_callee_disables_explicit_tier (facts : Facts) :
     structuralCandidates { facts with calleeName := none } = none := by
   simp [structuralCandidates]
 
-theorem final_selection_requires_probe_viability_instance :
-    finalCandidates {
-      packagePath := [1]
-      calleeName := some 2
-      hasApplicableImplicitMembers := false
-      hasFunctionalLiteralArgs := false
-      imports := [⟨[3, 2], none, false⟩]
-      candidates := [
-        ⟨[3, 2], true, false, false⟩,
-        ⟨[1, 2], true, false, true⟩
-      ]
-    } = none := by
-  decide
+theorem final_selection_requires_probe_viability
+    (facts : Facts) (eligible : List (CandidateFact × Nat))
+    (hApp : applicabilityCandidates facts = some eligible)
+    (hNoneViable : ∀ entry ∈ eligible, entry.1.probeViable = false) :
+    finalCandidates facts = none := by
+  have hAny : eligible.any (fun entry => entry.1.probeViable) = false := by
+    cases h : eligible.any (fun entry => entry.1.probeViable) with
+    | false => rfl
+    | true =>
+      rcases List.any_eq_true.mp h with ⟨entry, hMem, hViable⟩
+      rw [hNoneViable entry hMem] at hViable
+      contradiction
+  simp [finalCandidates, hApp, hAny]
 
-theorem explicit_import_wins_over_same_package_instance :
-    finalCandidates {
-      packagePath := [1]
-      calleeName := some 2
-      hasApplicableImplicitMembers := false
-      hasFunctionalLiteralArgs := false
-      imports := [⟨[3, 2], none, false⟩]
-      candidates := [
-        ⟨[1, 2], true, false, false⟩,
-        ⟨[3, 2], true, false, true⟩
-      ]
-    } = some [(⟨[3, 2], true, false, true⟩, 1)] := by
-  decide
+theorem explicit_import_wins_over_same_package
+    (facts : Facts) (calleeName : Nat) (importedPaths : List (List Nat))
+    (imported samePackage : List (CandidateFact × Nat))
+    (hNoImplicit : facts.hasApplicableImplicitMembers = false)
+    (hCallee : facts.calleeName = some calleeName)
+    (hPaths : explicitImportPaths facts.imports calleeName = importedPaths)
+    (hPathsNonEmpty : importedPaths ≠ [])
+    (hImp : importedCandidateEntries facts importedPaths = imported)
+    (hImpNonEmpty : imported ≠ [])
+    (hSame : samePackageCandidateEntries facts = samePackage)
+    (hSameNonEmpty : samePackage ≠ [])
+    (hPartition : ∀ c ∈ facts.candidates, candidateInPriorityPartition facts importedPaths c = true) :
+    structuralCandidates facts = some imported := by
+  have hSNotEmpty : samePackage.isEmpty = false := by
+    cases samePackage with
+    | nil => exact absurd rfl hSameNonEmpty
+    | cons _ _ => rfl
+  simp [structuralCandidates, Bind.bind, Option.bind, hNoImplicit, hCallee, hPaths,
+    hImp, hSame, hSNotEmpty]
+  exact ⟨hPathsNonEmpty, hImpNonEmpty, hPartition⟩
 
-theorem mixed_candidate_disables_explicit_tier_instance :
-    finalCandidates {
-      packagePath := [1]
-      calleeName := some 2
-      hasApplicableImplicitMembers := false
-      hasFunctionalLiteralArgs := false
-      imports := [⟨[3, 2], none, false⟩]
-      candidates := [
-        ⟨[3, 2], true, false, true⟩,
-        ⟨[1, 2], true, false, true⟩,
-        ⟨[9, 2], false, false, true⟩
-      ]
-    } = none := by
-  decide
+theorem mixed_candidate_disables_explicit_tier
+    (facts : Facts) (calleeName : Nat) (cand : CandidateFact)
+    (hCallee : facts.calleeName = some calleeName)
+    (hMem : cand ∈ facts.candidates)
+    (hOutside : candidateInPriorityPartition facts (explicitImportPaths facts.imports calleeName) cand = false) :
+    structuralCandidates facts = none := by
+  simp [structuralCandidates, Bind.bind, Option.bind, hCallee]
+  intro _ _ _ _
+  exact ⟨cand, hMem, hOutside⟩
 
-theorem duplicate_imports_preserve_candidate_order_instance :
-    finalCandidates {
-      packagePath := [1]
-      calleeName := some 2
-      hasApplicableImplicitMembers := false
-      hasFunctionalLiteralArgs := false
-      imports := [⟨[3, 2], none, false⟩, ⟨[3, 2], none, false⟩]
-      candidates := [
-        ⟨[3, 2], true, false, true⟩,
-        ⟨[1, 2], true, false, true⟩,
-        ⟨[3, 2], true, false, false⟩
-      ]
-    } = some [
-      (⟨[3, 2], true, false, true⟩, 0),
-      (⟨[3, 2], true, false, false⟩, 2)
-    ] := by
-  decide
+theorem imported_entries_preserve_input_order
+    (facts : Facts) (importedPaths : List (List Nat)) :
+    ((importedCandidateEntries facts importedPaths).map Prod.snd).Pairwise (· < ·) := by
+  unfold importedCandidateEntries
+  have hSub :
+      ((facts.candidates.zipIdx.filter fun entry => isImportedCandidate importedPaths entry.1).map Prod.snd).Sublist
+        (facts.candidates.zipIdx.map Prod.snd) :=
+    List.Sublist.map Prod.snd List.filter_sublist
+  have hRange : facts.candidates.zipIdx.map Prod.snd = List.range' 0 facts.candidates.length := by
+    simp
+  rw [hRange] at hSub
+  exact List.Pairwise.sublist hSub List.pairwise_lt_range'
 
-theorem functional_literal_filter_selects_only_fit_candidates_instance :
-    finalCandidates {
-      packagePath := [1]
-      calleeName := some 2
-      hasApplicableImplicitMembers := false
-      hasFunctionalLiteralArgs := true
-      imports := [⟨[3, 2], none, false⟩]
-      candidates := [
-        ⟨[3, 2], true, false, true⟩,
-        ⟨[1, 2], true, false, true⟩,
-        ⟨[3, 2], true, true, true⟩
-      ]
-    } = some [(⟨[3, 2], true, true, true⟩, 2)] := by
-  decide
+theorem functional_literal_filter_selects_only_fit_candidates
+    (facts : Facts) (imported eligible : List (CandidateFact × Nat)) (entry : CandidateFact × Nat)
+    (hStruct : structuralCandidates facts = some imported)
+    (hFuncLit : facts.hasFunctionalLiteralArgs = true)
+    (hApp : applicabilityCandidates facts = some eligible)
+    (hMem : entry ∈ eligible) :
+    entry.1.functionalLiteralFit = true := by
+  simp [applicabilityCandidates, hStruct, hFuncLit] at hApp
+  rw [← hApp.2] at hMem
+  exact (List.mem_filter.mp hMem).2
 
-theorem functional_literal_without_fit_disables_tier_instance :
-    finalCandidates {
-      packagePath := [1]
-      calleeName := some 2
-      hasApplicableImplicitMembers := false
-      hasFunctionalLiteralArgs := true
-      imports := [⟨[3, 2], none, false⟩]
-      candidates := [
-        ⟨[3, 2], true, false, true⟩,
-        ⟨[1, 2], true, false, true⟩
-      ]
-    } = none := by
-  decide
+theorem functional_literal_without_fit_disables_tier
+    (facts : Facts) (imported : List (CandidateFact × Nat))
+    (hStruct : structuralCandidates facts = some imported)
+    (hFuncLit : facts.hasFunctionalLiteralArgs = true)
+    (hNoFit : ∀ entry ∈ imported, entry.1.functionalLiteralFit = false) :
+    applicabilityCandidates facts = none := by
+  have hEmpty : (imported.filter fun entry => entry.1.functionalLiteralFit) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro entry hMem
+    simp [hNoFit entry hMem]
+  simp [applicabilityCandidates, hStruct, hFuncLit, hEmpty]
 
 end ParserProofs.ExplicitImportTier
 

@@ -132,45 +132,41 @@ extension NativeEmitter.FunctionEmissionContext {
             }
             return candidates[selected].symbol
         }()
-        // Use the declared signature, not the substituted call-site
-        // type: generic members returning T keep the raw handle ABI
-        // even when invoked as String. Getters may require recovering
-        // the property's type from the synthetic accessor symbol.
-        let virtualCallDeclaredAggregateResult: Bool? = {
-            guard typeLowering != nil else {
+        let getterArityOne = calleeName == "get" && argumentValues.count == 1
+        let signatureSymbol = vtableABISymbol ?? symbol
+        let declaredPropertyAggregateResult: Bool? = {
+            guard getterArityOne,
+                  let signatureSymbol,
+                  let property = symbols?.propertySymbol(forAccessor: signatureSymbol)
+                      ?? symbols?.accessorOwnerProperty(for: signatureSymbol)
+            else {
                 return nil
             }
-            if calleeName == "get",
-               argumentValues.count == 1,
-               let signatureSymbol = vtableABISymbol ?? symbol,
-               let property = symbols?.propertySymbol(forAccessor: signatureSymbol)
-                   ?? symbols?.accessorOwnerProperty(for: signatureSymbol)
-            {
-                return stringAggregateBridge.isStringAggregateType(symbols?.propertyType(for: property))
-            }
-            if let signature = (vtableABISymbol ?? symbol).flatMap({ symbols?.functionSignature(for: $0) }) {
-                return stringAggregateBridge.isStringAggregateType(signature.returnType)
-            }
-            return nil
+            return stringAggregateBridge.isStringAggregateType(symbols?.propertyType(for: property))
         }()
-        let isThrowableMessageVirtualGetter: Bool = {
-            guard case let .vtable(slot) = dispatch,
-                  calleeName == "get",
-                  argumentValues.count == 1,
-                  let symbols
+        let declaredFunctionAggregateResult: Bool? = signatureSymbol
+            .flatMap { symbols?.functionSignature(for: $0) }
+            .map { stringAggregateBridge.isStringAggregateType($0.returnType) }
+        let callSiteResultIsAggregate = stringAggregateBridge.isStringAggregateType(
+            result.flatMap { module.arena.exprType($0) }
+        )
+        let vtableSlot: Int? = if case let .vtable(slot) = dispatch { slot } else { nil }
+        let receiverThrowableMessageSlotMatches: Bool = {
+            guard let slot = vtableSlot,
+                  let typeSystem,
+                  let receiverType = module.arena.exprType(receiver),
+                  case let .classType(receiverClass) = typeSystem.kind(of: receiverType)
             else {
                 return false
             }
-            if let typeSystem,
-               let receiverType = module.arena.exprType(receiver),
-               case let .classType(receiverClass) = typeSystem.kind(of: receiverType),
-               symbols.throwableMessageGetterSlot(
-                   for: receiverClass.classSymbol, interner: interner
-               ) == slot
-            {
-                return true
-            }
-            guard let symbol,
+            return symbols?.throwableMessageGetterSlot(
+                for: receiverClass.classSymbol, interner: interner
+            ) == slot
+        }()
+        let symbolThrowableMessageSlotMatches: Bool = {
+            guard let slot = vtableSlot,
+                  let symbol,
+                  let symbols,
                   let property = symbols.propertySymbol(forAccessor: symbol)
                       ?? symbols.accessorOwnerProperty(for: symbol),
                   symbols.symbol(property)?.name == interner.intern("message"),
@@ -188,60 +184,66 @@ extension NativeEmitter.FunctionEmissionContext {
         // uniform across a hierarchy (KUU-4487). The indirect call
         // therefore uses the `(Int, Int*) -> Int` shape and bridges the
         // returned handle back to the flat String aggregate.
-        let isAnyToStringRawABISlot: Bool = {
-            guard case let .vtable(slot) = dispatch,
+        func slotHasAnyToString(in nominal: SymbolID, slot: Int) -> Bool {
+            guard let layout = symbols?.nominalLayout(for: nominal),
                   let symbols
             else {
                 return false
             }
-            func slotHasAnyToString(in nominal: SymbolID) -> Bool {
-                guard let layout = symbols.nominalLayout(for: nominal) else {
-                    return false
-                }
-                return layout.vtableSlots.contains { candidate, candidateSlot in
-                    candidateSlot == slot
-                        && symbols.symbol(candidate).map {
-                            isSyntheticAnyToStringSymbol($0, interner: interner)
-                        } == true
-                }
+            return layout.vtableSlots.contains { candidate, candidateSlot in
+                candidateSlot == slot
+                    && symbols.symbol(candidate).map {
+                        isSyntheticAnyToStringSymbol($0, interner: interner)
+                    } == true
             }
-            if let typeSystem,
-               let receiverType = module.arena.exprType(receiver),
-               case let .classType(receiverClass) = typeSystem.kind(of: receiverType)
-            {
-                return slotHasAnyToString(in: receiverClass.classSymbol)
+        }
+        let receiverAnyToStringSlotMatches: Bool = {
+            guard let slot = vtableSlot,
+                  let typeSystem,
+                  let receiverType = module.arena.exprType(receiver),
+                  case let .classType(receiverClass) = typeSystem.kind(of: receiverType)
+            else {
+                return false
             }
-            if let symbol,
-               symbol != .invalid,
-               let member = symbols.symbol(symbol),
-               isSyntheticAnyToStringSymbol(member, interner: interner)
-            {
-                return true
-            }
+            return slotHasAnyToString(in: receiverClass.classSymbol, slot: slot)
+        }()
+        let symbolIsAnyToString: Bool = {
             guard let symbol,
                   symbol != .invalid,
+                  let member = symbols?.symbol(symbol)
+            else {
+                return false
+            }
+            return isSyntheticAnyToStringSymbol(member, interner: interner)
+        }()
+        let ownerAnyToStringSlotMatches: Bool = {
+            guard let slot = vtableSlot,
+                  let symbol,
+                  symbol != .invalid,
+                  let symbols,
                   let owner = virtualCallNominalOwner(for: symbol, symbols: symbols)
             else {
                 return false
             }
-            return slotHasAnyToString(in: owner)
+            return slotHasAnyToString(in: owner, slot: slot)
         }()
-        // A vtable slot whose root-most declaration returns a String
-        // aggregate (`toString`, `message` getters, `componentN`, ...) is
-        // invoked through the flat aggregate convention on every call path:
-        // registered implementations are either Kotlin functions with the
-        // source ABI or `itableBridgeSymbolForMethod` bridges that adapt to
-        // it. Declaring the indirect call as `i64`-returning miscalls the
-        // flat implementation — the hidden sret pointer makes the callee
-        // treat the receiver argument as its output buffer — so the
-        // declared slot signature decides the return type for every member
-        // name, not only `get` (KUU-3230).
-        let virtualCallReturnsAggregate = !isThrowableMessageVirtualGetter
-            && typeLowering != nil
-            && (virtualCallDeclaredAggregateResult
-                ?? (calleeName == "get"
-                    && argumentValues.count == 1
-                    && stringAggregateBridge.isStringAggregateType(result.flatMap { module.arena.exprType($0) })))
+        let virtualCallABI = LeanVirtualCallABIPlanner.decide(.init(
+            typeLoweringAvailable: typeLowering != nil,
+            dispatchIsVTable: vtableSlot != nil,
+            getterArityOne: getterArityOne,
+            declaredPropertyAggregateResult: declaredPropertyAggregateResult,
+            declaredFunctionAggregateResult: declaredFunctionAggregateResult,
+            callSiteResultIsAggregate: callSiteResultIsAggregate,
+            receiverThrowableMessageSlotMatches: receiverThrowableMessageSlotMatches,
+            symbolThrowableMessageSlotMatches: symbolThrowableMessageSlotMatches,
+            receiverAnyToStringSlotMatches: receiverAnyToStringSlotMatches,
+            symbolIsAnyToString: symbolIsAnyToString,
+            ownerAnyToStringSlotMatches: ownerAnyToStringSlotMatches
+        ))
+        let virtualCallDeclaredAggregateResult = virtualCallABI.declaredAggregateResult
+        let isThrowableMessageVirtualGetter = virtualCallABI.isThrowableMessageVirtualGetter
+        let isAnyToStringRawABISlot = virtualCallABI.isAnyToStringRawABISlot
+        let virtualCallReturnsAggregate = virtualCallABI.returnsAggregate
         let isThrowableToStringVirtualCall: Bool = {
             guard case .vtable = dispatch,
                   let symbols

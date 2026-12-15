@@ -395,7 +395,7 @@ struct ImportedStdlibImportScopeTests {
         TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: shadowingSource, emit: .executable, allowDefaultStdlibLibrary: true)
         #expect(ctx.options.stdlibLibraryPath != nil)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
 
         let sema = try #require(ctx.sema)
@@ -433,7 +433,7 @@ struct ImportedStdlibImportScopeTests {
         fun context(): CoroutineContext = EmptyCoroutineContext
         fun main() { println(context()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -447,7 +447,7 @@ struct ImportedStdlibImportScopeTests {
         fun context(): CoroutineContext = EmptyCoroutineContext
         fun main() { println(context()) }
         """, emit: .executable, allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -492,7 +492,7 @@ struct ImplicitImportParityTests {
         ], includeStdlib: true)
         do { try runSema(ctx) } catch {}
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         func fileErrors(in inputIndex: Int) -> [Diagnostic] {
             errors.filter {
                 guard let range = $0.primaryRange else { return false }

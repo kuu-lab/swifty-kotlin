@@ -223,7 +223,7 @@ struct QualifiedCompanionNestedConstructorResolutionTests {
         fun make(value: Both) = A.B(value)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1, "\(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "\(errors)")
     }

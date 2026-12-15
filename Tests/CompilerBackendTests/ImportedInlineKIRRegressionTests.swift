@@ -220,21 +220,12 @@ struct ImportedInlineKIRRegressionTests {
                 println("after-capture")
             }
             """
-            try withTemporaryFile(contents: source) { path in
-                let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let context = makeCompilationContext(
-                    inputs: [path], emit: .executable, outputPath: output, searchPaths: [libraryPath]
-                )
-                try runToKIR(context)
-                try LoweringPhase().run(context)
-                #expect(!context.diagnostics.hasError)
-                try CodegenPhase().run(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: output, arguments: [])
-                #expect(result.exitCode == 0)
-                #expect(result.stdout == "before\nvalue-finally\n42\nvalue-finally\n42\nvalue-finally\nnested-finally\n43\nafter-value\nmain-finally\nafter\nhidden-finally\n55\nafter-hidden\n54\nafter-capture\n")
-            }
+            try assertKotlinExecutableOutput(
+                source,
+                expected: "before\nvalue-finally\n42\nvalue-finally\n42\nvalue-finally\nnested-finally\n43\nafter-value\nmain-finally\nafter\nhidden-finally\n55\nafter-hidden\n54\nafter-capture\n",
+                searchPaths: [libraryPath],
+                requireNoDiagnosticErrors: true
+            )
         }
     }
 
