@@ -159,48 +159,48 @@ open ParserProofs.JVMMetadataFlags
 
 structure Input where
   access : UInt16 := 0
-  isPrivate : UInt8 := 0
-  isProtected : UInt8 := 0
-  isInternal : UInt8 := 0
-  isSealed : UInt8 := 0
-  isInterface : UInt8 := 0
-  hasAnnotations : UInt8 := 0
-  isValue : UInt8 := 0
-  isFunInterface : UInt8 := 0
-  isData : UInt8 := 0
-  isInner : UInt8 := 0
-  isCompanion : UInt8 := 0
-  isObject : UInt8 := 0
-  isEnum : UInt8 := 0
-  isAnnotation : UInt8 := 0
+  isPrivate : Bool := false
+  isProtected : Bool := false
+  isInternal : Bool := false
+  isSealed : Bool := false
+  isInterface : Bool := false
+  hasAnnotations : Bool := false
+  isValue : Bool := false
+  isFunInterface : Bool := false
+  isData : Bool := false
+  isInner : Bool := false
+  isCompanion : Bool := false
+  isObject : Bool := false
+  isEnum : Bool := false
+  isAnnotation : Bool := false
 
 structure Result where
   flags : UInt16
   jvmFlags : UInt8
 
 def kind (input : Input) : UInt16 :=
-  if input.isCompanion != 0 then 384
-  else if input.isObject != 0 then 320
-  else if input.isEnum != 0 then 128
-  else if input.isAnnotation != 0 then 256
-  else if input.isInterface != 0 then 64
+  if input.isCompanion then 384
+  else if input.isObject then 320
+  else if input.isEnum then 128
+  else if input.isAnnotation then 256
+  else if input.isInterface then 64
   else 0
 
 -- @describe scalar ParserProofs.Runtime.JVMMetadataClassFlags.run
 def run (input : Input) : Result :=
-  let classModality := if input.isSealed != 0 then 48
-    else modality (input.isInterface != 0 || input.access &&& ClassfileAccess.abstractMask != 0)
+  let classModality := if input.isSealed then 48
+    else modality (input.isInterface || input.access &&& ClassfileAccess.abstractMask != 0)
       (input.access &&& ClassfileAccess.finalMask == 0)
-  ⟨visibility (input.isPrivate != 0) (input.isProtected != 0) (input.isInternal != 0) |||
-    classModality ||| kind input ||| flag (input.hasAnnotations != 0) 1 |||
-    flag (input.isValue != 0) 8192 ||| flag (input.isFunInterface != 0) 16384 |||
-    flag (input.isData != 0) 1024 ||| flag (input.isInner != 0) 512,
-    flag (input.isInterface != 0) 1 |>.toUInt8⟩
+  ⟨visibility input.isPrivate input.isProtected input.isInternal |||
+    classModality ||| kind input ||| flag input.hasAnnotations 1 |||
+    flag input.isValue 8192 ||| flag input.isFunInterface 16384 |||
+    flag input.isData 1024 ||| flag input.isInner 512,
+    flag input.isInterface 1 |>.toUInt8⟩
 
-example : (run {isSealed := 1, isInterface := 1, access := 0x0400}).flags = 118 := rfl
-example : (run {isAnnotation := 1, isInterface := 1}).flags = 294 := rfl
-example : (run {isCompanion := 1, isObject := 1, access := 0x10}).flags = 390 := rfl
-example : (run {isInterface := 1}).jvmFlags = 1 := rfl
+example : (run {isSealed := true, isInterface := true, access := 0x0400}).flags = 118 := rfl
+example : (run {isAnnotation := true, isInterface := true}).flags = 294 := rfl
+example : (run {isCompanion := true, isObject := true, access := 0x10}).flags = 390 := rfl
+example : (run {isInterface := true}).jvmFlags = 1 := rfl
 
 end ParserProofs.Runtime.JVMMetadataClassFlags
 end
@@ -211,44 +211,43 @@ namespace ParserProofs.Runtime.JVMMetadataMethodFlags
 open ParserProofs.JVMMetadataFlags
 
 structure Input where
-  access : UInt16 := 0
-  hasAccess : UInt8 := 0
-  isPrivate : UInt8 := 0
-  isInternal : UInt8 := 0
-  isAbstract : UInt8 := 0
-  hasAnnotations : UInt8 := 0
-  isOperator : UInt8 := 0
-  isInfix : UInt8 := 0
-  isInline : UInt8 := 0
-  isSuspend : UInt8 := 0
-  isConstructor : UInt8 := 0
-  isSecondary : UInt8 := 0
-  isCustomAccessor : UInt8 := 0
-  isInlineAccessor : UInt8 := 0
+  access : Option UInt16 := none
+  isPrivate : Bool := false
+  isInternal : Bool := false
+  isAbstract : Bool := false
+  hasAnnotations : Bool := false
+  isOperator : Bool := false
+  isInfix : Bool := false
+  isInline : Bool := false
+  isSuspend : Bool := false
+  isConstructor : Bool := false
+  isSecondary : Bool := false
+  isCustomAccessor : Bool := false
+  isInlineAccessor : Bool := false
 
 structure Result where
   flags : UInt16
 
 -- @describe scalar ParserProofs.Runtime.JVMMetadataMethodFlags.run
 def run (input : Input) : Result :=
-  let access := if input.hasAccess != 0 then input.access else 0
-  let common := flag (input.hasAnnotations != 0) 1 |||
-    methodVisibility (input.isPrivate != 0) (input.isInternal != 0) access
-  if input.isConstructor != 0 then
-    ⟨common ||| flag (input.isSecondary != 0) 16⟩
+  let access := input.access.getD 0
+  let common := flag input.hasAnnotations 1 |||
+    methodVisibility input.isPrivate input.isInternal access
+  if input.isConstructor then
+    ⟨common ||| flag input.isSecondary 16⟩
   else
-    ⟨common ||| modality (input.isAbstract != 0) (input.hasAccess != 0 && access &&& ClassfileAccess.finalMask == 0) |||
-      flag (input.isOperator != 0) 256 ||| flag (input.isInfix != 0) 512 |||
-      flag (input.isInline != 0) 1024 ||| flag (input.isSuspend != 0) 8192 |||
-      flag (input.isCustomAccessor != 0) 64 ||| flag (input.isInlineAccessor != 0) 256⟩
+    ⟨common ||| modality input.isAbstract (input.access.isSome && access &&& ClassfileAccess.finalMask == 0) |||
+      flag input.isOperator 256 ||| flag input.isInfix 512 |||
+      flag input.isInline 1024 ||| flag input.isSuspend 8192 |||
+      flag input.isCustomAccessor 64 ||| flag input.isInlineAccessor 256⟩
 
 example : (run {}).flags = 6 := rfl
-example : (run {hasAccess := 1}).flags = 22 := rfl
-example : (run {hasAccess := 1, access := 0x14, isAbstract := 1}).flags = 36 := rfl
-example : (run { hasAccess := 1, access := 0x14, isInternal := 1,
-                 isInlineAccessor := 1, isCustomAccessor := 1 }).flags = 320 := rfl
-example : (run { hasAccess := 1, access := 0x4, isAbstract := 1, isOperator := 1,
-                 isConstructor := 1, isSecondary := 1, hasAnnotations := 1 }).flags = 21 := rfl
+example : (run {access := some 0}).flags = 22 := rfl
+example : (run {access := some 0x14, isAbstract := true}).flags = 36 := rfl
+example : (run { access := some 0x14, isInternal := true,
+                 isInlineAccessor := true, isCustomAccessor := true }).flags = 320 := rfl
+example : (run { access := some 0x4, isAbstract := true, isOperator := true,
+                 isConstructor := true, isSecondary := true, hasAnnotations := true }).flags = 21 := rfl
 
 end ParserProofs.Runtime.JVMMetadataMethodFlags
 end
@@ -259,20 +258,20 @@ namespace ParserProofs.Runtime.JVMMetadataParameterFlags
 open ParserProofs.JVMMetadataFlags
 
 structure Input where
-  usesInlineModifier : UInt8 := 0
-  hasDefaultValue : UInt8 := 0
-  hasAnnotations : UInt8 := 0
+  usesInlineModifier : Bool := false
+  hasDefaultValue : Bool := false
+  hasAnnotations : Bool := false
 
 structure Result where
   flags : UInt16
 
 -- @describe scalar ParserProofs.Runtime.JVMMetadataParameterFlags.run
 def run (input : Input) : Result :=
-  ⟨flag (input.usesInlineModifier != 0) 8 ||| flag (input.hasDefaultValue != 0) 2 |||
-    flag (input.hasAnnotations != 0) 1⟩
+  ⟨flag input.usesInlineModifier 8 ||| flag input.hasDefaultValue 2 |||
+    flag input.hasAnnotations 1⟩
 
 example : (run {}).flags = 0 := rfl
-example : (run {usesInlineModifier := 1, hasDefaultValue := 1, hasAnnotations := 1}).flags = 11 := rfl
+example : (run {usesInlineModifier := true, hasDefaultValue := true, hasAnnotations := true}).flags = 11 := rfl
 
 end ParserProofs.Runtime.JVMMetadataParameterFlags
 end
@@ -284,16 +283,16 @@ open ParserProofs.JVMMetadataFlags
 
 structure Input where
   getterAccess : UInt16 := 0
-  isPrivate : UInt8 := 0
-  isProtected : UInt8 := 0
-  isInternal : UInt8 := 0
-  isGetterAbstract : UInt8 := 0
-  isConst : UInt8 := 0
-  hasAnnotationsMethod : UInt8 := 0
-  hasSetter : UInt8 := 0
-  isLateinit : UInt8 := 0
-  hasDelegate : UInt8 := 0
-  isMovedFromInterfaceCompanion : UInt8 := 0
+  isPrivate : Bool := false
+  isProtected : Bool := false
+  isInternal : Bool := false
+  isGetterAbstract : Bool := false
+  isConst : Bool := false
+  hasAnnotationsMethod : Bool := false
+  hasSetter : Bool := false
+  isLateinit : Bool := false
+  hasDelegate : Bool := false
+  isMovedFromInterfaceCompanion : Bool := false
 
 structure Result where
   flags : UInt16
@@ -301,17 +300,17 @@ structure Result where
 
 -- @describe scalar ParserProofs.Runtime.JVMMetadataPropertyFlags.run
 def run (input : Input) : Result :=
-  let modifierBits := if input.isConst != 0 then 2048 ||| 8192
-    else modality (input.isGetterAbstract != 0) (input.getterAccess &&& ClassfileAccess.finalMask == 0)
-  ⟨visibility (input.isPrivate != 0) (input.isProtected != 0) (input.isInternal != 0) |||
-    modifierBits ||| flag (input.hasAnnotationsMethod != 0) 1 ||| 512 |||
-    flag (input.hasSetter != 0) (256 ||| 1024) ||| flag (input.isLateinit != 0) 4096 |||
-    flag (input.hasDelegate != 0) 32768, flag (input.isMovedFromInterfaceCompanion != 0) 1 |>.toUInt8⟩
+  let modifierBits := if input.isConst then 2048 ||| 8192
+    else modality input.isGetterAbstract (input.getterAccess &&& ClassfileAccess.finalMask == 0)
+  ⟨visibility input.isPrivate input.isProtected input.isInternal |||
+    modifierBits ||| flag input.hasAnnotationsMethod 1 ||| 512 |||
+    flag input.hasSetter (256 ||| 1024) ||| flag input.isLateinit 4096 |||
+    flag input.hasDelegate 32768, flag input.isMovedFromInterfaceCompanion 1 |>.toUInt8⟩
 
 example : (run {}).flags = 534 := rfl
-example : (run {getterAccess := 0x10, isProtected := 1, hasSetter := 1}).flags = 1796 := rfl
-example : (run {isGetterAbstract := 1, isConst := 1}).flags = 10758 := rfl
-example : (run {isMovedFromInterfaceCompanion := 1}).jvmFlags = 1 := rfl
+example : (run {getterAccess := 0x10, isProtected := true, hasSetter := true}).flags = 1796 := rfl
+example : (run {isGetterAbstract := true, isConst := true}).flags = 10758 := rfl
+example : (run {isMovedFromInterfaceCompanion := true}).jvmFlags = 1 := rfl
 
 end ParserProofs.Runtime.JVMMetadataPropertyFlags
 end
@@ -322,21 +321,21 @@ namespace ParserProofs.Runtime.JVMMetadataTypeAliasFlags
 open ParserProofs.JVMMetadataFlags
 
 structure Input where
-  isPrivate : UInt8 := 0
-  isProtected : UInt8 := 0
-  isInternal : UInt8 := 0
-  hasAnnotations : UInt8 := 0
+  isPrivate : Bool := false
+  isProtected : Bool := false
+  isInternal : Bool := false
+  hasAnnotations : Bool := false
 
 structure Result where
   flags : UInt16
 
 -- @describe scalar ParserProofs.Runtime.JVMMetadataTypeAliasFlags.run
 def run (input : Input) : Result :=
-  ⟨visibility (input.isPrivate != 0) (input.isProtected != 0) (input.isInternal != 0) |||
-    flag (input.hasAnnotations != 0) 1⟩
+  ⟨visibility input.isPrivate input.isProtected input.isInternal |||
+    flag input.hasAnnotations 1⟩
 
 example : (run {}).flags = 6 := rfl
-example : (run {isPrivate := 1, isInternal := 1, hasAnnotations := 1}).flags = 3 := rfl
+example : (run {isPrivate := true, isInternal := true, hasAnnotations := true}).flags = 3 := rfl
 
 end ParserProofs.Runtime.JVMMetadataTypeAliasFlags
 end

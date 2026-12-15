@@ -431,13 +431,19 @@ example :
       [{ source := 0, target := 1 }, { source := 1, target := 0 }]
       [{ body := 1, signature := 7 }, { body := 1, signature := 3 }, { body := 0, signature := 5 }]
       [3, 5, 7, 9] = [3, 5, 7] := by
-  native_decide
+  simp [captureSignatures, captured, captureGraph, addEdge,
+    ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
+    ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
+    ParserProofs.CoroutineReachability.successors]
 
 example :
     captureSignatures 3 0
       [{ source := 0, target := 0 }]
       [{ body := 0, signature := 4 }] [4] = [4] := by
-  native_decide
+  simp [captureSignatures, captured, captureGraph, addEdge,
+    ParserProofs.CoroutineReachability.blockOrder, ParserProofs.CoroutineReachability.reachableMask,
+    ParserProofs.CoroutineReachability.initial, ParserProofs.CoroutineReachability.visit,
+    ParserProofs.CoroutineReachability.successors]
 
 end ParserProofs.KlibLambdaCaptures
 
@@ -666,13 +672,66 @@ theorem suspend_shape_accepted_generated {units : List Nat} {arity : Nat}
     · rw [ite_eq_right suspend] at parsed
       contradiction
 
+private def digitsVal (ds : List Nat) : Nat :=
+  ds.foldl (fun acc d => acc * 10 + (d - 48)) 0
+
+private theorem digitsVal_arityUnits_lt :
+    (List.range 256).all (fun n => digitsVal (arityUnits n) == n) = true := by
+  decide +kernel
+
+private theorem findArity_of_unique {candidates : List Nat} {arity : Nat}
+    (hmem : arity ∈ candidates)
+    (hinj : ∀ c ∈ candidates, arityUnits c = arityUnits arity → c = arity) :
+    findArity candidates (arityUnits arity) = some arity := by
+  induction candidates with
+  | nil => simp at hmem
+  | cons c rest ih =>
+    unfold findArity
+    by_cases heq : arityUnits c == arityUnits arity
+    · have hca : c = arity := hinj c (List.mem_cons_self ..) (beq_iff_eq.mp heq)
+      simp [hca]
+    · simp only [heq, Bool.false_eq_true, ↓reduceIte]
+      have hne : arity ≠ c := by
+        intro h; subst h; simp at heq
+      have hmem' : arity ∈ rest := by
+        rcases List.mem_cons.mp hmem with rfl | h
+        · exact absurd rfl hne
+        · exact h
+      exact ih hmem' (fun x hx => hinj x (List.mem_cons_of_mem c hx))
+
+private theorem parseArity_arityUnits {arity : Nat} (hlt : arity < 256) :
+    parseArity (arityUnits arity) = some arity := by
+  apply findArity_of_unique (List.mem_range.mpr hlt)
+  intro c hc heq
+  have h1 : digitsVal (arityUnits c) = c :=
+    beq_iff_eq.mp (List.all_eq_true.mp digitsVal_arityUnits_lt c hc)
+  have h2 : digitsVal (arityUnits arity) = arity :=
+    beq_iff_eq.mp (List.all_eq_true.mp digitsVal_arityUnits_lt arity (List.mem_range.mpr hlt))
+  rw [heq] at h1
+  omega
+
+private theorem hasPrefix_function_suspend (suffix : List Nat) :
+    hasPrefix functionPrefix (suspendPrefix ++ suffix) = false := by
+  have hlen : (suspendPrefix ++ suffix).take functionPrefix.length = suspendPrefix.take functionPrefix.length := by
+    rw [List.take_append_of_le_length (by decide)]
+  rw [hasPrefix, hlen]
+  decide
+
 /-- All 512 valid `(arity, isSuspend)` pairs round-trip through name generation
     and parsing. -/
 theorem all_valid_shapes_roundtrip :
     (List.range 256).all (fun arity =>
       (parseShape (functionPrefix ++ arityUnits arity) == some ⟨arity, false⟩) &&
       (parseShape (suspendPrefix ++ arityUnits arity) == some ⟨arity, true⟩)) = true := by
-  native_decide
+  rw [List.all_eq_true]
+  intro arity hmem
+  have hlt : arity < 256 := List.mem_range.mp hmem
+  have hfp : hasPrefix functionPrefix (functionPrefix ++ arityUnits arity) = true := by
+    simp [hasPrefix]
+  have hsp : hasPrefix suspendPrefix (suspendPrefix ++ arityUnits arity) = true := by
+    simp [hasPrefix]
+  have hpa := parseArity_arityUnits hlt
+  simp [parseShape, hfp, hsp, hasPrefix_function_suspend, hpa]
 
 theorem boundary_examples :
     parseShape (functionPrefix ++ arityUnits 0) = some ⟨0, false⟩ ∧
@@ -681,7 +740,7 @@ theorem boundary_examples :
     parseShape (functionPrefix ++ arityUnits 256) = none ∧
     parseShape (functionPrefix ++ [48, 49]) = none ∧
     parseShape functionPrefix = none := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.KlibFunctionTypeShape
 

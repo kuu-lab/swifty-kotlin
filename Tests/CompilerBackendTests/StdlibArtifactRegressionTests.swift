@@ -54,6 +54,132 @@ struct StdlibArtifactRegressionTests {
         return artifactPath
     }
 
+    func runStdlibArtifact(
+        source: String,
+        moduleName: String = "TestModule",
+        useArtifact: Bool = true,
+        stdlibLibraryPath: String? = nil,
+        optLevel: OptimizationLevel = .O0,
+        useDriver: Bool = false,
+        frontendFlags: [String] = [],
+        arguments: [String] = [],
+        timeout: TimeInterval? = nil,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws -> CommandResult {
+        let artifactPath = try stdlibLibraryPath ?? (useArtifact ? Self.buildStdlibArtifact() : nil)
+        let usesArtifact = artifactPath != nil
+        var commandResult: CommandResult?
+        try withTemporaryFile(contents: source) { inputPath in
+            let outputBase = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString).path
+            defer { try? FileManager.default.removeItem(atPath: outputBase) }
+
+            if useDriver {
+                let options = CompilerOptions(
+                    moduleName: moduleName,
+                    inputs: [inputPath],
+                    outputPath: outputBase,
+                    emit: .executable,
+                    target: defaultTargetTriple(),
+                    optLevel: optLevel,
+                    frontendFlags: frontendFlags,
+                    includeStdlib: !usesArtifact,
+                    stdlibLibraryPath: artifactPath,
+                    allowDefaultStdlibLibrary: false
+                )
+                let driverResult = makeTestDriver().runForTesting(options: options)
+                try assertCompilationSucceeded(driverResult)
+            } else {
+                let context = try runCodegenPipeline(
+                    inputPath: inputPath,
+                    moduleName: moduleName,
+                    outputPath: outputBase,
+                    optLevel: optLevel,
+                    allowDefaultStdlibLibrary: false,
+                    stdlibLibraryPath: artifactPath,
+                    includeStdlib: !usesArtifact,
+                    frontendFlags: frontendFlags
+                )
+                try assertNoDiagnosticErrors(context)
+                try LinkPhase().run(context)
+            }
+
+            if let timeout {
+                commandResult = try CommandRunner.run(
+                    executable: outputBase,
+                    arguments: arguments,
+                    timeout: timeout
+                )
+            } else {
+                commandResult = try CommandRunner.run(
+                    executable: outputBase,
+                    arguments: arguments
+                )
+            }
+        }
+        return try #require(commandResult, sourceLocation: sourceLocation)
+    }
+
+    func assertStdlibArtifactOutput(
+        _ source: String,
+        moduleName: String = "TestModule",
+        expected: String,
+        useArtifact: Bool = true,
+        optLevel: OptimizationLevel = .O0,
+        useDriver: Bool = false,
+        checkEmptyStderr: Bool = false,
+        frontendFlags: [String] = [],
+        arguments: [String] = [],
+        timeout: TimeInterval? = nil,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: moduleName,
+            useArtifact: useArtifact,
+            optLevel: optLevel,
+            useDriver: useDriver,
+            frontendFlags: frontendFlags,
+            arguments: arguments,
+            timeout: timeout,
+            sourceLocation: sourceLocation
+        )
+        let route = "\(useArtifact ? "fresh .kklib" : "source"), O\(optLevel.rawValue)"
+        #expect(result.exitCode == 0, "\(route): \(result.stderr)", sourceLocation: sourceLocation)
+        if checkEmptyStderr {
+            #expect(result.stderr.isEmpty, "\(route): \(result.stderr)", sourceLocation: sourceLocation)
+        }
+        let normalizedStdout = result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == expected, "\(route): \(String(reflecting: result.stdout))", sourceLocation: sourceLocation)
+    }
+
+    func assertStdlibArtifactDiffCase(
+        _ caseName: String,
+        moduleName: String = "TestModule",
+        expected: String,
+        useArtifact: Bool = true,
+        optimization: Int = 0,
+        useDriver: Bool = false,
+        checkEmptyStderr: Bool = false,
+        frontendFlags: [String] = [],
+        file: StaticString = #filePath,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: optimization), sourceLocation: sourceLocation)
+        let source = try diffCaseSource(caseName, file: file)
+        try assertStdlibArtifactOutput(
+            source,
+            moduleName: moduleName,
+            expected: expected,
+            useArtifact: useArtifact,
+            optLevel: optLevel,
+            useDriver: useDriver,
+            checkEmptyStderr: checkEmptyStderr,
+            frontendFlags: frontendFlags,
+            sourceLocation: sourceLocation
+        )
+    }
+
     @Test
     func testRemovedSystemTimeFunctionsAreUnresolvedThroughStdlibArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()

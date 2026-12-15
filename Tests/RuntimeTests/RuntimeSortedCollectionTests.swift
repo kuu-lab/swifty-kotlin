@@ -485,3 +485,65 @@ struct RuntimeSortedCollectionTests {
         #expect(runtimeIsAssignable(sourceTypeID: treeMapRuntimeTypeID, targetTypeID: mutableMapRuntimeTypeID))
     }
 }
+
+extension RuntimeSortedCollectionTests {
+    @Test(arguments: [false, true])
+    func sortedSetNestedViewsRejectInclusiveExcludedEndpoints(reverse: Bool) throws {
+        let set = makeTreeSet([1, 2, 4, 5, 6], comparatorRaw: reverse ? makeReverseComparator() : 0)
+        let (lower, upper) = reverse ? (5, 2) : (2, 5)
+        var thrown = 0
+        let subset = kk_sorted_set_sub_set(set, lower, upper, &thrown)
+        try #require(thrown == 0)
+        let descending = kk_sorted_set_descending(subset)
+
+        func assertRejected(_ result: Int) {
+            #expect(result == runtimeNullSentinelInt)
+            let exception = UnsafeMutableRawPointer(bitPattern: thrown).flatMap {
+                tryCast($0, to: RuntimeIllegalArgumentExceptionBox.self)
+            }
+            #expect(exception != nil)
+        }
+        assertRejected(kk_sorted_set_tail_set(subset, upper, &thrown))
+        assertRejected(kk_sorted_set_sub_set(subset, upper, upper, &thrown))
+        assertRejected(kk_sorted_set_tail_set(descending, upper, &thrown))
+
+        let same = kk_sorted_set_head_set(subset, upper, &thrown)
+        #expect(thrown == 0)
+        let empty = kk_sorted_set_head_set(descending, upper, &thrown)
+        #expect(thrown == 0)
+        #expect(setElements(empty).isEmpty)
+        #expect(kk_mutable_set_add(set, 3, &thrown) != 0)
+        #expect(setElements(same) == (reverse ? [5, 4, 3] : [2, 3, 4]))
+    }
+
+    @Test(arguments: [false, true])
+    func sortedMapNestedViewsRejectInclusiveExcludedEndpoints(reverse: Bool) throws {
+        let map = makeTreeMap([(1, 10), (2, 20), (4, 40), (5, 50), (6, 60)],
+                              comparatorRaw: reverse ? makeReverseComparator() : 0)
+        let (lower, upper) = reverse ? (5, 2) : (2, 5)
+        var thrown = 0
+        let submap = kk_sorted_map_sub_map(map, lower, upper, &thrown)
+        try #require(thrown == 0)
+        let descending = kk_sorted_map_descending(submap)
+
+        func assertRejected(_ result: Int) {
+            #expect(result == runtimeNullSentinelInt)
+            let exception = UnsafeMutableRawPointer(bitPattern: thrown).flatMap {
+                tryCast($0, to: RuntimeIllegalArgumentExceptionBox.self)
+            }
+            #expect(exception != nil)
+        }
+        assertRejected(kk_sorted_map_tail_map(submap, upper, &thrown))
+        assertRejected(kk_sorted_map_sub_map(submap, upper, upper, &thrown))
+        assertRejected(kk_sorted_map_tail_map(descending, upper, &thrown))
+
+        let same = kk_sorted_map_head_map(submap, upper, &thrown)
+        #expect(thrown == 0)
+        let empty = kk_sorted_map_head_map(descending, upper, &thrown)
+        #expect(thrown == 0)
+        #expect(mapKeys(empty).isEmpty)
+        _ = kk_mutable_map_put(map, 3, 30, &thrown)
+        #expect(thrown == 0)
+        #expect(mapKeys(same) == (reverse ? [5, 4, 3] : [2, 3, 4]))
+    }
+}
