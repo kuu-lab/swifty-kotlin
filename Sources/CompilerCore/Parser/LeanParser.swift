@@ -1336,11 +1336,16 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
+    static func compareOverrideVisibility(
+        _ child: LeanBindings.OverrideVisibility.Visibility,
+        _ base: LeanBindings.OverrideVisibility.Visibility
+    ) -> LeanBindings.OverrideVisibility.Comparison? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
-    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+    static func classifyStdlibComparisonCall(
+        _ input: StdlibComparisonCallInput
+    ) -> LeanBindings.StdlibComparisonCall.Kind? {
         guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
             preconditionFailure("Lean stdlib comparison call classification is unavailable")
         }

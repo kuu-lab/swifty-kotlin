@@ -55,21 +55,21 @@ package struct ZipArchive: Sendable {
         let compressed = bytes[entry.dataRange]
         let contents: [UInt8]
         switch action {
-        case 0:
+        case .stored:
             guard compressed.count == entry.uncompressedSize else {
                 throw KlibFormatError.sizeMismatch(
                     "\(entry.name): \(compressed.count) != \(entry.uncompressedSize)"
                 )
             }
             contents = Array(compressed)
-        case 1:
+        case .deflate:
             #if canImport(zlib)
             contents = try Self.systemInflate(compressed, size: entry.uncompressedSize)
                 ?? Inflater.inflate(compressed, uncompressedSize: entry.uncompressedSize)
             #else
             contents = try Inflater.inflate(compressed, uncompressedSize: entry.uncompressedSize)
             #endif
-        default:
+        case .unsupported:
             throw KlibFormatError.unsupportedCompressionMethod(entry.compressionMethod)
         }
         guard contents.count == entry.uncompressedSize else {
