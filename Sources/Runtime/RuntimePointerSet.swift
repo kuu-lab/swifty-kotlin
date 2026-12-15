@@ -24,6 +24,14 @@ func runtimePointerSetMayContain(_ key: UInt) -> Bool {
         && key <= UInt(bitPattern: kkrt_atomic_word_load(runtimePointerSetUpperBound))
 }
 
+// Bumped by every successful `RuntimePointerSet.remove`; receiver caches that
+// recorded an older value must revalidate under the GC lock.
+nonisolated(unsafe) let runtimePointerSetRemovalEpoch: UnsafeMutablePointer<Int> = {
+    let cell = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    cell.initialize(to: 0)
+    return cell
+}()
+
 // Callers hold the GC lock, which serializes the load/store pairs. kk_alloc
 // heap allocations (GCState.heapObjects) must widen the bounds too:
 // runtimeRawMayBeManagedReference relies on them covering every address the
@@ -139,6 +147,7 @@ struct RuntimePointerSet {
                 slots[index] = Self.tombstoneSlot
                 liveCount -= 1
                 tombstoneCount += 1
+                _ = kkrt_atomic_word_fetch_add(runtimePointerSetRemovalEpoch, 1)
                 return key
             }
             if slot == Self.emptySlot { return nil }
