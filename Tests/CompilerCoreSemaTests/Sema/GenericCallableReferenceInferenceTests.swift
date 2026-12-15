@@ -29,7 +29,7 @@ struct GenericCallableReferenceInferenceTests {
         fun <T> useGeneric(ref: (T) -> T) {}
         fun main() { \(body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -64,7 +64,7 @@ struct GenericCallableReferenceInferenceTests {
         fun <T> identity(value: T): T = value
         \(declaration)
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -79,7 +79,7 @@ struct GenericCallableReferenceInferenceTests {
             val bounded: KFunction<Array<out String>> = ::collectBounded
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -129,7 +129,7 @@ struct GenericCallableReferenceInferenceTests {
             val packed: (IntArray) -> Unit = ::collect
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected vararg/default adaptations to type-check, got: \(errors)")
         let sema = try #require(ctx.sema)
         let bindings = sema.bindings.callableReferenceBindings.values
@@ -145,7 +145,7 @@ struct GenericCallableReferenceInferenceTests {
         fun use(value: MutableList<*>): MutableList<*> = value.also(::mutate)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected star-projected callable reference to infer its captured type, got: \(errors)")
     }
 
@@ -250,7 +250,7 @@ struct GenericCallableReferenceInferenceTests {
         // against the surrounding generic call instead of leaking the
         // constructor's lexical type parameters into the outer solver.
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected generic constructor reference to infer from the call, got: \(errors)")
     }
 
@@ -289,7 +289,7 @@ struct GenericCallableReferenceInferenceTests {
     ])
     func defersGenericConstructorReferenceToEnclosingCallInference(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected constructor reference to defer to enclosing call inference, got: \(errors)")
     }
 
@@ -330,7 +330,7 @@ struct GenericCallableReferenceInferenceTests {
     ])
     func defersGenericCallableReferenceReturnParameterToEnclosingCall(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected callable reference return parameter to defer to enclosing call inference, got: \(errors)")
     }
 
@@ -377,7 +377,7 @@ struct GenericCallableReferenceInferenceTests {
             return ref
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected generic reference to specialize against rigid type parameters, got: \(errors)")
     }
 
@@ -395,7 +395,7 @@ struct GenericCallableReferenceInferenceTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected result context to resolve overloaded references, got: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -448,7 +448,7 @@ struct GenericCallableReferenceInferenceTests {
     ])
     func acceptsTypeParametersInferredFromReceiverOrContext(source: String) throws {
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -474,7 +474,7 @@ struct GenericCallableReferenceInferenceTests {
             }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
         let sema = try #require(ctx.sema)
         let interner = ctx.interner

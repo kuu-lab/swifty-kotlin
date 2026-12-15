@@ -9,7 +9,7 @@ import Testing
 struct NullAssertionExpectedTypeTests {
     private func check(_ source: String) throws {
         let ctx = try semaContext(from: [source], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
     }
 
@@ -289,7 +289,7 @@ struct NullComparisonSmartCastTests {
         }
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 1)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0026").count == 1)
     }
 
     @Test func safeCallEqualityDoesNotNarrowForNullableOrUnequalComparands() throws {
@@ -305,7 +305,7 @@ struct NullComparisonSmartCastTests {
         }
         """)
         try runSema(ctx)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0026").count == 2)
     }
 
     @Test func notNullBranchDoesNotSmartCastToNothing() throws {
@@ -392,7 +392,7 @@ struct NullBranchMutableMapTypeArgumentTests {
         }
         """
         let ctx = try semaContext(from: source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

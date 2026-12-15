@@ -460,7 +460,7 @@ struct InfixCallLambdaImplicitLabelSemaTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected both infix lambda returns to resolve locally, got: \(errors)")
     }
 
@@ -491,7 +491,7 @@ struct InfixCallLambdaImplicitLabelSemaTests {
         }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected the explicit lambda label to remain valid, got: \(errors)")
     }
 }

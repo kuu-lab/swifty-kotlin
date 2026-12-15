@@ -245,7 +245,7 @@ struct ExplicitGenericIntegerLiteralTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.error(count: 8)], frontendFlags: useCache ? ["sema-cache"] : [], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 8, "\(errors.map { $0.message })")
     }
 
@@ -317,7 +317,7 @@ struct ExplicitGenericSubtypeArgumentTests {
         val result = \(call)
         """
         let ctx = try semaContext(from: source, expecting: [.error(count: 1)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors.map { $0.message })")
     }
 }
@@ -405,7 +405,7 @@ struct ExplicitTypeArgumentInferencePlaceholderTests {
         fun invalid() = Box<Missing, _>("value")
         """)
 
-        let unresolvedTypes = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0025" }
+        let unresolvedTypes = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0025")
         #expect(unresolvedTypes.count == 1, "\(ctx.diagnostics.diagnostics)")
         #expect(unresolvedTypes.first?.message.contains("Missing") == true)
         #expect(unresolvedTypes.allSatisfy { !$0.message.contains("'_'" ) })

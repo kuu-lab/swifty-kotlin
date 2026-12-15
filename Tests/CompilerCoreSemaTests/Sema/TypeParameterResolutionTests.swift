@@ -175,7 +175,7 @@ struct TypeParameterUpperBoundArgumentTests {
         fun nested(value: Box<Bounded<Any>>) {}
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND")
         #expect(errors.count == 4, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -213,7 +213,7 @@ struct TypeParameterUpperBoundArgumentTests {
         fun goodAlias(value: ParamAlias<Impl>) {}
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND")
         #expect(errors.count == 4, "Got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -224,7 +224,7 @@ struct TypeParameterUpperBoundArgumentTests {
         class Wrong : Recursive<Any>
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-BOUND", atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-BOUND" }
+        let errors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-BOUND")
         #expect(errors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
     }
 }

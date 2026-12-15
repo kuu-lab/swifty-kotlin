@@ -43,7 +43,7 @@ struct ImportedBooleanConstValidationTests {
             try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             try #require(sema.symbols.constValueExprKind(for: copied) == .boolLiteral(literal == "b:1"))
         } else {
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             try #require(errors.count == 1, "\(errors)")
             try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
             try #require(sema.symbols.constValueExprKind(for: imported) == nil)
@@ -137,7 +137,7 @@ struct ImportedConstProducerContractTests {
             searchPaths: [artifact.path], includeStdlib: false
         )
         try runSema(negative)
-        let errors = negative.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = negative.errorDiagnostics
         try #require(errors.count == 1, "\(errors)")
         try #require(errors.first?.code == "KSWIFTK-SEMA-0083")
         let negativeSema = try #require(negative.sema)
@@ -464,7 +464,7 @@ struct ImportedObjectPropertyAssignmentTests {
         fun qualifiedWrite() { C.p = 2 }
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -505,7 +505,7 @@ struct ImportedObjectPropertyAssignmentTests {
         fun readQualified(): Int = D.q
         """, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected error diagnostics: \(errors.map(\.code))")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)

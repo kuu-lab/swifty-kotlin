@@ -99,7 +99,7 @@ struct PropertyDelegateExtensionScopeTests {
                 path: "__bundled_delegate.kt", contents: Data(declaration.utf8), origin: .bundledStdlib
             )
             try runSema(ctx)
-            #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0103" }.count == 1,
+            #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0103").count == 1,
                     "\(ctx.diagnostics.diagnostics)")
         }
     }

@@ -20,7 +20,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun <T, S> emptyResult(): ParseResult<Separated<T, S>> = \(expression)
         """, fromSource: fromSource)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -32,7 +32,7 @@ struct BaseGenericConstructorExpectedTypeTests {
             ParsedValue(Separated(emptyList(), emptyList()))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -45,7 +45,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun <T, S> result(): Base<S, T> = Child(PairBox(emptyList(), emptyList()))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -58,7 +58,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun <T> result(): Base<Box<T>> = wrap(Box(emptyList()))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -69,7 +69,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Int> = Child { it + 1 }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -80,7 +80,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Any> = Child<String>("value")
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -107,7 +107,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Box<String>> = \(expression)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "Expected incompatible base type to fail")
     }
 
@@ -119,7 +119,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Int, Number> = Derived(Box(1))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -131,7 +131,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Int, Number> = Derived(Box(1))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
     }
 
@@ -145,7 +145,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Any> = Child(Box(\(value)))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty == valid, "\(errors)")
     }
 
@@ -161,7 +161,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<\(expectedArgument)> = Child(Box(anyValue()))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -242,7 +242,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Any, Any> = Child(1, Box(\(value)))
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty == valid, "\(errors)")
     }
 
@@ -256,7 +256,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<\(expected)> = Child(intBox())
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty == (expected == "Any"), "\(errors)")
     }
 
@@ -267,7 +267,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(): Base<Any> = Child { value: String -> value }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -280,7 +280,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(other: Box<\(element)>): Base<Any> = Child(Box(1), other)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty == (element == "Int"), "\(errors)")
     }
 
@@ -294,7 +294,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(other: Box<Int>): Base<Any> = Holder.Child(Box(1), other)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -308,7 +308,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         fun result(other: Box<String>): Base<Any> = Holder.Child({ it }, other)
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -321,7 +321,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         }
         """, fromSource: fromSource)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -349,7 +349,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -362,7 +362,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
@@ -392,7 +392,7 @@ struct BaseGenericConstructorExpectedTypeTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "Expected POS<String> to be rejected for PS<E>")
     }
 

@@ -28,7 +28,7 @@ struct InheritedInterfaceNestedClassifierTests {
     private func expectReject(_ source: String, codes: Set<String>) throws {
         let ctx = try context(source, library: false)
         try runSema(ctx)
-        let emitted = Set(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code))
+        let emitted = Set(ctx.errorDiagnostics.map(\.code))
         #expect(
             !emitted.isDisjoint(with: codes),
             "expected one of \(codes), got \(ctx.diagnostics.diagnostics)"

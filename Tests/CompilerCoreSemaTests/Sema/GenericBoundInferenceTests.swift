@@ -193,7 +193,7 @@ struct MultipleBoundCovariantMemberResolutionTests {
         fun <T> ambiguousChoice(x: T): Any? where T : StringChoice, T : IntChoice = x.choose(null)
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Expected only the intentionally ambiguous overload, got: \(errors)")
         #expect(
             errors.first?.code == "KSWIFTK-SEMA-0003",

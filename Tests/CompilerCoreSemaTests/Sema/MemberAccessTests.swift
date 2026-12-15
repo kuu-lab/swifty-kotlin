@@ -161,7 +161,7 @@ struct MemberPropertySmartCastTests {
             println(args.x.length)
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0026", atLeast: true)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0026" }.count == 2)
+        #expect(ctx.diagnosticsWithCode("KSWIFTK-SEMA-0026").count == 2)
     }
 
     @Test func propertyChainRequiresStableIntermediateReceiver() throws {

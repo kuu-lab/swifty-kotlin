@@ -175,7 +175,7 @@ struct FieldAnnotationStorageTests {
     @Test(arguments: [(fieldAbsent, 3), (fieldlessAccessors, 5), (shadowedField, 2)])
     func rejectsFieldlessProperties(probe: (String, Int)) throws {
         let context = try frontend(probe.0)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == probe.1, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }, "\(errors)")
     }
@@ -183,7 +183,7 @@ struct FieldAnnotationStorageTests {
     @Test
     func fieldEligibilityDoesNotBypassInitialization() throws {
         let context = try frontend(Self.uninitialized)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 2, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0424" }, "\(errors)")
     }
@@ -313,7 +313,7 @@ struct InternalAnnotationConstructionTests {
             )
             try runSema(context)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0044" }.count == 4, "Unexpected visibility errors for \(surface): \(errors)")
             #expect(errors.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }.count == 2, "Unexpected target errors for \(surface): \(errors)")
             // kotlinc splits annotation-constructor argument failures:
@@ -367,7 +367,7 @@ struct InternalAnnotationConstructionTests {
             )
             try runSema(context)
 
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.count == 2, "Unexpected diagnostics for \(surface): \(errors)")
             #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0044" }.count == 1, "Unexpected visibility errors for \(surface): \(errors)")
             #expect(errors.filter { $0.code == "KSWIFTK-SEMA-ANNOTATION-TARGET" }.count == 1, "Unexpected target errors for \(surface): \(errors)")
@@ -403,7 +403,7 @@ struct DeprecationSeverityLeanMigrationTests {
         let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
         _ = ctx.sourceManager.addFile(path: path, contents: Data(source.utf8))
         try runSema(ctx)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-DEPRECATED" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-DEPRECATED")
         #expect(diagnostics.count == 3, "\(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.map(\.severity) == [.warning, .error, .error], "\(diagnostics)")
         #expect(diagnostics[0].message.contains("warning"))

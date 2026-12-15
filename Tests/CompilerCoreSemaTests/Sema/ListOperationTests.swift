@@ -40,7 +40,7 @@ struct ListOfExpectedTypeTests {
             ranges.append(start..<source.utf8.count)
         }
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         for (input, range) in zip(invalidSources, ranges) {
             #expect(errors.contains {
                 ($0.code.hasPrefix("KSWIFTK-TYPE-") || $0.code == "KSWIFTK-SEMA-0002"
@@ -296,9 +296,7 @@ struct ListSumOfSelectorTypeTests {
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
 
-        let diagnostics = ctx.diagnostics.diagnostics.filter {
-            $0.code == "KSWIFTK-SEMA-0024"
-        }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0024")
         #expect(
             diagnostics.count == 4,
             "Expected one unresolved sumOf diagnostic per unsupported selector, got \(ctx.diagnostics.diagnostics)"
@@ -399,7 +397,7 @@ struct ListToIntArrayResolutionTests {
         }
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected List<Int>.toIntArray() to resolve as IntArray, got: \(errors)")
 
         let sema = try #require(ctx.sema)

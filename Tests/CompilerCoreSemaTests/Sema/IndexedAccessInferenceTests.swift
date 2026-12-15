@@ -201,7 +201,7 @@ struct IndexedAccessTrailingLambdaInvokeTests {
 
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -355,7 +355,7 @@ struct IndexedSetExpectedTypeInferenceTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected the setter value type to infer Inv1<String>: \(errors)")
 
         let ast = try #require(ctx.ast)

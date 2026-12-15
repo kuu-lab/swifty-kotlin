@@ -18,7 +18,7 @@ import Testing
             val b = this.\(name)(coroutineContext) { val context: CC = ctx }
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -38,7 +38,7 @@ import Testing
         fun Source.readCodePointValue(): Int = 42
         fun Source.readUtf8ExactCharacters(): Int = readCodePointValue()
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -55,7 +55,7 @@ import Testing
     @Test func bareSyntheticMemberPropertyBindsImplicitReceiverCall() throws {
         let source = KotlinSourceFixtures.implicitReceiverSyntheticMemberProperty
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -159,7 +159,7 @@ import Testing
         fun Source.readCodePointValue(): Int = 42
         fun Other.readUtf8ExactCharacters(): Int = readCodePointValue()
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0002" })
     }
 
@@ -180,7 +180,7 @@ import Testing
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "unrelated ChannelJob extension polluted Job receiver lookup: \(errors)")
         guard errors.isEmpty else { return }
 
@@ -240,7 +240,7 @@ import Testing
         fun viaNonNull(): Int = scopeOf("ab") { firstCode() }
         fun String.outer(): Int = scopeOf(null as String?) { firstCode() }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }

@@ -367,7 +367,7 @@ struct InfixCallEligibilityTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.message.contains("'LOG'") },
                 "Expected the primary unresolved-LOG diagnostic, got: \(errors)")
         #expect(!errors.contains { $0.message.contains("'iter'") },
@@ -396,7 +396,7 @@ struct InfixCallEligibilityTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.contains { $0.message.contains("'LOG'") },
                     "Expected the primary unresolved-LOG diagnostic, got: \(errors)")
             #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0309" },

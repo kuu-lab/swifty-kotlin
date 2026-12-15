@@ -32,7 +32,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
             String?::bar.set(null, null)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
     }
 
@@ -120,7 +120,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
             val value: Int = ref.get(Child(42))
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -185,7 +185,7 @@ struct PropertyCallableReferenceDefaultTypeTests {
         class ConcreteBox(val value: String)
         fun nonGenericBoundReference(): String = ConcreteBox("OK")::value.get()
         """, allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         try #require(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)

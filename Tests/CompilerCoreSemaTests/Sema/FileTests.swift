@@ -448,7 +448,7 @@ struct FileSuppressAnnotationTests {
         try withTemporaryFile(contents: source) { path in
             let context = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(context)
-            let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
         }
     }

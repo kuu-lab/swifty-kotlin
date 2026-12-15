@@ -162,7 +162,7 @@ struct SecondaryConstructorThisReadTests {
 
     private func check(_ source: String, expectedThisAccessErrors: Int) throws {
         let ctx = try semaContext(from: source, expecting: expectedThisAccessErrors == 0 ? [] : [.anySeverity("KSWIFTK-SEMA-0058", count: expectedThisAccessErrors, atLeast: true)], includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.filter { $0.code == "KSWIFTK-SEMA-0058" }.count == expectedThisAccessErrors,
             "\(source): \(errors)"
@@ -332,7 +332,7 @@ struct ActualConstructorSupertypeCompatibilityTests {
             """,
         ], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected all matching expect/actual classes to pair, got: \(errors)")
 
         let sema = try #require(ctx.sema)

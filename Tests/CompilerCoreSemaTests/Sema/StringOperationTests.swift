@@ -263,7 +263,7 @@ struct StringBuilderParityTests {
             StringBuilder().append(null)
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
         #expect(errors.first?.message == "Ambiguous overload resolution.")
@@ -281,7 +281,7 @@ struct StringBuilderParityTests {
             NullableOverloads().accept(null)
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0003", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0003")
     }
@@ -368,7 +368,7 @@ struct StringReplaceOverloadShapeTests {
         fun replaceChars(): String = "aXb".replace('X', 'Y')
         """, expecting: [.error(count: 1)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "Expected replace(Char, String) to be rejected")
         #expect(errors.count == 1, "Expected valid String/String and Char/Char controls to remain accepted: \(errors.map { "\($0.code): \($0.message)" })")
     }

@@ -243,7 +243,7 @@ struct CoroutineContextElementKeySourceTests {
         """
         let context = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], emit: useLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useLibrary)
         if useLibrary { #expect(context.options.stdlibLibraryPath != nil) }
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468")
         let sema = try #require(context.sema)

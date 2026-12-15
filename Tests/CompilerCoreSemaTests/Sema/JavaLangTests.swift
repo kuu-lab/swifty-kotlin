@@ -276,7 +276,7 @@ struct JavaUtilArraysSortComparatorTests {
         }
         """, includeStdlib: true)
         do { try runSema(context) } catch {}
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
