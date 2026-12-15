@@ -267,6 +267,18 @@ extension CallTypeChecker {
               !signature.typeParameterSymbols.isEmpty,
               explicitTypeArgs.isEmpty || explicitTypeArgs.count == signature.typeParameterSymbols.count
         else { return nil }
+        // The native stdlib iterator factory owns a suspend receiver ABI and
+        // yield/yieldAll inference. Removing its duplicate declaration must
+        // not let this generic path claim the now-unique candidate.
+        if receiverType == nil, candidateOverride == nil,
+           calleeName == launcherNames.iterator,
+           ctx.sema.symbols.symbol(candidate)?.fqName == [
+               launcherNames.kotlin, launcherNames.sequences, launcherNames.iterator,
+           ],
+           ctx.sema.symbols.isSourceBackedSymbol(candidate),
+           ctx.sema.symbols.externalLinkName(for: candidate) == "__kk_iterator_builder_build" {
+            return nil
+        }
         var implicitReceiverEntry: (type: TypeID, symbol: SymbolID?)?
         let resolvedReceiverType: TypeID?
         if let receiverType {
