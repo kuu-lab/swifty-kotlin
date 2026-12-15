@@ -177,25 +177,16 @@ extension StdlibArtifactRegressionTests {
         let artifact = try Self.buildStdlibArtifact()
         for library in [nil, artifact] as [String?] {
             for level in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { inputPath in
-                    let outputPath = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                    let context = try runCodegenPipeline(
-                        inputPath: inputPath,
-                        moduleName: "JavaIOStreamDispatch",
-                        outputPath: outputPath,
-                        optLevel: level,
-                        allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: library
-                    )
-                    try assertNoDiagnosticErrors(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                    #expect(result.exitCode == 0)
-                    #expect(result.stderr.isEmpty)
-                    #expect(result.stdout == expected)
-                }
+                let result = try runStdlibArtifact(
+                    source: source,
+                    moduleName: "JavaIOStreamDispatch",
+                    useArtifact: false,
+                    stdlibLibraryPath: library,
+                    optLevel: level
+                )
+                #expect(result.exitCode == 0)
+                #expect(result.stderr.isEmpty)
+                #expect(result.stdout == expected)
             }
         }
     }

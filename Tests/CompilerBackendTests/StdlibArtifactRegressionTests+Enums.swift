@@ -265,7 +265,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testEnumEntryStaticInitializerSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.io.encoding.Base64
@@ -278,33 +277,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "Zm9vYg\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "Zm9vYg\n")
     }
 
     @Test
     func testThrowingEnumEntryInitializerIsWrappedThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         enum class Color(val s: String) {
             BLACK("black"),
@@ -317,34 +297,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let ctx = CompilerTestSupport.makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "EnumInitializerFailure",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "java.lang.IllegalStateException: x\n")
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "EnumInitializerFailure")
+        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "java.lang.IllegalStateException: x\n")
     }
 
     @Test
     func testRegexOptionConstantsSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.text.RegexOption
@@ -360,33 +319,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
     }
 
     @Test
     func testCharDirectionalityConstantsSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.text.CharDirectionality
@@ -399,33 +339,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "true\ntrue\ntrue\ntrue\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "true\ntrue\ntrue\ntrue\n")
     }
 
     @Test
     func testImportedEnumImplicitMembersThroughPrecompiledStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         @file:OptIn(kotlin.native.concurrent.ObsoleteWorkersApi::class)
 
@@ -448,45 +369,22 @@ extension StdlibArtifactRegressionTests {
             println(TransferMode.values().size)
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "ImportedEnumMembersArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            #expect(
-                !ctx.diagnostics.hasError,
-                "Imported enum implicit members should resolve: \(ctx.diagnostics.diagnostics)"
-            )
+        let result = try runStdlibArtifact(source: source, moduleName: "ImportedEnumMembersArtifact")
+        #expect(result.exitCode == 0)
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+            5
+            0
+            1
+            2
+            3
+            4
+            4
+            5
+            2
+            0
+            1
+            2
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-                5
-                0
-                1
-                2
-                3
-                4
-                4
-                5
-                2
-                0
-                1
-                2
-
-                """)
-        }
+            """)
     }
 }

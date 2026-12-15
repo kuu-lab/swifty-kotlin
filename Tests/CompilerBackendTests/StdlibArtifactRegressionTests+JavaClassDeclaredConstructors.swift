@@ -32,25 +32,16 @@ extension StdlibArtifactRegressionTests {
             (artifact, .O2),
         ]
         for (library, level) in lanes {
-            try withTemporaryFile(contents: source) { path in
-                let output = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: output) }
-                let context = try runCodegenPipeline(
-                    inputPath: path,
-                    moduleName: "JavaClassDeclaredConstructors",
-                    outputPath: output,
-                    optLevel: level,
-                    allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: library
-                )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: output, arguments: [])
-                #expect(result.exitCode == 0)
-                #expect(result.stderr.isEmpty)
-                #expect(result.stdout == "OK\nOK\n")
-            }
+            let result = try runStdlibArtifact(
+                source: source,
+                moduleName: "JavaClassDeclaredConstructors",
+                useArtifact: false,
+                stdlibLibraryPath: library,
+                optLevel: level
+            )
+            #expect(result.exitCode == 0)
+            #expect(result.stderr.isEmpty)
+            #expect(result.stdout == "OK\nOK\n")
         }
     }
 }

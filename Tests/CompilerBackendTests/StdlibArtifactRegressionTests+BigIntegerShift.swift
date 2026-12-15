@@ -43,28 +43,19 @@ extension StdlibArtifactRegressionTests {
         let artifactPath = try Self.buildStdlibArtifact()
         for (surface, libraryPath) in [("source", nil), ("artifact", artifactPath)] {
             for optLevel in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { inputPath in
-                    let outputBase = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    defer { try? FileManager.default.removeItem(atPath: outputBase) }
-                    let context = try runCodegenPipeline(
-                        inputPath: inputPath,
-                        moduleName: "KUU2012_\(surface)_\(optLevel.rawValue)",
-                        outputPath: outputBase,
-                        optLevel: optLevel,
-                        allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: libraryPath
-                    )
-                    try assertNoDiagnosticErrors(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: outputBase, arguments: [])
-                    #expect(result.exitCode == 0, "\(surface) \(optLevel): \(result.stderr)")
-                    #expect(result.stderr.isEmpty, "\(surface) \(optLevel): \(result.stderr)")
-                    #expect(
-                        result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                        "Unexpected output using \(surface) at \(optLevel): \(String(reflecting: result.stdout))"
-                    )
-                }
+                let result = try runStdlibArtifact(
+                    source: source,
+                    moduleName: "KUU2012_\(surface)_\(optLevel.rawValue)",
+                    useArtifact: false,
+                    stdlibLibraryPath: libraryPath,
+                    optLevel: optLevel
+                )
+                #expect(result.exitCode == 0, "\(surface) \(optLevel): \(result.stderr)")
+                #expect(result.stderr.isEmpty, "\(surface) \(optLevel): \(result.stderr)")
+                #expect(
+                    result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
+                    "Unexpected output using \(surface) at \(optLevel): \(String(reflecting: result.stdout))"
+                )
             }
         }
     }

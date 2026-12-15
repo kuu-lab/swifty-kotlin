@@ -51,6 +51,101 @@ struct JVMBackendTests {
         return try CommandRunner.run(executable: executable, arguments: arguments, timeout: 20)
     }
 
+    func assertJVMOutput(
+        _ source: String,
+        expected: String,
+        mode: EmitMode = .jvmJar,
+        mainClass: String = "HelloKt",
+        flags: [String] = [],
+        classpath: [String] = [],
+        withM11Runtime: Bool = false,
+        jvmTarget: JVMTarget = .java8,
+        javaParameters: Bool = false,
+        additionalSources: [(String, String)] = [],
+        includeJVMRuntime: Bool = false,
+        runtimeFlags: [String] = [],
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let runtimeCP = withM11Runtime ? [try m11Runtime()] : []
+        try withWorkspace { root in
+            let result = try compile(
+                source,
+                root: root,
+                mode: mode,
+                flags: flags,
+                classpath: classpath,
+                jvmTarget: jvmTarget,
+                javaParameters: javaParameters,
+                additionalSources: additionalSources,
+                includeJVMRuntime: includeJVMRuntime,
+                runtimeFlags: runtimeFlags
+            )
+            try #require(result.0 == 0, "\(result.1.map(\.message))", sourceLocation: sourceLocation)
+            let extraCP = classpath + runtimeCP
+            let arguments: [String]
+            if mode == .jvmJar {
+                if extraCP.isEmpty {
+                    arguments = ["-jar", root.appendingPathComponent("hello.jar").path]
+                } else {
+                    let cp = ([root.appendingPathComponent("hello.jar").path] + extraCP).joined(separator: ":")
+                    arguments = ["-cp", cp, mainClass]
+                }
+            } else {
+                let cp = ([root.appendingPathComponent("classes").path] + extraCP).joined(separator: ":")
+                arguments = ["-cp", cp, mainClass]
+            }
+            let execution = try java(arguments)
+            #expect(execution.stdout == expected, sourceLocation: sourceLocation)
+            #expect(execution.stderr.isEmpty, sourceLocation: sourceLocation)
+        }
+    }
+
+    @discardableResult
+    func assertJVMCompileFails(
+        _ source: String,
+        mode: EmitMode = .jvmJar,
+        flags: [String] = [],
+        classpath: [String] = [],
+        jvmTarget: JVMTarget = .java8,
+        additionalSources: [(String, String)] = [],
+        includeJVMRuntime: Bool = false,
+        expectedCode: String? = nil,
+        messageContains: String? = nil,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws -> [Diagnostic] {
+        var diagnostics: [Diagnostic] = []
+        try withWorkspace { root in
+            let result = try compile(
+                source,
+                root: root,
+                mode: mode,
+                flags: flags,
+                classpath: classpath,
+                jvmTarget: jvmTarget,
+                additionalSources: additionalSources,
+                includeJVMRuntime: includeJVMRuntime
+            )
+            diagnostics = result.1
+            #expect(result.0 == 1, "\(result.1.map(\.message))", sourceLocation: sourceLocation)
+            if let expectedCode {
+                #expect(
+                    result.1.contains { diag in
+                        diag.code == expectedCode && (messageContains.map { diag.message.contains($0) } ?? true)
+                    },
+                    "\(result.1.map { "\($0.code): \($0.message)" })",
+                    sourceLocation: sourceLocation
+                )
+            } else if let messageContains {
+                #expect(
+                    result.1.contains { $0.severity == .error && $0.message.contains(messageContains) },
+                    "\(result.1.map(\.message))",
+                    sourceLocation: sourceLocation
+                )
+            }
+        }
+        return diagnostics
+    }
+
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func helloWorldExecutesOnJVM(mode: EmitMode) throws {
         try withWorkspace { root in

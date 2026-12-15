@@ -8,26 +8,18 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testChannelSendChannelSubtype(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Scripts/diff_cases/channel_send_channel_subtype.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ChannelSendChannelSubtype", emit: .executable, outputPath: outputBase,
-                stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
-                "false\ntrue\ntrue\n7\n9\ntrue\ntrue\ntrue\nvalue\ntrue\n")
-        }
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: "ChannelSendChannelSubtype",
+            useArtifact: useArtifact
+        )
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") ==
+            "false\ntrue\ntrue\n7\n9\ntrue\ntrue\ntrue\nvalue\ntrue\n")
     }
 
     @Test(arguments: [true, false], [0, 2])
@@ -175,7 +167,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testChannelSendApisThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.channels.*
@@ -207,27 +198,9 @@ extension StdlibArtifactRegressionTests {
             println("done")
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "ChannelSendApis",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "trySend ok: true\nclose(cause): true\nclosed: true\ncause: boom\nsum: 3\nempty: false\nps: ok\nps closed: false\ngot: 11\ndone\n")
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "ChannelSendApis")
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "trySend ok: true\nclose(cause): true\nclosed: true\ncause: boom\nsum: 3\nempty: false\nps: ok\nps closed: false\ngot: 11\ndone\n")
     }
 }

@@ -7,7 +7,6 @@ import Testing
 extension StdlibArtifactRegressionTests {
     @Test
     func testConsumeEachLambdaSuspendsAndReturnsNonLocally() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlinx.coroutines.*
         import kotlinx.coroutines.channels.*
@@ -46,26 +45,7 @@ extension StdlibArtifactRegressionTests {
             println("done")
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "InlineConsumeEach",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "2\n10\n20\ntrue\ndone\n")
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "InlineConsumeEach")
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "2\n10\n20\ntrue\ndone\n")
     }
 }

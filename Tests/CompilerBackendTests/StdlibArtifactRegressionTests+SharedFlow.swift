@@ -8,7 +8,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testSharedFlowThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlinx.coroutines.runBlocking
@@ -33,38 +32,20 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == """
+            true
+            [2, 3]
+            class=2
+            class=3
+            [2, 3]
+            iface=2
+            iface=3
+            [5, 6]
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == """
-                true
-                [2, 3]
-                class=2
-                class=3
-                [2, 3]
-                iface=2
-                iface=3
-                [5, 6]
-
-                """)
-        }
+            """)
     }
 
     @Test
@@ -266,7 +247,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testStateFlowThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlinx.coroutines.runBlocking
@@ -295,37 +275,19 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == """
+            10
+            20
+            30
+            30
+            [30]
+            3
+            [6]
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == """
-                10
-                20
-                30
-                30
-                [30]
-                3
-                [6]
-
-                """)
-        }
+            """)
     }
 
     @Test(arguments: [false, true])

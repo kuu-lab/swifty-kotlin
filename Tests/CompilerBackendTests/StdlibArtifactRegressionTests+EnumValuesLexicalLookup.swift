@@ -17,24 +17,16 @@ extension StdlibArtifactRegressionTests {
 
         for (surface, library) in [("Source", nil as String?), ("Library", artifactPath)] {
             for optimization in [OptimizationLevel.O0, .O2] {
-                try withTemporaryFile(contents: source) { inputPath in
-                    let output = FileManager.default.temporaryDirectory
-                        .appendingPathComponent(UUID().uuidString).path
-                    let context = try runCodegenPipeline(
-                        inputPath: inputPath,
-                        moduleName: "EnumValuesLexicalLookup\(surface)\(optimization)",
-                        outputPath: output,
-                        optLevel: optimization,
-                        allowDefaultStdlibLibrary: false,
-                        stdlibLibraryPath: library
-                    )
-                    try assertNoDiagnosticErrors(context)
-                    try LinkPhase().run(context)
-                    let result = try CommandRunner.run(executable: output, arguments: [])
-                    #expect(result.exitCode == 0, "\(surface) \(optimization): \(result.stderr)")
-                    #expect(result.stderr.isEmpty, "\(surface) \(optimization)")
-                    #expect(result.stdout == expected, "\(surface) \(optimization)")
-                }
+                let result = try runStdlibArtifact(
+                    source: source,
+                    moduleName: "EnumValuesLexicalLookup\(surface)\(optimization)",
+                    useArtifact: false,
+                    stdlibLibraryPath: library,
+                    optLevel: optimization
+                )
+                #expect(result.exitCode == 0, "\(surface) \(optimization): \(result.stderr)")
+                #expect(result.stderr.isEmpty, "\(surface) \(optimization)")
+                #expect(result.stdout == expected, "\(surface) \(optimization)")
             }
         }
     }

@@ -8,7 +8,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testInheritedToStringVirtualCallUsesRegisteredAnySlotABI() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         open class Base {
             override fun toString(): String = "base"
@@ -25,37 +24,15 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "KUU3214InheritedToStringArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "child\nchild\nbase\n"
-            )
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "KUU3214InheritedToStringArtifact")
+        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
+        #expect(
+            result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "child\nchild\nbase\n"
+        )
     }
 
     @Test
     func testDelegatedToStringThroughDeepInterfaceHierarchy() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         interface Node
 
@@ -107,29 +84,8 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "KUU3214DelegatedToStringArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "OK\n")
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "KUU3214DelegatedToStringArtifact")
+        #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "OK\n")
     }
 }

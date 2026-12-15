@@ -8,7 +8,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testAtomicReferenceGenericThroughPrecompiledStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import kotlin.concurrent.AtomicReference
 
@@ -18,31 +17,12 @@ extension StdlibArtifactRegressionTests {
             println(loaded)
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "AtomicReferenceArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "source-plus-residual\n")
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "AtomicReferenceArtifact")
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "source-plus-residual\n")
     }
 
     @Test
     func testBundledAtomicPropertySetterSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         @file:Suppress("DEPRECATION_ERROR")
@@ -58,28 +38,10 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "AtomicPropertySetterArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "42\n64\n")
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "AtomicPropertySetterArtifact")
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "42\n64\n")
     }
 
     @Test(arguments: [false, true])

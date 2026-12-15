@@ -8,7 +8,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test
     func testExceptionMessageThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -20,77 +19,43 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "caught: shared boom\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "caught: shared boom\n")
     }
 
     @Test(arguments: [false, true])
     func testThrowableConstructorPropertyOverrides(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Scripts/diff_cases/throwable_constructor_property_override.kt"
         ), encoding: .utf8)
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "ThrowableConstructorPropertyOverrides",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: "ThrowableConstructorPropertyOverrides",
+            useArtifact: useArtifact
+        )
+        #expect(result.exitCode == 0)
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        invalid input
+        true
+        invalid input
+        root
+        invalid input
+        true
+        missing field
+        true
+        invalid input
+        root
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-            invalid input
-            true
-            invalid input
-            root
-            invalid input
-            true
-            missing field
-            true
-            invalid input
-            root
-
-            """)
-        }
+        """)
     }
 
     @Test
     func testUserDefinedThrowableSubclassThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         class MyEx(msg: String, cause: Throwable? = null) : RuntimeException(msg, cause)
@@ -124,40 +89,21 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "UserDefinedThrowableArtifact",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            let expectedStdout = [
-                "boom / root / true / MyEx: boom",
-                "m2 / MyEx2: m2",
-                "fixed / MyEx3: fixed",
-                "sub / SubEx: sub / true",
-                "rt",
-            ].joined(separator: "\n") + "\n"
-            #expect(normalizedStdout == expectedStdout)
-        }
+        let result = try runStdlibArtifact(source: source, moduleName: "UserDefinedThrowableArtifact")
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        let expectedStdout = [
+            "boom / root / true / MyEx: boom",
+            "m2 / MyEx2: m2",
+            "fixed / MyEx3: fixed",
+            "sub / SubEx: sub / true",
+            "rt",
+        ].joined(separator: "\n") + "\n"
+        #expect(normalizedStdout == expectedStdout)
     }
 
     @Test
     func testResultMemberPropertyGetterSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -168,58 +114,30 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "s.isSuccess=true s.isFailure=false\nf.isSuccess=false f.isFailure=true\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "s.isSuccess=true s.isFailure=false\nf.isSuccess=false f.isFailure=true\n")
     }
 
     @Test(arguments: [false, true])
     func testResultInlineSuspension(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Scripts/diff_cases/result_inline_suspend.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ResultInlineSuspension", emit: .executable, outputPath: output,
-                includeStdlib: !useArtifact, stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try #require(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == "flush\nflush\n7\nsuspended\n7\n14\ntrue\nsuspended\n14\n7\n14\n7\n7\n7\n7\nsuspended\nsuspended\n9\nsuspended\nfinally\n7\n")
-        }
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: "ResultInlineSuspension",
+            useArtifact: useArtifact
+        )
+        #expect(result.exitCode == 0)
+        #expect(result.stdout == "flush\nflush\n7\nsuspended\n7\n14\ntrue\nsuspended\n14\n7\n14\n7\n7\n7\n7\nsuspended\nsuspended\n9\nsuspended\nfinally\n7\n")
     }
 
     @Test(arguments: [false, true])
     func testResultGetOrDefaultPreservesFallback(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = """
         fun main() {
             val failed = runCatching { throw IllegalStateException("x") }
@@ -236,33 +154,17 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "ResultGetOrDefault",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "-2\n42\nfallback\nnull\n-3\nnull\n-4\n")
-        }
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: "ResultGetOrDefault",
+            useArtifact: useArtifact
+        )
+        #expect(result.exitCode == 0)
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "-2\n42\nfallback\nnull\n-3\nnull\n-4\n")
     }
 
     @Test
     func testResultConstructorUsesRuntimeSuccessFactory() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -274,27 +176,9 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "true\n7\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "true\n7\n")
     }
 }

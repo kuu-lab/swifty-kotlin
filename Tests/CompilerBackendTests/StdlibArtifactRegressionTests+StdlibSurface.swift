@@ -8,69 +8,54 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testJavaRegexPatternMatcherRegion(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Scripts/diff_cases/java_util_regex_pattern_matcher.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "JavaRegexPatternMatcher",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: "JavaRegexPatternMatcher",
+            useArtifact: useArtifact
+        )
+        #expect(result.exitCode == 0)
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        true
+        6
+        word
+        2
+        false
+        true
+        a
+        0
+        1
+        false
+        illegal-state
+        true
+        word
+        true
+        WORD
+        a+
+        2
+        true
+        true
+        false
+        a|b
+        a|b||
+        a|b,c
+        abc
+        a|b|c
+        true
+        true
+        true
+        word
+        2
+        axbx
+        axb34
+        $1
+        a<12>b<34>
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-            true
-            6
-            word
-            2
-            false
-            true
-            a
-            0
-            1
-            false
-            illegal-state
-            true
-            word
-            true
-            WORD
-            a+
-            2
-            true
-            true
-            false
-            a|b
-            a|b||
-            a|b,c
-            abc
-            a|b|c
-            true
-            true
-            true
-            word
-            2
-            axbx
-            axb34
-            $1
-            a<12>b<34>
-
-            """)
-        }
+        """)
     }
 
     @Test(arguments: [false, true])
@@ -126,7 +111,6 @@ extension StdlibArtifactRegressionTests {
 
     @Test(arguments: [false, true])
     func testOutputStreamBulkWritesPreserveBytes(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
         let source = """
         import kotlinx.io.*
         import java.io.IOException
@@ -162,51 +146,36 @@ extension StdlibArtifactRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "OutputStreamBulkWrites",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(
+            source: source,
+            moduleName: "OutputStreamBulkWrites",
+            useArtifact: useArtifact
+        )
+        #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        15
+        104
+        105
+        106
+        0
+        127
+        -128
+        -1
+        -1
+        0
+        104
+        105
+        106
+        -128
+        -1
+        65
+        Underlying sink is closed.
+        Underlying sink is closed.
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-            15
-            104
-            105
-            106
-            0
-            127
-            -128
-            -1
-            -1
-            0
-            104
-            105
-            106
-            -128
-            -1
-            65
-            Underlying sink is closed.
-            Underlying sink is closed.
-
-            """)
-        }
+        """)
     }
 
     @Test
     func testDurationCompareToSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.time.Duration.Companion.seconds
@@ -218,33 +187,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "1\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "1\n")
     }
 
     @Test
     func testCloseableUseSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import java.io.Closeable
@@ -264,33 +214,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "using r1\nr1 closed\nresult=42\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "using r1\nr1 closed\nresult=42\n")
     }
 
     @Test
     func testRandomNextBytesSizeSharedPath() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         import kotlin.random.Random
@@ -301,33 +232,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "8\n8\n")
-        }
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == "8\n8\n")
     }
 
     @Test
     func testKotlinVersionThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -347,46 +259,27 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == """
+            2.1.0
+            2.1.20
+            2/1/20
+            255
+            true
+            true
+            true
+            false
+            true
+            true
+            2.4.20
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == """
-                2.1.0
-                2.1.20
-                2/1/20
-                255
-                true
-                true
-                true
-                false
-                true
-                true
-                2.4.20
-
-                """)
-        }
+            """)
     }
 
     @Test
     func testPreconditionSmartCastThroughSharedStdlibArtifact() throws {
-        let artifactPath = try Self.buildStdlibArtifact()
 
         let source = """
         fun main() {
@@ -436,39 +329,21 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
+        let result = try runStdlibArtifact(source: source)
+        let normalizedStdout = result.stdout
+            .replacingOccurrences(of: "\r\n", with: "\n")
+        #expect(normalizedStdout == """
+            5
+            5
+            6
+            4
+            12
+            8
+            7
+            7
+            5
+            5
 
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == """
-                5
-                5
-                6
-                4
-                12
-                8
-                7
-                7
-                5
-                5
-
-                """)
-        }
+            """)
     }
 }

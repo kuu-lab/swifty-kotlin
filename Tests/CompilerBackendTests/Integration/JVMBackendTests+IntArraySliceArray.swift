@@ -39,9 +39,8 @@ extension JVMBackendTests {
         past-end:end
 
         """
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: mode)
+        
     }
 
     @Test

@@ -22,15 +22,7 @@ extension JVMBackendTests {
             println(LocalDate(year = 2022, monthNumber = 6, dayOfMonth = 15).year)
         }
         """
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
-            #expect(execution.stdout == "2024\n2022\n")
-            #expect(execution.stderr.isEmpty)
-        }
+        try assertJVMOutput(source, expected: "2024\n2022\n", mode: mode)
     }
 }
 #endif
