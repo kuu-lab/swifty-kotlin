@@ -40,11 +40,6 @@ struct JVMBytes {
     }
 }
 
-private struct JVMBootstrapMethod: Hashable {
-    let methodHandle: UInt16
-    let arguments: [UInt16]
-}
-
 final class JVMConstantPool {
     private var entries: [Data] = []
     // Data keys preserve distinct UTF-16 spellings, unlike Swift String equality.
@@ -194,21 +189,18 @@ final class JVMConstantPool {
 
     func bootstrapMethodsAttribute() throws -> (nameIndex: UInt16, data: Data)? {
         guard !bootstrapMethods.isEmpty else { return nil }
-        guard bootstrapMethods.count <= Int(UInt16.max) else {
+        let bytes: [UInt8]
+        do {
+            bytes = try LeanJVMBootstrapMethods.encode(bootstrapMethods)
+        } catch LeanJVMBootstrapMethods.Failure.tooManyMethods {
             throw JVMEmissionError.limit("JVM BootstrapMethods attribute exceeds 65535 entries.")
+        } catch LeanJVMBootstrapMethods.Failure.tooManyArguments {
+            throw JVMEmissionError.limit("JVM bootstrap method exceeds 65535 arguments.")
+        } catch {
+            throw JVMEmissionError.constantPoolPlannerUnavailable
         }
-        var bytes = JVMBytes()
-        bytes.u2(UInt16(bootstrapMethods.count))
-        for method in bootstrapMethods {
-            guard method.arguments.count <= Int(UInt16.max) else {
-                throw JVMEmissionError.limit("JVM bootstrap method exceeds 65535 arguments.")
-            }
-            bytes.u2(method.methodHandle); bytes.u2(UInt16(method.arguments.count))
-            for argument in method.arguments { bytes.u2(argument) }
-        }
-        return (try utf8("BootstrapMethods"), bytes.data)
+        return (try utf8("BootstrapMethods"), Data(bytes))
     }
-
 
     func constant(_ constant: JVMConstant) throws -> UInt16 {
         let input: (kind: LeanJVMConstantPool.EntryKind, bits: UInt64)

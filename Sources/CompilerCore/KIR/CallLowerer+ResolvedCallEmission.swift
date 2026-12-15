@@ -1,20 +1,4 @@
 extension CallLowerer {
-    private func stringBuilderConstructorOwner(
-        _ symbolID: SymbolID?,
-        sema: SemaModule,
-        knownNames: KnownCompilerNames
-    ) -> SymbolID? {
-        guard let symbolID,
-              sema.symbols.symbol(symbolID)?.kind == .constructor,
-              let ownerSymbol = sema.symbols.parentSymbol(for: symbolID),
-              let ownerInfo = sema.symbols.symbol(ownerSymbol),
-              knownNames.isStringBuilderSymbol(ownerInfo)
-        else {
-            return nil
-        }
-        return ownerSymbol
-    }
-
     private func isSyntheticAnyConstructor(
         _ symbolID: SymbolID?,
         sema: SemaModule
@@ -28,82 +12,6 @@ extension CallLowerer {
             return false
         }
         return ownerSymbol == sema.types.anyClassSymbol
-    }
-
-    private func lowerStringBuilderConstructorCall(
-        finalArgIDs: [KIRExprID],
-        resultType: TypeID,
-        nominalSymbol: SymbolID,
-        sema: SemaModule,
-        arena: KIRArena,
-        interner: StringInterner,
-        instructions: inout [KIRInstruction]
-    ) -> KIRExprID {
-        let result = arena.appendTemporary(type: resultType)
-        let runtimeCallee: InternedString
-        let runtimeArgs: [KIRExprID]
-        let canThrow: Bool
-        let firstArgType = finalArgIDs.first.flatMap { arena.exprType($0) }
-        if let firstArg = finalArgIDs.first,
-           let firstArgType,
-           sema.types.isSubtype(sema.types.makeNonNullable(firstArgType), sema.types.stringType)
-        {
-            runtimeCallee = interner.intern("__kk_string_builder_new_from_string_flat")
-            runtimeArgs = [firstArg]
-            canThrow = false
-        } else if let firstArg = finalArgIDs.first,
-                  let firstArgType,
-                  let charSequenceSymbol = sema.types.charSequenceInterfaceSymbol,
-                  sema.types.isSubtype(
-                      sema.types.makeNonNullable(firstArgType),
-                      sema.types.make(.classType(ClassType(
-                          classSymbol: charSequenceSymbol,
-                          args: [],
-                          nullability: .nonNull
-                      )))
-                  )
-        {
-            runtimeCallee = interner.intern("__kk_string_builder_new_from_char_sequence")
-            runtimeArgs = [firstArg]
-            canThrow = false
-        } else if let firstArg = finalArgIDs.first,
-                  let firstArgType,
-                  sema.types.isSubtype(sema.types.makeNonNullable(firstArgType), sema.types.intType)
-        {
-            // BUG-165: StringBuilder(capacity: Int) has no Kotlin-level body
-            // to validate the argument itself (see StringBuilder.kt), so a
-            // negative capacity must be rejected here — matching
-            // kk_array_new_checked's precedent for the same
-            // ignored-negative-size failure mode.
-            runtimeCallee = interner.intern("__kk_string_builder_new_capacity_checked")
-            runtimeArgs = [firstArg]
-            canThrow = true
-        } else {
-            runtimeCallee = interner.intern("__kk_string_builder_new")
-            runtimeArgs = []
-            canThrow = false
-        }
-        instructions.append(.call(callee: runtimeCallee, arguments: runtimeArgs, result: result, canThrow: canThrow))
-        // BUG-166: StringBuilder instances bypass the normal kk_object_new
-        // construction path (see the BUG-044 comment in RuntimeStringBuilder.swift),
-        // so they never receive the itable registrations a regular class
-        // constructor gets from KIRLoweringDriver+ObjectInitializer.swift.
-        // Without this, dispatching a call through an Appendable/CharSequence-typed
-        // reference to a StringBuilder finds no itable entry and panics with
-        // KSWIFTK-RUNTIME-0001 ("method not found in vtable/itable") even though
-        // `is`/`as` checks (registered separately in runtimeRegisterStringBuilderType)
-        // succeed.
-        appendObjectItableMethodRegistrations(
-            objectValue: result,
-            nominalSymbol: nominalSymbol,
-            driver: driver,
-            sema: sema,
-            cache: driver.ctx.nominalDispatchCache,
-            arena: arena,
-            interner: interner,
-            instructions: &instructions
-        )
-        return result
     }
 
     private func isAtomicScalarConstructor(
@@ -397,20 +305,6 @@ extension CallLowerer {
         let isAtomicFactory = chosen.map {
             isAtomicScalarConstructor($0, sema: sema, knownNames: knownNames)
         } ?? false
-        if callableInvokeCallee == nil,
-           loweredCallable == nil,
-           let stringBuilderOwnerSymbol = stringBuilderConstructorOwner(chosen, sema: sema, knownNames: knownNames)
-        {
-            return lowerStringBuilderConstructorCall(
-                finalArgIDs: finalArgIDs,
-                resultType: boundType ?? sema.types.anyType,
-                nominalSymbol: stringBuilderOwnerSymbol,
-                sema: sema,
-                arena: arena,
-                interner: interner,
-                instructions: &instructions
-            )
-        }
         if callableInvokeCallee == nil,
            loweredCallable == nil,
            let chosen,

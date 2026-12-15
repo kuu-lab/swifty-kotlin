@@ -160,7 +160,7 @@ theorem mvMerge_representative_precedence_order :
       (mvMerge [mvEntry "g" "m" "parent"] [mvEntry "g" "m" "child"]
         [[mvEntry "g" "m" "bom1", mvEntry "g" "bom" "first"], [mvEntry "g" "bom" "second"]]) =
         some (mvBytes "first") := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.MavenManagedVersions
 
@@ -236,15 +236,15 @@ def mpProp (key value : String) : MPProperty := (mpBytes key, mpBytes value)
 theorem mpStep_replaces_only_first_placeholder :
     mpExpandStep (mpBytes "a${x}b${y}c") [mpProp "x" "X", mpProp "y" "Y"] =
       some (mpBytes "aXb${y}c") := by
-  native_decide
+  decide +kernel
 
 theorem mpUnknown_key_stops_before_later_known_key :
     mpExpand (mpBytes "${missing}${x}") [mpProp "x" "X"] = mpBytes "${missing}${x}" := by
-  native_decide
+  decide +kernel
 
 theorem mpUnclosed_marker_returns_current_text :
     mpExpand (mpBytes "a${x") [mpProp "x" "X"] = mpBytes "a${x" := by
-  native_decide
+  decide +kernel
 
 theorem mpChain_length_eight_completes_and_length_nine_stops_at_budget :
     mpExpand (mpBytes "${a0}") [
@@ -257,12 +257,12 @@ theorem mpChain_length_eight_completes_and_length_nine_stops_at_budget :
       mpProp "a3" "${a4}", mpProp "a4" "${a5}", mpProp "a5" "${a6}",
       mpProp "a6" "${a7}", mpProp "a7" "${a8}", mpProp "a8" "z"
     ] = mpBytes "${a8}" := by
-  native_decide
+  decide +kernel
 
 theorem mpSelf_and_mutual_cycles_stop_at_budget :
     mpExpand (mpBytes "${a}") [mpProp "a" "${a}"] = mpBytes "${a}" ∧
     mpExpand (mpBytes "${a}") [mpProp "a" "${b}", mpProp "b" "${a}"] = mpBytes "${a}" := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.MavenPOMExpansion
 
@@ -468,28 +468,28 @@ def encodedVersionWords (version : String) : List Nat :=
   (encodeVersion version).flatMap encodePartWords
 
 theorem empty_and_separator_only_versions_have_no_tokens :
-    encodeVersion "" = [] ∧ encodeVersion ".-_+" = [] := by native_decide
+    encodeVersion "" = [] ∧ encodeVersion ".-_+" = [] := by decide +kernel
 
 theorem digit_letter_boundaries_split_tokens :
-    encodeVersion "1RC1" = [.number 1, .word "rc".toUTF8.data.toList, .number 1] := by native_decide
+    encodeVersion "1RC1" = [.number 1, .word "rc".toUTF8.data.toList, .number 1] := by decide +kernel
 
 theorem lowercase_and_nfc_encoding_compose_before_comparison :
     encodeVersion "1-É" = encodeVersion "1-e\u0301" ∧
-    encodeVersion "1-Ä" = encodeVersion "1-a\u0308" := by native_decide
+    encodeVersion "1-Ä" = encodeVersion "1-a\u0308" := by decide +kernel
 
 theorem unicode_case_expansion_and_compatibility_boundaries :
     encodeVersion "1-İ" = encodeVersion "1-i\u0307" ∧
-    encodedVersionWords "1-ﬁ" ≠ encodedVersionWords "1-fi" := by native_decide
+    encodedVersionWords "1-ﬁ" ≠ encodedVersionWords "1-fi" := by decide +kernel
 
 theorem grapheme_cluster_digit_boundary_instance :
-    encodeVersion "1️⃣" = [.word "1️⃣".toUTF8.data.toList] := by native_decide
+    encodeVersion "1️⃣" = [.word "1️⃣".toUTF8.data.toList] := by decide +kernel
 
 theorem non_ascii_utf8_bytes_are_preserved_instance :
-    encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by native_decide
+    encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by decide +kernel
 
 theorem integer_overflow_keeps_word_encoding_instance :
     encodeVersion (String.ofList (List.replicate 25 '9')) =
-      [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
+      [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by decide +kernel
 
 end ParserProofs.MavenVersion
 
