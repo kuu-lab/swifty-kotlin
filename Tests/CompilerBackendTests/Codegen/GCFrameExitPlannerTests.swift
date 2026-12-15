@@ -16,6 +16,6 @@ struct GCFrameExitPlannerTests {
 
         #expect(plan.rootFrameExitCount == 1)
         #expect(plan.handoffPendingRoot == arguments.handoffReturn)
-        #expect(plan.events == [.frameLeave, .shadowPop, .stackTraceExit, .returnValue])
+        #expect(plan.events == [.frameExit, .stackTraceExit, .returnValue])
     }
 }

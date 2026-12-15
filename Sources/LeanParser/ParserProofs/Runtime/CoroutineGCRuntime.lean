@@ -211,10 +211,9 @@ structure Result where
   events : Array UInt64
 
 def eventCode : ParserProofs.GCFrameExitPlan.FrameExitEvent → UInt64
-  | .frameLeave => 0
-  | .shadowPop => 1
-  | .stackTraceExit => 2
-  | .returnValue => 3
+  | .frameExit => 0
+  | .stackTraceExit => 1
+  | .returnValue => 2
 
 -- @describe word ParserProofs.Runtime.GCFrameExit.run
 def run (input : Input) : Result :=
