@@ -28,13 +28,13 @@ private def shiftedArrayNode : TypeNode := ⟨annotationMemberTypeNodeKindClass,
 private def shiftedEnumNode : TypeNode := ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 1, 0, 2 * fixedWidth + arrayFq.length, enumFq.length⟩
 private def arrayEnumBytes := encodeNode shiftedArrayNode ++ encodeNode shiftedEnumNode ++ arrayEnumStrings
 
-example : directChildren [arrayNode, enumNode] 0 = [(1, enumNode)] := by native_decide
-example : validNode arrayEnumStrings [arrayNode, enumNode] 0 3 = true := by native_decide
-example : isLegal arrayEnumBytes 2 = true := by native_decide
-example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNullable, 1, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by native_decide
-example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 2, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by native_decide
-example : validNode (utf8 "sample.Array") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "sample.Array").length⟩] 0 2 = false := by native_decide
-example : validNode (utf8 "kotlin.IntArray") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "kotlin.IntArray").length⟩] 0 2 = true := by native_decide
+example : directChildren [arrayNode, enumNode] 0 = [(1, enumNode)] := by decide +kernel
+example : validNode arrayEnumStrings [arrayNode, enumNode] 0 3 = true := by decide +kernel
+example : isLegal arrayEnumBytes 2 = true := by decide +kernel
+example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNullable, 1, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by decide +kernel
+example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 2, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by decide +kernel
+example : validNode (utf8 "sample.Array") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "sample.Array").length⟩] 0 2 = false := by decide +kernel
+example : validNode (utf8 "kotlin.IntArray") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "kotlin.IntArray").length⟩] 0 2 = true := by decide +kernel
 example : validNode [] [⟨annotationMemberTypeNodeKindPrimitive, nullabilityNullable, 0, noParent, 0, 0⟩] 0 2 = false := by decide
 example : validNode [] [⟨annotationMemberTypeNodeKindPrimitive, nullabilityNonNull, 0, noParent, 0, 0⟩] 0 2 = true := by decide
 
@@ -95,24 +95,24 @@ private def trace (qualified global : Bool) (hits : List Probe) : Option Nat × 
 
 example :
     trace false true [.lexical 0 2, .lexical 1 2, .samePackage] =
-      (some 1, [.lexical 0 3, .lexical 0 2]) := by native_decide
+      (some 1, [.lexical 0 3, .lexical 0 2]) := by decide +kernel
 
 example :
     trace true true [.absolute, .defaultImport 0, .globalShortName] =
       (some 6, [.lexical 0 3, .lexical 0 2, .lexical 1 2, .explicitImport 1,
-        .samePackage, .qualifiedWildcardMember 0, .absolute]) := by native_decide
+        .samePackage, .qualifiedWildcardMember 0, .absolute]) := by decide +kernel
 
 example :
     trace false true [.defaultImport 1, .globalShortName] =
       (some 10, [.lexical 0 3, .lexical 0 2, .lexical 1 2, .explicitImport 1, .samePackage,
         .explicitImport 0, .importedMember 0, .explicitImport 1, .importedMember 1,
-        .defaultImport 0, .defaultImport 1]) := by native_decide
+        .defaultImport 0, .defaultImport 1]) := by decide +kernel
 
 example :
     trace false false [.globalShortName] =
       (none, [.lexical 0 3, .lexical 0 2, .lexical 1 2, .explicitImport 1, .samePackage,
         .explicitImport 0, .importedMember 0, .explicitImport 1, .importedMember 1,
-        .defaultImport 0, .defaultImport 1]) := by native_decide
+        .defaultImport 0, .defaultImport 1]) := by decide +kernel
 
 end ParserProofs.Tests.AnnotationSymbolResolution
 end

@@ -552,7 +552,7 @@ final class WasmFunctionEmission {
         case let .binary(op, lhs, rhs, result):
             resolveValue(lhs)
             resolveValue(rhs)
-            emitBinaryOp(op)
+            emitPrimitiveOp(LeanWasmPrimitiveOps.binary(op))
             if let local = localIndexByExpr[result.rawValue] {
                 code.localSet(local)
             } else {
@@ -561,7 +561,7 @@ final class WasmFunctionEmission {
 
         case let .unary(op, operand, result):
             resolveValue(operand)
-            emitUnaryOp(op)
+            emitPrimitiveOp(LeanWasmPrimitiveOps.unary(op))
             if let local = localIndexByExpr[result.rawValue] {
                 code.localSet(local)
             } else {
@@ -697,39 +697,20 @@ final class WasmFunctionEmission {
         return index
     }
 
-    private func emitBinaryOp(_ op: KIRBinaryOp) {
-        switch op {
-        case .add: code.op(WasmOpcode.i64Add)
-        case .subtract: code.op(WasmOpcode.i64Sub)
-        case .multiply: code.op(WasmOpcode.i64Mul)
-        case .divide: code.op(WasmOpcode.i64DivS)
-        case .modulo: code.op(WasmOpcode.i64RemS)
-        case .equal: code.op(WasmOpcode.i64Eq); code.i64ExtendFromComparison()
-        case .notEqual: code.op(WasmOpcode.i64Ne); code.i64ExtendFromComparison()
-        case .lessThan: code.op(WasmOpcode.i64LtS); code.i64ExtendFromComparison()
-        case .lessOrEqual: code.op(WasmOpcode.i64LeS); code.i64ExtendFromComparison()
-        case .greaterThan: code.op(WasmOpcode.i64GtS); code.i64ExtendFromComparison()
-        case .greaterOrEqual: code.op(WasmOpcode.i64GeS); code.i64ExtendFromComparison()
-        case .logicalAnd: code.op(WasmOpcode.i64And)
-        case .logicalOr: code.op(WasmOpcode.i64Or)
-        }
-    }
-
-    private func emitUnaryOp(_ op: KIRUnaryOp) {
-        switch op {
-        case .not:
-            code.op(WasmOpcode.i64Eqz)
+    private func emitPrimitiveOp(_ plan: LeanWasmPrimitiveOps.Plan) {
+        switch plan {
+        case .opcode(let opcode):
+            code.op(opcode)
+        case .comparison(let opcode):
+            code.op(opcode)
             code.i64ExtendFromComparison()
-        case .unaryPlus:
+        case .identity:
             break
-        case .unaryMinus:
-            // 0 - operand: rebuild as a sub since wasm has no negate.
-            // The operand was already pushed; re-push 0 below it is not
-            // possible, so swap via a scratch local.
+        case .negate(let opcode):
             code.localSet(scratchLocal)
             code.i64Const(0)
             code.localGet(scratchLocal)
-            code.op(WasmOpcode.i64Sub)
+            code.op(opcode)
         }
     }
 
