@@ -57,6 +57,7 @@ ffi	^CompilerBackendTests\.SignatureClassRefsPlannerTests/
 ffi	^CompilerBackendTests\.SignatureVariancePlannerTests/
 ffi	^CompilerBackendTests\.StdlibArtifactCacheTests/(packagedCandidates|invalidExplicitArtifact|validExplicitArtifact|invalidPackagedArtifact|allRejectedPackagedArtifacts|unavailableCacheIsReported)
 ffi	^CompilerBackendTests\.SupertypeCompanionInitExecutionTests/initializesCompanionsInInheritanceOrderOnce
+ffi	^CompilerBackendTests\.WasmPrimitiveOpsLeanTests/
 ffi	^CompilerBackendTests\.WasmCodegenTests/boxUnbox
 ffi	^CompilerBackendTests\.WasmCodegenTests/functionName
 ffi	^CompilerBackendTests\.WasmCodegenTests/memberThunk
