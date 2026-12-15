@@ -2,34 +2,26 @@ import ParserProofs.SequenceAccumulationToTerminal
 
 set_option warningAsError true
 
--- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+-- Sections preserve the source modules' local opens.
 
 section
 namespace ParserProofs.Runtime.SequenceAccumulationRewritePlan
 
 structure ScalarInput where
   operationCode : UInt8
-  isTrackedRuntimeSequence : UInt8
+  isTrackedRuntimeSequence : Bool
   argumentCount : UInt8
 
 structure ScalarResult where
-  action : UInt8
-  closureEnvironment : UInt8
-
-private def operationTag : ParserProofs.SequenceAccumulationRewritePlan.Operation → UInt8
-  | .reduceIndexed => 1
-  | .reduceIndexedOrNull => 2
-
-private def environmentTag : ParserProofs.SequenceAccumulationRewritePlan.ClosureEnvironment → UInt8
-  | .synthesizeZero => 0
-  | .forwardArgument => 1
+  operation : Option ParserProofs.SequenceAccumulationRewritePlan.Operation
+  closureEnvironment : ParserProofs.SequenceAccumulationRewritePlan.ClosureEnvironment
 
 -- @describe scalar ParserProofs.Runtime.SequenceAccumulationRewritePlan.run
 def run (input : ScalarInput) : ScalarResult :=
   match ParserProofs.SequenceAccumulationRewritePlan.select
-    (input.isTrackedRuntimeSequence != 0) input.operationCode input.argumentCount.toNat with
-  | none => ⟨0, 0⟩
-  | some plan => ⟨operationTag plan.operation, environmentTag plan.closureEnvironment⟩
+    input.isTrackedRuntimeSequence input.operationCode input.argumentCount.toNat with
+  | none => ⟨none, .synthesizeZero⟩
+  | some plan => ⟨some plan.operation, plan.closureEnvironment⟩
 
 end ParserProofs.Runtime.SequenceAccumulationRewritePlan
 end
