@@ -26,9 +26,6 @@ private external fun __kkDoubleArrayToList(array: DoubleArray): List<Double>
 @KsSymbolName("__kk_floatArray_toList")
 private external fun __kkFloatArrayToList(array: FloatArray): List<Float>
 
-@KsSymbolName("__kk_array_toList")
-private external fun <T> __kkArrayToList(array: Array<out T>): List<T>
-
 @KsSymbolName("__kk_array_asList")
 private external fun <T> __kkArrayAsList(array: Array<out T>): List<T>
 
@@ -68,7 +65,18 @@ public val FloatArray.size: Int get() = __kkFloatArraySize(this)
 // The parser does not accept a type-parameter list on an extension property;
 // a star-projected receiver preserves the generic Array<T> surface.
 public val Array<*>.size: Int get() = __kkArraySize(this)
-public fun <T> Array<out T>.toList(): List<T> = __kkArrayToList(this)
+public fun <T> Array<out T>.toList(): List<T> {
+    val length = size
+    if (length == 0) return emptyList<T>()
+    if (length == 1) return listOf(this[0])
+    val snapshot = ArrayList<T>(length)
+    var index = 0
+    while (index < length) {
+        snapshot.add(this[index])
+        index++
+    }
+    return snapshot
+}
 
 public fun <T> Array<out T>.asIterable(): Iterable<T> = this.asList()
 
