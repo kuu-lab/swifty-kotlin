@@ -437,6 +437,7 @@ ffi	^KSwiftKCLITests\.CompileDaemonTests/watch
 ffi	^LSPServerTests\.(JSONRPCFrameLeanMigrationTests|JSONRPCTests)/
 ffi	^LSPServerTests\.CodeActionFilteringTests/
 ffi	^LSPServerTests\.DocumentSymbolLeanMigrationTests/
+ffi	^LSPServerTests\.FeatureTests/hoverMarkdownPreservesUnicodeAndOptionalFields
 ffi	^LSPServerTests\.LSPReferenceSymbolTests/
 ffi	^LSPServerTests\.ServerFlowTests/(framedUnknownMethodsDistinguishMissingAndExplicitNullIDs|framedShutdownRepliesPrecedeExitAndKeepDispatchActive|framedExitAndEOFRespectShutdownOrdering)
 ffi	^LSPServerTests\.ServerFlowTests/publishesUTF16DiagnosticRangeAfterCRLFAndBlankLine
