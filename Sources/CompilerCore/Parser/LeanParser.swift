@@ -1083,7 +1083,7 @@ enum LeanParser {
     private static let composeMemberABIScalarBinding = ComposeMemberABIScalar(resolve: resolveFeatureSymbol)
 
     static func isComposeMemberABI(_ input: ComposeMemberABIInput) -> Bool {
-        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid == 1
+        requireLeanResult(composeMemberABIScalarBinding?.call(input)).valid
     }
 
     static func propagateConstraintBounds(
@@ -1340,7 +1340,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
-    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> LeanBindings.StdlibComparisonCall.Kind? {
         guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
             preconditionFailure("Lean stdlib comparison call classification is unavailable")
         }
