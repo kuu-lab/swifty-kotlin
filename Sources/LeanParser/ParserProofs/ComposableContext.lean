@@ -102,7 +102,7 @@ theorem inline_lambda_is_transparent (state : CompositionState) (facts : UInt64)
 
 theorem empty_context_is_not_composable_instance :
     evaluate #[] false false false false = ⟨false, false⟩ := by
-  native_decide
+  decide
 
 theorem transition_order_and_precedence_instances :
     evaluate #[composableBit] true true true false = ⟨true, true⟩ ∧
@@ -110,6 +110,6 @@ theorem transition_order_and_precedence_instances :
     evaluate #[inlineLambdaBit] true true false false = ⟨true, false⟩ ∧
     evaluate #[inlineAnonymousFunctionBit] true false false true = ⟨true, false⟩ ∧
     evaluate #[0] true true true false = ⟨false, false⟩ := by
-  native_decide
+  decide
 
 end ParserProofs.ComposableContext

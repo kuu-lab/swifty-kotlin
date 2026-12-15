@@ -1351,20 +1351,23 @@ extension CallTypeChecker {
         // through final resolution unchanged — leaving them in this set only
         // corrupts the lambda's expected type with irreconcilable parameter
         // shapes and leaves implicit `it` untyped.
-        let receiverFeasible = narrowed.filter { candidate in
-            if sema.symbols.symbol(candidate)?.kind == .constructor {
-                return true
+        if narrowed.count > 1 {
+            let receiverFeasible = narrowed.filter { candidate in
+                if sema.symbols.symbol(candidate)?.kind == .constructor {
+                    return true
+                }
+                guard let signature = sema.symbols.functionSignature(for: candidate) else {
+                    return false
+                }
+                return receiverConstraintIsFeasible(
+                    signature: signature,
+                    receiverType: boundObjectReceiverType(for: candidate) ?? effectiveReceiverType,
+                    callRange: callRange,
+                    ctx: ctx
+                )
             }
-            guard let signature = sema.symbols.functionSignature(for: candidate) else {
-                return false
-            }
-            return receiverConstraintIsFeasible(
-                signature: signature,
-                receiverType: boundObjectReceiverType(for: candidate) ?? effectiveReceiverType,
-                sema: sema
-            )
+            narrowed = receiverFeasible.isEmpty ? narrowed : receiverFeasible
         }
-        narrowed = receiverFeasible.isEmpty ? narrowed : receiverFeasible
 
         if forImplicitMemberApplicability {
             return narrowed
@@ -1473,8 +1476,10 @@ extension CallTypeChecker {
     private func receiverConstraintIsFeasible(
         signature: FunctionSignature,
         receiverType: TypeID?,
-        sema: SemaModule
+        callRange: SourceRange,
+        ctx: TypeInferenceContext
     ) -> Bool {
+        let sema = ctx.sema
         guard let receiverType,
               let declaredReceiver = signature.receiverType
         else {
@@ -1504,7 +1509,12 @@ extension CallTypeChecker {
         }
 
         guard case let .typeParam(receiverTypeParam) = sema.types.kind(of: nonNullDeclared) else {
-            return matches(nonNullDeclared, unresolvedBound: false)
+            guard matches(nonNullDeclared, unresolvedBound: false) else { return false }
+            guard let nominal = resolveClassType(nonNullDeclared, sema: sema),
+                  !sema.types.allTypeArguments(for: nominal).isEmpty else { return true }
+            return ctx.resolver.canSolveReceiverConstraint(
+                signature: signature, actualReceiver: nonNullReceiver, range: callRange, typeSystem: sema.types
+            )
         }
         let signatureBounds: [TypeID]
         if let index = signature.typeParameterSymbols.firstIndex(of: receiverTypeParam.symbol),

@@ -6,16 +6,15 @@ import Testing
 extension JVMBackendTests {
     @Test
     func charProgressionIteratorExposesNextChar() throws {
-        try withWorkspace { root in
-            try runRuntimeParity("""
-            fun main() {
-                val nextCharIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-                println(nextCharIterator.nextChar())
-                val nextIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
-                println(nextIterator.next())
-            }
-            """, expected: "a\na\n", mode: .jvmJar, root: root)
+        try runRuntimeParity("""
+        fun main() {
+            val nextCharIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
+            println(nextCharIterator.nextChar())
+            val nextIterator = CharProgression.fromClosedRange('a', 'c', 1).iterator()
+            println(nextIterator.next())
         }
+        """, expected: "a\na\n", mode: .jvmJar)
+        
     }
 
     @Test

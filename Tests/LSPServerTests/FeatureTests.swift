@@ -35,6 +35,23 @@ struct FeatureTests {
     }
 
     @Test
+    func hoverMarkdownPreservesUnicodeAndOptionalFields() {
+        #expect(LeanLSPHoverMarkdown.render(
+            symbolName: "名前", kindLabel: "property", typeName: "String"
+        ) == "```kotlin\n名前: String\n```\n\nproperty")
+        #expect(LeanLSPHoverMarkdown.render(
+            symbolName: "f", kindLabel: nil, typeName: nil
+        ) == "```kotlin\nf\n```")
+        #expect(LeanLSPHoverMarkdown.render(
+            symbolName: nil, kindLabel: "property", typeName: nil
+        ) == nil)
+        let longName = String(repeating: "語", count: 100)
+        #expect(LeanLSPHoverMarkdown.render(
+            symbolName: longName, kindLabel: nil, typeName: nil
+        ) == "```kotlin\n\(longName)\n```")
+    }
+
+    @Test
     func hoverOnIntegerLiteralReportsType() {
         let source = "fun main() {\n    val answer = 42\n}\n"
         let analysis = Analyzer().analyze(uri: uri, text: source)
