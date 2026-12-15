@@ -1043,6 +1043,10 @@ enum LeanParser {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
     }
 
+    static func kClassMemberCall(_ input: KClassMemberCallInput) -> KClassMemberCallResult? {
+        bindings?.scalars.kClassMemberCall.call(input)
+    }
+
     static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
         switch target.lowercased() {
         case "property": AnnotationUseSiteTargetCode.property.transportOrdinal
