@@ -58,6 +58,8 @@ enum WasmOpcode {
     static let i32Eq: UInt8 = 0x46
     static let i32And: UInt8 = 0x71
     static let i32Or: UInt8 = 0x72
+    static let i32Shl: UInt8 = 0x74
+    static let i32ShrU: UInt8 = 0x76
     static let i64Eqz: UInt8 = 0x50
     static let i64Eq: UInt8 = 0x51
     static let i64Ne: UInt8 = 0x52

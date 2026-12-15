@@ -7,6 +7,7 @@ enum WasmRuntimeHelpers {
     static let inlineCalleeNames: Set<String> = [
         "kk_int_narrow",
         "kk_uint_narrow",
+        "kk_op_ishl", "kk_op_iushr",
         "kk_abort_unreachable",
         "kk_lateinit_is_initialized",
         "kk_lateinit_get_or_throw",
@@ -95,6 +96,15 @@ enum WasmRuntimeHelpers {
         case "kk_uint_narrow":
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.i64ExtendI32U)
+        case "kk_op_ishl", "kk_op_iushr":
+            // i32 operations mask the count to five bits; the resulting
+            // Kotlin Int occupies a sign-extended runtime word.
+            code.localSet(emission.scratchLocal)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(emission.scratchLocal)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(name == "kk_op_ishl" ? WasmOpcode.i32Shl : WasmOpcode.i32ShrU)
+            code.op(WasmOpcode.i64ExtendI32S)
         case "kk_abort_unreachable":
             code.op(WasmOpcode.unreachable)
             code.i64Const(0)
