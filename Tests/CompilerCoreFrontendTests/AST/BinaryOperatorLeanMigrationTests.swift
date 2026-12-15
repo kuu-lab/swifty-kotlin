@@ -48,6 +48,6 @@ struct BinaryOperatorLeanMigrationTests {
 
     @Test("Generated scalars resolve directly through the typed dispatch")
     func directGeneratedScalars() {
-        #expect(LeanParser.compareOverrideVisibility(3, 0) != nil)
+        #expect(LeanParser.compareOverrideVisibility(.publicMember, .privateMember) != nil)
     }
 }

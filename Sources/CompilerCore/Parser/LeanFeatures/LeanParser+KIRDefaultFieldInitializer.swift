@@ -4,6 +4,6 @@ extension LeanParser {
     )
 
     static func isDefaultFieldValue(_ input: KIRDefaultFieldInitializerInput) -> Bool? {
-        defaultFieldInitializerScalarBinding?.call(input).map { $0.shouldOmit != 0 }
+        defaultFieldInitializerScalarBinding?.call(input)?.shouldOmit
     }
 }

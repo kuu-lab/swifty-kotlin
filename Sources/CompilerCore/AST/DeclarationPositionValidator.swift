@@ -474,15 +474,7 @@ struct DeclarationPositionValidator {
     }
 
     private func validatePropertyInitialization(_ decl: PropertyDecl, site: OwnerSite) {
-        enum Owner: UInt8 {
-            case file = 0
-            case function = 1
-            case nominal = 2
-            case interface = 3
-            case annotationClass = 4
-        }
-
-        let owner: Owner
+        let owner: LeanBindings.PropertyInitialization.Owner
         let nominal: NominalSite?
         switch site {
         case .file:
@@ -500,23 +492,23 @@ struct DeclarationPositionValidator {
             nominal = memberOwner
         }
 
-        func accessorState(_ accessor: PropertyAccessorDecl?) -> UInt8 {
-            guard let accessor else { return 0 }
-            return accessorHasBody(accessor) ? 2 : 1
+        func accessorState(_ accessor: PropertyAccessorDecl?) -> LeanBindings.PropertyInitialization.Accessor {
+            guard let accessor else { return .absent }
+            return accessorHasBody(accessor) ? .withBody : .bodiless
         }
 
         let diagnostic = LeanParser.propertyInitializationDiagnostic(
             PropertyInitializationInput(
                 modifiers: UInt32(bitPattern: decl.modifiers.rawValue),
-                owner: owner.rawValue,
-                ownerIsExpect: nominal?.ownerModifiers.contains(.expect) == true ? 1 : 0,
-                allowsImperativeInit: nominal?.allowsImperativeInit == true ? 1 : 0,
-                defersInitialization: nominal?.defersPropertyInitialization == true ? 1 : 0,
-                hasInitializer: decl.initializer != nil ? 1 : 0,
-                hasDelegate: decl.delegateExpression != nil ? 1 : 0,
-                hasExplicitBackingField: decl.explicitBackingField != nil ? 1 : 0,
-                isExtension: decl.receiverType != nil ? 1 : 0,
-                isVar: decl.isVar ? 1 : 0,
+                owner: owner,
+                ownerIsExpect: nominal?.ownerModifiers.contains(.expect) == true,
+                allowsImperativeInit: nominal?.allowsImperativeInit == true,
+                defersInitialization: nominal?.defersPropertyInitialization == true,
+                hasInitializer: decl.initializer != nil,
+                hasDelegate: decl.delegateExpression != nil,
+                hasExplicitBackingField: decl.explicitBackingField != nil,
+                isExtension: decl.receiverType != nil,
+                isVar: decl.isVar,
                 getter: accessorState(decl.getter),
                 setter: accessorState(decl.setter)
             ),

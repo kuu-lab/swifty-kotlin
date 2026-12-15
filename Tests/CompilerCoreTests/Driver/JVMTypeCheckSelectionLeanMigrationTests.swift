@@ -9,38 +9,38 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         semantic: Bool,
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: UInt8,
+        mutableCollection: LeanParser.JVMMutableCollectionSelection?,
         targetNullable: Bool,
         objectNullable: Bool,
         referenceSupported: Bool
     ) -> JVMCastSelectionInput {
         JVMCastSelectionInput(
-            safe: safe ? 1 : 0,
-            hasSemanticTarget: semantic ? 1 : 0,
-            runtimeTokenAvailable: runtimeToken ? 1 : 0,
-            inlineReifiedAvailable: inlineReified ? 1 : 0,
+            safe: safe,
+            hasSemanticTarget: semantic,
+            runtimeTokenAvailable: runtimeToken,
+            inlineReifiedAvailable: inlineReified,
             mutableCollection: mutableCollection,
-            targetNullable: targetNullable ? 1 : 0,
-            objectNullable: objectNullable ? 1 : 0,
-            referenceTargetSupported: referenceSupported ? 1 : 0
+            targetNullable: targetNullable,
+            objectNullable: objectNullable,
+            referenceTargetSupported: referenceSupported
         )
     }
 
     private func instanceInput(
         runtimeToken: Bool,
         inlineReified: Bool,
-        mutableCollection: UInt8,
+        mutableCollection: LeanParser.JVMMutableCollectionSelection?,
         referenceKnown: Bool,
         referenceSupported: Bool,
         nullableTarget: Bool
     ) -> JVMInstanceCheckSelectionInput {
         JVMInstanceCheckSelectionInput(
-            runtimeTokenAvailable: runtimeToken ? 1 : 0,
-            inlineReifiedAvailable: inlineReified ? 1 : 0,
+            runtimeTokenAvailable: runtimeToken,
+            inlineReifiedAvailable: inlineReified,
             mutableCollection: mutableCollection,
-            referenceFactsKnown: referenceKnown ? 1 : 0,
-            referenceTargetSupported: referenceSupported ? 1 : 0,
-            nullableTarget: nullableTarget ? 1 : 0
+            referenceFactsKnown: referenceKnown,
+            referenceTargetSupported: referenceSupported,
+            nullableTarget: nullableTarget
         )
     }
 
@@ -51,7 +51,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             semantic: false,
             runtimeToken: true,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             targetNullable: false,
             objectNullable: true,
             referenceSupported: true
@@ -66,7 +66,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         let runtime = LeanParser.jvmInstanceCheckSelection(instanceInput(
             runtimeToken: true,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             referenceKnown: false,
             referenceSupported: false,
             nullableTarget: true
@@ -77,7 +77,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         let inline = LeanParser.jvmInstanceCheckSelection(instanceInput(
             runtimeToken: false,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             referenceKnown: false,
             referenceSupported: false,
             nullableTarget: true
@@ -91,7 +91,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
         let selected = LeanParser.jvmInstanceCheckSelection(instanceInput(
             runtimeToken: false,
             inlineReified: false,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             referenceKnown: true,
             referenceSupported: false,
             nullableTarget: true
@@ -107,7 +107,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             semantic: true,
             runtimeToken: false,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             targetNullable: false,
             objectNullable: true,
             referenceSupported: true
@@ -117,7 +117,7 @@ struct JVMTypeCheckSelectionLeanMigrationTests {
             semantic: true,
             runtimeToken: false,
             inlineReified: true,
-            mutableCollection: 4,
+            mutableCollection: .mutableList,
             targetNullable: true,
             objectNullable: true,
             referenceSupported: false
