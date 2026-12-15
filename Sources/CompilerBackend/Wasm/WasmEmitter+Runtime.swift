@@ -590,7 +590,6 @@ enum WasmRuntimeHelpers {
         "kk_array_set_typed",
         "kk_bitwise_and",
         "kk_any_hashCode",
-        "__kk_string_builder_new",
         "__kk_string_builder_new_from_string_flat",
         "__kk_string_builder_append_obj",
         "__kk_string_builder_toString",
@@ -1491,9 +1490,6 @@ enum WasmRuntimeHelpers {
         case "kk_array_set_typed":
             extraLocals = 0
             emitArraySetBody(&code, ctx: ctx)
-        case "__kk_string_builder_new":
-            extraLocals = 1
-            emitStringBuilderNewBody(&code, ctx: ctx, withInitial: false)
         case "__kk_string_builder_new_from_string_flat":
             extraLocals = 1
             emitStringBuilderNewBody(&code, ctx: ctx, withInitial: true)

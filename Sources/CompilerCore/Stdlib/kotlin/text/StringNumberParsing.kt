@@ -21,12 +21,6 @@ private external fun __kk_string_toBigDecimal(str: String): BigDecimal
 @KsSymbolName("__kk_string_toBigDecimalOrNull")
 private external fun __kk_string_toBigDecimalOrNull(str: String): BigDecimal?
 
-@KsSymbolName("__kk_string_toInt_radix")
-private external fun __kk_string_toInt_radix(str: String, radix: Int): Int
-
-@KsSymbolName("__kk_string_toIntOrNull_radix")
-private external fun __kk_string_toIntOrNull_radix(str: String, radix: Int): Int?
-
 @KsSymbolName("__kk_string_toUIntOrNull_radix")
 private external fun __kk_string_toUIntOrNull_radix(str: String, radix: Int): UInt?
 
@@ -60,13 +54,39 @@ public fun String.toBigDecimalOrNull(): BigDecimal? {
 public fun String.toInt(): Int = toInt(10)
 
 public fun String.toInt(radix: Int): Int {
-    return __kk_string_toInt_radix(this, radix)
+    val parsed = parseSignedInt(this, checkRadix(radix))
+    if (parsed != null) return parsed
+    val inputMessage = "For input string: \"$this\""
+    throw NumberFormatException(if (radix == 10) inputMessage else "$inputMessage under radix $radix")
 }
 
 public fun String.toIntOrNull(): Int? = toIntOrNull(10)
 
-public fun String.toIntOrNull(radix: Int): Int? {
-    return __kk_string_toIntOrNull_radix(this, radix)
+public fun String.toIntOrNull(radix: Int): Int? = parseSignedInt(this, checkRadix(radix))
+
+// CharSequence boxes a native flat String once; indexing then uses its cached UTF-16 units.
+private fun parseSignedInt(input: CharSequence, radix: Int): Int? {
+    val length = input.length
+    if (length == 0) return null
+
+    val first = input[0]
+    val negative = first == '-'
+    var index = if (negative || first == '+') 1 else 0
+    if (index == length) return null
+
+    // The negative range can represent Int.MIN_VALUE as well as -Int.MAX_VALUE.
+    val limit = if (negative) Int.MIN_VALUE else -Int.MAX_VALUE
+    val multiplyLimit = limit / radix
+    var result = 0
+    while (index < length) {
+        val digit = __charDigitValue(input[index].code)
+        if (digit < 0 || digit >= radix || result < multiplyLimit) return null
+        result *= radix
+        if (result < limit + digit) return null
+        result -= digit
+        index++
+    }
+    return if (negative) result else -result
 }
 
 public fun String.toShort(): Short = toShort(10)

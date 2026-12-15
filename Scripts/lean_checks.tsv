@@ -34,9 +34,11 @@ ffi	^CompilerBackendTests\.JVMBackendTests/sequenceAggregatesUseLeanPlansAndMatc
 ffi	^CompilerBackendTests\.JVMBackendTests/stringCompanionFormat
 ffi	^CompilerBackendTests\.JVMBackendTests/valueClassGeneratedSemanticsMatchCarrierPoliciesInBuilderIR
 ffi	^CompilerBackendTests\.JVMBackendTests/valueCoroutineReturnPlan
+ffi	^CompilerBackendTests\.JVMBootstrapMethodsTests/
 ffi	^CompilerBackendTests\.JVMCharSequenceInteropPlanTests/
 ffi	^CompilerBackendTests\.JVMContextResolutionTests/
 ffi	^CompilerBackendTests\.JVMImportedContextArgumentModeTests/
+ffi	^CompilerBackendTests\.JVMInnerClassesTests/
 ffi	^CompilerBackendTests\.JVMInterfaceDefaultForwarderPlannerTests/
 ffi	^CompilerBackendTests\.JVMJarCRC32Tests/
 ffi	^CompilerBackendTests\.JVMJarRecordsTests/
@@ -57,14 +59,17 @@ ffi	^CompilerBackendTests\.SignatureClassRefsPlannerTests/
 ffi	^CompilerBackendTests\.SignatureVariancePlannerTests/
 ffi	^CompilerBackendTests\.StdlibArtifactCacheTests/(packagedCandidates|invalidExplicitArtifact|validExplicitArtifact|invalidPackagedArtifact|allRejectedPackagedArtifacts|unavailableCacheIsReported)
 ffi	^CompilerBackendTests\.SupertypeCompanionInitExecutionTests/initializesCompanionsInInheritanceOrderOnce
+ffi	^CompilerBackendTests\.WasmPrimitiveOpsLeanTests/
 ffi	^CompilerBackendTests\.WasmCodegenTests/boxUnbox
 ffi	^CompilerBackendTests\.WasmCodegenTests/functionName
 ffi	^CompilerBackendTests\.WasmCodegenTests/memberThunk
 ffi	^CompilerBackendTests\.WasmCodegenTests/runsNullablePrimitiveEqualityHelpersUnderNodeWASI
 ffi	^CompilerBackendTests\.WasmCodegenTests/selectsUniqueWasmExports
+ffi	^CompilerBackendTests\.WasmCodegenTests/stringShim
 ffi	^CompilerBackendTests\.WasmCodegenTests/unsignedRangeIntrinsic
 ffi	^CompilerBackendTests\.WasmCodegenTests/virtualCall
 ffi	^CompilerBackendTests\.WasmCodegenTests/wasmCodeData.*
+ffi	^CompilerBackendTests\.WasmCodegenTests/wasmNameSection
 ffi	^CompilerBackendTests\.WasmLEB128Tests/
 ffi	^CompilerBackendTests\.WasmLocalCoalescingTests/
 ffi	^CompilerBackendTests\.WasmModuleSectionEncodingTests/
@@ -288,6 +293,7 @@ ffi	^CompilerCoreSemaTests\.NominalInvokeApplicabilityTests/(selectsFirstApplica
 ffi	^CompilerCoreSemaTests\.NullableAnyExtensionFallbackLeanTests/
 ffi	^CompilerCoreSemaTests\.ObjectLiteralOuterReceiversLeanTests/(followsInnerClassesAndInheritedOwnersWithinStaticBoundary)
 ffi	^CompilerCoreSemaTests\.OnlyInputTypesLeanTests/
+ffi	^CompilerCoreSemaTests\.OperatorEligibilityTests/
 ffi	^CompilerCoreSemaTests\.OrphanActualDiagnosticsTests/(planReturnsAllOrphansInInputOrder)
 ffi	^CompilerCoreSemaTests\.PrimitiveFloorDivOverrideLeanMigrationTests/(candidateWordBitsReachTheLeanDecoder)
 ffi	^CompilerCoreSemaTests\.PrimitiveUpperBoundTests/
@@ -437,7 +443,9 @@ ffi	^CompilerCoreTests\.ZipArchiveTests/leanCRC
 ffi	^KSwiftKCLITests\.CompileDaemonTests/watch
 ffi	^LSPServerTests\.(JSONRPCFrameLeanMigrationTests|JSONRPCTests)/
 ffi	^LSPServerTests\.CodeActionFilteringTests/
+ffi	^LSPServerTests\.CodeActionSourceRouteTests/
 ffi	^LSPServerTests\.DocumentSymbolLeanMigrationTests/
+ffi	^LSPServerTests\.FeatureTests/hoverMarkdownPreservesUnicodeAndOptionalFields
 ffi	^LSPServerTests\.LSPReferenceSymbolTests/
 ffi	^LSPServerTests\.ServerFlowTests/(framedUnknownMethodsDistinguishMissingAndExplicitNullIDs|framedShutdownRepliesPrecedeExitAndKeepDispatchActive|framedExitAndEOFRespectShutdownOrdering)
 ffi	^LSPServerTests\.ServerFlowTests/publishesUTF16DiagnosticRangeAfterCRLFAndBlankLine
