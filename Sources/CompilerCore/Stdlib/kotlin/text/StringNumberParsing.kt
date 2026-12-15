@@ -27,12 +27,6 @@ private external fun __kk_string_toInt_radix(str: String, radix: Int): Int
 @KsSymbolName("__kk_string_toIntOrNull_radix")
 private external fun __kk_string_toIntOrNull_radix(str: String, radix: Int): Int?
 
-@KsSymbolName("__kk_string_toLong_radix")
-private external fun __kk_string_toLong_radix(str: String, radix: Int): Long
-
-@KsSymbolName("__kk_string_toLongOrNull_radix")
-private external fun __kk_string_toLongOrNull_radix(str: String, radix: Int): Long?
-
 @KsSymbolName("__kk_string_toUIntOrNull_radix")
 private external fun __kk_string_toUIntOrNull_radix(str: String, radix: Int): UInt?
 
@@ -73,18 +67,6 @@ public fun String.toIntOrNull(): Int? = toIntOrNull(10)
 
 public fun String.toIntOrNull(radix: Int): Int? {
     return __kk_string_toIntOrNull_radix(this, radix)
-}
-
-public fun String.toLong(): Long = toLong(10)
-
-public fun String.toLong(radix: Int): Long {
-    return __kk_string_toLong_radix(this, radix)
-}
-
-public fun String.toLongOrNull(): Long? = toLongOrNull(10)
-
-public fun String.toLongOrNull(radix: Int): Long? {
-    return __kk_string_toLongOrNull_radix(this, radix)
 }
 
 public fun String.toShort(): Short = toShort(10)
