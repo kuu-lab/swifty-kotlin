@@ -23,13 +23,13 @@ private def shiftedArrayNode : TypeNode := ⟨annotationMemberTypeNodeKindClass,
 private def shiftedEnumNode : TypeNode := ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 1, 0, 2 * fixedWidth + arrayFq.length, enumFq.length⟩
 private def arrayEnumBytes := encodeNode shiftedArrayNode ++ encodeNode shiftedEnumNode ++ arrayEnumStrings
 
-example : directChildren [arrayNode, enumNode] 0 = [(1, enumNode)] := by native_decide
-example : validNode arrayEnumStrings [arrayNode, enumNode] 0 3 = true := by native_decide
-example : isLegal arrayEnumBytes 2 = true := by native_decide
-example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNullable, 1, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by native_decide
-example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 2, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by native_decide
-example : validNode (utf8 "sample.Array") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "sample.Array").length⟩] 0 2 = false := by native_decide
-example : validNode (utf8 "kotlin.IntArray") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "kotlin.IntArray").length⟩] 0 2 = true := by native_decide
+example : directChildren [arrayNode, enumNode] 0 = [(1, enumNode)] := by decide +kernel
+example : validNode arrayEnumStrings [arrayNode, enumNode] 0 3 = true := by decide +kernel
+example : isLegal arrayEnumBytes 2 = true := by decide +kernel
+example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNullable, 1, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by decide +kernel
+example : validNode arrayEnumStrings [arrayNode, ⟨annotationMemberTypeNodeKindEnumClass, nullabilityNonNull, 2, 0, arrayFq.length, enumFq.length⟩] 0 3 = false := by decide +kernel
+example : validNode (utf8 "sample.Array") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "sample.Array").length⟩] 0 2 = false := by decide +kernel
+example : validNode (utf8 "kotlin.IntArray") [⟨annotationMemberTypeNodeKindClass, nullabilityNonNull, 0, noParent, 0, (utf8 "kotlin.IntArray").length⟩] 0 2 = true := by decide +kernel
 example : validNode [] [⟨annotationMemberTypeNodeKindPrimitive, nullabilityNullable, 0, noParent, 0, 0⟩] 0 2 = false := by decide
 example : validNode [] [⟨annotationMemberTypeNodeKindPrimitive, nullabilityNonNull, 0, noParent, 0, 0⟩] 0 2 = true := by decide
 

@@ -6,6 +6,40 @@ import Testing
 struct KlibManifestTests {
 
     @Test
+    func listFieldsDistinguishAbsentAndEmptyAndKeepLastOccurrence() throws {
+        let absent = try KlibManifest(contents: "unique_name=base")
+        #expect(absent.irSignatureVersions == [1])
+        #expect(absent.depends.isEmpty)
+        let empty = try KlibManifest(contents: """
+        unique_name=empty
+        ir_signature_versions=2
+        ir_signature_versions=, ,
+        depends=first
+        depends=
+        """)
+        #expect(empty.irSignatureVersions.isEmpty)
+        #expect(empty.depends.isEmpty)
+    }
+
+    @Test
+    func signatureFieldsAcceptSignedIntBoundsAndDropInvalidTokens() throws {
+        let manifest = try KlibManifest(contents: """
+        unique_name=bounds
+        ir_signature_versions=, +02,2,-03,0,-0,+,-,1x,5\\t6,9223372036854775807,-9223372036854775808,9223372036854775808,-9223372036854775809
+        """)
+        #expect(manifest.irSignatureVersions == [2, -3, 0, Int.min, Int.max])
+    }
+
+    @Test
+    func dependenciesPreserveOrderDuplicatesAndGraphemeClusters() throws {
+        let manifest = try KlibManifest(contents: """
+        unique_name=unicode
+        depends=,,alpha, beta  alpha,東京,foo\\tbar,abc,\u{301}def,😀
+        """)
+        #expect(manifest.depends == ["alpha", "beta", "alpha", "東京", "foo\tbar", "abc,\u{301}def", "😀"])
+    }
+
+    @Test
     func propertiesParseBasicForms() throws {
         let pairs = try JavaProperties.parse("""
         # comment line
