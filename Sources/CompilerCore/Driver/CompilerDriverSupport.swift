@@ -549,10 +549,10 @@ public enum LeanSuppressionRangePlanner {
             input.append(UInt64(bitPattern: Int64(entry.endOffset)))
             input.append(entry.severityConstraint)
         }
-        guard let result = LeanParser.runScan(SuppressionRangeInput(words: input)), result.valid != 0 else {
+        guard let result = LeanParser.runScan(SuppressionRangeInput(words: input)), result.valid else {
             preconditionFailure("LeanSuppressionRangePlanner did not return a valid result")
         }
-        return result.suppressed != 0
+        return result.suppressed
     }
 
 }

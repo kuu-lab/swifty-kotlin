@@ -15,8 +15,7 @@ structure Input where
   arity : UInt64
 
 structure Result where
-  hasMethod : Bool
-  resultCarrier : UInt8
+  resultCarrier : Option Carrier
   words : Array UInt64
 
 private def carrierCode : Carrier → UInt8
@@ -29,7 +28,7 @@ private def carrierCode : Carrier → UInt8
 -- @describe word
 def run (input : Input) : Result := Id.run do
   let split := input.ownerSize.toNat
-  let noMethod : Result := ⟨false, 0, #[]⟩
+  let noMethod : Result := ⟨none, #[]⟩
   if split > input.bytes.size then return noMethod
   let some owner := String.fromUTF8? (input.bytes.extract 0 split) | return noMethod
   let some member := String.fromUTF8? (input.bytes.extract split input.bytes.size) | return noMethod
@@ -37,6 +36,6 @@ def run (input : Input) : Result := Id.run do
     input.java8 input.hasLabels input.hasSpread input.arity.toNat | return noMethod
   let carriers := method.parameters.toArray.map fun carrier => (carrierCode carrier).toUInt64
   let name := method.name.toUTF8.data.map UInt8.toUInt64
-  return ⟨true, carrierCode method.result, carriers ++ name⟩
+  return ⟨some method.result, carriers ++ name⟩
 
 end ParserProofs.Runtime.JVMAtomicMethod

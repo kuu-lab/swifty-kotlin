@@ -7,7 +7,7 @@ extension LeanParser {
             bytes: bytes, defaultCount: UInt64(defaults.count),
             parameterCount: UInt64(signature.parameterTypes.count), argumentCount: UInt64(argumentCount)
         )
-        return requireLeanResult(runScan(input)).accepted != 0
+        return requireLeanResult(runScan(input)).accepted
     }
 
     static func positionalParameterIndex(_ argumentIndex: Int, signature: FunctionSignature) -> Int? {

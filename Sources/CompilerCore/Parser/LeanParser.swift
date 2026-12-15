@@ -1047,11 +1047,18 @@ enum LeanParser {
     }
 
     static func verificationTypeTag(isHandlerSlot: Bool, uninitialized: Int?, isThis: Bool, kind: Int) -> (tag: Int, offset: Int)? {
+        let stackKind: LeanBindings.StackTypeKind = switch kind {
+        case 0: .intLike
+        case 1: .floatLike
+        case 2: .doubleLike
+        case 3: .longLike
+        default: .referenceLike
+        }
         guard let result = runWordBatch([VerificationTypeTagInput(
-            isHandlerSlot: isHandlerSlot ? 1 : 0,
-            uninitializedCell: uninitialized.map { UInt64(max($0, 0)) } ?? UInt64.max,
-            isThis: isThis ? 1 : 0,
-            kindCell: UInt64(kind)
+            isHandlerSlot: isHandlerSlot,
+            uninitializedCell: uninitialized.map { UInt64(max($0, 0)) },
+            isThis: isThis,
+            kind: stackKind
         )])?.first else { return nil }
         return (tag: Int(result.tag), offset: Int(result.aux))
     }

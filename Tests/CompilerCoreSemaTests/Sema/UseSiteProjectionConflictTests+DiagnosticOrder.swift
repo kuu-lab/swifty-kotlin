@@ -41,7 +41,7 @@ extension UseSiteProjectionConflictTests {
             TypeProjectionTag.star.substitutionStep(next: 0),
         ])))
         #expect(result.terminal == 2)
-        #expect(result.projection == TypeProjectionTag.out.rawValue)
+        #expect(result.projection == .out)
         #expect(result.conflicts == 1)
     }
 }

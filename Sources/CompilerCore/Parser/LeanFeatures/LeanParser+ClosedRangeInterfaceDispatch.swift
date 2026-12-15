@@ -4,20 +4,19 @@ extension LeanParser {
             preconditionFailure("Lean closed range interface dispatch is unavailable")
         }
         switch result.dispatch {
-        case 0: return nil
-        case 1: return "__kk_float_range_start"
-        case 2: return "__kk_float_range_endInclusive"
-        case 3: return "__kk_float_range_contains"
-        case 4: return "__kk_float_range_isEmpty"
-        case 5: return "__kk_float_range_lessThanOrEquals"
-        case 6: return "__kk_double_range_start"
-        case 7: return "__kk_double_range_endInclusive"
-        case 8: return "__kk_double_range_contains"
-        case 9: return "__kk_double_range_isEmpty"
-        case 10: return "__kk_double_range_lessThanOrEquals"
-        case 11: return "__kk_range_contains"
-        case 12: return "__kk_range_isEmpty"
-        default: preconditionFailure("Invalid Lean closed range interface dispatch: \(result.dispatch)")
+        case nil: return nil
+        case .floatStart: return "__kk_float_range_start"
+        case .floatEnd: return "__kk_float_range_endInclusive"
+        case .floatContains: return "__kk_float_range_contains"
+        case .floatIsEmpty: return "__kk_float_range_isEmpty"
+        case .floatLessThanOrEquals: return "__kk_float_range_lessThanOrEquals"
+        case .doubleStart: return "__kk_double_range_start"
+        case .doubleEnd: return "__kk_double_range_endInclusive"
+        case .doubleContains: return "__kk_double_range_contains"
+        case .doubleIsEmpty: return "__kk_double_range_isEmpty"
+        case .doubleLessThanOrEquals: return "__kk_double_range_lessThanOrEquals"
+        case .rangeContains: return "__kk_range_contains"
+        case .rangeIsEmpty: return "__kk_range_isEmpty"
         }
     }
 }

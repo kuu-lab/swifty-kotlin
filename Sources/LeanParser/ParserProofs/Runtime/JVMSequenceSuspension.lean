@@ -4,16 +4,22 @@ namespace ParserProofs.Runtime.JVMSequenceSuspension
 
 open ParserProofs.JVMSequenceSuspension
 
+inductive ReceiverKind where
+  | implicit
+  | explicitThis
+  | other
+  deriving DecidableEq
+
 structure Input where
   lambdaWords : Array UInt64
   position : UInt64
-  functionReceiver : UInt64
+  functionReceiver : Option UInt64
   functionReceiverIsScope : Bool
   functionIsSuspend : Bool
-  receiverKind : UInt8
-  receiverBinding : UInt64
-  outerReceiver : UInt64
-  dispatchReceiver : UInt64
+  receiverKind : ReceiverKind
+  receiverBinding : Option UInt64
+  outerReceiver : Option UInt64
+  dispatchReceiver : Option UInt64
   memberExtension : Bool
   scopeMember : Bool
   scopeExtension : Bool
@@ -22,14 +28,14 @@ structure Input where
   stdlibBuilder : Bool
 
 structure Result where
-  position : UInt64
+  position : Option UInt64
 
 def receiverID (word : UInt64) : Option UInt64 :=
   if word == 0 then none else some word
 
 -- @describe word
 def run (input : Input) : Result := Id.run do
-  let mut context := functionContext (receiverID input.functionReceiver)
+  let mut context := functionContext input.functionReceiver
     input.functionReceiverIsScope input.functionIsSuspend
   for index in [0:input.lambdaWords.size / 5] do
     let start := index * 5
@@ -41,12 +47,11 @@ def run (input : Input) : Result := Id.run do
       suspendArgument := words.getD (start + 3) 0 == 1
       inlineArgument := words.getD (start + 4) 0 == 1
     }
-  let binding := receiverID input.receiverBinding
   let receiver := match input.receiverKind with
-    | 0 => Receiver.implicit binding (receiverID input.outerReceiver)
-        (receiverID input.dispatchReceiver) input.memberExtension
-    | 1 => Receiver.explicitThis binding
-    | _ => Receiver.other
+    | .implicit => Receiver.implicit input.receiverBinding input.outerReceiver
+        input.dispatchReceiver input.memberExtension
+    | .explicitThis => Receiver.explicitThis input.receiverBinding
+    | .other => Receiver.other
   let position := diagnosticPosition context {
     position := input.position
     receiver := receiver
@@ -56,6 +61,6 @@ def run (input : Input) : Result := Id.run do
     hasReceiverArgument := input.hasReceiverArgument
     stdlibBuilder := input.stdlibBuilder
   }
-  return ⟨position.getD 0⟩
+  return ⟨position⟩
 
 end ParserProofs.Runtime.JVMSequenceSuspension

@@ -102,10 +102,26 @@ package enum LeanJVMCoroutineMemberPlan {
                 createCoroutineCalleeValid: createCoroutineCalleeValid,
                 isContinuationReceiver: isContinuationReceiver,
                 isResultReceiver: isResultReceiver
-              ),
-              let lowering = Lowering(rawValue: result.lowering),
-              let argumentEvaluation = ArgumentEvaluation(rawValue: result.argumentEvaluation)
+              )
         else { return nil }
+        let lowering: Lowering = switch result.lowering {
+        case .passThrough: .passThrough
+        case .startCoroutine: .startCoroutine
+        case .createCoroutine: .createCoroutine
+        case .unsupportedSuspendFunctionArity: .unsupportedSuspendFunctionArity
+        case .continuationContext: .continuationContext
+        case .continuationResume: .continuationResume
+        case .continuationResumeWithException: .continuationResumeWithException
+        case .resultGetOrThrow: .resultGetOrThrow
+        case .resultIsSuccess: .resultIsSuccess
+        case .resultIsFailure: .resultIsFailure
+        case .resultExceptionOrNull: .resultExceptionOrNull
+        }
+        let argumentEvaluation: ArgumentEvaluation = switch result.argumentEvaluation {
+        case .none: .none
+        case .allSupplied: .allSupplied
+        case .single: .single
+        }
 
         let decision = Decision(
             lowering: lowering,

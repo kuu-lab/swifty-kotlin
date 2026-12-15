@@ -21,7 +21,7 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
         hasFile: Bool = true,
         fileBundledStdlib: Bool = true,
         importedStdlib: Bool = false,
-        externalLink: UInt64 = 0,
+        externalLink: LeanBindings.CoroutineLauncherLambda.LauncherLink = .none,
         fqLength: UInt64 = 4,
         fq: (UInt64, UInt64, UInt64, UInt64),
         argIsLambdaLiteral: Bool = true
@@ -68,8 +68,8 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
     @Test("Every launcher builder with its exact combination marks lambda arguments")
     func positiveMatrix() throws {
         let rows = [
-            row(symbolName: Self.callbackFlow, externalLink: 2, fq: flowFq(Self.callbackFlow)),
-            row(symbolName: Self.runTest, externalLink: 3, fq: testFq(Self.runTest)),
+            row(symbolName: Self.callbackFlow, externalLink: .callbackFlowCreate, fq: flowFq(Self.callbackFlow)),
+            row(symbolName: Self.runTest, externalLink: .testRunBlocking, fq: testFq(Self.runTest)),
         ]
         for (index, result) in try verdicts(rows).enumerated() {
             #expect(result.builderEligible, "row \(index) lost eligibility")
@@ -80,7 +80,7 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
     @Test("Link-checked callees require their exact external link")
     func linkCheckedBuilders() throws {
         let rows = [
-            row(symbolName: Self.channelFlow, externalLink: 4, fq: flowFq(Self.channelFlow)),
+            row(symbolName: Self.channelFlow, externalLink: .other, fq: flowFq(Self.channelFlow)),
         ]
         #expect(try verdicts(rows).allSatisfy { !$0.builderEligible })
     }
@@ -88,7 +88,7 @@ struct CoroutineLauncherLambdaLeanMigrationTests {
     @Test("One batch row per argument yields independent verdicts in order")
     func batchedRows() throws {
         let builderRow = { lambda in
-            row(symbolName: Self.channelFlow, externalLink: 1, fq: flowFq(Self.channelFlow), argIsLambdaLiteral: lambda)
+            row(symbolName: Self.channelFlow, externalLink: .channelFlowCreate, fq: flowFq(Self.channelFlow), argIsLambdaLiteral: lambda)
         }
         let results = try verdicts([builderRow(true), builderRow(false), builderRow(true)])
         #expect(results.map(\.mark) == [true, false, true])

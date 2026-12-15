@@ -46,7 +46,9 @@ extension LeanParser {
         UncheckedArrayViewLiteralScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func contextualIndexLiteralDecision(rows: [UInt64], parameterIndex: UInt64, isLiteral: Bool) -> UInt8? {
+    static func contextualIndexLiteralDecision(
+        rows: [UInt64], parameterIndex: UInt64, isLiteral: Bool
+    ) -> LeanBindings.IndexedLiteralExpectedType.PrimitiveKind?? {
         runScan(ContextualIndexLiteralInput(rows: rows, parameterIndex: parameterIndex, isLiteral: isLiteral))?.expected
     }
 

@@ -11,15 +11,8 @@ structure CallInput where
   stdlibOnly : Bool
 
 structure CallResult where
-  lowering : UInt8
+  lowering : ParserProofs.JVMResultCompanionCall.Lowering
   argumentEvaluationCount : UInt8
-
-private def loweringTag : ParserProofs.JVMResultCompanionCall.Lowering → UInt8
-  | .passThrough => 0
-  | .successCarrier => 1
-  | .successBoxed => 2
-  | .failureCarrier => 3
-  | .failureBoxed => 4
 
 private def splitNames : List UInt8 → List UInt8 × List UInt8
   | [] => ([], [])
@@ -39,6 +32,6 @@ def run (input : CallInput) : CallResult :=
     argumentCount := input.argumentCount
     stdlibOnly := input.stdlibOnly
   }
-  ⟨loweringTag decision.lowering, decision.argumentEvaluationCount⟩
+  ⟨decision.lowering, decision.argumentEvaluationCount⟩
 
 end ParserProofs.Runtime.JVMResultCompanionCall

@@ -15,9 +15,9 @@ structure Input where
   isResultReceiver : Bool
 
 structure Result where
-  lowering : UInt8
+  lowering : Lowering
   evaluateReceiver : Bool
-  argumentEvaluation : UInt8
+  argumentEvaluation : ArgumentEvaluation
 
 -- @describe word
 def run (input : Input) : Result :=
@@ -30,6 +30,6 @@ def run (input : Input) : Result :=
     isContinuationReceiver := input.isContinuationReceiver
     isResultReceiver := input.isResultReceiver
   }
-  ⟨decision.lowering.tag, decision.evaluateReceiver, decision.argumentEvaluation.tag⟩
+  ⟨decision.lowering, decision.evaluateReceiver, decision.argumentEvaluation⟩
 
 end ParserProofs.Runtime.JVMCoroutineMemberPlan

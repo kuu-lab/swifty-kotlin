@@ -30,17 +30,16 @@ extension LeanParser {
             preconditionFailure("Lean console print primitive inference is unavailable")
         }
         switch result.primitive {
-        case 0: return nil
-        case 1: return .boolean
-        case 2: return .char
-        case 3: return .int
-        case 4: return .long
-        case 5: return .float
-        case 6: return .double
-        case 7: return .ulong
-        case 8: return .byte
-        case 9: return .short
-        default: preconditionFailure("Lean returned an invalid console print primitive")
+        case nil: return nil
+        case .boolean: return .boolean
+        case .char: return .char
+        case .int: return .int
+        case .long: return .long
+        case .float: return .float
+        case .double: return .double
+        case .ulong: return .ulong
+        case .byte: return .byte
+        case .short: return .short
         }
     }
 }
