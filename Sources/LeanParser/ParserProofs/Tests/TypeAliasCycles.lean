@@ -1,4 +1,4 @@
-import ParserProofs.TypeAliasCycles
+import ParserProofs.TypeAliasToDisplay
 
 set_option warningAsError true
 
