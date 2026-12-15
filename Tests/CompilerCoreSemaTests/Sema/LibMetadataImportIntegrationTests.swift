@@ -584,7 +584,7 @@ struct LibMetadataImportIntegrationTests {
 
     private func assertArityDiagnosticCount(_ expectedCount: Int, in ctx: CompilationContext) {
         assertHasDiagnostic("KSWIFTK-LIB-0024", in: ctx)
-        let arityDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LIB-0024" }
+        let arityDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-LIB-0024")
         #expect(arityDiagnostics.count == expectedCount)
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-LIB-0003" })
     }

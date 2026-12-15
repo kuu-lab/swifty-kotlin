@@ -27,7 +27,7 @@ struct PrimaryConstructorPropertyOptInTests {
     }
 
     private func optInDiagnostics(_ context: CompilationContext) -> [Diagnostic] {
-        context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" }
+        context.diagnosticsWithCode("KSWIFTK-SEMA-OPT-IN")
     }
 
     @Test(arguments: ["val", "var"], ["OptIn", "param:OptIn", "property:OptIn"])
@@ -221,7 +221,7 @@ struct PrimaryConstructorParameterScopeTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -240,7 +240,7 @@ struct PrimaryConstructorParameterScopeTests {
 
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0022", atLeast: true)], includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         let error = try #require(errors.first)
         #expect(error.code == "KSWIFTK-SEMA-0022")
@@ -260,7 +260,7 @@ struct PrimaryConstructorParameterScopeTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -276,7 +276,7 @@ struct PrimaryConstructorParameterScopeTests {
 
         let ctx = try semaContext(from: source, includeStdlib: false)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }

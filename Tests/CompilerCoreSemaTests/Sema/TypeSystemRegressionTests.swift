@@ -25,7 +25,7 @@ struct DisjointEqualityTypeTests {
             includeStdlib: false
         )
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1 && errors.first?.code == "KSWIFTK-SEMA-0471",
             "Only the unrelated direct Int/String comparison should be rejected: \(errors)")
         let ast = try #require(ctx.ast)
@@ -116,7 +116,7 @@ struct DisjointEqualityTypeTests {
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-INFER", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 9, "Only untyped equality operands should be rejected: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-INFER" }, "Got: \(errors)")
     }
@@ -236,7 +236,7 @@ struct DeclaringSingletonSelfReferenceTests {
         fun main() { println(box()) }
         """
         let ctx = try semaContext(from: source, allowDefaultStdlibLibrary: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let ast = try #require(ctx.ast)
@@ -407,7 +407,7 @@ struct FullyQualifiedTypeAliasConstructorTests {
             )
             _ = ctx.sourceManager.addFile(path: inputs[1], contents: Data(consumer.utf8))
             try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
 
             let ast = try #require(ctx.ast)

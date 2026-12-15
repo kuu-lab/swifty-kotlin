@@ -334,7 +334,7 @@ struct IntegerLiteralRangeTests {
         val suffixed = 9223372036854775808L
         """
         let (ctx, _, _) = try buildFrontend(source)
-        let overflowDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-LEX-0002" }
+        let overflowDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-LEX-0002")
         #expect(overflowDiagnostics.count == 3, "Expected one overflow diagnostic per out-of-range literal, got: \(overflowDiagnostics)")
     }
 
@@ -395,7 +395,7 @@ struct IntegerLiteralRangeTests {
         """
         let (ctx, _, _) = try buildFrontend(source)
         try SemaPhase().run(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0468" },
                 "Expected non-constant Int expression to be rejected with KSWIFTK-TYPE-0001")
     }
@@ -418,7 +418,7 @@ struct IntegerLiteralRangeTests {
         let (ctx, ast, fileID) = try buildFrontend(source)
         try SemaPhase().run(ctx)
         let sema = try #require(ctx.sema)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Int literal-only constant expressions must coerce to Long: \(errors)")
 
         // kotlinc evaluates the expression with Int semantics, then widens it.
@@ -450,7 +450,7 @@ struct IntegerLiteralRangeTests {
         """
         let (ctx, _, _) = try buildFrontend(source)
         try SemaPhase().run(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" },
                 "Non-literal Int expressions must not be widened to Long: \(errors)")
     }

@@ -317,7 +317,7 @@ struct NativeCInteropPointerElementOpsTests {
             }
         }
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -355,7 +355,7 @@ struct NativeCInteropPointerElementOpsTests {
             }
         }
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 
@@ -376,7 +376,7 @@ struct NativeCInteropPointerElementOpsTests {
             }
         }
         """, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }

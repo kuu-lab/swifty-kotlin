@@ -659,7 +659,7 @@ struct ComparatorOverloadResolutionTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected implicit `it` to resolve from the explicit type argument, got: \(errors)")
     }
 
@@ -676,7 +676,7 @@ struct ComparatorOverloadResolutionTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected implicit `it` to resolve in both lambdas, got: \(errors)")
     }
 
@@ -688,7 +688,7 @@ struct ComparatorOverloadResolutionTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected the compared strings to type implicit `it`, got: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -724,7 +724,7 @@ struct ComparatorOverloadResolutionTests {
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Expected the constructor's Comparator<String> parameter to type implicit `it`, got: \(errors)")
     }
 

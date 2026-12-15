@@ -20,7 +20,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Empty factories must use the delegated parameter type: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "P", sema: sema, interner: ctx.interner).count == 1)
@@ -38,7 +38,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "super() must substitute Base<T> with Base<U>: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "Derived", target: "Base", sema: sema, interner: ctx.interner).count == 1)
@@ -56,7 +56,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A String overload must not block contextual inference: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "P", sema: sema, interner: ctx.interner).count == 2)
@@ -75,7 +75,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty, "Conflicting expected types must not pick an arbitrary overload")
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "P", sema: sema, interner: ctx.interner).isEmpty)
@@ -92,7 +92,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Named delegation must use parameter mapping: \(errors)")
         let sema = try #require(ctx.sema)
         let binding = try #require(delegationBindings(for: "P", sema: sema, interner: ctx.interner).first)
@@ -110,7 +110,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0473" })
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "P", sema: sema, interner: ctx.interner).isEmpty)
@@ -156,7 +156,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Generic delegations should resolve: \(errors)")
         let sema = try #require(ctx.sema)
         let fromSuper = try #require(sema.symbols.allSymbols().first {
@@ -185,7 +185,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
-        let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        let codes = ctx.errorDiagnostics.map(\.code)
         #expect(
             codes.contains("KSWIFTK-SEMA-0002") || codes.contains("KSWIFTK-SEMA-0473"),
             "Wrong super(...) argument should be rejected by overload resolution: \(codes)"
@@ -204,7 +204,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Implicit Any should resolve bare super(), got: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "Foo", target: "Any", sema: sema, interner: ctx.interner).count == 1)
@@ -223,7 +223,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Interface-only class should delegate to implicit Any, got: \(errors)")
         let sema = try #require(ctx.sema)
         #expect(delegationBindings(for: "Foo", target: "Any", sema: sema, interner: ctx.interner).count == 1)
@@ -241,7 +241,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, expecting: [.error(atLeast: true)], includeStdlib: true)
 
-        let codes = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map(\.code)
+        let codes = ctx.errorDiagnostics.map(\.code)
         #expect(
             codes.contains("KSWIFTK-SEMA-0002") || codes.contains("KSWIFTK-SEMA-0473") || codes.contains("KSWIFTK-SEMA-0055"),
             "Implicit Any has only a parameterless constructor: \(codes)"
@@ -262,7 +262,7 @@ struct AnyConstructorRegressionTests {
 
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0054", atLeast: true)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0054" && $0.message.contains("Primary constructor call expected") },
             "Primary constructor should reject super() delegation: \(errors)"

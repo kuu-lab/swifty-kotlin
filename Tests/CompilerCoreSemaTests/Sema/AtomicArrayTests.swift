@@ -115,7 +115,7 @@ struct AtomicLongArrayCanonicalSourceMigrationTests {
 
         let ctx = try semaContext(from: source, includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected canonical AtomicLongArray constructors to type-check, got: \(errors.map { $0.code + ": " + $0.message })"
@@ -307,7 +307,7 @@ struct AtomicNativePtrAtomicsConstructorSourceTests {
 
         fun construct(value: NativePtr): AtomicNativePtr = AtomicNativePtr(value)
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let sema = try #require(ctx.sema)
         let interner = ctx.interner
@@ -366,7 +366,7 @@ struct AtomicScalarApiSurfaceTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0024", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == calls.count, "\(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0024" }, "\(errors)")
 
@@ -424,7 +424,7 @@ struct AtomicScalarApiSurfaceTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true)
             try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.count == bad.count, "\(errors)")
         }
     }
@@ -513,7 +513,7 @@ struct AtomicScalarApiSurfaceTests {
         }
         """
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-TYPE-0001", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-TYPE-0001" }, "\(errors)")
     }
 

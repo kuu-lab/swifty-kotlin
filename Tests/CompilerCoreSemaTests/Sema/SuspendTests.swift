@@ -85,7 +85,9 @@ struct SuspendConversionPlannerTests {
     func directGeneratedBinding() {
         let scalar = SuspendConversionScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(SuspendConversionInput(targetIsSuspendFunction: 1, kind: 2, isSuspend: 0, nonNull: 0))?.tag == 2)
+        #expect(scalar?.call(SuspendConversionInput(
+            targetIsSuspendFunction: true, kind: 2, isSuspend: false, nonNull: false
+        ))?.decision == .useInherited)
     }
 
 }
@@ -257,7 +259,7 @@ struct SuspendExtensionCallableReferenceTests {
         @OptIn(ExperimentalCoroutinesApi::class)
         fun main() { \(body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -273,7 +275,7 @@ struct SuspendExtensionCallableReferenceTests {
         fun consume(body: suspend Scope.() -> Unit) {}
         fun main() { \(body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -289,7 +291,7 @@ struct SuspendExtensionCallableReferenceTests {
         \(other)
         fun main() { consume(body = Scope::body) }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors)")
     }
 
@@ -329,7 +331,7 @@ struct SuspendFunction0IntrinsicSourceTests {
         fun <T> start(function: suspend () -> T, completion: Continuation<T>): Any? =
             function.startCoroutineUninterceptedOrReturn(completion)
         """, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
         let prefix = ["kotlin", "coroutines", "intrinsics"].map(ctx.interner.intern)
@@ -489,7 +491,7 @@ struct SuspendFunctionReceiverBuilderAliasTests {
             """,
         ]
         let ctx = try semaContext(from: sources, includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
 
         let sema = try #require(ctx.sema)

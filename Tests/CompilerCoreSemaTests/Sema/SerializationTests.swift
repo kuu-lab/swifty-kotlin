@@ -212,7 +212,7 @@ struct SerializationKindSemaTests {
         \(optedIn ? "@OptIn(SealedSerializationApi::class)" : "")
         class Child: Contract()
         """)
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-SUBCLASS-OPT-IN" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-SUBCLASS-OPT-IN")
         #expect(diagnostics.isEmpty == optedIn)
         let expectedMessage = "This class or interface should not be inherited/implemented outside of kotlinx.serialization library. " +
             "Note it is still permitted to use it directly. Read its documentation about inheritance for details."
@@ -257,7 +257,7 @@ struct SerializationKindSemaTests {
             options: options,
             inMemorySources: [input: Data(source.utf8)]
         ).context
-        let diagnostics = context.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-SUBCLASS-OPT-IN" }
+        let diagnostics = context.diagnosticsWithCode("KSWIFTK-SEMA-SUBCLASS-OPT-IN")
         #expect(diagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
     }
 

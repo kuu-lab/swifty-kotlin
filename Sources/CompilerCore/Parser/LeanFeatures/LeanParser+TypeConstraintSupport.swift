@@ -559,8 +559,18 @@ extension LeanParser {
         SuspendConversionScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func suspendConversionDecision(targetIsSuspendFunction: UInt8, kind: UInt8, isSuspend: UInt8, nonNull: UInt8) -> UInt8? {
-        suspendConversionScalarBinding?.call(SuspendConversionInput(targetIsSuspendFunction: targetIsSuspendFunction, kind: kind, isSuspend: isSuspend, nonNull: nonNull))?.tag
+    static func suspendConversionDecision(
+        targetIsSuspendFunction: Bool,
+        kind: UInt8,
+        isSuspend: Bool,
+        nonNull: Bool
+    ) -> LeanBindings.ConversionDecision? {
+        suspendConversionScalarBinding?.call(SuspendConversionInput(
+            targetIsSuspendFunction: targetIsSuspendFunction,
+            kind: kind,
+            isSuspend: isSuspend,
+            nonNull: nonNull
+        ))?.decision
     }
 }
 

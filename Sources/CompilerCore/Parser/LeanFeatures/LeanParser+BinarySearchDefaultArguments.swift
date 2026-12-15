@@ -1,13 +1,5 @@
 extension LeanParser {
-    enum BinarySearchArgumentPlan: UInt8 {
-        case keepSource = 0
-        case appendBounds = 1
-        case insertZero = 2
-        case appendSize = 3
-        case replaceFromIndex = 4
-        case replaceToIndex = 5
-        case replaceBounds = 6
-    }
+    typealias BinarySearchArgumentPlan = LeanBindings.Runtime.BinarySearchDefaultArguments.Plan
 
     private static let binarySearchDefaultArgumentsBinding =
         BinarySearchDefaultArgumentsScalar(resolve: resolveFeatureSymbol)
@@ -21,14 +13,12 @@ extension LeanParser {
         let input = BinarySearchDefaultArgumentsInput(
             defaultMask: UInt64(bitPattern: defaultMask),
             argumentCount: UInt64(argumentCount),
-            comparatorOverload: comparatorOverload ? 1 : 0,
-            lastLabelIsToIndex: lastLabelIsToIndex ? 1 : 0
+            comparatorOverload: comparatorOverload,
+            lastLabelIsToIndex: lastLabelIsToIndex
         )
-        guard let result = binarySearchDefaultArgumentsBinding?.call(input),
-              let plan = BinarySearchArgumentPlan(rawValue: result.tag)
-        else {
+        guard let result = binarySearchDefaultArgumentsBinding?.call(input) else {
             preconditionFailure("Lean binarySearch default argument planning failed")
         }
-        return plan
+        return result.plan
     }
 }

@@ -329,13 +329,17 @@ public enum LeanSuspendConversionPlanner {
         sourceIsSuspend: Bool,
         sourceNonNull: Bool
     ) -> Decision {
-        if let tag = LeanParser.suspendConversionDecision(
-            targetIsSuspendFunction: targetIsSuspendFunction ? 1 : 0,
-            kind: UInt8(sourceKind.rawValue), isSuspend: sourceIsSuspend ? 1 : 0, nonNull: sourceNonNull ? 1 : 0
-        ), let decision = Decision(rawValue: UInt64(tag)) {
-            return decision
+        guard let decision = LeanParser.suspendConversionDecision(
+            targetIsSuspendFunction: targetIsSuspendFunction,
+            kind: UInt8(sourceKind.rawValue), isSuspend: sourceIsSuspend, nonNull: sourceNonNull
+        ) else {
+            preconditionFailure("LeanSuspendConversionPlanner did not return a valid result")
         }
-        preconditionFailure("LeanSuspendConversionPlanner did not return a valid result")
+        return switch decision {
+        case .reject: .reject
+        case .useDirect: .useDirect
+        case .useInherited: .useInherited
+        }
     }
 }
 

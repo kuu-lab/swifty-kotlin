@@ -1155,14 +1155,17 @@ public func kk_range_count(_ rangeRaw: Int) -> Int {
     guard let range = runtimeRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_count")
     }
+    let distance: UInt
     if range.step > 0 {
         guard range.first <= range.last else { return 0 }
-        return (range.last &- range.first) / range.step &+ 1
+        distance = UInt(bitPattern: range.last) &- UInt(bitPattern: range.first)
     } else if range.step < 0 {
         guard range.first >= range.last else { return 0 }
-        return (range.first &- range.last) / (0 &- range.step) &+ 1
+        distance = UInt(bitPattern: range.first) &- UInt(bitPattern: range.last)
+    } else {
+        return 0
     }
-    return 0
+    return Int(bitPattern: (distance / range.step.magnitude) &+ 1)
 }
 
 @_cdecl("__kk_range_isEmpty")

@@ -267,7 +267,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             val ush2: Long = l.ushr(TODO())
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
 
@@ -293,7 +293,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             c.minus(TODO())
         }
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.count >= 13,
             "Expected ambiguous primitive calls with Nothing operands to be rejected, got: \(errors.map { "\($0.code): \($0.message)" })"
@@ -309,7 +309,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             i.floorDiv(null)
         }
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.count >= 3,
             "Expected nullable Nothing operands to stay rejected, got: \(errors.map { "\($0.code): \($0.message)" })"
@@ -342,7 +342,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             val m3: Int = ul.compareTo(n())
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
 
@@ -371,7 +371,7 @@ struct NothingOperandPrimitiveMemberCallTests {
             l.compareTo(n())
         }
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.count >= 18,
             "Expected ambiguous operator calls with Nothing operands to be rejected, got: \(errors.map { "\($0.code): \($0.message)" })"
@@ -402,7 +402,7 @@ struct NothingOperandOperatorTests {
             TODO() - 1
         }
         """, expecting: [.error(count: 11)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 11, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -479,7 +479,7 @@ struct NothingOperandOperatorTests {
             nn!! + nn!!
         }
         """, expecting: [.error(count: 2)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "\(ctx.diagnostics.diagnostics)")
     }
 

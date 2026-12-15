@@ -48,7 +48,7 @@ struct LocalClassInterfaceDelegationTests {
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 1, "Got: \(ctx.diagnostics.diagnostics)")
         #expect(abstractErrors.first?.message.contains("missing") == true)
 
@@ -95,7 +95,7 @@ struct LocalClassInterfaceDelegationTests {
             }
         }
 
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 1)
+        #expect(ctx.errorDiagnostics.count == 1)
     }
 }
 
@@ -113,7 +113,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
             _ = try #require(context.options.stdlibLibraryPath)
         }
         try runSema(context)
-        #expect(context.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty, "\(context.diagnostics.diagnostics)")
+        #expect(context.errorDiagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
         return context
     }
 
@@ -196,7 +196,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
             _ = try #require(context.options.stdlibLibraryPath)
         }
         try runSema(context)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.count == 1, "\(context.diagnostics.diagnostics)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468", "\(errors)")
         #expect(errors.first?.primaryRange.map { context.sourceManager.lineColumn(of: $0.start).line == 3 } == true)
@@ -225,7 +225,7 @@ struct LocalClassPrimitiveVarargPropertyTests {
             _ = try #require(context.options.stdlibLibraryPath)
         }
         try runSema(context)
-        #expect(context.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty, "\(context.diagnostics.diagnostics)")
+        #expect(context.errorDiagnostics.isEmpty, "\(context.diagnostics.diagnostics)")
         #expect(context.diagnostics.diagnostics.count == 2, "\(context.diagnostics.diagnostics)")
         for (index, entry) in cases.enumerated() {
             let file = try #require(context.sourceManager.fileID(forPath: context.options.inputs[index]))
@@ -253,7 +253,7 @@ struct LocalClassGenericCallInferenceTests {
         }
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let sema = try #require(ctx.sema)
         let identityCall = try #require(sema.bindings.callBindings.values.first { binding in
@@ -386,7 +386,7 @@ struct LocalOperatorDelegateTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -421,7 +421,7 @@ struct LocalOperatorDelegateTests {
         }
         """)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0103")
         let ast = try #require(ctx.ast)

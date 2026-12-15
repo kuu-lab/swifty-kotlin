@@ -245,7 +245,7 @@ struct GenericNumericInputLiteralTests {
     func incompatibleTypedInputsBoundsRangesAndSuffixesRemainRejected(library: Bool, cache: Bool) throws {
         let ctx = try context(sourceFixture("Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/generic_numeric_input_rejections.kt"), library: library, cache: cache)
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 10, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -408,7 +408,7 @@ struct GenericSignedIntegerBoundLiteralTests {
         fun badFloating() { floatEcho(1) }
         fun badSignedToUnsigned() { unsignedEcho(1) }
         """, expecting: [.error(count: 9)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 9,
+        #expect(ctx.errorDiagnostics.count == 9,
                 "\(ctx.diagnostics.diagnostics)")
     }
 }
@@ -515,7 +515,7 @@ struct GenericUnsignedUpperBoundLiteralInferenceTests {
         fun wrongUShortRange(): String = asUShort(65536u)
         """
         let ctx = try semaContext(from: source, expecting: [.error(count: 3)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 3, "\(errors)")
     }
 }

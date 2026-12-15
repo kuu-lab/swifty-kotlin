@@ -192,7 +192,7 @@ struct InfiniteLoopTypeCheckingTests {
     ])
     func testDoWhileBreakDoesNotSatisfyReturnType(source: String) throws {
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0469", atLeast: true)], moduleName: "DoWhileBreak", emit: .kirDump, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.isEmpty)
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0469" }, "\(errors.map(\.message))")
     }
@@ -224,7 +224,7 @@ struct DoWhileNewlineInForTests {
 
         let context = try semaContext(from: source, includeStdlib: false)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
@@ -258,7 +258,7 @@ struct LineSeparatedLoopLabelBindingTests {
         }
         """, includeStdlib: true)
 
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map { "\($0.code): \($0.message)" })")
     }
 }

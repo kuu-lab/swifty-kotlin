@@ -401,7 +401,7 @@ struct InferredCompanionReturnTypeTests {
         fun explicitClass(): Target.Companion = Target
         """
         let ctx = try kirContext(from: source, includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Got: \(errors)")
 
         let sema = try #require(ctx.sema)

@@ -36,7 +36,7 @@ struct WhenExhaustivenessSuppressionTests {
             """)
         assertNoDiagnostic("KSWIFTK-SEMA-0071", in: ctx)
         assertNoDiagnostic("KSWIFTK-SEMA-0004", in: ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected errors: \(errors.map { $0.code + ": " + $0.message })")
     }
 
@@ -120,7 +120,7 @@ struct WhenExhaustivenessSuppressionTests {
                 }
             }
             """, expecting: [.anySeverity("KSWIFTK-SEMA-0071", atLeast: true)])
-        let matching = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0071" }
+        let matching = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0071")
         #expect(matching.count == 1, "Expected exactly one SEMA-0071 (from `g`), got: \(matching)")
     }
 
@@ -315,7 +315,7 @@ struct WhenCallableReferenceInvocationTests {
         fun rejectBranch() = (if (true) ::maybe else ::absent)(1)
         fun rejectArgument(flag: Boolean) = (if (flag) ::maybe else ::fixedInt)(missingArg)
         """, expecting: [.error(atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         let errorLines = Set(errors.compactMap { diagnostic in
             diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
         })

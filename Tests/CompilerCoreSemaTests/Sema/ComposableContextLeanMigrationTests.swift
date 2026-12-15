@@ -102,8 +102,8 @@ struct ComposableContextLeanMigrationTests {
         """
 
         let ctx = try compile(userSource)
-        let invocationDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0493" }
-        let readOnlyDiagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0494" }
+        let invocationDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0493")
+        let readOnlyDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0494")
         #expect(invocationDiagnostics.count == 2, "\(ctx.diagnostics.diagnostics)")
         #expect(readOnlyDiagnostics.count == 1, "\(ctx.diagnostics.diagnostics)")
 

@@ -289,7 +289,7 @@ struct CoroutineNominalSourceTests {
         fun actorScope(scope: kotlinx.coroutines.channels.ActorScope<Int>): CoroutineContext = scope.coroutineContext
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map { diagnostic in
+        let errors = ctx.errorDiagnostics.map { diagnostic in
             guard let range = diagnostic.primaryRange else { return diagnostic.message }
             return "\(ctx.sourceManager.path(of: range.start.file)): \(ctx.sourceManager.slice(range)): \(diagnostic.message)"
         }

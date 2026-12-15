@@ -126,14 +126,12 @@ struct AnnotationFactoryStagesLeanMigrationTests {
 
     @Test
     func repeatedPrimaryConstructorAnnotationCreatesOneRuntimeFactory() throws {
-        let context = makeContextFromSource("""
+        let context = try semaContext(from: """
         @Retention(AnnotationRetention.RUNTIME)
         @Target(AnnotationTarget.CONSTRUCTOR)
         annotation class Constructed(val value: Int)
         class Tagged @Constructed(1) constructor()
         """, includeStdlib: false)
-        try runSema(context)
-        #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
 
         let sema = try #require(context.sema)
         let tagged = try #require(sema.symbols.lookup(fqName: [context.interner.intern("Tagged")]))
