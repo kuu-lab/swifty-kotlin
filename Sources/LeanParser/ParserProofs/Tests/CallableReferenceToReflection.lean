@@ -1,7 +1,24 @@
-import ParserProofs.CallableReflectionParameterPlan
+import ParserProofs.CallableReferenceToReflection
 
 set_option warningAsError true
 
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+open ParserProofs.CallableReferenceBranchAdaptation
+
+example : plans true 1 1 [⟨false, true, true, [.block 11, .block 12, .functionReference 13]⟩] =
+    [⟨0, 13, [12, 11]⟩] := by
+  native_decide
+
+example : plans true 2 2 [
+    ⟨false, true, true, [.functionReference 21]⟩,
+    ⟨false, true, true, [.block 30, .functionReference 31]⟩
+  ] = [⟨0, 21, []⟩, ⟨1, 31, [30]⟩] := by
+  native_decide
+end
+
+section
 namespace ParserProofs.Tests.CallableReflectionParameterPlan
 
 open ParserProofs.CallableReflectionParameterPlan
@@ -51,3 +68,4 @@ example : (parameterPlan setterInput 0).kind = 1 := by decide
 example : (parameterPlan setterInput 1).kind = 2 := by decide
 
 end ParserProofs.Tests.CallableReflectionParameterPlan
+end
