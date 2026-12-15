@@ -410,6 +410,18 @@ enum LeanParser {
         }
     }
 
+    // A compiled fingerprint would rebuild CompilerCore whenever the Lean parser changes.
+    private static func sourceTreeBuildID() -> String? {
+        let buildID = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("LeanParserResources/.build-id")
+        guard let text = try? String(contentsOf: buildID, encoding: .utf8), !text.isEmpty else {
+            return nil
+        }
+        return text
+    }
+
     static let bindings: Bindings? = {
         #if os(macOS)
         let library = "liblean_parser.dylib"
@@ -420,10 +432,12 @@ enum LeanParser {
         // SwiftPM can retain an older copy of the resource bundle inside an incremental XCTest build.
         let sibling = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent()
             .appendingPathComponent(embedded.bundleURL.lastPathComponent))
+        let expectedBuildID = sourceTreeBuildID()
         for bundle in [embedded, sibling].compactMap({ $0 }) {
             guard let directory = bundle.resourceURL?.appendingPathComponent("LeanParserResources"),
                   let stamp = try? String(contentsOf: directory.appendingPathComponent(".build-id"), encoding: .utf8),
-                  stamp == LeanParserBuildIdentity.fingerprint + "\n",
+                  !stamp.isEmpty,
+                  expectedBuildID == nil || stamp == expectedBuildID,
                   let handle = dlopen(directory.appendingPathComponent(library).path, RTLD_NOW | RTLD_LOCAL)
             else {
                 continue
