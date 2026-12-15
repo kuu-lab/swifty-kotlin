@@ -1161,7 +1161,20 @@ extension CallTypeChecker {
             args: args,
             callRange: range,
             sema: ctx.sema,
-            ctx: ctx
+            ctx: ctx,
+            genericCandidateMatches: { candidate in
+                // Include the lambda result in the same constraint problem as
+                // the non-lambda arguments, receiver and declared bounds.
+                !ctx.resolver.probeCall(
+                    candidates: [candidate],
+                    call: call,
+                    expectedType: overloadResolutionExpectedType,
+                    implicitReceiverType: implicitReceiverType,
+                    candidateArgumentTypes: candidateArgumentTypes,
+                    resultIsDiscarded: ctx.isCallResultDiscarded,
+                    ctx: ctx.sema
+                ).viableCandidates.isEmpty
+            }
         )
         if refinedCandidates.isEmpty {
             return ctx.resolver.resolveCall(
@@ -1655,7 +1668,8 @@ extension CallTypeChecker {
         args: [CallArgument],
         callRange: SourceRange,
         sema: SemaModule,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        genericCandidateMatches: (SymbolID) -> Bool
     ) -> [SymbolID] {
         guard case let .functionType(argumentFunctionType) = sema.types.kind(of: argType) else {
             return candidateSymbols
@@ -1673,6 +1687,11 @@ extension CallTypeChecker {
                   case let .functionType(parameterFunctionType) = sema.types.kind(of: parameterType)
             else {
                 return false
+            }
+            if signature.typeParameterSymbols.contains(where: {
+                sema.types.typeContainsTypeParam(parameterFunctionType.returnType, symbol: $0)
+            }) {
+                return genericCandidateMatches(candidate)
             }
             return sema.types.isSubtype(argumentFunctionType.returnType, parameterFunctionType.returnType)
         }
