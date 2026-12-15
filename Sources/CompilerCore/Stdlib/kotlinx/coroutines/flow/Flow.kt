@@ -339,7 +339,7 @@ public fun <T, R, V> Flow<T>.combine(
 
 public fun <T> merge(vararg flows: Flow<T>): Flow<T> = mergeInternal(
     flow { for (source in flows) emit(source) },
-    DEFAULT_CONCURRENCY
+    UNBOUNDED_MERGE_CONCURRENCY
 )
 
 @FlowPreview
