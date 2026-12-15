@@ -306,7 +306,11 @@ enum LeanParser {
     private static let readDeclarationDispatchToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         let kind = parser.stream.peek(index - parser.stream.index).kind
-        let code: TokenCode = switch kind {
+        return declarationDispatchTokenCode(kind).rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
+    }
+
+    static func declarationDispatchTokenCode(_ kind: TokenKind) -> TokenCode {
+        switch kind {
         case .keyword(.class): .classKeyword
         case .keyword(.interface): .interfaceKeyword
         case .keyword(.val), .keyword(.var): .propertyKeyword
@@ -315,7 +319,6 @@ enum LeanParser {
         case .softKeyword(.get), .softKeyword(.set): .accessorKeyword
         default: statementBoundaryTokenCode(kind)
         }
-        return code.rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
     }
 
     private static let readSyntaxPolicyToken: ReadToken = { state, index in
@@ -2400,7 +2403,9 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         case packageHeader = 0, importHeader = 1, declaration = 2, statement = 3, eof = 4
     }
 
-    static func isPropertyAccessorStart(_ parser: KotlinParser, allowsBodyless: Bool) -> Bool {
+    static func isPropertyAccessorStart(
+        _ parser: KotlinParser, allowsBodyless: Bool, offset: Int = 0
+    ) -> Bool {
         guard let bindings else {
             parser.reportUnavailableLeanParser()
             return false
@@ -2409,7 +2414,7 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         let result = withExtendedLifetime(parser) {
             bindings.propertyAccessor(
                 state, readToken, recordGenuineCache, reportBudget, parser.stream.tokens.count,
-                parser.stream.index, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
+                parser.stream.index + offset, allowsBodyless ? 1 : 0, UInt32(KotlinParser.declarationLookaheadWorkLimit)
             )
         }
         if result == UInt64.max { parser.reportUnavailableLeanParser() }

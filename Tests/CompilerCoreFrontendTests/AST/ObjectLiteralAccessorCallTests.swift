@@ -4,7 +4,7 @@ import Testing
 @testable import CompilerTestSupport
 
 @Suite struct ObjectLiteralAccessorCallTests {
-    private func firstObject(in ast: ASTModule) -> ObjectDecl? {
+    func firstObject(in ast: ASTModule) -> ObjectDecl? {
         for expression in ast.arena.exprs {
             guard case let .objectLiteral(_, declID, _) = expression,
                   let declID,
