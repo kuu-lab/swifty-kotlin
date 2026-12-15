@@ -49,24 +49,15 @@ extension StdlibArtifactRegressionTests {
         fun main() { println(box()) }
         """
         let artifactPath = stdlibFromSource ? nil : try Self.buildStdlibArtifact()
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputPath = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputPath) }
-            let ctx = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "EnumEntryInitBlock",
-                outputPath: outputPath,
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputPath, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout == "OK\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "EnumEntryInitBlock",
+            expected: "OK\n",
+            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [0, 2])
@@ -178,20 +169,13 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/enum_values_reified.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ReifiedEnumValues", emit: .executable, outputPath: outputBase,
-                stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == "[A, B]\n[X, Y, Z]\n[A, B]\n[]\n[SOURCE, BINARY, RUNTIME]\n[A, B]\n[A, B]\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ReifiedEnumValues",
+            expected: "[A, B]\n[X, Y, Z]\n[A, B]\n[]\n[SOURCE, BINARY, RUNTIME]\n[A, B]\n[A, B]\n",
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test(arguments: [false, true])
@@ -202,20 +186,13 @@ extension StdlibArtifactRegressionTests {
         let source = try String(contentsOf: repoRoot.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/enum_values_reified_noinline_lambda.kt"
         ), encoding: .utf8)
-        try withTemporaryFile(contents: source) { path in
-            let outputBase = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = makeCompilationContext(
-                inputs: [path], moduleName: "ReifiedEnumValuesNoinlineLambda", emit: .executable,
-                outputPath: outputBase, stdlibLibraryPath: artifactPath, allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == "[A, B]\nB\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "ReifiedEnumValuesNoinlineLambda",
+            expected: "[A, B]\nB\n",
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false
+        )
     }
 
     @Test
@@ -278,28 +255,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "Zm9vYg\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "Zm9vYg\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -360,28 +322,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test
@@ -399,28 +346,13 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "TestModule",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            let normalizedStdout = result.stdout
-                .replacingOccurrences(of: "\r\n", with: "\n")
-            #expect(normalizedStdout == "true\ntrue\ntrue\ntrue\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "TestModule",
+            expected: "true\ntrue\ntrue\ntrue\n",
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath
+        )
     }
 
     @Test

@@ -5,8 +5,10 @@ name: CI
 # regression checks. Shared core targets build once in `build-core`, then
 # parallel shards build only their own test targets and run their Lean checks
 # without recompiling `CompilerCore`/`CompilerBackend`; Runtime targets build
-# independently from t=0 in `runtime-tests`. SmokeTests and the full test/diff
-# suite run every morning in nightly-full.yml.
+# independently from t=0 in `runtime-tests`. CompilerCore in that shared debug
+# build is compiled with `-O` so the Lean regression shards do not execute an
+# `-Onone` Sema. SmokeTests and the full test/diff suite run every morning in
+# nightly-full.yml.
 #
 # Swift build jobs restore nightly's fast SwiftPM cache and do not save it:
 # this gate runs on untrusted PR code. SWIFT_ENABLE_COMPILE_CACHE and
@@ -20,6 +22,14 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # A/B measurements showed that compiling CompilerCore with -O in debug builds
+  # reduces the longest CompilerCore shards while preserving test coverage.
+  # build-core is the only job that compiles and packages CompilerCore;
+  # swift-tests restores that .build and re-evaluates Package.swift, so the
+  # flag has to be set for the whole workflow or SwiftPM rebuilds it -Onone.
+  KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
 
 # Successive pushes to the same PR cancel all in-flight verification jobs.
 # Non-PR events get a unique group per run and are never cancelled.

@@ -26,14 +26,7 @@ extension JVMBackendTests {
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let dependency = root.appendingPathComponent("dependency").path
             let classpath = [library.path, dependency]
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", "import api.Outer\nfun main() { println(Outer.Builder().label()) }")],
-                name: "app.jar", classpath: classpath
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "builder\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", "import api.Outer\nfun main() { println(Outer.Builder().label()) }")], classpath: classpath, expected: "builder\n")
             let (_, rejected, errors) = try m22Build(
                 root: root, sources: [("Bad.kt", "import api.Outer\nfun bad() = Outer.Hidden()")],
                 name: "bad.jar", classpath: classpath

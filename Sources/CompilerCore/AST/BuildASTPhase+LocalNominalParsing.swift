@@ -29,12 +29,11 @@ extension BuildASTPhase {
             return rejectedPlaceholder()
         case .keyword(.companion) where headIndex + 1 < tokens.count
             && tokens[headIndex + 1].kind == .keyword(.object):
-            diagnostics?.error(
-                "KSWIFTK-SEMA-0401",
-                "modifier 'companion' is not applicable inside 'function'.",
-                range: tokens[headIndex].range
-            )
-            return rejectedPlaceholder()
+            if ObjectDeclarationOwner(kind: .function).diagnoseCompanion(
+                inside: "function", range: tokens[headIndex].range, diagnostics: diagnostics
+            ) {
+                return rejectedPlaceholder()
+            }
         case .keyword(.companion) where headIndex + 1 < tokens.count
             && tokens[headIndex + 1].kind == .keyword(.interface):
             diagnoseLocalInterface(at: headIndex + 1, in: tokens, interner: interner, diagnostics: diagnostics)

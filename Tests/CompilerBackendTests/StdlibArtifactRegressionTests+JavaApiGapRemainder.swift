@@ -95,50 +95,43 @@ extension StdlibArtifactRegressionTests {
         """
         try withTemporaryFile(contents: source) { inputPath in
             for optLevel in [OptimizationLevel.O0, .O2] {
-                let outputPath = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                let context = try runCodegenPipeline(
+                try assertKotlinExecutableOutput(
                     inputPath: inputPath,
                     moduleName: "JavaApiGapRemainder_\(optLevel.rawValue)",
-                    outputPath: outputPath,
-                    optLevel: optLevel,
-                    allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: artifactPath,
-                    prepareTestStdlibCache: false
-                )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                #expect(result.exitCode == 0, "\(result.stderr)")
-                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
-            true
-            true
-            true
-            true
-            42
-            true
-            true
-            true
-            19
-            3
-            ab
-            accepted
-            true
-            true
-            true
-            9
-            5
-            8
-            true
-            scheduled
-            true
-            true
-            true
-            true
-            true
+                    expected: """
+                    true
+                    true
+                    true
+                    true
+                    42
+                    true
+                    true
+                    true
+                    19
+                    3
+                    ab
+                    accepted
+                    true
+                    true
+                    true
+                    9
+                    5
+                    8
+                    true
+                    scheduled
+                    true
+                    true
+                    true
+                    true
+                    true
 
-            """)
+                    """,
+                    optLevel: optLevel,
+                    stdlibLibraryPath: artifactPath,
+                    allowDefaultStdlibLibrary: false,
+                    prepareTestStdlibCache: false,
+                    requireNoDiagnosticErrors: true
+                )
             }
         }
     }

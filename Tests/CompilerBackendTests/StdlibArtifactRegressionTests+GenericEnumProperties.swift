@@ -10,19 +10,15 @@ extension StdlibArtifactRegressionTests {
         let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
         let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
         let source = try diffCaseSource("generic_enum_name_ordinal.kt", file: #filePath)
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-            let ctx = try runCodegenPipeline(
-                inputPath: path, moduleName: "GenericEnumProperties",
-                outputPath: output, optLevel: optLevel,
-                allowDefaultStdlibLibrary: false, stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(ctx)
-            try LinkPhase().run(ctx)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0)
-            #expect(result.stdout == "A\nB\n0\n1\nA, B\n0, 1\nB\n1\nB\nnull\n0\nnull\nC\n1\nC\noverride\nB\nB\n1\nfield\n7\nA\nB\nB\noverride\nA, C\nA\n1\ntrue\ntrue\ntrue\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "GenericEnumProperties",
+            expected: "A\nB\n0\n1\nA, B\n0, 1\nB\n1\nB\nnull\n0\nnull\nC\n1\nC\noverride\nB\nB\n1\nfield\n7\nA\nB\nB\noverride\nA, C\nA\n1\ntrue\ntrue\ntrue\n",
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test

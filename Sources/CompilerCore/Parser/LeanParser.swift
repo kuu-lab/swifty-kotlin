@@ -890,6 +890,14 @@ enum LeanParser {
         return result.output
     }
 
+    static func arraySourceBackedCandidates(_ input: [UInt64], candidateCount: Int) -> [UInt64]? {
+        guard candidateCount >= 0,
+              let result = runScan(
+                  ArraySourceBackedCandidatesScanInput(values: input),
+                  capacityBoost: candidateCount + 1
+              ), result.valid != 0 else { return nil }
+        return result.output
+    }
 
     static func finallyCleanupPlan(_ input: [UInt64]) -> [UInt64]? {
         guard let result = runScan(
@@ -1001,20 +1009,6 @@ enum LeanParser {
 
     static func jvmNarrowingOpcode(kind: UInt8) -> UInt8? {
         jvmNarrowingOpcodeScalarBinding?.call(JVMNarrowingOpcodeInput(tag: kind))?.opcode
-    }
-
-    // ABI tags shared with AnnotationUseSiteTargetFFI.lean.
-    enum AnnotationDeclCategory: UInt8 {
-        case classLike = 0, function = 1, property = 2, typeAlias = 3, enumEntry = 4
-    }
-
-    enum ExplicitAnnotationUsageSite: UInt8 {
-        case property = 1, field = 2, delegate = 3, getter = 4, setter = 5, extensionReceiver = 6
-    }
-
-    enum AnnotationUseSiteTargetCode: UInt8 {
-        case unsupported = 0, property = 1, field = 2, delegate = 3
-        case getter = 4, setter = 5, receiver = 6
     }
 
     static func annotationUseSiteTargetCode(_ target: String) -> UInt8 {
@@ -1324,6 +1318,12 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         runWordBatch([ProjectionCompositionInput(unused: 0)])?.first?.table
     }
 
+    static func selectNullableAnyExtensionFallback(
+        _ input: NullableAnyExtensionFallbackInput
+    ) -> NullableAnyExtensionFallbackResult? {
+        bindings?.scalars.nullableAnyExtensionFallback.call(input)
+    }
+
     private static let accessorVisibilityScalarBinding: AccessorVisibilityScalar? = {
         AccessorVisibilityScalar(resolve: resolveFeatureSymbol)
     }()
@@ -1336,11 +1336,16 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         AnnotationUseSiteTargetScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func compareOverrideVisibility(_ child: UInt8, _ base: UInt8) -> UInt8? {
+    static func compareOverrideVisibility(
+        _ child: LeanBindings.OverrideVisibility.Visibility,
+        _ base: LeanBindings.OverrideVisibility.Visibility
+    ) -> LeanBindings.OverrideVisibility.Comparison? {
         overrideVisibilityScalarBinding?.call(OverrideVisibilityInput(child: child, base: base))?.comparison
     }
 
-    static func classifyStdlibComparisonCall(_ input: StdlibComparisonCallInput) -> UInt8 {
+    static func classifyStdlibComparisonCall(
+        _ input: StdlibComparisonCallInput
+    ) -> LeanBindings.StdlibComparisonCall.Kind? {
         guard let result = bindings?.scalars.stdlibComparisonCall.call(input) else {
             preconditionFailure("Lean stdlib comparison call classification is unavailable")
         }
@@ -2471,30 +2476,6 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
               consumed <= parser.stream.tokens.count - parser.stream.index
         else { return nil }
         return (consumed, result & 3 >= 2)
-    }
-
-    enum TokenCode: UInt32 {
-        case other = 0, openAngle, closeAngle, at, dot, colon
-        case openParen, closeParen, openBracket, closeBracket, openBrace, closeBrace
-        case templateStart, templateEnd, context, modifier, declaration, varianceIn, eof
-        case identifier, star, varianceOut, comma, question, questionDot, doubleColon
-        case assign, funKeyword, objectKeyword, semicolon
-        case bang, bangBang, isKeyword, literal, expressionKeyword, plus, minus, stringStart
-        case catchKeyword, finallyKeyword, elseKeyword, asKeyword, byKeyword
-        case slash, percent, ampAmp, barBar, equalEqual, bangEqual
-        case tripleEqual, notTripleEqual, lessOrEqual, greaterOrEqual
-        case plusAssign, minusAssign, starAssign, slashAssign, percentAssign
-        case dotDot, dotDotLt, questionQuestion, questionColon, arrow
-        case enumKeyword, importKeyword, returnKeyword, companionKeyword, packageKeyword
-        case classKeyword, interfaceKeyword, propertyKeyword, typeAliasKeyword, constructorKeyword, accessorKeyword
-        case loopKeyword, whenKeyword, softWhenKeyword, companionNameKeyword, whereKeyword
-        case constructorDelegationKeyword, nonToken
-        case ifKeyword, forKeyword, whileKeyword, doKeyword
-        case backtickedIdentifier = 85
-        case thisKeyword = 86, superKeyword
-        case booleanLiteral = 88, nullLiteral
-        case tryKeyword = 90
-        case suspendModifier
     }
 
     private enum StringTokenCode {

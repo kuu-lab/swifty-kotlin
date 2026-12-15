@@ -532,23 +532,23 @@ extension LeanParser {
     }()
 
     static func signatureVarianceScalar(
-        kind: UInt8,
-        declVariance: UInt8,
+        kind: LeanBindings.ArgKind,
+        declVariance: LeanBindings.Variance,
         parameterPosition: Bool,
         suppressed: Bool,
         argumentFinal: Bool,
         forcedWildcard: Bool
-    ) -> UInt8? {
+    ) -> LeanBindings.SigPrefix? {
         signatureVarianceScalarBinding?.call(
             SignatureVarianceInput(
                 kind: kind,
                 declVariance: declVariance,
-                parameterPosition: parameterPosition ? 1 : 0,
-                suppressed: suppressed ? 1 : 0,
-                argumentFinal: argumentFinal ? 1 : 0,
-                forcedWildcard: forcedWildcard ? 1 : 0
+                parameterPosition: parameterPosition,
+                suppressed: suppressed,
+                argumentFinal: argumentFinal,
+                forcedWildcard: forcedWildcard
             )
-        )?.tag
+        )?.sigPrefix
     }
 }
 

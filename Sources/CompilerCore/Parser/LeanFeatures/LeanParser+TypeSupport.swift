@@ -599,26 +599,35 @@ extension LeanParser {
 }
 
 extension LeanParser {
-    /// Cached per-feature resolution of the generated scalar binding: a
-    /// missing symbol disables only this feature.
     private static let projectionSubtypeScalarBinding: ProjectionSubtypeScalar? = {
         ProjectionSubtypeScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func projectionSubtypeDecision(lhs: UInt8, rhs: UInt8, oracleForward: UInt8, oracleBackward: UInt8) -> UInt8? {
-        projectionSubtypeScalarBinding?.call(ProjectionSubtypeInput(lhs: lhs, rhs: rhs, oracleForward: oracleForward, oracleBackward: oracleBackward))?.tag
+    static func projectionSubtypeDecision(
+        lhs: LeanBindings.ProjectionKind,
+        rhs: LeanBindings.ProjectionKind,
+        oracleForward: Bool,
+        oracleBackward: Bool
+    ) -> Bool? {
+        projectionSubtypeScalarBinding?.call(ProjectionSubtypeInput(
+            lhs: lhs,
+            rhs: rhs,
+            oracleForward: oracleForward,
+            oracleBackward: oracleBackward
+        ))?.accepted
     }
 }
 
 extension LeanParser {
-    /// Cached per-feature resolution of the generated scalar binding: a
-    /// missing symbol disables only this feature.
     private static let nullabilitySubtypeScalarBinding: NullabilitySubtypeScalar? = {
         NullabilitySubtypeScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func nullabilitySubtypeDecision(lhs: UInt8, rhs: UInt8) -> UInt8? {
-        nullabilitySubtypeScalarBinding?.call(NullabilitySubtypeInput(lhs: lhs, rhs: rhs))?.tag
+    static func nullabilitySubtypeDecision(
+        lhs: LeanBindings.Nullability,
+        rhs: LeanBindings.Nullability
+    ) -> Bool? {
+        nullabilitySubtypeScalarBinding?.call(NullabilitySubtypeInput(lhs: lhs, rhs: rhs))?.accepted
     }
 }
 
