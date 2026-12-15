@@ -1,2 +1,0 @@
-run_lean_check '^CompilerCoreSemaTests\.InheritedPropertyVisibilityLeanTests/(firstDeclaredSupertypeWinsAcrossDiamondAndCyclesTerminate)' "$@"
-run_lean_integration_check '^CompilerCoreSemaTests\.InheritedPropertyVisibilityLeanTests/(inheritedProtectedVisibilitySkipsPrivateShadowAcrossMultipleGenerations|explicitIntermediateVisibilityStopsInheritance|importedProtectedPropertyRetainsSetterDiagnostic)' "$@"

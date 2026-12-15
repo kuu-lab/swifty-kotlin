@@ -79,14 +79,6 @@ for arg in "$@"; do
     previous_arg="$arg"
 done
 
-# Source preflight is deliberately limited to one simple qualified filter.
-# Complex regexes and prebuilt products are left to SwiftPM's discovery.
-if [[ "$supports_parallel_flags" == true && "$has_skip_build" == false \
-    && ${#filters[@]} == 1 && "${SWIFT_TEST_SOURCE_PREFLIGHT:-1}" != 0 ]] \
-    && command -v python3 >/dev/null 2>&1; then
-    python3 "$SCRIPT_DIR/lib/check_swift_test_filter.py" "$SCRIPT_DIR/.." "${filters[0]}"
-fi
-
 declare -a command=(swift test)
 
 # Keep fast-build flags consistent with build_swift_tests.sh so SwiftPM does
@@ -166,14 +158,8 @@ resolve_worker_count() {
     __out="$default_workers"
 }
 
-build_slots=""
-kswiftk_resolve_build_slots build_slots
-
 if [[ "$has_jobs_flag" == false ]]; then
     resolve_worker_count build_jobs "$build_jobs_override"
-    if [[ -z "$build_jobs_override" && "$build_slots" -gt 0 && "$build_jobs" =~ ^[1-9][0-9]*$ ]]; then
-        build_jobs=$(( (build_jobs + build_slots - 1) / build_slots ))
-    fi
     if [[ -n "$build_jobs" ]]; then
         command+=(-j "$build_jobs")
     fi
@@ -206,10 +192,6 @@ if [[ "$supports_parallel_flags" == true ]]; then
 fi
 
 command+=("$@")
-
-if [[ "$has_skip_build" == false && "$build_slots" -gt 0 ]]; then
-    kswiftk_wrap_build_slots command "$build_slots" "$SCRIPT_DIR"
-fi
 
 # ---------------------------------------------------------------------------
 # Color helpers (disabled in CI unless NO_COLOR is unset and terminal present)

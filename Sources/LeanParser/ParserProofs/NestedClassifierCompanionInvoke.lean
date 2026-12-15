@@ -152,64 +152,89 @@ theorem visible_candidates_proceed_even_with_invisible_tail
     visibilityAction visible invisible = actionProceed := by
   simp [visibilityAction, hasVisible]
 
--- All three receiver kinds retain the object → companion-block → companion
--- priority order.
-theorem all_slots_priority_instance :
-    presentSlots { objectSelf := true, companionBlock := true, companion := true } =
-      [slotObjectSelf, slotCompanionBlock, slotCompanion] := by
-  native_decide
+theorem presentSlots_sublist_slotOrder (presence : SlotPresence) :
+    (presentSlots presence).Sublist slotOrder := by
+  cases presence with
+  | mk objectSelf companionBlock companion =>
+    cases objectSelf <;> cases companionBlock <;> cases companion <;>
+      simp [presentSlots, slotOrder]
 
--- Without a nested object receiver, the hidden companion-block object is
--- still ahead of the source companion object.
-theorem companion_block_precedes_companion_instance :
-    presentSlots { objectSelf := false, companionBlock := true, companion := true } =
-      [slotCompanionBlock, slotCompanion] := by
-  native_decide
+theorem companion_block_precedes_companion (objectSelf : Bool) :
+    presentSlots { objectSelf := objectSelf, companionBlock := true, companion := true } =
+      (if objectSelf then [slotObjectSelf] else []) ++ [slotCompanionBlock, slotCompanion] := by
+  cases objectSelf <;> rfl
 
--- Non-operator members do not stop the search; a later operator member does.
-theorem first_operator_slot_skips_non_operator_instance :
-    firstOperatorSlot
-      (fun slot =>
-        if slot = slotObjectSelf then { present := true, operators := [false] }
-        else if slot = slotCompanionBlock then { present := true, operators := [false, true] }
-        else { present := true, operators := [true] })
-      [slotObjectSelf, slotCompanionBlock, slotCompanion] = some slotCompanionBlock := by
-  native_decide
+theorem first_operator_slot_skips_non_operator
+    (probe : Nat → SlotProbe) (pre post : List Nat) (slot : Nat)
+    (hSkip : ∀ s ∈ pre, stopsAtSlot (probe s) = false)
+    (hHit : stopsAtSlot (probe slot) = true) :
+    firstOperatorSlot probe (pre ++ slot :: post) = some slot := by
+  induction pre with
+  | nil =>
+    simp [firstOperatorSlot, hHit]
+  | cons head tail ih =>
+    have hHead : stopsAtSlot (probe head) = false := hSkip head (by simp)
+    have hTail : ∀ s ∈ tail, stopsAtSlot (probe s) = false := fun s hs => hSkip s (by simp [hs])
+    unfold firstOperatorSlot
+    simp only [List.cons_append, List.find?_cons, hHead]
+    exact ih hTail
 
--- An invisible-only operator set selects the diagnostic action and reports
--- the first invisible candidate in candidate order, not the first row overall.
-theorem invisible_only_visibility_plan_instance :
-    planVisibility [statusDropped, statusInvisible, statusInvisible] =
-      {
-        action := actionVisibilityError
-        firstInvisibleIndex := 1
-        visibleIndices := []
-        invisibleIndices := [1, 2]
-      } := by
-  native_decide
+theorem stopsAtSlot_false_of_all_non_operator (present : Bool) (operators : List Bool)
+    (hNone : ∀ b ∈ operators, b = false) :
+    stopsAtSlot ⟨present, operators⟩ = false := by
+  have hEmpty : operatorIndices operators = [] := by
+    cases hOp : operatorIndices operators with
+    | nil => rfl
+    | cons idx _ =>
+      have hMem : idx ∈ operatorIndices operators := by simp [hOp]
+      rcases (mem_operatorIndices_iff operators idx).mp hMem with ⟨hLt, hTrue⟩
+      have hElem : operators[idx] = false := hNone operators[idx] (List.getElem_mem hLt)
+      simp [List.getD_eq_getElem?_getD, hLt, hElem] at hTrue
+  simp [stopsAtSlot, hEmpty]
 
--- A visible candidate proceeds even when later candidates are invisible.
-theorem visible_visibility_plan_instance :
-    planVisibility [statusInvisible, statusVisible, statusInvisible] =
-      {
-        action := actionProceed
-        firstInvisibleIndex := 0
-        visibleIndices := [1]
-        invisibleIndices := [0, 2]
-      } := by
-  native_decide
+theorem invisible_only_visibility_plan
+    (statuses : List Nat) (first : Nat) (rest : List Nat)
+    (hNoVis : indicesWithStatus statuses statusVisible = [])
+    (hInv : indicesWithStatus statuses statusInvisible = first :: rest) :
+    (planVisibility statuses).action = actionVisibilityError ∧
+      (planVisibility statuses).firstInvisibleIndex = first := by
+  simp [planVisibility, visibilityAction, hNoVis, hInv]
 
--- Candidates dropped by the compatibility-visibility filter still select the
--- slot, but produce no call target and no visibility diagnostic.
-theorem dropped_only_visibility_plan_instance :
-    planVisibility [statusDropped, statusDropped] =
-      {
-        action := actionEmptyAfterVisibility
-        firstInvisibleIndex := 2
-        visibleIndices := []
-        invisibleIndices := []
-      } := by
-  native_decide
+theorem visible_visibility_plan (statuses : List Nat)
+    (hVis : indicesWithStatus statuses statusVisible ≠ []) :
+    (planVisibility statuses).action = actionProceed := by
+  unfold planVisibility visibilityAction
+  cases h : indicesWithStatus statuses statusVisible with
+  | nil => exact absurd h hVis
+  | cons _ _ => rfl
+
+theorem dropped_only_visibility_plan (statuses : List Nat)
+    (hDropped : ∀ s ∈ statuses, s ≠ statusVisible ∧ s ≠ statusInvisible) :
+    planVisibility statuses = {
+      action := actionEmptyAfterVisibility
+      firstInvisibleIndex := statuses.length
+      visibleIndices := []
+      invisibleIndices := []
+    } := by
+  have hVis : indicesWithStatus statuses statusVisible = [] := by
+    cases h : indicesWithStatus statuses statusVisible with
+    | nil => rfl
+    | cons idx _ =>
+      have hMem : idx ∈ indicesWithStatus statuses statusVisible := by simp [h]
+      rcases (mem_indicesWithStatus_iff statuses statusVisible idx).mp hMem with ⟨hLt, hEq⟩
+      have hNe := (hDropped statuses[idx] (List.getElem_mem hLt)).1
+      simp [List.getD_eq_getElem?_getD, hLt] at hEq
+      exact absurd hEq hNe
+  have hInv : indicesWithStatus statuses statusInvisible = [] := by
+    cases h : indicesWithStatus statuses statusInvisible with
+    | nil => rfl
+    | cons idx _ =>
+      have hMem : idx ∈ indicesWithStatus statuses statusInvisible := by simp [h]
+      rcases (mem_indicesWithStatus_iff statuses statusInvisible idx).mp hMem with ⟨hLt, hEq⟩
+      have hNe := (hDropped statuses[idx] (List.getElem_mem hLt)).2
+      simp [List.getD_eq_getElem?_getD, hLt] at hEq
+      exact absurd hEq hNe
+  simp [planVisibility, visibilityAction, hVis, hInv]
 
 def readNat (words : Array UInt64) (index : Nat) : Nat :=
   ((words[index]?).getD 0).toNat

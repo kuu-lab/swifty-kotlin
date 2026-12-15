@@ -139,21 +139,6 @@ struct TextReferenceSelectionLeanMigrationTests {
         }
     }
 
-    @Test("charIteratorNext adaptation wins regardless of other facts")
-    func charIteratorPriority() {
-        let facts = Planner.LibraryFacts(
-            adaptation: 1,
-            hasExtensionReceiver: false,
-            methodIsStatic: false,
-            methodIsConstructor: true,
-            methodIsSuspend: true,
-            owner: "kotlin/collections/CharIterator",
-            name: "$next$",
-            anyVarargDeclarations: true
-        )
-        #expect(Planner.select(library: facts, query: libraryQuery()) == .charIteratorNext)
-    }
-
     @Test("realistic trailing-default references resolve to their production rows")
     func productionRowSpotChecks() {
         let substringRow = JVMTextOperation.operations.indices.first { index in

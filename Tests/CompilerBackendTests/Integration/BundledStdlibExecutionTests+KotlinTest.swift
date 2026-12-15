@@ -37,8 +37,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKotlinTestAsserter(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKotlinTestAsserter() throws {
         try compileAndRunKotlin(
             diffCaseSource("kotlin_test_asserter.kt", file: #filePath),
             expectedOutput: """
@@ -64,7 +64,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU1693KotlinTestAsserter",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 

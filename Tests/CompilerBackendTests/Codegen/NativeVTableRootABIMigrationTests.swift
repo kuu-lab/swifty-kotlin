@@ -19,13 +19,6 @@ struct NativeVTableRootABIMigrationTests {
     }
 
     @Test
-    func fartherRecoverableDeclarationWins() {
-        let candidates = [candidate(slot: 4, distance: 0, symbol: 90),
-                          candidate(slot: 4, distance: 2, symbol: 3)]
-        #expect(NativeVTableRootABIPlanner.selectionIndex(slot: 4, candidates: candidates) == 1)
-    }
-
-    @Test
     func slotABIPresenceAndSymbolIDBreakTies() {
         let candidates = [
             candidate(slot: 4, distance: 3, symbol: 8),

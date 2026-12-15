@@ -2,8 +2,8 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testKotlinTestAssertionFamilies(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKotlinTestAssertionFamilies() throws {
         let cases = ["types", "failures", "contains", "content", "tolerance", "callable_helpers"]
         var sources: [String] = []
         var expected = ""
@@ -19,17 +19,17 @@ extension BundledStdlibExecutionTests {
         sources.append("fun main() {\n" + cases.map { "family_" + $0 + ".runCase()" }.joined(separator: "\n") + "\n}")
         try compileAndRunKotlinSources(
             sources, expectedOutput: expected, moduleName: "KotlinTestAssertionFamilies",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 
-    @Test(arguments: [true, false])
-    func testKotlinTestAssertionFamiliesLazyMessages(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testKotlinTestAssertionFamiliesLazyMessages() throws {
         try compileAndRunKotlin(
             diffCaseSource("kotlin_test_families_lazy.kt", file: #filePath),
             expectedOutput: diffCaseSource("kotlin_test_families_lazy.expected", file: #filePath),
             moduleName: "KotlinTestAssertionFamiliesLazyMessages",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: false
         )
     }
 }

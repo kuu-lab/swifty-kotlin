@@ -353,18 +353,16 @@ struct TypeInferenceContext: CustomStringConvertible {
         }
     }
 
+    func qualifiedThisReceiver(label: InternedString) -> (label: InternedString, type: TypeID, symbol: SymbolID?)? {
+        outerReceiverTypes.last { $0.label == label }
+    }
+
     func resolveQualifiedThis(label: InternedString) -> TypeID? {
-        for entry in outerReceiverTypes.reversed() where entry.label == label {
-            return entry.type
-        }
-        return nil
+        qualifiedThisReceiver(label: label)?.type
     }
 
     func resolveQualifiedThisReceiverSymbol(label: InternedString) -> SymbolID? {
-        for entry in outerReceiverTypes.reversed() where entry.label == label {
-            return entry.symbol
-        }
-        return nil
+        qualifiedThisReceiver(label: label)?.symbol
     }
 
     func enumEntryReceiverSymbol(forQualifiedThisLabel label: InternedString) -> SymbolID? {

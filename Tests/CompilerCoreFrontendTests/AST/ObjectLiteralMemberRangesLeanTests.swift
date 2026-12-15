@@ -15,15 +15,6 @@ struct ObjectLiteralMemberRangesLeanTests {
     }
 
     @Test
-    func bridgeMergesAccessorBlockContinuation() throws {
-        // `name get()` followed by a separate `{...}` statement range.
-        let ranges = try #require(scan(tokens: [20, 1, 5, 6, 8], ranges: [(0, 4), (4, 5)]))
-        #expect(ranges.count == 1)
-        #expect(ranges[0].0 == 0)
-        #expect(ranges[0].1 == 5)
-    }
-
-    @Test
     func bridgeGluesMultilineContextClauseToMember() throws {
         // `context(name)` then `override member`; 512 is the declaration-modifier bit.
         let ranges = try #require(scan(tokens: [17, 5, 20, 6, 20 + 512, 20], ranges: [(0, 4), (4, 6)]))

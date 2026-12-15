@@ -515,39 +515,16 @@ extension DeclTypeChecker {
             return value
         }
 
-        func isUnbound(_ variable: TypeVarID) -> Bool {
-            guard let value = solution.substitution[variable] else {
-                return true
-            }
-            return value == sema.types.errorType
-                || ctx.resolver.containsTypeVariable(
-                    value, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
-                )
-        }
-
-        for _ in 0 ..< max(1, variables.count) {
-            var addedConstraint = false
-            for edge in variableEdges {
-                if let lower = solvedConcreteType(edge.subtype), isUnbound(edge.supertype) {
-                    constraints.append(VariableConstraint(
-                        kind: .subtype,
-                        left: .type(lower),
-                        right: .variable(edge.supertype),
-                        blameRange: nil
-                    ))
-                    addedConstraint = true
-                }
-                if let upper = solvedConcreteType(edge.supertype), isUnbound(edge.subtype) {
-                    constraints.append(VariableConstraint(
-                        kind: .subtype,
-                        left: .variable(edge.subtype),
-                        right: .type(upper),
-                        blameRange: nil
-                    ))
-                    addedConstraint = true
-                }
-            }
-            guard addedConstraint else { break }
+        var round = 0
+        while true {
+            guard let addedConstraints = LeanParser.delegateConstraintRefinement(
+                edges: variableEdges,
+                concreteTypes: variables.map(solvedConcreteType),
+                round: round
+            ) else { return nil }
+            guard !addedConstraints.isEmpty else { break }
+            constraints.append(contentsOf: addedConstraints)
+            round += 1
             solution = ConstraintSolver().solve(
                 vars: variables,
                 constraints: constraints,
@@ -567,48 +544,33 @@ extension DeclTypeChecker {
         ctx: TypeInferenceContext
     ) -> [[DelegateFactoryContextCandidate]] {
         let sema = ctx.sema
-        var symbolTiers: [[SymbolID]] = []
-        var seen: Set<SymbolID> = []
-
-        func appendVisibleTier(_ candidates: [SymbolID]) {
-            let visible = ctx.filterByVisibility(candidates).visible.filter {
-                seen.insert($0).inserted
-            }
-            if !visible.isEmpty {
-                symbolTiers.append(visible)
-            }
-        }
-
+        var localFactories: [SymbolID] = []
         if explicitReceiverType == nil, let local = locals[name],
            sema.symbols.symbol(local.symbol)?.kind == .function,
            sema.symbols.functionSignature(for: local.symbol)?.receiverType == nil
         {
-            appendVisibleTier([local.symbol])
+            localFactories = ctx.filterByVisibility([local.symbol]).visible
         }
+
+        func visibleMemberFactories(on type: TypeID) -> [SymbolID] {
+            let found = driver.helpers.collectMemberFunctionCandidates(
+                named: name,
+                receiverType: type,
+                sema: sema,
+                interner: ctx.interner
+            )
+            return ctx.filterByVisibility(found.filter {
+                sema.symbols.symbol($0)?.kind == .function
+                    && sema.symbols.memberExtensionOwnerSymbol(for: $0) == nil
+            }).visible
+        }
+
+        var receiverFactories: [SymbolID] = []
         if explicitReceiverType == nil, let receiverType {
-            let found = driver.helpers.collectMemberFunctionCandidates(
-                named: name,
-                receiverType: receiverType,
-                sema: sema,
-                interner: ctx.interner
-            )
-            appendVisibleTier(found.filter {
-                sema.symbols.symbol($0)?.kind == .function
-                    && sema.symbols.memberExtensionOwnerSymbol(for: $0) == nil
-            })
+            receiverFactories = visibleMemberFactories(on: receiverType)
         }
-        for receiver in explicitReceiverType == nil ? ctx.implicitReceiverMemberLookupEntries() : [] {
-            let found = driver.helpers.collectMemberFunctionCandidates(
-                named: name,
-                receiverType: receiver.type,
-                sema: sema,
-                interner: ctx.interner
-            )
-            appendVisibleTier(found.filter {
-                sema.symbols.symbol($0)?.kind == .function
-                    && sema.symbols.memberExtensionOwnerSymbol(for: $0) == nil
-            })
-        }
+        let implicitReceivers = explicitReceiverType == nil ? ctx.implicitReceiverMemberLookupEntries() : []
+        let implicitReceiverFactories = implicitReceivers.map { visibleMemberFactories(on: $0.type) }
 
         let scopeFound = ctx.scope.lookup(name, matching: { symbol in
             guard let kind = sema.symbols.symbol(symbol)?.kind,
@@ -625,7 +587,7 @@ extension DeclTypeChecker {
                     && sema.symbols.memberExtensionOwnerSymbol(for: symbol) == nil)
             ))
         })
-        appendVisibleTier(scopeFound)
+        let visibleScope = ctx.filterByVisibility(scopeFound).visible
 
         let classifiers = explicitReceiverType == nil ? ctx.scope.lookup(name, matching: { symbol in
             sema.symbols.symbol(symbol)?.kind == .class
@@ -635,7 +597,14 @@ extension DeclTypeChecker {
             return sema.symbols.lookupAll(fqName: declaration.fqName + [ctx.interner.intern("<init>")])
                 .filter { sema.symbols.parentSymbol(for: $0) == classifier }
         }
-        appendVisibleTier(constructors)
+        let symbolTiers = requireLeanResult(LeanParser.delegateFactoryCandidateTiers(
+            hasExplicitReceiver: explicitReceiverType != nil,
+            local: localFactories,
+            receiver: receiverFactories,
+            implicitReceivers: implicitReceiverFactories,
+            scope: visibleScope,
+            constructors: ctx.filterByVisibility(constructors).visible
+        ))
 
         return symbolTiers.compactMap { symbols in
             driver.inferFunctionReturnTypesIfNeeded(for: symbols.filter { symbol in

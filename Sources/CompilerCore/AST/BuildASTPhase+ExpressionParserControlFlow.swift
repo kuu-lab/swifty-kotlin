@@ -1596,9 +1596,8 @@ extension BuildASTPhase.ExpressionParser {
     private func runCatchParameterScan(
         startIndex: Int, annotationWidth: Int, typeWidth: Int, typeSuccess: Bool = false
     ) -> CatchParameterOutcome? {
-        let scanCap = 4096
         let remaining = tokens.endIndex - startIndex
-        guard remaining >= 0, remaining <= scanCap else { return nil }
+        guard remaining >= 0 else { return nil }
         var input: [UInt64] = [UInt64(remaining), UInt64(annotationWidth), UInt64(typeWidth), typeSuccess ? 1 : 0]
         input.reserveCapacity(3 + remaining)
         for i in startIndex ..< tokens.endIndex {

@@ -292,58 +292,63 @@ theorem default_mask_stays_in_first_word (parameterCount defaultIndex maskBitWid
   have index_lt_width : defaultIndex < maskBitWidth := by omega
   exact Nat.div_eq_of_lt index_lt_width
 
-theorem explicit_owner_plan_instance :
-    planCall ⟨true, true, true, 5, 4, 32⟩ =
-      ⟨.none, .explicit, false, true, true, 16, 0⟩ := by
-  decide
+theorem explicit_owner_plan (parameterCount defaultIndex maskBitWidth mask : Nat)
+    (hMask : defaultMaskPlan parameterCount defaultIndex maskBitWidth = some mask) :
+    planCall ⟨true, true, true, parameterCount, defaultIndex, maskBitWidth⟩ =
+      ⟨.none, .explicit, false, true, true, mask, 0⟩ := by
+  have hWord := default_mask_stays_in_first_word parameterCount defaultIndex maskBitWidth mask hMask
+  simp [planCall, hMask, hWord]
 
-theorem local_owner_plan_instance :
-    planCall ⟨false, true, true, 5, 4, 32⟩ =
-      ⟨.none, .local, true, true, true, 16, 0⟩ := by
-  decide
+theorem local_owner_plan (parameterCount defaultIndex maskBitWidth mask : Nat)
+    (hMask : defaultMaskPlan parameterCount defaultIndex maskBitWidth = some mask) :
+    planCall ⟨false, true, true, parameterCount, defaultIndex, maskBitWidth⟩ =
+      ⟨.none, .local, true, true, true, mask, 0⟩ := by
+  have hWord := default_mask_stays_in_first_word parameterCount defaultIndex maskBitWidth mask hMask
+  simp [planCall, hMask, hWord]
 
-theorem mask_boundary_instances :
-    planCall ⟨false, true, true, 32, 31, 32⟩ =
-      ⟨.none, .local, true, true, true, 2147483648, 0⟩ ∧
-    planCall ⟨false, true, true, 5, 5, 32⟩ =
-      ⟨.invalidDefaultMask, .none, false, false, false, 0, 0⟩ ∧
-    planCall ⟨false, true, true, 33, 4, 32⟩ =
+theorem invalid_default_mask_rejects
+    (hasExplicitOwner : Bool) (parameterCount defaultIndex maskBitWidth : Nat)
+    (hInvalid :
+      parameterCount ≤ defaultIndex ∨
+      maskBitWidth < parameterCount ∨
+      32 < maskBitWidth ∨
+      maskBitWidth = 0) :
+    planCall ⟨hasExplicitOwner, true, true, parameterCount, defaultIndex, maskBitWidth⟩ =
       ⟨.invalidDefaultMask, .none, false, false, false, 0, 0⟩ := by
-  constructor
-  · decide
-  · constructor <;> decide
+  have hNone : defaultMaskPlan parameterCount defaultIndex maskBitWidth = none := by
+    unfold defaultMaskPlan
+    split
+    · rename_i hValid
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hValid
+      omega
+    · rfl
+  simp [planCall, hNone]
 
-theorem compatible_fixture_selection_instance :
-    (selectClasspath {
-      hasComposeRuntime := true
-      hiltFacade := ⟨true, .kotlinFile, hiltFacadeOwner, [
-        ⟨hiltViewModelName, legacyReifiedDescriptor, true, false, false⟩,
-        ⟨createFactoryName, factoryDescriptor, true, false, false⟩
-      ]⟩
-      localOwner := ⟨true, .nonKotlin, localOwnerOwner, [
-        ⟨getCurrentName, localOwnerDescriptor, false, false, false⟩
-      ]⟩
-      viewModelFacade := ⟨true, .nonKotlin, viewModelFacadeOwner, [
-        ⟨viewModelName, viewModelDescriptor, true, false, false⟩
-      ]⟩
-    }).compatible = true := by
-  decide +kernel
+theorem compatible_classpath_when_all_guards_hold
+    (facts : ClasspathFacts) (reifiedIdx ownerIdx factoryIdx modelIdx : Nat)
+    (version : Version) (rej : Rejection)
+    (hCompose : facts.hasComposeRuntime = true)
+    (hFacadeStatus : facts.hiltFacade.status = .kotlinFile)
+    (hFacadeOwner : ownerMatches hiltFacadeOwner facts.hiltFacade = true)
+    (hReified : selectReified facts.hiltFacade.methods = (some reifiedIdx, version, rej))
+    (hOwnerMatch : firstMatch facts.localOwner.methods getCurrentName localOwnerDescriptor false = some ownerIdx)
+    (hLocalOwner : ownerMatches localOwnerOwner facts.localOwner = true)
+    (hFactory : firstMatch facts.hiltFacade.methods createFactoryName factoryDescriptor true = some factoryIdx)
+    (hModel : firstMatch facts.viewModelFacade.methods viewModelName viewModelDescriptor true = some modelIdx)
+    (hVmOwner : ownerMatches viewModelFacadeOwner facts.viewModelFacade = true) :
+    (selectClasspath facts).compatible = true := by
+  simp [selectClasspath, hCompose, hFacadeStatus, hFacadeOwner, hReified,
+    hOwnerMatch, hLocalOwner, hFactory, hModel, hVmOwner]
 
-theorem keyed_fixture_is_rejected_instance :
-    (selectClasspath {
-      hasComposeRuntime := true
-      hiltFacade := ⟨true, .kotlinFile, hiltFacadeOwner, [
-        ⟨hiltViewModelName, keyedReifiedDescriptor, true, false, false⟩,
-        ⟨createFactoryName, factoryDescriptor, true, false, false⟩
-      ]⟩
-      localOwner := ⟨true, .nonKotlin, localOwnerOwner, [
-        ⟨getCurrentName, localOwnerDescriptor, false, false, false⟩
-      ]⟩
-      viewModelFacade := ⟨true, .nonKotlin, viewModelFacadeOwner, [
-        ⟨viewModelName, viewModelDescriptor, true, false, false⟩
-      ]⟩
-    }).rejection = .unsupportedKeyedVersion := by
-  decide
+theorem keyed_reified_is_rejected
+    (facts : ClasspathFacts) (version : Version)
+    (hCompose : facts.hasComposeRuntime = true)
+    (hFacadeStatus : facts.hiltFacade.status = .kotlinFile)
+    (hFacadeOwner : ownerMatches hiltFacadeOwner facts.hiltFacade = true)
+    (hKeyed : selectReified facts.hiltFacade.methods = (none, version, .unsupportedKeyedVersion)) :
+    (selectClasspath facts).compatible = false ∧
+      (selectClasspath facts).rejection = .unsupportedKeyedVersion := by
+  simp [selectClasspath, hCompose, hFacadeStatus, hFacadeOwner, hKeyed]
 
 end ParserProofs.HiltViewModel
 
@@ -433,44 +438,40 @@ def method (id : Nat) (key : String) (isAbstract isSuspend : Bool) (parameterCou
 def owner (interfaces : List Nat) (methods : List MethodInput) : OwnerInput :=
   ⟨interfaces, methods⟩
 
-theorem depth_first_first_declaration_wins_instance :
-    (selectEntries [
-      owner [1, 2] [],
-      owner [] [method 10 "entry()Ljava/lang/String;" true false 0 false],
-      owner [] [method 11 "entry()Ljava/lang/String;" true false 0 false]
-    ]).map MethodInput.id = [10] := by native_decide
+theorem addEntry_first_declaration_wins (entries : List Entry) (m : MethodInput)
+    (hPresent : entries.any (fun entry => entry.key == m.key) = true) :
+    addEntry entries m = entries := by
+  simp [addEntry, hPresent]
 
-theorem concrete_declaration_hides_inherited_abstract_instance :
-    (selectEntries [
-      owner [1] [],
-      owner [2] [method 10 "entry()Ljava/lang/String;" false false 0 false],
-      owner [] [method 11 "entry()Ljava/lang/String;" true false 0 false]
-    ]) = [] := by native_decide
+theorem addEntry_appends_fresh_key (entries : List Entry) (m : MethodInput)
+    (hAbsent : entries.any (fun entry => entry.key == m.key) = false) :
+    addEntry entries m = entries ++ [⟨m.key, m⟩] := by
+  simp [addEntry, hAbsent]
 
-theorem entries_are_key_sorted_instance :
-    (selectEntries [
-      owner [] [
-        method 10 "z()Ljava/lang/String;" true false 0 false,
-        method 11 "a()Ljava/lang/String;" true false 0 false
-      ]
-    ]).map MethodInput.id = [11, 10] := by native_decide
+theorem sortedAbstractEntries_all_abstract (owners : List OwnerInput) (entry : Entry)
+    (hMem : entry ∈ sortedAbstractEntries owners) :
+    entry.method.isAbstract = true := by
+  unfold sortedAbstractEntries at hMem
+  have hFilt : entry ∈ (searchEntries owners).filter (fun e => e.method.isAbstract) :=
+    (List.mem_mergeSort.mp hMem)
+  exact (List.mem_filter.mp hFilt).2
 
-theorem invalid_entries_use_sorted_key_order_instance :
-    (firstInvalid [
-      owner [] [
-        method 10 "z()V" true false 0 true,
-        method 11 "a()Ljava/lang/String;" true true 0 false,
-        method 12 "m(I)Ljava/lang/String;" true false 1 false
-      ]
-    ]).map MethodInput.id = some 11 := by native_decide
+theorem invalidEntry_iff (entry : Entry) :
+    invalidEntry entry = true ↔
+      entry.method.isSuspend = true ∨
+      entry.method.parameterCount ≠ 0 ∨
+      entry.method.isUnit = true := by
+  simp [invalidEntry, Bool.or_eq_true, or_assoc]
 
-theorem diamond_visits_each_owner_once_instance :
-    (selectEntries [
-      owner [1, 2] [],
-      owner [3] [method 10 "value()I" true false 0 false],
-      owner [3] [method 11 "other()I" true false 0 false],
-      owner [] [method 12 "value()I" true false 0 false]
-    ]).map MethodInput.id = [11, 10] := by native_decide
+theorem selectEntries_empty_when_invalid_present (owners : List OwnerInput) (m : MethodInput)
+    (hInv : firstInvalid owners = some m) :
+    selectEntries owners = [] := by
+  simp [selectEntries, hInv]
+
+theorem selectEntries_returns_sorted_abstract_when_all_valid (owners : List OwnerInput)
+    (hValid : firstInvalid owners = none) :
+    selectEntries owners = (sortedAbstractEntries owners).map Entry.method := by
+  simp [selectEntries, hValid]
 
 end ParserProofs.MetroEntrySelection
 
@@ -691,15 +692,43 @@ def canonicalQualifierKey (bytes : List UInt8) : Option (List UInt8) := do
   else
     none
 
-theorem explicit_override_and_name_order_instance :
-    canonicalQualifierKey (
-      [0,0,0,2] ++ utf8Bytes "LQ" ++
-      [0,0,0,3] ++
-      [0,0,0,1] ++ utf8Bytes "z" ++ [1,0,0,0,1] ++
-      [0,0,0,1] ++ utf8Bytes "a" ++ [1,0,0,0,2] ++
-      [0,0,0,1] ++ utf8Bytes "z" ++ [1,0,0,0,3]
-    ) = some (utf8Bytes "LQ" ++ utf8Bytes "a=I2,z=I3") := by
-  native_decide
+theorem replaceOrAppendElement_overrides_matching_key
+    (pre post : List QElement) (oldElem newElem : QElement)
+    (hPre : ∀ x ∈ pre, elementName x ≠ elementName newElem)
+    (hMatch : elementName oldElem = elementName newElem) :
+    replaceOrAppendElement newElem (pre ++ oldElem :: post) = pre ++ newElem :: post := by
+  induction pre with
+  | nil =>
+    simp [replaceOrAppendElement, hMatch]
+  | cons head tail ih =>
+    have hHead : elementName head ≠ elementName newElem := hPre head (by simp)
+    have hTail : ∀ x ∈ tail, elementName x ≠ elementName newElem := fun x hx => hPre x (by simp [hx])
+    simp [replaceOrAppendElement, hHead, ih hTail]
+
+private theorem insertElement_length (element : QElement) (elements : List QElement) :
+    (insertElement element elements).length = elements.length + 1 := by
+  induction elements with
+  | nil => rfl
+  | cons x rest ih =>
+    unfold insertElement
+    split <;> simp [ih]
+
+theorem sortElements_length (elements : List QElement) :
+    (sortElements elements).length = elements.length := by
+  induction elements with
+  | nil => rfl
+  | cons x rest ih =>
+    simp [sortElements, insertElement_length, ih]
+
+theorem canonicalQualifierKey_rejects_trailing_bytes
+    (bytes desc tail : List UInt8) (elems : List QElement)
+    (hParse : parseAnnotation bytes = some (desc, elems, tail))
+    (hNonEmpty : tail ≠ []) :
+    canonicalQualifierKey bytes = none := by
+  unfold canonicalQualifierKey
+  cases tail with
+  | nil => exact absurd rfl hNonEmpty
+  | cons _ _ => simp [hParse]
 
 end ParserProofs.MetroQualifierKey
 

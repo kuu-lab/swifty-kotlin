@@ -58,12 +58,13 @@ source_fingerprint() {
     {
         uname -sm
         # Generated binding outputs are excluded: they are derived artifacts rewritten on every build.
+        # LeanParser.swift is the Swift bridge. Its transport enums live in LeanEnumModels.swift.
         "${hash[@]}" Sources/CompilerCore/Sema/Models/SemanticsModels.swift Sources/CompilerCore/AST/ASTModels.swift \
             Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift \
             Sources/CompilerCore/Sema/NameMangler.swift \
             Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
             Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
-            Sources/CompilerCore/Parser/LeanParser.swift || return
+            Sources/CompilerCore/Parser/LeanEnumModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
@@ -198,7 +199,7 @@ generate_enum_codes() {
         "$PWD/Sources/CompilerCore/Sema/TypeSystem/TypeModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/NameMangler.swift" \
         "$PWD/Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift" \
-        "$PWD/Sources/CompilerCore/Parser/LeanParser.swift" \
+        "$PWD/Sources/CompilerCore/Parser/LeanEnumModels.swift" \
         "$PWD/Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift" \
         "$PWD/Sources/CompilerCore/Driver/JVMProgram.swift" \
         "$PWD/Sources/CompilerCore/AST/ASTExprModels.swift" \
@@ -222,8 +223,8 @@ generate_bindings() {
                 exit 1
             fi
             if [[ -z "${fn:-}" ]]; then
-                if [[ "$mod_name" == "TypeInferenceRuntime" || "$mod_name" == "TypeVarianceBoundsRuntime" ]]; then
-                    echo "error: Consolidated runtime modules require a fully qualified function in -- @describe: $lean_file" >&2
+                if ! grep -qxF "namespace ParserProofs.Runtime.${mod_name}" "$lean_file"; then
+                    echo "error: -- @describe requires a fully qualified function when $lean_file does not declare namespace ParserProofs.Runtime.$mod_name" >&2
                     exit 1
                 fi
                 fn="ParserProofs.Runtime.$mod_name.run"
@@ -313,14 +314,6 @@ runtime_modules_tmp="$build_dir/runtime_modules.c"
         fi
         printf 'extern lean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin);\n' "$name"
     done
-    # Preserve the initializer symbols used by Bridge.c after the Wasm module moves.
-    while read -r previous current; do
-        printf '\nlean_object *initialize_leanParserProofs_ParserProofs_Runtime_%s(uint8_t builtin) {\n' "$previous"
-        printf '    return initialize_leanParserProofs_ParserProofs_Runtime_%s(builtin);\n}\n' "$current"
-    done <<'EOF'
-WasmBranchDepth WasmLoweringRuntime
-WasmStaticDataLayoutFFI WasmSectionsRuntime
-EOF
     printf '\nint kswiftk_lean_bridge_initialize_runtime_modules(void) {\n    lean_object *result;\n'
     for module in "$source_dir"/ParserProofs/Runtime/*.lean; do
         printf '    result = initialize_leanParserProofs_ParserProofs_Runtime_%s(1);\n' "$(basename "$module" .lean)"

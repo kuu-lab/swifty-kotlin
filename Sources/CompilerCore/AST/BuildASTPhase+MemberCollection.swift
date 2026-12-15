@@ -90,24 +90,21 @@ extension BuildASTPhase {
                     from: entryNodeID, in: arena, interner: interner, astArena: astArena,
                     enumEntrySite: true
                 )
+                let owner = ObjectDeclarationOwner(kind: .enumEntry)
                 for declID in members.nestedObjects {
                     guard case let .objectDecl(objectDecl) = astArena.decl(declID) else {
                         continue
                     }
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0429",
-                        "named object '\(interner.resolve(objectDecl.name))' cannot be local. Try to use an anonymous object instead.",
-                        range: objectDecl.range
+                    owner.diagnoseNamedObject(
+                        interner.resolve(objectDecl.name), range: objectDecl.range, diagnostics: diagnostics
                     )
                 }
                 for declID in [members.companionObject, members.companionBlockObject].compactMap({ $0 }) {
                     guard case let .objectDecl(companionDecl) = astArena.decl(declID) else {
                         continue
                     }
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0401",
-                        "modifier 'companion' is not applicable inside 'enum entry'.",
-                        range: companionDecl.range
+                    owner.diagnoseCompanion(
+                        inside: "enum entry", range: companionDecl.range, diagnostics: diagnostics
                     )
                 }
                 entries.append(EnumEntryDecl(
@@ -120,9 +117,7 @@ extension BuildASTPhase {
                     initBlocks: declarationInitBlocks(
                         from: entryNodeID, in: arena, interner: interner, astArena: astArena
                     ).map(\.body),
-                    classBodyInitOrder: declarationClassBodyInitOrder(
-                        from: entryNodeID, in: arena, interner: interner
-                    ),
+                    classBodyInitOrder: declarationClassBodyInitOrder(from: entryNodeID, in: arena),
                     memberFunctions: members.functions,
                     memberProperties: members.properties,
                     nestedClasses: members.nestedClasses
@@ -136,71 +131,11 @@ extension BuildASTPhase {
             return []
         }
 
-        var segments: [[Token]] = []
-        var current: [Token] = []
-        var depth = BracketDepth()
-        var seenOpeningBrace = false
-
-        for token in tokens {
-            if !seenOpeningBrace {
-                if token.kind == .symbol(.lBrace) {
-                    seenOpeningBrace = true
-                }
-                continue
-            }
-
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.rBrace)
-            {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                break
-            }
-
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.semicolon)
-            {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                break
-            }
-
-            if depth.isAtTopLevel,
-               token.kind == .symbol(.comma)
-            {
-                if !current.isEmpty {
-                    segments.append(current)
-                    current.removeAll(keepingCapacity: true)
-                }
-                continue
-            }
-
-            depth.track(token.kind)
-            current.append(token)
-        }
-        if !current.isEmpty {
-            segments.append(current)
-        }
-
+        let ranges = requireLeanResult(LeanParser.enumEntryFallbackRanges(tokens))
         var entries: [EnumEntryDecl] = []
-        entries.reserveCapacity(segments.count)
-        for segment in segments {
-            let hasDeclKeyword = segment.contains(where: { token in
-                switch token.kind {
-                case .keyword(.val), .keyword(.var), .keyword(.fun),
-                     .keyword(.class), .keyword(.object), .keyword(.interface),
-                     .keyword(.typealias), .keyword(.constructor), .softKeyword(.constructor):
-                    return true
-                default:
-                    return false
-                }
-            })
-            if hasDeclKeyword { continue }
-
+        entries.reserveCapacity(ranges.count)
+        for range in ranges {
+            let segment = Array(tokens[range])
             var annotations: [AnnotationNode] = []
             var annotIndex = 0
             while annotIndex < segment.count, segment[annotIndex].kind == .symbol(.at) {
@@ -850,21 +785,23 @@ extension BuildASTPhase {
         case .objectDecl:
             let objectDecl = makeObjectDecl(from: childID, in: arena, interner: interner, astArena: astArena)
             let declID = astArena.appendDecl(.objectDecl(objectDecl))
+            let isCompanion = objectDecl.modifiers.contains(.companion)
             if enumEntrySite {
-                if objectDecl.modifiers.contains(.companion) {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0401",
-                        "modifier 'companion' is not applicable inside 'enum entry'.",
-                        range: objectDecl.range
+                let owner = ObjectDeclarationOwner(kind: .enumEntry)
+                let rejected = if isCompanion {
+                    owner.diagnoseCompanion(
+                        inside: "enum entry", range: objectDecl.range, diagnostics: diagnostics
                     )
                 } else {
-                    diagnostics?.error(
-                        "KSWIFTK-SEMA-0429",
-                        "named object '\(interner.resolve(objectDecl.name))' cannot be local. Try to use an anonymous object instead.",
-                        range: objectDecl.range
+                    owner.diagnoseNamedObject(
+                        interner.resolve(objectDecl.name), range: objectDecl.range, diagnostics: diagnostics
                     )
                 }
-            } else if objectDecl.modifiers.contains(.companion) {
+                if rejected {
+                    return
+                }
+            }
+            if isCompanion {
                 if companionObject == nil {
                     companionObject = declID
                 } else {
@@ -883,20 +820,9 @@ extension BuildASTPhase {
         }
     }
 
-    /// `ClassDecl.memberProperties` is `constructorProperties + members.properties`
-    /// (primary-constructor `val`/`var` params first, then body-declared
-    /// properties — see `makeClassDecl`), so `propertyIndex` must start at
-    /// `constructorPropertyCount` rather than 0. Otherwise the `.property(i)`
-    /// entries this function emits — which are indexed relative to the body
-    /// block alone — end up pointing at the wrong `memberProperties` entry
-    /// (or a constructor-parameter property with no body initializer) as soon
-    /// as the class has both kinds of property, and body property initializers
-    /// silently stop running. `ObjectDecl.memberProperties` has no constructor
-    /// properties prepended, so its callers pass 0 (the default).
     func declarationClassBodyInitOrder(
         from nodeID: NodeID,
         in arena: SyntaxArena,
-        interner _: StringInterner,
         constructorPropertyCount: Int = 0
     ) -> [ClassBodyInitMember] {
         guard let bodyBlockID = arena.children(of: nodeID).compactMap({ child -> NodeID? in
@@ -910,35 +836,20 @@ extension BuildASTPhase {
             return []
         }
 
-        var order: [ClassBodyInitMember] = []
-        var propertyIndex = constructorPropertyCount
-        var initBlockIndex = 0
-
-        for child in arena.children(of: bodyBlockID) {
-            guard case let .node(childID) = child else {
-                continue
+        let kinds: [ClassBodyInitKind] = arena.children(of: bodyBlockID).compactMap { child in
+            guard case let .node(childID) = child else { return nil }
+            let kind = arena.node(childID).kind
+            if kind == .propertyDecl { return .property }
+            guard isStatementLikeKind(kind) else { return .ignored }
+            let firstToken = collectDirectTokens(from: childID, in: arena).first {
+                $0.kind != .symbol(.semicolon)
             }
-            let childNode = arena.node(childID)
-
-            if childNode.kind == .propertyDecl {
-                order.append(.property(propertyIndex))
-                propertyIndex += 1
-                continue
-            }
-
-            if isStatementLikeKind(childNode.kind) {
-                let headerTokens = collectDirectTokens(from: childID, in: arena).filter { token in
-                    token.kind != .symbol(.semicolon)
-                }
-                if let firstToken = headerTokens.first {
-                    if firstToken.kind == .softKeyword(.`init`) {
-                        order.append(.initBlock(initBlockIndex))
-                        initBlockIndex += 1
-                    }
-                }
-            }
+            return firstToken?.kind == .softKeyword(.`init`) ? .initBlock : .ignored
         }
-        return order
+        guard !kinds.isEmpty else { return [] }
+        return requireLeanResult(LeanParser.classBodyInitOrder(
+            kinds: kinds, constructorPropertyCount: constructorPropertyCount
+        ))
     }
 
     func declarationDelegateExpression(

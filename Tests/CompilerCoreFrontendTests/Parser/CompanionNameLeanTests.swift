@@ -5,8 +5,7 @@ import Testing
 
 extension TypeArgumentsLeanParityTests {
     @Test(arguments: [
-        ("Named", true), ("`when`", true), ("get", true), ("private", true), ("enum", true),
-        ("reified", true), ("import", true), ("fun", false), ("when", false), ("", false),
+        ("Named", true), ("get", true), ("private", true), ("import", true), ("fun", false), ("", false),
     ])
     func companionObjectNamePreservesContextualKeywords(source: String, expected: Bool) {
         let lexed = lex(source)

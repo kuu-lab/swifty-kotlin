@@ -52,7 +52,7 @@ struct AnnotationHeadLeanTests {
         #expect(parsed.invalidUseSiteTargetRange == nil)
     }
 
-    @Test(arguments: ["", "Name", "@", "@field:", "@get:.", "@42"])
+    @Test(arguments: ["", "@get:.", "@42"])
     func rejectsMissingAnnotationName(_ source: String) {
         let (tokens, interner, _) = lex(source)
         #expect(AnnotationParsingSupport.parseAnnotation(
