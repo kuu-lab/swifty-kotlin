@@ -43,7 +43,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             resultType = sema.types.booleanType
             _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
 
-        case "findLast", "firstOrNull", "lastOrNull":
+        case "firstOrNull", "lastOrNull":
             if calleeStr == "lastOrNull",
                isCollectionReceiver,
                !isSequenceReceiver,
