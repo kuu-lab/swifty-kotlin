@@ -478,6 +478,18 @@ def encodeImports : List FunctionImport → List Nat := encodeVector encodeImpor
 
 def encodeFunctions : List Nat → List Nat := encodeVector encodeUnsigned
 
+/-- Custom "name" section payload. Function indices include imports, and
+    each name is a sequence of UTF-8 bytes, not Unicode scalar values. -/
+def encodeFunctionNames (names : List (List Nat)) : List Nat :=
+  let entries := encodeVector (fun (name, index) => encodeUnsigned index ++ encodeBytes name)
+    names.zipIdx
+  encodeBytes [0x6E, 0x61, 0x6D, 0x65] ++ [1] ++ encodeBytes entries
+
+#guard encodeFunctionNames [] == [4, 110, 97, 109, 101, 1, 1, 0]
+
+#guard encodeFunctionNames [[], [0xC3, 0xA9]] ==
+    [4, 110, 97, 109, 101, 1, 7, 2, 0, 0, 1, 2, 0xC3, 0xA9]
+
 private def readUnsigned : List Nat → Option (Nat × List Nat)
   | [] => none
   | byte :: bytes => do
