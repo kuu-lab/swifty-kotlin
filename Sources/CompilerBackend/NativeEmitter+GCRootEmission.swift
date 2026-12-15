@@ -79,9 +79,11 @@ extension NativeEmitter.FunctionEmissionContext {
     // non-null primitive result is conservative: the word stays rooted until
     // the next safepoint or frame pop. Retiring it would instead cost a
     // GC-locked runtime call per arithmetic step in hot loops.
+    // A discarded result (no KIR result expression) is skipped for the same
+    // reason: its handoff simply lives until the next safepoint or frame exit.
     func emitGCShadowRetireReturnHandoff(_ result: KIRExprID?, value: LLVMCAPIBindings.LLVMValueRef?) {
-        guard let value, !bindings.isAggregateStructValue(value) else { return }
-        if let result, result.rawValue >= 0, !isPotentialGCReference(module.arena.exprType(result)) {
+        guard let value, !bindings.isAggregateStructValue(value), let result else { return }
+        if result.rawValue >= 0, !isPotentialGCReference(module.arena.exprType(result)) {
             return
         }
         emitGCShadowSet(slot: -1, value: value)
