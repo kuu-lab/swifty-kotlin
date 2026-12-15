@@ -1,4 +1,4 @@
-import ParserProofs.PropertyStubCreatePlan
+import ParserProofs.PropertyAccessorToStub
 
 namespace ParserProofs.Runtime.PropertyStubCreatePlan
 
