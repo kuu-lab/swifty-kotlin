@@ -796,6 +796,9 @@ public extension RuntimeABISpec {
         stringABI.th("kk_char_isJavaIdentifierPart", "value"),
         stringABI.th("kk_char_isJavaIdentifierStart", "value"),
         stringABI.nt("kk_chararray_concatToString", "arrRaw"),
+        stringABI.nt("__kk_chararray_range_to_string", "arrayRaw startIndex endIndex"),
+        stringABI.nt("__kk_string_copy_into_chararray", "stringRaw startIndex endIndex destinationRaw destinationOffset"),
+        stringABI.nt("__kk_chararray_copy_range", "sourceRaw sourceOffset destinationRaw destinationOffset length"),
 
         stringIfBlankFlatSpec,
         stringIfEmptyFlatSpec,
