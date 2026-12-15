@@ -5,9 +5,6 @@ import kotlin.internal.KsSymbolName
 @KsSymbolName("__kk_intArray_toList")
 private external fun __kkIntArrayToList(array: IntArray): List<Int>
 
-@KsSymbolName("__kk_longArray_toList")
-private external fun __kkLongArrayToList(array: LongArray): List<Long>
-
 @KsSymbolName("__kk_shortArray_toList")
 private external fun __kkShortArrayToList(array: ShortArray): List<Short>
 
@@ -73,7 +70,18 @@ public fun <T> Array<out T>.toList(): List<T> = __kkArrayToList(this)
 public fun <T> Array<out T>.asIterable(): Iterable<T> = this.asList()
 
 public fun IntArray.toList(): List<Int> = __kkIntArrayToList(this)
-public fun LongArray.toList(): List<Long> = __kkLongArrayToList(this)
+public fun LongArray.toList(): List<Long> {
+    val length = size
+    if (length == 0) return emptyList<Long>()
+    if (length == 1) return listOf(this[0])
+    val snapshot = ArrayList<Long>(length)
+    var index = 0
+    while (index < length) {
+        snapshot.add(this[index])
+        index++
+    }
+    return snapshot
+}
 public fun ShortArray.toList(): List<Short> = __kkShortArrayToList(this)
 public fun ByteArray.toList(): List<Byte> = __kkByteArrayToList(this)
 public fun CharArray.toList(): List<Char> = __kkCharArrayToList(this)
