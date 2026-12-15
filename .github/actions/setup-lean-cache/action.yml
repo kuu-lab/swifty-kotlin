@@ -48,7 +48,6 @@ runs:
           Sources/LeanParser/.lake/build
           Sources/LeanParser/.lake/packages
           Sources/CompilerCore/LeanParserResources
-          Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
           Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
           Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean
           Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean
@@ -66,7 +65,6 @@ runs:
           Sources/LeanParser/.lake/build
           Sources/LeanParser/.lake/packages
           Sources/CompilerCore/LeanParserResources
-          Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
           Sources/CompilerCore/Parser/GeneratedLeanBindings.swift
           Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean
           Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean
