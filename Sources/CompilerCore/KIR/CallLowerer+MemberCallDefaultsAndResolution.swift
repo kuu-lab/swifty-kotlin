@@ -491,6 +491,15 @@ extension CallLowerer {
                 {
                     return collectionSize
                 }
+                if fallbackName == "firstNotNullOfOrNull",
+                   sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                   let declaredReceiver = sema.symbols.functionSignature(for: chosenCallee)?.receiverType,
+                   isGenericKotlinArrayType(
+                       sema.types.makeNonNullable(declaredReceiver), sema: sema, interner: interner
+                   ) {
+                    return interner.intern(externalLinkName)
+                }
                 if let collectionProperty = unresolvedCollectionMemberCallee(
                     memberName: fallback,
                     receiverType: receiverType,

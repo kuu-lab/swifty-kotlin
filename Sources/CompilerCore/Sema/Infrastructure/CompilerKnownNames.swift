@@ -1417,7 +1417,7 @@ package struct KnownCompilerNames {
         ].map { interner.intern($0) })
         arraySourceBackedNames = Set([
             "sliceArray", "reversedArray", "asList", "toTypedArray",
-            "asIterable", "sumOf", "joinToString",
+            "asIterable", "sumOf", "joinToString", "firstNotNullOfOrNull",
             "take", "takeLast", "takeWhile", "drop", "dropLast", "dropWhile", "slice",
             "elementAt", "elementAtOrNull", "elementAtOrElse", "getOrElse",
             "single", "singleOrNull", "random",
