@@ -1,5 +1,36 @@
 import ParserProofs.Maven
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Tests.MavenRequests
+
+open ParserProofs.MavenVersion
+open ParserProofs.MavenRequests
+
+private def request (parts : List Nat) (strict : Bool := false) : MRRequest :=
+  { parts := parts.map Part.number, strict }
+
+-- Without strict requests, the first request that attains the maximum wins.
+example : mrSelect #[request [1], request [2], request [2]] = some 1 := by decide
+
+-- A strict request wins even when an ordinary request is newer.
+example : mrSelect #[request [2], request [1] true] = some 1 := by decide
+
+-- Multiple strict requests use the first maximum inside the strict subsequence.
+example : mrSelect #[request [3], request [1] true, request [2] true, request [2] true] = some 2 := by
+  decide
+
+-- Comparison-equal requests keep distinct positions; the first one is selected.
+example : mrSelect #[request [1], request [1]] = some 0 := by decide
+example : mrSelect #[request [0], request [1], request [1]] = some 1 := by decide
+
+end ParserProofs.Tests.MavenRequests
+end
+
+section
 namespace ParserProofs.MavenVersion
 
 theorem qualifierRank_unknown (key : List UInt8) (unknown : qualifierRanks.lookup key = none) :
@@ -61,3 +92,4 @@ theorem compareVersion_eq (left right : List Part) :
       simp [compareVersion_cons, Ordering.then_eq_eq, comparePart_eq, ih]
 
 end ParserProofs.MavenVersion
+end
