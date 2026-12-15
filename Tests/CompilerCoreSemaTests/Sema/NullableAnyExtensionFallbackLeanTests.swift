@@ -8,15 +8,15 @@ struct NullableAnyExtensionFallbackLeanTests {
     @Test
     func leanDecisionRequiresTheNullableAnyExtensionFallbackShape() throws {
         func input(
-            isClassNameReceiver: UInt8 = 0,
-            safeCall: UInt8 = 0,
-            hasArguments: UInt8 = 0,
-            hasExplicitTypeArguments: UInt8 = 0,
-            isExplicitCall: UInt8 = 1,
-            hasInvisibleCandidates: UInt8 = 0,
-            receiverNullable: UInt8 = 1,
-            memberNameTag: UInt8 = 1,
-            hasApplicableNullableExtension: UInt8 = 0
+            isClassNameReceiver: Bool = false,
+            safeCall: Bool = false,
+            hasArguments: Bool = false,
+            hasExplicitTypeArguments: Bool = false,
+            isExplicitCall: Bool = true,
+            hasInvisibleCandidates: Bool = false,
+            receiverNullable: Bool = true,
+            memberName: LeanBindings.NullableAnyExtensionFallback.MemberName = .toString,
+            hasApplicableNullableExtension: Bool = false
         ) -> NullableAnyExtensionFallbackInput {
             NullableAnyExtensionFallbackInput(
                 isClassNameReceiver: isClassNameReceiver,
@@ -26,27 +26,27 @@ struct NullableAnyExtensionFallbackLeanTests {
                 isExplicitCall: isExplicitCall,
                 hasInvisibleCandidates: hasInvisibleCandidates,
                 receiverNullable: receiverNullable,
-                memberNameTag: memberNameTag,
+                memberName: memberName,
                 hasApplicableNullableExtension: hasApplicableNullableExtension
             )
         }
 
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input())?.tag == 1)
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input(memberNameTag: 2))?.tag == 2)
+        #expect(LeanParser.selectNullableAnyExtensionFallback(input())?.result == .stringResult)
+        #expect(LeanParser.selectNullableAnyExtensionFallback(input(memberName: .hashCode))?.result == .intResult)
 
         let rejectedInputs = [
-            input(isClassNameReceiver: 1),
-            input(safeCall: 1),
-            input(hasArguments: 1),
-            input(hasExplicitTypeArguments: 1),
-            input(isExplicitCall: 0),
-            input(hasInvisibleCandidates: 1),
-            input(receiverNullable: 0),
-            input(hasApplicableNullableExtension: 1),
-            input(memberNameTag: 0),
+            input(isClassNameReceiver: true),
+            input(safeCall: true),
+            input(hasArguments: true),
+            input(hasExplicitTypeArguments: true),
+            input(isExplicitCall: false),
+            input(hasInvisibleCandidates: true),
+            input(receiverNullable: false),
+            input(hasApplicableNullableExtension: true),
+            input(memberName: .other),
         ]
         for rejectedInput in rejectedInputs {
-            #expect(LeanParser.selectNullableAnyExtensionFallback(rejectedInput)?.tag == 0)
+            #expect(LeanParser.selectNullableAnyExtensionFallback(rejectedInput)?.result == .noFallback)
         }
     }
 

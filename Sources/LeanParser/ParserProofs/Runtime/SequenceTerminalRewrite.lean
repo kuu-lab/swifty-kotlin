@@ -6,15 +6,18 @@ open ParserProofs.SequenceTerminalRewrite
 
 structure Input where
   operation : UInt8
-  sequenceReceiver : UInt8
-  arrayReceiver : UInt8
-  rangeReceiver : UInt8
-  ulongRangeReceiver : UInt8
-  charRangeReceiver : UInt8
+  sequenceReceiver : Bool
+  arrayReceiver : Bool
+  rangeReceiver : Bool
+  ulongRangeReceiver : Bool
+  charRangeReceiver : Bool
   deriving DecidableEq
 
 structure Result where
-  plan : UInt8
+  action : ParserProofs.SequenceTerminalRewrite.Action
+  trackList : Bool
+  trackRange : Bool
+  trackCharRange : Bool
   deriving DecidableEq
 
 def operationOfCode (code : UInt8) : Operation :=
@@ -24,28 +27,20 @@ def operationOfCode (code : UInt8) : Operation :=
   | 3 => .asReversed
   | _ => .unknown
 
-def actionCode : ParserProofs.SequenceTerminalRewrite.Action → UInt8
-  | .none => 0
-  | .sequenceToList => 1
-  | .arrayToList => 2
-  | .rangeToList => 3
-  | .charRangeToList => 4
-  | .rangeReversed => 5
-
 -- @describe scalar
 def run (input : Input) : Result :=
   let result := ParserProofs.SequenceTerminalRewrite.plan (operationOfCode input.operation) {
-    sequenceReceiver := input.sequenceReceiver == 1
-    arrayReceiver := input.arrayReceiver == 1
-    rangeReceiver := input.rangeReceiver == 1
-    ulongRangeReceiver := input.ulongRangeReceiver == 1
-    charRangeReceiver := input.charRangeReceiver == 1
+    sequenceReceiver := input.sequenceReceiver
+    arrayReceiver := input.arrayReceiver
+    rangeReceiver := input.rangeReceiver
+    ulongRangeReceiver := input.ulongRangeReceiver
+    charRangeReceiver := input.charRangeReceiver
   }
   {
-    plan := actionCode result.action |||
-      ((if result.trackList then 8 else 0) : UInt8) |||
-      ((if result.trackRange then 16 else 0) : UInt8) |||
-      ((if result.trackCharRange then 32 else 0) : UInt8)
+    action := result.action
+    trackList := result.trackList
+    trackRange := result.trackRange
+    trackCharRange := result.trackCharRange
   }
 
 end ParserProofs.Runtime.SequenceTerminalRewrite

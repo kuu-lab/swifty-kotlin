@@ -4,21 +4,20 @@ namespace ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 
 structure Input where
   methodKind : UInt8
-  setterAvailable : UInt8
-  implementationReturnsString : UInt8
-  interfaceSignatureAvailable : UInt8
+  setterAvailable : Bool
+  implementationReturnsString : Bool
+  interfaceSignatureAvailable : Bool
 
 structure Result where
-  tag : UInt8
+  route : ParserProofs.PropertyReferenceInterfaceRegistration.Route
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  { tag := ParserProofs.PropertyReferenceInterfaceRegistration.routeTag
-      (ParserProofs.PropertyReferenceInterfaceRegistration.select {
-        methodKind := input.methodKind
-        setterAvailable := input.setterAvailable
-        implementationReturnsString := input.implementationReturnsString
-        interfaceSignatureAvailable := input.interfaceSignatureAvailable
-      }) }
+  ⟨ParserProofs.PropertyReferenceInterfaceRegistration.select {
+    methodKind := input.methodKind
+    setterAvailable := if input.setterAvailable then 1 else 0
+    implementationReturnsString := if input.implementationReturnsString then 1 else 0
+    interfaceSignatureAvailable := if input.interfaceSignatureAvailable then 1 else 0
+  }⟩
 
 end ParserProofs.Runtime.PropertyReferenceInterfaceRegistration

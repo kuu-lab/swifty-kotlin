@@ -1,26 +1,27 @@
 namespace ParserProofs.Runtime.JVMInlineBodyHeader
 
 structure Input where
-  isInline : UInt8
-  hasAnnotations : UInt8
-  hasContextReceivers : UInt8
-  hasDefaultArgument : UInt8
-  hasDirectAssignment : UInt8
+  isInline : Bool
+  hasAnnotations : Bool
+  hasContextReceivers : Bool
+  hasDefaultArgument : Bool
+  hasDirectAssignment : Bool
 
 structure Result where
-  eligible : UInt8
+  eligible : Bool
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  if input.isInline != 0 && input.hasAnnotations == 0 &&
-      input.hasContextReceivers == 0 && input.hasDefaultArgument == 0 &&
-      input.hasDirectAssignment == 0 then ⟨1⟩ else ⟨0⟩
+  ⟨input.isInline && !input.hasAnnotations &&
+      !input.hasContextReceivers && !input.hasDefaultArgument &&
+      !input.hasDirectAssignment⟩
 
 theorem eligible_iff (input : Input) :
-    (run input).eligible = 1 ↔
-      input.isInline ≠ 0 ∧ input.hasAnnotations = 0 ∧ input.hasContextReceivers = 0 ∧
-      input.hasDefaultArgument = 0 ∧ input.hasDirectAssignment = 0 := by
-  unfold run
-  split <;> simp_all [and_assoc]
+    (run input).eligible = true ↔
+      input.isInline = true ∧ input.hasAnnotations = false ∧ input.hasContextReceivers = false ∧
+      input.hasDefaultArgument = false ∧ input.hasDirectAssignment = false := by
+  cases input with
+  | mk i a c d da =>
+    cases i <;> cases a <;> cases c <;> cases d <;> cases da <;> decide
 
 end ParserProofs.Runtime.JVMInlineBodyHeader

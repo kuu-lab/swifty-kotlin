@@ -6,19 +6,19 @@ open ParserProofs.CollectionCallPropagation
 
 structure Input where
   operation : UInt8
-  listReceiver : UInt8
-  mapReceiver : UInt8
-  rangeReceiver : UInt8
+  listReceiver : Bool
+  mapReceiver : Bool
+  rangeReceiver : Bool
 
 structure Output where
-  addList : UInt8
-  addMap : UInt8
+  addList : Bool
+  addMap : Bool
 
 -- @describe scalar
 def run (input : Input) : Output :=
   let result := propagate (Operation.ofCode input.operation)
-    (input.listReceiver != 0) (input.mapReceiver != 0) (input.rangeReceiver != 0)
-  { addList := if result.addList then 1 else 0
-    addMap := if result.addMap then 1 else 0 }
+    input.listReceiver input.mapReceiver input.rangeReceiver
+  { addList := result.addList
+    addMap := result.addMap }
 
 end ParserProofs.Runtime.CollectionCallPropagation

@@ -310,10 +310,10 @@ struct SafeMemberCallPlannerTests {
     func directGeneratedBinding() {
         let scalar = SafeMemberCallScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        let input = SafeMemberCallInput(lateinitForm: 1, scopeFunction: 0, noArgs: 0, constCallee: 0, receiverNonNullable: 0)
-        #expect(scalar?.call(input)?.tag == 0)
-        let fallbackInput = SafeMemberCallInput(lateinitForm: 0, scopeFunction: 0, noArgs: 0, constCallee: 0, receiverNonNullable: 0)
-        #expect(scalar?.call(fallbackInput)?.tag == 3)
+        let input = SafeMemberCallInput(lateinitForm: true, scopeFunction: false, noArgs: false, constCallee: false, receiverNonNullable: false)
+        #expect(scalar?.call(input)?.strategy == .lateinitIsInitialized)
+        let fallbackInput = SafeMemberCallInput(lateinitForm: false, scopeFunction: false, noArgs: false, constCallee: false, receiverNonNullable: false)
+        #expect(scalar?.call(fallbackInput)?.strategy == .defaultDispatch)
     }
 
 }

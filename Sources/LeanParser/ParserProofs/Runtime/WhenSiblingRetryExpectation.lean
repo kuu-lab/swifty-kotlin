@@ -6,13 +6,13 @@ namespace ParserProofs.Runtime.WhenSiblingRetryExpectation
 
 structure Input where
   siblingCount : UInt64
-  includesCurrent : UInt8
+  includesCurrent : Bool
 
 structure Result where
   source : UInt8
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  ⟨expectation input.siblingCount.toNat (input.includesCurrent != 0)⟩
+  ⟨expectation input.siblingCount.toNat input.includesCurrent⟩
 
 end ParserProofs.Runtime.WhenSiblingRetryExpectation

@@ -4,13 +4,13 @@ Receiver precedence for implicit JVM member-property lowering.
 namespace ParserProofs.Runtime.JVMImplicitReceiverSelection
 
 structure Input where
-  localShadow : UInt8
-  specialJavaClass : UInt8
-  specialReceiverAvailable : UInt8
-  memberNameMatches : UInt8
-  contextualReceiverAvailable : UInt8
-  extensionReceiverAvailable : UInt8
-  thisReceiverAvailable : UInt8
+  localShadow : Bool
+  specialJavaClass : Bool
+  specialReceiverAvailable : Bool
+  memberNameMatches : Bool
+  contextualReceiverAvailable : Bool
+  extensionReceiverAvailable : Bool
+  thisReceiverAvailable : Bool
 
 structure Result where
   decision : UInt8
@@ -18,27 +18,27 @@ structure Result where
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  if input.localShadow == 1 then ⟨0⟩
-  else if input.specialJavaClass == 1 && input.specialReceiverAvailable == 1 then ⟨1⟩
-  else if input.memberNameMatches != 1 then ⟨0⟩
-  else if input.contextualReceiverAvailable == 1 then ⟨2⟩
-  else if input.extensionReceiverAvailable == 1 then ⟨3⟩
-  else if input.thisReceiverAvailable == 1 then ⟨4⟩
+  if input.localShadow then ⟨0⟩
+  else if input.specialJavaClass && input.specialReceiverAvailable then ⟨1⟩
+  else if !input.memberNameMatches then ⟨0⟩
+  else if input.contextualReceiverAvailable then ⟨2⟩
+  else if input.extensionReceiverAvailable then ⟨3⟩
+  else if input.thisReceiverAvailable then ⟨4⟩
   else ⟨5⟩
 
 theorem local_shadow_blocks_special_java_class :
-    run ⟨1, 1, 1, 1, 1, 1, 1⟩ = ⟨0⟩ := by decide
+    run ⟨true, true, true, true, true, true, true⟩ = ⟨0⟩ := by decide
 
 theorem contextual_precedes_extension_and_this :
-    run ⟨0, 0, 0, 1, 1, 1, 1⟩ = ⟨2⟩ := by decide
+    run ⟨false, false, false, true, true, true, true⟩ = ⟨2⟩ := by decide
 
 theorem extension_precedes_this :
-    run ⟨0, 0, 0, 1, 0, 1, 1⟩ = ⟨3⟩ := by decide
+    run ⟨false, false, false, true, false, true, true⟩ = ⟨3⟩ := by decide
 
 theorem this_is_last_fallback :
-    run ⟨0, 0, 0, 1, 0, 0, 1⟩ = ⟨4⟩ := by decide
+    run ⟨false, false, false, true, false, false, true⟩ = ⟨4⟩ := by decide
 
 theorem matching_member_without_receiver_is_reported :
-    run ⟨0, 0, 0, 1, 0, 0, 0⟩ = ⟨5⟩ := by decide
+    run ⟨false, false, false, true, false, false, false⟩ = ⟨5⟩ := by decide
 
 end ParserProofs.Runtime.JVMImplicitReceiverSelection

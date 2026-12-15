@@ -5,11 +5,11 @@ structure Input where
   receiver : UInt8
   argument : UInt8
   argumentCount : UInt64
-  isSpread : UInt8
+  isSpread : Bool
   label : UInt8
   declaration : UInt8
   nameCount : UInt64
-  isKotlinPackage : UInt8
+  isKotlinPackage : Bool
   member : UInt8
   owner : UInt8
 
@@ -23,12 +23,12 @@ private def isFloating (carrier : UInt8) : Bool :=
   carrier == 5 || carrier == 6
 
 private def acceptsArguments (input : Input) : Bool :=
-  input.argumentCount == 1 && input.isSpread == 0 &&
+  input.argumentCount == 1 && !input.isSpread &&
     (input.label == 0 || (input.operation == 1 && input.label == 1))
 
 private def acceptsSymbol (input : Input) : Bool :=
   input.declaration == 0 ||
-    (input.declaration == 1 && input.isKotlinPackage == 1 && input.member == input.operation &&
+    (input.declaration == 1 && input.isKotlinPackage && input.member == input.operation &&
       (input.nameCount == 2 || (input.nameCount == 3 && input.owner == input.receiver)))
 
 -- @describe scalar
@@ -54,7 +54,7 @@ theorem different_primitive_owner_rejected (input : Input)
 
 theorem floor_div_accepts_named_other (input : Input)
     (hOperation : input.operation = 1) (hCount : input.argumentCount = 1)
-    (hSpread : input.isSpread = 0) (hLabel : input.label = 1)
+    (hSpread : input.isSpread = false) (hLabel : input.label = 1)
     (hSymbol : acceptsSymbol input = true)
     (hReceiver : isSigned input.receiver = true) (hArgument : isSigned input.argument = true) :
     (run input).plan = 1 := by

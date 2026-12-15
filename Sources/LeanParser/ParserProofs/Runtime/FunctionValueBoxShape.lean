@@ -1,32 +1,31 @@
 namespace ParserProofs.Runtime.FunctionValueBoxShape
 
 structure ShapeInput where
-  boxIsSuspend : UInt8
-  expectedIsSuspend : UInt8
+  boxIsSuspend : Bool
+  expectedIsSuspend : Bool
   boxContextCount : UInt64
   expectedContextCount : UInt64
-  boxHasReceiver : UInt8
-  expectedHasReceiver : UInt8
+  boxHasReceiver : Bool
+  expectedHasReceiver : Bool
   boxParameterCount : UInt64
   expectedParameterCount : UInt64
 
 structure ShapeResult where
-  compatible : UInt8
+  compatible : Bool
 
 -- @describe scalar
 def run (input : ShapeInput) : ShapeResult :=
-  if input.boxIsSuspend == input.expectedIsSuspend &&
+  ⟨input.boxIsSuspend == input.expectedIsSuspend &&
      input.boxContextCount == input.expectedContextCount &&
      input.boxHasReceiver == input.expectedHasReceiver &&
-     input.boxParameterCount == input.expectedParameterCount then ⟨1⟩ else ⟨0⟩
+     input.boxParameterCount == input.expectedParameterCount⟩
 
 theorem matches_iff (input : ShapeInput) :
-    (run input).compatible = 1 ↔
+    (run input).compatible = true ↔
       input.boxIsSuspend = input.expectedIsSuspend ∧
       input.boxContextCount = input.expectedContextCount ∧
       input.boxHasReceiver = input.expectedHasReceiver ∧
       input.boxParameterCount = input.expectedParameterCount := by
   simp only [run, Bool.and_eq_true, beq_iff_eq, and_assoc]
-  split <;> simp_all
 
 end ParserProofs.Runtime.FunctionValueBoxShape

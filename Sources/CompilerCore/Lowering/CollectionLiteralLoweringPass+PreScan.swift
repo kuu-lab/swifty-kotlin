@@ -271,13 +271,13 @@ extension CollectionLiteralLoweringSupport {
         let facts = requireLeanResult(LeanParser.bindings?.scalars.collectionCallPropagation.call(
             CollectionCallPropagationInput(
                 operation: operation.rawValue,
-                listReceiver: state.listExprIDs.contains(source.rawValue) ? 1 : 0,
-                mapReceiver: state.mapExprIDs.contains(source.rawValue) ? 1 : 0,
-                rangeReceiver: state.rangeExprIDs.contains(source.rawValue) ? 1 : 0
+                listReceiver: state.listExprIDs.contains(source.rawValue),
+                mapReceiver: state.mapExprIDs.contains(source.rawValue),
+                rangeReceiver: state.rangeExprIDs.contains(source.rawValue)
             )
         ))
-        if facts.addList != 0 { state.listExprIDs.insert(result.rawValue) }
-        if facts.addMap != 0 { state.mapExprIDs.insert(result.rawValue) }
+        if facts.addList { state.listExprIDs.insert(result.rawValue) }
+        if facts.addMap { state.mapExprIDs.insert(result.rawValue) }
     }
 
     private func handleVirtualCallInstruction(

@@ -5,8 +5,6 @@ package enum LeanJVMMetadataFlags {
     private static let typeAliasBinding = JVMMetadataTypeAliasFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
     private static let parameterBinding = JVMMetadataParameterFlagsScalar(resolve: LeanParser.resolveFeatureSymbol)
 
-    private static func bit(_ value: Bool) -> UInt8 { value ? 1 : 0 }
-
     package static func method(
         _ method: JVMFunction,
         constructor: Bool = false,
@@ -15,19 +13,19 @@ package enum LeanJVMMetadataFlags {
     ) -> Int? {
         methodBinding?.call(JVMMetadataMethodFlagsInput(
             access: method.access ?? 0,
-            hasAccess: bit(method.access != nil),
-            isPrivate: bit(method.isPrivate),
-            isInternal: bit(method.isInternal),
-            isAbstract: bit(method.isAbstract),
-            hasAnnotations: bit(!method.annotations.isEmpty),
-            isOperator: bit(method.isOperator),
-            isInfix: bit(method.isInfix),
-            isInline: bit(method.isInline),
-            isSuspend: bit(method.isSuspend),
-            isConstructor: bit(constructor),
-            isSecondary: bit(method.isSecondaryConstructor),
-            isCustomAccessor: bit(customAccessor),
-            isInlineAccessor: bit(inlineAccessor)
+            hasAccess: method.access != nil,
+            isPrivate: method.isPrivate,
+            isInternal: method.isInternal,
+            isAbstract: method.isAbstract,
+            hasAnnotations: !method.annotations.isEmpty,
+            isOperator: method.isOperator,
+            isInfix: method.isInfix,
+            isInline: method.isInline,
+            isSuspend: method.isSuspend,
+            isConstructor: constructor,
+            isSecondary: method.isSecondaryConstructor,
+            isCustomAccessor: customAccessor,
+            isInlineAccessor: inlineAccessor
         )).map { Int($0.flags) }
     }
 
@@ -36,45 +34,45 @@ package enum LeanJVMMetadataFlags {
     ) -> (flags: Int, jvmFlags: Int)? {
         propertyBinding?.call(JVMMetadataPropertyFlagsInput(
             getterAccess: getter?.access ?? 0,
-            isPrivate: bit(property.modifiers.contains(.private)),
-            isProtected: bit(property.modifiers.contains(.protected)),
-            isInternal: bit(property.modifiers.contains(.internal)),
-            isGetterAbstract: bit(getter?.isAbstract == true),
-            isConst: bit(property.modifiers.contains(.const)),
-            hasAnnotationsMethod: bit(property.annotationsMethod != nil),
-            hasSetter: bit(hasSetter),
-            isLateinit: bit(property.modifiers.contains(.lateinit)),
-            hasDelegate: bit(property.delegateSymbol != nil),
-            isMovedFromInterfaceCompanion: bit(property.isMovedFromInterfaceCompanion)
+            isPrivate: property.modifiers.contains(.private),
+            isProtected: property.modifiers.contains(.protected),
+            isInternal: property.modifiers.contains(.internal),
+            isGetterAbstract: getter?.isAbstract == true,
+            isConst: property.modifiers.contains(.const),
+            hasAnnotationsMethod: property.annotationsMethod != nil,
+            hasSetter: hasSetter,
+            isLateinit: property.modifiers.contains(.lateinit),
+            hasDelegate: property.delegateSymbol != nil,
+            isMovedFromInterfaceCompanion: property.isMovedFromInterfaceCompanion
         )).map { (Int($0.flags), Int($0.jvmFlags)) }
     }
 
     package static func classDeclaration(_ type: JVMClass) -> (flags: Int, jvmFlags: Int)? {
         classBinding?.call(JVMMetadataClassFlagsInput(
             access: type.access,
-            isPrivate: bit(type.modifiers.contains(.private)),
-            isProtected: bit(type.modifiers.contains(.protected)),
-            isInternal: bit(type.modifiers.contains(.internal)),
-            isSealed: bit(type.isSealed),
-            isInterface: bit(type.isInterface),
-            hasAnnotations: bit(!type.annotations.isEmpty),
-            isValue: bit(type.isValue),
-            isFunInterface: bit(type.isFunInterface),
-            isData: bit(type.isData),
-            isInner: bit(type.isInner),
-            isCompanion: bit(type.isCompanion),
-            isObject: bit(type.isObject),
-            isEnum: bit(type.isEnum),
-            isAnnotation: bit(type.isAnnotation)
+            isPrivate: type.modifiers.contains(.private),
+            isProtected: type.modifiers.contains(.protected),
+            isInternal: type.modifiers.contains(.internal),
+            isSealed: type.isSealed,
+            isInterface: type.isInterface,
+            hasAnnotations: !type.annotations.isEmpty,
+            isValue: type.isValue,
+            isFunInterface: type.isFunInterface,
+            isData: type.isData,
+            isInner: type.isInner,
+            isCompanion: type.isCompanion,
+            isObject: type.isObject,
+            isEnum: type.isEnum,
+            isAnnotation: type.isAnnotation
         )).map { (Int($0.flags), Int($0.jvmFlags)) }
     }
 
     package static func typeAlias(_ alias: JVMTypeAlias) -> Int? {
         typeAliasBinding?.call(JVMMetadataTypeAliasFlagsInput(
-            isPrivate: bit(alias.modifiers.contains(.private)),
-            isProtected: bit(alias.modifiers.contains(.protected)),
-            isInternal: bit(alias.modifiers.contains(.internal)),
-            hasAnnotations: bit(!alias.annotations.isEmpty)
+            isPrivate: alias.modifiers.contains(.private),
+            isProtected: alias.modifiers.contains(.protected),
+            isInternal: alias.modifiers.contains(.internal),
+            hasAnnotations: !alias.annotations.isEmpty
         )).map { Int($0.flags) }
     }
 
@@ -82,9 +80,9 @@ package enum LeanJVMMetadataFlags {
         requiresNoinline: Bool, hasDefaultValue: Bool, hasAnnotations: Bool
     ) -> Int? {
         parameterBinding?.call(JVMMetadataParameterFlagsInput(
-            usesInlineModifier: bit(requiresNoinline),
-            hasDefaultValue: bit(hasDefaultValue),
-            hasAnnotations: bit(hasAnnotations)
+            usesInlineModifier: requiresNoinline,
+            hasDefaultValue: hasDefaultValue,
+            hasAnnotations: hasAnnotations
         )).map { Int($0.flags) }
     }
 }

@@ -1,16 +1,16 @@
 namespace ParserProofs.Runtime.JVMTailrecCandidate
 
 structure Input where
-  isSelfCall : UInt8
-  isExtension : UInt8
-  isSafeCall : UInt8
-  isMemberCall : UInt8
-  hasMethod : UInt8
-  receiverIsThis : UInt8
-  receiverBindingMatches : UInt8
+  isSelfCall : Bool
+  isExtension : Bool
+  isSafeCall : Bool
+  isMemberCall : Bool
+  hasMethod : Bool
+  receiverIsThis : Bool
+  receiverBindingMatches : Bool
 
 structure Result where
-  eligible : UInt8
+  eligible : Bool
 
 def eligible (isSelfCall isExtension isSafeCall isMemberCall hasMethod
     receiverIsThis receiverBindingMatches : Bool) : Bool :=
@@ -19,9 +19,9 @@ def eligible (isSelfCall isExtension isSafeCall isMemberCall hasMethod
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  ⟨if eligible (input.isSelfCall != 0) (input.isExtension != 0) (input.isSafeCall != 0)
-      (input.isMemberCall != 0) (input.hasMethod != 0) (input.receiverIsThis != 0)
-      (input.receiverBindingMatches != 0) then 1 else 0⟩
+  ⟨eligible input.isSelfCall input.isExtension input.isSafeCall
+      input.isMemberCall input.hasMethod input.receiverIsThis
+      input.receiverBindingMatches⟩
 
 theorem eligible_eq_ordered_checks (self extensionCall safe member method thisRef matching : Bool) :
     eligible self extensionCall safe member method thisRef matching =

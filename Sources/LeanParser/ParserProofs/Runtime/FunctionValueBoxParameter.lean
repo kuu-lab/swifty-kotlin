@@ -1,20 +1,19 @@
 namespace ParserProofs.Runtime.FunctionValueBoxParameter
 
 structure ParameterInput where
-  expectedIsErased : UInt8
+  expectedIsErased : Bool
   boxTypeID : UInt32
   expectedTypeID : UInt32
 
 structure ParameterResult where
-  compatible : UInt8
+  compatible : Bool
 
 -- @describe scalar
 def run (input : ParameterInput) : ParameterResult :=
-  if input.expectedIsErased != 0 || input.boxTypeID == input.expectedTypeID then ⟨1⟩ else ⟨0⟩
+  ⟨input.expectedIsErased || input.boxTypeID == input.expectedTypeID⟩
 
 theorem matches_iff (input : ParameterInput) :
-    (run input).compatible = 1 ↔ input.expectedIsErased ≠ 0 ∨ input.boxTypeID = input.expectedTypeID := by
-  unfold run
-  split <;> simp_all
+    (run input).compatible = true ↔ input.expectedIsErased = true ∨ input.boxTypeID = input.expectedTypeID := by
+  simp [run]
 
 end ParserProofs.Runtime.FunctionValueBoxParameter

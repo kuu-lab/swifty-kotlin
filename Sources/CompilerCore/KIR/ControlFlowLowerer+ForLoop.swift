@@ -429,18 +429,6 @@ extension ControlFlowLowerer {
 
     private static let intRangeOperandBinding = IntRangeOperandsScalar(resolve: LeanParser.resolveFeatureSymbol)
 
-    private enum IntRangeOperandSource: UInt8 {
-        case rangeValue = 0
-        case operands = 1
-        case readExternalLink = 2
-    }
-
-    private enum IntRangeExternalLink: UInt8 {
-        case unread = 0
-        case other = 1
-        case builtin = 2
-    }
-
     private func canLowerRangeToOperandsDirectly(
         exprID: ExprID,
         lhs: ExprID,
@@ -456,21 +444,21 @@ extension ControlFlowLowerer {
         let builtinName = [interner.intern("kotlin"), interner.intern("ranges"), interner.intern("rangeTo")]
         let hasResultClass = resolveClassTypeSymbol(exprType, sema: sema) != nil
 
-        func source(externalLink: IntRangeExternalLink) -> IntRangeOperandSource {
+        func source(
+            externalLink: LeanBindings.Runtime.IntRangeOperands.ExternalLink
+        ) -> LeanBindings.Runtime.IntRangeOperands.Source {
             let input = IntRangeOperandsInput(
-                hasResultClass: hasResultClass ? 1 : 0,
-                lhsIsInt: lhsType == sema.types.intType ? 1 : 0,
-                rhsIsInt: rhsType == sema.types.intType ? 1 : 0,
-                hasCallee: chosenCallee != .invalid ? 1 : 0,
-                hasBuiltinSymbol: symbolName == builtinName ? 1 : 0,
-                externalLink: externalLink.rawValue
+                hasResultClass: hasResultClass,
+                lhsIsInt: lhsType == sema.types.intType,
+                rhsIsInt: rhsType == sema.types.intType,
+                hasCallee: chosenCallee != .invalid,
+                hasBuiltinSymbol: symbolName == builtinName,
+                externalLink: externalLink
             )
-            guard let result = Self.intRangeOperandBinding?.call(input),
-                  let source = IntRangeOperandSource(rawValue: result.source)
-            else {
+            guard let result = Self.intRangeOperandBinding?.call(input) else {
                 preconditionFailure("Lean IntRange operand planner did not return a valid source")
             }
-            return source
+            return result.source
         }
 
         let plannedSource = source(externalLink: .unread)

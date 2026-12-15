@@ -51,10 +51,10 @@ struct EnumStdlibExpansionTests {
         LeanParser.enumStdlibExpansionPlan(EnumStdlibExpansionInput(
             stdlibKind: kind,
             argumentCount: argumentCount,
-            concreteEnumTypeArgument: concreteEnumTypeArgument,
-            hasCompanionTarget: hasCompanionTarget,
-            companionValueOfTarget: companionValueOfTarget,
-            enumValueOfTarget: enumValueOfTarget
+            concreteEnumTypeArgument: concreteEnumTypeArgument != 0,
+            hasCompanionTarget: hasCompanionTarget != 0,
+            companionValueOfTarget: companionValueOfTarget != 0,
+            enumValueOfTarget: enumValueOfTarget != 0
         ))
     }
 }

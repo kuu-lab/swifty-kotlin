@@ -1,24 +1,22 @@
 namespace ParserProofs.Runtime.FunctionValueBoxReturn
 
 structure ReturnInput where
-  boxIsNonNullValue : UInt8
+  boxIsNonNullValue : Bool
 
 structure ReturnResult where
-  compatibleWithoutBox : UInt8
-  compatibleWithBox : UInt8
+  compatibleWithoutBox : Bool
+  compatibleWithBox : Bool
 
 -- @describe scalar
 def run (input : ReturnInput) : ReturnResult :=
-  if input.boxIsNonNullValue != 0 then ⟨1, 0⟩ else ⟨1, 1⟩
+  ⟨true, !input.boxIsNonNullValue⟩
 
 theorem compatible_without_box (input : ReturnInput) :
-    (run input).compatibleWithoutBox = 1 := by
-  unfold run
-  split <;> rfl
+    (run input).compatibleWithoutBox = true := by
+  rfl
 
 theorem needs_adapter_with_box_iff (input : ReturnInput) :
-    (run input).compatibleWithBox = 0 ↔ input.boxIsNonNullValue ≠ 0 := by
-  unfold run
-  split <;> simp_all
+    (run input).compatibleWithBox = false ↔ input.boxIsNonNullValue = true := by
+  cases h : input.boxIsNonNullValue <;> simp [run, h]
 
 end ParserProofs.Runtime.FunctionValueBoxReturn

@@ -86,8 +86,8 @@ struct LubNullabilityPlannerTests {
     func directGeneratedBinding() {
         let scalar = LubNullabilityScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(LubNullabilityInput(anyMarked: 0, anyCapable: 0, baseCapable: 0))?.tag == 0)
-        #expect(scalar?.call(LubNullabilityInput(anyMarked: 1, anyCapable: 0, baseCapable: 0))?.tag == 1)
+        #expect(scalar?.call(LubNullabilityInput(anyMarked: false, anyCapable: false, baseCapable: false))?.decision == .plain)
+        #expect(scalar?.call(LubNullabilityInput(anyMarked: true, anyCapable: false, baseCapable: false))?.decision == .wrapped)
     }
 
     @Test("Planner keeps any-capable and base-capable in their own slots")

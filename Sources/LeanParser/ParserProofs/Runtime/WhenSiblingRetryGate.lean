@@ -5,13 +5,13 @@ open ParserProofs.WhenSiblingRetry
 namespace ParserProofs.Runtime.WhenSiblingRetryGate
 
 structure Input where
-  hasExpectedType : UInt8
+  hasExpectedType : Bool
 
 structure Result where
-  willPlan : UInt8
+  willPlan : Bool
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  ⟨if enabled (input.hasExpectedType != 0) then 1 else 0⟩
+  ⟨enabled input.hasExpectedType⟩
 
 end ParserProofs.Runtime.WhenSiblingRetryGate
