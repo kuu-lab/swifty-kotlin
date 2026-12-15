@@ -1800,6 +1800,31 @@ extension OverloadResolver {
         ))
     }
 
+    func canSolveReceiverConstraint(
+        signature: FunctionSignature,
+        actualReceiver: TypeID,
+        range: SourceRange,
+        typeSystem: TypeSystem
+    ) -> Bool {
+        let typeVarBySymbol = typeSystem.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        guard !containsTypeVariable(actualReceiver, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem) else {
+            return true
+        }
+        guard let constraints = buildReceiverConstraints(
+            signature: signature,
+            implicitReceiverType: actualReceiver,
+            explicitTypeArgs: [],
+            typeVarBySymbol: typeVarBySymbol,
+            range: range,
+            typeSystem: typeSystem
+        ) else { return false }
+        return ConstraintSolver().solve(
+            vars: usedTypeVariables(from: constraints),
+            constraints: constraints,
+            typeSystem: typeSystem
+        ).isSuccess
+    }
+
     private func buildReceiverConstraints(
         signature: FunctionSignature,
         implicitReceiverType: TypeID?,

@@ -8,22 +8,22 @@ structure TLRUnit where
 
 private def tlrAbsent : TLRUnit := { name := 0, occurrences := [] }
 
-private def tlrUnitAt (units : Array TLRUnit) (position : Nat) : TLRUnit :=
+def tlrUnitAt (units : Array TLRUnit) (position : Nat) : TLRUnit :=
   (units[position]?).getD tlrAbsent
 
-private def tlrAddEdge (graph : CoroutineReachability.Graph) (source target : Nat) :
+def tlrAddEdge (graph : CoroutineReachability.Graph) (source target : Nat) :
     CoroutineReachability.Graph :=
   let row := graph[source]?.getD []
   graph.setIfInBounds source (target :: row)
 
-private def tlrAddRoot (graph : CoroutineReachability.Graph) (nameCount name : Nat) :
+def tlrAddRoot (graph : CoroutineReachability.Graph) (nameCount name : Nat) :
     CoroutineReachability.Graph :=
   if name < nameCount then
     tlrAddEdge graph 0 (name + 1)
   else
     graph
 
-private def tlrAddOccurrence (graph : CoroutineReachability.Graph) (nameCount source occurrence : Nat) :
+def tlrAddOccurrence (graph : CoroutineReachability.Graph) (nameCount source occurrence : Nat) :
     CoroutineReachability.Graph :=
   if source < nameCount && occurrence < nameCount then
     tlrAddEdge graph (source + 1) (occurrence + 1)

@@ -798,8 +798,10 @@ public func __kk_context_get_dispatch(
         ) {
             return result
         }
-        let result = kk_context_get(contextRaw, keyRaw)
-        return result == 0 ? runtimeNullSentinelInt : result
+        guard let result = try runtimeSourceCoroutineContextElement(
+            for: keyRaw, in: resolveToCoroutineContext(contextRaw)
+        ), result != 0 else { return runtimeNullSentinelInt }
+        return result
     }
 }
 
@@ -1138,20 +1140,57 @@ private func runtimeCoroutineContextElementHandle(for keyRaw: Int, in ctx: Runti
     if let extra = ctx.extraElement(for: keyRaw) {
         return runtimeExtraElementGet(extra, key: keyRaw)
     }
+    return runtimeFixedCoroutineContextElement(for: keyRaw, in: ctx)
+        ?? runtimeLegacyDispatcherAlias(for: keyRaw, in: ctx)
+}
+
+/// CombinedContext walks elements right to left, querying each element with the
+/// requested key. The storage key alone cannot identify custom or polymorphic
+/// lookups. Keep the native representation and its fixed-key fast path.
+private func runtimeSourceCoroutineContextElement(for keyRaw: Int, in ctx: RuntimeCoroutineContext) throws -> Int? {
+    let fixedMatch = runtimeFixedCoroutineContextElement(for: keyRaw, in: ctx)
+    guard !ctx.extras.isEmpty else { return fixedMatch }
+    let members = ctx.memberElementPairs
+    for slot in ctx.elementOrder.reversed() {
+        guard let pair = ctx.elementPair(for: slot), members.contains(pair) else { continue }
+        if case .extra = slot {
+            var thrown = 0
+            let result = runtimeSourceInterfaceCall1(
+                pair.element, keyRaw,
+                interfaceTypeID: runtimeCoroutineContextElementInterfaceTypeID,
+                methodSlot: 0,
+                context: "CoroutineContext.Element.get",
+                outThrown: &thrown
+            )
+            if thrown != 0 { throw RuntimeThrownHandle(thrown) }
+            if let result {
+                if result != 0 && result != runtimeNullSentinelInt { return result }
+            } else if pair.key == keyRaw {
+                return pair.element
+            }
+        } else if fixedMatch == pair.element {
+            return fixedMatch
+        }
+    }
+    return fixedMatch ?? runtimeLegacyDispatcherAlias(for: keyRaw, in: ctx)
+}
+
+private func runtimeLegacyDispatcherAlias(for keyRaw: Int, in ctx: RuntimeCoroutineContext) -> Int? {
+    if keyRaw == runtimeContinuationInterceptorKeyRaw || keyRaw == runtimeCoroutineDispatcherKeyRaw {
+        return ctx.extraElement(for: runtimeContinuationInterceptorKeyRaw)
+    }
+    return nil
+}
+
+private func runtimeFixedCoroutineContextElement(for keyRaw: Int, in ctx: RuntimeCoroutineContext) -> Int? {
     if keyRaw == runtimeCoroutineNameKeyRaw {
         return ctx.name != nil ? ctx.nameHandleRaw : nil
     }
     if keyRaw == runtimeContinuationInterceptorKeyRaw || keyRaw == runtimeCoroutineDispatcherKeyRaw {
         let handle = ctx.dispatcherElementHandle
-        let dispatcherElement: Int? = handle != 0
+        return handle != 0
             ? (isDispatcherTag(handle) ? runtimeDispatcherObjectHandle(forTag: handle) : handle)
             : nil
-        if keyRaw == runtimeContinuationInterceptorKeyRaw {
-            return dispatcherElement ?? ctx.extraElement(for: runtimeContinuationInterceptorKeyRaw)
-        }
-        return dispatcherElement
-            ?? (ctx.extraElement(for: runtimeCoroutineDispatcherKeyRaw)
-                ?? ctx.extraElement(for: runtimeContinuationInterceptorKeyRaw))
     }
     if keyRaw == runtimeExceptionHandlerKeyRaw {
         return ctx.exceptionHandler.map {

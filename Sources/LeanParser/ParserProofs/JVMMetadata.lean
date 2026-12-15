@@ -544,17 +544,15 @@ private def asciiBytes (text : String) : JHBytes :=
 /-- Append the MD5 bit padding and the 64-bit little-endian bit length. -/
 def jhPad (bytes : JHBytes) : Array UInt8 := Id.run do
   let bitLength := UInt64.ofNat (bytes.length * 8)
-  let mut padded := bytes.toArray
-  padded := padded.push 128
-  while padded.size % 64 != 56 do
-    padded := padded.push 0
-  for i in [0:8] do
+  let zeroCount := (119 - bytes.length % 64) % 64
+  let mut padded := bytes.toArray.push 128 ++ Array.replicate zeroCount 0
+  for i in List.range 8 do
     padded := padded.push (((bitLength >>> UInt64.ofNat (i * 8)) &&& 255).toUInt8)
   return padded
 
 private def jhBlockWords (bytes : Array UInt8) (offset : Nat) : Array UInt32 := Id.run do
   let mut words : Array UInt32 := Array.replicate 16 0
-  for i in [0:16] do
+  for i in List.range 16 do
     let position := offset + 4 * i
     let word := bytes[position]!.toUInt32 |||
       (bytes[position + 1]!.toUInt32 <<< 8) |||
@@ -571,7 +569,7 @@ private def jhCompress (state : JHState) (words : Array UInt32) : JHState := Id.
   let mut b := state.b
   let mut c := state.c
   let mut d := state.d
-  for i in [0:64] do
+  for i in List.range 64 do
     let (f, g) :=
       if i < 16 then
         ((b &&& c) ||| ((~~~b) &&& d), i)
@@ -596,7 +594,7 @@ private def jhWordBytes (word : UInt32) : List UInt8 :=
 def jhDigest (input : JHBytes) : List UInt8 := Id.run do
   let padded := jhPad input
   let mut state := jhInitialState
-  for block in [0:padded.size / 64] do
+  for block in List.range (padded.size / 64) do
     state := jhCompress state (jhBlockWords padded (block * 64))
   return jhWordBytes state.a ++ jhWordBytes state.b ++ jhWordBytes state.c ++ jhWordBytes state.d
 
@@ -641,20 +639,20 @@ theorem jhMd5_empty_digest :
     jhDigest [] =
       [0xd4, 0x1d, 0x8c, 0xd9, 0x8f, 0x00, 0xb2, 0x04,
        0xe9, 0x80, 0x09, 0x98, 0xec, 0xf8, 0x42, 0x7e] := by
-  native_decide
+  decide +kernel
 
 theorem jhMd5_abc_digest :
     jhDigest (asciiBytes "abc") =
       [0x90, 0x01, 0x50, 0x98, 0x3c, 0xd2, 0x4f, 0xb0,
        0xd6, 0x96, 0x3f, 0x7d, 0x28, 0xe1, 0x7f, 0x72] := by
-  native_decide
+  decide +kernel
 
 theorem jhSuffix_empty_concrete :
     jhSuffix [] = asciiBytes "1B2M2Y8" := by
-  native_decide
+  decide +kernel
 
 theorem jhSuffix_unicode_concrete :
     jhSuffix (asciiBytes "é") = asciiBytes "Zt3Nl88" := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.JVMNameHash

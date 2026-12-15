@@ -228,15 +228,20 @@ theorem ordinary_wide_and_reserved_entries_are_copied :
 
 theorem duplicate_and_empty_entries_are_not_indexed :
     firstOccurrenceFlags [[3, 0, 0, 0, 1], [], [3, 0, 0, 0, 1], [1, 0, 1, 120]] =
-      [true, false, false, true] := by native_decide
+      [true, false, false, true] := by
+  simp [firstOccurrenceFlags]
 
 theorem dynamic_duplicates_share_first_placeholder_index :
     seedPlan [[17, 0, 0, 0, 1], [18, 0, 0, 0, 2]] =
-      some ([placeholderEntry, placeholderEntry], [true, false]) := by native_decide
+      some ([placeholderEntry, placeholderEntry], [true, false]) := by
+  simp [seedPlan, maximumPoolCount, seedEntries, seedEntry, isDynamicEntry,
+    dynamicConstantTag, invokeDynamicTag, firstOccurrenceFlags, placeholderEntry]
 
 theorem pool_count_limit_instance :
     seedPlan (List.replicate 65535 [3, 0, 0, 0, 0]) = none ∧
-    (seedPlan (List.replicate 65534 [3, 0, 0, 0, 0])).isSome := by native_decide
+    (seedPlan (List.replicate 65534 [3, 0, 0, 0, 0])).isSome := by
+  simp only [seedPlan, maximumPoolCount, List.length_replicate]
+  decide
 
 end ParserProofs.JVMConstantPoolSeeding
 

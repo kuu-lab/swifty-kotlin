@@ -53,3 +53,8 @@ public fun Char.isLowerCase(): Boolean = __charIsLowerCase(this.code)
 public fun Char.isTitleCase(): Boolean = __charUnicodeCategory(this.code) == CATEGORY_TITLECASE_LETTER
 
 public fun Char.isDefined(): Boolean = __charUnicodeCategory(this.code) != CATEGORY_UNASSIGNED
+
+public fun Char.isISOControl(): Boolean {
+    val code = this.code
+    return code <= 0x1F || (code >= 0x7F && code <= 0x9F)
+}
