@@ -56,6 +56,47 @@ extension JVMBackendTests {
         #expect(foreignConsumer.stderr.isEmpty)
     }
 
+    func runRuntimeParity(_ source: String, expected: String, mode: EmitMode) throws {
+        try withWorkspace { root in
+            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
+        }
+    }
+
+    func assertOwnStdlibOutput(
+        _ source: String,
+        expected: String,
+        mode: EmitMode = .jvmJar,
+        fileName: String = "Main.kt",
+        mainClass: String = "MainKt",
+        extraClasspath: [String] = [],
+        checkPrecompiledKotlinConsumer: Bool = false,
+        sourceLocation: Testing.SourceLocation = #_sourceLocation
+    ) throws {
+        let stdlib = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let cp = [stdlib.path] + extraClasspath
+            let (app, exit, diagnostics) = try m22Build(
+                root: root,
+                sources: [(fileName, source)],
+                name: mode == .jvmJar ? "app.jar" : "classes",
+                mode: mode,
+                classpath: cp
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))", sourceLocation: sourceLocation)
+            var consumers = [app]
+            if checkPrecompiledKotlinConsumer {
+                _ = try jvmTool("kotlinc", [fileName, "-d", "precompiled.jar"], root: root)
+                consumers.append(root.appendingPathComponent("precompiled.jar"))
+            }
+            for consumer in consumers {
+                let runCP = ([consumer.path] + cp).joined(separator: ":")
+                let run = try java(["-cp", runCP, mainClass])
+                #expect(run.stdout == expected, sourceLocation: sourceLocation)
+                #expect(run.stderr.isEmpty, sourceLocation: sourceLocation)
+            }
+        }
+    }
+
     func ownStdlibRuntime() throws -> URL {
         try JVMOwnStdlibCache.shared.library()
     }

@@ -171,6 +171,44 @@ class RuntimeArrayBox {
         }
     }
 
+    /// Raw element values of `range`, read under one lock (bulk CharArray paths).
+    func rawValues(in range: Range<Int>) -> [Int] {
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        if let bytes = storage.nativeBytes {
+            return range.map { Int(Int8(bitPattern: bytes[$0])) }
+        }
+        return storage.values[range].map(\.legacyRawValue)
+    }
+
+    /// Stores `raws` starting at `start` with one lock/GC bookkeeping pass,
+    /// instead of one `subscript` set (lock + GC record) per element.
+    func setRawValues<C: Collection>(_ raws: C, startingAt start: Int) where C.Element == Int {
+        guard !raws.isEmpty else { return }
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        var index = start
+        if let bytes = storage.nativeBytes {
+            for raw in raws {
+                bytes[index] = UInt8(truncatingIfNeeded: raw)
+                storage.values[index] = RuntimeValue(raw: raw, anyFallbackTag: storage.values[index].anyFallbackTag)
+                index += 1
+            }
+            return
+        }
+        runtimeStorage.withGCLock { state in
+            for raw in raws {
+                storage.values[index] = RuntimeValue(raw: raw, anyFallbackTag: storage.values[index].anyFallbackTag)
+                recordManagedHeapFieldLocked(index: index, state: &state)
+                index += 1
+            }
+            let owner = UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque())
+            if state.objectPointers.contains(owner) {
+                state.arrayStorageByOwner[owner] = ObjectIdentifier(storage)
+            }
+        }
+    }
+
     func nativeByteAddress(at index: Int) -> UnsafeMutablePointer<UInt8>? {
         storage.viewLock.lock()
         defer { storage.viewLock.unlock() }
