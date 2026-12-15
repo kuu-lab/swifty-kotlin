@@ -280,7 +280,7 @@ extension CallTypeChecker {
         {
             return nil
         }
-        if ["indexOf", "lastIndexOf", "subList"].contains(calleeStr),
+        if calleeStr == "subList",
            let listOwner = request.sema.symbols.lookupNominal(fqName: request.knownNames.kotlinCollectionsListFQName),
            driver.helpers.allNominalSymbols(of: receiverType, types: request.sema.types, symbols: request.sema.symbols).contains(where: {
                request.sema.types.isNominalSubtypeSymbol($0, of: listOwner)
@@ -288,7 +288,7 @@ extension CallTypeChecker {
         {
             return nil
         }
-        let isIterableIndexFamilyHOF = ["indexOf", "indexOfFirst", "indexOfLast"].contains(calleeStr)
+        let isIterableIndexFamilyHOF = ["indexOfFirst", "indexOfLast"].contains(calleeStr)
         if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
