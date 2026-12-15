@@ -241,9 +241,16 @@ extension CallTypeChecker {
               calleeName != launcherNames.async,
               calleeName != launcherNames.coroutineScope,
               calleeName != launcherNames.supervisorScope,
-              calleeName != launcherNames.suspendCoroutine,
-              calleeName != launcherNames.sequenceFn
+              calleeName != launcherNames.suspendCoroutine
         else { return nil }
+        // Only the standard sequence builder needs the yield scan and runtime
+        // entry ABI. A user declaration with the same name still infers its
+        // type variables from ordinary receiver calls, just like iterator.
+        if calleeName == launcherNames.sequenceFn,
+           receiverType == nil, candidateOverride == nil,
+           shouldUseBuilderDSLSpecialHandling(calleeName: calleeName, ctx: ctx, locals: locals) {
+            return nil
+        }
         let candidates = candidateOverride ?? ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
         if candidateOverride == nil {
             let importCandidates = explicitImportTopLevelFunctions(named: calleeName, ctx: ctx)

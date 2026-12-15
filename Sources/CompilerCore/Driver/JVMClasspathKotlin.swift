@@ -57,12 +57,12 @@ extension JVMClasspathIndex {
             sourceParamCount: UInt64(parameterCount),
             valueParamCount: UInt64(function.parameters.count),
             maskCount: UInt64(masks.count),
-            hasDefault: function.parameters.contains(where: \.hasDefault) ? 1 : 0,
-            isStatic: method.isStatic ? 1 : 0,
-            isSuspend: function.isSuspend ? 1 : 0,
-            hasAnnotation: method.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" } ? 1 : 0,
-            hasComposer: suffix.first?.referenceName == JVMCompose.composer ? 1 : 0,
-            masksAreInt: masks.allSatisfy { $0 == .int } ? 1 : 0
+            hasDefault: function.parameters.contains(where: \.hasDefault),
+            isStatic: method.isStatic,
+            isSuspend: function.isSuspend,
+            hasAnnotation: method.annotations.contains { $0.descriptor == "Landroidx/compose/runtime/Composable;" },
+            hasComposer: suffix.first?.referenceName == JVMCompose.composer,
+            masksAreInt: masks.allSatisfy { $0 == .int }
         ))
     }
 
