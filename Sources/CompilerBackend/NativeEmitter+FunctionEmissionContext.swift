@@ -52,6 +52,7 @@ extension NativeEmitter {
         var gcSafepointFunction: LLVMFunction?
         var gcRootFrameActive = false
         var stackTraceFrameEntered = false
+        var gcFrameStackTraceArguments: [LLVMCAPIBindings.LLVMValueRef]?
         var stackTraceLastFileName: String?
         var stackTraceLastLine: Int?
         var gcRootSlotsByExpression: [Int32: LLVMCAPIBindings.LLVMValueRef] = [:]

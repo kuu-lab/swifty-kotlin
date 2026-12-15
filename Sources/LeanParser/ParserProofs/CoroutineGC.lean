@@ -781,11 +781,11 @@ set_option warningAsError true
 namespace ParserProofs.GCFrameExitPlan
 
 -- A generated frame leaves through one runtime call (kk_gc_frame_exit) that
--- pops the shadow frame carrying its precise root slots, so the former
--- separate root-frame leave and shadow pop are a single event.
+-- pops the shadow frame carrying its precise root slots and its logical
+-- stack-trace entry, so root-frame leave, shadow pop and stack-trace exit are
+-- a single event.
 inductive FrameExitEvent where
   | frameExit
-  | stackTraceExit
   | returnValue
   deriving BEq, DecidableEq, Repr
 
@@ -795,7 +795,7 @@ structure FrameExitPlan where
   events : List FrameExitEvent
 
 def frameExitEvents : List FrameExitEvent :=
-  [.frameExit, .stackTraceExit, .returnValue]
+  [.frameExit, .returnValue]
 
 def plan (rootFrameInstalled handoffReturn exceptional : Bool) : FrameExitPlan :=
   let _ := exceptional
@@ -808,11 +808,6 @@ theorem events_shape (rootFrameInstalled handoffReturn exceptional : Bool) :
 
 theorem single_frame_exit (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).events.count .frameExit = 1 := rfl
-
-theorem frame_exit_before_stack_trace_exit (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .frameExit <
-      (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .stackTraceExit := by
-  decide +revert
 
 theorem frame_exit_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .frameExit <

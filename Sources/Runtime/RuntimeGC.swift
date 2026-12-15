@@ -42,6 +42,11 @@ final class GCShadowFrame {
     // (kk_gc_frame_enter) instead of a separate GCActiveFrameStack record.
     @exclusivity(unchecked) var rootSlots: UnsafeMutableRawPointer?
     @exclusivity(unchecked) var rootCount = 0
+    // The generated function's logical stack-trace entry; classNameRaw == 0
+    // means the frame carries none (runtime helper or untraced frame).
+    @exclusivity(unchecked) var stackTrace = RuntimeLogicalStackTraceFrame(
+        classNameRaw: 0, methodNameRaw: 0, fileNameRaw: 0, line: 0
+    )
 
     func clearReturnHandoffs(matching value: Int) {
         if returnHandoff == value {
@@ -60,6 +65,7 @@ final class GCShadowFrame {
         if !pendingReturnHandoffs.isEmpty { pendingReturnHandoffs.removeAll(keepingCapacity: true) }
         rootSlots = nil
         rootCount = 0
+        stackTrace.classNameRaw = 0
     }
 }
 
@@ -73,6 +79,7 @@ final class GCShadowFrameStack {
     // add a pending root whenever the leaving frame held its thread's only
     // root record; kk_gc_frame_exit keeps that condition via this count.
     @exclusivity(unchecked) private(set) var rootFrameCount = 0
+    @exclusivity(unchecked) private(set) var tracedFrameCount = 0
 
     var frames: ArraySlice<GCShadowFrame> { storage[..<depth] }
 
@@ -80,20 +87,41 @@ final class GCShadowFrameStack {
 
     func frame(at index: Int) -> GCShadowFrame { storage[index] }
 
-    func push(rootSlots: UnsafeMutableRawPointer? = nil, rootCount: Int = 0) {
+    func push(
+        rootSlots: UnsafeMutableRawPointer? = nil,
+        rootCount: Int = 0,
+        stackTrace: RuntimeLogicalStackTraceFrame? = nil
+    ) {
         if depth == storage.count { storage.append(GCShadowFrame()) }
+        let frame = storage[depth]
         if rootCount > 0, let rootSlots {
-            let frame = storage[depth]
             frame.rootSlots = rootSlots
             frame.rootCount = rootCount
             rootFrameCount += 1
         }
+        if let stackTrace, stackTrace.classNameRaw != 0 {
+            frame.stackTrace = stackTrace
+            tracedFrameCount += 1
+        }
         depth += 1
+    }
+
+    // Innermost frame carrying a stack-trace entry (frames pushed by runtime
+    // helpers carry none and may sit above it).
+    var topTracedFrame: GCShadowFrame? {
+        guard tracedFrameCount > 0 else { return nil }
+        var index = depth - 1
+        while index >= 0 {
+            if storage[index].stackTrace.classNameRaw != 0 { return storage[index] }
+            index -= 1
+        }
+        return nil
     }
 
     func pop() {
         depth -= 1
         if storage[depth].rootCount > 0 { rootFrameCount -= 1 }
+        if storage[depth].stackTrace.classNameRaw != 0 { tracedFrameCount -= 1 }
         storage[depth].resetForReuse()
         let spare = storage.count - depth
         if spare > Self.retainedSpareFrames {
@@ -106,15 +134,19 @@ final class GCActiveFrameStack {
     @exclusivity(unchecked) var records: [ActiveFrameRecord] = []
 }
 
-private final class RuntimeGCThreadFrameCache {
+final class RuntimeGCThreadFrameCache {
     @exclusivity(unchecked) var activeStack: GCActiveFrameStack?
     @exclusivity(unchecked) var shadowStack: GCShadowFrameStack?
+    // Entries pushed through the legacy kk_runtime_stack_trace_enter, each
+    // with the shadow stack's tracedFrameCount at push time so the logical
+    // trace can interleave them with frame-owned entries.
+    @exclusivity(unchecked) var legacyStackTrace: [(frame: RuntimeLogicalStackTraceFrame, tracedFramesBelow: Int)] = []
 }
 
 private let runtimeGCThreadFrameCacheKey = makePthreadKey()
 
 @inline(__always)
-private func runtimeGCThreadFrameCache() -> RuntimeGCThreadFrameCache {
+func runtimeGCThreadFrameCache() -> RuntimeGCThreadFrameCache {
     if let cached: RuntimeGCThreadFrameCache = pthreadGetValue(runtimeGCThreadFrameCacheKey) {
         return cached
     }
@@ -1357,20 +1389,40 @@ public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
 @_cdecl("kk_gc_shadow_push")
 @discardableResult
 public func kk_gc_shadow_push() -> Int {
-    runtimeGCShadowPush(rootSlots: nil, rootCount: 0)
+    runtimeGCShadowPush(rootSlots: nil, rootCount: 0, stackTrace: nil)
     return 0
 }
 
 // One entry call per generated function: enrols the mutator and pushes a
-// shadow frame that also carries the function's precise root slots. The slots
-// must already be zeroed (and hold the reference parameters) when this runs,
-// so the frame is never visible half-initialized.
+// shadow frame carrying the function's precise root slots and its logical
+// stack-trace entry (none when `classNameRaw` is 0). The slots must already be
+// zeroed (and hold the reference parameters) when this runs, so the frame is
+// never visible half-initialized.
+@_cdecl("kk_gc_frame_enter_traced")
+@discardableResult
+public func kk_gc_frame_enter_traced(
+    _ rootSlots: UnsafeMutableRawPointer?,
+    _ rootCount: Int,
+    _ classNameRaw: Int,
+    _ methodNameRaw: Int,
+    _ fileNameRaw: Int,
+    _ line: Int
+) -> Int {
+    runtimeGCSafepoints.enter()
+    runtimeGCShadowPush(
+        rootSlots: rootSlots,
+        rootCount: rootCount,
+        stackTrace: RuntimeLogicalStackTraceFrame(
+            classNameRaw: classNameRaw, methodNameRaw: methodNameRaw, fileNameRaw: fileNameRaw, line: max(0, line)
+        )
+    )
+    return 0
+}
+
 @_cdecl("kk_gc_frame_enter")
 @discardableResult
 public func kk_gc_frame_enter(_ rootSlots: UnsafeMutableRawPointer?, _ rootCount: Int) -> Int {
-    runtimeGCSafepoints.enter()
-    runtimeGCShadowPush(rootSlots: rootSlots, rootCount: rootCount)
-    return 0
+    kk_gc_frame_enter_traced(rootSlots, rootCount, 0, 0, 0, 0)
 }
 
 // One exit call per generated function: pops the frame entered by
@@ -1387,14 +1439,18 @@ public func kk_gc_frame_exit(_ result: Int, _ thrown: Int) -> Int {
     return 0
 }
 
-private func runtimeGCShadowPush(rootSlots: UnsafeMutableRawPointer?, rootCount: Int) {
+private func runtimeGCShadowPush(
+    rootSlots: UnsafeMutableRawPointer?,
+    rootCount: Int,
+    stackTrace: RuntimeLogicalStackTraceFrame?
+) {
     runtimeGCSafepoints.enterFrame()
     let cache = runtimeGCThreadFrameCache()
     if runtimeGCMutatorTLSState() > 0,
        let stack = cache.shadowStack,
        stack.depth > 0
     {
-        stack.push(rootSlots: rootSlots, rootCount: rootCount)
+        stack.push(rootSlots: rootSlots, rootCount: rootCount, stackTrace: stackTrace)
         return
     }
     let threadID = runtimeGCCurrentThreadID()
@@ -1407,7 +1463,7 @@ private func runtimeGCShadowPush(rootSlots: UnsafeMutableRawPointer?, rootCount:
             state.shadowFrames[threadID] = stack
         }
         cache.shadowStack = stack
-        stack.push(rootSlots: rootSlots, rootCount: rootCount)
+        stack.push(rootSlots: rootSlots, rootCount: rootCount, stackTrace: stackTrace)
     }
 }
 
@@ -1515,6 +1571,7 @@ func runtimeClearTransientReturnHandoffs() {
 @discardableResult
 public func kk_gc_shadow_pop(_ result: Int, _ thrown: Int) -> Int {
     runtimePopGCShadowFrame(result, thrown, preservingParentHandoffs: false)
+    return 0
 }
 
 // Native helper frames can run between a generated return and its caller's
@@ -1523,11 +1580,12 @@ public func kk_gc_shadow_pop(_ result: Int, _ thrown: Int) -> Int {
 @discardableResult
 func runtimePopNativeGCShadowFrame(_ result: Int, _ thrown: Int) -> Int {
     runtimePopGCShadowFrame(result, thrown, preservingParentHandoffs: true)
+    return 0
 }
 
 private func runtimePopGCShadowFrame(
     _ result: Int, _ thrown: Int, preservingParentHandoffs: Bool, pendingRoot: Int = 0
-) -> Int {
+) {
     if runtimeGCMutatorTLSState() > 0,
        let stack = runtimeGCThreadFrameCache().shadowStack,
        stack.depth > 1,
@@ -1553,7 +1611,7 @@ private func runtimePopGCShadowFrame(
             runtimeNoteTransientGCStateLocked()
         }
         runtimeGCSafepoints.leaveFrame()
-        return 0
+        return
     }
     let threadID = runtimeGCCurrentThreadID()
     runtimeStorage.withGCLock { state in
@@ -1591,7 +1649,6 @@ private func runtimePopGCShadowFrame(
         }
     }
     runtimeGCSafepoints.leaveFrame()
-    return 0
 }
 
 // RUNTIME-TEST-HOOK: GC-FRAME - Backend tests check generated frame balance.

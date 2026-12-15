@@ -71,6 +71,8 @@ struct RuntimeGCFrameEnterExitTests {
     @Test func abiSpecListsTheMergedFrameEntryPoints() throws {
         let enter = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_gc_frame_enter" })
         #expect(enter.parameters.map(\.type) == [.nullableOpaquePointer, .intptr])
+        let traced = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_gc_frame_enter_traced" })
+        #expect(traced.parameters.map(\.type) == [.nullableOpaquePointer, .intptr, .intptr, .intptr, .intptr, .intptr])
         let exit = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_gc_frame_exit" })
         #expect(exit.parameters.map(\.type) == [.intptr, .intptr])
     }
@@ -178,6 +180,57 @@ struct RuntimeGCFrameEnterExitTests {
             #expect(kk_weak_ref_get(firstWeak) == runtimeNullSentinelInt)
             #expect(kk_weak_ref_get(secondWeak) == runtimeNullSentinelInt)
         }
+    }
+
+    @Test func tracedFrameOwnsItsLogicalStackTraceEntry() {
+        let className = strdup("Traced")!
+        let methodName = strdup("call")!
+        let fileName = strdup("Traced.kt")!
+        defer { free(className); free(methodName); free(fileName) }
+        let classRaw = Int(bitPattern: className)
+        let methodRaw = Int(bitPattern: methodName)
+        let fileRaw = Int(bitPattern: fileName)
+        let before = runtimeCurrentLogicalStackTrace().count
+        kk_gc_frame_enter_traced(nil, 0, classRaw, methodRaw, fileRaw, 7)
+        kk_gc_frame_enter(nil, 0)
+        let inner = runtimeCurrentLogicalStackTrace()
+        #expect(inner.count == before + 1)
+        #expect(inner.first?.methodName == "call")
+        #expect(inner.first?.line == 7)
+        kk_gc_frame_exit(0, 0)
+        #expect(runtimeCurrentLogicalStackTrace().count == before + 1)
+        kk_gc_frame_exit(0, 0)
+        #expect(runtimeCurrentLogicalStackTrace().count == before)
+    }
+
+    @Test func legacyAndFrameOwnedStackTraceEntriesKeepCallOrder() {
+        let labels: [String] = ["Outer", "legacyMid", "Inner", "Mid.kt", "inner.kt", "outer"]
+        let names: [UnsafeMutablePointer<CChar>] = labels.map { label in label.withCString { strdup($0)! } }
+        defer { names.forEach { free($0) } }
+        let raw = names.map { Int(bitPattern: $0) }
+        let base = runtimeCurrentLogicalStackTrace().count
+        kk_gc_frame_enter_traced(nil, 0, raw[0], raw[5], raw[4], 1)
+        _ = kk_runtime_stack_trace_enter(raw[0], raw[1], raw[3], 2)
+        kk_gc_shadow_push()
+        kk_gc_frame_enter_traced(nil, 0, raw[2], raw[2], raw[4], 3)
+        _ = kk_runtime_stack_trace_set_location(raw[4], 30)
+        var trace = runtimeCurrentLogicalStackTrace()
+        #expect(trace.count == base + 3)
+        #expect(trace.prefix(3).map(\.methodName) == ["Inner", "legacyMid", "outer"])
+        #expect(trace.first?.line == 30)
+        kk_gc_frame_exit(0, 0)
+        _ = kk_runtime_stack_trace_set_location(raw[3], 20)
+        trace = runtimeCurrentLogicalStackTrace()
+        #expect(trace.prefix(2).map(\.methodName) == ["legacyMid", "outer"])
+        #expect(trace.first?.line == 20)
+        kk_gc_shadow_pop(0, 0)
+        _ = kk_runtime_stack_trace_exit()
+        _ = kk_runtime_stack_trace_set_location(raw[4], 10)
+        trace = runtimeCurrentLogicalStackTrace()
+        #expect(trace.count == base + 1)
+        #expect(trace.first?.line == 10)
+        kk_gc_frame_exit(0, 0)
+        #expect(runtimeCurrentLogicalStackTrace().count == base)
     }
 
     @Test func mergedAndLegacyFramesInterleaveWithBalancedDepth() {

@@ -48,26 +48,15 @@ extension NativeEmitter {
 
 extension NativeEmitter.FunctionEmissionContext {
 
-    func emitRuntimeStackTraceEnter() {
-        guard let enterFunction = declareExternalFunction(
-            named: "kk_runtime_stack_trace_enter",
-            argumentCount: 4,
-            appendThrownChannel: false
-        ),
-              let className = stackTraceStringPointer(stackTraceMetadata.className, suffix: "class"),
+    func prepareRuntimeStackTraceEntry() {
+        guard let className = stackTraceStringPointer(stackTraceMetadata.className, suffix: "class"),
               let methodName = stackTraceStringPointer(stackTraceMetadata.methodName, suffix: "method"),
               let fileName = stackTraceStringPointer(stackTraceMetadata.initialFileName, suffix: "file"),
               let line = bindings.constInt(int64Type, value: UInt64(max(0, stackTraceMetadata.initialLine)))
         else {
             return
         }
-        _ = bindings.buildCall(
-            builder,
-            functionType: enterFunction.type,
-            callee: enterFunction.value,
-            arguments: [className, methodName, fileName, line],
-            name: nameCounter.nextName("stack_trace_enter_")
-        )
+        gcFrameStackTraceArguments = [className, methodName, fileName, line]
         stackTraceFrameEntered = true
     }
 
@@ -94,25 +83,6 @@ extension NativeEmitter.FunctionEmissionContext {
         )
         stackTraceLastFileName = fileName
         stackTraceLastLine = line
-    }
-
-    func emitRuntimeStackTraceExit() {
-        guard stackTraceFrameEntered,
-              let exitFunction = declareExternalFunction(
-                  named: "kk_runtime_stack_trace_exit",
-                  argumentCount: 0,
-                  appendThrownChannel: false
-              )
-        else {
-            return
-        }
-        _ = bindings.buildCall(
-            builder,
-            functionType: exitFunction.type,
-            callee: exitFunction.value,
-            arguments: [],
-            name: nameCounter.nextName("stack_trace_exit_")
-        )
     }
 
     private func stackTraceStringPointer(
@@ -350,13 +320,15 @@ extension NativeEmitter.FunctionEmissionContext {
         )
 
         storeOutThrownIfNonNull(zeroValue, suffix: "entry")
-        emitRuntimeStackTraceEnter()
-        emitStackOverflowGuard()
+        prepareRuntimeStackTraceEntry()
         try prepareGCSafepoints()
         // Root slots are only stack memory until kk_gc_frame_enter enrols the
-        // mutator and publishes them together.
+        // mutator and publishes them together. The frame (and its stack-trace
+        // entry) is entered before the overflow check so a StackOverflowError
+        // still records the overflowing frame.
         try prepareGCRootFrame(allocaBuilder: allocaBuilder)
         try emitGCFrameEnter()
+        emitStackOverflowGuard()
         emitGCShadowParameterRoots()
 
         if usesRuntimeCallbackRawABI {
