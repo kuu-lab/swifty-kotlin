@@ -83,12 +83,10 @@ public enum CodeActionFeature {
         analysis: Analyzer.Analysis
     ) -> [DiagnosticCodeAction]? {
         let explicit = diagnostic.codeActions.filter { !$0.edits.isEmpty }
-        if !explicit.isEmpty {
+        switch LeanLSPCodeActionSourceRoute.select(code: diagnostic.code, hasExplicitEdits: !explicit.isEmpty) {
+        case .explicitEdits:
             return explicit
-        }
-
-        switch diagnostic.code {
-        case "KSWIFTK-SEMA-OVERRIDE":
+        case .insertOverride:
             guard let editRange = declarationModifierInsertionRange(
                 for: diagnostic,
                 analysis: analysis
@@ -100,7 +98,7 @@ public enum CodeActionFeature {
                 edits: [DiagnosticTextEdit(range: editRange, newText: "override ")]
             )]
 
-        case "KSWIFTK-SEMA-0080":
+        case .removeConst:
             guard let editRange = constModifierRemovalRange(
                 for: diagnostic,
                 analysis: analysis
@@ -112,7 +110,7 @@ public enum CodeActionFeature {
                 edits: [DiagnosticTextEdit(range: editRange, newText: "")]
             )]
 
-        default:
+        case .none:
             return nil
         }
     }
