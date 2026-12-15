@@ -719,7 +719,7 @@ theorem compareToken_refl (token : VToken) : compareToken token token = 0 := by
 
 theorem compareTokens_refl (tokens : List VToken) : compareTokens tokens tokens = 0 := by
   induction tokens with
-  | nil => simp [compareTokens]
+  | nil => simp [compareTokens, compareTrailingRight]
   | cons t rest ih =>
     simp [compareTokens, compareToken_refl, ih]
 
