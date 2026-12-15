@@ -358,14 +358,14 @@ struct DeclarationPositionValidator {
 
         if modifiers.contains(.const) {
             let plan = LeanParser.constPropertyPosition(site: site, isVar: decl.isVar)
-            if plan.invalidPosition != 0 {
+            if plan.invalidPosition {
                 diagnostics?.error(
                     "KSWIFTK-SEMA-0403",
                     "const 'val' is only allowed on top level, in named objects, in companion objects or companion blocks.",
                     range: decl.range
                 )
             }
-            if plan.mutableProperty != 0 {
+            if plan.mutableProperty {
                 emitNotApplicable("const", to: "vars", range: decl.range)
             }
         }
@@ -1340,52 +1340,68 @@ struct DeclarationPositionValidator {
         }
     }
 
-    private func propertyTargetName(decl: PropertyDecl, site: OwnerSite) -> String {
-        if case .function = site {
-            return "local variable"
-        }
-        let base = if case .file = site { "top level property" } else { "member property" }
-        if decl.delegateExpression != nil {
-            return "\(base) with delegate"
-        }
-        return propertyIsFieldless(decl, site: site)
-            ? "\(base) without backing field or delegate"
-            : "\(base) with backing field"
-    }
+    private static let propertyModifierTarget = PropertyModifierTargetScalar(resolve: LeanParser.resolveFeatureSymbol)
 
-    private func propertyIsFieldless(_ decl: PropertyDecl, site: OwnerSite) -> Bool {
-        if decl.modifiers.contains(.abstract) || decl.modifiers.contains(.expect) {
-            return true
+    private func propertyTargetName(decl: PropertyDecl, site: OwnerSite) -> String {
+        let inInterface = if case .nominal(let owner) = site { owner.kind == .interface } else { false }
+        func select(getterUsesField: Bool?) -> LeanBindings.Runtime.PropertyModifierTarget.Target {
+            let input = PropertyModifierTargetInput(
+                isLocal: site == .function,
+                hasDelegate: decl.delegateExpression != nil,
+                isAbstract: decl.modifiers.contains(.abstract),
+                isExpect: decl.modifiers.contains(.expect),
+                inInterface: inInterface,
+                isMutable: decl.isVar,
+                hasInitializer: decl.initializer != nil,
+                hasExplicitField: decl.explicitBackingField != nil,
+                hasType: decl.type != nil,
+                getterHasBody: accessorHasBody(decl.getter),
+                getterUsesField: getterUsesField
+            )
+            return requireLeanResult(Self.propertyModifierTarget?.call(input)).target
         }
-        if case .nominal(let nominal) = site, nominal.kind == .interface {
-            return true
+
+        let initial = select(getterUsesField: nil)
+        let target = initial == .inspectGetter
+            ? select(getterUsesField: accessorUsesBackingField(decl.getter))
+            : initial
+        let base = site == .file ? "top level property" : "member property"
+        return switch target {
+        case .localVariable: "local variable"
+        case .delegated: "\(base) with delegate"
+        case .fieldless: "\(base) without backing field or delegate"
+        case .backed: "\(base) with backing field"
+        case .inspectGetter: preconditionFailure("Lean requested a second getter inspection")
         }
-        if decl.isVar {
-            return false
-        }
-        if decl.initializer != nil || decl.explicitBackingField != nil {
-            return false
-        }
-        let getterResolvesField = decl.type != nil && accessorUsesBackingField(decl.getter)
-        return accessorHasBody(decl.getter) && !getterResolvesField
     }
 
     static func isLegalOperatorName(_ name: String) -> Bool {
-        if legalOperatorNames.contains(name) {
-            return true
-        }
-        return isLegalComponentName(name)
+        name == "of" || operatorConvention(name) != nil
     }
 
-    private static let legalOperatorNames: Set<String> = [
-        "unaryPlus", "unaryMinus", "not", "inv", "inc", "dec",
-        "plus", "minus", "times", "div", "rem",
-        "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign",
-        "rangeTo", "rangeUntil", "contains",
-        "get", "set", "invoke", "iterator", "next", "hasNext",
-        "compareTo", "equals", "provideDelegate", "getValue", "setValue",
-        "of",
-    ]
+    private static func operatorConvention(_ name: String) -> LeanBindings.Runtime.OperatorEligibility.Convention? {
+        switch name {
+        case "get": .indexedGet
+        case "set": .indexedSet
+        case "getValue": .getValue
+        case "setValue": .setValue
+        case "provideDelegate": .provideDelegate
+        case "invoke": .invoke
+        case "inc": .increment
+        case "dec": .decrement
+        case "equals": .equals
+        case "iterator", "next", "hasNext", "unaryPlus", "unaryMinus", "not", "inv":
+            .unary
+        case "contains", "rangeTo", "rangeUntil", "compareTo",
+             "plus", "minus", "times", "div", "rem",
+             "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign":
+            .binary
+        default:
+            isLegalComponentName(name) ? .unary : nil
+        }
+    }
+
+    private static let operatorEligibility = OperatorEligibilityScalar(resolve: LeanParser.resolveFeatureSymbol)
 
     static func operatorEligibilityViolation(
         name: String,
@@ -1400,52 +1416,38 @@ struct DeclarationPositionValidator {
                 ? "must be a member of companion"
                 : nil
         }
-        guard let rules = operatorEligibilityRules(for: name) else {
+        guard let convention = operatorConvention(name) else {
             return nil
         }
-        for rule in rules {
-            if let violation = rule.violation(
-                isMember: isMember,
-                isExtension: isExtension,
-                isSuspend: isSuspend,
-                valueParams: valueParams
-            ) {
-                return violation
-            }
-        }
-        return nil
-    }
-
-    private static func operatorEligibilityRules(for name: String) -> [OperatorEligibilityRule]? {
-        switch name {
-        case "get":
-            [.memberOrExtension, .atLeast(1)]
-        case "set":
-            [.memberOrExtension, .atLeast(2), .lastParamNoDefaultOrVararg]
-        case "getValue":
-            [.memberOrExtension, .noDefaultAndVarargs, .atLeast(2), .atMost(2), .nonSuspend]
-        case "setValue":
-            [.memberOrExtension, .noDefaultAndVarargs, .atLeast(3), .atMost(3), .nonSuspend]
-        case "provideDelegate":
-            [.memberOrExtension, .noDefaultAndVarargs, .exactly(2), .nonSuspend]
-        case "invoke":
-            [.memberOrExtension]
-        case "contains":
-            [.memberOrExtension, .singleParam, .noDefaultAndVarargs]
-        case "iterator", "next", "hasNext":
-            [.memberOrExtension, .noParams]
-        case "rangeTo", "rangeUntil", "compareTo",
-             "plus", "minus", "times", "div", "rem",
-             "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign":
-            [.memberOrExtension, .singleParam, .noDefaultAndVarargs]
-        case "unaryPlus", "unaryMinus", "not", "inv":
-            [.memberOrExtension, .noParams]
-        case "inc", "dec":
-            [.memberOrExtension]
-        case "equals":
-            [.member, .overridesAnyEquals]
-        default:
-            isLegalComponentName(name) ? [.memberOrExtension, .noParams] : nil
+        let input = OperatorEligibilityInput(
+            convention: convention,
+            isMember: isMember,
+            isExtension: isExtension,
+            isSuspend: isSuspend,
+            paramCount: UInt64(valueParams.count),
+            firstDefault: UInt64(valueParams.firstIndex(where: \.hasDefaultValue) ?? valueParams.endIndex),
+            firstVararg: UInt64(valueParams.firstIndex(where: \.isVararg) ?? valueParams.endIndex),
+            lastHasDefault: valueParams.last?.hasDefaultValue == true,
+            lastIsVararg: valueParams.last?.isVararg == true
+        )
+        let result = requireLeanResult(operatorEligibility?.call(input))
+        return switch result.violation {
+        case nil: nil
+        case .needsMemberOrExtension: "must be a member or an extension function"
+        case .needsMember: "must be a member function"
+        case .noParams: "must have no value parameters"
+        case .singleParam: "must have a single value parameter"
+        case .atLeastOne: "must have at least 1 value parameter"
+        case .atLeastTwo: "must have at least 2 value parameters"
+        case .atLeastThree: "must have at least 3 value parameters"
+        case .atMostTwo: "must have at most 2 value parameters"
+        case .atMostThree: "must have at most 3 value parameters"
+        case .exactlyTwo: "must have exactly 2 value parameters"
+        case .defaultValue: "must not have parameters with default values"
+        case .vararg: "must not have varargs"
+        case .invalidLast: "last parameter must not have a default value or be a vararg"
+        case .suspendFunction: "must not be suspend"
+        case .overridesAnyEquals: "must override 'equals()' in Any"
         }
     }
 
@@ -1455,67 +1457,6 @@ struct DeclarationPositionValidator {
         }
         let suffix = name.dropFirst("component".count)
         return !suffix.isEmpty && suffix.allSatisfy { ("0" ... "9").contains($0) }
-    }
-
-    enum OperatorEligibilityRule {
-        case memberOrExtension
-        case member
-        case noParams
-        case singleParam
-        case atLeast(Int)
-        case atMost(Int)
-        case exactly(Int)
-        case noDefaultAndVarargs
-        case lastParamNoDefaultOrVararg
-        case nonSuspend
-        case overridesAnyEquals
-
-        func violation(
-            isMember: Bool,
-            isExtension: Bool,
-            isSuspend: Bool,
-            valueParams: [ValueParamDecl]
-        ) -> String? {
-            switch self {
-            case .memberOrExtension:
-                return (isMember || isExtension) ? nil : "must be a member or an extension function"
-            case .member:
-                return isMember ? nil : "must be a member function"
-            case .noParams:
-                return valueParams.isEmpty ? nil : "must have no value parameters"
-            case .singleParam:
-                return valueParams.count == 1 ? nil : "must have a single value parameter"
-            case .atLeast(let minimum):
-                return valueParams.count >= minimum
-                    ? nil
-                    : "must have at least \(minimum) value parameter" + (minimum > 1 ? "s" : "")
-            case .atMost(let maximum):
-                return valueParams.count <= maximum
-                    ? nil
-                    : "must have at most \(maximum) value parameter" + (maximum > 1 ? "s" : "")
-            case .exactly(let count):
-                return valueParams.count == count ? nil : "must have exactly \(count) value parameters"
-            case .noDefaultAndVarargs:
-                for param in valueParams {
-                    if param.hasDefaultValue {
-                        return "must not have parameters with default values"
-                    }
-                    if param.isVararg {
-                        return "must not have varargs"
-                    }
-                }
-                return nil
-            case .lastParamNoDefaultOrVararg:
-                if let last = valueParams.last, last.hasDefaultValue || last.isVararg {
-                    return "last parameter must not have a default value or be a vararg"
-                }
-                return nil
-            case .nonSuspend:
-                return isSuspend ? "must not be suspend" : nil
-            case .overridesAnyEquals:
-                return valueParams.count == 1 ? nil : "must override 'equals()' in Any"
-            }
-        }
     }
 
     private static func memberSiteInvalidModifiers(_ site: OwnerSite) -> Modifiers {

@@ -74,7 +74,7 @@ import Testing
 
     @Test func rejectsEachAmbiguousSuperCallWithoutCascadingErrors() throws {
         let ctx = try Self.rejected.get()
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == Self.rejectSources.count, "Unexpected diagnostics: \(errors.map(\.message))")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0056" })
         #expect(errors.allSatisfy { $0.message.contains("super<Foo>") })
@@ -277,7 +277,7 @@ struct SupertypeConstructorCallValidationTests {
                 constructor(x: Int) : super()
             }
             """)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0474" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0474")
         #expect(diagnostics.count == 1, "expected one impossible-initialization diagnostic: \(ctx.diagnostics.diagnostics)")
         #expect(
             diagnostics.first?.message
@@ -295,7 +295,7 @@ struct SupertypeConstructorCallValidationTests {
                 }
             }
             """)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0474" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0474")
         #expect(diagnostics.count == 1, "expected one impossible-initialization diagnostic: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -325,7 +325,7 @@ struct SupertypeConstructorCallValidationTests {
                 constructor(x: Int)
             }
             """)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0474" }, "\(errors)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0481" }, "\(errors)")
     }
@@ -351,7 +351,7 @@ struct SupertypeConstructorCallValidationTests {
                 }
             }
             """)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0474" || $0.code == "KSWIFTK-SEMA-0481" || $0.code == "KSWIFTK-SEMA-0482" },
             "legal supertype forms must not emit constructor-call diagnostics: \(errors)"
@@ -366,7 +366,7 @@ struct SupertypeConstructorCallValidationTests {
             interface IFoo
             class A : IFoo()
             """)
-        let diagnostics = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0481" }
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0481")
         #expect(diagnostics.count == 1, "expected one no-constructor diagnostic: \(ctx.diagnostics.diagnostics)")
         #expect(diagnostics.first?.message == "this type does not have a constructor.")
         // A class with an implicit primary constructor does not earn the
@@ -383,7 +383,7 @@ struct SupertypeConstructorCallValidationTests {
             interface IFoo
             interface I : IFoo()
             """)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0482" }, "\(errors)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0481" }, "\(errors)")
         // Interfaces never have a primary constructor, but kotlinc reports
@@ -401,7 +401,7 @@ struct SupertypeConstructorCallValidationTests {
             open class Sup
             interface J : Sup()
             """)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0438" }, "\(errors)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0482" }, "\(errors)")
         // `Sup` is a class, so the no-constructor diagnostic does not apply.
@@ -457,7 +457,7 @@ struct SupertypeConstructorCallValidationTests {
             interface IFoo
             expect interface IE : IFoo()
             """)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0482" }, "\(errors)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0481" }, "\(errors)")
         #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0475" }, "\(errors)")
@@ -478,7 +478,7 @@ struct SupertypeConstructorCallValidationTests {
             class C : IFoo
             fun g(): IFoo = object : IFoo {}
             """)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             !errors.contains { $0.code == "KSWIFTK-SEMA-0481" || $0.code == "KSWIFTK-SEMA-0482" },
             "legal interface forms must not emit constructor-call diagnostics: \(errors)"

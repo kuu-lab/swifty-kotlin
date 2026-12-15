@@ -139,7 +139,7 @@ struct GenericFunctionValueOverloadResolutionTests {
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: false)
             try runSema(ctx)
 
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1, "Expected ambiguity: \(errors)")
             #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "Unexpected no-viable-overload cascade: \(errors)")
             let ast = try #require(ctx.ast)
@@ -300,7 +300,7 @@ struct GenericNullableStringUpperBoundOperatorTests {
             fun <T : Number?> unrefinedMember(value: T): Int = value.toInt()
             """, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], emit: useArtifact ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: useArtifact)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected only the unrelated operator and unrefined member to fail: \(errors)")
         #expect(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-0002" }, "\(errors)")
 

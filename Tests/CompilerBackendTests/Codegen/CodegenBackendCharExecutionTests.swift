@@ -31,31 +31,51 @@ struct CodegenBackendCharExecutionTests {
         )
     }
 
-    @Test
-    func testCodegenCharIsISOControlBoundaries() throws {
+    @Test(arguments: [false, true])
+    func testCodegenCharIsISOControlBoundaries(useArtifact: Bool) throws {
         let source = """
+        fun classify(c: Char): Boolean = c.isISOControl()
+
         fun main() {
-            println('\\u001f'.isISOControl())
-            println(' '.isISOControl())
-            println('\\u007f'.isISOControl())
-            println('\\u009f'.isISOControl())
-            println('\\u00a0'.isISOControl())
+            println(classify('\\u0000'))
+            println(classify('\\u001f'))
+            println(classify(' '))
+            println(classify('\\u007e'))
+            println(classify('\\u007f'))
+            println(classify('\\u009f'))
+            println(classify('\\u00a0'))
+            println(classify('\\ud800'))
+            println(classify('\\uffff'))
         }
         """
 
         try assertKotlinOutput(
             source,
             moduleName: "CharIsISOControlExecution",
-            expected:
-                """
-                true
-                false
-                true
-                true
-                false
-                """
-                + "\n"
+            expected: "true\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\nfalse\nfalse\n",
+            allowDefaultStdlibLibrary: useArtifact,
+            prepareTestStdlibCache: useArtifact
         )
+    }
+
+    @Test
+    func testCharISOControlBindsBundledKotlin() throws {
+        let ctx = try semaContext(
+            from: "fun classify(c: Char): Boolean = c.isISOControl()",
+            includeStdlib: true
+        )
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let userFiles = Set(ctx.options.inputs)
+        let call = try #require(ast.arena.exprs.indices.first { index in
+            guard case let .memberCall(_, name, _, _, range) = ast.arena.exprs[index],
+                  userFiles.contains(ctx.sourceManager.path(of: range.start.file))
+            else { return false }
+            return ctx.interner.resolve(name) == "isISOControl"
+        })
+        let binding = try #require(sema.bindings.callBinding(for: ExprID(rawValue: Int32(call))))
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
     }
 
     @Test

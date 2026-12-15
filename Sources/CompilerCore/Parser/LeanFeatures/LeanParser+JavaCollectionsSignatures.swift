@@ -1,8 +1,5 @@
 extension LeanParser {
-    enum JavaCollectionsSignaturePosition: UInt8 {
-        case parameter = 0
-        case result = 1
-    }
+    typealias JavaCollectionsSignaturePosition = LeanBindings.Runtime.JavaCollectionsSignatureProjection.Position
 
     private static let javaCollectionsSignatureBinding = JavaCollectionsSignatureProjectionScalar(
         resolve: resolveFeatureSymbol
@@ -14,31 +11,31 @@ extension LeanParser {
         variance: TypeVariance,
         argumentKind: TypeKind
     ) -> Bool {
-        let method: UInt8 = switch methodName {
-        case "unmodifiableList": 1
-        case "unmodifiableSet": 2
-        case "unmodifiableMap": 3
-        case "newSetFromMap": 4
-        default: 0
+        let method: LeanBindings.Runtime.JavaCollectionsSignatureProjection.ViewMethod? = switch methodName {
+        case "unmodifiableList": .unmodifiableList
+        case "unmodifiableSet": .unmodifiableSet
+        case "unmodifiableMap": .unmodifiableMap
+        case "newSetFromMap": .newSetFromMap
+        default: nil
         }
-        let varianceCode: UInt8 = switch variance {
-        case .invariant: 0
-        case .out: 1
-        case .in: 2
+        let varianceCode: LeanBindings.Runtime.JavaCollectionsSignatureProjection.Variance = switch variance {
+        case .invariant: .invariant
+        case .out: .covariant
+        case .in: .contravariant
         }
-        let kind: UInt8 = switch argumentKind {
-        case .typeParam: 1
-        case .primitive(.boolean, _): 2
-        default: 0
+        let kind: LeanBindings.Runtime.JavaCollectionsSignatureProjection.ArgumentKind = switch argumentKind {
+        case .typeParam: .typeParameter
+        case .primitive(.boolean, _): .boolean
+        default: .other
         }
         let decision = requireLeanResult(javaCollectionsSignatureBinding?.call(
             JavaCollectionsSignatureProjectionInput(
                 method: method,
-                position: position.rawValue,
+                position: position,
                 variance: varianceCode,
                 kind: kind
             )
         ))
-        return decision.platform != 0
+        return decision.platform
     }
 }

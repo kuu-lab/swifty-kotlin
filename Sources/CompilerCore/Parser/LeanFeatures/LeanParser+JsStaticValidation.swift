@@ -1,7 +1,5 @@
 extension LeanParser {
-    enum JsStaticOrigin: UInt8 {
-        case function = 1, property = 2, getter = 3, setter = 4
-    }
+    typealias JsStaticOrigin = LeanBindings.JsStaticValidation.Origin
 
     struct JsStaticPlan {
         enum Site: UInt8 {
@@ -29,27 +27,30 @@ extension LeanParser {
         at range: SourceRange
     ) -> JsStaticPlan? {
         let input = JsStaticValidationInput(
-            origin: origin.rawValue,
-            target: useSiteTarget.map(annotationUseSiteTargetCode) ?? .max,
-            isMember: isMember ? 1 : 0,
-            inCompanion: inCompanion ? 1 : 0,
-            declarationPublic: visibility == .public ? 1 : 0,
-            getterVisibility: getter.map { $0 == .public ? 1 : 2 } ?? 0,
-            setterVisibility: setter.map { $0 == .public ? 1 : 2 } ?? 0,
-            isConst: isConst ? 1 : 0
+            origin: origin,
+            target: useSiteTarget.map(annotationUseSiteTargetCode),
+            isMember: isMember,
+            inCompanion: inCompanion,
+            declarationPublic: visibility == .public,
+            getterVisibility: getter.map { $0 == .public },
+            setterVisibility: setter.map { $0 == .public },
+            isConst: isConst
         )
-        guard let result = jsStaticBinding?.call(input),
-              let site = JsStaticPlan.Site(rawValue: result.site),
-              result.diagnostics <= 7
-        else {
+        guard let result = jsStaticBinding?.call(input) else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }
+        let site: JsStaticPlan.Site = switch result.site {
+        case nil: .ignored
+        case .function, .property: .declaration
+        case .getter: .getter
+        case .setter: .setter
+        }
         return JsStaticPlan(
             site: site,
-            outsideCompanion: result.diagnostics & 1 != 0,
-            nonPublic: result.diagnostics & 2 != 0,
-            constProperty: result.diagnostics & 4 != 0
+            outsideCompanion: result.outsideCompanion,
+            nonPublic: result.nonPublic,
+            constProperty: result.constProperty
         )
     }
 }

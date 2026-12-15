@@ -942,7 +942,7 @@ struct DataFlowAndSemaRegressionTests {
         fun use(): UtcOffset = UtcOffset()
         """
         let ctx = try semaContext(from: source, includeStdlib: false)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -995,9 +995,7 @@ struct DataFlowAndSemaRegressionTests {
             // unresolved (SEMA-0022), but its use-site name still marks the
             // function low-priority — no declaration clash (SEMA-0001) and no
             // failed call (SEMA-0002) may occur.
-            let errorCodes = Set(ctx.diagnostics.diagnostics.filter {
-                $0.severity == .error
-            }.map(\.code))
+            let errorCodes = Set(ctx.errorDiagnostics.map(\.code))
             #expect(errorCodes.isSubset(of: ["KSWIFTK-SEMA-0022"]),
                     "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 
@@ -1050,9 +1048,7 @@ struct DataFlowAndSemaRegressionTests {
                 stdlibLibraryPath: try #require(CompilerOptions.defaultStdlibLibraryPath)
             )
             try runSema(ctx)
-            let errorCodes = Set(ctx.diagnostics.diagnostics.filter {
-                $0.severity == .error
-            }.map(\.code))
+            let errorCodes = Set(ctx.errorDiagnostics.map(\.code))
             #expect(errorCodes.isEmpty,
                     "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
 

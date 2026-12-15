@@ -15,20 +15,17 @@ public enum LeanChannelReceiveCallPlanner {
     }
 
     public static func plan(argumentCount: Int, usesThrownChannel: Bool) -> Plan {
-        guard let flags = LeanParser.channelReceiveCallPlan(
+        guard let result = LeanParser.channelReceiveCallPlan(
             argumentCount: argumentCount,
             usesThrownChannel: usesThrownChannel
         ) else {
             preconditionFailure("Lean channel receive call planner is unavailable")
         }
-        let plan = Plan(rawValue: flags)
-        let knownFlags: Plan = [
-            .appendContinuationPlaceholder,
-            .appendOutValueSlot,
-            .appendOutThrownArgument,
-            .allocateOutThrownSlot,
-        ]
-        precondition(flags & ~knownFlags.rawValue == 0, "Invalid Lean channel receive call plan: \(flags)")
+        var plan: Plan = []
+        if result.appendContinuationPlaceholder { plan.insert(.appendContinuationPlaceholder) }
+        if result.appendOutValueSlot { plan.insert(.appendOutValueSlot) }
+        if result.appendOutThrownArgument { plan.insert(.appendOutThrownArgument) }
+        if result.allocateOutThrownSlot { plan.insert(.allocateOutThrownSlot) }
         return plan
     }
 }

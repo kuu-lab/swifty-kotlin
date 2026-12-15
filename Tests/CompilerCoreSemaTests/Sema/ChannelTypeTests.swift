@@ -45,7 +45,7 @@ struct ChannelSendElementTypeTests {
                 allowDefaultStdlibLibrary: false
             )
             try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             let errorLines = Set(errors.compactMap { diagnostic in
                 diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
             })
@@ -75,7 +75,7 @@ struct ChannelSendElementTypeTests {
                     allowDefaultStdlibLibrary: false
                 )
                 try runSema(ctx)
-                let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+                let errors = ctx.errorDiagnostics
                 let errorLines = Set(errors.compactMap { diagnostic in
                     diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
                 })
@@ -319,7 +319,7 @@ struct ChannelReceiveElementTypeTests {
         try withTemporaryFile(contents: source) { path in
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: artifact, allowDefaultStdlibLibrary: false)
             try runSema(ctx)
-            let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+            let errors = ctx.errorDiagnostics
             let errorLines = Set(errors.compactMap { diagnostic in
                 diagnostic.primaryRange.map { ctx.sourceManager.lineColumn(of: $0.start).line }
             })
@@ -349,7 +349,7 @@ struct ChannelSendChannelSubtypeTests {
             "fun convert\(index)(channel: \(pair.0)): \(pair.1) = channel"
         }.joined(separator: "\n")
         let ctx = try semaContext(from: source, expecting: valid ? [] : [.error("KSWIFTK-SEMA-0469", count: pairs.count)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if valid {
             #expect(errors.isEmpty, "\(errors)")
         } else {

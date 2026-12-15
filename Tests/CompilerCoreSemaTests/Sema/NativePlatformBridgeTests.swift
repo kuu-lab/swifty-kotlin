@@ -42,7 +42,7 @@ struct NativePlatformBridgeTests {
         """
 
         let context = try semaContext(from: [source], includeStdlib: true)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Kotlin/Native POSIX surface diagnostics: \(errors)")
     }
 
@@ -128,7 +128,7 @@ struct NativePlatformBridgeTests {
         ]
 
         let context = try semaContext(from: sources, includeStdlib: true)
-        let errors = context.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = context.errorDiagnostics
         #expect(errors.isEmpty, "Platform charset should satisfy its expect type: \(errors)")
 
         let sema = try #require(context.sema)

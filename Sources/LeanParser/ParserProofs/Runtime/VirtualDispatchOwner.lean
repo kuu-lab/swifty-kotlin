@@ -5,37 +5,27 @@ namespace ParserProofs.Runtime.VirtualDispatchOwner
 open VirtualDispatch
 
 structure Input where
-  ownerKind : UInt8
-  memberExtensionProperty : UInt8
-  unownedExtension : UInt8
-  privateMember : UInt8
-  rangeReceiver : UInt8
-  rangeOwner : UInt8
-  jobCompletion : UInt8
-  opaqueCoroutineReceiver : UInt8
+  ownerKind : OwnerKind
+  memberExtensionProperty : Bool
+  unownedExtension : Bool
+  privateMember : Bool
+  rangeReceiver : Bool
+  rangeOwner : Bool
+  jobCompletion : Bool
+  opaqueCoroutineReceiver : Bool
 
 structure Result where
-  route : UInt8
-
-def decodeOwner : UInt8 → OwnerKind
-  | 1 => .nominalClass
-  | 2 => .interface
-  | 3 => .property
-  | _ => .other
+  route : OwnerRoute
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  match ownerRoute (decodeOwner input.ownerKind) (input.memberExtensionProperty != 0) {
-    unownedExtension := input.unownedExtension != 0
-    privateMember := input.privateMember != 0
-    rangeReceiver := input.rangeReceiver != 0
-    rangeOwner := input.rangeOwner != 0
-    jobCompletion := input.jobCompletion != 0
-    opaqueCoroutineReceiver := input.opaqueCoroutineReceiver != 0
-  } with
-  | .direct => ⟨0⟩
-  | .vtable => ⟨1⟩
-  | .itable => ⟨2⟩
-  | .extensionAccessor => ⟨3⟩
+  ⟨ownerRoute input.ownerKind input.memberExtensionProperty {
+    unownedExtension := input.unownedExtension
+    privateMember := input.privateMember
+    rangeReceiver := input.rangeReceiver
+    rangeOwner := input.rangeOwner
+    jobCompletion := input.jobCompletion
+    opaqueCoroutineReceiver := input.opaqueCoroutineReceiver
+  }⟩
 
 end ParserProofs.Runtime.VirtualDispatchOwner

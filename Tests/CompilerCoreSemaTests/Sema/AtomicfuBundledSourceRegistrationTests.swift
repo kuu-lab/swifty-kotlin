@@ -512,7 +512,7 @@ struct AtomicfuBundledSourceRegistrationTests {
         try runSema(ctx)
         try optInReceipt(ctx, confirmed: false)
         _ = try realBlockingCall(ctx, library: library)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         try #require(!errors.isEmpty, "RequiresOptIn.ERROR must reject this real API call")
         try #require(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" &&
             $0.message.contains(blockingMarker) && $0.message.contains(blockingMessage) })

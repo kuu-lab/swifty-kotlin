@@ -62,7 +62,7 @@ struct TypeAliasConstructorInferenceTests {
         fun reject() = \(call)
         """)
         #expect(ctx.diagnostics.hasError)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if call.contains("String, Int>") || call.contains("Fixed<Int>") {
             #expect(errors.contains { $0.code == "KSWIFTK-SEMA-0062" })
         } else {

@@ -42,7 +42,6 @@ extension CallLowerer {
         "__kk_cancellable_continuation_get_result",
         "kk_job_get_child_cancellation_cause",
         "kk_job_parent_cancelled",
-        "__kk_string_builder_new_capacity_checked",
         "__kk_mutable_list_add",
         "__kk_mutable_list_addAll_checked",
         "__kk_mutable_list_add_at",
@@ -130,7 +129,6 @@ extension CallLowerer {
     private static let nonRethrowingThrownChannelCalleeNames: Set<String> = [
         "kk_runtime_result_recover_catching",
         "kk_runtime_result_run_catching",
-        "__kk_string_builder_new_capacity_checked",
     ]
 
     private func isThrowingRuntimeCallee(_ name: String) -> Bool {

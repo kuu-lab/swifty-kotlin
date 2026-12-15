@@ -34,9 +34,7 @@ struct NestedClassifierCompanionInvokeLeanMigrationTests {
     }
 
     private func invokeOwnerNames(in source: String) throws -> [String] {
-        let ctx = makeContextFromSource(source, includeStdlib: false)
-        try runSema(ctx)
-        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
+        let ctx = try semaContext(from: source, includeStdlib: false)
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)
         let names = ast.arena.exprs.indices.compactMap { index -> String? in

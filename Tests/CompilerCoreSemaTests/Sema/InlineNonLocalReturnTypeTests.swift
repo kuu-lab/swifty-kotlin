@@ -86,7 +86,7 @@ struct InlineNonLocalReturnTypeTests {
             println(applyTwice { if (it == 1) return else it * 2 })
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)], emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, Comment(rawValue: diagnosticSummary(in: ctx)))
         #expect(errors.first?.code == "KSWIFTK-SEMA-0042")
     }
@@ -343,7 +343,7 @@ struct InlineNonLocalReturnTypeTests {
             expecting: mode == "inline" ? [] : [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
             includeStdlib: false
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if mode == "inline" {
             #expect(errors.isEmpty, Comment(rawValue: diagnosticSummary(in: ctx)))
         } else {
@@ -364,7 +364,7 @@ struct InlineNonLocalReturnTypeTests {
             expecting: isInline ? [] : [.anySeverity("KSWIFTK-SEMA-0042", atLeast: true)],
             includeStdlib: false
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         if isInline {
             #expect(errors.isEmpty, Comment(rawValue: diagnosticSummary(in: ctx)))
         } else {
@@ -562,7 +562,7 @@ struct InlineNonLocalReturnTypeTests {
             return source.first predicate@ { return@predicate true }
         }
         """, emit: allowDefaultStdlibLibrary ? .executable : .kirDump, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             Comment(rawValue: "Expected non-local return values to use the enclosing function type, got: "

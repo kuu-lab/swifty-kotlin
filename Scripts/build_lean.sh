@@ -38,8 +38,6 @@ esac
 resource_dir=Sources/CompilerCore/LeanParserResources
 fingerprint_file="$resource_dir/.lean-parser-fingerprint"
 build_id="$resource_dir/.build-id"
-# A leftover copy is still a CompilerCore source, so drop it instead of compiling the fingerprint in.
-swift_identity=Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift
 
 hash_sorted_paths() {
     local batch=() path
@@ -85,7 +83,6 @@ if [[ ${1:-} == --print-source-fingerprint ]]; then
 fi
 
 if [[ ${1:-} == --verify ]]; then
-    rm -f "$swift_identity"
     for artifact in "${libraries[@]}"; do
         if [[ ! -s "$resource_dir/$artifact" ]]; then
             echo "error: Missing Lean parser resource $resource_dir/$artifact. Run bash Scripts/build_lean.sh." >&2
@@ -192,8 +189,6 @@ if [[ ${1:-} == --print-compile-config-key ]]; then
     compile_config_key "${2:-bridge}"
     exit 0
 fi
-
-rm -f "$swift_identity"
 
 build_dir=$(mktemp -d "$resource_dir/.build.XXXXXX")
 trap 'rm -rf "$build_dir"' EXIT

@@ -307,7 +307,7 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice<T>(val xs: List<T>, val f: (String) -> Int, val marker: Int = 0)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -337,7 +337,7 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice<T>(val xs: List<T>, val f: (String) -> Int)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -360,7 +360,7 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice private constructor(val value: Int)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -383,7 +383,7 @@ struct CompanionNestedConstructorResolutionTests {
         """, includeStdlib: true)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-ABSTRACT" }, "Unexpected diagnostics: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "Unexpected diagnostics: \(errors)")
 
@@ -406,7 +406,7 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice(val xs: List<Int>, val f: (String) -> Int, val marker: Int = 0)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-DEPRECATED" })
 
@@ -424,7 +424,7 @@ struct CompanionNestedConstructorResolutionTests {
         typealias Alias = Box
         fun make(): Box = Alias(1)
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -444,7 +444,7 @@ struct CompanionNestedConstructorResolutionTests {
             class Choice(val value: Int)
         }
         """, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors)")
 
         let sema = try #require(ctx.sema)
@@ -471,7 +471,7 @@ struct CompanionNestedConstructorResolutionTests {
         """, includeStdlib: true)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1, "Expected ambiguity: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0002" }, "Unexpected diagnostics: \(errors)")
     }

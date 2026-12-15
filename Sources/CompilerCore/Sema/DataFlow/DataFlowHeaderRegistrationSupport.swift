@@ -45,28 +45,28 @@ extension DataFlowSemaPhase {
             hasInitializer: propertyDecl.initializer != nil,
             annotatedType: propertyDecl.type.map { _ in types.kind(of: resolvedType) }
         )
-        if plan.mutableProperty != 0 {
+        if plan.mutableProperty {
             diagnostics.error(
                 "KSWIFTK-SEMA-0080",
                 "'const' modifier is not applicable to 'var'.",
                 range: propertyDecl.range
             )
         }
-        if plan.customGetter != 0, let getter = propertyDecl.getter {
+        if plan.customGetter, let getter = propertyDecl.getter {
             diagnostics.error(
                 "KSWIFTK-SEMA-0081",
                 "const 'val' cannot have a getter.",
                 range: getter.range
             )
         }
-        if plan.missingInitializer != 0 {
+        if plan.missingInitializer {
             diagnostics.error(
                 "KSWIFTK-SEMA-0081",
                 "'const val' must have an initializer.",
                 range: propertyDecl.range
             )
         }
-        if plan.invalidType != 0 {
+        if plan.invalidType {
             diagnostics.error(
                 "KSWIFTK-SEMA-0082",
                 "'const val' type must be a primitive type or String.",

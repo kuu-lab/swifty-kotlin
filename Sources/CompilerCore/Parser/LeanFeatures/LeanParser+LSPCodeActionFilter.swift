@@ -3,6 +3,17 @@ package enum LeanLSPCodeActionFilter {
     package typealias Range = (start: Position, end: Position)
     package typealias Diagnostic = (range: Range, code: String?)
 
+    package static func acceptsRequestRange(_ range: Range, documentEnd: Position) -> Bool {
+        requireLeanResult(LeanParser.bindings?.scalars.lSPCodeActionRequestRange.call(LSPCodeActionRequestRangeInput(
+            startLine: positionWord(range.start.line),
+            startCharacter: positionWord(range.start.character),
+            endLine: positionWord(range.end.line),
+            endCharacter: positionWord(range.end.character),
+            documentEndLine: positionWord(documentEnd.line),
+            documentEndCharacter: positionWord(documentEnd.character)
+        ))).accepted
+    }
+
     package static func matchingDiagnostics(
         request: Range,
         candidates: [Diagnostic],

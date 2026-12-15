@@ -175,7 +175,7 @@ struct NullableExtensionPropertyDeclarationTests {
         """])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Nullable extension property should type-check: \(errors)")
         let sema = try #require(ctx.sema)
         let property = try #require(sema.symbols.lookupAll(fqName: [ctx.interner.intern("bar")]).first { id in
@@ -197,7 +197,7 @@ struct NullableExtensionPropertyDeclarationTests {
         """])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Distinct extension receivers and a top-level property may share a name: \(errors)")
     }
 
@@ -210,7 +210,7 @@ struct NullableExtensionPropertyDeclarationTests {
         """])
         try runSema(ctx)
 
-        let duplicates = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-0001" }
+        let duplicates = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0001")
         #expect(duplicates.count == 1, "Expected one duplicate declaration diagnostic, got: \(ctx.diagnostics.diagnostics)")
     }
 
@@ -230,7 +230,7 @@ struct NullableExtensionPropertyDeclarationTests {
         ])
         try runSema(ctx)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "A matching nullable extension property expect/actual pair should link: \(errors)")
     }
 
@@ -313,7 +313,7 @@ struct NullableComparableSubtypeTests {
     ])
     func invalidComparableAssignmentsAreRejected(source: String) throws {
         let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0468", atLeast: true)], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(errors)")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0468", "\(errors)")
     }

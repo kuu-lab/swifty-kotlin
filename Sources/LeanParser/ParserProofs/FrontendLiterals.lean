@@ -360,24 +360,24 @@ def selectIndices (count : Nat) (edges : List (Nat × Nat)) (bad : List Nat) : L
 
 theorem chain_without_escape_is_accepted_instance :
     selectIndices 4 [(0, 1), (1, 2)] [] = [0, 1, 2, 3] := by
-  native_decide
+  decide
 
 theorem cycle_escape_rejects_whole_component_instance :
     selectIndices 4 [(0, 1), (1, 2), (2, 0)] [1] = [3] := by
-  native_decide
+  decide
 
 theorem isolated_escape_rejects_only_isolated_node_instance :
     selectIndices 3 [(0, 1)] [2] = [0, 1] := by
-  native_decide
+  decide
 
 theorem chain_tail_capture_rejects_chain_but_not_isolated_instance :
     selectIndices 4 [(0, 1), (1, 2)] [2] = [3] := by
-  native_decide
+  decide
 
 theorem edge_order_does_not_change_selection_instance :
     selectIndices 5 [(2, 1), (0, 1), (3, 4)] [4] =
       selectIndices 5 [(3, 4), (1, 2), (1, 0)] [4] := by
-  native_decide
+  decide
 
 end ParserProofs.ComparableCharComponents
 
@@ -792,11 +792,11 @@ def normalize (bytes : ByteArray) : ByteArray := Id.run do
 
 example :
     (normalize ⟨#[0x0A, 0x0D, 0x0D, 0x0A, 0x0A, 0x0D]⟩).data =
-      #[0x0A, 0x0A, 0x0A, 0x0A, 0x0A] := by native_decide
+      #[0x0A, 0x0A, 0x0A, 0x0A, 0x0A] := by decide
 
 example :
     (normalize ⟨#[0xC3, 0xA9, 0x00, 0x0D, 0x0A, 0xE2, 0x80, 0xA8]⟩).data =
-      #[0xC3, 0xA9, 0x00, 0x0A, 0xE2, 0x80, 0xA8] := by native_decide
+      #[0xC3, 0xA9, 0x00, 0x0A, 0xE2, 0x80, 0xA8] := by decide
 
 end RawStringLineEndings
 

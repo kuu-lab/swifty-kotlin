@@ -40,7 +40,7 @@ struct GenericConstructorLambdaInputInferenceTests {
             """
         }
         let ctx = try checkSources(sources)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
@@ -178,7 +178,7 @@ struct GenericConstructorLambdaInputInferenceTests {
             "package control\(index)\n" + source
         }
         let ctx = try checkSources(sources)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors)")
     }
 }
@@ -454,7 +454,7 @@ struct GenericReceiverLambdaTypeInferenceTests {
         ],
             includeStdlib: true
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Receiver lambda must adopt the chosen overload's Ck<T> receiver, got: \(errors)"
@@ -483,7 +483,7 @@ struct GenericReceiverLambdaTypeInferenceTests {
             expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)],
             includeStdlib: true
         )
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.contains { $0.code == "KSWIFTK-SEMA-0473" },
             "() -> Unit value must not satisfy Ck<T>.() -> Unit, got: \(errors)"

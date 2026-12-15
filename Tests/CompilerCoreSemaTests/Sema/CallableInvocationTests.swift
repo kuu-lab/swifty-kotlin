@@ -205,11 +205,11 @@ struct ImmediateCallableInvocationTests {
             byte(1L)
         }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-0473", atLeast: true)], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.count == 4)
+        #expect(ctx.errorDiagnostics.count == 4)
 
         let getterContext = annotatedContextPropertyCompilation(includeWrongArgument: true)
         try runSema(getterContext)
-        let errors = getterContext.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = getterContext.errorDiagnostics
         #expect(errors.count == 1 && errors.first?.code == "KSWIFTK-SEMA-0473",
             "Getter typing must not accept an unrelated Int: \(errors)")
         let range = try #require(errors.first?.primaryRange)

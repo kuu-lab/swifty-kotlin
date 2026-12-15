@@ -476,7 +476,7 @@ struct TypeNameCompanionInvokeResolutionTests {
         """)
 
         try runSema(ctx)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.filter { $0.code == "KSWIFTK-SEMA-0003" }.count == 1, "Expected overload ambiguity: \(errors)")
         #expect(!errors.contains { $0.code == "KSWIFTK-SEMA-0023" }, "Expected invoke candidates, got: \(errors)")
     }

@@ -74,7 +74,7 @@ import Testing
             ImmutableSet<Int>, ImmutableCollectionAdapter<Int>(impl), NeedsValue
         """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 2, "Got: \(abstractErrors)")
         #expect(abstractErrors.contains { $0.message.contains("containsAll") })
         #expect(abstractErrors.contains { $0.message.contains("required") })
@@ -138,7 +138,7 @@ import Testing
         object WrongSupertype : Base by Base()
         """, includeStdlib: true)
         try runSema(ctx)
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 4, "Got: \(abstractErrors)")
         #expect(abstractErrors.allSatisfy { $0.message.contains("missing") })
         assertHasDiagnostic("KSWIFTK-SEMA-DELEGATE", in: ctx)
@@ -250,7 +250,7 @@ import Testing
         interface B2 { fun bar(): Int }
         """, expecting: [.anySeverity("KSWIFTK-SEMA-ABSTRACT", atLeast: true)], includeStdlib: true)
 
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 7, "Got: \(abstractErrors)")
     }
 
@@ -324,7 +324,7 @@ import Testing
             fun read(): String = super.label
         }
         """], expecting: [.error("KSWIFTK-SEMA-0056")], includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0056")
         #expect(errors.first?.message.contains("super<Foo>") == true)
@@ -451,7 +451,7 @@ import Testing
         fun main() {}
         """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0057")
         #expect(errors.first?.message == "'super' cannot be a callee.")
@@ -463,7 +463,7 @@ import Testing
         class A : Base() { fun s() = super() }
         """], expecting: [.error("KSWIFTK-SEMA-0057")], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "Unexpected diagnostics: \(errors.map(\.message))")
         #expect(errors.first?.code == "KSWIFTK-SEMA-0057")
     }
@@ -497,7 +497,7 @@ import Testing
         }
         """], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "Unexpected diagnostics: \(errors.map(\.message))")
     }
 }

@@ -107,7 +107,7 @@ struct AbstractDoubleTimeSourceConstructorTests {
         abstract class Probe : AbstractDoubleTimeSource(DurationUnit.MILLISECONDS)
         """
         let ctx = try semaContext(from: source, includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let sema = try #require(ctx.sema)
         let kotlinTime = ["kotlin", "time"].map { ctx.interner.intern($0) }
@@ -246,7 +246,7 @@ struct KtorIOCoverageSourceTests {
             }
             """,
         ], includeStdlib: true)
-        #expect(ctx.diagnostics.diagnostics.filter { $0.severity == .error }.isEmpty)
+        #expect(ctx.errorDiagnostics.isEmpty)
 
         let symbols = try #require(ctx.sema?.symbols)
         for fqName in [

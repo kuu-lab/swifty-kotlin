@@ -10,71 +10,58 @@ extension DataFlowSemaPhase {
         interner: StringInterner,
         isJVMTarget: Bool
     ) {
-        // kotlinc exempts @LowPriorityInOverloadResolution declarations from
-        // the redeclaration check: overload resolution already orders them
-        // below the regular-priority one, so the pair is not ambiguous.
-        func isLowPriority(_ id: SymbolID) -> Bool {
-            symbols.annotations(for: id).contains {
-                $0.annotationFQName == KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
-            }
-        }
-        func isUserSource(_ id: SymbolID) -> Bool {
-            guard let fileID = symbols.sourceFileID(for: id)
-                ?? symbols.parentSymbol(for: id).flatMap({ symbols.sourceFileID(for: $0) })
-            else { return false }
-            return sourceManager.origin(of: fileID)?.isBundledStdlib != true
-        }
-        let constructors = symbols.lookupAll(fqName: classFQName + [interner.intern("<init>")]).compactMap { id -> FunctionSignature? in
-            guard let symbol = symbols.symbol(id), symbol.kind == .constructor,
-                  !symbol.flags.contains(.synthetic), isUserSource(id), !isLowPriority(id),
-                  !isHiddenByDeprecationOrVersionAnnotation(id, symbols: symbols),
+        func candidate(_ id: SymbolID, kind: SymbolKind)
+            -> (signature: FunctionSignature, comparison: LeanParser.ConstructorFunctionComparison)?
+        {
+            guard let symbol = symbols.symbol(id), symbol.kind == kind,
                   let signature = symbols.functionSignature(for: id)
             else { return nil }
-            return FunctionSignature(
-                contextReceiverTypes: signature.contextReceiverTypes,
-                contextParameterSymbols: signature.contextParameterSymbols,
-                contextParameterTypes: signature.contextParameterTypes,
-                parameterTypes: signature.parameterTypes,
-                returnType: signature.returnType,
-                isSuspend: signature.isSuspend,
-                canThrow: signature.canThrow,
-                valueParameterSymbols: signature.valueParameterSymbols,
-                valueParameterUnsafeVarianceTypeParameterSymbols: signature.valueParameterUnsafeVarianceTypeParameterSymbols,
-                valueParameterHasDefaultValues: signature.valueParameterHasDefaultValues,
-                valueParameterIsVararg: signature.valueParameterIsVararg,
-                valueParameterAllowsNonLocalReturn: signature.valueParameterAllowsNonLocalReturn,
-                hasExplicitInlineParameterMetadata: signature.hasExplicitInlineParameterMetadata,
-                hasStableParameterNames: signature.hasStableParameterNames,
-                typeParameterSymbols: signature.typeParameterSymbols,
-                reifiedTypeParameterIndices: signature.reifiedTypeParameterIndices,
-                typeParameterUpperBounds: signature.typeParameterUpperBounds,
-                typeParameterUpperBoundsList: signature.typeParameterUpperBoundsList,
-                classTypeParameterCount: signature.classTypeParameterCount
-            )
+            let parent = symbols.parentSymbol(for: id)
+            let source = symbols.sourceFileID(for: id) ?? parent.flatMap { symbols.sourceFileID(for: $0) }
+            let lowPriority = symbols.annotations(for: id).contains {
+                $0.annotationFQName == KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
+            }
+            let comparison = requireLeanResult(LeanParser.constructorFunctionComparison(
+                ConstructorFunctionConflictInput(
+                    isConstructor: kind == .constructor ? 1 : 0,
+                    isSynthetic: symbol.flags.contains(.synthetic) ? 1 : 0,
+                    hasSource: source != nil ? 1 : 0,
+                    isBundledStdlib: source.flatMap { sourceManager.origin(of: $0) }?.isBundledStdlib == true ? 1 : 0,
+                    isLowPriority: lowPriority ? 1 : 0,
+                    isHidden: isHiddenByDeprecationOrVersionAnnotation(id, symbols: symbols) ? 1 : 0,
+                    isExpect: symbol.flags.contains(.expectDeclaration) ? 1 : 0,
+                    isActual: symbol.flags.contains(.actualDeclaration) ? 1 : 0,
+                    hasParent: parent != nil ? 1 : 0,
+                    hasReceiver: signature.receiverType != nil ? 1 : 0,
+                    hasContextReceivers: !signature.contextReceiverTypes.isEmpty ? 1 : 0,
+                    hasContextParameters: !signature.contextParameterTypes.isEmpty ? 1 : 0,
+                    isJVMTarget: isJVMTarget ? 1 : 0
+                )
+            ))
+            return (signature, comparison)
         }
-        guard !constructors.isEmpty else { return }
+
         // A constructor's implicit class receiver is not part of the callable
         // signature a same-named top-level function must match — comparing it
         // against the function's absent receiver would mask the conflict.
-        let constructorSignatures = constructors.map { $0.replacingReceiverType(nil) }
+        let constructorFQName = classFQName + [interner.intern("<init>")]
+        let constructorSignatures = symbols.lookupAll(fqName: constructorFQName).compactMap { id -> FunctionSignature? in
+            guard let candidate = candidate(id, kind: .constructor), candidate.comparison == .constructor else {
+                return nil
+            }
+            return candidate.signature.replacingReceiverType(nil)
+        }
+        guard !constructorSignatures.isEmpty else { return }
+
         let hasConflict = symbols.lookupAll(fqName: classFQName).contains { id in
-            guard let symbol = symbols.symbol(id), symbol.kind == .function,
-                  !symbol.flags.contains(.synthetic),
-                  !symbol.flags.contains(.expectDeclaration), !symbol.flags.contains(.actualDeclaration),
-                  symbols.parentSymbol(for: id) == nil, isUserSource(id), !isLowPriority(id),
-                  !isHiddenByDeprecationOrVersionAnnotation(id, symbols: symbols),
-                  let signature = symbols.functionSignature(for: id),
-                  signature.receiverType == nil,
-                  signature.contextReceiverTypes.isEmpty,
-                  signature.contextParameterTypes.isEmpty
-            else { return false }
+            guard let candidate = candidate(id, kind: .function), candidate.comparison != .excluded else {
+                return false
+            }
             return constructorSignatures.contains { constructor in
-                hasSameSourceCallableSignature(signature, constructor, types: types)
-                    || isJVMTarget && hasSameJVMErasedCallableSignature(
-                        signature,
-                        constructor,
-                        types: types
-                    )
+                candidate.comparison.matches(
+                    source: { hasSameSourceCallableSignature(candidate.signature, constructor, types: types) },
+                    jvmErased: { hasSameJVMErasedCallableSignature(candidate.signature, constructor, types: types) }
+                )
             }
         }
         if hasConflict {

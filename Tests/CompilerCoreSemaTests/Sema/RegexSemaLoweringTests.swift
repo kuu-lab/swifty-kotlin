@@ -331,259 +331,60 @@ struct RegexSemaLoweringTests {
         return ctx
     }
 
-    // MARK: - 1. Constructor overload selection (no-error sema checks)
-    // Note: Regex constructors are resolved via the KIR lowering (not stored as
-    // callBinding in the sema bindings table). The KIR-level overload tests in
-    // section 5 below verify the correct callee is selected. These sema tests
-    // confirm that each overload compiles without errors.
-
-    @Test func testSingleArgConstructorCompilesSemaClean() throws {
+    @Test(arguments: [0, 1, 2, 3, 4, 8, 9, 10, 11, 12])
+    func testRegexSemaSamplesProduceNoErrors(sampleIndex: Int) throws {
         let (ctx, paths) = try sharedSema()
-        #expect(!ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == ctx.sourceManager.fileID(forPath: paths[0]) && $0.severity == .error },
-                           "Single-arg Regex constructor must compile without sema errors")
+        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[sampleIndex]))
+        let errors = ctx.errorDiagnostics.filter { $0.primaryRange?.start.file == fileID }
+        #expect(errors.isEmpty, "sample\(sampleIndex) should have no sema errors: \(errors)")
     }
 
-    @Test func testTwoArgOptionConstructorCompilesSemaClean() throws {
+    @Test(arguments: [
+        (5, "matches"),
+        (6, "findAll"),
+        (7, "replace"),
+    ])
+    func testRegexMemberBindingResolvesToBundledSource(sampleIndex: Int, memberName: String) throws {
         let (ctx, paths) = try sharedSema()
-        #expect(!ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == ctx.sourceManager.fileID(forPath: paths[1]) && $0.severity == .error },
-                           "Two-arg Regex(String, RegexOption) constructor must compile without sema errors")
-    }
-
-    @Test func testTwoArgSetOptionsConstructorCompilesSemaClean() throws {
-        let (ctx, paths) = try sharedSema()
-        #expect(!ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == ctx.sourceManager.fileID(forPath: paths[2]) && $0.severity == .error },
-                           "Two-arg Regex(String, Set<RegexOption>) constructor must compile without sema errors")
-    }
-
-    // MARK: - 2. RegexOption enum member dispatch
-
-    @Test func testRegexOptionIgnoreCaseResolvesSema() throws {
-        let (ctx, paths) = try sharedSema()
-        #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == ctx.sourceManager.fileID(forPath: paths[3]) && $0.severity == .error },
-                "RegexOption.IGNORE_CASE must resolve without sema errors"
-            )
-    }
-
-    @Test func testAllRegexOptionEntriesResolveWithoutErrors() throws {
-        let (ctx, paths) = try sharedSema()
-        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[4]))
-        let errors = ctx.diagnostics.diagnostics.filter {
-            $0.primaryRange?.start.file == fileID && $0.severity == .error
-        }
-        #expect(errors.isEmpty, "RegexOption entries must resolve without sema errors: (errors)")
-    }
-
-    // MARK: - 3. Method dispatch for each Regex member
-
-    @Test func testMatchesBindingResolvesToBundledSource() throws {
-        let (ctx, paths) = try sharedSema()
-        let path = paths[5]
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-
-            let callExpr = try #require(
-                firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                    guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                    return ctx.interner.resolve(callee) == "matches"
-                },
-                "Expected .matches(...) member call"
-            )
-            let binding = try #require(sema.bindings.callBinding(for: callExpr))
-            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
-            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
-    }
-
-    @Test func testFindAllBindingResolvesToBundledSource() throws {
-        let (ctx, paths) = try sharedSema()
-        let path = paths[6]
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-
-            let callExpr = try #require(
-                firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                    guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
-                    return ctx.interner.resolve(callee) == "findAll"
-                },
-                "Expected .findAll(...) member call"
-            )
-            let binding = try #require(sema.bindings.callBinding(for: callExpr))
-            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
-            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
-    }
-
-    @Test func testReplaceWithLambdaBindingResolvesToBundledSource() throws {
-        let (ctx, paths) = try sharedSema()
-        let path = paths[7]
-            let ast = try #require(ctx.ast)
-            let sema = try #require(ctx.sema)
-
-            let callExpr = try #require(
-                firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
-                    guard case let .memberCall(_, callee, _, _, range) = expr else { return false }
-                    guard ctx.interner.resolve(callee) == "replace" else { return false }
-                    // KSP-483: bundled Stdlib/kotlin/io/Files.kt also calls
-                    // String.replace(String, String) internally, and bundled
-                    // stdlib is scanned before user source; exclude it so this
-                    // finds the user's Regex.replace(...) call.
-                    return ctx.sourceManager.path(of: range.start.file) == path
-                },
-                "Expected .replace(...) member call"
-            )
-            let binding = try #require(sema.bindings.callBinding(for: callExpr))
-            #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
-            #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
-    }
-
-    // MARK: - 4. Named capture group access chain
-
-    @Test func testNamedGroupAccessChainProducesNoSemaErrors() throws {
-        let (ctx, paths) = try sharedSema()
-        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[8]))
-            #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == fileID && $0.severity == .error },
-                "Named group access chain should have no sema errors"
-            )
-    }
-
-    @Test func testGroupsByIndexAccessProducesNoSemaErrors() throws {
-        let (ctx, paths) = try sharedSema()
-        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[9]))
-            #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == fileID && $0.severity == .error },
-                "Group-by-index access chain should have no sema errors"
-            )
-    }
-
-    @Test func testGroupValuesListAccessProducesNoSemaErrors() throws {
-        let (ctx, paths) = try sharedSema()
-        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[10]))
-            #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == fileID && $0.severity == .error },
-                "groupValues access should have no sema errors"
-            )
-    }
-
-    // MARK: - 5. KIR lowering: constructor calls emit correct KIR callees
-
-    @Test func testSingleArgRegexConstructorLowersToKkRegexCreate() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase0", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtimeABIName(.regexCreateFlat)),
-            Comment(rawValue: "KIR must contain kk_regex_create for single-arg constructor; found: \(callees)")
+        let path = paths[sampleIndex]
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let callExpr = try #require(
+            firstExprID(in: ast, path: path, ctx: ctx) { _, expr in
+                guard case let .memberCall(_, callee, _, _, range) = expr else { return false }
+                return ctx.interner.resolve(callee) == memberName
+                    && ctx.sourceManager.path(of: range.start.file) == path
+            },
+            "Expected .\(memberName)(...) member call"
         )
+        let binding = try #require(sema.bindings.callBinding(for: callExpr))
+        #expect(sema.symbols.isSourceBackedSymbol(binding.chosenCallee))
+        #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) == nil)
     }
 
-    @Test func testTwoArgOptionRegexConstructorLowersToKkRegexCreateWithOption() throws {
+    @Test(arguments: [
+        ("regexCase0", runtimeABIName(.regexCreateFlat)),
+        ("regexCase1", runtimeABIName(.regexCreateWithOptionFlat)),
+        ("regexCase2", runtimeABIName(.regexCreateWithOptionsFlat)),
+        ("regexCase3", "matches"),
+        ("regexCase4", "containsMatchIn"),
+        ("regexCase5", "find"),
+        ("regexCase6", "findAll"),
+        ("regexCase7", "matchEntire"),
+        ("regexCase8", "replace"),
+        ("regexCase9", runtimeABIName(.stringToRegexFlat)),
+        ("regexCase10", runtimeABIName(.stringToRegexWithOptionFlat)),
+        ("regexCase11", runtimeABIName(.stringToRegexWithOptionsFlat)),
+        ("regexCase13", runtimeABIName(.stringContainsRegexFlat)),
+        ("regexCase14", runtimeABIName(.regexFromLiteralFlat)),
+    ])
+    func testRegexKIRLoweringEmitsExpectedCallee(functionName: String, expectedCallee: String) throws {
         let ctx = try sharedRegexKIRCtx()
         let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase1", in: module, interner: ctx.interner)
+        let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtimeABIName(.regexCreateWithOptionFlat)),
-            Comment(rawValue: "KIR must contain kk_regex_create_with_option; found: \(callees)")
-        )
+        #expect(callees.contains(expectedCallee), Comment(rawValue: "\(functionName) must contain \(expectedCallee); found: \(callees)"))
     }
-
-    @Test func testSetOptionsRegexConstructorLowersToKkRegexCreateWithOptions() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase2", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtimeABIName(.regexCreateWithOptionsFlat)),
-            Comment(rawValue: "KIR must contain kk_regex_create_with_options; found: \(callees)")
-        )
-    }
-
-    // MARK: - 6. KIR lowering: member calls emit correct KIR callees
-
-    @Test func testRegexMatchesLowersToBundledSource() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase3", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains("matches"), Comment(rawValue: "KIR must call bundled Regex.matches; found: \(callees)"))
-    }
-
-    @Test func testRegexContainsMatchInLowersToBundledSource() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase4", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains("containsMatchIn"), Comment(rawValue: "KIR must call bundled Regex.containsMatchIn; found: \(callees)"))
-    }
-
-    @Test func testRegexFindLowersToBundledSource() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase5", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains("find"), Comment(rawValue: "KIR must call bundled Regex.find overload; found: \(callees)"))
-    }
-
-    @Test func testRegexFindAllLowersToBundledSource() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase6", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains("findAll"), Comment(rawValue: "KIR must call bundled Regex.findAll overload; found: \(callees)"))
-    }
-
-    @Test func testRegexMatchEntireLowersToBundledSource() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase7", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains("matchEntire"), Comment(rawValue: "KIR must call bundled Regex.matchEntire; found: \(callees)"))
-    }
-
-    @Test func testRegexReplaceWithLambdaLowersToBundledSource() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase8", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains("replace"), Comment(rawValue: "KIR must call bundled Regex.replace; found: \(callees)"))
-    }
-
-    // MARK: - 7. KIR lowering: String.toRegex()
-
-    @Test func testStringToRegexLowersToKkStringToRegex() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase9", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains(runtimeABIName(.stringToRegexFlat)), Comment(rawValue: "KIR must contain kk_string_toRegex; found: \(callees)"))
-    }
-
-    // MARK: - 8. KIR lowering: String.toRegex(option) / String.toRegex(options)
-
-    @Test func testStringToRegexWithOptionLowersToKkStringToRegexWithOption() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase10", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtimeABIName(.stringToRegexWithOptionFlat)),
-            Comment(rawValue: "KIR must contain kk_string_toRegex_with_option; found: \(callees)")
-        )
-    }
-
-    @Test func testStringToRegexWithOptionsSetLowersToKkStringToRegexWithOptions() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase11", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(
-            callees.contains(runtimeABIName(.stringToRegexWithOptionsFlat)),
-            Comment(rawValue: "KIR must contain kk_string_toRegex_with_options; found: \(callees)")
-        )
-    }
-
-    // MARK: - 9. KIR lowering: String.split(Regex) and String.contains(Regex)
 
     @Test func testStringSplitWithRegexUsesSourceBackedWrapper() throws {
         let ctx = try sharedRegexKIRCtx()
@@ -597,63 +398,27 @@ struct RegexSemaLoweringTests {
         )
     }
 
-    @Test func testStringContainsWithRegexLowersToKkStringContainsRegex() throws {
+    @Test(arguments: [
+        ("regexCase15", RemovedSemaRuntimeOperation.matchGroupCollectionGet),
+        ("regexCase16", RemovedSemaRuntimeOperation.matchGroupCollectionGetAt),
+    ])
+    func testGroupAccessDispatchesToMatchGroupCollection(functionName: String, removedOp: RemovedSemaRuntimeOperation) throws {
         let ctx = try sharedRegexKIRCtx()
         let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase13", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains(runtimeABIName(.stringContainsRegexFlat)), Comment(rawValue: "KIR must contain kk_string_contains_regex; found: \(callees)"))
-    }
-
-    // MARK: - 9. KIR lowering: Regex.fromLiteral (companion)
-
-    @Test func testRegexFromLiteralLowersToKkRegexFromLiteral() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase14", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains(runtimeABIName(.regexFromLiteralFlat)), Comment(rawValue: "KIR must contain kk_regex_from_literal; found: \(callees)"))
-    }
-
-    // MARK: - 10. KIR lowering: group access goes through the raw match-data bridges
-
-    @Test func testNamedGroupAccessChainLowersToGroupIndexOfNameBridge() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase15", in: module, interner: ctx.interner)
+        let body = try findKIRFunctionBody(named: functionName, in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
         let dispatchedCallees = callees + extractVirtualCallees(from: body, interner: ctx.interner)
         #expect(
             dispatchedCallees.contains("get") && dispatchedCallees.contains("groups"),
-            Comment(rawValue: "Named group access must dispatch to the Kotlin MatchGroupCollection API; found: \(dispatchedCallees)")
+            Comment(rawValue: "Group access must dispatch to MatchGroupCollection; found: \(dispatchedCallees)")
         )
         #expect(
-            !callees.contains(where: { hasRemovedRuntimeOperation($0, .matchGroupCollectionGet) }),
-            Comment(rawValue: "kk_match_group_collection_get must be gone; found: \(callees)")
+            !callees.contains(where: { hasRemovedRuntimeOperation($0, removedOp) }),
+            Comment(rawValue: "\(removedOp) must be gone; found: \(callees)")
         )
     }
-
-    @Test func testGroupsByIndexLowersToGroupPositionBridges() throws {
-        let ctx = try sharedRegexKIRCtx()
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "regexCase16", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        let dispatchedCallees = callees + extractVirtualCallees(from: body, interner: ctx.interner)
-        #expect(
-            dispatchedCallees.contains("get") && dispatchedCallees.contains("groups"),
-            Comment(rawValue: "Index-based group access must dispatch to the Kotlin MatchGroupCollection API; found: \(dispatchedCallees)")
-        )
-        #expect(
-            !callees.contains(where: { hasRemovedRuntimeOperation($0, .matchGroupCollectionGetAt) }),
-            Comment(rawValue: "kk_match_group_collection_get_at must be gone; found: \(callees)")
-        )
-    }
-
-    // MARK: - 11. KIR lowering: MatchResult component calls
 
     @Test func testMatchResultComponent1LowersCorrectly() throws {
-        // Call component1() and component2() explicitly rather than via destructuring,
-        // since the compiler lowers val (a, b) = m differently.
         let ctx = try sharedRegexKIRCtx()
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "regexCase17", in: module, interner: ctx.interner)
@@ -666,26 +431,6 @@ struct RegexSemaLoweringTests {
             !callees.contains(where: { hasRemovedRuntimeOperation($0, .matchResultComponent1) }),
             Comment(rawValue: "kk_match_result_component1 must be gone; found: \(callees)")
         )
-    }
-
-    // MARK: - 12. No stray sema errors on valid Regex programs
-
-    @Test func testComplexRegexProgramProducesNoSemaErrors() throws {
-        let (ctx, paths) = try sharedSema()
-        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[11]))
-        #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == fileID && $0.severity == .error },
-                "Complex Regex program must produce no sema errors"
-            )
-    }
-
-    @Test func testRegexWithAllOptionCombinationsProducesNoSemaErrors() throws {
-        let (ctx, paths) = try sharedSema()
-        let fileID = try #require(ctx.sourceManager.fileID(forPath: paths[12]))
-        #expect(
-                !ctx.diagnostics.diagnostics.contains { $0.primaryRange?.start.file == fileID && $0.severity == .error },
-                "All RegexOption combinations should compile without sema errors"
-            )
     }
 
 }

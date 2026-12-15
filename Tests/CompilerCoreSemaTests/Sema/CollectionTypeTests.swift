@@ -37,7 +37,7 @@ struct CollectionBulkRangeArgumentConformanceTests {
         }
         """, expecting: [.error(count: 18)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 18, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -97,7 +97,7 @@ struct CollectionShuffledRandomArgumentConformanceTests {
         }
         """, expecting: [.error(count: 8)], includeStdlib: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 8, "\(ctx.diagnostics.diagnostics)")
     }
 
@@ -168,7 +168,7 @@ struct CollectionSizeInvocationTests {
         }
         """, expecting: [.error(count: 2)], allowDefaultStdlibLibrary: true)
 
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 2, "Expected errors only for the two non-callable values: \(ctx.diagnostics.diagnostics)")
     }
 }
@@ -235,7 +235,7 @@ struct PersistentListRemoveAllOverloadResolutionTests {
             TestStdlibCache.shared.prepare()
         }
         let ctx = try semaContext(from: Self.source, includeStdlib: true, allowDefaultStdlibLibrary: usingStdlibKklib)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }.map {
+        let errors = ctx.errorDiagnostics.map {
             "\($0.code): \($0.message) at \($0.primaryRange?.start.offset ?? -1)"
         }
         #expect(errors.isEmpty, "\(errors)")
@@ -372,7 +372,7 @@ struct HashSetInternalMetadataTests {
     @Test(arguments: [false, true])
     func getElementIsErrorDeprecatedForUserCode(useArtifact: Bool) throws {
         let ctx = try context("fun probe(set: HashSet<String>, element: String): String? = set.getElement(element)", useArtifact: useArtifact)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         let error = try #require(errors.first)
         #expect(error.code == "KSWIFTK-SEMA-DEPRECATED")
@@ -383,7 +383,7 @@ struct HashSetInternalMetadataTests {
     @Test(arguments: [false, true])
     func publishedBuildRemainsInaccessibleToUserCode(useArtifact: Bool) throws {
         let ctx = try context("fun probe(set: HashSet<String>): Set<String> = set.build()", useArtifact: useArtifact)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(errors.count == 1, "\(ctx.diagnostics.diagnostics)")
         let error = try #require(errors.first)
         #expect(error.code == "KSWIFTK-SEMA-0044")

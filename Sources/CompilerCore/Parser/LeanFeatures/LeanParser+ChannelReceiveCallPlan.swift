@@ -5,10 +5,10 @@ extension LeanParser {
         ChannelReceiveCallPlanScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func channelReceiveCallPlan(argumentCount: Int, usesThrownChannel: Bool) -> UInt8? {
+    static func channelReceiveCallPlan(argumentCount: Int, usesThrownChannel: Bool) -> ChannelReceiveCallPlanResult? {
         channelReceiveCallPlanScalarBinding?.call(ChannelReceiveCallPlanInput(
             argumentCount: UInt8(clamping: argumentCount),
-            usesThrownChannel: usesThrownChannel ? 1 : 0
-        ))?.flags
+            usesThrownChannel: usesThrownChannel
+        ))
     }
 }

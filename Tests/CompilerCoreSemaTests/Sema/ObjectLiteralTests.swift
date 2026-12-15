@@ -108,7 +108,7 @@ import Testing
         }
         """, includeStdlib: true)
         try runSema(ctx)
-        let abstractErrors = ctx.diagnostics.diagnostics.filter { $0.code == "KSWIFTK-SEMA-ABSTRACT" }
+        let abstractErrors = ctx.diagnosticsWithCode("KSWIFTK-SEMA-ABSTRACT")
         #expect(abstractErrors.count == 2, "Got: \(abstractErrors)")
         #expect(abstractErrors.allSatisfy { $0.message.contains("missing") })
         assertHasDiagnostic("KSWIFTK-SEMA-DELEGATE", in: ctx)

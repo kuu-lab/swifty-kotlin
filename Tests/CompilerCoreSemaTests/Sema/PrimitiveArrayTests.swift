@@ -84,7 +84,7 @@ struct PrimitiveArrayPlusTests {
             """
         }.joined(separator: "\n")
         let ctx = try semaContext(from: source, includeStdlib: true)
-        let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
+        let errors = ctx.errorDiagnostics
         #expect(
             errors.isEmpty,
             "Expected all primitive array plus overloads to type-check, got: \(errors.map { "\($0.code): \($0.message)" })"
