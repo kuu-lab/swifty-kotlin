@@ -314,6 +314,23 @@ extension CallLowerer {
         )
     }
 
+    private func usesLegacyRangeStepBridge(
+        chosenCallee: SymbolID?,
+        sema: SemaModule,
+        knownNames: KnownCompilerNames
+    ) -> Bool {
+        guard let chosenCallee,
+              sema.symbols.isSourceBackedSymbol(chosenCallee),
+              !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        else { return true }
+
+        guard sema.symbols.symbol(chosenCallee)?.fqName == knownNames.kotlinRangesPackageFQName + [knownNames.step],
+              let signature = sema.symbols.functionSignature(for: chosenCallee),
+              signature.parameterTypes.count == 1
+        else { return false }
+        return signature.parameterTypes[0] == sema.types.intType || signature.parameterTypes[0] == sema.types.longType
+    }
+
     func loweredMemberCalleeName(
         chosenCallee: SymbolID?,
         fallback: InternedString,
@@ -363,6 +380,7 @@ extension CallLowerer {
         if let rangeDispatchKey,
            fallbackName == "step",
            callArgumentCount <= 1,
+           callArgumentCount == 0 || usesLegacyRangeStepBridge(chosenCallee: chosenCallee, sema: sema, knownNames: knownNames),
            let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
