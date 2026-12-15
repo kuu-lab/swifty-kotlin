@@ -693,7 +693,7 @@ enum WasmRuntimeHelpers {
         "kk_double_to_float",
         "kk_float_to_double", "__kk_float_to_double_bits",
         "kk_double_to_bits", "kk_bits_to_double",
-        "__kk_double_toBits", "__kk_double_toRawBits",
+        "__kk_double_toBits", "__kk_double_toRawBits", "__kk_double_fromBits",
         "kk_float_to_bits", "kk_bits_to_float",
         "__kk_float_toBits", "__kk_float_toRawBits",
         "kk_double_equals", "kk_float_equals",
@@ -2061,7 +2061,7 @@ enum WasmRuntimeHelpers {
             code.op(WasmOpcode.f32ReinterpretI32)
             code.op(WasmOpcode.f64PromoteF32)
             code.op(WasmOpcode.i64ReinterpretF64)
-        case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits":
+        case "kk_double_to_bits", "kk_bits_to_double", "__kk_double_toRawBits", "__kk_double_fromBits":
             extraLocals = 0
             code.localGet(0)
         case "__kk_double_toBits":

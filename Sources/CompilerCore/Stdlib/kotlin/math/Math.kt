@@ -221,14 +221,8 @@ internal external fun __kkDoubleUlp(x: Double): Double
 @KsSymbolName("__kk_float_ulp")
 internal external fun __kkFloatUlp(x: Float): Float
 
-@KsSymbolName("__kk_double_nextUp")
-internal external fun __kkDoubleNextUp(x: Double): Double
-
 @KsSymbolName("__kk_float_nextUp")
 internal external fun __kkFloatNextUp(x: Float): Float
-
-@KsSymbolName("__kk_double_nextDown")
-internal external fun __kkDoubleNextDown(x: Double): Double
 
 @KsSymbolName("__kk_float_nextDown")
 internal external fun __kkFloatNextDown(x: Float): Float
@@ -353,10 +347,10 @@ public val Double.ulp: Double get() = __kkDoubleUlp(this)
 
 public val Float.ulp: Float get() = __kkFloatUlp(this)
 
-public fun Double.nextUp(): Double = __kkDoubleNextUp(this)
+public fun Double.nextUp(): Double = doubleAdjacentValue(up = true)
 
 public fun Float.nextUp(): Float = __kkFloatNextUp(this)
 
-public fun Double.nextDown(): Double = __kkDoubleNextDown(this)
+public fun Double.nextDown(): Double = doubleAdjacentValue(up = false)
 
 public fun Float.nextDown(): Float = __kkFloatNextDown(this)
