@@ -31,13 +31,7 @@ extension JVMBackendTests {
             import fixture.Tasks
             fun main() = Tasks.task().listen { item -> println(item.title) }
             """
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let result = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "resolved\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "resolved\n")
         }
     }
 }

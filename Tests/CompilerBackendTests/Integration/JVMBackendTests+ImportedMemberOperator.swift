@@ -20,13 +20,7 @@ extension JVMBackendTests {
             try #require(compiled.exitCode == 0, "\(compiled.stderr)")
             let classpath = [dependency, library.path]
             let source = "import fixture.Transition\nfun main() { println((Transition(3) + Transition(4)).size) }"
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let result = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "7\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "7\n")
             let rejected = "import fixture.Transition\nfun bad() = Transition(3) - Transition(4)"
             let (_, failure, _) = try m22Build(
                 root: root, sources: [("Bad.kt", rejected)], name: "bad.jar", classpath: classpath

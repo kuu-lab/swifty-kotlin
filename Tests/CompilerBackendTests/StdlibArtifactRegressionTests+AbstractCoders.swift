@@ -76,31 +76,18 @@ extension StdlibArtifactRegressionTests {
             }
         }
         """
-        try withTemporaryFile(contents: source) { userPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString)
-                .path
-            let ctx = makeCompilationContext(
-                inputs: [userPath],
-                moduleName: "AbstractCoders",
-                emit: .executable,
-                outputPath: outputBase,
-                includeStdlib: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try runToKIR(ctx)
-            #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-            try LoweringPhase().run(ctx)
-            try CodegenPhase().run(ctx)
-            try LinkPhase().run(ctx)
-
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == """
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "AbstractCoders",
+            expected: """
             [x, 7, label, seven]
             Point(x=3, label=three)
             null: 'null' is not supported by default
 
-            """)
-        }
+            """,
+            includeStdlib: false,
+            stdlibLibraryPath: artifactPath,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

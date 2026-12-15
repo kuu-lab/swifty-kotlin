@@ -193,156 +193,148 @@ def batchSelect (lookup : Nat → Option OwnerFacts) (enclosing : Nat) (fuel : N
   | some facts =>
     selectLoop lookup (classSupertypesOf facts) [enclosing] fuel
 
-section instances
+section theorems
 
-private def cand (symbol kind parent expect actual visibility accessible : Nat) : ClassifierCandidate :=
-  ⟨symbol, kind, some parent, expect != 0, actual != 0, visibility, accessible != 0⟩
+theorem direct_superclass_match
+    (lookup : Nat → Option OwnerFacts) (enclosing superSymbol : Nat)
+    (encFacts superFacts : OwnerFacts) (fuel : Nat)
+    (hEnc : lookup enclosing = some encFacts)
+    (hSupers : classSupertypesOf encFacts = [superSymbol])
+    (hNe : superSymbol ≠ enclosing)
+    (hSuper : lookup superSymbol = some superFacts)
+    (hSym : superFacts.symbol = superSymbol)
+    (hNonEmpty :
+      ((superFacts.candidates.filter (eligibleCandidate superSymbol)).filter accessibleCandidate) ≠ []) :
+    batchSelect lookup enclosing (fuel + 1) =
+      ((superFacts.candidates.filter (eligibleCandidate superSymbol)).filter accessibleCandidate).map
+        ClassifierCandidate.symbol := by
+  unfold batchSelect
+  rw [hEnc]
+  dsimp only
+  rw [hSupers]
+  unfold selectLoop
+  simp only [scanTierById, List.mem_singleton, hNe, ↓reduceIte, hSuper, hSym, List.nil_append]
+  cases hAcc : (superFacts.candidates.filter (eligibleCandidate superSymbol)).filter accessibleCandidate with
+  | nil => exact absurd hAcc hNonEmpty
+  | cons head tail => simp
 
-private def owner (symbol : Nat) (supers : List (Nat × Nat)) (candidates : List ClassifierCandidate) : OwnerFacts :=
-  ⟨symbol, supers, candidates⟩
+theorem nearest_tier_shadows_deeper_match
+    (lookup : Nat → Option OwnerFacts) (pending visited : List Nat) (fuel : Nat)
+    (hPending : pending ≠ [])
+    (hFound : (scanTierById lookup pending visited [] []).found ≠ []) :
+    selectLoop lookup pending visited (fuel + 1) =
+      (scanTierById lookup pending visited [] []).found := by
+  cases pending with
+  | nil => exact absurd rfl hPending
+  | cons head tail =>
+    unfold selectLoop
+    cases hOut : (scanTierById lookup (head :: tail) visited [] []).found with
+    | nil => exact absurd hOut hFound
+    | cons _ _ => simp [hOut]
 
-private def lookupOf (entries : List OwnerFacts) (symbol : Nat) : Option OwnerFacts :=
-  entries.find? (·.symbol == symbol)
+theorem empty_tiers_are_crossed
+    (lookup : Nat → Option OwnerFacts) (pending visited : List Nat) (fuel : Nat)
+    (hPending : pending ≠ [])
+    (hEmpty : (scanTierById lookup pending visited [] []).found = []) :
+    selectLoop lookup pending visited (fuel + 1) =
+      selectLoop lookup
+        (scanTierById lookup pending visited [] []).nextOwners
+        (scanTierById lookup pending visited [] []).visited fuel := by
+  cases pending with
+  | nil => exact absurd rfl hPending
+  | cons head tail =>
+    simp [selectLoop, hEmpty]
 
-private def cls (symbol : Nat) : Nat × Nat := (symbol, kindClass)
-private def iface (symbol : Nat) : Nat × Nat := (symbol, kindInterface)
+theorem protected_candidate_is_always_accessible (candidate : ClassifierCandidate)
+    (hProt : candidate.visibility = visibilityProtected) :
+    accessibleCandidate candidate = true := by
+  simp [accessibleCandidate, hProt]
 
--- A public nested class in the direct superclass is found in the first tier.
-theorem direct_superclass_match_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [] [cand 300 kindClass 200 0 0 visibilityPublic 1]
-    ]) 100 10 = [300] := by
-  decide
+theorem inaccessible_only_tier_continues_search
+    (lookup : Nat → Option OwnerFacts) (ownerSymbol : Nat) (facts : OwnerFacts)
+    (rest visited nextOwners found : List Nat)
+    (hFresh : ownerSymbol ∉ visited)
+    (hLookup : lookup ownerSymbol = some facts)
+    (hNoAcc :
+      (facts.candidates.filter (eligibleCandidate facts.symbol)).filter accessibleCandidate = []) :
+    scanTierById lookup (ownerSymbol :: rest) visited nextOwners found =
+      scanTierById lookup rest (ownerSymbol :: visited) (nextOwners ++ classSupertypesOf facts) found := by
+  simp [scanTierById, hFresh, hLookup, hNoAcc]
 
--- The nearest tier wins: the superclass's own match shadows the deeper
--- grandparent match for the same nested name.
-theorem nearest_tier_shadows_deeper_match_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPublic 1],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]) 100 10 = [300] := by
-  decide
+theorem expect_actual_filtering_excludes_actualized
+    (ownerSymbol : Nat) (candidate : ClassifierCandidate)
+    (hExpect : candidate.expectDeclaration = true)
+    (hActual : candidate.hasActual = true) :
+    eligibleCandidate ownerSymbol candidate = false := by
+  simp [eligibleCandidate, hExpect, hActual]
 
--- When the nearer tier has no nested classifiers at all, the search reaches
--- the grandparent tier.
-theorem empty_tiers_are_crossed_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [cls 400] [],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]) 100 10 = [500] := by
-  decide
+theorem expect_without_actual_stays_eligible
+    (ownerSymbol : Nat) (candidate : ClassifierCandidate)
+    (hKind : isTypeKind candidate.kind = true)
+    (hParent : candidate.parent = some ownerSymbol)
+    (hNoActual : candidate.hasActual = false) :
+    eligibleCandidate ownerSymbol candidate = true := by
+  simp [eligibleCandidate, hKind, hParent, hNoActual]
 
--- A protected nested classifier is accessible from the subclass even when
--- the external accessibility verdict is negative.
-theorem protected_candidate_is_always_accessible_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [] [cand 300 kindClass 200 0 0 visibilityProtected 0]
-    ]) 100 10 = [300] := by
-  decide
+theorem interface_supertypes_are_excluded (owner : OwnerFacts)
+    (hNoClass : ∀ pair ∈ owner.supers, pair.2 ≠ kindClass) :
+    classSupertypesOf owner = [] := by
+  unfold classSupertypesOf
+  have hEmpty : owner.supers.filter (fun pair => pair.2 == kindClass) = [] := by
+    rw [List.filter_eq_nil_iff]
+    intro pair hp
+    simp [hNoClass pair hp]
+  simp [hEmpty]
 
--- A private candidate the use site cannot access does not match, and the
--- search continues into the owner's own supertypes.
-theorem inaccessible_only_tier_continues_search_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPrivate 0],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]) 100 10 = [500] := by
-  decide
+theorem same_tier_ordering_is_pending_then_lookup_order
+    (owner : OwnerFacts) (rest : List OwnerFacts) (visited nextOwners found : List Nat)
+    (hFresh : owner.symbol ∉ visited) :
+    let accessible := (owner.candidates.filter (eligibleCandidate owner.symbol)).filter accessibleCandidate
+    scanTier (owner :: rest) visited nextOwners found =
+      scanTier rest (owner.symbol :: visited)
+        (if accessible.isEmpty then nextOwners ++ classSupertypesOf owner else nextOwners)
+        (found ++ accessible.map ClassifierCandidate.symbol) := by
+  simp [scanTier, hFresh]
 
--- An expect declaration with an actual counterpart is excluded; the expect
--- declaration without one stays visible.
-theorem expect_actual_filtering_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [] [
-        cand 300 kindClass 200 1 1 visibilityPublic 1,
-        cand 301 kindClass 200 1 0 visibilityPublic 1
-      ]
-    ]) 100 10 = [301] := by
-  decide
+theorem repeated_owner_is_visited_once
+    (lookup : Nat → Option OwnerFacts) (owner : Nat) (rest visited nextOwners found : List Nat)
+    (hVisited : owner ∈ visited) :
+    scanTierById lookup (owner :: rest) visited nextOwners found =
+      scanTierById lookup rest visited nextOwners found := by
+  simp [scanTierById, hVisited]
 
--- Interfaces never enter the owner walk: the nested object inside an
--- interface supertype is invisible here, and the interface's own superclass
--- chain is never expanded.
-theorem interface_supertypes_are_excluded_instance :
-    batchSelect (lookupOf [
-      owner 100 [iface 200] [],
-      owner 200 [cls 400] [cand 300 kindObject 200 0 0 visibilityPublic 1],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]) 100 10 = [] := by
-  decide
+theorem cyclic_hierarchy_terminates_without_self_match
+    (lookup : Nat → Option OwnerFacts) (enclosing : Nat) (visited : List Nat) (fuel : Nat)
+    (hVisited : enclosing ∈ visited) :
+    selectLoop lookup [enclosing] visited (fuel + 1) = [] := by
+  simp [selectLoop, scanTierById, hVisited]
+  cases fuel <;> rfl
 
--- Within one tier, owners contribute matches in pending order, and each
--- owner's candidates keep their lookup order.
-theorem same_tier_ordering_is_pending_then_lookup_order_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200, cls 400] [],
-      owner 200 [] [cand 300 kindClass 200 0 0 visibilityPublic 1, cand 301 kindClass 200 0 0 visibilityPublic 1],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]) 100 10 = [300, 301, 500] := by
-  decide
+theorem wrong_kind_and_foreign_parent_are_not_matches
+    (ownerSymbol : Nat) (candidate : ClassifierCandidate)
+    (hInvalid : isTypeKind candidate.kind = false ∨ candidate.parent ≠ some ownerSymbol) :
+    eligibleCandidate ownerSymbol candidate = false := by
+  rcases hInvalid with h | h <;> simp [eligibleCandidate, h]
 
--- A diamond re-encounter of the same owner is deduplicated: the second
--- occurrence is skipped, so its match appears exactly once even though the
--- owner is pending through two paths.
-theorem repeated_owner_is_visited_once_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200, cls 300] [],
-      owner 200 [cls 400] [],
-      owner 300 [cls 400] [],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]) 100 10 = [500] := by
-  decide
+theorem iterated_step_agrees_with_batch
+    (lookup : Nat → Option OwnerFacts) (owners : List OwnerFacts)
+    (visited nextOwners found : List Nat)
+    (hLookup : ∀ o ∈ owners, lookup o.symbol = some o) :
+    scanTier owners visited nextOwners found =
+      scanTierById lookup (owners.map OwnerFacts.symbol) visited nextOwners found := by
+  induction owners generalizing visited nextOwners found with
+  | nil => rfl
+  | cons owner rest ih =>
+    have hHead : lookup owner.symbol = some owner := hLookup owner (by simp)
+    have hRest : ∀ o ∈ rest, lookup o.symbol = some o := fun o ho => hLookup o (by simp [ho])
+    simp only [List.map_cons, scanTier, scanTierById]
+    by_cases hMem : owner.symbol ∈ visited
+    · simp only [hMem, ↓reduceIte]
+      exact ih visited nextOwners found hRest
+    · simp only [hMem, ↓reduceIte, hHead]
+      exact ih (owner.symbol :: visited) _ _ hRest
 
--- A cycle back into the enclosing class does not loop and does not treat
--- the enclosing class as an owner.
-theorem cyclic_hierarchy_terminates_without_self_match_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [cand 150 kindClass 100 0 0 visibilityPublic 1],
-      owner 200 [cls 100] []
-    ]) 100 10 = [] := by
-  decide
-
--- Non-classifier kinds (type aliases, functions) and candidates parented by
--- a different owner are not matches.
-theorem wrong_kind_and_foreign_parent_are_not_matches_instance :
-    batchSelect (lookupOf [
-      owner 100 [cls 200] [],
-      owner 200 [] [
-        cand 300 kindTypeAlias 200 0 0 visibilityPublic 1,
-        cand 301 kindClass 999 0 0 visibilityPublic 1
-      ]
-    ]) 100 10 = [] := by
-  decide
-
--- The iterated step function the host drives agrees with the batch
--- specification: seeding the first tier from the enclosing expansion and
--- threading scanTier outcomes forward selects the same first visible tier.
-theorem iterated_step_agrees_with_batch_instance :
-    let entries := [
-      owner 100 [cls 200] [],
-      owner 200 [cls 400] [cand 300 kindClass 200 0 0 visibilityPrivate 0],
-      owner 400 [] [cand 500 kindClass 400 0 0 visibilityPublic 1]
-    ]
-    let lookup := lookupOf entries
-    let seed := owner 100 [cls 200] []
-    let tier1 := scanTier [seed] [] [] []
-    let tier2Owners := tier1.nextOwners.filterMap lookup
-    let tier2 := scanTier tier2Owners tier1.visited [] []
-    let tier3Owners := tier2.nextOwners.filterMap lookup
-    let tier3 := scanTier tier3Owners tier2.visited [] []
-    tier1.found = [] ∧
-      tier2.found = [] ∧
-        tier3.found = batchSelect lookup 100 10 ∧
-          tier3.found = [500] := by
-  decide
-
-end instances
+end theorems
 
 section lemmas
 

@@ -170,6 +170,7 @@ JVM:         LoadSources → JVMPreparation → Lex → Parse → BuildAST → J
 - Backend の実行テスト（compile → link → run → stdout アサート）は `assertKotlinOutput` / `compileAndRunKotlin`（`Tests/CompilerBackendTests/Integration/TestSupport/`）を使う
 - 実ファイルパス・特殊な emit/searchPaths・パイプライン例外を catch して診断だけ見る等、DSL で表現できないケースは従来どおり `withTemporaryFile` + `makeCompilationContext` を使ってよい
 - 回帰テストは引き続き「1 修正 = 1 ファイル / `+拡張` ファイル」構造を維持する（並行 PR のマージコンフリクト回避のため、ファイル統合はしない）
+- Lean 移行 PR では、移行前の Swift 実装をテスト内に再実装して比較する legacy / fallback / reference parity テストを追加しない。代わりに、仕様・境界値・エラーケースに対する明示的な期待値テストと、必要に応じた統合テストを書く
 
 ## Cursor Cloud specific instructions
 

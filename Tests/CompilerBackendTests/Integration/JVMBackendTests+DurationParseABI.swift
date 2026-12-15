@@ -28,11 +28,7 @@ extension JVMBackendTests {
             """
             let expected = "1h 30m\ntrue\ntrue\n-1h\n4.005s\n8ns\n55.509768481s\ntrue\nInfinity\n500ms\n-(1h 30m)\ntrue\n"
 
-            let own = try m22Build(root: root, sources: [("consumer.kt", source)], name: "own-consumer.jar", mode: .jvmJar, classpath: [library.path])
-            try #require(own.1 == 0, "\(own.2.map(\.message))")
-            let ownExecution = try java(["-cp", own.0.path + ":" + library.path, "ConsumerKt"])
-            #expect(ownExecution.exitCode == 0, "\(ownExecution.stderr)")
-            #expect(ownExecution.stdout == expected)
+            try assertJVMAppOutput(root: root, sources: [("consumer.kt", source)], name: "own-consumer.jar", classpath: [library.path], mainClass: "ConsumerKt", expected: expected)
 
             try source.write(to: root.appendingPathComponent("consumer.kt"), atomically: true, encoding: .utf8)
             let compiled = try jvmTool("kotlinc", ["-no-stdlib", "-no-reflect", "-cp", library.path, "consumer.kt", "-d", "consumer.jar"], root: root)

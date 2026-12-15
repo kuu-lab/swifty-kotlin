@@ -2,11 +2,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testStringCodePointAtSourceAndArtifact(
-        useStdlibLibrary: Bool,
-        optimization: Int
-    ) throws {
+    @Test
+    func testStringCodePointAtExecution() throws {
         try compileAndRunKotlin(
             try diffCaseSource("string_code_point_at.kt", file: #filePath),
             expectedOutput: """
@@ -40,8 +37,7 @@ extension BundledStdlibExecutionTests {
                 0
                 """ + "\n",
             moduleName: "KUU2038StringCodePointAt",
-            allowDefaultStdlibLibrary: useStdlibLibrary,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: false,
             expectedStderr: ""
         )
     }

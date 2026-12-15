@@ -29,11 +29,7 @@ extension JVMBackendTests {
                 }
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "caught\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "caught\n")
 
             let (_, rejected, errors) = try m22Build(
                 root: root, sources: [("Bad.kt", "fun bad() { try {} catch (e: String) {} }")],

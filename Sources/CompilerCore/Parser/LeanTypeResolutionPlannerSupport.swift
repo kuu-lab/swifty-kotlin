@@ -102,9 +102,16 @@ public enum LeanNullabilitySubtypePlanner {
     public typealias Tag = Nullability
 
     public static func accepted(lhs: Tag, rhs: Tag) -> Bool {
+        func map(_ tag: Tag) -> LeanBindings.Nullability {
+            switch tag {
+            case .nonNull: .nonNull
+            case .nullable: .nullable
+            case .platformType: .platformType
+            }
+        }
         return requireLeanResult(LeanParser.nullabilitySubtypeDecision(
-            lhs: lhs.transportOrdinal, rhs: rhs.transportOrdinal
-        )) == 1
+            lhs: map(lhs), rhs: map(rhs)
+        ))
     }
 }
 
@@ -120,10 +127,19 @@ public enum LeanProjectionSubtypePlanner {
     public static func accepted(
         lhs: Kind, rhs: Kind, forward: Bool, backward: Bool
     ) -> Bool {
+        func map(_ kind: Kind) -> LeanBindings.ProjectionKind {
+            switch kind {
+            case .invariant: .invariant
+            case .out: .out
+            case .in: .input
+            case .star: .star
+            case .invalid: .invalid
+            }
+        }
         return requireLeanResult(LeanParser.projectionSubtypeDecision(
-            lhs: UInt8(lhs.rawValue), rhs: UInt8(rhs.rawValue),
-            oracleForward: forward ? 1 : 0, oracleBackward: backward ? 1 : 0
-        )) == 1
+            lhs: map(lhs), rhs: map(rhs),
+            oracleForward: forward, oracleBackward: backward
+        ))
     }
 }
 
@@ -136,20 +152,30 @@ enum LeanSignatureVariancePlanner {
         argumentFinal: Bool = false,
         forcedWildcard: Bool = false
     ) -> String? {
-        LeanParser.signatureVarianceScalar(
-            kind: UInt8(kind),
-            declVariance: UInt8(declVariance),
+        let leanKind: LeanBindings.ArgKind = switch kind {
+        case 0: .invariant
+        case 1: .inKind
+        case 2: .outKind
+        default: .star
+        }
+        let leanVariance: LeanBindings.Variance = switch declVariance {
+        case 0: .vInvariant
+        case 1: .vIn
+        default: .vOut
+        }
+        return LeanParser.signatureVarianceScalar(
+            kind: leanKind,
+            declVariance: leanVariance,
             parameterPosition: parameterPosition,
             suppressed: suppressed,
             argumentFinal: argumentFinal,
             forcedWildcard: forcedWildcard
-        ).flatMap {
+        ).map {
             switch $0 {
-            case 0: return "+"
-            case 1: return "-"
-            case 2: return "*"
-            case 3: return ""
-            default: return nil
+            case .plus: "+"
+            case .minus: "-"
+            case .starPrefix: "*"
+            case .empty: ""
             }
         }
     }

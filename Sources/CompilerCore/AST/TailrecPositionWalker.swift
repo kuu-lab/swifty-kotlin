@@ -1,12 +1,5 @@
 enum TailrecPositionWalker {
-    private enum ChildRole: UInt8 {
-        case operand = 0
-        case result = 1
-        case returnValue = 2
-        case labeledReturnValue = 3
-        case nestedBody = 4
-        case tryBody = 5
-    }
+    private typealias ChildRole = LeanBindings.Runtime.TailrecPositionStep.ChildRole
 
     static func visit(
         _ id: ExprID,
@@ -22,17 +15,17 @@ enum TailrecPositionWalker {
         guard let node = arena.expr(id) else { return }
         func child(_ id: ExprID, role: ChildRole = .operand) {
             let state = requireLeanResult(LeanParser.bindings?.scalars.tailrecPositionStep.call(TailrecPositionStepInput(
-                role: role.rawValue,
-                resultPosition: isValuePosition ? 1 : 0,
-                nested: nestedScope ? 1 : 0,
-                inTry: inTryRegion ? 1 : 0,
-                includeLabeledReturns: includeLabeledReturns ? 1 : 0
+                role: role,
+                resultPosition: isValuePosition,
+                nested: nestedScope,
+                inTry: inTryRegion,
+                includeLabeledReturns: includeLabeledReturns
             )))
-            visit(id, in: arena, isValuePosition: state.resultPosition != 0,
+            visit(id, in: arena, isValuePosition: state.resultPosition,
                   includeLabeledReturns: includeLabeledReturns,
                   inlineLambdaArguments: inlineLambdaArguments,
-                  nestedScope: state.nested != 0,
-                  inTryRegion: state.inTry != 0,
+                  nestedScope: state.nested,
+                  inTryRegion: state.inTry,
                   onCandidate: onCandidate,
                   onSelfCall: onSelfCall)
         }

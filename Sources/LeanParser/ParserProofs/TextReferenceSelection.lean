@@ -214,87 +214,108 @@ theorem scanOperations_split (pred : Candidate → Bool) :
       rcases ih (start + 1) result tailScan with ⟨pre, post, candidate, h⟩
       exact ⟨head :: pre, post, candidate, by grind⟩
 
--- Receiver mapping instances
+theorem char_array_receiver_maps_regardless_of_nullability (isNullable : Bool) :
+    receiverNameOf "[C" isNullable = some "CharArray" := by
+  simp [receiverNameOf]
 
-theorem char_array_receiver_maps_regardless_of_nullability_instance :
-    receiverNameOf "[C" true = some "CharArray" ∧
-      receiverNameOf "[C" false = some "CharArray" := by
-  decide
+theorem reference_receivers_spell_nullability (isNullable : Bool) :
+    receiverNameOf "java/lang/CharSequence" isNullable =
+      some (if isNullable then "CharSequence?" else "CharSequence") ∧
+    receiverNameOf "java/lang/String" isNullable =
+      some (if isNullable then "String?" else "String") := by
+  cases isNullable <;> simp [receiverNameOf]
 
-theorem reference_receivers_spell_nullability_instance :
-    receiverNameOf "java/lang/CharSequence" false = some "CharSequence" ∧
-      receiverNameOf "java/lang/CharSequence" true = some "CharSequence?" ∧
-      receiverNameOf "java/lang/String" false = some "String" ∧
-      receiverNameOf "java/lang/String" true = some "String?" := by
-  decide
+theorem other_receivers_reject (referenceName : String) (isNullable : Bool)
+    (hCharArray : referenceName ≠ "[C")
+    (hCharSeq : referenceName ≠ "java/lang/CharSequence")
+    (hString : referenceName ≠ "java/lang/String") :
+    receiverNameOf referenceName isNullable = none := by
+  simp [receiverNameOf, hCharArray, hCharSeq, hString]
 
-theorem other_receivers_reject_instance :
-    receiverNameOf "java/lang/Integer" false = none ∧
-      receiverNameOf "kotlin/text/Regex" false = none := by
-  decide
+theorem variadic_array_tolerance (descriptor : String) (hasFallback : Bool) :
+    exactParameterMatch ("[" ++ descriptor) ⟨descriptor, true, hasFallback⟩ = true := by
+  simp [exactParameterMatch]
 
--- Operation matching instances
+theorem variadic_bare_element_matches (descriptor : String) (variadic hasFallback : Bool) :
+    exactParameterMatch descriptor ⟨descriptor, variadic, hasFallback⟩ = true := by
+  simp [exactParameterMatch]
 
-private def trimCharsRow : Candidate :=
-  ⟨"trim", "String", [⟨"C", true, false⟩]⟩
+theorem trailing_default_tolerance
+    (name receiver : String) (actuals : List String) (params : List CandidateParameter)
+    (hArity : params.length > actuals.length)
+    (hPrefix : ∀ pair ∈ actuals.zip params, pair.1 = pair.2.descriptor ∧ pair.2.variadic = false)
+    (hTail : ∀ parameter ∈ params.drop actuals.length, parameter.hasFallback = true) :
+    defaultedMatch name receiver actuals ⟨name, receiver, params⟩ = true := by
+  simp only [defaultedMatch, beq_self_eq_true, Bool.true_and, hArity, decide_true,
+    Bool.and_eq_true, List.all_eq_true, beq_iff_eq, Bool.not_eq_true']
+  exact ⟨hPrefix, hTail⟩
 
-private def substringRow : Candidate :=
-  ⟨"substring", "String", [⟨"I", false, false⟩, ⟨"I", false, true⟩]⟩
+theorem full_arity_is_not_defaulted
+    (name receiver : String) (actuals : List String) (candidate : Candidate)
+    (hArity : candidate.parameters.length ≤ actuals.length) :
+    defaultedMatch name receiver actuals candidate = false := by
+  have hNotGt : ¬ (candidate.parameters.length > actuals.length) := Nat.not_lt.mpr hArity
+  simp [defaultedMatch, hNotGt]
 
-private def takeRow : Candidate :=
-  ⟨"take", "String", [⟨"I", false, false⟩]⟩
+theorem missing_fallback_rejects_defaulted
+    (name receiver : String) (actuals : List String) (candidate : Candidate)
+    (parameter : CandidateParameter)
+    (hTail : parameter ∈ candidate.parameters.drop actuals.length)
+    (hNoFallback : parameter.hasFallback = false) :
+    defaultedMatch name receiver actuals candidate = false := by
+  have hNotAll : (candidate.parameters.drop actuals.length).all (fun p => p.hasFallback) = false := by
+    cases hAll : (candidate.parameters.drop actuals.length).all (fun p => p.hasFallback) with
+    | false => rfl
+    | true =>
+      have hTrue := (List.all_eq_true.mp hAll) parameter hTail
+      rw [hNoFallback] at hTrue
+      contradiction
+  simp [defaultedMatch, hNotAll]
 
-/-- The variadic array tolerance: an already-spread `charArray` parameter
-    matches the variadic `char` parameter exactly. -/
-theorem variadic_array_tolerance_instance :
-    exactMatch "trim" "String" ["[C"] trimCharsRow = true := by
-  decide
+private theorem scanOperations_append_first (pred : Candidate → Bool)
+    (pre post : List Candidate) (candidate : Candidate) (start : Nat)
+    (hPre : ∀ c ∈ pre, pred c = false)
+    (hHit : pred candidate = true) :
+    scanOperations pred (pre ++ candidate :: post) start = some (start + pre.length) := by
+  induction pre generalizing start with
+  | nil => simp [scanOperations, hHit]
+  | cons head tail ih =>
+    have hHead : pred head = false := hPre head (by simp)
+    have hTail : ∀ c ∈ tail, pred c = false := fun c hc => hPre c (by simp [hc])
+    simp [scanOperations, hHead, ih (start + 1) hTail, Nat.add_assoc, Nat.add_comm 1]
 
-/-- Without the array tolerance the bare element descriptor also matches,
-    mirroring the production `actual == parameter.descriptor` disjunct. -/
-theorem variadic_bare_element_matches_instance :
-    exactMatch "trim" "String" ["C"] trimCharsRow = true := by
-  decide
+theorem exact_beats_earlier_defaulted
+    (pre post : List Candidate) (candidate : Candidate)
+    (name receiver : String) (actuals : List String)
+    (hNoEarlierExact : ∀ c ∈ pre, exactMatch name receiver actuals c = false)
+    (hExact : exactMatch name receiver actuals candidate = true) :
+    selectOperation (pre ++ candidate :: post) name receiver actuals = some pre.length := by
+  unfold selectOperation
+  rw [scanOperations_append_first (exactMatch name receiver actuals) pre post candidate 0
+    hNoEarlierExact hExact]
+  simp
 
-/-- Trailing-default tolerance: supplying only `startIndex` matches the
-    two-parameter `substring` row because `endIndex` carries a fallback. -/
-theorem trailing_default_tolerance_instance :
-    defaultedMatch "substring" "String" ["I"] substringRow = true := by
-  decide
-
-/-- Supplying both parameters is an exact match instead, and the defaulted
-    scan rejects it because the arity is not strictly smaller. -/
-theorem full_arity_is_exact_not_defaulted_instance :
-    exactMatch "substring" "String" ["I", "I"] substringRow = true ∧
-      defaultedMatch "substring" "String" ["I", "I"] substringRow = false := by
-  decide
-
-/-- A row whose tail parameter lacks a fallback rejects trailing-default
-    matching even when the prefix matches exactly. -/
-theorem missing_fallback_rejects_defaulted_instance :
-    defaultedMatch "take" "String" [] takeRow = false := by
-  decide
-
--- Priority instances over a two-row table sharing one function name
-
-private def takeDefaultedRow : Candidate :=
-  ⟨"take", "String", [⟨"I", false, false⟩, ⟨"I", false, true⟩]⟩
-
-private def priorityTable : List Candidate := [takeDefaultedRow, takeRow]
-
-/-- Exact priority: the trailing-default scan would answer the first row,
-    yet the exact `take` row at index 1 wins because the exact scan covers
-    the whole table first. -/
-theorem exact_beats_earlier_defaulted_instance :
-    scanOperations (defaultedMatch "take" "String" ["I"]) priorityTable 0 = some 0 ∧
-      selectOperation priorityTable "take" "String" ["I"] = some 1 := by
-  decide
-
-/-- Without any exact match in the table, the first trailing-default row
-    answers in declaration order. -/
-theorem defaulted_answers_without_exact_instance :
-    selectOperation [takeDefaultedRow] "take" "String" ["I"] = some 0 := by
-  decide
+theorem defaulted_answers_without_exact
+    (pre post : List Candidate) (candidate : Candidate)
+    (name receiver : String) (actuals : List String)
+    (hNoExact : ∀ c ∈ pre ++ candidate :: post, exactMatch name receiver actuals c = false)
+    (hNoEarlierDef : ∀ c ∈ pre, defaultedMatch name receiver actuals c = false)
+    (hDef : defaultedMatch name receiver actuals candidate = true) :
+    selectOperation (pre ++ candidate :: post) name receiver actuals = some pre.length := by
+  have hExactNone : scanOperations (exactMatch name receiver actuals) (pre ++ candidate :: post) 0 = none := by
+    cases hScan : scanOperations (exactMatch name receiver actuals) (pre ++ candidate :: post) 0 with
+    | none => rfl
+    | some idx =>
+      rcases scanOperations_split (exactMatch name receiver actuals) (pre ++ candidate :: post) 0 idx hScan with
+        ⟨p, q, c, hEq, _, hTrue, _⟩
+      have hMem : c ∈ pre ++ candidate :: post := by rw [hEq]; simp
+      have hFalse := hNoExact c hMem
+      rw [hFalse] at hTrue
+      contradiction
+  unfold selectOperation
+  rw [hExactNone, scanOperations_append_first (defaultedMatch name receiver actuals) pre post candidate 0
+    hNoEarlierDef hDef]
+  simp
 
 -- Priority theorems
 
@@ -339,43 +360,50 @@ theorem select_operation_defaulted_only_without_exact
     scanOperations_split (defaultedMatch name receiver actuals) candidates 0 result h
   exact ⟨pre, post, candidate, by grind [defaultedMatch]⟩
 
--- Library selection instances (declaration priority)
+theorem char_iterator_adaptation_wins (facts : LibraryFacts)
+    (hAdapt : facts.adaptation = adaptationCharIteratorNext) :
+    selectLibrary facts = .charIteratorNext := by
+  simp [selectLibrary, hAdapt]
 
-private def facadeFacts : LibraryFacts :=
-  ⟨adaptationNone, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩
+theorem facade_gates_hold (facts : LibraryFacts)
+    (hAdapt : facts.adaptation = adaptationNone)
+    (hExt : facts.hasExtensionReceiver = true)
+    (hStatic : facts.methodIsStatic = true)
+    (hNotCtor : facts.methodIsConstructor = false)
+    (hNotSuspend : facts.methodIsSuspend = false)
+    (hOwner : textOwnerPrefix.isPrefixOf facts.owner = true)
+    (hNoDollar : facts.name.contains '$' = false)
+    (hNoVararg : facts.anyVarargDeclarations = false) :
+    selectLibrary facts = .facade := by
+  simp [selectLibrary, hAdapt, adaptationNone, adaptationCharIteratorNext,
+    hExt, hStatic, hNotCtor, hNotSuspend, hOwner, hNoDollar, hNoVararg]
 
-theorem char_iterator_adaptation_wins_instance :
-    selectLibrary ⟨adaptationCharIteratorNext, false, false, true, true, "anywhere", "$init$", true⟩ = .charIteratorNext := by
-  decide
+theorem other_adaptation_rejects (facts : LibraryFacts)
+    (hNotCharIter : facts.adaptation ≠ adaptationCharIteratorNext)
+    (hNotNone : facts.adaptation ≠ adaptationNone) :
+    selectLibrary facts = .none := by
+  simp [selectLibrary, hNotCharIter, hNotNone]
 
-theorem facade_gates_hold_instance :
-    selectLibrary facadeFacts = .facade := by
-  simp [selectLibrary, facadeFacts, adaptationCharIteratorNext, adaptationNone, textOwnerPrefix, String.isPrefixOf]
-  decide +kernel
+theorem library_entry_never_scans_operations
+    (facts : LibraryFacts) (query : Query) (candidates : List Candidate) :
+    selectTarget (some facts) query candidates = selectLibrary facts := rfl
 
-theorem other_adaptation_rejects_instance :
-    selectLibrary ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩ = .none := by
-  decide
+theorem full_operation_selection
+    (query : Query) (path referenceName receiver : String)
+    (candidates : List Candidate) (index : Nat)
+    (hSource : query.sourcePath = some path)
+    (hPrefix : textSourcePrefix.isPrefixOf path = true)
+    (hRef : query.receiverReferenceName = some referenceName)
+    (hRecv : receiverNameOf referenceName query.receiverIsNullable = some receiver)
+    (hOp : selectOperation candidates query.functionName receiver query.parameterDescriptors = some index) :
+    selectTarget none query candidates = .operation index := by
+  simp [selectTarget, hSource, hPrefix, hRef, hRecv, hOp]
 
-/-- Declaration priority: a library entry that fails its gates yields no
-    target even when the operation scan would have matched — the scan is
-    never reached. -/
-theorem library_entry_never_scans_operations_instance :
-    selectTarget (some ⟨adaptationOther, true, true, false, false, "kotlin/text/StringsKt", "isBlank", false⟩)
-      ⟨some "<kswiftk-jvm>/text/Strings.kt", some "java/lang/String", false, "take", ["I"]⟩
-      priorityTable = .none := by
-  decide
-
-theorem full_operation_selection_instance :
-    selectTarget none
-      ⟨some "<kswiftk-jvm>/text/Strings.kt", some "java/lang/String", false, "take", ["I"]⟩
-      priorityTable = .operation 1 := by
-  decide +kernel
-
-theorem foreign_source_rejects_instance :
-    selectTarget none
-      ⟨some "src/main/kotlin/App.kt", some "java/lang/String", false, "take", ["I"]⟩
-      priorityTable = .none := by
-  decide +kernel
+theorem foreign_source_rejects
+    (query : Query) (path : String) (candidates : List Candidate)
+    (hSource : query.sourcePath = some path)
+    (hNotPrefix : textSourcePrefix.isPrefixOf path = false) :
+    selectTarget none query candidates = .none := by
+  simp [selectTarget, hSource, hNotPrefix]
 
 end ParserProofs.TextReferenceSelection
