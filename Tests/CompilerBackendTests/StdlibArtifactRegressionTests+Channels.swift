@@ -33,27 +33,18 @@ extension StdlibArtifactRegressionTests {
         ), encoding: .utf8)
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU3641ChannelReceive_\(fromSource)_O\(optimization)",
-                outputPath: output,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath,
-                includeStdlib: fromSource,
-                prepareTestStdlibCache: false
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stderr.isEmpty)
-            #expect(result.stdout == "42\ntrue\nout\n9\n11\nnull\nnull\n13\nclosed\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3641ChannelReceive_\(fromSource)_O\(optimization)",
+            expected: "42\ntrue\nout\n9\n11\nnull\nnull\n13\nclosed\n",
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            includeStdlib: fromSource,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [true, false], [0, 2])

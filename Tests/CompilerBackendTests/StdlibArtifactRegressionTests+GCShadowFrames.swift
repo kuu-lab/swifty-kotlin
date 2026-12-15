@@ -25,18 +25,17 @@ extension StdlibArtifactRegressionTests {
         """
         try withTemporaryFile(contents: source) { inputPath in
             for level in [OptimizationLevel.O0, .O2] {
-                let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                let context = try runCodegenPipeline(
-                    inputPath: inputPath, moduleName: "GCRootedWeakRead", outputPath: outputPath,
-                    optLevel: level, allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: artifactPath, prepareTestStdlibCache: false
+                try assertKotlinExecutableOutput(
+                    inputPath: inputPath,
+                    moduleName: "GCRootedWeakRead",
+                    expected: "42\ntrue\ntrue\n",
+                    optLevel: level,
+                    stdlibLibraryPath: artifactPath,
+                    allowDefaultStdlibLibrary: false,
+                    prepareTestStdlibCache: false,
+                    requireNoDiagnosticErrors: true,
+                    timeout: 30
                 )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [], timeout: 30)
-                #expect(result.exitCode == 0, "\(result.stderr)")
-                #expect(result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == "42\ntrue\ntrue\n")
             }
         }
     }
@@ -207,20 +206,16 @@ extension StdlibArtifactRegressionTests {
         """
         try withTemporaryFile(contents: source) { inputPath in
             for level in [OptimizationLevel.O0, .O2] {
-                let outputPath = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path
-                defer { try? FileManager.default.removeItem(atPath: outputPath) }
-                let context = try runCodegenPipeline(
-                    inputPath: inputPath, moduleName: "GCSameFrameWeakRefAndTimer", outputPath: outputPath,
-                    optLevel: level, allowDefaultStdlibLibrary: false,
-                    stdlibLibraryPath: artifactPath, prepareTestStdlibCache: false
-                )
-                try assertNoDiagnosticErrors(context)
-                try LinkPhase().run(context)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [], timeout: 15)
-                #expect(result.exitCode == 0, "\(result.stderr)")
-                #expect(
-                    result.stdout.replacingOccurrences(of: "\r\n", with: "\n")
-                        == "live=42\nweakLive=42\ncleared=true\ntask finished\nmain finished\n"
+                try assertKotlinExecutableOutput(
+                    inputPath: inputPath,
+                    moduleName: "GCSameFrameWeakRefAndTimer",
+                    expected: "live=42\nweakLive=42\ncleared=true\ntask finished\nmain finished\n",
+                    optLevel: level,
+                    stdlibLibraryPath: artifactPath,
+                    allowDefaultStdlibLibrary: false,
+                    prepareTestStdlibCache: false,
+                    requireNoDiagnosticErrors: true,
+                    timeout: 15
                 )
             }
         }
