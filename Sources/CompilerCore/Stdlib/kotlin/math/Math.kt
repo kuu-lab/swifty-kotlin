@@ -114,7 +114,7 @@ public fun Float.withSign(sign: Float): Float {
 public fun Float.withSign(sign: Int): Float =
     if (sign < 0) -abs(this) else abs(this)
 
-// The native implementations of roundToInt / roundToLong / ulp / nextUp /
+// The native implementations of roundToInt / roundToLong / Float.ulp / nextUp /
 // nextDown remain bridges because rounding must preserve Kotlin's NaN
 // exception and saturation contract, while the precision helpers operate on
 // IEEE 754 bit patterns.
@@ -214,9 +214,6 @@ internal external fun __kkFloatRoundToLong(x: Float): Long
 
 @KsSymbolName("__kk_double_roundToLong")
 internal external fun __kkDoubleRoundToLong(x: Double): Long
-
-@KsSymbolName("__kk_double_ulp")
-internal external fun __kkDoubleUlp(x: Double): Double
 
 @KsSymbolName("__kk_float_ulp")
 internal external fun __kkFloatUlp(x: Float): Float
@@ -343,7 +340,21 @@ public fun Float.roundToLong(): Long = __kkFloatRoundToLong(this)
 
 public fun Double.roundToLong(): Long = __kkDoubleRoundToLong(this)
 
-public val Double.ulp: Double get() = __kkDoubleUlp(this)
+public val Double.ulp: Double
+    get() {
+        val magnitude = toRawBits() and Long.MAX_VALUE
+        val exponent = magnitude ushr 52
+        val bits = when {
+            // Keep the Native ABI's positive infinity and canonical NaN.
+            magnitude > 0x7FF0_0000_0000_0000L -> 0x7FF8_0000_0000_0000L
+            exponent == 2047L -> 0x7FF0_0000_0000_0000L
+            exponent <= 1L -> 1L
+            // Below the normal ULP range the bit lives in the significand.
+            exponent <= 52L -> 1L shl (exponent.toInt() - 1)
+            else -> (exponent - 52L) shl 52
+        }
+        return Double.fromBits(bits)
+    }
 
 public val Float.ulp: Float get() = __kkFloatUlp(this)
 
