@@ -468,28 +468,28 @@ def encodedVersionWords (version : String) : List Nat :=
   (encodeVersion version).flatMap encodePartWords
 
 theorem empty_and_separator_only_versions_have_no_tokens :
-    encodeVersion "" = [] ∧ encodeVersion ".-_+" = [] := by native_decide
+    encodeVersion "" = [] ∧ encodeVersion ".-_+" = [] := by decide +kernel
 
 theorem digit_letter_boundaries_split_tokens :
-    encodeVersion "1RC1" = [.number 1, .word "rc".toUTF8.data.toList, .number 1] := by native_decide
+    encodeVersion "1RC1" = [.number 1, .word "rc".toUTF8.data.toList, .number 1] := by decide +kernel
 
 theorem lowercase_and_nfc_encoding_compose_before_comparison :
     encodeVersion "1-É" = encodeVersion "1-e\u0301" ∧
-    encodeVersion "1-Ä" = encodeVersion "1-a\u0308" := by native_decide
+    encodeVersion "1-Ä" = encodeVersion "1-a\u0308" := by decide +kernel
 
 theorem unicode_case_expansion_and_compatibility_boundaries :
     encodeVersion "1-İ" = encodeVersion "1-i\u0307" ∧
-    encodedVersionWords "1-ﬁ" ≠ encodedVersionWords "1-fi" := by native_decide
+    encodedVersionWords "1-ﬁ" ≠ encodedVersionWords "1-fi" := by decide +kernel
 
 theorem grapheme_cluster_digit_boundary_instance :
-    encodeVersion "1️⃣" = [.word "1️⃣".toUTF8.data.toList] := by native_decide
+    encodeVersion "1️⃣" = [.word "1️⃣".toUTF8.data.toList] := by decide +kernel
 
 theorem non_ascii_utf8_bytes_are_preserved_instance :
-    encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by native_decide
+    encodeVersion "1-🙂" = [.number 1, .word [0xF0, 0x9F, 0x99, 0x82]] := by decide +kernel
 
 theorem integer_overflow_keeps_word_encoding_instance :
     encodeVersion (String.ofList (List.replicate 25 '9')) =
-      [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by native_decide
+      [.word (String.ofList (List.replicate 25 '9')).toUTF8.data.toList] := by decide +kernel
 
 end ParserProofs.MavenVersion
 
