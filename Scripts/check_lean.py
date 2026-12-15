@@ -86,13 +86,6 @@ def parse_manifest(path: Path = DEFAULT_MANIFEST) -> list[LeanCheck]:
     return checks
 
 
-def discover_modules(path: Path = DEFAULT_MANIFEST) -> tuple[set[str], set[str]]:
-    checks = parse_manifest(path)
-    modules = {c.module for c in checks}
-    oracle_modules = {c.module for c in checks if c.oracles}
-    return modules, oracle_modules
-
-
 def parse_shard_config(
     index_raw: str, count_raw: str
 ) -> tuple[int, int] | None:
@@ -173,12 +166,15 @@ def group_checks(checks: list[LeanCheck], *, per_module: bool) -> list[CheckGrou
 def use_swiftbuild_product(env: dict[str, str]) -> bool:
     build_system = env.get("SWIFT_BUILD_SYSTEM", "")
     if not build_system:
-        proc = subprocess.run(
-            ["swift", "test", "--help-hidden"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        try:
+            proc = subprocess.run(
+                ["swift", "test", "--help-hidden"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        except FileNotFoundError:
+            return False
         if "(default: swiftbuild)" in proc.stdout:
             build_system = "swiftbuild"
     return build_system == "swiftbuild"
