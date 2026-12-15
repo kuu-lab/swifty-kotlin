@@ -160,7 +160,6 @@ struct DiffStdlibCacheIdentityTests {
             "GITHUB_JOB": "build-debug-tests",
             "RUNNER_NAME": "runner-a",
             "KSWIFTK_GOLDEN_SHARD_INDEX": "0",
-            "KSWIFTK_TEST_STDLIB_PROVENANCE": "/tmp/provenance-a",
         ]
         let nextJob: [String: String] = [
             "KSWIFTK_KIR_VERIFY": "1",
@@ -169,7 +168,6 @@ struct DiffStdlibCacheIdentityTests {
             "GITHUB_JOB": "verify-core",
             "RUNNER_NAME": "runner-b",
             "KSWIFTK_GOLDEN_SHARD_INDEX": "7",
-            "KSWIFTK_TEST_STDLIB_PROVENANCE": "/tmp/provenance-b",
         ]
         #expect(
             TestStdlibCompilerIdentity.environmentFingerprint(base)

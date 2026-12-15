@@ -136,10 +136,6 @@ public enum DiffStdlibCache {
         "KSWIFTK_STDLIB_JOBS",
         "KSWIFTK_STDLIB_SERIAL",
         "KSWIFTK_STDLIB_TIMINGS",
-        "KSWIFTK_TEST_STDLIB_PROVENANCE",
-        "KSWIFTK_TEST_STDLIB_PROVENANCE_DEBUG",
-        "KSWIFTK_TEST_STDLIB_PROVENANCE_DISABLE",
-        "KSWIFTK_TEST_STDLIB_PROVENANCE_WAIT",
     ]
 
     private static let relevantLoaderEnvironmentKeys: Set<String> = [

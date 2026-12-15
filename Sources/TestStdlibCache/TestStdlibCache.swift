@@ -86,48 +86,32 @@ public final class TestStdlibCache: @unchecked Sendable {
         let fm = FileManager.default
         let buildURL = URL(fileURLWithPath: fm.currentDirectoryPath)
             .appendingPathComponent(".build", isDirectory: true)
-        let worker = TestStdlibWorkerProvenance.resolve()
         let imageFingerprint: String?
         var identityFailure: String?
-        if worker == nil {
-            switch TestStdlibCompilerIdentity.currentWithDiagnostics() {
-            case .success(let context):
-                imageFingerprint = TestStdlibWorkerProvenance.fullImageFingerprint(
-                    imageURL: Self.currentCompilerImageURL(), context: context
-                )
-                if imageFingerprint == nil {
-                    identityFailure = "could not hash the loaded compiler image (missing or changed while reading)"
-                }
-            case .failure(let reason):
-                imageFingerprint = nil
-                identityFailure = reason.description
+        switch TestStdlibCompilerIdentity.currentWithDiagnostics() {
+        case .success(let context):
+            imageFingerprint = Self.fullImageFingerprint(
+                imageURL: Self.currentCompilerImageURL(), context: context
+            )
+            if imageFingerprint == nil {
+                identityFailure = "could not hash the loaded compiler image (missing or changed while reading)"
             }
-        } else {
+        case .failure(let reason):
             imageFingerprint = nil
+            identityFailure = reason.description
         }
         let manifestHash = BundledStdlib.manifestHash()
-        let key: String
-        if let worker {
-            key = FileFingerprint.compute(
-                for: "test-stdlib-worker-key",
-                contents: Data("\(manifestHash)|\(worker.fingerprint)".utf8)
-            ).contentHash
-        } else {
-            key = try Self.contentKey(
-                manifestHash: manifestHash,
-                compilerFingerprint: imageFingerprint,
-                failureDetail: identityFailure
-            )
-        }
+        let key = try Self.contentKey(
+            manifestHash: manifestHash,
+            compilerFingerprint: imageFingerprint,
+            failureDetail: identityFailure
+        )
         return try Self.resolveOrBuildArtifact(
             buildDirectory: buildURL,
             contentKey: key,
             fileManager: fm
         ) { outputBase in
-            if let worker {
-                return try TestStdlibWorkerProvenance.build(worker: worker, outputBase: outputBase)
-            }
-            return try StdlibArtifactBuilder.build(outputBase: outputBase, target: TargetTriple.hostDefault())
+            try StdlibArtifactBuilder.build(outputBase: outputBase, target: TargetTriple.hostDefault())
         }
     }
 
@@ -270,6 +254,44 @@ public final class TestStdlibCache: @unchecked Sendable {
             return nil
         }
         return "loaded-image-v2|\(compilerImageURL.path)|\(hash)"
+    }
+
+    static func fullImageFingerprint(imageURL: URL?, context: String?) -> String? {
+        guard let imageURL, let context, !context.isEmpty,
+              let digest = stableFileHash(imageURL.path) else { return nil }
+        return "loaded-image-v3|\(imageURL.path)|\(digest)|\(context)"
+    }
+
+    private static func stableFileHash(_ path: String) -> String? {
+        let fm = FileManager.default
+        guard let before = try? fm.attributesOfItem(atPath: path),
+              before[.type] as? FileAttributeType == .typeRegular,
+              let changeBefore = fileChangeTime(path),
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
+        else { return nil }
+        let digest = FileFingerprint.compute(for: path, contents: data).contentHash
+        guard let changeAfter = fileChangeTime(path), changeBefore.0 == changeAfter.0,
+              changeBefore.1 == changeAfter.1,
+              let after = try? fm.attributesOfItem(atPath: path),
+              (before[.size] as? NSNumber) == (after[.size] as? NSNumber),
+              (before[.modificationDate] as? Date) == (after[.modificationDate] as? Date),
+              (before[.systemFileNumber] as? NSNumber) == (after[.systemFileNumber] as? NSNumber)
+        else { return nil }
+        return digest
+    }
+
+    private static func fileChangeTime(_ path: String) -> (Int64, Int64)? {
+        #if canImport(Darwin)
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return (Int64(info.st_ctimespec.tv_sec), Int64(info.st_ctimespec.tv_nsec))
+        #elseif canImport(Glibc)
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return (Int64(info.st_ctim.tv_sec), Int64(info.st_ctim.tv_nsec))
+        #else
+        return nil
+        #endif
     }
 }
 
