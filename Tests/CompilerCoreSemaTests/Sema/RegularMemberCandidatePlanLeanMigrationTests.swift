@@ -68,7 +68,7 @@ struct RegularMemberCandidatePlanLeanMigrationTests {
 
     private func selectedBinding(_ name: String, in ctx: CompilationContext) throws -> CallBinding {
         let ast = try #require(ctx.ast)
-        let callID = try #require(firstExprID(in: ast) { _, expr in
+        let callID = try #require(firstExprID(in: ast, path: ctx.inputPath(), ctx: ctx) { _, expr in
             guard case let .memberCall(_, callee, _, _, _) = expr else { return false }
             return ctx.interner.resolve(callee) == name
         })
