@@ -38,8 +38,33 @@ extension ExprTypeChecker {
         let shadowed = hasLocalReceiver || hasImplicitProperty
 
         let roots = shadowed ? [] : ctx.scope.lookup(first.name, matching: { candidate in
-            guard let symbol = ctx.cachedSymbol(candidate) else { return false }
-            return QualifiedClassReferenceCandidate(symbol.kind) != .ignored
+            guard let symbol = ctx.cachedSymbol(candidate),
+                  QualifiedClassReferenceCandidate(symbol.kind) != .ignored
+            else { return false }
+            guard let receiver = sema.symbols.extensionPropertyReceiverType(for: candidate) else {
+                return true
+            }
+            // An extension property without a usable receiver is not a bare
+            // value and must not shadow a package prefix (e.g. kotlin.*).
+            if ctx.implicitReceiverMemberLookupEntries().contains(where: { entry in
+                driver.callChecker.extensionSyntheticFallbackReceiverMatches(
+                    callSiteReceiver: entry.type, declaredReceiver: receiver, sema: sema
+                ) && driver.callChecker.implicitReceiverEntryNullabilityCompatible(
+                    callSiteReceiver: entry.type, declaredReceiver: receiver, sema: sema
+                )
+            }) {
+                return true
+            }
+            // An explicitly imported extension on an object can use that
+            // singleton as its receiver, just as in ordinary name lookup.
+            guard case let .classType(type) = sema.types.kind(of: receiver),
+                  let object = ctx.cachedSymbol(type.classSymbol), object.kind == .object
+            else { return false }
+            return ctx.currentASTFile?.imports.contains { declaration in
+                !declaration.isWildcard
+                    && (declaration.alias ?? declaration.path.last) == first.name
+                    && declaration.path == object.fqName + [symbol.name]
+            } == true
         }).compactMap { ctx.cachedSymbol($0) }
         let rootDecision = requireLeanResult(LeanParser.qualifiedClassReference(
             .scope, candidates: roots.map { QualifiedClassReferenceCandidate($0.kind) }, shadowed: shadowed

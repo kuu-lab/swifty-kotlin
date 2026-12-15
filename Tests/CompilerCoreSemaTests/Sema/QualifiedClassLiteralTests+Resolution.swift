@@ -36,6 +36,24 @@ extension QualifiedClassLiteralTests {
         #expect(sema.bindings.exprType(for: ref) == sema.types.errorType)
     }
 
+    @Test
+    func extensionPropertyWithoutReceiverDoesNotHidePackageRoot() throws {
+        let ctx = try semaContext(from: [
+            "package space.nested\nclass Item",
+            """
+            package consumer
+            val String.space: Int get() = 0
+            fun use() = space.nested.Item::class
+            """,
+        ], includeStdlib: false)
+        let (ref, sema) = try classLiteral(in: ctx)
+        let target = try #require(sema.symbols.lookup(fqName:
+            ["space", "nested", "Item"].map { ctx.interner.intern($0) }
+        ))
+        #expect(sema.bindings.classRefTargetType(for: ref) == sema.types.make(.classType(ClassType(classSymbol: target))))
+        #expect(!sema.bindings.boundClassRefExprs.contains(ref))
+    }
+
     private func classLiteral(in ctx: CompilationContext) throws -> (ExprID, SemaModule) {
         let ast = try #require(ctx.ast)
         let sema = try #require(ctx.sema)
