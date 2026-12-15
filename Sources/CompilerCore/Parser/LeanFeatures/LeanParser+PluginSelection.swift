@@ -33,23 +33,6 @@ private struct PluginSelectionInput {
 }
 
 extension LeanParser {
-    static func allOpenSelection(
-        triggers: [String],
-        entities: [(kind: UInt64, parentPlusOne: UInt64, isPrivate: Bool, flags: UInt64, annotations: [String])]
-    ) -> [Int]? {
-        var input = PluginSelectionInput(triggers: triggers, entityCount: entities.count)
-        for entity in entities {
-            input.appendWord(entity.kind)
-            input.appendWord(entity.parentPlusOne)
-            input.appendWord(entity.isPrivate ? 1 : 0)
-            input.appendWord(entity.flags)
-            input.appendAnnotations(entity.annotations)
-        }
-        guard let result = runScan(AllOpenSelectionInput(bytes: input.bytes), capacityBoost: entities.count + 2)
-        else { return nil }
-        return PluginSelectionInput.indexes(from: result.words, entityCount: entities.count)
-    }
-
     static func samWithReceiverSelection(
         triggers: [String]?,
         candidates: [(kind: SymbolKind, flags: SymbolFlags, annotations: [String])]
