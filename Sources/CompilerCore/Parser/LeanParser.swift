@@ -306,7 +306,11 @@ enum LeanParser {
     private static let readDeclarationDispatchToken: ReadToken = { state, index in
         let parser = Unmanaged<KotlinParser>.fromOpaque(state).takeUnretainedValue()
         let kind = parser.stream.peek(index - parser.stream.index).kind
-        let code: TokenCode = switch kind {
+        return declarationDispatchTokenCode(kind).rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
+    }
+
+    static func declarationDispatchTokenCode(_ kind: TokenKind) -> TokenCode {
+        switch kind {
         case .keyword(.class): .classKeyword
         case .keyword(.interface): .interfaceKeyword
         case .keyword(.val), .keyword(.var): .propertyKeyword
@@ -315,7 +319,6 @@ enum LeanParser {
         case .softKeyword(.get), .softKeyword(.set): .accessorKeyword
         default: statementBoundaryTokenCode(kind)
         }
-        return code.rawValue | (parser.isIdentifierLike(kind) ? 512 : 0)
     }
 
     private static let readSyntaxPolicyToken: ReadToken = { state, index in
