@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.JVMVarargElementSelection
-import ParserProofs.Runtime.JVMVarargSpreadPlan
+import ParserProofs.Runtime.JVMCastToInstanceAndValidation
 
 namespace ParserProofs.Tests.JVMVarargElement
 

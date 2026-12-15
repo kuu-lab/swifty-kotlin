@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.JVMJarRecords
+import ParserProofs.Runtime.JVMConstantToRaw
 
 namespace ParserProofs.Tests.JVMJarRecords
 
