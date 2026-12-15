@@ -61,25 +61,12 @@ struct DefaultStdlibEmitModeTests {
             moduleName: "DefaultStdlibLibrary"
         ) { libraryPath in
             try withTemporaryFile(contents: "import sample.values\nfun main() { println(values()) }") { path in
-                let directory = FileManager.default.temporaryDirectory
-                    .appendingPathComponent(UUID().uuidString)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                defer { try? FileManager.default.removeItem(at: directory) }
-                let outputPath = directory.appendingPathComponent("consumer").path
-                let ctx = makeCompilationContext(
-                    inputs: [path],
+                try assertKotlinExecutableOutput(
+                    inputPath: path,
                     moduleName: "DefaultStdlibLibraryConsumer",
-                    emit: .executable,
-                    outputPath: outputPath,
+                    expected: "2,4,6\n",
                     searchPaths: [libraryPath]
                 )
-                try runToKIR(ctx)
-                try LoweringPhase().run(ctx)
-                try CodegenPhase().run(ctx)
-                try LinkPhase().run(ctx)
-                let result = try CommandRunner.run(executable: outputPath, arguments: [])
-                #expect(result.exitCode == 0)
-                #expect(result.stdout == "2,4,6\n")
             }
         }
     }

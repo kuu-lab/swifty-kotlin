@@ -54,27 +54,14 @@ extension StdlibArtifactRegressionTests {
         }
         """
 
-        try withTemporaryFile(contents: source) { path in
-            let output = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: output) }
-            let context = makeCompilationContext(
-                inputs: [path],
-                moduleName: "KUU1944LinkedHashMapSubclass",
-                emit: .executable,
-                outputPath: output,
-                includeStdlib: !useArtifact,
-                stdlibLibraryPath: artifactPath,
-                allowDefaultStdlibLibrary: false
-            )
-            try runToKIR(context)
-            try assertNoDiagnosticErrors(context)
-            try LoweringPhase().run(context)
-            try CodegenPhase().run(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: output, arguments: [])
-            #expect(result.exitCode == 0, "Execution stderr: \(result.stderr)")
-            #expect(result.stdout == "b,a\n2,1\n")
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU1944LinkedHashMapSubclass",
+            expected: "b,a\n2,1\n",
+            includeStdlib: !useArtifact,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }

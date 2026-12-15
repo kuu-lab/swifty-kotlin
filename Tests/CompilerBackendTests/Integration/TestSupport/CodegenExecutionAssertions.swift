@@ -94,6 +94,64 @@ func assertKotlinOutput(
 }
 
 func runKotlinExecutable(
+    inputPath: String,
+    moduleName: String = "TestModule",
+    searchPaths: [String] = [],
+    optLevel: OptimizationLevel = .O0,
+    irFlags: [String] = [],
+    frontendFlags: [String] = [],
+    includeStdlib: Bool = true,
+    stdlibLibraryPath: String? = nil,
+    allowDefaultStdlibLibrary: Bool = true,
+    prepareTestStdlibCache: Bool = true,
+    requireNoDiagnosticErrors: Bool = false,
+    timeout: TimeInterval = 120
+) throws -> CommandResult {
+    let outputBase = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString).path
+    defer { try? FileManager.default.removeItem(atPath: outputBase) }
+    let target = includeStdlib && prepareTestStdlibCache
+        ? defaultTargetTriple()
+        : CompilerTestSupport.defaultTargetTriple()
+    let options = CompilerOptions(
+        moduleName: moduleName,
+        inputs: [inputPath],
+        outputPath: outputBase,
+        emit: .executable,
+        searchPaths: searchPaths,
+        target: target,
+        optLevel: optLevel,
+        frontendFlags: frontendFlags,
+        irFlags: irFlags,
+        includeStdlib: includeStdlib,
+        stdlibLibraryPath: stdlibLibraryPath,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+    )
+    let ctx = CompilationContext(
+        options: options,
+        sourceManager: SourceManager(),
+        diagnostics: DiagnosticEngine(),
+        interner: StringInterner()
+    )
+    try runToKIR(ctx)
+    if requireNoDiagnosticErrors {
+        try assertNoDiagnosticErrors(ctx)
+    }
+    try LoweringPhase().run(ctx)
+    try CodegenPhase().run(ctx)
+    if requireNoDiagnosticErrors {
+        try assertNoDiagnosticErrors(ctx)
+    }
+    try LinkPhase().run(ctx)
+    let run = try CommandRunner.run(executable: outputBase, arguments: [], timeout: timeout)
+    return CommandResult(
+        exitCode: run.exitCode,
+        stdout: run.stdout.replacingOccurrences(of: "\r\n", with: "\n"),
+        stderr: run.stderr
+    )
+}
+
+func runKotlinExecutable(
     _ source: String,
     moduleName: String = "TestModule",
     searchPaths: [String] = [],
@@ -103,51 +161,65 @@ func runKotlinExecutable(
     includeStdlib: Bool = true,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = true,
-    requireNoDiagnosticErrors: Bool = false
+    prepareTestStdlibCache: Bool = true,
+    requireNoDiagnosticErrors: Bool = false,
+    timeout: TimeInterval = 120
 ) throws -> CommandResult {
     var result: CommandResult?
     try withTemporaryFile(contents: source) { path in
-        let outputBase = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString).path
-        defer { try? FileManager.default.removeItem(atPath: outputBase) }
-        let options = CompilerOptions(
+        result = try runKotlinExecutable(
+            inputPath: path,
             moduleName: moduleName,
-            inputs: [path],
-            outputPath: outputBase,
-            emit: .executable,
             searchPaths: searchPaths,
-            target: defaultTargetTriple(),
             optLevel: optLevel,
-            frontendFlags: frontendFlags,
             irFlags: irFlags,
+            frontendFlags: frontendFlags,
             includeStdlib: includeStdlib,
             stdlibLibraryPath: stdlibLibraryPath,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-        )
-        let ctx = CompilationContext(
-            options: options,
-            sourceManager: SourceManager(),
-            diagnostics: DiagnosticEngine(),
-            interner: StringInterner()
-        )
-        try runToKIR(ctx)
-        if requireNoDiagnosticErrors {
-            try assertNoDiagnosticErrors(ctx)
-        }
-        try LoweringPhase().run(ctx)
-        try CodegenPhase().run(ctx)
-        if requireNoDiagnosticErrors {
-            try assertNoDiagnosticErrors(ctx)
-        }
-        try LinkPhase().run(ctx)
-        let run = try CommandRunner.run(executable: outputBase, arguments: [])
-        result = CommandResult(
-            exitCode: run.exitCode,
-            stdout: run.stdout.replacingOccurrences(of: "\r\n", with: "\n"),
-            stderr: run.stderr
+            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+            prepareTestStdlibCache: prepareTestStdlibCache,
+            requireNoDiagnosticErrors: requireNoDiagnosticErrors,
+            timeout: timeout
         )
     }
     return try requireTestValue(result, "Kotlin executable did not run")
+}
+
+func assertKotlinExecutableOutput(
+    inputPath: String,
+    moduleName: String = "TestModule",
+    expected: String,
+    expectEmptyStderr: Bool = false,
+    searchPaths: [String] = [],
+    optLevel: OptimizationLevel = .O0,
+    irFlags: [String] = [],
+    frontendFlags: [String] = [],
+    includeStdlib: Bool = true,
+    stdlibLibraryPath: String? = nil,
+    allowDefaultStdlibLibrary: Bool = true,
+    prepareTestStdlibCache: Bool = true,
+    requireNoDiagnosticErrors: Bool = false,
+    timeout: TimeInterval = 120,
+    sourceLocation: Testing.SourceLocation = #_sourceLocation
+) throws {
+    let result = try runKotlinExecutable(
+        inputPath: inputPath,
+        moduleName: moduleName,
+        searchPaths: searchPaths,
+        optLevel: optLevel,
+        irFlags: irFlags,
+        frontendFlags: frontendFlags,
+        includeStdlib: includeStdlib,
+        stdlibLibraryPath: stdlibLibraryPath,
+        allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
+        prepareTestStdlibCache: prepareTestStdlibCache,
+        requireNoDiagnosticErrors: requireNoDiagnosticErrors,
+        timeout: timeout
+    )
+    #expect(result.stdout == expected, sourceLocation: sourceLocation)
+    if expectEmptyStderr {
+        #expect(result.stderr.isEmpty, "\(result.stderr)", sourceLocation: sourceLocation)
+    }
 }
 
 func assertKotlinExecutableOutput(
@@ -162,7 +234,9 @@ func assertKotlinExecutableOutput(
     includeStdlib: Bool = true,
     stdlibLibraryPath: String? = nil,
     allowDefaultStdlibLibrary: Bool = true,
+    prepareTestStdlibCache: Bool = true,
     requireNoDiagnosticErrors: Bool = false,
+    timeout: TimeInterval = 120,
     sourceLocation: Testing.SourceLocation = #_sourceLocation
 ) throws {
     let result = try runKotlinExecutable(
@@ -175,7 +249,9 @@ func assertKotlinExecutableOutput(
         includeStdlib: includeStdlib,
         stdlibLibraryPath: stdlibLibraryPath,
         allowDefaultStdlibLibrary: allowDefaultStdlibLibrary,
-        requireNoDiagnosticErrors: requireNoDiagnosticErrors
+        prepareTestStdlibCache: prepareTestStdlibCache,
+        requireNoDiagnosticErrors: requireNoDiagnosticErrors,
+        timeout: timeout
     )
     #expect(result.stdout == expected, sourceLocation: sourceLocation)
     if expectEmptyStderr {
