@@ -2,7 +2,7 @@ import ParserProofs.VirtualDispatchToFunction
 
 set_option warningAsError true
 
--- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+-- Sections preserve the source modules' local opens.
 
 section
 namespace ParserProofs.Runtime.VirtualDispatchItable
@@ -10,40 +10,29 @@ namespace ParserProofs.Runtime.VirtualDispatchItable
 open VirtualDispatch
 
 structure Input where
-  receiverKind : UInt8
+  receiverKind : InterfaceReceiver
   layoutStatus : UInt8
-  hasSubtypes : UInt8
-  abstractMember : UInt8
-  synthetic : UInt8
-  hasInterfaceSlot : UInt8
+  hasSubtypes : Bool
+  abstractMember : Bool
+  synthetic : Bool
+  hasInterfaceSlot : Bool
 
 structure Result where
-  route : UInt8
-
-def decodeReceiver : UInt8 → InterfaceReceiver
-  | 1 => .nominalClass
-  | 2 => .interfaceOrTypeParam
-  | 3 => .matchingIntersection
-  | _ => .unsupported
+  route : ItableRoute
 
 def decodeLayout (input : Input) : ReceiverLayout :=
   match input.layoutStatus with
   | 0 => .unqueried
-  | 2 => .available (input.synthetic != 0) (input.hasInterfaceSlot != 0)
+  | 2 => .available input.synthetic input.hasInterfaceSlot
   | _ => .missing
 
 -- @describe scalar ParserProofs.Runtime.VirtualDispatchItable.run
 def run (input : Input) : Result :=
-  match itableRoute (decodeReceiver input.receiverKind) {
+  ⟨itableRoute input.receiverKind {
     layout := decodeLayout input
-    hasSubtypes := input.hasSubtypes != 0
-    abstractMember := input.abstractMember != 0
-  } with
-  | .direct => ⟨0⟩
-  | .registeredSlot => ⟨1⟩
-  | .zeroSlot => ⟨2⟩
-  | .dynamic => ⟨3⟩
-  | .receiverLayout => ⟨4⟩
+    hasSubtypes := input.hasSubtypes
+    abstractMember := input.abstractMember
+  }⟩
 
 end ParserProofs.Runtime.VirtualDispatchItable
 end
@@ -54,38 +43,28 @@ namespace ParserProofs.Runtime.VirtualDispatchOwner
 open VirtualDispatch
 
 structure Input where
-  ownerKind : UInt8
-  memberExtensionProperty : UInt8
-  unownedExtension : UInt8
-  privateMember : UInt8
-  rangeReceiver : UInt8
-  rangeOwner : UInt8
-  jobCompletion : UInt8
-  opaqueCoroutineReceiver : UInt8
+  ownerKind : OwnerKind
+  memberExtensionProperty : Bool
+  unownedExtension : Bool
+  privateMember : Bool
+  rangeReceiver : Bool
+  rangeOwner : Bool
+  jobCompletion : Bool
+  opaqueCoroutineReceiver : Bool
 
 structure Result where
-  route : UInt8
-
-def decodeOwner : UInt8 → OwnerKind
-  | 1 => .nominalClass
-  | 2 => .interface
-  | 3 => .property
-  | _ => .other
+  route : OwnerRoute
 
 -- @describe scalar ParserProofs.Runtime.VirtualDispatchOwner.run
 def run (input : Input) : Result :=
-  match ownerRoute (decodeOwner input.ownerKind) (input.memberExtensionProperty != 0) {
-    unownedExtension := input.unownedExtension != 0
-    privateMember := input.privateMember != 0
-    rangeReceiver := input.rangeReceiver != 0
-    rangeOwner := input.rangeOwner != 0
-    jobCompletion := input.jobCompletion != 0
-    opaqueCoroutineReceiver := input.opaqueCoroutineReceiver != 0
-  } with
-  | .direct => ⟨0⟩
-  | .vtable => ⟨1⟩
-  | .itable => ⟨2⟩
-  | .extensionAccessor => ⟨3⟩
+  ⟨ownerRoute input.ownerKind input.memberExtensionProperty {
+    unownedExtension := input.unownedExtension
+    privateMember := input.privateMember
+    rangeReceiver := input.rangeReceiver
+    rangeOwner := input.rangeOwner
+    jobCompletion := input.jobCompletion
+    opaqueCoroutineReceiver := input.opaqueCoroutineReceiver
+  }⟩
 
 end ParserProofs.Runtime.VirtualDispatchOwner
 end
@@ -128,61 +107,42 @@ namespace ParserProofs.Runtime.VirtualFunctionReference
 open ParserProofs.VirtualFunctionReference
 
 structure Input where
-  targetIsFunction : UInt8
-  hasSignature : UInt8
-  contextFree : UInt8
-  hasNoExtensionReceiver : UInt8
-  hasOwnerReceiverType : UInt8
-  ownerKind : UInt8
-  parameterCountMatches : UInt8
-  ownerIsSyntheticOrImported : UInt8
-  isAddMember : UInt8
-  hasSingleValueParameter : UInt8
-  returnsBoolean : UInt8
-  runtimeBackedListMemberAvailable : UInt8
-  enumDispatchHelperAvailable : UInt8
-  virtualDispatchAvailable : UInt8
+  targetIsFunction : Bool
+  hasSignature : Bool
+  contextFree : Bool
+  hasNoExtensionReceiver : Bool
+  hasOwnerReceiverType : Bool
+  ownerKind : OwnerKind
+  parameterCountMatches : Bool
+  ownerIsSyntheticOrImported : Bool
+  isAddMember : Bool
+  hasSingleValueParameter : Bool
+  returnsBoolean : Bool
+  runtimeBackedListMemberAvailable : Bool
+  enumDispatchHelperAvailable : Bool
+  virtualDispatchAvailable : Bool
 
 structure Result where
-  planCode : UInt8
-
-def asBool (value : UInt8) : Bool :=
-  value != 0
-
-def decodeOwnerKind (value : UInt8) : OwnerKind :=
-  if value == 1 then .classType
-  else if value == 2 then .interfaceType
-  else if value == 3 then .enumClass
-  else if value == 4 then .other
-  else .unavailable
-
-def toFacts (input : Input) : Facts :=
-  {
-    targetIsFunction := asBool input.targetIsFunction
-    hasSignature := asBool input.hasSignature
-    contextFree := asBool input.contextFree
-    hasNoExtensionReceiver := asBool input.hasNoExtensionReceiver
-    hasOwnerReceiverType := asBool input.hasOwnerReceiverType
-    ownerKind := decodeOwnerKind input.ownerKind
-    parameterCountMatches := asBool input.parameterCountMatches
-    ownerIsSyntheticOrImported := asBool input.ownerIsSyntheticOrImported
-    isAddMember := asBool input.isAddMember
-    hasSingleValueParameter := asBool input.hasSingleValueParameter
-    returnsBoolean := asBool input.returnsBoolean
-    runtimeBackedListMemberAvailable := asBool input.runtimeBackedListMemberAvailable
-    enumDispatchHelperAvailable := asBool input.enumDispatchHelperAvailable
-    virtualDispatchAvailable := asBool input.virtualDispatchAvailable
-  }
-
-def planCode : Plan → UInt8
-  | .ineligible => 0
-  | .runtimeBackedList => 1
-  | .enumEntryDispatch => 2
-  | .virtualDispatch => 3
+  plan : Plan
 
 -- @describe scalar ParserProofs.Runtime.VirtualFunctionReference.run
 def run (input : Input) : Result :=
-  ⟨planCode (plan (toFacts input))⟩
+  ⟨plan {
+    targetIsFunction := input.targetIsFunction
+    hasSignature := input.hasSignature
+    contextFree := input.contextFree
+    hasNoExtensionReceiver := input.hasNoExtensionReceiver
+    hasOwnerReceiverType := input.hasOwnerReceiverType
+    ownerKind := input.ownerKind
+    parameterCountMatches := input.parameterCountMatches
+    ownerIsSyntheticOrImported := input.ownerIsSyntheticOrImported
+    isAddMember := input.isAddMember
+    hasSingleValueParameter := input.hasSingleValueParameter
+    returnsBoolean := input.returnsBoolean
+    runtimeBackedListMemberAvailable := input.runtimeBackedListMemberAvailable
+    enumDispatchHelperAvailable := input.enumDispatchHelperAvailable
+    virtualDispatchAvailable := input.virtualDispatchAvailable
+  }⟩
 
 end ParserProofs.Runtime.VirtualFunctionReference
 end
