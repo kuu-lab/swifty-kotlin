@@ -20,10 +20,7 @@ extension JVMBackendTests {
                 println(Custom().not())
             }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: [own.path])
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", [app.path, own.path].joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "true\nfalse\nfalse\nnull\ncustom\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: [own.path], expected: "true\nfalse\nfalse\nnull\ncustom\n")
         }
     }
 }

@@ -30,18 +30,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "numeric-inc-dec.jar" : "numeric-inc-dec-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "numeric-inc-dec.jar" : "numeric-inc-dec-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -72,18 +61,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "inc-dec-references.jar" : "inc-dec-references-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "inc-dec-references.jar" : "inc-dec-references-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",
@@ -111,18 +89,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            let app = try m22Build(
-                root: root,
-                sources: [("Main.kt", source)],
-                name: mode == .jvmJar ? "char-inc-dec.jar" : "char-inc-dec-classes",
-                mode: mode,
-                classpath: runtime.components(separatedBy: ":")
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let candidate = try java(["-cp", app.0.path + ":" + runtime, "MainKt"])
-            #expect(candidate.stdout == expected)
-            #expect(candidate.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], name: mode == .jvmJar ? "char-inc-dec.jar" : "char-inc-dec-classes", mode: mode, classpath: runtime.components(separatedBy: ":"), expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool(
                 "kotlinc",

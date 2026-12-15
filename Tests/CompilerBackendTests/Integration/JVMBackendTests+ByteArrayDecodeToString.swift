@@ -18,17 +18,7 @@ extension JVMBackendTests {
                 println(malformed.decodeToString())
             }
             """#
-            let app = try m22Build(
-                root: root,
-                sources: [("main.kt", source)],
-                name: "app.jar",
-                classpath: [library.path]
-            )
-            try #require(app.1 == 0, "\(app.2.map(\.message))")
-
-            let execution = try java(["-cp", app.0.path + ":" + library.path, "MainKt"])
-            #expect(execution.stdout == "AB\nあ\n\n\u{FFFD}(\n")
-            #expect(execution.stderr.isEmpty)
+            try assertJVMAppOutput(root: root, sources: [("main.kt", source)], classpath: [library.path], expected: "AB\nあ\n\n\u{FFFD}(\n", expectEmptyStderr: true)
 
             let javaSource = #"""
             public class ByteArrayDecodeToStringJavaConsumer {
