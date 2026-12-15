@@ -2,6 +2,9 @@ import ParserProofs.FrontendLiterals
 
 set_option warningAsError true
 
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
 namespace ParserProofs.Tests.ComparableCharCompareTo
 
 open ParserProofs.ComparableCharCompareTo
@@ -39,3 +42,19 @@ example : routeCode .directPrimitiveCompare = 1 := by decide
 example : routeCode .nullMergedPrimitiveCompare = 2 := by decide
 
 end ParserProofs.Tests.ComparableCharCompareTo
+end
+
+section
+namespace ParserProofs.Tests.ComparableCharComponents
+
+open ParserProofs.ComparableCharComponents
+
+example : selectIndices 4 [(0, 1), (1, 2)] [] = [0, 1, 2, 3] := by decide
+example : selectIndices 4 [(0, 1), (1, 2), (2, 0)] [1] = [3] := by decide
+example : selectIndices 3 [(0, 1)] [2] = [0, 1] := by decide
+example : selectIndices 4 [(0, 1), (1, 2)] [2] = [3] := by decide
+example : selectIndices 5 [(2, 1), (0, 1), (3, 4)] [4] =
+    selectIndices 5 [(3, 4), (1, 2), (1, 0)] [4] := by decide
+
+end ParserProofs.Tests.ComparableCharComponents
+end
