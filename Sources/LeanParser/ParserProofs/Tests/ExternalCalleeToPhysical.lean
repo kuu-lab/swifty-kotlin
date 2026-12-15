@@ -1,5 +1,25 @@
 import ParserProofs.ReflectionMetadata
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.ExternalCalleeNames.Tests
+
+#guard effectiveEntryKey 42 99 .stringLength 1 == 99
+#guard effectiveEntryKey 42 99 .stringLength 2 == 42
+#guard effectiveEntryKey 42 99 .ordinary 1 == 42
+#guard primitiveAlias .bitwiseAnd true == .none
+#guard primitiveAlias .bitwiseAnd false == .bitwiseAnd
+#guard primitiveAlias .doubleRoundToInt true == .doubleRoundToInt
+#guard primitiveAlias .ordinary false == .none
+#guard encodePrimitiveAlias (primitiveAlias .assertLazy false) == 9
+
+end ParserProofs.ExternalCalleeNames.Tests
+end
+
+section
 namespace ParserProofs.Tests.ExternalPhysicalSignature
 
 open ParserProofs.ExternalPhysicalSignature
@@ -25,3 +45,4 @@ example : (physicalParameters sampleInput).length = sampleInput.parameters.lengt
 example : (physicalParameters sampleInput).take sampleInput.parameters.length = [.word, .word, .stringAggregate] := rfl
 
 end ParserProofs.Tests.ExternalPhysicalSignature
+end
