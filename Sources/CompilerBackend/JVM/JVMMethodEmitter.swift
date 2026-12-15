@@ -552,26 +552,14 @@ final class JVMMethodEmitter {
 
 extension JVMMethodEmitter {
     func arrayElement(_ type: JVMValueType) throws -> JVMValueType {
-        guard let name = type.referenceName, name.hasPrefix("[") else { throw JVMEmissionError.limit("Expected JVM array.") }
-        if case let .unsignedArray(p, _) = type { return .primitive(p) }
-        let descriptor = String(name.dropFirst())
-        switch descriptor {
-        case "B": return .byte
-        case "S": return .short
-        case "C": return .char
-        case "I": return .int
-        case "J": return .long
-        case "F": return .float
-        case "D": return .double
-        case "Z": return .boolean
-        default:
-            if descriptor.hasPrefix("[") { return .reference(descriptor, nullable: true) }
-            guard descriptor.hasPrefix("L"), descriptor.hasSuffix(";") else { throw JVMEmissionError.limit("Unsupported array descriptor.") }
-            return .reference(String(descriptor.dropFirst().dropLast()), nullable: true)
+        switch LeanJVMArrayAccess.element(of: type) {
+        case .element(let element): return element
+        case .notArray: throw JVMEmissionError.limit("Expected JVM array.")
+        case .unsupported: throw JVMEmissionError.limit("Unsupported array descriptor.")
         }
     }
+
     func arrayOpcode(_ type: JVMValueType, store: Bool) -> UInt8 {
-        let load: UInt8 = type == .char ? 0x34 : (type == .short || type == .ushort ? 0x35 : (type == .byte || type == .ubyte ? 0x33 : (type == .int || type == .uint ? 0x2E : (type == .long || type == .ulong ? 0x2F : (type == .float ? 0x30 : (type == .double ? 0x31 : (type == .boolean ? 0x33 : 0x32)))))))
-        return load + (store ? 0x21 : 0)
+        LeanJVMArrayAccess.opcode(for: type, store: store)
     }
 }
