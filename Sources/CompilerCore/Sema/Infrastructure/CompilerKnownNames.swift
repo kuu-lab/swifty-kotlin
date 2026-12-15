@@ -241,7 +241,6 @@ package struct KnownCompilerNames {
     let ulongProgression: InternedString
 
     let regex: InternedString
-    let stringBuilder: InternedString
     let sequence: InternedString
     let continuation: InternedString
     let suspendCoroutine: InternedString
@@ -671,7 +670,6 @@ package struct KnownCompilerNames {
     let arrayFactoryFunctionNames: Set<InternedString>
 
     let kotlinRegexFQName: [InternedString]
-    let kotlinStringBuilderFQName: [InternedString]
     let kotlinSequenceFQName: [InternedString]
     let kotlinContinuationFQName: [InternedString]
     let kotlinSuspendCoroutineFQName: [InternedString]
@@ -761,7 +759,6 @@ package struct KnownCompilerNames {
         ulongProgression = interner.intern("ULongProgression")
 
         regex = interner.intern("Regex")
-        stringBuilder = interner.intern("StringBuilder")
         sequence = interner.intern("Sequence")
         continuation = interner.intern("Continuation")
         suspendCoroutine = interner.intern("suspendCoroutine")
@@ -836,7 +833,6 @@ package struct KnownCompilerNames {
         let coroutinesIntrinsics = interner.intern("intrinsics")
 
         kotlinRegexFQName = [kotlin, kotlinText, regex]
-        kotlinStringBuilderFQName = [kotlin, kotlinText, stringBuilder]
         kotlinSequenceFQName = [kotlin, kotlinSequences, sequence]
         kotlinContinuationFQName = [kotlin, kotlinCoroutines, continuation]
         kotlinSuspendCoroutineFQName = [kotlin, kotlinCoroutines, suspendCoroutine]
@@ -1333,7 +1329,7 @@ package struct KnownCompilerNames {
             "map", "filter", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
             "fold", "foldRight", "reduce", "reduceOrNull", "reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed", "reduceIndexed", "reduceIndexedOrNull",
             "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed",
-            "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "indexOf", "lastIndexOf", "contains", "containsAll",
+            "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "contains", "containsAll",
             "associateBy", "associateWith", "associate", "associateTo", "associateByTo", "associateWithTo", "groupByTo",
             "filterTo", "filterNotTo", "mapTo", "flatMapTo", "mapNotNullTo", "mapIndexedTo", "flatMapIndexedTo",
             "mapIndexedNotNullTo", "filterIndexedTo", "filterNotNullTo",
@@ -1504,13 +1500,6 @@ package struct KnownCompilerNames {
 
     func isRegexSymbol(_ symbol: SemanticSymbol) -> Bool {
         symbol.name == regex || symbolMatches(symbol, fqName: kotlinRegexFQName)
-    }
-
-    func isStringBuilderSymbol(_ symbol: SemanticSymbol) -> Bool {
-        if symbolMatches(symbol, fqName: kotlinStringBuilderFQName) {
-            return true
-        }
-        return symbol.name == stringBuilder && symbol.fqName.isEmpty
     }
 
     /// True for runtime-backed atomic box classes whose constructors are

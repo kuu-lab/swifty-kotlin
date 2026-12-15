@@ -78,12 +78,9 @@ enum JVMClassFile {
         typealias Entry = (name: String, outer: String?, inner: String?, access: UInt16)
 
         private let entries: [Entry]
-        private let emittedNames: Set<String>
-        private var byName: [String: [Int]] = [:]
-        private var children: [String: [String]] = [:]
+        private let planner: LeanJVMInnerClasses
 
         init(_ program: JVMProgram) {
-            emittedNames = Set(program.classes.map(\.name))
             entries = program.classes.compactMap { type in
                 if let outer = type.outerName {
                     guard let inner = type.innerName else { return (type.name, nil, nil, 0) }
@@ -93,38 +90,14 @@ enum JVMClassFile {
                 guard type.enclosingMethod != nil else { return nil }
                 return (type.name, nil, type.innerName, 0x0019)
             }
-            for (index, entry) in entries.enumerated() {
-                byName[entry.name, default: []].append(index)
-                if let outer = entry.outer, entry.inner != nil {
-                    children[outer, default: []].append(entry.name)
-                }
-            }
+            planner = LeanJVMInnerClasses(
+                emitted: program.classes.map(\.name),
+                entries: entries.map { ($0.name, $0.outer) }
+            )
         }
 
-        func relevant(owner: String, root: String, references: Set<String>) -> [Entry] {
-            func isAvailable(_ name: String) -> Bool {
-                name == root || emittedNames.contains(name)
-            }
-
-            var pending = Array(references)
-            pending.append(owner)
-            if isAvailable(owner), let nestedNames = children[owner] {
-                pending.append(contentsOf: nestedNames)
-            }
-            var visited: Set<String> = []
-            var selected: [Int] = []
-            while let name = pending.popLast() {
-                guard visited.insert(name).inserted, let indices = byName[name] else { continue }
-                for index in indices {
-                    if let outer = entries[index].outer {
-                        guard isAvailable(outer) else { continue }
-                        pending.append(outer)
-                    }
-                    selected.append(index)
-                }
-            }
-            // Keep InnerClasses attribute order identical to program class order.
-            return selected.sorted().map { entries[$0] }
+        func relevant(owner: String, root: String, references: Set<String>) throws -> [Entry] {
+            try planner.relevant(owner: owner, root: root, references: references).map { entries[$0] }
         }
     }
     private static func write(name: String, superclass: String, interfaces: [String], access: UInt16, fields: [JVMField], fieldSignatures: [JVMFieldKey: String] = [:], methods: [JVMMethodCode], sourceFile: String, metadata: Data?, annotations: [JVMAnnotation] = [], signature: String?, typeParameters: [JVMTypeParameter] = [], recordComponents: [JVMRecordComponent] = [], classIndex: ClassIndex, rootClassName: String, enclosingMethod: JVMEnclosingMethod? = nil, majorVersion: UInt16 = 52, pool: JVMConstantPool) throws -> Data {
@@ -154,7 +127,7 @@ enum JVMClassFile {
         let recordComponentIndices = try recordComponents.map { component in
             (try pool.utf8(component.name), try pool.utf8(component.type.descriptor), try component.genericSignature.map { try pool.utf8($0) })
         }
-        let relevantInnerClasses = classIndex.relevant(owner: name, root: rootClassName, references: pool.referencedClassNames)
+        let relevantInnerClasses = try classIndex.relevant(owner: name, root: rootClassName, references: pool.referencedClassNames)
         let innerName = try relevantInnerClasses.isEmpty ? nil : pool.utf8("InnerClasses")
         let innerIndices = try relevantInnerClasses.map { entry in
             (

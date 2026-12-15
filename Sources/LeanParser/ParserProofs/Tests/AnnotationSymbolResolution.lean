@@ -23,23 +23,23 @@ private def trace (qualified global : Bool) (hits : List Probe) : Option Nat × 
 
 example :
     trace false true [.lexical 0 2, .lexical 1 2, .samePackage] =
-      (some 1, [.lexical 0 3, .lexical 0 2]) := by native_decide
+      (some 1, [.lexical 0 3, .lexical 0 2]) := by decide +kernel
 
 example :
     trace true true [.absolute, .defaultImport 0, .globalShortName] =
       (some 6, [.lexical 0 3, .lexical 0 2, .lexical 1 2, .explicitImport 1,
-        .samePackage, .qualifiedWildcardMember 0, .absolute]) := by native_decide
+        .samePackage, .qualifiedWildcardMember 0, .absolute]) := by decide +kernel
 
 example :
     trace false true [.defaultImport 1, .globalShortName] =
       (some 10, [.lexical 0 3, .lexical 0 2, .lexical 1 2, .explicitImport 1, .samePackage,
         .explicitImport 0, .importedMember 0, .explicitImport 1, .importedMember 1,
-        .defaultImport 0, .defaultImport 1]) := by native_decide
+        .defaultImport 0, .defaultImport 1]) := by decide +kernel
 
 example :
     trace false false [.globalShortName] =
       (none, [.lexical 0 3, .lexical 0 2, .lexical 1 2, .explicitImport 1, .samePackage,
         .explicitImport 0, .importedMember 0, .explicitImport 1, .importedMember 1,
-        .defaultImport 0, .defaultImport 1]) := by native_decide
+        .defaultImport 0, .defaultImport 1]) := by decide +kernel
 
 end ParserProofs.Tests.AnnotationSymbolResolution

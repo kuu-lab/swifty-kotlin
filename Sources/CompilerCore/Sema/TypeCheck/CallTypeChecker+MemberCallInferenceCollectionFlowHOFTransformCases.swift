@@ -3,52 +3,6 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "indexOf":
-            if !isIterableIndexReceiver {
-                guard receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver else {
-                    didReturnNil = true
-                    return nil
-                }
-            }
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)
-            resultType = sema.types.intType
-            if isIterableIndexReceiver {
-                _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-            }
-
-        case "lastIndexOf":
-            if isCollectionReceiver,
-               !isSequenceReceiver,
-               !receiverClassifier.isConcreteListLikeType(receiverType),
-               !isListFactoryReceiver
-            {
-                guard args.count == 1 else {
-                    sema.bindings.bindExprType(id, type: sema.types.intType)
-                    return sema.types.intType
-                }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)
-                resultType = sema.types.intType
-                _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                guard receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver else {
-                    didReturnNil = true
-                    return nil
-                }
-                guard args.count == 1 else {
-                    sema.bindings.bindExprType(id, type: sema.types.intType)
-                    return sema.types.intType
-                }
-                _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: collectionElementType)
-                resultType = sema.types.intType
-                _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-            }
-
         case "contains":
             didReturnNil = true
             return nil

@@ -153,6 +153,19 @@ extension CallTypeChecker {
             }
             return driver.helpers.samFunctionType(for: signature.parameterTypes[samArgIndex], sema: ctx.sema) != nil
         }
+        if !samCompatibleCandidates.isEmpty,
+           visibleCandidates.contains(where: { candidate in
+               guard let signature = ctx.sema.symbols.functionSignature(for: candidate),
+                     let parameter = lambdaParameterTypeForArgument(
+                         at: samArgIndex, args: args, callRange: range, in: signature, ctx: ctx
+                     ),
+                     case .functionType = ctx.sema.types.kind(of: parameter)
+               else { return false }
+               return true
+           })
+        {
+            return nil
+        }
         let soleSignature = samCompatibleCandidates.count == 1
             ? ctx.sema.symbols.functionSignature(for: samCompatibleCandidates[0])
             : nil

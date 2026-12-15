@@ -146,7 +146,7 @@ theorem explicit_it_lambda_shadows_outer_it (flags : Nat)
 
 theorem explicit_other_parameter_lambda_is_transparent :
     shadowsOuterImplicitIt ⟨kindLambdaLiteral, 0, []⟩ = false := by
-  native_decide
+  decide
 
 /-- Shape validation for the wire format. Counts are exact where the AST node
 has a fixed number of expression children and bounded where the production
