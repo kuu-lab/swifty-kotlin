@@ -95,9 +95,9 @@ theorem code_payload (bodies : List (Option ByteArray)) :
   rw [encodeCode, bytes_foldl appendBody (frame ∘ bodyBytes) bytes_appendBody, bytes_appendLEB]
   rfl
 
-theorem missing_body_frame : frame (bodyBytes none) = [2, 0, 0x0B] := by native_decide
+theorem missing_body_frame : frame (bodyBytes none) = [2, 0, 0x0B] := by decide +kernel
 
-theorem present_empty_body_frame : frame (bodyBytes (some ByteArray.empty)) = [0] := by native_decide
+theorem present_empty_body_frame : frame (bodyBytes (some ByteArray.empty)) = [0] := by decide +kernel
 
 theorem data_section_absent : encodeData [] = none := rfl
 
@@ -477,6 +477,18 @@ def encodeTypes : List FunctionType → List Nat := encodeVector encodeType
 def encodeImports : List FunctionImport → List Nat := encodeVector encodeImport
 
 def encodeFunctions : List Nat → List Nat := encodeVector encodeUnsigned
+
+/-- Custom "name" section payload. Function indices include imports, and
+    each name is a sequence of UTF-8 bytes, not Unicode scalar values. -/
+def encodeFunctionNames (names : List (List Nat)) : List Nat :=
+  let entries := encodeVector (fun (name, index) => encodeUnsigned index ++ encodeBytes name)
+    names.zipIdx
+  encodeBytes [0x6E, 0x61, 0x6D, 0x65] ++ [1] ++ encodeBytes entries
+
+#guard encodeFunctionNames [] == [4, 110, 97, 109, 101, 1, 1, 0]
+
+#guard encodeFunctionNames [[], [0xC3, 0xA9]] ==
+    [4, 110, 97, 109, 101, 1, 7, 2, 0, 0, 1, 2, 0xC3, 0xA9]
 
 private def readUnsigned : List Nat → Option (Nat × List Nat)
   | [] => none

@@ -47,6 +47,17 @@ extension CallLowerer {
         let calleeParentID = chosenCallee.flatMap(symbols.parentSymbol(for:))
         let calleeParent = calleeParentID.flatMap(symbols.symbol)
         let signature = chosenCallee.flatMap(symbols.functionSignature(for:))
+        let expressionElement = bindings.floatingPointRangeElementType(forExpr: receiverExpr)
+        let symbolElement = receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:))
+        let isFloatingRange = expressionElement != nil || symbolElement != nil
+            || (nominalOpenEndRange && (nominalElement == types.floatType || nominalElement == types.doubleType))
+        if memberName == "contains", isFloatingRange,
+           let callee, signature?.receiverType != nil,
+           !Self.isNominalRangeMember(callee, owner: calleeParent),
+           callee.fqName != rangesPackage + [callee.name]
+        {
+            return nil
+        }
         let parameter = signature?.parameterTypes.first
         let primitiveParameter = parameter.map {
             if case .primitive = types.kind(of: $0) { return true }
@@ -66,8 +77,8 @@ extension CallLowerer {
             openFloatingRange: bindings.isOpenFloatingPointRangeExpr(receiverExpr),
             nominalOpenEndRange: nominalOpenEndRange,
             nominalElement: Self.rangeTypeHandle(nominalElement),
-            expressionElement: Self.rangeTypeHandle(bindings.floatingPointRangeElementType(forExpr: receiverExpr)),
-            symbolElement: Self.rangeTypeHandle(receiverSymbol.flatMap(bindings.floatingPointRangeElementType(forSymbol:))),
+            expressionElement: Self.rangeTypeHandle(expressionElement),
+            symbolElement: Self.rangeTypeHandle(symbolElement),
             closedElement: Self.rangeTypeHandle(closedElement),
             nonNullClosedElement: Self.rangeTypeHandle(closedElement.map(types.makeNonNullable)),
             runtimeRange: runtimeRange,

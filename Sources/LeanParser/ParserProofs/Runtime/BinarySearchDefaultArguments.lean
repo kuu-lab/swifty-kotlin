@@ -3,8 +3,8 @@ namespace ParserProofs.Runtime.BinarySearchDefaultArguments
 structure Input where
   defaultMask : UInt64
   argumentCount : UInt64
-  comparatorOverload : UInt8
-  lastLabelIsToIndex : UInt8
+  comparatorOverload : Bool
+  lastLabelIsToIndex : Bool
 
 inductive Plan where
   | keepSource
@@ -17,14 +17,14 @@ inductive Plan where
   deriving DecidableEq
 
 structure Result where
-  tag : UInt8
+  plan : Plan
 
 def plan (input : Input) : Plan :=
-  if input.comparatorOverload = 0 then .keepSource
+  if !input.comparatorOverload then .keepSource
   else if input.defaultMask = 0 then
     if input.argumentCount ≤ 3 then .appendBounds
     else if input.argumentCount = 4 then
-      if input.lastLabelIsToIndex ≠ 0 then .insertZero else .appendSize
+      if input.lastLabelIsToIndex then .insertZero else .appendSize
     else .keepSource
   else
     let needsZero := input.defaultMask &&& 4 ≠ 0 ∧ input.argumentCount > 3
@@ -34,7 +34,7 @@ def plan (input : Input) : Plan :=
     else if needsSize then .replaceToIndex
     else .keepSource
 
-theorem keepsNonComparatorArguments (input : Input) (h : input.comparatorOverload = 0) :
+theorem keepsNonComparatorArguments (input : Input) (h : input.comparatorOverload = false) :
     plan input = .keepSource := by
   simp [plan, h]
 
@@ -43,17 +43,19 @@ theorem editsHaveArgumentSlots (input : Input) :
     | .insertZero | .replaceFromIndex => input.argumentCount > 3
     | .replaceToIndex | .replaceBounds => input.argumentCount > 4
     | _ => True := by
-  by_cases comparator : input.comparatorOverload = 0
+  by_cases comparator : input.comparatorOverload = false
   · simp [plan, comparator]
+  have hcomp : input.comparatorOverload = true := by
+    cases h : input.comparatorOverload <;> simp_all
   by_cases mask : input.defaultMask = 0
   · by_cases short : input.argumentCount ≤ 3
-    · simp [plan, comparator, mask, short]
+    · simp [plan, hcomp, mask, short]
     by_cases singleBound : input.argumentCount = 4
-    · by_cases label : input.lastLabelIsToIndex = 0 <;>
-        simp [plan, comparator, mask, singleBound, label]
-    · simp [plan, comparator, mask, short, singleBound]
-  · rw [plan, ite_eq_right comparator, ite_eq_right mask]
-    dsimp only
+    · cases label : input.lastLabelIsToIndex <;>
+        simp [plan, hcomp, mask, singleBound, label]
+    · simp [plan, hcomp, mask, short, singleBound]
+  · rw [plan, hcomp]
+    simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte, mask]
     by_cases zero : input.defaultMask &&& 4 ≠ 0 ∧ input.argumentCount > 3
     · rw [ite_eq_left zero]
       by_cases size : input.defaultMask &&& 8 ≠ 0 ∧ input.argumentCount > 4
@@ -70,13 +72,6 @@ theorem editsHaveArgumentSlots (input : Input) :
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  match plan input with
-  | .keepSource => ⟨0⟩
-  | .appendBounds => ⟨1⟩
-  | .insertZero => ⟨2⟩
-  | .appendSize => ⟨3⟩
-  | .replaceFromIndex => ⟨4⟩
-  | .replaceToIndex => ⟨5⟩
-  | .replaceBounds => ⟨6⟩
+  ⟨plan input⟩
 
 end ParserProofs.Runtime.BinarySearchDefaultArguments
