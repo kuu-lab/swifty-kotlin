@@ -246,7 +246,7 @@ struct BuildKIRCodegenRegressionTests {
     }
 
     @Test
-    func testBuildKIRMarksListChunkedBridgesAsThrowing() throws {
+    func testBuildKIRPrefersListChunkedSourceAndKeepsTransformBridgeThrowing() throws {
         let source = """
         fun main(values: List<Int>) {
             values.chunked(2)
@@ -261,10 +261,13 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             let functions = try abiFunctions(
-                ["list_chunked", "list_chunked_transform"],
+                ["list_chunked_transform"],
                 in: RuntimeABISpec.collectionHOFFunctions,
                 privateBridge: true
             )
+            let callNames = extractCallees(from: body, interner: ctx.interner)
+            #expect(callNames.contains { isKotlinCallee($0, named: "chunked") })
+            #expect(!callNames.contains("__kk_list_chunked"))
             #expect(functions.allSatisfy { $0.isThrowing })
             try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
         }
