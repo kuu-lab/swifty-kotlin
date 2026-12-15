@@ -60,6 +60,7 @@ ffi	^CompilerBackendTests\.SupertypeCompanionInitExecutionTests/initializesCompa
 ffi	^CompilerBackendTests\.WasmCodegenTests/boxUnbox
 ffi	^CompilerBackendTests\.WasmCodegenTests/functionName
 ffi	^CompilerBackendTests\.WasmCodegenTests/memberThunk
+ffi	^CompilerBackendTests\.WasmCodegenTests/receiverShim
 ffi	^CompilerBackendTests\.WasmCodegenTests/runsNullablePrimitiveEqualityHelpersUnderNodeWASI
 ffi	^CompilerBackendTests\.WasmCodegenTests/selectsUniqueWasmExports
 ffi	^CompilerBackendTests\.WasmCodegenTests/unsignedRangeIntrinsic
