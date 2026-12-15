@@ -515,39 +515,16 @@ extension DeclTypeChecker {
             return value
         }
 
-        func isUnbound(_ variable: TypeVarID) -> Bool {
-            guard let value = solution.substitution[variable] else {
-                return true
-            }
-            return value == sema.types.errorType
-                || ctx.resolver.containsTypeVariable(
-                    value, typeVarBySymbol: typeVarBySymbol, typeSystem: sema.types
-                )
-        }
-
-        for _ in 0 ..< max(1, variables.count) {
-            var addedConstraint = false
-            for edge in variableEdges {
-                if let lower = solvedConcreteType(edge.subtype), isUnbound(edge.supertype) {
-                    constraints.append(VariableConstraint(
-                        kind: .subtype,
-                        left: .type(lower),
-                        right: .variable(edge.supertype),
-                        blameRange: nil
-                    ))
-                    addedConstraint = true
-                }
-                if let upper = solvedConcreteType(edge.supertype), isUnbound(edge.subtype) {
-                    constraints.append(VariableConstraint(
-                        kind: .subtype,
-                        left: .variable(edge.subtype),
-                        right: .type(upper),
-                        blameRange: nil
-                    ))
-                    addedConstraint = true
-                }
-            }
-            guard addedConstraint else { break }
+        var round = 0
+        while true {
+            guard let addedConstraints = LeanParser.delegateConstraintRefinement(
+                edges: variableEdges,
+                concreteTypes: variables.map(solvedConcreteType),
+                round: round
+            ) else { return nil }
+            guard !addedConstraints.isEmpty else { break }
+            constraints.append(contentsOf: addedConstraints)
+            round += 1
             solution = ConstraintSolver().solve(
                 vars: variables,
                 constraints: constraints,
