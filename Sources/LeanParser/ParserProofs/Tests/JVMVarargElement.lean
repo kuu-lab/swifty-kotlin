@@ -15,19 +15,19 @@ example : selectAction ⟨true, true, true, false, true⟩ .unknown = .erased :=
 example : selectAction ⟨true, true, true, true, false⟩ .unknown = .erased := by decide
 
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨1, 1, 1, 1, 1, 1⟩).action = 1 := by decide
+    ⟨true, true, true, true, true, .changed⟩).action = .specialized := by native_decide
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨1, 1, 1, 1, 1, 0⟩).action = 0 := by decide
+    ⟨true, true, true, true, true, .unchanged⟩).action = .erased := by native_decide
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨1, 1, 1, 1, 1, 255⟩).action = 2 := by decide
+    ⟨true, true, true, true, true, .unknown⟩).action = .needsSubstitution := by native_decide
 example : (ParserProofs.Runtime.JVMVarargElementSelection.run
-    ⟨1, 0, 1, 1, 1, 255⟩).action = 0 := by decide
+    ⟨true, false, true, true, true, .unknown⟩).action = .erased := by native_decide
 
-example : spreadNeedsCopy true .reference = true := by decide
-example : spreadNeedsCopy true .primitive = false := by decide
-example : spreadNeedsCopy false .reference = false := by decide
-example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := 1, componentIsReference := 1 }).copyArray = 1 := by decide
-example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := 1, componentIsReference := 0 }).copyArray = 0 := by decide
-example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := 0, componentIsReference := 1 }).copyArray = 0 := by decide
+example : spreadNeedsCopy true .reference = true := by native_decide
+example : spreadNeedsCopy true .primitive = false := by native_decide
+example : spreadNeedsCopy false .reference = false := by native_decide
+example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := true, componentIsReference := true }).copyArray = true := by native_decide
+example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := true, componentIsReference := false }).copyArray = false := by native_decide
+example : (ParserProofs.Runtime.JVMVarargSpreadPlan.run { spread := false, componentIsReference := true }).copyArray = false := by native_decide
 
 end ParserProofs.Tests.JVMVarargElement

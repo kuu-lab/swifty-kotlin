@@ -135,45 +135,80 @@ def positionalFact : ArgumentInput :=
 def ordinaryConfiguration : Configuration :=
   { contextParameterCount := 0, valueParameterCount := 4, hasVararg := false, varargIndex := 0 }
 
-theorem explicit_mapping_then_label_then_next_positional_instance :
-    plan ordinaryConfiguration [explicitFact 2 1, labelFact 0, positionalFact]
-      = [{ action := actionValue, index := 2 }, { action := actionValue, index := 0 },
-        { action := actionValue, index := 3 }] := by
-  simp [plan, selectLoop, select, initialState, ordinaryConfiguration, explicitFact, labelFact, positionalFact]
+theorem context_mapping_precedes_value_mapping_without_advancing_positional_cursor
+    (configuration : Configuration) (argument : ArgumentInput) (state : State)
+    (hCtx : argument.hasContextMapping = true)
+    (hInRange : argument.contextIndex < configuration.contextParameterCount)
+    (hFresh : state.suppliedContexts.contains argument.contextIndex = false) :
+    (select configuration argument state).1 = { action := actionContext, index := argument.contextIndex } ∧
+      (select configuration argument state).2.positionalCursor = state.positionalCursor := by
+  have hNotGe : ¬ (argument.contextIndex ≥ configuration.contextParameterCount) := Nat.not_le.mpr hInRange
+  simp [select, hCtx, hNotGe, hFresh]
 
-def contextConfiguration : Configuration :=
-  { contextParameterCount := 1, valueParameterCount := 2, hasVararg := false, varargIndex := 0 }
+theorem duplicate_and_out_of_range_context_mappings_are_diagnosed
+    (configuration : Configuration) (argument : ArgumentInput) (state : State)
+    (hCtx : argument.hasContextMapping = true)
+    (hBad : configuration.contextParameterCount ≤ argument.contextIndex ∨
+      state.suppliedContexts.contains argument.contextIndex = true) :
+    (select configuration argument state).1 = { action := actionInvalidContext, index := argument.contextIndex } ∧
+      (select configuration argument state).2 = state := by
+  rcases hBad with h | h <;> simp [select, hCtx, h]
 
-theorem context_mapping_precedes_value_mapping_without_advancing_positional_cursor_instance :
-    plan contextConfiguration [contextFact 0, positionalFact]
-      = [{ action := actionContext, index := 0 }, { action := actionValue, index := 0 }] := by
-  decide +kernel
+theorem explicit_parameter_mapping_selects_index
+    (configuration : Configuration) (argument : ArgumentInput) (state : State)
+    (hNoCtx : argument.hasContextMapping = false)
+    (hParam : argument.hasParameterMapping = true)
+    (hInRange : argument.parameterIndex < configuration.valueParameterCount)
+    (hNotVararg : configuration.hasVararg = false ∨ argument.parameterIndex ≠ configuration.varargIndex)
+    (hFresh : state.suppliedParameters.contains argument.parameterIndex = false) :
+    (select configuration argument state).1 = { action := actionValue, index := argument.parameterIndex } ∧
+      (select configuration argument state).2.positionalCursor =
+        max state.positionalCursor (argument.parameterIndex + 1) := by
+  have hNotGe : ¬ (argument.parameterIndex ≥ configuration.valueParameterCount) := Nat.not_le.mpr hInRange
+  have hIsVararg : (configuration.hasVararg && (argument.parameterIndex == configuration.varargIndex)) = false := by
+    rcases hNotVararg with h | h <;> simp [h]
+  simp [select, hNoCtx, hParam, hNotGe, hIsVararg, hFresh]
 
-def varargConfiguration : Configuration :=
-  { contextParameterCount := 0, valueParameterCount := 4, hasVararg := true, varargIndex := 1 }
+theorem positional_vararg_collects_following_values
+    (configuration : Configuration) (argument : ArgumentInput) (state : State)
+    (hNoCtx : argument.hasContextMapping = false)
+    (hNoParam : argument.hasParameterMapping = false)
+    (hNoLabel : argument.hasLabelParameter = false)
+    (hVararg : configuration.hasVararg = true)
+    (hAtVararg : configuration.varargIndex ≤ state.positionalCursor)
+    (hInRange : configuration.varargIndex < configuration.valueParameterCount) :
+    (select configuration argument state).1 = { action := actionVararg, index := configuration.varargIndex } ∧
+      (select configuration argument state).2 = state := by
+  have hNotGe : ¬ (configuration.varargIndex ≥ configuration.valueParameterCount) := Nat.not_le.mpr hInRange
+  simp [select, hNoCtx, hNoParam, hNoLabel, hVararg, hAtVararg, hNotGe]
 
-theorem positional_cursor_and_vararg_collect_following_values_instance :
-    plan varargConfiguration [positionalFact, positionalFact, explicitFact 3 0, positionalFact]
-      = [{ action := actionValue, index := 0 }, { action := actionVararg, index := 1 },
-        { action := actionValue, index := 3 }, { action := actionVararg, index := 1 }] := by
-  simp [plan, selectLoop, select, initialState, varargConfiguration, explicitFact, positionalFact]
+theorem duplicate_and_out_of_range_value_mappings_are_diagnosed
+    (configuration : Configuration) (argument : ArgumentInput) (state : State)
+    (hNoCtx : argument.hasContextMapping = false)
+    (hParam : argument.hasParameterMapping = true)
+    (hBad : configuration.valueParameterCount ≤ argument.parameterIndex ∨
+      ((configuration.hasVararg = false ∨ argument.parameterIndex ≠ configuration.varargIndex) ∧
+        state.suppliedParameters.contains argument.parameterIndex = true)) :
+    (select configuration argument state).1 = { action := actionInvalidValue, index := argument.parameterIndex } := by
+  rcases hBad with hOob | ⟨hNotVararg, hDup⟩
+  · simp [select, hNoCtx, hParam, hOob]
+  · have hIsVararg : (configuration.hasVararg && (argument.parameterIndex == configuration.varargIndex)) = false := by
+      rcases hNotVararg with h | h <;> simp [h]
+    unfold select
+    simp only [hNoCtx, Bool.false_eq_true, ↓reduceIte, hParam, Bool.not_true, Bool.false_and,
+      hIsVararg, Bool.not_false, Bool.true_and, hDup]
+    split <;> rfl
 
-theorem duplicate_and_out_of_range_value_mappings_are_diagnosed_instance :
-    plan ordinaryConfiguration [explicitFact 2 0, labelFact 2, explicitFact 4 0]
-      = [{ action := actionValue, index := 2 }, { action := actionInvalidValue, index := 2 },
-        { action := actionInvalidValue, index := 4 }] := by
-  simp [plan, selectLoop, select, initialState, ordinaryConfiguration, explicitFact, labelFact]
-
-theorem duplicate_and_out_of_range_context_mappings_are_diagnosed_instance :
-    plan contextConfiguration [contextFact 0, contextFact 0, contextFact 1]
-      = [{ action := actionContext, index := 0 }, { action := actionInvalidContext, index := 0 },
-        { action := actionInvalidContext, index := 1 }] := by
-  decide +kernel
-
-theorem out_of_range_positional_mappings_advance_the_cursor_instance :
-    plan { ordinaryConfiguration with valueParameterCount := 1 } [positionalFact, positionalFact]
-      = [{ action := actionValue, index := 0 }, { action := actionInvalidValue, index := 1 }] := by
-  decide +kernel
+theorem out_of_range_positional_mappings_advance_the_cursor
+    (configuration : Configuration) (argument : ArgumentInput) (state : State)
+    (hNoCtx : argument.hasContextMapping = false)
+    (hNoParam : argument.hasParameterMapping = false)
+    (hNoLabel : argument.hasLabelParameter = false)
+    (hNoVararg : configuration.hasVararg = false)
+    (hOob : configuration.valueParameterCount ≤ state.positionalCursor) :
+    (select configuration argument state).1 = { action := actionInvalidValue, index := state.positionalCursor } ∧
+      (select configuration argument state).2.positionalCursor = state.positionalCursor + 1 := by
+  simp [select, hNoCtx, hNoParam, hNoLabel, hNoVararg, hOob]
 
 end ParserProofs.JVMArgumentMappingPlan
 
@@ -886,26 +921,14 @@ theorem synthetic_annotation_marks_only_user_synthetic
       (policyFor ownerIsInterface candidate).isSynthetic = false := by
   simp [policyFor, synthetic]
 
-theorem suspend_unit_order_and_annotation_policy_instance :
-    policiesFor false [
-      ⟨true, false, false, false, false, ["JvmStatic"]⟩,
-      ⟨true, false, true, true, false, ["kotlin.jvm.JvmStatic", "kotlin.jvm.JvmSynthetic"]⟩,
-      ⟨false, false, false, true, true, ["kotlin.jvm.JvmStatic"]⟩
-    ] = [
-      ⟨true, 0x0019, false, false, false, false, true, false⟩,
-      ⟨true, 0x101C, true, false, true, false, true, false⟩,
-      ⟨false, 0x0019, true, true, false, false, true, false⟩
-    ] := by
-  decide
+theorem policiesFor_getElem?
+    (ownerIsInterface : Bool) (candidates : List Candidate) (index : Nat) (candidate : Candidate)
+    (hAt : candidates[index]? = some candidate) :
+    (policiesFor ownerIsInterface candidates)[index]? = some (policyFor ownerIsInterface candidate) := by
+  simp [policiesFor, hAt]
 
-theorem interface_access_order_instance :
-    policiesFor true [
-      ⟨true, false, false, false, true, ["JvmStatic"]⟩,
-      ⟨true, true, false, false, false, ["kotlin.jvm.JvmStatic", "JvmSynthetic"]⟩
-    ] = [
-      ⟨true, 0x0009, false, true, false, false, true, false⟩,
-      ⟨true, 0x100A, false, false, true, false, true, false⟩
-    ] := by
-  decide
+theorem interface_access_omits_final_bit (isPrivate isProtected isSynthetic : Bool) :
+    accessBitsFromFlags true isPrivate isProtected isSynthetic &&& finalAccessBit = 0 :=
+  (access_truth_table true isPrivate isProtected isSynthetic).2.1
 
 end ParserProofs.JVMStaticMembers

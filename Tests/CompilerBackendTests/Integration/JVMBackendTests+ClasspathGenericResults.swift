@@ -29,10 +29,7 @@ extension JVMBackendTests {
             import fixture.*
             fun main() { println(Reader().reminders().first()?.length) }
             """
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.stdout == "10\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "10\n")
             let rejected = """
             import fixture.*
             fun reject(): Int = Reader().reminders().first().length

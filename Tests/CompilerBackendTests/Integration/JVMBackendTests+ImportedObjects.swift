@@ -30,13 +30,7 @@ extension JVMBackendTests {
                 println(Routes.isSame(Routes))
             }
             """
-            let (app, exit, diagnostics) = try m22Build(
-                root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath
-            )
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let result = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(result.exitCode == 0, "\(result.stderr)")
-            #expect(result.stdout == "home\ndefault\nhome/detail\ntrue\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "home\ndefault\nhome/detail\ntrue\n")
         }
     }
 }

@@ -26,11 +26,11 @@ struct NullabilitySubtypePlannerTests {
         let scalar = NullabilitySubtypeScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
         #expect(scalar?.call(NullabilitySubtypeInput(
-            lhs: Nullability.nonNull.transportOrdinal, rhs: Nullability.nullable.transportOrdinal
-        ))?.tag == 1)
+            lhs: .nonNull, rhs: .nullable
+        ))?.accepted == true)
         #expect(scalar?.call(NullabilitySubtypeInput(
-            lhs: Nullability.nullable.transportOrdinal, rhs: Nullability.nonNull.transportOrdinal
-        ))?.tag == 0)
+            lhs: .nullable, rhs: .nonNull
+        ))?.accepted == false)
     }
 
 }
@@ -265,8 +265,12 @@ struct ProjectionSubtypePlannerTests {
     func directGeneratedBinding() {
         let scalar = ProjectionSubtypeScalar(resolve: LeanParser.resolveFeatureSymbol)
         #expect(scalar != nil)
-        #expect(scalar?.call(ProjectionSubtypeInput(lhs: 0, rhs: 0, oracleForward: 1, oracleBackward: 1))?.tag == 1)
-        #expect(scalar?.call(ProjectionSubtypeInput(lhs: 0, rhs: 0, oracleForward: 0, oracleBackward: 1))?.tag == 0)
+        #expect(scalar?.call(ProjectionSubtypeInput(
+            lhs: .invariant, rhs: .invariant, oracleForward: true, oracleBackward: true
+        ))?.accepted == true)
+        #expect(scalar?.call(ProjectionSubtypeInput(
+            lhs: .invariant, rhs: .invariant, oracleForward: false, oracleBackward: true
+        ))?.accepted == false)
     }
 
 }

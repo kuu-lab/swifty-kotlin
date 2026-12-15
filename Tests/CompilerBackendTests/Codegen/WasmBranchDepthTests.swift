@@ -27,18 +27,9 @@ struct WasmBranchDepthTests {
         let outerMatch: [Int32] = [target, other]
         let missing: [Int32] = [other, other]
 
-        #expect(
-            try LeanWasmBranchDepth.depth(for: target, in: innermostMatch)
-                == swiftBranchDepth(for: target, in: innermostMatch)
-        )
-        #expect(
-            try LeanWasmBranchDepth.depth(for: target, in: outerMatch)
-                == swiftBranchDepth(for: target, in: outerMatch)
-        )
-        #expect(
-            try LeanWasmBranchDepth.depth(for: 99, in: missing)
-                == swiftBranchDepth(for: 99, in: missing)
-        )
+        #expect(try LeanWasmBranchDepth.depth(for: target, in: innermostMatch) == 0)
+        #expect(try LeanWasmBranchDepth.depth(for: target, in: outerMatch) == 1)
+        #expect(try LeanWasmBranchDepth.depth(for: 99, in: missing) == nil)
     }
 
     @Test
@@ -160,10 +151,6 @@ struct WasmBranchDepthTests {
             isSuspend: false,
             isInline: false
         )
-    }
-
-    private func swiftBranchDepth(for label: Int32, in activeStack: [Int32]) -> Int? {
-        activeStack.lastIndex(of: label).map { activeStack.count - $0 - 1 }
     }
 
     private func makeModule(arena: KIRArena, function: KIRFunction) -> KIRModule {

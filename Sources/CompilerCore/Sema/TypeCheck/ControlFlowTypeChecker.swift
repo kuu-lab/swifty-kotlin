@@ -1210,6 +1210,12 @@ final class ControlFlowTypeChecker {
                 expectedType: expectedType,
                 ctx: ctx
             )
+            adaptCallableReferenceBranches(
+                expressions: [thenExpr, elseExpr],
+                branchTypes: contextualizedTypes,
+                resultType: resolvedType,
+                ctx: ctx
+            )
             let thenCompletes = thenType != sema.types.nothingType
             elseCompletes = elseType != sema.types.nothingType
             for (name, local) in locals {

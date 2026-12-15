@@ -5,6 +5,24 @@ import Testing
 @Suite(.serialized)
 struct CodegenBackendEnumVarargConstructionTests {
     @Test
+    func testVarargPropertyUsesStableEntryStorage() throws {
+        try assertKotlinOutput(
+            """
+            enum class E(vararg val items: Int) { A(1, 2) }
+
+            fun main() {
+                val items = E.A.items
+                println(items === E.A.items)
+                items[0] = 7
+                println(E.A.items[0])
+            }
+            """,
+            moduleName: "EnumVarargStableStorage",
+            expected: "true\n7\n"
+        )
+    }
+
+    @Test
     func defaultsBeyondTheCallABIMaskRemainEvaluated() throws {
         let precedingParameters = (0 ..< 63).map { "p\($0): Int = \($0)" }.joined(separator: ", ")
         try assertKotlinOutput(

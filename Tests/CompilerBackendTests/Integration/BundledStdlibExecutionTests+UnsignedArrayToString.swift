@@ -22,7 +22,7 @@ extension BundledStdlibExecutionTests {
 
             """,
             moduleName: "KUU3307UnsignedArrayToString",
-            allowDefaultStdlibLibrary: true
+            allowDefaultStdlibLibrary: false
         )
     }
 }

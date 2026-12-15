@@ -44,11 +44,7 @@ extension JVMBackendTests {
             }
             """
             let classpath = [library.path, stdlib.path]
-            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Main.kt", source)], name: "app.jar", classpath: classpath)
-            try #require(exit == 0, "\(diagnostics.map(\.message))")
-            let run = try java(["-Xverify:all", "-cp", ([app.path] + classpath).joined(separator: ":"), "MainKt"])
-            #expect(run.exitCode == 0, "\(run.stderr)")
-            #expect(run.stdout == "receiver\nlast\nreceiver2last\nbase3!\nexplicit4?\n38\nstyle\n")
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "receiver\nlast\nreceiver2last\nbase3!\nexplicit4?\n38\nstyle\n")
 
             let (_, rejected, errors) = try m22Build(
                 root: root,

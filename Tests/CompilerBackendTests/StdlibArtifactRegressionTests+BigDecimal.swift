@@ -104,28 +104,16 @@ extension StdlibArtifactRegressionTests {
             "Tests/SharedFixtures/Kotlin/big_decimal_number_conversions.expected"
         )
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU2233_BigDecimal_\(optLevel.rawValue)",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU2233_BigDecimal_\(optLevel.rawValue)",
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [0, 2])
@@ -137,28 +125,16 @@ extension StdlibArtifactRegressionTests {
             "Tests/SharedFixtures/Kotlin/big_decimal_arithmetic.expected"
         )
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU3061_BigDecimalArithmetic_\(optLevel.rawValue)",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3061_BigDecimalArithmetic_\(optLevel.rawValue)",
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [0, 2])
@@ -214,28 +190,16 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "BigDecimalOperators_\(optLevel.rawValue)",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "BigDecimalOperators_\(optLevel.rawValue)",
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [0, 2])
@@ -247,28 +211,16 @@ extension StdlibArtifactRegressionTests {
             "Tests/SharedFixtures/Kotlin/big_decimal_constructors.expected"
         )
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU3367_BigDecimalConstructors_\(optLevel.rawValue)",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3367_BigDecimalConstructors_\(optLevel.rawValue)",
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     @Test(arguments: [0, 2])
@@ -280,28 +232,16 @@ extension StdlibArtifactRegressionTests {
             "Tests/SharedFixtures/Kotlin/kuu_3400_primitive_to_big_decimal.expected"
         )
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "KUU3400_PrimitiveBigDecimal_\(optLevel.rawValue)",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "KUU3400_PrimitiveBigDecimal_\(optLevel.rawValue)",
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 
     /// Nullable `BigDecimal?` `==`/`!=` must apply `BigDecimal.equals` semantics
@@ -353,28 +293,16 @@ extension StdlibArtifactRegressionTests {
 
         """
 
-        try withTemporaryFile(contents: source) { inputPath in
-            let outputBase = FileManager.default.temporaryDirectory
-                .appendingPathComponent(UUID().uuidString).path
-            defer { try? FileManager.default.removeItem(atPath: outputBase) }
-            let context = try runCodegenPipeline(
-                inputPath: inputPath,
-                moduleName: "NullableBigDecimalEquality_\(optLevel.rawValue)",
-                outputPath: outputBase,
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: false,
-                stdlibLibraryPath: artifactPath
-            )
-            try assertNoDiagnosticErrors(context)
-            try LinkPhase().run(context)
-            let result = try CommandRunner.run(executable: outputBase, arguments: [])
-            #expect(result.exitCode == 0, "\(optLevel): \(result.stderr)")
-            #expect(result.stderr.isEmpty, "\(optLevel): \(result.stderr)")
-            #expect(
-                result.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expected,
-                "Unexpected output at \(optLevel): \(String(reflecting: result.stdout))"
-            )
-        }
+        try assertKotlinExecutableOutput(
+            source,
+            moduleName: "NullableBigDecimalEquality_\(optLevel.rawValue)",
+            expected: expected,
+            expectEmptyStderr: true,
+            optLevel: optLevel,
+            stdlibLibraryPath: artifactPath,
+            allowDefaultStdlibLibrary: false,
+            requireNoDiagnosticErrors: true
+        )
     }
 }
 
