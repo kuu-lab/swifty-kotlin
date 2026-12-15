@@ -46,6 +46,6 @@ example :
     aoByteLE (bytes "lib") (bytes "lib.feature") = true ∧
     aoByteLE (bytes "lib.feature") (bytes "lib") = false ∧
     aoByteLE (bytes "lib.b") (bytes "lib2") = true := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.Tests.AndroidResourceOverlay
