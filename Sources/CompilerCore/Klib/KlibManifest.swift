@@ -66,14 +66,42 @@ package struct KlibManifest {
         self.metadataVersion = props["metadata_version"].flatMap { Version($0) }
         self.libraryVersion = props["library_version"]
         self.builtinsPlatform = props["builtins_platform"]
-        self.irSignatureVersions = Set(
-            (props["ir_signature_versions"] ?? "1")
-                .split(whereSeparator: { $0 == "," || $0 == " " })
-                .compactMap { Int($0) }
+        let fields = Self.listFields(signatures: props["ir_signature_versions"], depends: props["depends"])
+        self.irSignatureVersions = fields.versions
+        self.depends = fields.dependencies
+    }
+
+    private static func listFields(signatures: String?, depends: String?) -> (versions: Set<Int>, dependencies: [String]) {
+        // Preserve Swift Character boundaries, including separators with combining marks.
+        func unit(_ character: Character) -> UInt64 {
+            character.asciiValue.map(UInt64.init) ?? 256
+        }
+        let dependencies = Array(depends ?? "")
+        var characters = (signatures ?? "").map(unit)
+        let signatureLength = characters.count
+        characters.append(contentsOf: dependencies.lazy.map(unit))
+        let input = KlibManifestFieldsInput(
+            characters: characters,
+            signatureLength: UInt64(signatureLength),
+            hasSignatures: signatures != nil
         )
-        self.depends = (props["depends"] ?? "")
-            .split(whereSeparator: { $0 == " " || $0 == "," })
-            .map(String.init)
+        let result = requireLeanResult(LeanParser.runScan(input))
+        guard let count = Int(exactly: result.signatureCount),
+              count <= result.values.count,
+              (result.values.count - count).isMultiple(of: 2) else {
+            preconditionFailure("Invalid Lean manifest field layout")
+        }
+        let versions = Set(result.values.prefix(count).map { Int(Int64(bitPattern: $0)) })
+        var names: [String] = []
+        for i in stride(from: count, to: result.values.count, by: 2) {
+            guard let start = Int(exactly: result.values[i]),
+                  let end = Int(exactly: result.values[i + 1]),
+                  start < end, end <= dependencies.count else {
+                preconditionFailure("Invalid Lean manifest dependency span")
+            }
+            names.append(String(dependencies[start ..< end]))
+        }
+        return (versions, names)
     }
 
     /// Kotlin 2.4.21 writes ABI 2.4.0. Compiler release versions and the IR
