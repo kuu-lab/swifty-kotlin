@@ -36,11 +36,7 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    func emitGCShadowPush() {
-        guard let callee = declareExternalFunction(
-            named: "kk_gc_shadow_push", argumentCount: 0, appendThrownChannel: false
-        ) else { return }
-        _ = bindings.buildCall(builder, functionType: callee.type, callee: callee.value, arguments: [], name: "gc_frame_push")
+    func emitGCShadowParameterRoots() {
         for (index, parameter) in function.params.enumerated() {
             guard gcRootSlotsByParameter[index] == nil,
                   isPotentialGCReference(parameter.type),
@@ -93,16 +89,6 @@ extension NativeEmitter.FunctionEmissionContext {
 
     func prepareGCSafepoints() throws {
         guard let voidType = bindings.voidType(context: context),
-              let enterFn = declareExternalFunction(
-                  named: "__kk_gc_mutator_enter",
-                  parameterTypes: [],
-                  returnType: voidType
-              ),
-              let leaveFn = declareExternalFunction(
-                  named: "__kk_gc_mutator_leave",
-                  parameterTypes: [],
-                  returnType: voidType
-              ),
               let safepointFn = declareExternalFunction(
                   named: "__kk_gc_safepoint",
                   parameterTypes: [],
@@ -111,31 +97,7 @@ extension NativeEmitter.FunctionEmissionContext {
         else {
             throw LLVMBackendError.nativeEmissionFailed("failed to declare GC safepoint hooks")
         }
-        gcMutatorEnterFunction = enterFn
-        gcMutatorLeaveFunction = leaveFn
         gcSafepointFunction = safepointFn
-    }
-
-    func emitGCMutatorEnter() {
-        guard let enterFn = gcMutatorEnterFunction else { return }
-        _ = bindings.buildCall(
-            builder,
-            functionType: enterFn.type,
-            callee: enterFn.value,
-            arguments: [],
-            name: ""
-        )
-    }
-
-    func emitGCMutatorLeave() {
-        guard let leaveFn = gcMutatorLeaveFunction else { return }
-        _ = bindings.buildCall(
-            builder,
-            functionType: leaveFn.type,
-            callee: leaveFn.value,
-            arguments: [],
-            name: ""
-        )
     }
 
     func emitGCSafepoint() {
@@ -147,16 +109,6 @@ extension NativeEmitter.FunctionEmissionContext {
             arguments: [],
             name: ""
         )
-    }
-
-    func emitGCShadowPop(result: LLVMCAPIBindings.LLVMValueRef? = nil, thrown: LLVMCAPIBindings.LLVMValueRef? = nil) {
-        guard let callee = declareExternalFunction(
-            named: "kk_gc_shadow_pop", argumentCount: 2, appendThrownChannel: false
-        ) else { return }
-        let returned = result.map { bindings.isAggregateStructValue($0) ? zeroValue! : $0 } ?? zeroValue!
-        let exception = thrown.map { bindings.isAggregateStructValue($0) ? zeroValue! : $0 } ?? zeroValue!
-        _ = bindings.buildCall(builder, functionType: callee.type, callee: callee.value, arguments: [returned, exception], name: "gc_frame_pop")
-        emitGCMutatorLeave()
     }
 
     func clearDeadGCRoots(_ deadExpressions: [KIRExprID]) {

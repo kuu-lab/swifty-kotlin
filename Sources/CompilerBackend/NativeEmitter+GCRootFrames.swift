@@ -85,16 +85,6 @@ extension NativeEmitter.FunctionEmissionContext {
                   entryBlock: builderState.entryBlock,
                   allocaBuilder: allocaBuilder,
                   fallbackBuilder: builder
-              ),
-              let pushFunction = declareExternalFunction(
-                  named: "kk_gc_push_root_frame",
-                  parameterTypes: [pointerType, int64Type],
-                  returnType: int64Type
-              ),
-              let leaveFunction = declareExternalFunction(
-                  named: "kk_gc_frame_leave",
-                  parameterTypes: [int64Type, int64Type],
-                  returnType: int64Type
               )
         else {
             throw LLVMBackendError.nativeEmissionFailed("failed to prepare GC root frame")
@@ -102,7 +92,6 @@ extension NativeEmitter.FunctionEmissionContext {
 
         gcRootFrameActive = true
         gcRootFrameSlotCount = rootCount
-        gcFrameLeaveFunction = leaveFunction
 
         for (ordinal, parameterIndex) in parameterIndices.enumerated() {
             guard let slot = bindings.buildArrayElementPointer(
@@ -141,8 +130,8 @@ extension NativeEmitter.FunctionEmissionContext {
                 throw LLVMBackendError.nativeEmissionFailed("failed to initialize GC root slot")
             }
         }
-        // Register the frame with its raw reference parameters already in
-        // place, so a collector never observes a partially published frame.
+        // kk_gc_frame_enter publishes the slots, so the raw reference
+        // parameters must be in place before it runs.
         for (parameterIndex, slot) in parameterRoots {
             guard let value = parameterValues[function.params[parameterIndex].symbol] else {
                 throw LLVMBackendError.nativeEmissionFailed("missing GC root parameter")
@@ -154,34 +143,37 @@ extension NativeEmitter.FunctionEmissionContext {
                 throw LLVMBackendError.nativeEmissionFailed("failed to initialize GC parameter root")
             }
         }
-        guard let countValue = bindings.constInt(int64Type, value: UInt64(rootCount)) else {
-            gcRootFrameActive = false
-            throw LLVMBackendError.nativeEmissionFailed("failed to create GC root count")
-        }
         guard let rootFramePointer = bindings.buildPointerCast(
             builder,
             value: arrayPointer,
             type: pointerType,
             name: nameCounter.nextName("gc_root_frame_")
         ) else {
+            gcRootFrameActive = false
             throw LLVMBackendError.nativeEmissionFailed("failed to cast GC root frame pointer")
         }
-        guard bindings.buildCall(
-            builder,
-            functionType: pushFunction.type,
-            callee: pushFunction.value,
-            arguments: [rootFramePointer, countValue],
-            name: nameCounter.nextName("gc_push_frame_")
-        ) != nil else {
-            throw LLVMBackendError.nativeEmissionFailed("failed to register GC root frame")
-        }
+        gcRootFramePointer = rootFramePointer
+    }
 
-        for (parameterIndex, slot) in parameterRoots {
-            guard let value = parameterValues[function.params[parameterIndex].symbol] else {
-                continue
-            }
-            emitGCRootStore(slot: slot, value: value)
+    func emitGCFrameEnter() throws {
+        guard let pointerType = typeLowering?.dataPointerType,
+              let enterFunction = declareExternalFunction(
+                  named: "kk_gc_frame_enter",
+                  parameterTypes: [pointerType, int64Type],
+                  returnType: int64Type
+              ),
+              let rootSlots = gcRootFramePointer ?? bindings.constPointerNull(pointerType),
+              let rootCount = bindings.constInt(int64Type, value: UInt64(gcRootFrameActive ? gcRootFrameSlotCount : 0))
+        else {
+            throw LLVMBackendError.nativeEmissionFailed("failed to enter GC frame")
         }
+        _ = bindings.buildCall(
+            builder,
+            functionType: enterFunction.type,
+            callee: enterFunction.value,
+            arguments: [rootSlots, rootCount],
+            name: nameCounter.nextName("gc_frame_enter_")
+        )
     }
 
     func emitGCRootStore(
@@ -234,18 +226,23 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    func emitGCFrameLeave(returning value: LLVMCAPIBindings.LLVMValueRef?) {
-        guard let leaveFunction = gcFrameLeaveFunction else {
-            return
-        }
-        let rawValue = value.flatMap { bindings.isAggregateStructValue($0) ? nil : $0 } ?? zeroValue
-        let hasRootFrame = bindings.constInt(int64Type, value: gcRootFrameActive ? 1 : 0) ?? zeroValue
+    private func emitGCFrameExitCall(
+        result: LLVMCAPIBindings.LLVMValueRef?,
+        thrown: LLVMCAPIBindings.LLVMValueRef?
+    ) {
+        guard let exitFunction = declareExternalFunction(
+            named: "kk_gc_frame_exit",
+            parameterTypes: [int64Type, int64Type],
+            returnType: int64Type
+        ) else { return }
+        let returned = result.flatMap { bindings.isAggregateStructValue($0) ? nil : $0 } ?? zeroValue!
+        let exception = thrown.flatMap { bindings.isAggregateStructValue($0) ? nil : $0 } ?? zeroValue!
         _ = bindings.buildCall(
             builder,
-            functionType: leaveFunction.type,
-            callee: leaveFunction.value,
-            arguments: [rawValue, hasRootFrame],
-            name: nameCounter.nextName("gc_leave_frame_")
+            functionType: exitFunction.type,
+            callee: exitFunction.value,
+            arguments: [returned, exception],
+            name: nameCounter.nextName("gc_frame_exit_")
         )
     }
 
@@ -264,10 +261,8 @@ extension NativeEmitter.FunctionEmissionContext {
         precondition(plan.rootFrameExitCount == (gcRootFrameActive ? 1 : 0) && plan.handoffPendingRoot == hasHandoff)
         for event in plan.events {
             switch event {
-            case .frameLeave:
-                emitGCFrameLeave(returning: handoff)
-            case .shadowPop:
-                emitGCShadowPop(result: result, thrown: thrown)
+            case .frameExit:
+                emitGCFrameExitCall(result: result, thrown: thrown)
             case .stackTraceExit:
                 emitRuntimeStackTraceExit()
             case .returnValue:

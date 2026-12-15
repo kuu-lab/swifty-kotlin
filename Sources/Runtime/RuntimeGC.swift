@@ -38,6 +38,10 @@ final class GCShadowFrame {
     @exclusivity(unchecked) var thrownHandoff: Int?
     @exclusivity(unchecked) var handoffs: Set<Int> = []
     @exclusivity(unchecked) var pendingReturnHandoffs: Set<Int> = []
+    // Generated frames publish their precise root slots here
+    // (kk_gc_frame_enter) instead of a separate GCActiveFrameStack record.
+    @exclusivity(unchecked) var rootSlots: UnsafeMutableRawPointer?
+    @exclusivity(unchecked) var rootCount = 0
 
     func clearReturnHandoffs(matching value: Int) {
         if returnHandoff == value {
@@ -54,6 +58,8 @@ final class GCShadowFrame {
         thrownHandoff = nil
         if !handoffs.isEmpty { handoffs.removeAll(keepingCapacity: true) }
         if !pendingReturnHandoffs.isEmpty { pendingReturnHandoffs.removeAll(keepingCapacity: true) }
+        rootSlots = nil
+        rootCount = 0
     }
 }
 
@@ -63,6 +69,10 @@ final class GCShadowFrameStack {
     private static let retainedSpareFrames = 64
     @exclusivity(unchecked) private var storage: [GCShadowFrame] = []
     @exclusivity(unchecked) private(set) var depth = 0
+    // Frames currently carrying precise root slots. kk_gc_frame_leave used to
+    // add a pending root whenever the leaving frame held its thread's only
+    // root record; kk_gc_frame_exit keeps that condition via this count.
+    @exclusivity(unchecked) private(set) var rootFrameCount = 0
 
     var frames: ArraySlice<GCShadowFrame> { storage[..<depth] }
 
@@ -70,13 +80,20 @@ final class GCShadowFrameStack {
 
     func frame(at index: Int) -> GCShadowFrame { storage[index] }
 
-    func push() {
+    func push(rootSlots: UnsafeMutableRawPointer? = nil, rootCount: Int = 0) {
         if depth == storage.count { storage.append(GCShadowFrame()) }
+        if rootCount > 0, let rootSlots {
+            let frame = storage[depth]
+            frame.rootSlots = rootSlots
+            frame.rootCount = rootCount
+            rootFrameCount += 1
+        }
         depth += 1
     }
 
     func pop() {
         depth -= 1
+        if storage[depth].rootCount > 0 { rootFrameCount -= 1 }
         storage[depth].resetForReuse()
         let spare = storage.count - depth
         if spare > Self.retainedSpareFrames {
@@ -1340,14 +1357,45 @@ public func kk_gc_frame_leave(_ returnValue: Int, _ hasRootFrame: Int) -> Int {
 @_cdecl("kk_gc_shadow_push")
 @discardableResult
 public func kk_gc_shadow_push() -> Int {
+    runtimeGCShadowPush(rootSlots: nil, rootCount: 0)
+    return 0
+}
+
+// One entry call per generated function: enrols the mutator and pushes a
+// shadow frame that also carries the function's precise root slots. The slots
+// must already be zeroed (and hold the reference parameters) when this runs,
+// so the frame is never visible half-initialized.
+@_cdecl("kk_gc_frame_enter")
+@discardableResult
+public func kk_gc_frame_enter(_ rootSlots: UnsafeMutableRawPointer?, _ rootCount: Int) -> Int {
+    runtimeGCSafepoints.enter()
+    runtimeGCShadowPush(rootSlots: rootSlots, rootCount: rootCount)
+    return 0
+}
+
+// One exit call per generated function: pops the frame entered by
+// kk_gc_frame_enter, hands `result`/`thrown` off to the parent frame, and
+// leaves the mutator. Without an enrolled parent frame the returned or thrown
+// value is also kept as a pending root, as kk_gc_frame_leave did.
+@_cdecl("kk_gc_frame_exit")
+@discardableResult
+public func kk_gc_frame_exit(_ result: Int, _ thrown: Int) -> Int {
+    runtimePopGCShadowFrame(
+        result, thrown, preservingParentHandoffs: false, pendingRoot: thrown != 0 ? thrown : result
+    )
+    runtimeGCSafepoints.leave()
+    return 0
+}
+
+private func runtimeGCShadowPush(rootSlots: UnsafeMutableRawPointer?, rootCount: Int) {
     runtimeGCSafepoints.enterFrame()
     let cache = runtimeGCThreadFrameCache()
     if runtimeGCMutatorTLSState() > 0,
        let stack = cache.shadowStack,
        stack.depth > 0
     {
-        stack.push()
-        return 0
+        stack.push(rootSlots: rootSlots, rootCount: rootCount)
+        return
     }
     let threadID = runtimeGCCurrentThreadID()
     runtimeStorage.withGCLock { state in
@@ -1359,9 +1407,8 @@ public func kk_gc_shadow_push() -> Int {
             state.shadowFrames[threadID] = stack
         }
         cache.shadowStack = stack
-        stack.push()
+        stack.push(rootSlots: rootSlots, rootCount: rootCount)
     }
-    return 0
 }
 
 func clearTransientReturnHandoffsLocked(threadID: ObjectIdentifier, state: inout GCState) {
@@ -1479,11 +1526,12 @@ func runtimePopNativeGCShadowFrame(_ result: Int, _ thrown: Int) -> Int {
 }
 
 private func runtimePopGCShadowFrame(
-    _ result: Int, _ thrown: Int, preservingParentHandoffs: Bool
+    _ result: Int, _ thrown: Int, preservingParentHandoffs: Bool, pendingRoot: Int = 0
 ) -> Int {
     if runtimeGCMutatorTLSState() > 0,
        let stack = runtimeGCThreadFrameCache().shadowStack,
-       stack.depth > 1
+       stack.depth > 1,
+       pendingRoot == 0 || stack.top?.rootCount == 0 || stack.rootFrameCount > 1
     {
         let count = stack.depth
         if preservingParentHandoffs {
@@ -1527,6 +1575,12 @@ private func runtimePopGCShadowFrame(
             }
         }
         stack.pop()
+        if pendingRoot != 0 {
+            let key = UInt(bitPattern: pendingRoot)
+            if state.heapObjects[key] != nil || state.objectPointers.contains(key) {
+                runtimeAddPendingGCRootLocked(key, threadID: threadID, state: &state)
+            }
+        }
         if count == 1 {
             state.shadowFrames.removeValue(forKey: threadID)
         } else {
@@ -2168,6 +2222,17 @@ func collectRootPointersLocked(state: GCState, threadLocalValues: [UInt: [Object
 
     for stack in state.shadowFrames.values {
         for frame in stack.frames {
+            if frame.rootCount > 0, let rootSlots = frame.rootSlots {
+                let slots = rootSlots.assumingMemoryBound(to: Int.self)
+                for index in 0 ..< frame.rootCount {
+                    let raw = slots[index]
+                    guard raw != 0, raw != runtimeNullSentinelInt,
+                          let value = UnsafeMutableRawPointer(bitPattern: raw)
+                    else { continue }
+                    worklist.append(value)
+                    counts.stackReferences += 1
+                }
+            }
             let handoffSlots = [frame.returnHandoff, frame.thrownHandoff].compactMap { $0 }
             for raw in frame.slots.values + handoffSlots {
                 guard raw != runtimeNullSentinelInt,
