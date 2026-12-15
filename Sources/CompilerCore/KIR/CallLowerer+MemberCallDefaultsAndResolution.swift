@@ -368,10 +368,18 @@ extension CallLowerer {
             return interner.intern(runtimeLinkName)
         }
 
+        let hasSelectedSourceRangeExtremum: Bool
+        if let chosenCallee, fallbackName == "firstOrNull" || fallbackName == "lastOrNull" {
+            hasSelectedSourceRangeExtremum = sema.symbols.isSourceBackedSymbol(chosenCallee)
+                && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+        } else {
+            hasSelectedSourceRangeExtremum = false
+        }
         if let rangeDispatchKey,
            !hasHOFLambdaArg,
-           let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey),
-           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName)
+           !hasSelectedSourceRangeExtremum,
+           ["random", "firstOrNull", "lastOrNull", "randomOrNull"].contains(fallbackName),
+           let runtimeLinkName = MemberRuntimeDispatch.rangeRuntimeLinkName(for: rangeDispatchKey)
         {
             return interner.intern(runtimeLinkName)
         }
