@@ -65,6 +65,7 @@ ffi	^CompilerBackendTests\.WasmCodegenTests/selectsUniqueWasmExports
 ffi	^CompilerBackendTests\.WasmCodegenTests/unsignedRangeIntrinsic
 ffi	^CompilerBackendTests\.WasmCodegenTests/virtualCall
 ffi	^CompilerBackendTests\.WasmCodegenTests/wasmCodeData.*
+ffi	^CompilerBackendTests\.WasmCodegenTests/wasmNameSection
 ffi	^CompilerBackendTests\.WasmLEB128Tests/
 ffi	^CompilerBackendTests\.WasmLocalCoalescingTests/
 ffi	^CompilerBackendTests\.WasmModuleSectionEncodingTests/
