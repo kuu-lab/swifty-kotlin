@@ -1338,8 +1338,6 @@ package struct KnownCompilerNames {
             "onEach", "onEachIndexed", "withIndex", "filterNotNull", "requireNoNulls",
             "sumOf", "sumBy", "sumByDouble",
             "binarySearch", "binarySearchBy",
-            "maxOfOrNull", "minOfOrNull",
-            "maxOf", "minOf",
             "maxWith", "maxWithOrNull", "minWith", "minWithOrNull",
             "maxOfWith", "maxOfWithOrNull", "minOfWith", "minOfWithOrNull",
             "sorted", "sortedDescending", "sortedByDescending", "sortedWith", "sortedArrayWith", "partition", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "distinctBy", "zip", "zipWithNext",
@@ -1444,7 +1442,7 @@ package struct KnownCompilerNames {
             "elementAt", "elementAtOrNull", "minOrNull", "maxOrNull", "last", "lastOrNull", "single", "singleOrNull",
         ].map { interner.intern($0) })
         sourceBackedCollectionMemberNames = Set(["take", "drop", "chunked", "windowed", "asSequence", "constrainOnce", "orEmpty", "distinct", "flatten", "filterNotNull", "withIndex", "toList", "toMutableList", "toSet", "toMutableSet", "toHashSet", "toSortedSet", "toSortedMap", "toCollection", "toMap", "unzip", "union", "intersect", "subtract", "plus", "plusElement", "minus", "minusElement", "average", "sliceArray", "reversedArray", "asList", "toTypedArray", "putAll", "remove", "clear", "containsKey", "indexOf", "lastIndexOf", "containsAll", "max", "min", "maxOrNull", "minOrNull"].map { interner.intern($0) })
-        sourceBackedTrailingLambdaMemberNames = Set(["map", "filter", "indexOfFirst", "indexOfLast", "maxBy", "minBy", "maxByOrNull", "minByOrNull", "filterNot", "mapIndexed", "mapNotNull", "filterIndexed", "onEach", "onEachIndexed", "ifEmpty", "flatMap", "flatMapIndexed", "joinTo", "joinToString", "isNotEmpty", "forEach", "count"].map { interner.intern($0) })
+        sourceBackedTrailingLambdaMemberNames = Set(["map", "filter", "indexOfFirst", "indexOfLast", "maxBy", "minBy", "maxByOrNull", "minByOrNull", "maxOf", "minOf", "maxOfOrNull", "minOfOrNull", "filterNot", "mapIndexed", "mapNotNull", "filterIndexed", "onEach", "onEachIndexed", "ifEmpty", "flatMap", "flatMapIndexed", "joinTo", "joinToString", "isNotEmpty", "forEach", "count"].map { interner.intern($0) })
         coroutineBuilderNames = Set(["runBlocking", "async", "withContext", "withTimeout", "withTimeoutOrNull"].map { interner.intern($0) })
         builtinFlowMemberNames = Set([
             "map", "filter", "take", "collect", "collectLatest", "toList", "first",

@@ -60,54 +60,6 @@ public inline fun <T, R : Comparable<R>> List<T>.minByOrNull(selector: (T) -> R)
     return bestElem
 }
 
-public inline fun <T, R : Comparable<R>> List<T>.maxOf(selector: (T) -> R): R {
-    if (size == 0) throw NoSuchElementException()
-    var bestKey = selector(this[0])
-    var i = 1
-    while (i < size) {
-        val key = selector(this[i])
-        if (bestKey < key) bestKey = key
-        i++
-    }
-    return bestKey
-}
-
-public inline fun <T, R : Comparable<R>> List<T>.maxOfOrNull(selector: (T) -> R): R? {
-    if (size == 0) return null
-    var bestKey = selector(this[0])
-    var i = 1
-    while (i < size) {
-        val key = selector(this[i])
-        if (bestKey < key) bestKey = key
-        i++
-    }
-    return bestKey
-}
-
-public inline fun <T, R : Comparable<R>> List<T>.minOf(selector: (T) -> R): R {
-    if (size == 0) throw NoSuchElementException()
-    var bestKey = selector(this[0])
-    var i = 1
-    while (i < size) {
-        val key = selector(this[i])
-        if (bestKey > key) bestKey = key
-        i++
-    }
-    return bestKey
-}
-
-public inline fun <T, R : Comparable<R>> List<T>.minOfOrNull(selector: (T) -> R): R? {
-    if (size == 0) return null
-    var bestKey = selector(this[0])
-    var i = 1
-    while (i < size) {
-        val key = selector(this[i])
-        if (bestKey > key) bestKey = key
-        i++
-    }
-    return bestKey
-}
-
 public inline fun <T> List<T>.maxWith(comparator: Comparator<in T>): T {
     if (size == 0) throw NoSuchElementException()
     var best = this[0]
