@@ -160,7 +160,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             if sema.bindings.callBindings[id] == nil,
                !isSequenceReceiver,
                (isCollectionReceiver || (isIterableReceiver && calleeStr == "none")),
-               ["any", "all", "last", "requireNoNulls", "none"].contains(calleeStr)
+               ["any", "all", "requireNoNulls", "none"].contains(calleeStr)
             {
                 let iterableSourceTypeArguments = calleeStr == "requireNoNulls"
                     ? [sema.types.makeNonNullable(collectionElementType)]
