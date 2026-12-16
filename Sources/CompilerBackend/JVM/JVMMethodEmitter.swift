@@ -449,53 +449,32 @@ final class JVMMethodEmitter {
         if left.type == .ubyte { try mask(255) }; if left.type == .ushort { try mask(65535) }
         load(right)
         if right.type == .ubyte { try mask(255) }; if right.type == .ushort { try mask(65535) }
-        if [.uint, .ulong].contains(left.type), [.divide, .modulo].contains(op) {
-            let name = left.type == .uint ? "java/lang/Integer" : "java/lang/Long"
-            try invoke(name, op == .divide ? "divideUnsigned" : "remainderUnsigned", "(" + left.type.descriptor + right.type.descriptor + ")" + left.type.descriptor)
-            try narrow(result.type); store(result); return
-        }
-        if [.bitwiseAnd, .bitwiseOr, .bitwiseXor, .shl, .shr, .ushr].contains(op) {
-            let wide: UInt8 = left.type.stackType == .long ? 1 : 0
-            let base: UInt8
-            switch op {
-            case .bitwiseAnd: base = 0x7E
-            case .bitwiseOr: base = 0x80
-            case .bitwiseXor: base = 0x82
-            case .shl: base = 0x78
-            case .shr: base = left.type.unsignedName != nil ? 0x7C : 0x7A
-            default: base = 0x7C
-            }
-            assembler.code.u1(base + wide); try narrow(result.type); store(result); return
-        }
-        if [BinaryOp.add, .subtract, .multiply, .divide, .modulo].contains(op) {
-            let base: UInt8
-            switch op {
-            case .add: base = 0x60
-            case .subtract: base = 0x64
-            case .multiply: base = 0x68
-            case .divide: base = 0x6C
-            default: base = 0x70
-            }
-            let offset: UInt8 = left.type.stackType == .int ? 0 : (left.type.stackType == .long ? 1 : (left.type == .float ? 2 : 3))
-            assembler.code.u1(base + offset); try narrow(result.type); store(result); return
-        }
-        if left.type.referenceName != nil {
+        switch LeanJVMBinaryEmission.plan(op, left: left.type) {
+        case .opcode(let opcode):
+            assembler.code.u1(opcode)
+            try narrow(result.type)
+            store(result)
+        case .unsignedDivision(let remainder):
+            let owner = left.type == .uint ? "java/lang/Integer" : "java/lang/Long"
+            try invoke(owner, remainder ? "remainderUnsigned" : "divideUnsigned",
+                       "(" + left.type.descriptor + right.type.descriptor + ")" + left.type.descriptor)
+            try narrow(result.type)
+            store(result)
+        case .referenceEquality(let negated):
             assembler.code.u1(0xB8)
             assembler.code.u2(try pool.member(10, owner: "java/util/Objects", name: "equals", descriptor: "(Ljava/lang/Object;Ljava/lang/Object;)Z"))
-            if op == .notEqual { assembler.code.u1(0x04); assembler.code.u1(0x82) }
-            store(result); return
+            if negated { assembler.code.u1(0x04); assembler.code.u1(0x82) }
+            store(result)
+        case .numericComparison(let branch, let prelude, let unsigned):
+            if unsigned {
+                let owner = left.type == .uint ? "java/lang/Integer" : "java/lang/Long"
+                try invoke(owner, "compareUnsigned", "(" + left.type.descriptor + right.type.descriptor + ")I")
+            }
+            if let prelude { assembler.code.u1(prelude) }
+            try comparison(branch, result)
+        case .unsupported:
+            throw JVMEmissionError.limit("Unsupported JVM comparison.")
         }
-        let unsigned = left.type == .uint || left.type == .ulong
-        if unsigned { try invoke(left.type == .uint ? "java/lang/Integer" : "java/lang/Long", "compareUnsigned", "(" + left.type.descriptor + right.type.descriptor + ")I") }
-        let integer = !unsigned && (left.type.stackType == .int || left.type == .boolean)
-        if !integer && !unsigned {
-            let less = op == .lessThan || op == .lessOrEqual
-            assembler.code.u1(left.type.stackType == .long ? 0x94 : (left.type == .float ? (less ? 0x96 : 0x95) : (less ? 0x98 : 0x97)))
-        }
-        // ifeq/ifne/iflt/ifge/ifgt/ifle (0x99...) and their if_icmp forms (0x9F...) share one order.
-        let order: [BinaryOp] = [.equal, .notEqual, .lessThan, .greaterOrEqual, .greaterThan, .lessOrEqual]
-        guard let index = order.firstIndex(of: op) else { throw JVMEmissionError.limit("Unsupported JVM comparison.") }
-        try comparison((integer ? 0x9F : 0x99) + UInt8(index), result)
     }
     func comparison(_ opcode: UInt8, _ result: JVMValue) throws {
         let yes = assembler.freshLabel(), end = assembler.freshLabel()
