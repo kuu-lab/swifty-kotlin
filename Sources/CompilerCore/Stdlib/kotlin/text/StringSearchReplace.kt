@@ -77,7 +77,7 @@ public fun String.replaceFirst(oldChar: Char, newChar: Char, ignoreCase: Boolean
     var i = 0
     while (i < length) {
         val c = this[i]
-        if (!replaced && (c == oldChar || (ignoreCase && c.lowercaseChar() == oldChar.lowercaseChar()))) {
+        if (!replaced && __kkCharsEqual(c, oldChar, ignoreCase)) {
             sb.append(newChar)
             replaced = true
         } else {
