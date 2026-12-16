@@ -31,8 +31,8 @@ import kotlin.internal.__valuesEqual
 // Sorting variants are in SequenceSortingHOF.kt (package kotlin.sequences) to avoid
 // FQ-name collisions with List sorting extensions.
 //
-// Implementations materialize through toList() before looping so they reuse the
-// stable list indexing path instead of the still-limited Sequence for-loop path.
+// Several implementations materialize through toList() before looping.
+// Short-circuiting predicates must instead use the iterator directly.
 
 public fun <T, R> Sequence<T>.scan(initial: R, operation: (R, T) -> R): Sequence<R> {
     val elements = this.toList()
@@ -698,45 +698,32 @@ public fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.lastIndexOf(element: 
 
 public operator fun <@kotlin.internal.OnlyInputTypes T> Sequence<T>.contains(element: T): Boolean = indexOf(element) >= 0
 
-public fun <T> Sequence<T>.any(): Boolean {
-    val elements = this.toList()
-    return elements.size > 0
-}
+// These checks use the iterator directly: materializing the sequence reads
+// past the first decisive element, including for the zero-argument checks.
+public fun <T> Sequence<T>.any(): Boolean = this.iterator().hasNext()
 
 public fun <T> Sequence<T>.any(predicate: (T) -> Boolean): Boolean {
-    val elements = this.toList()
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        if (predicate(elements[i])) return true
-        i += 1
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) return true
     }
     return false
 }
 
 public fun <T> Sequence<T>.all(predicate: (T) -> Boolean): Boolean {
-    val elements = this.toList()
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        if (!predicate(elements[i])) return false
-        i += 1
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (!predicate(iterator.next())) return false
     }
     return true
 }
 
-public fun <T> Sequence<T>.none(): Boolean {
-    val elements = this.toList()
-    return elements.size == 0
-}
+public fun <T> Sequence<T>.none(): Boolean = !this.iterator().hasNext()
 
 public fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean {
-    val elements = this.toList()
-    var i = 0
-    val sz = elements.size
-    while (i < sz) {
-        if (predicate(elements[i])) return false
-        i += 1
+    val iterator = this.iterator()
+    while (iterator.hasNext()) {
+        if (predicate(iterator.next())) return false
     }
     return true
 }
