@@ -114,14 +114,14 @@ public suspend fun <T> Flow<T>.first(): T {
 
 public suspend fun <T> Flow<T>.single(): T {
     val source = this
-    var count = 0
+    var found = false
     var result: Any? = null
     source.collect { value ->
-        count += 1
-        if (count == 1) result = value
+        require(!found) { "Flow has more than one element" }
+        result = value
+        found = true
     }
-    if (count == 0) throw NoSuchElementException("Flow is empty.")
-    if (count > 1) throw IllegalArgumentException("Flow has more than one element.")
+    if (!found) throw NoSuchElementException("Flow is empty")
     @Suppress("UNCHECKED_CAST")
     return result as T
 }
@@ -339,7 +339,7 @@ public fun <T, R, V> Flow<T>.combine(
 
 public fun <T> merge(vararg flows: Flow<T>): Flow<T> = mergeInternal(
     flow { for (source in flows) emit(source) },
-    DEFAULT_CONCURRENCY
+    UNBOUNDED_MERGE_CONCURRENCY
 )
 
 @FlowPreview

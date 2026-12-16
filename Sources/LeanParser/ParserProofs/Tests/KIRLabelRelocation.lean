@@ -44,10 +44,10 @@ example : labelFor (markerFor 10000) = some 10000 := by decide
 
 -- Rows without any label-carrying instruction have an empty id set, so they
 -- never relocate even when the existing stream is saturated.
-example : relocate ([] : List Row) (some 3) = [] := by native_decide
+example : relocate ([] : List Row) (some 3) = [] := by decide +kernel
 
 -- A stream of only externally-scoped jumps has no local ids either; nothing
 -- is remapped even though the operands are negative markers.
-example : relocate [⟨.jump, -5⟩] (some 10000) = [⟨.jump, -5⟩] := by native_decide
+example : relocate [⟨.jump, -5⟩] (some 10000) = [⟨.jump, -5⟩] := by decide +kernel
 
 end ParserProofs.Tests.KIRLabelRelocation

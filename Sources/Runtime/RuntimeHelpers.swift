@@ -596,9 +596,6 @@ func runtimeStringOrBuilderUTF16Units(from raw: Int) -> [UInt16]? {
     if let stringBox = object as? RuntimeStringBox {
         return stringBox.utf16CodeUnits
     }
-    if let builderBox = object as? RuntimeStringBuilderBox {
-        return builderBox.units
-    }
     return nil
 }
 
@@ -627,9 +624,6 @@ func runtimeCharSequenceUTF16Length(from raw: Int) -> Int? {
     let object = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
     if let stringBox = object as? RuntimeStringBox {
         return stringBox.utf16Length
-    }
-    if let builderBox = object as? RuntimeStringBuilderBox {
-        return builderBox.units.count
     }
     let lengthPointer = kk_itable_lookup_dynamic(
         raw,
