@@ -3,46 +3,6 @@
 extension CallTypeChecker.MemberCallCollectionFlowContext {
     func inferCollectionHOFTransformCases(locals: inout LocalBindings) -> TypeID? {
         switch calleeStr {
-        case "contains":
-            didReturnNil = true
-            return nil
-
-        case "containsAll":
-            guard receiverClassifier.isConcreteListLikeType(receiverType) || isListFactoryReceiver else {
-                didReturnNil = true
-                return nil
-            }
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.booleanType)
-                return sema.types.booleanType
-            }
-            let containsAllExpectedType: TypeID = {
-                if let collectionSymbol = lookupStdlibSymbol(
-                    "Collection", symbols: sema.symbols, interner: interner
-                ) {
-                    return sema.types.make(.classType(ClassType(
-                        classSymbol: collectionSymbol,
-                        args: [.invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
-                }
-                return sema.types.anyType
-            }()
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: containsAllExpectedType)
-            guard checker.collectionFallbackBulkCallArgumentIsAdmissible(
-                memberName: calleeName,
-                args: args,
-                receiverElementType: collectionElementType,
-                isMapReceiver: isMapReceiver,
-                ctx: ctx,
-                locals: &locals
-            ) else {
-                didReturnNil = true
-                return nil
-            }
-            resultType = sema.types.booleanType
-            _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-
         case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
              "count", "first", "last", "single", "singleOrNull", "find", "associateBy", "associateWith", "associate",
              "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "filterNotNull", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
