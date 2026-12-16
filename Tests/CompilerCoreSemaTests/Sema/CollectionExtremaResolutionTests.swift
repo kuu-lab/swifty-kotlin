@@ -13,6 +13,7 @@ struct CollectionExtremaResolutionTests {
         "setOf<Any>(1).minOrNull()",
         "sequenceOf(Plain(1)).max()",
         "listOf(Plain(1)).maxBy { it }",
+        "setOf(1).minOfOrNull { Plain(it) }",
     ])
     func nonComparableElementsViolateTheComparableBound(call: String) throws {
         _ = try semaContext(
