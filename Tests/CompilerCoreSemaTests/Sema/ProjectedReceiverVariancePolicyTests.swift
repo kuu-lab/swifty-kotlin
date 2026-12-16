@@ -37,6 +37,19 @@ struct ProjectedReceiverVariancePolicyTests {
     }
 
     @Test
+    func repeatedBridgeReadsPreserveDecodedRules() throws {
+        let first = try #require(LeanParser.projectedReceiverVariancePolicy())
+        #expect(first.externalLinks.contains("__kk_set_contains"))
+        #expect(first.memberRules.count == ProjectedReceiverVariancePolicy.Owner.allCases.count)
+        for _ in 0 ..< 8 {
+            let next = try #require(LeanParser.projectedReceiverVariancePolicy())
+            #expect(next.externalLinks == first.externalLinks)
+            #expect(next.memberRules.mapValues { $0.mapValues(\.signatureMask) }
+                == first.memberRules.mapValues { $0.mapValues(\.signatureMask) })
+        }
+    }
+
+    @Test
     func usesTheLinkNameBeforeMatchingAnExactOwnerAndMember() {
         let fixture = Fixture()
         let sequenceContains = fixture.function("kotlin.sequences.Sequence.contains")
