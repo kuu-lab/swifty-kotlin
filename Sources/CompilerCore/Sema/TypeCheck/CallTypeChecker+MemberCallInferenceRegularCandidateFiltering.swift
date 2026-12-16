@@ -224,7 +224,8 @@ extension CallTypeChecker {
             receiverType: lookupReceiverType,
             argumentTypes: argTypes,
             sema: request.sema,
-            interner: request.interner
+            interner: request.interner,
+            call: request
         )
         if request.calleeName == request.knownNames.forEach, !request.sema.requiresResolvedLibraryCalls {
             filterIterableForEachCandidates(&candidates, request: request, lookupReceiverType: lookupReceiverType)
