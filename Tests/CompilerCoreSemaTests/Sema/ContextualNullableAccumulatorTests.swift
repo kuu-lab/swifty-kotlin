@@ -35,14 +35,17 @@ struct ContextualNullableAccumulatorTests {
     }
 
     @Test
-    func noResultContextOrNonNullableResultStillRejectsNullSeed() throws {
-        for declaration in [
-            "fun run() = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }",
-            "fun run(): Int = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }",
-            "fun run(): Any? = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }",
+    func incompatibleAccumulatorContextsStillRejectNullSeed() throws {
+        for (declaration, diagnostic) in [
+            ("fun run() = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }", "KSWIFTK-SEMA-0469"),
+            ("fun run(): Int = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }", "KSWIFTK-SEMA-0469"),
+            ("fun run(): Any? = Entry(2).accumulate(null) { seed, value -> (seed ?: 0) + value }", "KSWIFTK-SEMA-0002"),
         ] {
-            let ctx = try semaContext(from: [Self.declarations + "\n" + declaration], includeStdlib: false)
-            #expect(!ctx.errorDiagnostics.isEmpty, "\(declaration)")
+            _ = try semaContext(
+                from: [Self.declarations + "\n" + declaration],
+                expecting: [.anySeverity(diagnostic, atLeast: true)],
+                includeStdlib: false
+            )
         }
     }
 }
