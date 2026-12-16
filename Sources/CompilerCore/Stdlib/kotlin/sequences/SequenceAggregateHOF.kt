@@ -742,8 +742,15 @@ public fun <T> Sequence<T>.none(predicate: (T) -> Boolean): Boolean {
 }
 
 public fun <T> Sequence<T>.count(): Int {
-    val elements = this.toList()
-    return elements.size
+    var count = 0
+    val maxCount = Int.MAX_VALUE
+    val cursor = iterator()
+    while (cursor.hasNext()) {
+        cursor.next()
+        if (count == maxCount) throwCountOverflow()
+        count += 1
+    }
+    return count
 }
 
 public fun <T> Sequence<T>.count(predicate: (T) -> Boolean): Int {
