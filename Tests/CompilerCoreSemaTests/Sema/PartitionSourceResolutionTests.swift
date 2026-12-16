@@ -34,7 +34,8 @@ struct PartitionSourceResolutionTests {
             interner: ctx.interner
         )
         #expect(ids.count == 4)
-        for id in ids {
+        let expectedReceivers = ["List", "Iterable", "Sequence", "Iterable"]
+        for (index, id) in ids.enumerated() {
             guard case let .memberCall(_, _, _, args, _) = ast.arena.expr(id) else {
                 Issue.record("Expected a member call")
                 continue
@@ -42,7 +43,24 @@ struct PartitionSourceResolutionTests {
             let target = try #require(sema.bindings.callBinding(for: id)?.chosenCallee)
             let arg = try #require(args.first)
             #expect(sema.symbols.isSourceBackedSymbol(target))
-            #expect(sema.symbols.externalLinkName(for: target) == nil)
+            let symbol = try #require(sema.symbols.symbol(target))
+            let owner = symbol.fqName.dropLast().map(ctx.interner.resolve).joined(separator: ".")
+            #expect(owner == "kotlin.collections")
+            let receiverType = try #require(sema.symbols.functionSignature(for: target)?.receiverType)
+            guard case let .classType(receiver) = sema.types.kind(of: receiverType) else {
+                Issue.record("Expected a declared nominal receiver")
+                continue
+            }
+            let receiverSymbol = try #require(sema.symbols.symbol(receiver.classSymbol))
+            #expect(ctx.interner.resolve(receiverSymbol.name) == expectedReceivers[index])
+            let externalLinkName = sema.symbols.externalLinkName(for: target)
+            if fromArtifact {
+                // The artifact names the exported Kotlin declaration; it must
+                // not bind to a legacy runtime partition bridge.
+                #expect(externalLinkName?.hasPrefix("kk_fn_partition_") == true)
+            } else {
+                #expect(externalLinkName == nil)
+            }
             #expect(!sema.bindings.isCollectionHOFLambdaExpr(arg.expr))
         }
     }
