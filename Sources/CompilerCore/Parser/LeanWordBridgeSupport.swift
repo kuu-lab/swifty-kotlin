@@ -37,7 +37,14 @@ enum LeanBatchCall {
         guard status >= 0 else { return .failure(.invalidResponse) }
         guard status == 0 else { return .failure(Failure(rawValue: status) ?? .invalidResponse) }
         guard written <= UInt(outputCapacity) else { return .failure(.invalidResponse) }
-        return .success(Array(output.prefix(Int(written))))
+        guard written > 0 else { return .success([]) }
+        // The private output array can keep its storage. Trim only the
+        // unused suffix rather than materializing another array.
+        let unused = output.count - Int(written)
+        if unused > 0 {
+            output.removeLast(unused)
+        }
+        return .success(output)
     }
 }
 
