@@ -246,6 +246,7 @@ ffi	^CompilerCoreSemaTests\.ContextFunctionTypeTests/
 ffi	^CompilerCoreSemaTests\.CoroutineLauncherFunctionValueTests/coroutineReturnPlanBindsOnlyAsyncElements
 ffi	^CompilerCoreSemaTests\.CoroutineLauncherLambdaLeanMigrationTests/
 ffi	^CompilerCoreSemaTests\.DeclarationModifierConflictTests/
+ffi	^CompilerCoreSemaTests\.DeclarationPositionValidationTests/(duplicateTypeParameterNames|distinctTypeParameterNames)
 ffi	^CompilerCoreSemaTests\.DeferredMutationLeanTests/
 ffi	^CompilerCoreSemaTests\.DefinitelyNullReceiverMemberProbeLeanMigrationTests/
 ffi	^CompilerCoreSemaTests\.DelegateFactoryCandidateTiersTests/
