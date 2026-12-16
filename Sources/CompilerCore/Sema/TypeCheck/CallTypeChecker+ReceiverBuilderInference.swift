@@ -29,9 +29,11 @@ extension CallTypeChecker {
             return nil
         }
 
+        guard implicitReceiverEntryNullabilityCompatible(
+            callSiteReceiver: callSiteReceiver, declaredReceiver: declaredReceiver, sema: sema
+        ) else { return nil }
         let actual = sema.types.makeNonNullable(callSiteReceiver)
         let declared = sema.types.makeNonNullable(declaredReceiver)
-        guard !sema.types.isSubtype(actual, declared) else { return nil }
         let decomposed = ctx.resolver.decomposeSubtypeConstraint(
             subtype: actual,
             supertype: declared,
@@ -187,6 +189,55 @@ extension CallTypeChecker {
             ctx: ctx,
             blameRange: blameRange
         ) != nil
+    }
+
+    func inferPostponedImplicitReceiverExtension(
+        _ id: ExprID, candidate: SymbolID, implicitReceiver: TypeID,
+        args: [CallArgument], argumentTypes: [TypeID], range: SourceRange,
+        calleeName: InternedString, explicitTypeArgs: [TypeID], expectedType: TypeID?,
+        ctx: TypeInferenceContext
+    ) -> TypeID? {
+        let sema = ctx.sema
+        guard let session = ctx.builderInference, !session.isFinalized,
+              let signature = sema.symbols.functionSignature(for: candidate),
+              let declaredReceiver = signature.receiverType,
+              isScopeExtensionCandidate(candidate, ctx: ctx)
+                  || sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
+              let constraints = deferredBuilderReceiverConstraints(
+                  callSiteReceiver: implicitReceiver, declaredReceiver: declaredReceiver,
+                  ctx: ctx, blameRange: range
+              )
+        else { return nil }
+        let combined = session.constraints + constraints
+        let solution = ConstraintSolver().solve(
+            vars: ctx.resolver.usedTypeVariables(from: combined), constraints: combined,
+            typeSystem: sema.types
+        )
+        guard solution.isSuccess else { return nil }
+        let resolvedReceiver = sema.types.substituteTypeParameters(
+            in: implicitReceiver, substitution: solution.substitution,
+            typeVarBySymbol: session.typeVarBySymbol
+        )
+        let arguments = zip(args, argumentTypes).map {
+            CallArg.source($0.0, type: $0.1, callRange: range, ast: ctx.ast)
+        }
+        let resolved = ctx.resolver.resolveCall(
+            candidates: [candidate],
+            call: CallExpr(
+                range: range, calleeName: calleeName, args: arguments, explicitTypeArgs: explicitTypeArgs,
+                dispatchReceiverTypes: ctx.implicitReceiverMemberLookupEntries().map(\.type)
+            ),
+            expectedType: expectedType, implicitReceiverType: resolvedReceiver, ctx: sema
+        )
+        guard resolved.chosenCallee == candidate, resolved.diagnostic == nil else { return nil }
+        session.constraints.append(contentsOf: constraints)
+        let result = sema.types.substituteTypeParameters(
+            in: signature.returnType,
+            substitution: resolved.substitutedTypeArguments,
+            typeVarBySymbol: sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        )
+        sema.bindings.bindExprType(id, type: result)
+        return result
     }
 
     func resolvedBuilderInferenceType(_ type: TypeID, ctx: TypeInferenceContext) -> TypeID {

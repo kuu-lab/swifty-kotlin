@@ -72,8 +72,9 @@ struct SequenceBuilderExtensionElementTypesTests {
             "kotlin", "sequences", "Sequence",
         ].map(context.interner.intern)))
         #expect(resultType.classSymbol == sequence)
-        guard case let .out(elementType)? = resultType.args.first else {
-            Issue.record("Expected a covariant Sequence element type for \(functionName)")
+        #expect(sema.types.nominalTypeParameterVariances(for: resultType.classSymbol) == [.out])
+        guard case let .invariant(elementType)? = resultType.args.first else {
+            Issue.record("Expected the declared Sequence<T> result for \(functionName)")
             return
         }
         #expect(sema.types.renderType(elementType) == expectedType)
