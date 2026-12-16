@@ -39,14 +39,14 @@ oracle paths for the Swift parity suites.
 
 ## Add a feature without editing shared files
 
-Put each new Lean-backed feature in its own files so that concurrent pull
-requests do not edit the same lines of `Bridge.c` or `LeanParser.swift`.
-The Maven version comparison is the reference example.
+Put the Lean code in the domain file whose name starts with that feature's first CamelCase word. Keep the file at or under about 1000 lines. If the edit would pass that, add another file in the same domain. Leave `Bridge.c` and `LeanParser.swift` unchanged so concurrent pull requests do not edit the same lines. The Maven version comparison is the reference example.
+
+Keep proofs, runtime exports, and Lean tests in separate directories. Do not put a proof that `ParserRuntime` does not import into a module that it does import. Combine two sources only when they import the same modules and neither namespace contains the other. A declaration in the parent namespace would otherwise become the `run` the other source already called.
 
 | Layer | File | Notes |
 | --- | --- | --- |
-| Proof | `ParserProofs/<Feature>.lean` | Definitions and theorems. |
-| Lean export | `ParserProofs/Runtime/<Feature>FFI.lean` | `@[export]` entry points and `@[extern]` callbacks. Use an alphanumeric file name. |
+| Proof | `ParserProofs/<Domain>.lean` | Definitions and theorems for that domain. |
+| Lean export | `ParserProofs/Runtime/<Domain>.lean` | `@[export]` entry points and `@[extern]` callbacks. Use an alphanumeric file name. When the file has several `namespace ParserProofs.Runtime.<Name>` blocks, write `-- @describe <abi> ParserProofs.Runtime.<Name>.run` on each operation. |
 | C bridge | `Bridge/<Feature>.c` | Include `../BridgeSupport.h`. Do not declare `kswiftk_lean_*` prototypes: `Scripts/build_lean.sh` generates them from the Lean IR into `GeneratedLeanFFI.h`, which `BridgeSupport.h` includes. Call `kswiftk_lean_bridge_prepare_thread()` before Lean code, and use `kswiftk_lean_bridge_unpack_uint64` or `kswiftk_lean_bridge_run_batch` for results. |
 | Swift | `Sources/CompilerCore/Parser/LeanFeatures/LeanParser+<Feature>.swift` | Declare the `@convention(c)` type and resolve it once with `LeanParser.featureSymbol(_:as:)`. |
 | Test | A Swift test suite for the feature | Register it in `Scripts/lean_checks.tsv` when CI must run it with the Lean runner. |

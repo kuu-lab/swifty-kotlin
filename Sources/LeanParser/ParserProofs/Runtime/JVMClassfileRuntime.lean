@@ -1,5 +1,5 @@
 import ParserProofs.JVMClassfile
-import ParserProofs.JVMReified
+import ParserProofs.JVMConstantToReified
 import Batteries.Data.List.Basic
 
 set_option warningAsError true
