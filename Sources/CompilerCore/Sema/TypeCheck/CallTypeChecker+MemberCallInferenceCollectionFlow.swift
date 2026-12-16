@@ -165,9 +165,6 @@ extension CallTypeChecker {
             return true
         }()
         let calleeStr = request.interner.resolve(request.calleeName)
-        if calleeStr == "flatten", !isSequenceReceiver {
-            return nil
-        }
         let isPrimitiveOperatorReducerReference: Bool = {
             guard calleeStr == "reduce",
                   request.explicitTypeArgs.isEmpty,

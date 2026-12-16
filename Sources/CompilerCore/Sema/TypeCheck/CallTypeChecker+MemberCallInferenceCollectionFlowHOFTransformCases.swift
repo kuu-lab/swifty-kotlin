@@ -215,28 +215,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 case "asReversed":
                     resultType = receiverType
-                case "flatten":
-                    let innerElementType = extractIterableOrSequenceElementType(
-                        collectionElementType,
-                        sema: sema,
-                        interner: interner
-                    )
-                    if isSequenceReceiver {
-                        resultType = makeSyntheticSequenceType(
-                            symbols: sema.symbols,
-                            types: sema.types,
-                            interner: interner,
-                            elementType: innerElementType
-                        )
-                    } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                        resultType = sema.types.make(.classType(ClassType(
-                            classSymbol: listSymbol,
-                            args: [.invariant(innerElementType)],
-                            nullability: .nonNull
-                        )))
-                    } else {
-                        resultType = sema.types.anyType
-                    }
                 default: resultType = sema.types.anyType
                 }
                 if ["any", "none", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
