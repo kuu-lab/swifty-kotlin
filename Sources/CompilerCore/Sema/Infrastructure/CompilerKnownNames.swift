@@ -1326,7 +1326,7 @@ package struct KnownCompilerNames {
         progressionFirstLastMemberNames = Set(["first", "firstOrNull", "last", "lastOrNull"].map { interner.intern($0) })
         instantValueSemanticsMemberNames = Set(["equals", "hashCode", "toString"].map { interner.intern($0) })
         collectionHOFNames = Set([
-            "map", "filter", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
+            "map", "filter", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
             "fold", "foldRight", "reduce", "reduceOrNull", "reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed", "reduceIndexed", "reduceIndexedOrNull",
             "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed",
             "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "contains", "containsAll", "firstOrNull", "lastOrNull",
@@ -1350,7 +1350,7 @@ package struct KnownCompilerNames {
         flowHOFNames = Set(["map", "filter", "collect"].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
             "map", "mapNotNull", "mapKeys", "mapValues", "mapTo", "mapNotNullTo", "mapKeysTo", "mapValuesTo",
-            "filter", "filterNot", "filterKeys", "filterValues", "filterTo", "filterNotTo",
+            "filter", "filterKeys", "filterValues", "filterTo", "filterNotTo",
             "flatMap", "any", "none", "all", "count", "contains", "asSequence",
             "onEach", "onEachIndexed",
             "maxBy", "minBy", "maxByOrNull", "minByOrNull",
@@ -1358,7 +1358,7 @@ package struct KnownCompilerNames {
             "maxWith", "minWith", "maxWithOrNull", "minWithOrNull",
             "maxOfWith", "minOfWith", "maxOfWithOrNull", "minOfWithOrNull",
         ].map { interner.intern($0) })
-        mapFilterFamilyHOFNames = Set(["filter", "filterNot", "filterTo", "filterNotTo"].map { interner.intern($0) })
+        mapFilterFamilyHOFNames = Set(["filter", "filterTo", "filterNotTo"].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set(["sort", "sortBy", "sortByDescending", "sortWith"].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
             "mapIndexedNotNull", "dropLastWhile", "intersect", "union", "subtract",
@@ -1375,7 +1375,7 @@ package struct KnownCompilerNames {
             "mapIndexedTo", "mapIndexedNotNullTo", "flatMapIndexedTo", "associateTo",
             "filterIndexedTo", "mapKeysTo", "mapValuesTo",
         ].map { interner.intern($0) })
-        sourceBackedListFilterNames = Set(["filter", "filterNot", "filterIndexed"].map { interner.intern($0) })
+        sourceBackedListFilterNames = Set(["filter", "filterIndexed"].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
             "filter",
             "partition",
