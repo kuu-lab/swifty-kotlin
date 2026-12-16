@@ -1361,7 +1361,7 @@ package struct KnownCompilerNames {
         mapFilterFamilyHOFNames = Set(["filter", "filterNot", "filterTo", "filterNotTo"].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set(["sort", "sortBy", "sortByDescending", "sortWith"].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "mapIndexedNotNull", "dropLastWhile", "intersect", "union", "subtract",
+            "flatMap", "mapIndexedNotNull", "dropLastWhile", "intersect", "union", "subtract",
             "takeLastWhile", "reversed",
             "reduceRight", "reduceRightIndexed", "reduceRightOrNull", "reduceRightIndexedOrNull",
             "maxOfWith", "maxOfWithOrNull", "minOfWith", "minOfWithOrNull",
