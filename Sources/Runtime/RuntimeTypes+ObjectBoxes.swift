@@ -2,7 +2,8 @@ import Foundation
 
 class RuntimeArrayBox {
     private final class Storage {
-        var values: [RuntimeValue]
+        // Every write holds viewLock (see storePrimitiveIfUntracked).
+        @exclusivity(unchecked) var values: [RuntimeValue]
         var componentType: Int?
         var nativeBytes: UnsafeMutableBufferPointer<UInt8>?
         deinit { nativeBytes?.deallocate() }
