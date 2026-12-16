@@ -271,13 +271,14 @@ extension ExprTypeChecker {
         if member == knownNames.className,
            let receiver
         {
+            var classRefContext = ctx
             if let result = inferQualifiedClassRefExpr(
-                id, receiver: receiver, range: range, ctx: ctx, locals: locals
+                id, receiver: receiver, range: range, ctx: &classRefContext, locals: locals
             ) {
                 return result
             }
             return inferExprReceiverClassRef(
-                id, receiver: receiver, range: range, ctx: ctx, locals: &locals
+                id, receiver: receiver, range: range, ctx: classRefContext, locals: &locals
             )
         }
 
