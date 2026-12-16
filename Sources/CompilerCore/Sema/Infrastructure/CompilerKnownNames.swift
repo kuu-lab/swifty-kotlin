@@ -1334,7 +1334,6 @@ package struct KnownCompilerNames {
             "filterTo", "filterNotTo", "mapTo", "flatMapTo", "mapNotNullTo", "mapIndexedTo", "flatMapIndexedTo",
             "mapIndexedNotNullTo", "filterIndexedTo", "filterNotNullTo",
             "mapKeysTo", "mapValuesTo",
-            "forEachIndexed", "mapIndexed", "mapIndexedNotNull", "filterIndexed",
             "onEach", "onEachIndexed", "withIndex", "filterNotNull", "requireNoNulls",
             "sumOf", "sumBy", "sumByDouble", "min", "maxOrNull", "minOrNull",
             "indexOfFirst", "indexOfLast", "binarySearch", "binarySearchBy",
@@ -1361,7 +1360,7 @@ package struct KnownCompilerNames {
         mapFilterFamilyHOFNames = Set(["filter", "filterNot", "filterTo", "filterNotTo"].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set(["sort", "sortBy", "sortByDescending", "sortWith"].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "mapIndexedNotNull", "dropLastWhile", "intersect", "union", "subtract",
+            "dropLastWhile", "intersect", "union", "subtract",
             "takeLastWhile", "reversed",
             "reduceRight", "reduceRightIndexed", "reduceRightOrNull", "reduceRightIndexedOrNull",
             "maxOfWith", "maxOfWithOrNull", "minOfWith", "minOfWithOrNull",
@@ -1375,7 +1374,7 @@ package struct KnownCompilerNames {
             "mapIndexedTo", "mapIndexedNotNullTo", "flatMapIndexedTo", "associateTo",
             "filterIndexedTo", "mapKeysTo", "mapValuesTo",
         ].map { interner.intern($0) })
-        sourceBackedListFilterNames = Set(["filter", "filterNot", "filterIndexed"].map { interner.intern($0) })
+        sourceBackedListFilterNames = Set(["filter", "filterNot"].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
             "filter",
             "partition",
