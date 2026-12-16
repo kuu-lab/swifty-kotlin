@@ -1,5 +1,10 @@
 import ParserProofs.InlineAnalysis
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
 namespace ParserProofs.Tests
 
 open ParserProofs
@@ -69,3 +74,72 @@ example : iaScan [18, 0, 7, 0, 1, 0, 1, 5, 6, 8] false = 7 := by decide
 example : iaScan [18, 0, 7, 0, 18, 2, 11] false = 0 := by decide
 
 end ParserProofs.Tests
+end
+
+section
+namespace ParserProofs.Tests.InlineCalleeInstructionFacts
+
+open ParserProofs.InlineCalleeInstructionFacts
+
+#guard (mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5, .mergeWrite 4])).contains 4
+#guard !(mergeSlotExprs (scan 7 #[.mergeWrite 4, .mergeWrite 5])).contains 4
+#guard (scan 7 #[.returnUnit, .returnValue, .returnIfEqual]).inlineReturnCount == 3
+#guard (scan 7 #[.returnValue]).hasValueReturn
+#guard (scan 7 #[.returnIfEqual]).hasReturnIfEqual
+#guard (scan 7 #[.nonLocalReturn 1 7]).bodyOwnsNonLocalReturn
+#guard !(scan 7 #[.nonLocalReturn 1 8, .nonLocalReturn 2 7]).bodyOwnsNonLocalReturn
+
+end ParserProofs.Tests.InlineCalleeInstructionFacts
+end
+
+section
+namespace ParserProofs.Tests.InlineRecursiveCallees
+
+open ParserProofs.InlineRecursiveCallees
+
+-- Self recursion, mutual recursion, a caller of the cycle, and an independent
+-- acyclic component: only the first three positions are recursive-reaching.
+#guard ircRecursiveCallees #[[1], [0], [1], [4], []] == [0, 1, 2]
+#guard ircRecursiveCallees #[[1], [2], []] == []
+#guard ircRecursiveCallees #[[0]] == [0]
+#guard ircRecursiveCallees #[] == []
+
+end ParserProofs.Tests.InlineRecursiveCallees
+end
+
+section
+namespace ParserProofs.InlineSnapshotScheduling
+
+private def traceSchedule (roots : Array Symbol) (graph : Symbol → Array Dependency) :
+    Array Symbol × Array Symbol :=
+  (schedule (m := StateM (Array Symbol)) roots fun symbol => do
+    modify (·.push symbol)
+    return graph symbol).run #[]
+
+private def diamond : Symbol → Array Dependency
+  | 0 => #[(3, false), (1, false)]
+  | 1 | 3 => #[(2, true)]
+  | _ => #[]
+
+theorem visitsDependenciesBeforeOtherRoots :
+    traceSchedule #[0, 1, 3, 4] diamond = (#[3, 1, 0], #[0, 3, 2, 1, 4]) := by
+  native_decide
+
+private def cycles : Symbol → Array Dependency
+  | 0 => #[(1, false)]
+  | 1 => #[(0, false), (2, true), (2, false)]
+  | 3 => #[(3, true)]
+  | 4 => #[(5, false)]
+  | 5 => #[(4, false)]
+  | _ => #[]
+
+theorem finishesCyclesAndPropagatesOnlyBodylessCalls :
+    traceSchedule #[1, 0, 3, 4, 5] cycles = (#[0, 1, 3], #[1, 0, 2, 3, 4, 5]) := by
+  native_decide
+
+theorem emptyRootsDoNotReadDependencies :
+    traceSchedule #[] cycles = (#[], #[]) := by
+  native_decide
+
+end ParserProofs.InlineSnapshotScheduling
+end
