@@ -68,15 +68,16 @@ struct IterableElementPlanLeanMigrationTests {
             ))
         }
 
-        let elementAt = try plan("elementAt", arguments: 1)
-        #expect(elementAt.applies)
-        #expect(elementAt.arityAccepted)
-        #expect(elementAt.expectedArgumentCount == 1)
-        #expect(elementAt.defaultLambdaShape == .none)
-        #expect(!elementAt.nullableElementResult)
-        #expect(!elementAt.wrapResultForSafeCall)
-        #expect(elementAt.sourceBindPolicy == .listThenIterable)
-        #expect(elementAt.unmarkHOFArgumentsAfterBind)
+        for name in ["elementAt", "elementAtOrNull"] {
+            for safeCall in [false, true] {
+                let migrated = try plan(name, arguments: 1, safeCall: safeCall)
+                #expect(!migrated.applies, "\(name) must reach ordinary overload resolution")
+                #expect(!migrated.arityAccepted)
+                #expect(!migrated.wrapResultForSafeCall)
+                #expect(migrated.sourceBindPolicy == .none)
+                #expect(!migrated.unmarkHOFArgumentsAfterBind)
+            }
+        }
 
         let orElse = try plan("elementAtOrElse", arguments: 2)
         #expect(orElse.applies)
@@ -84,19 +85,16 @@ struct IterableElementPlanLeanMigrationTests {
         #expect(orElse.expectedArgumentCount == 2)
         #expect(orElse.defaultLambdaShape == .intToElement)
         #expect(!orElse.nullableElementResult)
+        #expect(!orElse.wrapResultForSafeCall)
+        #expect(orElse.sourceBindPolicy == .listThenIterable)
+        #expect(orElse.unmarkHOFArgumentsAfterBind)
 
-        let orNull = try plan("elementAtOrNull", arguments: 1, safeCall: true)
-        #expect(orNull.applies)
-        #expect(orNull.arityAccepted)
-        #expect(orNull.expectedArgumentCount == 1)
-        #expect(orNull.nullableElementResult)
-        #expect(orNull.wrapResultForSafeCall)
-
+        #expect(try plan("elementAtOrElse", arguments: 2, safeCall: true).wrapResultForSafeCall)
         #expect(!(try plan("elementAtOrElse", arguments: 1).arityAccepted))
-        #expect(!(try plan("elementAt", arguments: 2).arityAccepted))
-        #expect(!(try plan("elementAt", sequence: true, arguments: 1).applies))
-        #expect(!(try plan("elementAt", collection: false, iterable: false, arguments: 1).applies))
-        #expect(try plan("elementAt", collection: false, iterable: true, arguments: 1).applies)
+        #expect(!(try plan("elementAtOrElse", arguments: 3).arityAccepted))
+        #expect(!(try plan("elementAtOrElse", sequence: true, arguments: 2).applies))
+        #expect(!(try plan("elementAtOrElse", collection: false, iterable: false, arguments: 2).applies))
+        #expect(try plan("elementAtOrElse", collection: false, iterable: true, arguments: 2).applies)
         #expect(!(try plan("elementAtOr", arguments: 1).applies))
         #expect(!(try plan("first", arguments: 1).applies))
         #expect(try plan("first", arguments: 1).sourceBindPolicy == .none)
@@ -186,6 +184,18 @@ struct IterableElementPlanLeanMigrationTests {
             }
         }
         #expect(bindings == 7)
+    }
+
+    @Test
+    func ordinaryElementAccessRejectsNonIntIndex() throws {
+        let ctx = try Self.makeMinimalFixtureContext(userSources: [
+            """
+            fun invalidList(values: List<Int>) = values.elementAt("index")
+            fun invalidIterable(values: Iterable<Int>) = values.elementAtOrNull("index")
+            """,
+        ])
+        try runSema(ctx)
+        #expect(ctx.errorDiagnostics.count == 2, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
     }
 
     @Test
