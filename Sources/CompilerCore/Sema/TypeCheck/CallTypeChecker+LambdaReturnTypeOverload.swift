@@ -1135,7 +1135,18 @@ extension CallTypeChecker {
             args: args,
             callRange: range,
             sema: ctx.sema,
-            ctx: ctx
+            ctx: ctx,
+            resolveGenericApplicability: { genericCandidates in
+                ctx.resolver.probeCall(
+                    candidates: genericCandidates,
+                    call: call,
+                    expectedType: overloadResolutionExpectedType,
+                    implicitReceiverType: implicitReceiverType,
+                    candidateArgumentTypes: candidateArgumentTypes,
+                    resultIsDiscarded: ctx.isCallResultDiscarded,
+                    ctx: ctx.sema
+                ).viableCandidates.map(\.symbol)
+            }
         )
         if refinedCandidates.isEmpty {
             return ctx.resolver.resolveCall(
@@ -1647,13 +1658,16 @@ extension CallTypeChecker {
         args: [CallArgument],
         callRange: SourceRange,
         sema: SemaModule,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        resolveGenericApplicability: ([SymbolID]) -> [SymbolID]
     ) -> [SymbolID] {
         guard case let .functionType(argumentFunctionType) = sema.types.kind(of: argType) else {
             return candidateSymbols
         }
 
-        return candidateSymbols.filter { candidate in
+        var accepted: Set<SymbolID> = []
+        var genericCandidates: [SymbolID] = []
+        for candidate in candidateSymbols {
             guard let signature = sema.symbols.functionSignature(for: candidate),
                   let parameterType = lambdaParameterTypeForArgument(
                           at: lambdaArgumentIndex,
@@ -1664,10 +1678,21 @@ extension CallTypeChecker {
                       ),
                   case let .functionType(parameterFunctionType) = sema.types.kind(of: parameterType)
             else {
-                return false
+                continue
             }
-            return sema.types.isSubtype(argumentFunctionType.returnType, parameterFunctionType.returnType)
+            if sema.types.typeContainsAnyTypeParam(parameterFunctionType.returnType) {
+                // The second applicability pass can instantiate the callback's
+                // result parameters from the inferred lambda body; a direct
+                // subtype test against the declaration's free variables cannot.
+                genericCandidates.append(candidate)
+            } else if sema.types.isSubtype(argumentFunctionType.returnType, parameterFunctionType.returnType) {
+                accepted.insert(candidate)
+            }
         }
+        if !genericCandidates.isEmpty {
+            accepted.formUnion(resolveGenericApplicability(genericCandidates))
+        }
+        return candidateSymbols.filter { accepted.contains($0) }
     }
 
     func hasOverloadResolutionByLambdaReturnTypeAnnotation(
