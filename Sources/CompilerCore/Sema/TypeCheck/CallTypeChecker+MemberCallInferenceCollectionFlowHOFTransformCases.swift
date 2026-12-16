@@ -101,12 +101,11 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
+        case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "all",
              "count", "first", "last", "single", "singleOrNull", "find", "associateBy", "associateWith", "associate",
              "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "filterNotNull", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
             if args.isEmpty {
                 switch calleeStr {
-                case "any", "none": resultType = sema.types.booleanType
                 case "count": resultType = sema.types.intType
                 case "first", "last", "single":
                     resultType = collectionElementType
@@ -239,7 +238,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     }
                 default: resultType = sema.types.anyType
                 }
-                if ["any", "none", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
+                if ["first", "last", "single", "singleOrNull"].contains(calleeStr) {
                     let didBindListSource = bindBundledListSourceFunction(
                         typeArguments: [collectionElementType]
                     )
@@ -251,9 +250,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             typeArguments: [collectionElementType]
                         )
                     }
-                }
-                if isMapReceiver, calleeStr == "none" {
-                    _ = bindBundledMapSourceFunction(locals: &locals)
                 }
                 if calleeStr == "sum", !isSequenceReceiver, !isRangeReceiver {
                     if receiverClassifier.isConcreteListLikeType(receiverType) {
@@ -345,7 +341,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeStr {
-                case "filter", "filterNot", "filterKeys", "filterValues", "any", "none", "all", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find", "first", "last", "single", "singleOrNull": sema.types.booleanType
+                case "filter", "filterNot", "filterKeys", "filterValues", "all", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find", "first", "last", "single", "singleOrNull": sema.types.booleanType
                 case "forEach", "onEach": sema.types.unitType
                 case "count": sema.types.booleanType
                 case "map", "mapKeys", "mapValues", "associateBy", "associateWith",
@@ -593,7 +589,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                             sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                         }
                     }
-                case "any", "none", "all": resultType = sema.types.booleanType
+                case "all": resultType = sema.types.booleanType
                 case "count": resultType = sema.types.intType
                 case "first", "last", "single": resultType = collectionElementType
                 case "singleOrNull": resultType = sema.types.makeNullable(collectionElementType)
@@ -785,7 +781,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default: resultType = sema.types.anyType
                 }
 
-                if ["any", "none", "all", "count", "find", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
+                if ["all", "count", "find", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
                     let didBindListSource = bindBundledListSourceFunction(
                         typeArguments: [collectionElementType]
                     )
