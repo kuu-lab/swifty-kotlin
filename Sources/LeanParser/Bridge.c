@@ -518,6 +518,32 @@ uint64_t kswiftk_lean_word_plan_read_input(size_t context, uint64_t index) {
     return io->input[index];
 }
 
+// The v1 byte scan packs bytes little-endian into UInt64 words. Make one
+// owned Lean ByteArray: do not expose caller storage or copy the pad bytes.
+lean_object *kswiftk_lean_word_plan_read_bytes(size_t context, uint64_t index, uint64_t byte_count) {
+    word_plan_io *io = (word_plan_io *)context;
+    uint64_t packed_words = byte_count / sizeof(uint64_t) + (byte_count % sizeof(uint64_t) != 0);
+    if (index > io->input_count || packed_words > io->input_count - index ||
+        byte_count > SIZE_MAX || lean_alloc_sarray_would_overflow(1, (size_t)byte_count)) {
+        io->invalid = 1;
+        return lean_alloc_sarray(1, 0, 0);
+    }
+
+    size_t count = (size_t)byte_count;
+    lean_object *bytes = lean_alloc_sarray(1, count, count);
+    if (count == 0) return bytes;
+    uint8_t *dst = lean_sarray_cptr(bytes);
+    const uint64_t *src = io->input + index;
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+    memcpy(dst, src, count);
+#else
+    for (size_t i = 0; i < count; ++i) {
+        dst[i] = (uint8_t)(src[i / sizeof(uint64_t)] >> (8 * (i % sizeof(uint64_t))));
+    }
+#endif
+    return bytes;
+}
+
 lean_object *kswiftk_lean_word_plan_write_output(size_t context, uint64_t index, uint64_t value) {
     word_plan_io *io = (word_plan_io *)context;
     if (index >= io->capacity) {
