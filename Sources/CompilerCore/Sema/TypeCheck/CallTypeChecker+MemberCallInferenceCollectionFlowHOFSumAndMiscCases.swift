@@ -195,31 +195,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "indexOfFirst", "indexOfLast":
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.booleanType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = sema.types.intType
-            let didBindSource = if isIterableIndexReceiver {
-                bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                bindBundledListSourceFunction(typeArguments: [collectionElementType])
-            }
-            if didBindSource {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
         case "forEachIndexed", "mapIndexed", "mapIndexedNotNull", "filterIndexed", "onEachIndexed":
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
@@ -474,23 +449,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             }
-
-        case "intersect", "union", "subtract":
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.anyType)
-            if let setSymbol = lookupStdlibSymbol("Set", symbols: sema.symbols, interner: interner) {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: setSymbol,
-                    args: [.out(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
 
         case "sumByDouble":
             guard args.count == 1 else {

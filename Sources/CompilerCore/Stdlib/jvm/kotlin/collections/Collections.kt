@@ -130,6 +130,18 @@ public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
     return result
 }
 
+public infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> {
+    val result = toMutableSet()
+    for (element in other) result.add(element)
+    return result
+}
+
+public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
+    val result = toMutableSet()
+    for (element in other) result.remove(element)
+    return result
+}
+
 public fun <T> Iterable<T>.distinct(): List<T> = this.toMutableSet().toList()
 private fun <T> reverseInPlace(list: MutableList<T>) {
     var left = 0
