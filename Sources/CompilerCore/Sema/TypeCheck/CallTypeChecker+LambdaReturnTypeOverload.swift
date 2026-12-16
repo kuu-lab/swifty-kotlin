@@ -1025,43 +1025,6 @@ extension CallTypeChecker {
         let hasRefinementAnnotation = candidates.contains(where: {
             hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
         })
-        let functionParameterArgumentPositions = Set(args.indices.filter { argIndex in
-            candidates.contains { candidate in
-                guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
-                    return false
-                }
-                let parameterType: TypeID?
-                if lambdaLiteralIndices.contains(argIndex) {
-                    parameterType = lambdaParameterTypeForArgument(
-                        at: argIndex,
-                        args: args,
-                        callRange: range,
-                        in: signature,
-                        ctx: ctx
-                    )
-                } else {
-                    parameterType = parameterTypeForArgument(at: argIndex, in: signature)
-                }
-                guard let parameterType else { return false }
-                if case .functionType = ctx.sema.types.kind(of: parameterType) {
-                    return true
-                }
-                return false
-            }
-        })
-        let functionTypedArgumentIndices = Set(args.indices.filter { index in
-            guard case .functionType = ctx.sema.types.kind(of: argTypes[index]) else {
-                return false
-            }
-            guard let expr = ctx.ast.arena.expr(args[index].expr) else {
-                return false
-            }
-            if case .callableRef = expr {
-                return false
-            }
-            return true
-        })
-
         if blockedLambdaRefinement, hasRefinementAnnotation || hasUnresolvableImplicitLambdaParameter {
             return ambiguousCallResult(range: range, candidateSymbols: candidates, sema: ctx.sema)
         }
@@ -1084,17 +1047,19 @@ extension CallTypeChecker {
             )
         }
 
-        // These ambiguity checks only apply when lambda-return-type overload
-        // resolution is actually attempted (inputOnlyLambdaIndices is non-empty).
-        // Running them earlier would incorrectly reject single-candidate calls.
-        if functionParameterArgumentPositions.count > 1, hasRefinementAnnotation {
-            return ambiguousCallResult(range: range, candidateSymbols: candidates, sema: ctx.sema)
-        }
-        if functionTypedArgumentIndices.count > 1, hasRefinementAnnotation {
-            return ambiguousCallResult(range: range, candidateSymbols: candidates, sema: ctx.sema)
-        }
-
         let overloadResolutionExpectedType: TypeID? = nil
+
+        func resolveLambdaCandidates(_ candidates: [SymbolID]) -> ResolvedCall {
+            ctx.resolver.resolveCall(
+                candidates: candidates,
+                call: call,
+                expectedType: overloadResolutionExpectedType,
+                implicitReceiverType: implicitReceiverType,
+                candidateArgumentTypes: candidateArgumentTypes,
+                resultIsDiscarded: ctx.isCallResultDiscarded,
+                ctx: ctx.sema
+            )
+        }
 
         let probe = ctx.resolver.probeCall(
             candidates: candidates,
@@ -1103,9 +1068,15 @@ extension CallTypeChecker {
             implicitReceiverType: implicitReceiverType,
             candidateArgumentTypes: candidateArgumentTypes,
             ignoringLambdaReturnTypeArgumentIndices: inputOnlyLambdaIndices,
+            compareSpecificityBeforeLambdaRefinement: hasRefinementAnnotation,
             resultIsDiscarded: ctx.isCallResultDiscarded,
             ctx: ctx.sema
         )
+        if let winner = probe.mostSpecificCandidate {
+            // The lambda result is checked against the ordinary winner;
+            // it cannot make an otherwise less-specific candidate win.
+            return resolveLambdaCandidates([winner])
+        }
         let viableSymbols = probe.viableCandidates.map(\.symbol)
         if viableSymbols.isEmpty {
             return ctx.resolver.resolveCall(
@@ -1129,6 +1100,9 @@ extension CallTypeChecker {
                 ctx: ctx.sema
             )
         }
+        // Only the lambda whose type still needs inference counts here.
+        // Other arguments may already have a function type, and were
+        // constrained normally by the probe.
         guard lambdaLiteralIndices.count == 1,
               let lambdaIndex = lambdaLiteralIndices.first,
               inputOnlyLambdaIndices.contains(lambdaIndex)
@@ -1175,17 +1149,25 @@ extension CallTypeChecker {
             )
         }
         if refinedCandidates.count == 1 {
-            return ctx.resolver.resolveCall(
-                candidates: refinedCandidates,
-                call: call,
-                expectedType: overloadResolutionExpectedType,
-                implicitReceiverType: implicitReceiverType,
-                candidateArgumentTypes: candidateArgumentTypes,
-                resultIsDiscarded: ctx.isCallResultDiscarded,
-                ctx: ctx.sema
-            )
+            return resolveLambdaCandidates(refinedCandidates)
         }
-        return ambiguousCallResult(range: range, candidateSymbols: refinedCandidates, sema: ctx.sema)
+
+        // An annotation enables refinement; it does not give its declaration
+        // priority. If an applicable unannotated overload remains tied, Kotlin
+        // prefers it over the annotated declarations.
+        let unannotatedCandidates = refinedCandidates.filter {
+            !hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
+        }
+        guard !unannotatedCandidates.isEmpty else {
+            return ambiguousCallResult(range: range, candidateSymbols: refinedCandidates, sema: ctx.sema)
+        }
+        // Do not downgrade a normally preferred candidate simply because it
+        // bears the annotation (for example, () -> String vs () -> Any).
+        let ordinarySelection = resolveLambdaCandidates(refinedCandidates)
+        if ordinarySelection.diagnostic?.code != "KSWIFTK-SEMA-0003" {
+            return ordinarySelection
+        }
+        return resolveLambdaCandidates(unannotatedCandidates)
     }
 
     func overloadResolutionExpectedType(from expectedType: TypeID?, sema: SemaModule) -> TypeID? {
