@@ -634,6 +634,7 @@ extension CallTypeChecker {
                         candidates: expectedTypeCandidates,
                         explicitTypeArgs: explicitTypeArgs,
                         receiverType: receiverType,
+                        contextualCallResultType: ctx.isElvisBranchExpectedTypeHint ? nil : contextualCallResultType,
                         inferredNonLambdaArgTypes: inferredNonLambdaArgTypes,
                         resolver: ctx.resolver,
                         sema: sema,
