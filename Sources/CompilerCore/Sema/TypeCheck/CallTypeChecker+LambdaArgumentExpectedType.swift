@@ -474,11 +474,16 @@ extension CallTypeChecker {
         let typeParameters = signature.typeParameterSymbols
         guard typeParameters.contains(where: {
             sema.types.typeContainsTypeParam(declaredReceiver, symbol: $0)
-        }), typeParameters.contains(where: { symbol in
-            lambdaInputs.contains { sema.types.typeContainsTypeParam($0, symbol: symbol) }
         }) else { return parameterType }
 
         let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        let inputVariables = Set(typeParameters.compactMap { symbol -> TypeVarID? in
+            guard lambdaInputs.contains(where: { sema.types.typeContainsTypeParam($0, symbol: symbol) }) else {
+                return nil
+            }
+            return typeVarBySymbol[symbol]
+        })
+        guard !inputVariables.isEmpty else { return parameterType }
         let substitution = resolver.probeArgumentTypeSubstitution(
             signature: signature,
             typeVarBySymbol: typeVarBySymbol,
@@ -493,11 +498,19 @@ extension CallTypeChecker {
                 in: type, substitution: substitution, typeVarBySymbol: typeVarBySymbol
             )
         }
+        // If an inferred variable occurs on both sides of the function type,
+        // it must have the same binding on each side. Leave return-only
+        // variables (e.g. R in (T) -> R) open for the lambda body to infer.
+        let returnType = sema.types.substituteTypeParameters(
+            in: functionType.returnType,
+            substitution: substitution.filter { inputVariables.contains($0.key) },
+            typeVarBySymbol: typeVarBySymbol
+        )
         return sema.types.make(.functionType(FunctionType(
             contextReceivers: functionType.contextReceivers.map(substituted),
             receiver: functionType.receiver.map(substituted),
             params: functionType.params.map(substituted),
-            returnType: functionType.returnType,
+            returnType: returnType,
             isSuspend: functionType.isSuspend,
             isCallableReference: functionType.isCallableReference,
             nullability: functionType.nullability,

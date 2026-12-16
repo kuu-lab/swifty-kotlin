@@ -57,6 +57,28 @@ struct ReceiverLambdaInferenceTests {
     }
 
     @Test
+    func usesTheSameReceiverBindingInLambdaParametersAndReturn() throws {
+        let source = """
+            open class Base
+            class Left : Base()
+            class Right : Base()
+            class Product<out A, out B>(val first: A, val second: B)
+            fun <T> Product<T, T>.inspectIdentity(f: (T) -> T): T = f(first)
+            """
+        _ = try semaContext(
+            from: source + "\nfun test(product: Product<Left, Right>): Base = product.inspectIdentity { it }",
+            includeStdlib: false
+        )
+        _ = try semaContext(
+            from: source + """
+                \nfun test(product: Product<Left, Right>): Any = product.inspectIdentity { "unrelated" }
+                """,
+            expecting: [.error(atLeast: true)],
+            includeStdlib: false
+        )
+    }
+
+    @Test
     func propagatesReceiverTypeArgumentsThroughOrdinaryCalls() throws {
         let source = """
             // Local stand-ins keep this a pure Sema test, independent of the
