@@ -103,7 +103,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
         case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
              "count", "first", "last", "single", "singleOrNull", "find", "associateBy", "associateWith", "associate",
-             "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "filterNotNull", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
+             "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
             if args.isEmpty {
                 switch calleeStr {
                 case "any", "none": resultType = sema.types.booleanType
@@ -151,7 +151,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     } else {
                         resultType = sema.types.anyType
                     }
-                case "filterNotNull", "requireNoNulls":
+                case "requireNoNulls":
                     let nonNullElementType = sema.types.makeNonNullable(collectionElementType)
                     if isSequenceReceiver {
                         resultType = makeSyntheticSequenceType(

@@ -63,14 +63,11 @@ extension CallTypeChecker {
             if memberName == knownNames.flatMapIndexed {
                 return nil
             }
-            let elementType = memberName == knownNames.filterNotNull
-                ? sema.types.makeNonNullable(receiverElementType)
-                : receiverElementType
             return makeSyntheticListType(
                 symbols: sema.symbols,
                 types: sema.types,
                 interner: interner,
-                elementType: elementType
+                elementType: receiverElementType
             )
         case .set:
             return makeSyntheticSetType(
@@ -147,14 +144,6 @@ extension CallTypeChecker {
                     nullability: .nonNull
                 )))
             }
-        }
-        if memberName == knownNames.filterNotNull, isListReceiver, args.isEmpty {
-            return makeSyntheticListType(
-                symbols: sema.symbols,
-                types: sema.types,
-                interner: interner,
-                elementType: sema.types.makeNonNullable(receiverElementType)
-            )
         }
         if let surfaceSpec = stdlibSurfaceSpecForCollectionFallback(
             memberName: memberName,
