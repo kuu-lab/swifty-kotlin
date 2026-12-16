@@ -240,23 +240,6 @@ extension CallTypeChecker {
                 return nil
             }
         }
-        // KUU-4476: the fast path below only models the bundled
-        // `partition(predicate)` shape — `case "partition"` binds anyType for
-        // any other arity. A user-declared `partition` extension (e.g.
-        // kotlin-result's zero-argument `Iterable<Result<V, E>>.partition()`)
-        // must reach regular overload resolution instead.
-        if calleeStr == "partition",
-           hasUserDefinedCollectionExtensionCandidate(
-               named: request.calleeName,
-               receiverType: receiverType,
-               args: request.args,
-               range: request.range,
-               ctx: request.ctx,
-               locals: locals
-           )
-        {
-            return nil
-        }
         if isSequenceReceiver,
            calleeStr == "flatMapTo" || calleeStr == "flatMapIndexedTo",
            hasUserDefinedCollectionExtensionCandidate(

@@ -776,7 +776,7 @@ extension CallTypeChecker {
         switch memberName {
         case "elementAt", "indexOf", "lastIndexOf", "asIterable", "asSequence",
              "toSet", "toMutableList", "joinToString", "maxOrNull", "sumOf",
-             "zip", "associateWith", "groupBy", "partition", "takeWhile",
+             "zip", "associateWith", "groupBy", "takeWhile",
              "dropWhile", "distinct", "sortedDescending", "flatMap", "intersect",
              "union", "subtract", "withIndex", "shuffled":
             return true
