@@ -907,6 +907,7 @@ func runtimeRegisterHeapAllocation(_ pointer: UnsafeMutableRawPointer, byteCount
         precondition(state.heapObjects[key] == nil, "Managed heap address is already registered")
         precondition(state.nextHeapGeneration < UInt64.max, "Managed heap generation exhausted")
         state.nextHeapGeneration += 1
+        runtimePointerSetWidenBounds(key)
         state.heapObjects[key] = HeapObjectRecord(
             pointer: pointer,
             byteCount: byteCount,
