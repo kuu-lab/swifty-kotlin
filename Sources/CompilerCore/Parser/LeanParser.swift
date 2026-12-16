@@ -2618,6 +2618,24 @@ static func deflateHuffman(_ lengths: [Int], outputCapacity: Int) -> [UInt64]? {
         return result
     }
 
+    private static let tailLocalScanScalarBinding = TailLocalScanScalar(resolve: resolveFeatureSymbol)
+
+    static func tailLocalScan(
+        _ token: Token, next: Token, previousKind: TokenKind?,
+        tokenBits: UInt64, nextTokenBits: UInt64, stateBits: UInt64
+    ) -> TailLocalScanResult? {
+        tailLocalScanScalarBinding?.call(TailLocalScanInput(
+            tokenBits: tokenBits,
+            nextTokenBits: nextTokenBits,
+            stateBits: stateBits,
+            boundaryKind: UInt8(statementBoundaryTokenCode(token.kind).rawValue),
+            previousKind: UInt8((previousKind.map(syntaxPolicyTokenCode) ?? .other).rawValue),
+            identifierLike: token.kind.isLabelName,
+            nextAt: next.kind == .symbol(.at),
+            fieldKeyword: token.kind == .softKeyword(.field)
+        ))
+    }
+
     private static func statementBoundaryTokenCode(_ kind: TokenKind) -> TokenCode {
         switch kind {
         case .keyword(.enum): .enumKeyword
