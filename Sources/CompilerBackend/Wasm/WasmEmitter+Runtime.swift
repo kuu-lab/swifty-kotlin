@@ -724,7 +724,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_string_reversed",
         "__kk_wasm_char_upper", "__kk_wasm_char_lower",
         "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-        "__kk_string_get_flat", "kk_string_lowercase",
+        "__kk_string_get_flat", "kk_string_lowercase", "kk_string_uppercase",
         "__kk_string_split", "__kk_string_split_limit",
         "__kk_char_uppercase_string", "__kk_char_lowercase_string",
         "__kk_char_titlecase_string",
@@ -2131,10 +2131,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitFormatFpBody(&code, ctx: ctx, isFloat: name.hasSuffix("float"))
         case "__kk_wasm_string_upper", "__kk_wasm_string_lower",
-             "kk_string_lowercase":
+             "kk_string_lowercase", "kk_string_uppercase":
             extraLocals = 6
+            // Source-backed case functions use the same ASCII implementation
+            // as the existing wasm stdlib shims.
             emitStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
-                               upper: name.hasSuffix("upper"))
+                               upper: name == "__kk_wasm_string_upper" || name == "kk_string_uppercase")
         case "__kk_wasm_string_substring", "__kk_wasm_string_substring_to":
             extraLocals = 3
             emitSubstringBody(&code, ctx: ctx, argumentCount: argumentCount)
