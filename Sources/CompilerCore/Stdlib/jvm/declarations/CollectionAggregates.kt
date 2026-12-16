@@ -29,4 +29,7 @@ public fun Iterable<Float>.min(): Float = null!!
 public fun <T : Comparable<T>> Iterable<T>.min(): T = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? = null!!
+public fun <T, R : Comparable<R>> Iterable<T>.minByOrNull(selector: (T) -> R): T? = null!!
+public fun <T, R : Comparable<R>> Iterable<T>.maxBy(selector: (T) -> R): T = null!!
+public fun <T, R : Comparable<R>> Iterable<T>.minBy(selector: (T) -> R): T = null!!
 public fun <T, R> Iterable<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R = null!!

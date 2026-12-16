@@ -1,49 +1,5 @@
 package kotlin.collections
 
-public inline fun <T : Comparable<T>> List<T>.max(): T {
-    if (size == 0) throw NoSuchElementException()
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (best < this[i]) best = this[i]
-        i++
-    }
-    return best
-}
-
-public inline fun <T : Comparable<T>> List<T>.maxOrNull(): T? {
-    if (size == 0) return null
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (best < this[i]) best = this[i]
-        i++
-    }
-    return best
-}
-
-public inline fun <T : Comparable<T>> List<T>.min(): T {
-    if (size == 0) throw NoSuchElementException()
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (best > this[i]) best = this[i]
-        i++
-    }
-    return best
-}
-
-public inline fun <T : Comparable<T>> List<T>.minOrNull(): T? {
-    if (size == 0) return null
-    var best = this[0]
-    var i = 1
-    while (i < size) {
-        if (best > this[i]) best = this[i]
-        i++
-    }
-    return best
-}
-
 public inline fun <T, R : Comparable<R>> List<T>.maxBy(selector: (T) -> R): T {
     if (size == 0) throw NoSuchElementException()
     if (size == 1) return this[0]
