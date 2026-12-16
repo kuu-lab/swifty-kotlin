@@ -403,6 +403,7 @@ ffi	^CompilerCoreTests\.JVMSequenceAggregatePlanTests/
 ffi	^CompilerCoreTests\.JVMStaticMembersLeanMigrationTests/
 ffi	^CompilerCoreTests\.JVMStringFormatLeanMigrationTests/
 ffi	^CompilerCoreTests\.JVMTypeCheckSelectionLeanMigrationTests/
+ffi	^CompilerCoreTests\.JVMSignatureVariablesTests/
 ffi	^CompilerCoreTests\.JVMValueGenericSignatureTests/
 ffi	^CompilerCoreTests\.JVMValueSemanticsPlannerTests/
 ffi	^CompilerCoreTests\.JVMVarargElementLeanMigrationTests/
