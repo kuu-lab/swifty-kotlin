@@ -43,7 +43,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             resultType = sema.types.booleanType
             _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
 
-        case "findLast", "firstOrNull", "lastOrNull":
+        case "firstOrNull", "lastOrNull":
             if calleeStr == "lastOrNull",
                isCollectionReceiver,
                !isSequenceReceiver,
@@ -102,7 +102,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             }
 
         case "map", "filter", "filterNot", "filterKeys", "filterValues", "mapNotNull", "firstNotNullOf", "firstNotNullOfOrNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
-             "count", "first", "last", "single", "singleOrNull", "find", "associateBy", "associateWith", "associate",
+             "count", "first", "last", "single", "singleOrNull", "associateBy", "associateWith", "associate",
              "mapValues", "mapKeys", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "onEach", "distinct", "withIndex", "filterNotNull", "requireNoNulls", "asSequence", "sum", "average", "reversed", "asReversed":
             if args.isEmpty {
                 switch calleeStr {
@@ -112,7 +112,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     resultType = collectionElementType
                 case "singleOrNull":
                     resultType = sema.types.makeNullable(collectionElementType)
-                case "find": resultType = sema.types.makeNullable(collectionElementType)
                 case "withIndex":
                     let indexedValueSymbol = sema.symbols.lookup(fqName: knownNames.kotlinCollectionsIndexedValueFQName)
                     let indexedValueType: TypeID = if let indexedValueSymbol {
@@ -345,7 +344,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             } else {
                 let lambdaReturnType: TypeID = switch calleeStr {
-                case "filter", "filterNot", "filterKeys", "filterValues", "any", "none", "all", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "find", "first", "last", "single", "singleOrNull": sema.types.booleanType
+                case "filter", "filterNot", "filterKeys", "filterValues", "any", "none", "all", "takeWhile", "takeLastWhile", "dropWhile", "dropLastWhile", "first", "last", "single", "singleOrNull": sema.types.booleanType
                 case "forEach", "onEach": sema.types.unitType
                 case "count": sema.types.booleanType
                 case "map", "mapKeys", "mapValues", "associateBy", "associateWith",
@@ -597,7 +596,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 case "count": resultType = sema.types.intType
                 case "first", "last", "single": resultType = collectionElementType
                 case "singleOrNull": resultType = sema.types.makeNullable(collectionElementType)
-                case "find": resultType = sema.types.makeNullable(collectionElementType)
                 case "associateBy":
                     if let mapSymbol = lookupStdlibSymbol("Map", symbols: sema.symbols, interner: interner) {
                         let keyType = inferredLambdaReturnType(
@@ -785,12 +783,12 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 default: resultType = sema.types.anyType
                 }
 
-                if ["any", "none", "all", "count", "find", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
+                if ["any", "none", "all", "count", "first", "last", "single", "singleOrNull"].contains(calleeStr) {
                     let didBindListSource = bindBundledListSourceFunction(
                         typeArguments: [collectionElementType]
                     )
                     let didBindIterableSource = !didBindListSource
-                        && ["first", "last", "find"].contains(calleeStr)
+                        && ["first", "last"].contains(calleeStr)
                         && bindBundledIterableSourceFunction(
                             typeArguments: [collectionElementType]
                         )
