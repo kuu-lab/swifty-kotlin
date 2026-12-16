@@ -23,6 +23,10 @@ from Scalar import generate_scalars
 
 
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
+# Keep other operations on the scalar output path until their real workload
+# warrants a bulk writer. This is a transport choice, not part of the v1 layout
+# or the operation's hashed signature.
+BULK_WORD_SCAN_OUTPUTS = {"ParserProofs.Runtime.DeflateHuffman.run"}
 
 
 def parse_swift_enum_cases(source, name, max_value=255):
@@ -577,8 +581,11 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     if any(array_out):
         afield = lean_ident(outputs[-1][0])
         lean.append(f"  let outCount := result.{afield}.size")
-        lean.append("  for j in [0:outCount] do")
-        lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
+        if function in BULK_WORD_SCAN_OUTPUTS:
+            lean.append(f"  writeWords ctx {out_offset} result.{afield}")
+        else:
+            lean.append("  for j in [0:outCount] do")
+            lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
         lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
     else:
         lean.append(f"  return ({out_offset} : UInt64)")
@@ -919,6 +926,7 @@ def generate(operations, out):
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     shard_decode_enums = [{} for _ in range(DISPATCH_SHARDS)]
     shard_encode_enums = [{} for _ in range(DISPATCH_SHARDS)]
+    shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
     swift = render_swift_enums(enums)
@@ -935,6 +943,8 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
+            if function in BULK_WORD_SCAN_OUTPUTS:
+                shards_with_bulk_output.add(shard)
             mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
@@ -957,6 +967,9 @@ def generate(operations, out):
                      'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
                      '@[extern "kswiftk_lean_word_plan_write_output"]',
                      'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit']
+            if shard in shards_with_bulk_output:
+                lean += ['@[extern "kswiftk_lean_word_plan_write_output_array"]',
+                         'opaque writeWords (ctx : USize) (index : UInt64) (values : @& Array UInt64) : IO Unit']
             for enum_name, (helper, cases) in shard_decode_enums[shard].items():
                 qname = lean_qualified_name(enum_name)
                 lean.append(f"private def {helper} : UInt64 → Option {qname}")

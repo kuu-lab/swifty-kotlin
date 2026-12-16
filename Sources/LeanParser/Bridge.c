@@ -529,6 +529,36 @@ lean_object *kswiftk_lean_word_plan_write_output(size_t context, uint64_t index,
     return lean_io_result_mk_ok(lean_box(0));
 }
 
+// The specialized Lean Array UInt64 is a generic object array with boxed
+// UInt64 entries. Borrow its storage for this synchronous call only. Keep the
+// same valid-prefix writes, sticky invalid bit and attempted-write count as
+// the scalar indexed writer, even when the final result must be rejected.
+lean_object *kswiftk_lean_word_plan_write_output_array(
+    size_t context, uint64_t index, b_lean_obj_arg values
+) {
+    word_plan_io *io = (word_plan_io *)context;
+    size_t count = lean_array_size(values);
+    if (count == 0) return lean_io_result_mk_ok(lean_box(0));
+
+    size_t writable = 0;
+    if (index < io->capacity) {
+        size_t start = (size_t)index;
+        size_t remaining = io->capacity - start;
+        writable = count < remaining ? count : remaining;
+        for (size_t i = 0; i < writable; ++i) {
+            io->output[start + i] = lean_unbox_uint64(lean_array_get_core(values, i));
+        }
+    }
+    if (writable != count) io->invalid = 1;
+
+    if (count > SIZE_MAX - io->written) {
+        io->invalid = 1;
+    } else {
+        io->written += count;
+    }
+    return lean_io_result_mk_ok(lean_box(0));
+}
+
 static uint64_t run_word_plan(const uint64_t *input, size_t input_count, uint64_t *output,
                               size_t capacity, lean_object *(*compute)(size_t, uint64_t)) {
     if (!prepare_thread()) {
