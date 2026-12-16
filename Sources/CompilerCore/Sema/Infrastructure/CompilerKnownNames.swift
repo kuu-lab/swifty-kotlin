@@ -1326,7 +1326,7 @@ package struct KnownCompilerNames {
         progressionFirstLastMemberNames = Set(["first", "firstOrNull", "last", "lastOrNull"].map { interner.intern($0) })
         instantValueSemanticsMemberNames = Set(["equals", "hashCode", "toString"].map { interner.intern($0) })
         collectionHOFNames = Set([
-            "map", "filter", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
+            "map", "filter", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none",
             "fold", "foldRight", "reduce", "reduceOrNull", "reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed", "reduceIndexed", "reduceIndexedOrNull",
             "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed",
             "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "contains", "containsAll", "firstOrNull", "lastOrNull",
@@ -1351,7 +1351,7 @@ package struct KnownCompilerNames {
         mapCollectionHOFNames = Set([
             "map", "mapNotNull", "mapKeys", "mapValues", "mapTo", "mapNotNullTo", "mapKeysTo", "mapValuesTo",
             "filter", "filterNot", "filterKeys", "filterValues", "filterTo", "filterNotTo",
-            "flatMap", "any", "none", "all", "count", "contains", "asSequence",
+            "flatMap", "any", "none", "count", "contains", "asSequence",
             "onEach", "onEachIndexed",
             "maxBy", "minBy", "maxByOrNull", "minByOrNull",
             "maxOf", "minOf", "maxOfOrNull", "minOfOrNull",
