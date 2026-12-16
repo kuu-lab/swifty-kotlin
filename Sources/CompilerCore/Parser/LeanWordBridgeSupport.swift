@@ -76,32 +76,48 @@ extension LeanParser {
     /// operation is unavailable; individual rows are otherwise decoded in
     /// order.
     static func runWordBatch<Row: LeanWordRequest>(_ rows: [Row]) -> [Row.Result]? {
-        guard let batch = typedWordBatchEntry, !rows.isEmpty else { return nil }
-        let inputWordCount = 1 + rows.count * Row.inputWidth
-        var input = [UInt64](repeating: 0, count: inputWordCount)
-        var output = [UInt64](repeating: 0, count: rows.count * Row.outputWidth)
-        input[0] = Row.key
-        input.withUnsafeMutableBufferPointer { buffer in
+        guard let batch = typedWordBatchEntry, !rows.isEmpty,
+              Row.inputWidth >= 0, Row.outputWidth >= 0
+        else { return nil }
+        let (inputRows, inputRowsOverflow) = rows.count.multipliedReportingOverflow(by: Row.inputWidth)
+        let (inputCount, headerOverflow) = inputRows.addingReportingOverflow(1)
+        let (outputCount, outputOverflow) = rows.count.multipliedReportingOverflow(by: Row.outputWidth)
+        let (totalCount, totalOverflow) = inputCount.addingReportingOverflow(outputCount)
+        guard !inputRowsOverflow, !headerOverflow, !outputOverflow, !totalOverflow,
+              totalCount <= Int.max / MemoryLayout<UInt64>.stride
+        else { return nil }
+
+        func run(_ storage: UnsafeMutableBufferPointer<UInt64>) -> [Row.Result]? {
+            guard let base = storage.baseAddress else { return nil }
+            let input = UnsafeMutableBufferPointer(start: base, count: inputCount)
+            let outputBase = base.advanced(by: inputCount)
+            let output = UnsafeMutableBufferPointer(start: outputBase, count: outputCount)
+            input[0] = Row.key
             for (index, row) in rows.enumerated() {
-                row.encode(into: buffer, at: 1 + index * Row.inputWidth)
+                row.encode(into: input, at: 1 + index * Row.inputWidth)
             }
-        }
-        let written = input.withUnsafeBufferPointer { inbuf in
-            output.withUnsafeMutableBufferPointer { outbuf in
-                guard let inputBase = inbuf.baseAddress, let outputBase = outbuf.baseAddress else { return UInt64.max }
-                return batch(inputBase, inputWordCount, outputBase, outbuf.count)
-            }
-        }
-        guard written != UInt64.max, written == UInt64(rows.count * Row.outputWidth) else { return nil }
-        return output.withUnsafeBufferPointer { buffer in
+            let written = batch(base, input.count, outputBase, output.count)
+            guard written != UInt64.max, written == UInt64(output.count) else { return nil }
+            let buffer = UnsafeBufferPointer(output)
             var results: [Row.Result] = []
             results.reserveCapacity(rows.count)
-            for index in 0 ..< rows.count {
+            for index in rows.indices {
                 guard let decoded = Row.decode(buffer, at: index * Row.outputWidth) else { return nil }
                 results.append(decoded)
             }
             return results
         }
+
+        // Most typed plans have one row. Limit combined stack use to 2 KiB
+        // independent of request width; larger batches use a heap buffer.
+        if totalCount <= 256 {
+            return withUnsafeTemporaryAllocation(of: UInt64.self, capacity: totalCount) { storage in
+                storage.initialize(repeating: 0)
+                return run(storage)
+            }
+        }
+        var storage = [UInt64](repeating: 0, count: totalCount)
+        return storage.withUnsafeMutableBufferPointer { run($0) }
     }
 }
 
