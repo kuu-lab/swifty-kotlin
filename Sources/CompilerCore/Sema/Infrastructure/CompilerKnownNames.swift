@@ -1290,7 +1290,7 @@ package struct KnownCompilerNames {
             ["kotlin", "concurrent", "AtomicReference"],
         ].map { $0.map(interner.intern) })
 
-        collectionMembers = Set(["size", "isEmpty", "contains", "containsAll", "first", "last", "indexOf", "lastIndexOf", "indexOfFirst", "indexOfLast", "count", "iterator", "filter", "filterNotNull", "filterIsInstanceTo", "filterNotNullTo", "fold", "foldRight", "foldIndexed", "foldRightIndexed", "reduce", "reduceRight", "reduceRightIndexed", "reduceRightIndexedOrNull", "reduceRightOrNull", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull", "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed", "sortedBy", "find", "zip", "unzip", "withIndex", "min", "maxOrNull", "minOrNull", "asSequence", "asIterable", "toList", "toCollection", "toTypedArray", "toCharArray", "toBooleanArray", "toShortArray", "toDoubleArray", "toFloatArray", "toIntArray", "toLongArray", "toByteArray", "toUByteArray", "toUShortArray", "toUIntArray", "toULongArray", "take", "drop", "reversed", "asReversed", "sorted", "shuffled", "distinct", "distinctBy", "flatten", "chunked", "windowed", "firstNotNullOf", "firstNotNullOfOrNull", "sortedDescending", "sortedByDescending", "sortedWith", "partition", "filterIsInstance", "firstOrNull", "lastOrNull", "singleOrNull", "joinToString", "elementAt", "single", "toMutableList", "sum", "average", "minusElement"].map { interner.intern($0) })
+        collectionMembers = Set(["size", "isEmpty", "contains", "containsAll", "first", "last", "indexOf", "lastIndexOf", "indexOfFirst", "indexOfLast", "count", "iterator", "filterNotNull", "filterIsInstanceTo", "filterNotNullTo", "fold", "foldRight", "foldIndexed", "foldRightIndexed", "reduce", "reduceRight", "reduceRightIndexed", "reduceRightIndexedOrNull", "reduceRightOrNull", "reduceOrNull", "reduceIndexed", "reduceIndexedOrNull", "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed", "sortedBy", "find", "zip", "unzip", "withIndex", "min", "maxOrNull", "minOrNull", "asSequence", "asIterable", "toList", "toCollection", "toTypedArray", "toCharArray", "toBooleanArray", "toShortArray", "toDoubleArray", "toFloatArray", "toIntArray", "toLongArray", "toByteArray", "toUByteArray", "toUShortArray", "toUIntArray", "toULongArray", "take", "drop", "reversed", "asReversed", "sorted", "shuffled", "distinct", "distinctBy", "flatten", "chunked", "windowed", "firstNotNullOf", "firstNotNullOfOrNull", "sortedDescending", "sortedByDescending", "sortedWith", "partition", "filterIsInstance", "firstOrNull", "lastOrNull", "singleOrNull", "joinToString", "elementAt", "single", "toMutableList", "sum", "average", "minusElement"].map { interner.intern($0) })
         listOnlyMembers = Set(["get", "subList", "slice", "getOrNull", "elementAtOrNull", "binarySearch", "binarySearchBy"].map { interner.intern($0) })
         collectionSpecificMembers = Set(["firstOrNull", "lastOrNull", "singleOrNull"].map { interner.intern($0) })
         mutableListOnlyMembers = Set(["sort", "sortBy", "sortByDescending"].map { interner.intern($0) })
@@ -1313,20 +1313,20 @@ package struct KnownCompilerNames {
             "containsKey", "containsValue", "getValue", "getOrDefault",
             "getOrPut", "putAll",
         ].map { interner.intern($0) })
-        collectionReturningMembers = Set(["asSequence", "asIterable", "filterNotNull", "requireNoNulls", "filter", "filterIsInstanceTo", "reduceTo", "zip", "toList", "toTypedArray", "take", "drop", "reversed", "asReversed", "sorted", "distinct", "distinctBy", "flatten", "chunked", "windowed", "withIndex", "shuffled", "sortedDescending", "sortedByDescending", "sortedWith", "filterIsInstance", "toCollection", "subList", "slice", "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed", "toMutableList", "minusElement"].map { interner.intern($0) })
+        collectionReturningMembers = Set(["asSequence", "asIterable", "filterNotNull", "requireNoNulls", "filterIsInstanceTo", "reduceTo", "zip", "toList", "toTypedArray", "take", "drop", "reversed", "asReversed", "sorted", "distinct", "distinctBy", "flatten", "chunked", "windowed", "withIndex", "shuffled", "sortedDescending", "sortedByDescending", "sortedWith", "filterIsInstance", "toCollection", "subList", "slice", "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed", "toMutableList", "minusElement"].map { interner.intern($0) })
         intReturningMembers = Set(["size", "indexOf", "lastIndexOf", "indexOfFirst", "indexOfLast", "count", "binarySearch", "binarySearchBy"].map { interner.intern($0) })
         boolReturningMembers = Set(["isEmpty", "contains", "containsAll", "containsKey", "containsValue", "add", "addAll", "remove", "removeAll", "retainAll"].map { interner.intern($0) })
         destinationCollectionReturningMembers = Set(["filterIsInstanceTo", "filterNotNullTo", "reduceTo", "toCollection"].map { interner.intern($0) })
         listPreservingMembers = Set(["sorted", "sortedDescending", "sortedWith", "shuffled", "reversed", "asReversed", "distinct", "distinctBy"].map { interner.intern($0) })
-        boolOneParamMembers = Set(["filter", "count", "first", "last", "single", "find", "indexOfFirst", "indexOfLast", "partition"].map { interner.intern($0) })
-        oneParamMembers = Set(["filter", "sortedBy", "count", "first", "last", "single", "find", "sortedByDescending", "partition", "sortBy", "sortByDescending", "maxByOrNull", "minByOrNull", "maxOfOrNull", "minOfOrNull", "maxOf", "minOf"].map { interner.intern($0) })
+        boolOneParamMembers = Set(["count", "first", "last", "single", "find", "indexOfFirst", "indexOfLast", "partition"].map { interner.intern($0) })
+        oneParamMembers = Set(["sortedBy", "count", "first", "last", "single", "find", "sortedByDescending", "partition", "sortBy", "sortByDescending", "maxByOrNull", "minByOrNull", "maxOfOrNull", "minOfOrNull", "maxOf", "minOf"].map { interner.intern($0) })
         setReturningCollectionBinaryMembers = Set(["intersect", "union", "subtract"].map { interner.intern($0) })
         bundledRangeSourceMemberNames = Set(["contains", "isEmpty", "iterator", "toList", "forEach", "map", "mapIndexed", "mapNotNull", "filter", "filterIndexed", "filterNot", "take", "drop", "chunked", "windowed", "sorted", "average", "random", "randomOrNull", "step", "plus", "minus"].map { interner.intern($0) })
         rangeMigrationMemberNames = Set(["iterator", "step", "take", "drop", "chunked", "windowed"].map { interner.intern($0) })
         progressionFirstLastMemberNames = Set(["first", "firstOrNull", "last", "lastOrNull"].map { interner.intern($0) })
         instantValueSemanticsMemberNames = Set(["equals", "hashCode", "toString"].map { interner.intern($0) })
         collectionHOFNames = Set([
-            "map", "filter", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
+            "map", "filterNot", "mapNotNull", "forEach", "flatMap", "flatMapIndexed", "any", "none", "all",
             "fold", "foldRight", "reduce", "reduceOrNull", "reduceRight", "reduceRightOrNull", "reduceRightIndexed", "reduceRightIndexedOrNull", "foldIndexed", "foldRightIndexed", "reduceIndexed", "reduceIndexedOrNull",
             "scan", "scanIndexed", "runningFold", "runningFoldIndexed", "runningReduce", "runningReduceIndexed",
             "groupBy", "sortedBy", "count", "first", "last", "single", "singleOrNull", "find", "findLast", "contains", "containsAll", "firstOrNull", "lastOrNull",
@@ -1350,7 +1350,7 @@ package struct KnownCompilerNames {
         flowHOFNames = Set(["map", "filter", "collect"].map { interner.intern($0) })
         mapCollectionHOFNames = Set([
             "map", "mapNotNull", "mapKeys", "mapValues", "mapTo", "mapNotNullTo", "mapKeysTo", "mapValuesTo",
-            "filter", "filterNot", "filterKeys", "filterValues", "filterTo", "filterNotTo",
+            "filterNot", "filterKeys", "filterValues", "filterTo", "filterNotTo",
             "flatMap", "any", "none", "all", "count", "contains", "asSequence",
             "onEach", "onEachIndexed",
             "maxBy", "minBy", "maxByOrNull", "minByOrNull",
@@ -1358,7 +1358,7 @@ package struct KnownCompilerNames {
             "maxWith", "minWith", "maxWithOrNull", "minWithOrNull",
             "maxOfWith", "minOfWith", "maxOfWithOrNull", "minOfWithOrNull",
         ].map { interner.intern($0) })
-        mapFilterFamilyHOFNames = Set(["filter", "filterNot", "filterTo", "filterNotTo"].map { interner.intern($0) })
+        mapFilterFamilyHOFNames = Set(["filterNot", "filterTo", "filterNotTo"].map { interner.intern($0) })
         mutableListOnlyCollectionHOFNames = Set(["sort", "sortBy", "sortByDescending", "sortWith"].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
             "mapIndexedNotNull", "dropLastWhile", "intersect", "union", "subtract",
@@ -1375,9 +1375,8 @@ package struct KnownCompilerNames {
             "mapIndexedTo", "mapIndexedNotNullTo", "flatMapIndexedTo", "associateTo",
             "filterIndexedTo", "mapKeysTo", "mapValuesTo",
         ].map { interner.intern($0) })
-        sourceBackedListFilterNames = Set(["filter", "filterNot", "filterIndexed"].map { interner.intern($0) })
+        sourceBackedListFilterNames = Set(["filterNot", "filterIndexed"].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
-            "filter",
             "partition",
             "single",
             "singleOrNull",

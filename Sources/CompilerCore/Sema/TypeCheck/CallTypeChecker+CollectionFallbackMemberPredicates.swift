@@ -255,8 +255,6 @@ extension CallTypeChecker {
              knownNames.toMutableList, knownNames.sum, knownNames.average,
              knownNames.requireNoNulls:
             return argCount == 0
-        case knownNames.filter:
-            return argCount == 1
         case knownNames.joinToString:
             return (0 ... 4).contains(argCount)
         case knownNames.shuffled:
