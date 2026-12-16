@@ -1,6 +1,5 @@
 package kotlin.collections
 
-private external fun <T> __kk_list_chunked(receiver: Iterable<T>, size: Int): List<List<T>>
 private external fun <T, R> __kk_list_chunked_transform(
     receiver: Iterable<T>,
     size: Int,
@@ -35,7 +34,18 @@ private external fun <T, R> __kk_list_zipWithNextTransform(
 
 public fun <T> Iterable<T>.chunked(size: Int): List<List<T>> {
     require(size > 0) { "size $size must be greater than zero." }
-    return __kk_list_chunked(this, size)
+    val chunks = ArrayList<List<T>>()
+    var chunk = ArrayList<T>()
+    val source = iterator()
+    while (source.hasNext()) {
+        chunk.add(source.next())
+        if (chunk.size == size) {
+            chunks.add(chunk)
+            chunk = ArrayList<T>()
+        }
+    }
+    if (chunk.isNotEmpty()) chunks.add(chunk)
+    return chunks
 }
 
 public fun <T, R> Iterable<T>.chunked(size: Int, transform: (List<T>) -> R): List<R> {

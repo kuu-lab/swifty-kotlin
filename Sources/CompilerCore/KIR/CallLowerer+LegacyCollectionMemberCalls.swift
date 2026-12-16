@@ -350,6 +350,10 @@ extension CallLowerer {
 
                 switch calleeNameStr {
                 case "chunked" where !hasHOFLambdaArg && normalizedArgIDs.count == 1:
+                    if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                       !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
+                        return nil
+                    }
                     return appendBridgeCall(
                         "__kk_list_chunked",
                         [loweredReceiverID, normalizedArgIDs[0]],
