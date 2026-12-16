@@ -357,6 +357,20 @@ extension NativeEmitter.FunctionEmissionContext {
             computeFunctionLivenessAnalysis()
         }
 
+        let iteratorNext = interner.intern("kk_iterator_next")
+        let iteratorNextDiscard = interner.intern("__kk_iterator_next_discard")
+        let hasIteratorNext = function.body.contains {
+            if case let .call(_, callee, _, _, true, _, false, _) = $0 {
+                return callee == iteratorNext
+            }
+            return false
+        }
+        // Only application-level uses count. The emitter's own root bookkeeping
+        // is not an observable use of the element.
+        let readExpressions: Set<KIRExprID> = hasIteratorNext
+            ? Set(function.body.flatMap { useExpressions(for: $0) })
+            : []
+
         for (instructionIndex, instruction) in function.body.enumerated() {
             // Lowering may leave dead expression tails after an unconditional
             // terminator (for example, a synthesized Unit return after rethrow).
@@ -673,11 +687,14 @@ extension NativeEmitter.FunctionEmissionContext {
                 }
 
             case let .call(symbol, callee, arguments, result, usesThrownChannel, thrownResult, isSuperCall, qualifiedSuperType):
+                let discardIteratorValue = callee == iteratorNext && usesThrownChannel
+                    && !isSuperCall && arguments.count == 1
+                    && (result.map { !readExpressions.contains($0) } ?? true)
                 emitDirectCall(
-                    symbol: symbol,
-                    callee: callee,
+                    symbol: discardIteratorValue ? nil : symbol,
+                    callee: discardIteratorValue ? iteratorNextDiscard : callee,
                     arguments: arguments,
-                    result: result,
+                    result: discardIteratorValue ? nil : result,
                     usesThrownChannel: usesThrownChannel,
                     thrownResult: thrownResult,
                     isSuperCall: isSuperCall,

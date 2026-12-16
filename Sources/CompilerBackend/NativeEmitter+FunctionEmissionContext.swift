@@ -55,6 +55,8 @@ extension NativeEmitter {
         var gcFrameStackTraceArguments: [LLVMCAPIBindings.LLVMValueRef]?
         var stackTraceLastFileName: String?
         var stackTraceLastLine: Int?
+        var gcTypeRootEligibility: [TypeID?: Bool] = [:]
+        var gcGlobalRootEligibility: [SymbolID: Bool] = [:]
         var gcRootSlotsByExpression: [Int32: LLVMCAPIBindings.LLVMValueRef] = [:]
         var gcRootSlotsByParameter: [Int: LLVMCAPIBindings.LLVMValueRef] = [:]
         var gcRootFrameSlotOrdinalByExpression: [Int32: Int] = [:]

@@ -3202,7 +3202,7 @@ final class JVMClasspathIndex {
     ) -> (parameters: [Int: String], result: String?)? {
         guard method.kotlinSuspendFunction == nil,
               let classParameters = classes[method.owner]?.classTypeParameterNames, !classParameters.isEmpty,
-              let parsed = Self.signatureTypeVariables(method.genericSignature, parameterCount: method.parameters.count)
+              let parsed = LeanJVMSignatureVariables.decode(method.genericSignature, parameterCount: method.parameters.count)
         else { return nil }
         let valid = Set(classParameters)
         // Substitution is only descriptor-safe for variables erasing to
@@ -3218,61 +3218,6 @@ final class JVMClasspathIndex {
             valid.contains($0) && method.result.descriptor == "Ljava/lang/Object;" ? $0 : nil
         }
         return (parameters, result)
-    }
-
-    private static func signatureTypeVariables(
-        _ signature: String?, parameterCount: Int
-    ) -> (parameters: [Int: String], result: String?)? {
-        guard let signature, !signature.hasPrefix("<"),
-              let open = signature.firstIndex(of: "("),
-              let close = signature[open...].firstIndex(of: ")")
-        else { return nil }
-        var parameters: [Int: String] = [:]
-        var rest = signature[signature.index(after: open)..<close]
-        var position = 0
-        while !rest.isEmpty {
-            guard position < parameterCount,
-                  let (variable, remaining) = skipSignatureType(rest)
-            else { return nil }
-            if let variable { parameters[position] = variable }
-            rest = remaining
-            position += 1
-        }
-        guard position == parameterCount,
-              let (resultVariable, _) = skipSignatureType(signature[signature.index(after: close)...])
-        else { return nil }
-        return (parameters, resultVariable)
-    }
-
-    /// Skips one JVM signature type, returning the name when it is exactly a
-    /// type variable (`TName;`).
-    private static func skipSignatureType(_ type: Substring) -> (variable: String?, rest: Substring)? {
-        guard let first = type.first else { return nil }
-        switch first {
-        case "T":
-            guard let end = type.dropFirst().firstIndex(of: ";") else { return nil }
-            return (String(type.dropFirst()[..<end]), type[type.index(after: end)...])
-        case "L":
-            var depth = 0
-            var index = type.startIndex
-            while index < type.endIndex {
-                let char = type[index]
-                if char == "<" { depth += 1 }
-                else if char == ">" { depth -= 1 }
-                else if char == ";" && depth == 0 {
-                    return (nil, type[type.index(after: index)...])
-                }
-                index = type.index(after: index)
-            }
-            return nil
-        case "[":
-            guard let skipped = skipSignatureType(type.dropFirst()) else { return nil }
-            return (nil, skipped.rest)
-        case "B", "C", "D", "F", "I", "J", "S", "Z", "V":
-            return (nil, type.dropFirst())
-        default:
-            return nil
-        }
     }
 
     private func functionDeclaration(

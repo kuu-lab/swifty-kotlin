@@ -389,7 +389,7 @@ extension NativeEmitter.FunctionEmissionContext {
         )
     }
 
-    private func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {
+    func useExpressions(for instruction: KIRInstruction) -> [KIRExprID] {
         switch instruction {
         case let .binary(_, lhs, rhs, _),
              let .jumpIfEqual(lhs, rhs, _),

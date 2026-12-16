@@ -62,10 +62,10 @@ private def asciiInput (descriptor : String) (use : UInt8) : ScanInput :=
   ⟨descriptor.toUTF8, descriptor.utf8ByteSize, use⟩
 
 example : run (asciiInput "[[V" 2) == ⟨0, 2, "kotlin/Unit".toUTF8.data.map UInt8.toUInt64⟩ := by
-  native_decide
+  decide +kernel
 
-example : run (asciiInput "[Lpkg/Outer$Nested;" 1) == ⟨3, 0, #[]⟩ := by native_decide
-example : run (asciiInput "[Q" 0) == ⟨1, 0, #[]⟩ := by native_decide
-example : run (asciiInput "L;" 0) == ⟨0, 0, #[]⟩ := by native_decide
+example : run (asciiInput "[Lpkg/Outer$Nested;" 1) == ⟨3, 0, #[]⟩ := by decide +kernel
+example : run (asciiInput "[Q" 0) == ⟨1, 0, #[]⟩ := by decide +kernel
+example : run (asciiInput "L;" 0) == ⟨0, 0, #[]⟩ := by decide +kernel
 
 end ParserProofs.Runtime.JVMMetadataAnnotationClassID

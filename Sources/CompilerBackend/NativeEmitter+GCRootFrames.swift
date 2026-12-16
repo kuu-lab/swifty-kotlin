@@ -271,41 +271,26 @@ extension NativeEmitter.FunctionEmissionContext {
     }
 
     private func isGCRootReferenceType(_ type: TypeID?) -> Bool {
-        guard let type, let typeSystem else { return true }
-        switch typeSystem.kind(of: type) {
-        case .any, .classType, .typeParam, .functionType, .intersection, .kClassType,
-             .primitive(_, .nullable), .primitive(_, .platformType):
-            return true
-        case .error, .unit, .nullableUnit, .platformUnit, .nothing, .stringStruct, .primitive(_, .nonNull):
-            return false
-        }
+        if let cached = gcTypeRootEligibility[type] { return cached }
+        let isRoot = LeanGCRootFramePlanner.isReferenceType(type.flatMap { typeSystem?.kind(of: $0) })
+        gcTypeRootEligibility[type] = isRoot
+        return isRoot
     }
 
     private func isGCRootGlobal(_ symbol: SymbolID) -> Bool {
-        let declaredGlobal = module.arena.declarations.compactMap { declaration -> KIRGlobal? in
-            guard case let .global(global) = declaration, global.symbol == symbol else {
-                return nil
-            }
-            return global
-        }.first
-        if let declaredGlobal {
-            return !declaredGlobal.isThreadLocal && isGCRootReferenceType(declaredGlobal.type)
-        }
-        if symbols?.annotations(for: symbol).contains(where: {
-            KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
-        }) == true {
-            return false
-        }
-        switch symbols?.symbol(symbol)?.kind {
-        case .object, .property, .field, .backingField:
-            // Some imported globals have a linker slot but no KIRGlobal entry.
-            // Their serialized type is unavailable here, so retain their slot
-            // conservatively; non-reference integer values are ignored by the
-            // collector unless their bits match a registered object handle.
-            return true
-        default:
-            return false
-        }
+        if let cached = gcGlobalRootEligibility[symbol] { return cached }
+        let isRoot = LeanGCRootFramePlanner.isGlobalRoot(
+            declaredGlobal: emitter.declaredGlobalsBySymbol[symbol],
+            typeSystem: typeSystem,
+            importedThreadLocal: {
+                symbols?.annotations(for: symbol).contains {
+                    KnownCompilerAnnotation.nativeThreadLocal.matches($0.annotationFQName)
+                } == true
+            },
+            importedKind: { symbols?.symbol(symbol)?.kind }
+        )
+        gcGlobalRootEligibility[symbol] = isRoot
+        return isRoot
     }
 
     private func appendGCRootFrameInstruction(

@@ -10,9 +10,8 @@ extension JVMBackendTests {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("iterableElementAndSingleAccessors.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("iterableElementAndSingleAccessors.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: mode)
+        
     }
 
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
@@ -45,9 +44,8 @@ extension JVMBackendTests {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try diffCaseSource("arch010_hash_collections.kt")
         let expected = try String(contentsOf: fixtures.appendingPathComponent("hashCollectionElementAccessOriginal.out"), encoding: .utf8)
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: mode)
+        
     }
 }
 #endif
