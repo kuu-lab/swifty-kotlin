@@ -3,6 +3,56 @@
 import Testing
 
 extension ReceiverBuilderInferenceTests {
+    @Test func stdlibSequenceFactoriesCollectReceiverConstraints() throws {
+        let source = """
+        fun main() {
+            val ints = sequence { yield(1) }
+            val strings = iterator { yieldAll(listOf("x")) }
+            val nested = sequence { yield(sequence { yield(2) }) }
+            val explicit = sequence<Long> { yield(3L) }
+            val qualified = kotlin.sequences.iterator { yield("qualified") }
+        }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: true)
+        #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
+        let ast = try #require(ctx.ast)
+        let sema = try #require(ctx.sema)
+        let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { id, _ in
+            guard let call = sema.bindings.callBinding(for: id),
+                  let link = sema.symbols.externalLinkName(for: call.chosenCallee)
+            else { return false }
+            return link == "__kk_sequence_builder_build" || link == "__kk_iterator_builder_build"
+        }
+        let substitutions = calls.compactMap { sema.bindings.callBinding(for: $0)?.substitutedTypeArguments }
+        #expect(substitutions.count == 6)
+        #expect(substitutions.allSatisfy { $0.count == 1 })
+        #expect(substitutions.filter { $0 == [sema.types.intType] }.count == 2)
+        #expect(substitutions.filter { $0 == [sema.types.stringType] }.count == 2)
+        #expect(substitutions.contains([sema.types.longType]))
+    }
+
+    @Test func overloadedSuspendBuilderMembersUseDeclaredParameterShapes() throws {
+        let source = """
+        class Box<T>(val value: T)
+        class Bag<T>(val value: T)
+        class Scope<T> {
+            suspend fun sendPayload(payload: Box<T>) {}
+            suspend fun sendPayload(payload: Bag<T>) {}
+        }
+        fun <T> gather(block: suspend Scope<T>.() -> Unit): T = null as T
+
+        fun fromBox() = gather { sendPayload(Box("box")) }
+        fun fromBag() = gather { this.sendPayload(Bag(7)) }
+        """
+        let ctx = try semaContext(from: source, includeStdlib: false)
+        let sema = try #require(ctx.sema)
+        for (name, expected) in [("fromBox", sema.types.stringType), ("fromBag", sema.types.intType)] {
+            let fn = try #require(sema.symbols.lookup(fqName: [ctx.interner.intern(name)]))
+            let signature = try #require(sema.symbols.functionSignature(for: fn))
+            #expect(signature.returnType == expected)
+        }
+    }
+
     @Test(arguments: ["sequence", "iterator"])
     func userDefinedSequenceBuilderUsesReceiverConstraints(_ name: String) throws {
         let source = """
