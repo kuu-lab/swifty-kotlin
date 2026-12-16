@@ -245,7 +245,7 @@ extension CallTypeChecker {
             return false
         }
         switch memberName {
-        case knownNames.size, knownNames.isEmpty, knownNames.iterator, knownNames.asSequence,
+        case knownNames.iterator, knownNames.asSequence,
              knownNames.asIterable,
              knownNames.toList, knownNames.toTypedArray, knownNames.reversed,
             knownNames.asReversed, knownNames.sorted,
