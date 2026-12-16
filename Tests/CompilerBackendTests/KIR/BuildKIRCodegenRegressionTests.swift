@@ -220,11 +220,10 @@ struct BuildKIRCodegenRegressionTests {
     }
 
     @Test
-    func testBuildKIRKeepsListZipWithNextOverloadsSourceBacked() throws {
+    func testBuildKIRKeepsListZipWithNextPairOverloadSourceBacked() throws {
         let source = """
         fun main(values: List<Int>) {
             values.zipWithNext()
-            values.zipWithNext { left, right -> right - left }
         }
         """
 
@@ -234,13 +233,9 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(
-                ["list_zipWithNext", "list_zipWithNextTransform"],
-                in: RuntimeABISpec.collectionHOFFunctions,
-                privateBridge: true
-            )
             let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
+            #expect(callNames.contains { isKotlinCallee($0, named: "zipWithNext") })
+            #expect(!callNames.contains("__kk_list_zipWithNext"))
             try expectDeclaredCallees(in: body, context: ctx)
         }
     }

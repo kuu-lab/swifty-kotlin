@@ -12,6 +12,7 @@ ffi	^CompilerBackendTests\.EnumLazyInitGuardExecutionTests/
 ffi	^CompilerBackendTests\.GCRootLivenessPlannerTests
 ffi	^CompilerBackendTests\.ImportedInlineKIRPrivateDependencyTests/(metadataKeepsContextSupertypeArgumentsAndValueClassDependencies|inlineDependencyRootsUseTheEarliestAvailableBody|recursiveTypeParameterBoundsKeepTransitivePrivateMetadata|emittedKlibKeepsOnlyReachableInternalDependencies)
 ffi	^CompilerBackendTests\.JVMAdaptedReferenceTargetIRTests/
+ffi	^CompilerBackendTests\.JVMArrayAccessLeanTests/
 ffi	^CompilerBackendTests\.JVMAnnotationAttributePlanTests/
 ffi	^CompilerBackendTests\.JVMAnnotationProxyOrderTests/leanOrdersCollisionsAndSurrogatePairsAcrossResize
 ffi	^CompilerBackendTests\.JVMBackendTests/(m12Repeatable|m12ExplicitRepeatable|m12InvalidRepeatable|classpathRepeatable)
@@ -63,6 +64,7 @@ ffi	^CompilerBackendTests\.WasmPrimitiveOpsLeanTests/
 ffi	^CompilerBackendTests\.WasmCodegenTests/boxUnbox
 ffi	^CompilerBackendTests\.WasmCodegenTests/functionName
 ffi	^CompilerBackendTests\.WasmCodegenTests/memberThunk
+ffi	^CompilerBackendTests\.WasmCodegenTests/receiverShim
 ffi	^CompilerBackendTests\.WasmCodegenTests/runsNullablePrimitiveEqualityHelpersUnderNodeWASI
 ffi	^CompilerBackendTests\.WasmCodegenTests/selectsUniqueWasmExports
 ffi	^CompilerBackendTests\.WasmCodegenTests/stringShim
