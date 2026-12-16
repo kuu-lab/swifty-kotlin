@@ -137,6 +137,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     resultType = sema.types.anyType
                 }
+                if !isSequenceReceiver, !isRangeReceiver {
+                    _ = bindBundledIterableSourceFunction(
+                        typeArguments: [collectionElementType],
+                        enforceTypeParameterCount: true,
+                        matchingReceiverElementType: collectionElementType,
+                        allowNominalIterableReceiver: true,
+                        allowCollectionReceiver: true
+                    )
+                }
             } else {
                 guard args.count == 1 else {
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
