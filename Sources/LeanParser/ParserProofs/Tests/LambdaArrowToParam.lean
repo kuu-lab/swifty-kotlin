@@ -1,5 +1,59 @@
 import ParserProofs.LambdaParameters
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.LambdaArrowSelection.Tests
+
+open TypeArguments.FFI
+open ParserProofs.LambdaArrowSelection
+
+def inputFromKinds (kinds : List Kind) : Input :=
+  { count := kinds.length
+    read := fun index => { kind := kinds[index]?.getD .eof } }
+
+def validAt (indices : List Nat) (index : Nat) : Bool :=
+  indices.contains index
+
+theorem nestedArrowIsNotScannedAsCandidate :
+    scanLambdaArrowCandidates
+      (inputFromKinds [.identifier, .openParen, .identifier, .arrow, .closeParen, .arrow, .identifier])
+      = [5] := by
+  decide
+
+theorem laterValidLambdaArrowWins :
+    lambdaArrowIndex
+      (inputFromKinds [.identifier, .arrow, .identifier, .asKeyword, .openParen, .identifier,
+        .closeParen, .arrow, .identifier])
+      (validAt [1]) = some 1 := by
+  decide
+
+theorem invalidLaterCastArrowDoesNotWin :
+    lambdaArrowIndex
+      (inputFromKinds [.identifier, .arrow, .identifier, .asKeyword, .identifier,
+        .arrow, .identifier])
+      (validAt [1]) = some 1 := by
+  decide
+
+theorem bodyCastArrowIsRejectedWhenHeadIsInvalid :
+    lambdaArrowIndex
+      (inputFromKinds [.identifier, .asKeyword, .identifier, .arrow, .identifier])
+      (validAt []) = none := by
+  decide
+
+theorem functionTypeParameterPrefixCanUseLaterArrow :
+    lambdaArrowIndex
+      (inputFromKinds [.identifier, .colon, .identifier, .dot, .openParen, .closeParen,
+        .arrow, .identifier, .arrow, .identifier])
+      (validAt [8]) = some 8 := by
+  decide
+
+end ParserProofs.LambdaArrowSelection.Tests
+end
+
+section
 namespace ParserProofs.Tests.LambdaParamSegment
 
 open ParserProofs.LambdaParamSegment
@@ -85,3 +139,4 @@ example : scan [lparen, name, colon, ty, comma, name, colon, ty, rparen, colon, 
     ⟨true, [(3, 4), (7, 8), (10, 11)]⟩ := by decide
 
 end ParserProofs.Tests.LambdaParamSegment
+end
