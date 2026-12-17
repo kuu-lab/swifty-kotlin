@@ -8,7 +8,7 @@ input token is a phase tag:
                     currentCount, current..., excludedCount, excluded...]`
 2: retry tier — `[2, receiverCount, nextCount, nextRecords...,
                   excludedCount, excluded...]`
-3: retry admission — `[3, excluded, kind, dslBlocked, accessible]`
+3: legacy retry admission (differential reference) — `[3, excluded, kind, dslBlocked, accessible]`
 
 Candidate records are `[symbol, flags, receiverMaskWords...]`. The mask width
 is `ceil(receiverCount / 64)` words. Flag bits are regular nominal member,
@@ -157,3 +157,22 @@ def run (input : ScanInput) : ScanResult :=
   | none => ⟨0, #[]⟩
 
 end ParserProofs.Runtime.MemberApplicabilityScope
+
+namespace ParserProofs.Runtime.MemberApplicabilityRetryAdmission
+
+structure Input where
+  excluded : UInt8
+  kind : UInt8
+  dslBlocked : UInt8
+  accessible : UInt8
+
+structure Result where
+  admitted : UInt8
+
+-- @describe scalar ParserProofs.Runtime.MemberApplicabilityRetryAdmission.run
+def run (input : Input) : Result :=
+  ⟨if ParserProofs.MemberApplicabilityScope.retryAdmission
+      input.excluded.toNat input.kind.toNat input.dslBlocked.toNat input.accessible.toNat
+    then 1 else 0⟩
+
+end ParserProofs.Runtime.MemberApplicabilityRetryAdmission

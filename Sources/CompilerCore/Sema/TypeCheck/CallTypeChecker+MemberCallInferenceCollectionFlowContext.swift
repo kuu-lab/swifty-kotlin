@@ -29,10 +29,8 @@ extension CallTypeChecker {
         let isSequenceReceiver: Bool
         let isSetReceiver: Bool
         let isEnumEntriesReceiver: Bool
-        let isIterableIndexReceiver: Bool
         let isRangeReceiver: Bool
         let calleeStr: String
-        let isIterableIndexFamilyHOF: Bool
         let isIterableFilterFamilyHOF: Bool
         let isCollectionHOF: Bool
         let isSourceBackedGenericOnEach: Bool
@@ -66,10 +64,8 @@ extension CallTypeChecker {
             isSequenceReceiver: Bool,
             isSetReceiver: Bool,
             isEnumEntriesReceiver: Bool,
-            isIterableIndexReceiver: Bool,
             isRangeReceiver: Bool,
             calleeStr: String,
-            isIterableIndexFamilyHOF: Bool,
             isIterableFilterFamilyHOF: Bool,
             isCollectionHOF: Bool,
             isSourceBackedGenericOnEach: Bool,
@@ -104,10 +100,8 @@ extension CallTypeChecker {
             self.isSequenceReceiver = isSequenceReceiver
             self.isSetReceiver = isSetReceiver
             self.isEnumEntriesReceiver = isEnumEntriesReceiver
-            self.isIterableIndexReceiver = isIterableIndexReceiver
             self.isRangeReceiver = isRangeReceiver
             self.calleeStr = calleeStr
-            self.isIterableIndexFamilyHOF = isIterableIndexFamilyHOF
             self.isIterableFilterFamilyHOF = isIterableFilterFamilyHOF
             self.isCollectionHOF = isCollectionHOF
             self.isSourceBackedGenericOnEach = isSourceBackedGenericOnEach

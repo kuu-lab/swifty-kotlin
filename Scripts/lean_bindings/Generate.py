@@ -508,6 +508,11 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     raise ValueError(f"unsupported output field type: {typ}")
 
 
+# The JVM d1 reader receives packed bytes for potentially large Kotlin class
+# metadata. Keep the v1 frame unchanged and opt in only this byte scan.
+BULK_BYTE_SCAN_INPUTS = {"ParserProofs.Runtime.KotlinMetadataD1Decode.run"}
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
@@ -519,7 +524,11 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
     byte_field, byte_type = inputs[0]
     wordlist = byte_type != "ByteArray"
-    if byte_type == "List Nat":
+    if function in BULK_BYTE_SCAN_INPUTS:
+        if byte_type != "ByteArray":
+            raise ValueError(f"bulk byte input requires ByteArray, not {byte_type}")
+        decode = ["    let byteArray := readBytes ctx 2 byteCount.toUInt64"]
+    elif byte_type == "List Nat":
         decode = ["    let mut values : List Nat := []",
                   "    for j in [0:byteCount] do",
                   "      values := (readWord ctx (1 + byteCount - j).toUInt64).toNat :: values"]
@@ -938,6 +947,13 @@ def generate(operations, out):
             mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
+            if function in BULK_BYTE_SCAN_INPUTS and not any(
+                line.startswith("opaque readBytes ") for line in shard_defs[shard]
+            ):
+                shard_defs[shard].extend([
+                    '@[extern "kswiftk_lean_word_plan_read_bytes"]',
+                    'opaque readBytes (ctx : USize) (index byteCount : UInt64) : ByteArray',
+                ])
             shard_defs[shard].extend(lean_operation(
                 function, inputs, outputs, key, shard_decode_enums[shard], shard_encode_enums[shard]
             ))

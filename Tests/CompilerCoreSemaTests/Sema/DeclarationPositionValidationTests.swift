@@ -205,6 +205,19 @@ struct DeclarationPositionValidationTests {
         assertNoDiagnostic("KSWIFTK-SEMA-0429", in: ctx)
     }
 
+    @Test
+    func duplicateTypeParameterNamesReportOnceInSecondOccurrenceOrder() throws {
+        let ctx = try semaContextWithoutStdlib(
+            from: "class C<A, B, B, A, B> {}",
+            expecting: [.error(atLeast: true)]
+        )
+        let diagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-0436")
+        #expect(diagnostics.map(\.message) == [
+            "conflicting declarations: B, B.",
+            "conflicting declarations: A, A.",
+        ])
+    }
+
     @Test(arguments: [
         "class C<T, T> { }",
         "class C<T, T, T> { }",
