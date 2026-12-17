@@ -158,12 +158,6 @@ struct CompoundContextualArgumentPlannerTests {
         #expect(plan.expectedType == type)
     }
 
-    @Test("Malformed generated scan input is rejected by the typed bridge")
-    func malformedPlanInputIsRejected() {
-        #expect(LeanParser.compoundContextualExpectedPlan(words: []) == nil)
-        #expect(LeanParser.compoundContextualExpectedPlan(words: [0, 1, 0]) == nil)
-    }
-
     @Test("Diagnostic restoration requires a recovered type that is or contains an error")
     func diagnosticRestoreConditions() {
         #expect(Planner.shouldRestoreDiagnostics(

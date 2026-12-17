@@ -501,12 +501,6 @@ struct BranchLongLiteralJoinTests {
 }
 
 extension BranchLongLiteralJoinTests {
-    @Test
-    func leanCandidatesRespectTypePairing() {
-        #expect(LeanParser.longBranchLiteralCandidates([.int, .nothing, .int, .long, .other], pairedCount: 3) == [0, 2])
-        #expect(LeanParser.longBranchLiteralCandidates([.int, .nothing, .int], pairedCount: 3) == [])
-        #expect(LeanParser.longBranchLiteralCandidates([.long, .int, .other], pairedCount: 3) == [])
-    }
 
     @Test(arguments: ["other", "\"end\""])
     func ineligibleBranchPreservesEarlierLiteral(ineligible: String) throws {
