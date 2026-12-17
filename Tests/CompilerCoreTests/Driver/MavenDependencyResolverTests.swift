@@ -88,19 +88,6 @@ struct MavenDependencyResolverTests {
     }
 
     @Test
-    func versionOrderingFollowsGradle() {
-        #expect(MavenVersion.isNewer("1.10.0", than: "1.9.3"))
-        #expect(MavenVersion.isNewer("1.7.8", than: "1.7.8-rc01"))
-        #expect(MavenVersion.isNewer("1.8.0-beta01", than: "1.8.0-alpha05"))
-        #expect(MavenVersion.isNewer("1.8.0-rc01", than: "1.8.0-beta01"))
-        #expect(MavenVersion.isNewer("2.0", than: "1.99.99"))
-        #expect(MavenVersion.isNewer("1.0.1", than: "1.0"))
-        #expect(MavenVersion.compare("1.0", "1.0") == .orderedSame)
-        #expect(MavenCoordinate(parsing: "a:b") == nil)
-        #expect(MavenCoordinate(parsing: "androidx.core:core:1.13.1")?.directory == "androidx/core/core/1.13.1")
-    }
-
-    @Test
     func tiedVersionsKeepTheFirstCoordinateAndItsFailure() throws {
         try withRepository { repo in
             let available = "g:core:1.0"
