@@ -2,6 +2,434 @@ import Std
 
 set_option warningAsError true
 
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.JVMConstantPoolScan
+
+inductive Shape where
+  | utf8
+  | fixed (payloadBytes : Nat) (wide : Bool)
+  deriving DecidableEq
+
+def shape (tag : UInt8) : Option Shape :=
+  match tag with
+  | 1 => some .utf8
+  | 3 | 4 | 9 | 10 | 11 | 12 | 17 | 18 => some (.fixed 4 false)
+  | 5 | 6 => some (.fixed 8 true)
+  | 7 | 8 | 16 | 19 | 20 => some (.fixed 2 false)
+  | 15 => some (.fixed 3 false)
+  | _ => none
+
+private def jvmsShapes : List (UInt8 × Shape) :=
+  [(1, .utf8), (3, .fixed 4 false), (4, .fixed 4 false), (5, .fixed 8 true),
+   (6, .fixed 8 true), (7, .fixed 2 false), (8, .fixed 2 false), (9, .fixed 4 false),
+   (10, .fixed 4 false), (11, .fixed 4 false), (12, .fixed 4 false), (15, .fixed 3 false),
+   (16, .fixed 2 false), (17, .fixed 4 false), (18, .fixed 4 false), (19, .fixed 2 false),
+   (20, .fixed 2 false)]
+
+set_option maxRecDepth 4096 in
+theorem shape_matches_jvms (tag : UInt8) :
+    shape tag = (jvmsShapes.lookup tag) := by
+  have allTags : ∀ i : Fin 256, shape i.val.toUInt8 = jvmsShapes.lookup i.val.toUInt8 := by
+    decide
+  simpa using allTags tag.toFin
+
+def readU2 (bytes : ByteArray) (offset : Nat) : Option Nat := do
+  let high ← bytes[offset]?
+  let low ← bytes[offset + 1]?
+  return high.toNat * 256 + low.toNat
+
+def readLayout (bytes : ByteArray) (offset : Nat) : Option (Nat × Bool) := do
+  let tag ← bytes[offset]?
+  match ← shape tag with
+  | .utf8 =>
+    let length ← readU2 bytes (offset + 1)
+    return (3 + length, false)
+  | .fixed payloadBytes wide => return (1 + payloadBytes, wide)
+
+def slotWidth (wide : Bool) : Nat := if wide then 2 else 1
+
+def appendEntry (sizes : Array Nat) (length : Nat) (wide : Bool) : Array Nat :=
+  let sizes := sizes.push length
+  if wide then sizes.push 0 else sizes
+
+def scanEntries (bytes : ByteArray) (offset remaining : Nat) (sizes : Array Nat) :
+    Option (Nat × Array Nat) :=
+  if remaining = 0 then
+    some (offset, sizes)
+  else
+    match readLayout bytes offset with
+    | none => none
+    | some (length, wide) =>
+      let next := offset + length
+      if next ≤ bytes.size ∧ slotWidth wide ≤ remaining then
+        scanEntries bytes next (remaining - slotWidth wide) (appendEntry sizes length wide)
+      else none
+termination_by remaining
+decreasing_by
+  have : 0 < slotWidth wide := by cases wide <;> decide
+  omega
+
+def scan (bytes : ByteArray) (start : Nat) : Option (Nat × Array Nat) := do
+  let count ← readU2 bytes start
+  if count = 0 then none
+  else scanEntries bytes (start + 2) (count - 1) #[]
+
+theorem invalid_tag_rejected (bytes : ByteArray) (offset : Nat) (tag : UInt8)
+    (atTag : bytes[offset]? = some tag) (invalid : jvmsShapes.lookup tag = none) :
+    readLayout bytes offset = none := by
+  simp [readLayout, atTag, shape_matches_jvms, invalid]
+
+theorem utf8_layout (bytes : ByteArray) (offset : Nat)
+    (atTag : bytes[offset]? = some 1) :
+    readLayout bytes offset = (readU2 bytes (offset + 1)).map (fun n => (3 + n, false)) := by
+  cases h : readU2 bytes (offset + 1) <;> simp [readLayout, atTag, shape, h]
+
+theorem fixed_layout (bytes : ByteArray) (offset : Nat) (tag : UInt8) (size : Nat) (wide : Bool)
+    (atTag : bytes[offset]? = some tag) (spec : jvmsShapes.lookup tag = some (.fixed size wide)) :
+    readLayout bytes offset = some (1 + size, wide) := by
+  simp [readLayout, atTag, shape_matches_jvms, spec]
+
+theorem wide_slot_step (index count : Nat) (sizes : Array Nat) (length : Nat)
+    (room : slotWidth true ≤ count - index) :
+    index + 1 < count ∧ index + slotWidth true = index + 2 ∧
+      (appendEntry sizes length true)[sizes.size + 1]? = some 0 := by
+  simp [slotWidth] at room
+  constructor
+  · omega
+  · refine ⟨rfl, ?_⟩
+    change ((sizes.push length).push 0)[sizes.size + 1]? = some 0
+    rw [Array.getElem?_push]
+    simp
+
+theorem scanEntries_bounds (bytes : ByteArray) (offset remaining : Nat) (sizes : Array Nat)
+    (result : Nat × Array Nat) (startBound : offset ≤ bytes.size)
+    (ok : scanEntries bytes offset remaining sizes = some result) :
+    offset ≤ result.1 ∧ result.1 ≤ bytes.size ∧ result.2.size = sizes.size + remaining := by
+  induction remaining using Nat.strongRecOn generalizing offset sizes with
+  | ind remaining ih =>
+    rw [scanEntries] at ok
+    split at ok
+    · rename_i empty
+      cases ok
+      simp [empty, startBound]
+    · split at ok
+      · contradiction
+      · rename_i length wide layout
+        dsimp at ok
+        split at ok
+        · rename_i fits
+          have positive : 0 < slotWidth wide := by cases wide <;> decide
+          have smaller : remaining - slotWidth wide < remaining := by omega
+          obtain ⟨lower, upper, size⟩ := ih _ smaller _ _ fits.1 ok
+          have pushed : (appendEntry sizes length wide).size = sizes.size + slotWidth wide := by
+            cases wide <;> simp [appendEntry, slotWidth]
+          rw [pushed] at size
+          exact ⟨by omega, upper, by have := fits.2; omega⟩
+        · contradiction
+
+theorem readU2_bounds (bytes : ByteArray) (offset value : Nat)
+    (ok : readU2 bytes offset = some value) :
+    offset + 2 ≤ bytes.size ∧ value < 65536 := by
+  cases highAt : bytes[offset]? with
+  | none => simp [readU2, highAt] at ok
+  | some high =>
+    cases lowAt : bytes[offset + 1]? with
+    | none => simp [readU2, highAt, lowAt] at ok
+    | some low =>
+      have inBounds : offset + 1 < bytes.size := by
+        by_cases h : offset + 1 < bytes.size
+        · exact h
+        · rw [getElem?_neg bytes (offset + 1) h] at lowAt
+          contradiction
+      simp [readU2, highAt, lowAt] at ok
+      have highBound := high.toNat_lt
+      have lowBound := low.toNat_lt
+      omega
+
+theorem scan_bounds (bytes : ByteArray) (start : Nat) (result : Nat × Array Nat)
+    (ok : scan bytes start = some result) :
+    ∃ count, readU2 bytes start = some count ∧ 0 < count ∧ count < 65536 ∧
+      result.2.size + 1 = count ∧ start + 2 ≤ result.1 ∧ result.1 ≤ bytes.size := by
+  cases header : readU2 bytes start with
+  | none => simp [scan, header] at ok
+  | some count =>
+    simp only [scan, header] at ok
+    change (if count = 0 then none else scanEntries bytes (start + 2) (count - 1) #[]) = some result at ok
+    split at ok
+    · contradiction
+    · obtain ⟨headerEnd, countBound⟩ := readU2_bounds bytes start count header
+      obtain ⟨lower, upper, slots⟩ := scanEntries_bounds bytes (start + 2)
+        (count - 1) #[] result headerEnd ok
+      simp at slots
+      exact ⟨count, rfl, by omega, countBound, by omega, lower, upper⟩
+
+theorem truncated_entry_rejected (bytes : ByteArray) (offset remaining length : Nat)
+    (sizes : Array Nat) (wide : Bool) (nonempty : remaining ≠ 0)
+    (layout : readLayout bytes offset = some (length, wide)) (truncated : bytes.size < offset + length) :
+    scanEntries bytes offset remaining sizes = none := by
+  have pastEnd : ¬offset + length ≤ bytes.size := by omega
+  rw [scanEntries]
+  simp [nonempty, layout, pastEnd]
+
+end ParserProofs.JVMConstantPoolScan
+end
+
+section
+namespace ParserProofs.JVMJarRecords
+
+structure Entry where
+  crc : UInt32
+  size : UInt32
+  nameLength : UInt16
+  deriving DecidableEq
+
+def localHeaderSize : Nat := 30
+def centralHeaderSize : Nat := 46
+def endRecordSize : Nat := 22
+
+def Entry.localSize (entry : Entry) : Nat :=
+  localHeaderSize + entry.nameLength.toNat + entry.size.toNat
+
+def Entry.centralSize (entry : Entry) : Nat :=
+  centralHeaderSize + entry.nameLength.toNat
+
+def le : Nat → Nat → List UInt8
+  | 0, _ => []
+  | width + 1, value => UInt8.ofNat (value % 256) :: le width (value / 256)
+
+def storedFields (entry : Entry) : List UInt8 :=
+  le 2 20 ++ le 2 0x0800 ++ le 2 0 ++ le 2 0 ++ le 2 0x0021 ++
+  le 4 entry.crc.toNat ++ le 4 entry.size.toNat ++ le 4 entry.size.toNat ++
+  le 2 entry.nameLength.toNat ++ le 2 0
+
+def localHeader (entry : Entry) : List UInt8 :=
+  le 4 0x04034b50 ++ storedFields entry
+
+def centralHeader (entry : Entry) (offset : Nat) : List UInt8 :=
+  le 4 0x02014b50 ++ le 2 20 ++ storedFields entry ++
+  le 2 0 ++ le 2 0 ++ le 2 0 ++ le 4 0 ++ le 4 offset
+
+def endRecord (count directorySize directoryOffset : Nat) : List UInt8 :=
+  le 4 0x06054b50 ++ le 2 0 ++ le 2 0 ++ le 2 count ++ le 2 count ++
+  le 4 directorySize ++ le 4 directoryOffset ++ le 2 0
+
+structure Layout where
+  placements : List (Entry × Nat)
+  directoryOffset : Nat
+  directorySize : Nat
+
+def layoutFrom (offset directorySize : Nat) (placed : List (Entry × Nat)) :
+    List Entry → Layout
+  | [] => ⟨placed.reverse, offset, directorySize⟩
+  | entry :: rest =>
+    layoutFrom (offset + entry.localSize) (directorySize + entry.centralSize)
+      ((entry, offset) :: placed) rest
+
+def plan (entries : List Entry) : Option Layout :=
+  let layout := layoutFrom 0 0 [] entries
+  if entries.length ≤ 0xffff && layout.directoryOffset ≤ 0xffffffff &&
+      layout.directorySize ≤ 0xffffffff then some layout else none
+
+def offsetsFrom (offset : Nat) : List Entry → List (Entry × Nat)
+  | [] => []
+  | entry :: rest => (entry, offset) :: offsetsFrom (offset + entry.localSize) rest
+
+theorem layoutFrom_placements (entries : List Entry) (offset directorySize : Nat)
+    (placed : List (Entry × Nat)) :
+    (layoutFrom offset directorySize placed entries).placements =
+      placed.reverse ++ offsetsFrom offset entries := by
+  induction entries generalizing offset directorySize placed with
+  | nil => simp [layoutFrom, offsetsFrom]
+  | cons entry rest ih => simp [layoutFrom, offsetsFrom, ih, List.append_assoc]
+
+theorem offsetsFrom_order (entries : List Entry) (offset : Nat) :
+    (offsetsFrom offset entries).map Prod.fst = entries := by
+  induction entries generalizing offset with
+  | nil => rfl
+  | cons entry rest ih => simp [offsetsFrom, ih]
+
+theorem layoutFrom_totals (entries : List Entry) (offset directorySize : Nat)
+    (placed : List (Entry × Nat)) :
+    (layoutFrom offset directorySize placed entries).directoryOffset =
+      offset + (entries.map Entry.localSize).sum ∧
+    (layoutFrom offset directorySize placed entries).directorySize =
+      directorySize + (entries.map Entry.centralSize).sum := by
+  induction entries generalizing offset directorySize placed with
+  | nil => simp [layoutFrom]
+  | cons entry rest ih =>
+    simpa [layoutFrom, Nat.add_assoc] using
+      ih (offset + entry.localSize) (directorySize + entry.centralSize) ((entry, offset) :: placed)
+
+@[simp] theorem le_length (width value : Nat) : (le width value).length = width := by
+  induction width generalizing value with
+  | zero => rfl
+  | succ width ih => simp [le, ih]
+
+def readLE : List UInt8 → Nat
+  | [] => 0
+  | byte :: rest => byte.toNat + 256 * readLE rest
+
+theorem readLE_le (width value : Nat) (fits : value < 256 ^ width) :
+    readLE (le width value) = value := by
+  induction width generalizing value with
+  | zero =>
+    have : value = 0 := by simpa using fits
+    simp [le, readLE, this]
+  | succ width ih =>
+    have quotient : value / 256 < 256 ^ width := by
+      exact (Nat.div_lt_iff_lt_mul (by decide)).2 (by simpa [Nat.pow_succ] using fits)
+    simp only [le, readLE, UInt8.toNat_ofNat', Nat.reducePow, Nat.mod_mod, ih _ quotient]
+    exact Nat.mod_add_div value 256
+
+theorem record_lengths (entry : Entry) (offset count size : Nat) :
+    (localHeader entry).length = localHeaderSize ∧
+    (centralHeader entry offset).length = centralHeaderSize ∧
+    (endRecord count size offset).length = endRecordSize := by
+  simp [localHeader, centralHeader, storedFields, endRecord,
+    localHeaderSize, centralHeaderSize, endRecordSize]
+
+theorem local_fields (entry : Entry) :
+    (localHeader entry).take 14 = [0x50, 0x4b, 3, 4, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0] ∧
+    readLE ((localHeader entry).drop 14 |>.take 4) = entry.crc.toNat ∧
+    readLE ((localHeader entry).drop 18 |>.take 4) = entry.size.toNat ∧
+    readLE ((localHeader entry).drop 22 |>.take 4) = entry.size.toNat ∧
+    readLE ((localHeader entry).drop 26 |>.take 2) = entry.nameLength.toNat := by
+  have crcFits : entry.crc.toNat < 256 ^ 4 := entry.crc.toBitVec.isLt
+  have sizeFits : entry.size.toNat < 256 ^ 4 := entry.size.toBitVec.isLt
+  have nameFits : entry.nameLength.toNat < 256 ^ 2 := entry.nameLength.toBitVec.isLt
+  simp [localHeader, storedFields, List.drop_append, List.take_append,
+    List.drop_of_length_le, List.take_of_length_le,
+    readLE_le _ _ crcFits, readLE_le _ _ sizeFits, readLE_le _ _ nameFits] <;> decide
+
+theorem central_fields (entry : Entry) (offset : Nat) (fits : offset < 256 ^ 4) :
+    (centralHeader entry offset).take 16 =
+      [0x50, 0x4b, 1, 2, 20, 0, 20, 0, 0, 8, 0, 0, 0, 0, 0x21, 0] ∧
+    ((centralHeader entry offset).drop 16 |>.take 16) =
+      ((localHeader entry).drop 14 |>.take 16) ∧
+    readLE ((centralHeader entry offset).drop 42 |>.take 4) = offset := by
+  simp [localHeader, centralHeader, storedFields, List.drop_append, List.take_append,
+    List.drop_of_length_le, List.take_of_length_le,
+    readLE_le _ _ fits] <;> decide
+
+theorem end_fields (count size offset : Nat)
+    (countFits : count < 256 ^ 2) (sizeFits : size < 256 ^ 4) (offsetFits : offset < 256 ^ 4) :
+    (endRecord count size offset).take 8 = [0x50, 0x4b, 5, 6, 0, 0, 0, 0] ∧
+    readLE ((endRecord count size offset).drop 8 |>.take 2) = count ∧
+    readLE ((endRecord count size offset).drop 10 |>.take 2) = count ∧
+    readLE ((endRecord count size offset).drop 12 |>.take 4) = size ∧
+    readLE ((endRecord count size offset).drop 16 |>.take 4) = offset ∧
+    (endRecord count size offset).drop 20 = [0, 0] := by
+  simp [endRecord, List.drop_append, List.take_append,
+    List.drop_of_length_le, List.take_of_length_le, readLE_le _ _ countFits,
+    readLE_le _ _ sizeFits, readLE_le _ _ offsetFits] <;> decide
+
+end ParserProofs.JVMJarRecords
+end
+
+section
+namespace ParserProofs.JVMRawConstantPool
+
+def utf8DataOffset : UInt8 := 3
+
+def tag (header : UInt64) : UInt8 :=
+  (header >>> 32).toUInt8
+
+def u2 (high low : UInt8) : UInt16 :=
+  high.toUInt16 * 256 + low.toUInt16
+
+def firstIndex (header : UInt64) : Nat :=
+  (u2 (header >>> 24).toUInt8 (header >>> 16).toUInt8).toNat
+
+def secondIndex (header : UInt64) : Nat :=
+  (u2 (header >>> 8).toUInt8 header.toUInt8).toNat
+
+def entry (pool : Array UInt64) (index : Nat) : Option UInt64 :=
+  if index = 0 then none else pool[index]?
+
+def taggedEntry (pool : Array UInt64) (index : Nat) (expectedTag : UInt8) : Option UInt64 := do
+  let header ← entry pool index
+  if tag header = expectedTag then some header else none
+
+def utf8 (pool : Array UInt64) (index : Nat) : Option Nat :=
+  (taggedEntry pool index 1).map fun _ => index
+
+def indirectUTF8 (pool : Array UInt64) (index : Nat) (expectedTag : UInt8) : Option Nat := do
+  let header ← taggedEntry pool index expectedTag
+  utf8 pool (firstIndex header)
+
+def memberTag (value : UInt8) : Bool :=
+  value == 9 || value == 10 || value == 11
+
+structure Member where
+  owner : Nat
+  name : Nat
+  descriptor : Nat
+  deriving DecidableEq
+
+def member (pool : Array UInt64) (index : Nat) : Option Member := do
+  let reference ← entry pool index
+  if !memberTag (tag reference) then none else
+    let owner ← indirectUTF8 pool (firstIndex reference) 7
+    let nameAndType ← taggedEntry pool (secondIndex reference) 12
+    let name ← utf8 pool (firstIndex nameAndType)
+    let descriptor ← utf8 pool (secondIndex nameAndType)
+    some ⟨owner, name, descriptor⟩
+
+theorem u2_big_endian (high low : UInt8) :
+    (u2 high low).toNat = high.toNat * 256 + low.toNat := by
+  simp [u2, UInt16.toNat_add, UInt16.toNat_mul, UInt8.toNat_toUInt16]
+  have := high.toNat_lt
+  have := low.toNat_lt
+  omega
+
+theorem taggedEntry_eq_some (pool : Array UInt64) (index : Nat) (expectedTag : UInt8) (header : UInt64) :
+    taggedEntry pool index expectedTag = some header ↔
+      index ≠ 0 ∧ pool[index]? = some header ∧ tag header = expectedTag := by
+  by_cases zero : index = 0
+  · simp [taggedEntry, entry, zero]
+  cases h : pool[index]? with
+  | none => simp [taggedEntry, entry, zero, h]
+  | some actual =>
+    by_cases sameTag : tag actual = expectedTag
+    · simp [taggedEntry, entry, zero, h, sameTag]
+      intro equal
+      simpa [← equal] using sameTag
+    · simp [taggedEntry, entry, zero, h, sameTag]
+      intro equal
+      simpa [← equal] using sameTag
+
+theorem utf8_eq_some (pool : Array UInt64) (index result : Nat) :
+    utf8 pool index = some result ↔
+      ∃ header, index ≠ 0 ∧ pool[index]? = some header ∧ tag header = 1 ∧ index = result := by
+  simp [utf8, taggedEntry_eq_some, and_assoc]
+
+theorem indirectUTF8_eq_some (pool : Array UInt64) (index result : Nat) (expectedTag : UInt8) :
+    indirectUTF8 pool index expectedTag = some result ↔
+      ∃ header, taggedEntry pool index expectedTag = some header ∧
+        utf8 pool (firstIndex header) = some result := by
+  exact Option.bind_eq_some_iff
+
+theorem member_eq_some (pool : Array UInt64) (index : Nat) (result : Member) :
+    member pool index = some result ↔
+      ∃ reference nameAndType, entry pool index = some reference ∧ memberTag (tag reference) = true ∧
+        indirectUTF8 pool (firstIndex reference) 7 = some result.owner ∧
+        taggedEntry pool (secondIndex reference) 12 = some nameAndType ∧
+        utf8 pool (firstIndex nameAndType) = some result.name ∧
+        utf8 pool (secondIndex nameAndType) = some result.descriptor := by
+  unfold member
+  rw [show (entry pool index >>= _) = (entry pool index).bind _ from rfl, Option.bind_eq_some_iff]
+  refine exists_congr fun reference => ?_
+  by_cases accepted : memberTag (tag reference) = true
+  · cases result
+    simp [accepted, Option.bind_eq_some_iff, and_left_comm]
+  · simp [Bool.eq_false_iff.mpr accepted]
+
+end ParserProofs.JVMRawConstantPool
+end
+
+section
 namespace ParserProofs.JVMReifiedBody
 
 private def byte (code : Array UInt64) (pc : Nat) : Option Nat := do
@@ -463,3 +891,4 @@ theorem rejectsExactlyPlainParameterOrMissingArrayArgument (shape : Shape) :
   cases shape <;> simp [decide]
 
 end ParserProofs.JVMReifiedType
+end
