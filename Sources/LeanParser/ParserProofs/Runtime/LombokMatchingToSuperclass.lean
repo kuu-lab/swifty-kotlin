@@ -1,5 +1,10 @@
 import ParserProofs.LombokSignatureSelection
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
 namespace ParserProofs.Runtime.LombokMatchingCallable
 
 open ParserProofs.LombokSignatureSelection
@@ -18,7 +23,7 @@ structure ScanInput where
 structure ScanResult where
   indexPlusOne : UInt64
 
--- @describe word
+-- @describe word ParserProofs.Runtime.LombokMatchingCallable.run
 def run (input : ScanInput) : ScanResult :=
   if input.candidates.size % 3 != 0 then ⟨missingWord⟩
   else
@@ -34,3 +39,24 @@ def run (input : ScanInput) : ScanResult :=
 
 
 end ParserProofs.Runtime.LombokMatchingCallable
+end
+
+section
+namespace ParserProofs.Runtime.LombokSuperclass
+
+open ParserProofs.LombokSignatureSelection
+
+structure ScanInput where
+  kinds : Array UInt64
+
+structure ScanResult where
+  indexPlusOne : UInt64
+
+-- @describe word ParserProofs.Runtime.LombokSuperclass.run
+def run (input : ScanInput) : ScanResult :=
+  let selected := firstSuperclass (input.kinds.toList.map Kind.fromCode)
+  ⟨selected.elim 0 (fun index => UInt64.ofNat (index + 1))⟩
+
+
+end ParserProofs.Runtime.LombokSuperclass
+end
