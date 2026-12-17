@@ -387,15 +387,10 @@ private external fun __kk_uuid_fromLongs(mostSignificantBits: Long, leastSignifi
 @KsSymbolName("__kk_uuid_lexicalOrder")
 private external fun __kk_uuid_lexicalOrder(): Comparator<Uuid>
 
-// java.util.UUID interop needs a native bridge to read a foreign UUID
-// representation; every other kotlin.uuid extension below is pure Kotlin
-// built on top of Uuid's own mostSignificantBits/leastSignificantBits/fromLongs.
-@KsSymbolName("__kk_uuid_toKotlinUuid")
-private external fun __kk_uuid_toKotlinUuid(receiver: java.util.UUID): Uuid
-
 @SinceKotlin("2.4")
 @WasExperimental(ExperimentalUuidApi::class)
-public fun java.util.UUID.toKotlinUuid(): Uuid = __kk_uuid_toKotlinUuid(this)
+public fun java.util.UUID.toKotlinUuid(): Uuid =
+    Uuid.fromLongs(getMostSignificantBits(), getLeastSignificantBits())
 
 @SinceKotlin("2.4")
 @WasExperimental(ExperimentalUuidApi::class)

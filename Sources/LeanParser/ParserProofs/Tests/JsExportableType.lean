@@ -1,4 +1,4 @@
-import ParserProofs.JsExportableType
+import ParserProofs.JsExportableToFile
 
 namespace ParserProofs.Tests.JsExportableType
 
@@ -19,6 +19,6 @@ private def nestedArrayEdges := [0, 1]
 private def nestedArrayBytes :=
   (nestedArrayNodes.map encodeNode).flatten ++ (nestedArrayEdges.map encodeEdge).flatten
 
-example : isExportable nestedArrayBytes 3 2 = true := by native_decide
+example : isExportable nestedArrayBytes 3 2 = true := by decide
 
 end ParserProofs.Tests.JsExportableType

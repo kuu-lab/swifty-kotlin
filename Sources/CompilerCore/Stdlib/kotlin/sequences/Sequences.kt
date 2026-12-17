@@ -1,18 +1,9 @@
 package kotlin.sequences
 
 public fun <T> Iterable<T>.asSequence(): Sequence<T> {
-    val list = this.toList()
+    val source = this
     return object : Sequence<T> {
-        override fun iterator(): Iterator<T> = object : Iterator<T> {
-            var index = 0
-            override fun hasNext(): Boolean = index < list.size
-            override fun next(): T {
-                if (index >= list.size) throw NoSuchElementException()
-                val result = list[index]
-                index = index + 1
-                return result
-            }
-        }
+        override fun iterator(): Iterator<T> = source.iterator()
     }
 }
 

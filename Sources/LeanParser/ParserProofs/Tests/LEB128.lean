@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.LEB128Signed
-import ParserProofs.Runtime.LEB128Unsigned
+import ParserProofs.Runtime.LEB128SignedToUnsigned
 
 namespace ParserProofs.LEB128
 
@@ -85,32 +84,32 @@ theorem signed_binding_terminal_sign (bits : UInt64) :
     64 ≤ (signedBytes (LEB128Signed.run ⟨bits⟩)).getLast?.getD 0 ↔ bits.toInt64.toInt < 0 := by
   rw [signed_binding_bytes, terminal_byte_sign]
 
-example : unsignedBytes (LEB128Unsigned.run ⟨0⟩) = [0] := by native_decide
+example : unsignedBytes (LEB128Unsigned.run ⟨0⟩) = [0] := by decide +kernel
 example : unsignedBytes (LEB128Unsigned.run ⟨UInt64.ofNat (2^64 - 1)⟩) =
-    [255, 255, 255, 255, 255, 255, 255, 255, 255, 1] := by native_decide
+    [255, 255, 255, 255, 255, 255, 255, 255, 255, 1] := by decide +kernel
 example : signedBytes (LEB128Signed.run ⟨Int64.minValue.toUInt64⟩) =
-    [128, 128, 128, 128, 128, 128, 128, 128, 128, 127] := by native_decide
+    [128, 128, 128, 128, 128, 128, 128, 128, 128, 127] := by decide +kernel
 example : signedBytes (LEB128Signed.run ⟨Int64.maxValue.toUInt64⟩) =
-    [255, 255, 255, 255, 255, 255, 255, 255, 255, 0] := by native_decide
+    [255, 255, 255, 255, 255, 255, 255, 255, 255, 0] := by decide +kernel
 
-example : encodeUnsigned 0 = [0] := by native_decide
-example : encodeUnsigned 127 = [127] := by native_decide
-example : encodeUnsigned 128 = [128, 1] := by native_decide
-example : encodeUnsigned 16383 = [255, 127] := by native_decide
-example : encodeUnsigned 16384 = [128, 128, 1] := by native_decide
-example : encodeUnsigned (2^64 - 1) = [255, 255, 255, 255, 255, 255, 255, 255, 255, 1] := by native_decide
+example : encodeUnsigned 0 = [0] := by decide +kernel
+example : encodeUnsigned 127 = [127] := by decide +kernel
+example : encodeUnsigned 128 = [128, 1] := by decide +kernel
+example : encodeUnsigned 16383 = [255, 127] := by decide +kernel
+example : encodeUnsigned 16384 = [128, 128, 1] := by decide +kernel
+example : encodeUnsigned (2^64 - 1) = [255, 255, 255, 255, 255, 255, 255, 255, 255, 1] := by decide +kernel
 
-example : encodeSigned 0 = [0] := by native_decide
-example : encodeSigned (-1) = [127] := by native_decide
-example : encodeSigned 63 = [63] := by native_decide
-example : encodeSigned 64 = [192, 0] := by native_decide
-example : encodeSigned (-64) = [64] := by native_decide
-example : encodeSigned (-65) = [191, 127] := by native_decide
-example : encodeSigned 127 = [255, 0] := by native_decide
-example : encodeSigned 128 = [128, 1] := by native_decide
-example : encodeSigned (-128) = [128, 127] := by native_decide
-example : encodeSigned (-129) = [255, 126] := by native_decide
-example : encodeSigned (2^63 - 1) = [255, 255, 255, 255, 255, 255, 255, 255, 255, 0] := by native_decide
-example : encodeSigned (-(2^63)) = [128, 128, 128, 128, 128, 128, 128, 128, 128, 127] := by native_decide
+example : encodeSigned 0 = [0] := by decide +kernel
+example : encodeSigned (-1) = [127] := by decide +kernel
+example : encodeSigned 63 = [63] := by decide +kernel
+example : encodeSigned 64 = [192, 0] := by decide +kernel
+example : encodeSigned (-64) = [64] := by decide +kernel
+example : encodeSigned (-65) = [191, 127] := by decide +kernel
+example : encodeSigned 127 = [255, 0] := by decide +kernel
+example : encodeSigned 128 = [128, 1] := by decide +kernel
+example : encodeSigned (-128) = [128, 127] := by decide +kernel
+example : encodeSigned (-129) = [255, 126] := by decide +kernel
+example : encodeSigned (2^63 - 1) = [255, 255, 255, 255, 255, 255, 255, 255, 255, 0] := by decide +kernel
+example : encodeSigned (-(2^63)) = [128, 128, 128, 128, 128, 128, 128, 128, 128, 127] := by decide +kernel
 
 end ParserProofs.LEB128
