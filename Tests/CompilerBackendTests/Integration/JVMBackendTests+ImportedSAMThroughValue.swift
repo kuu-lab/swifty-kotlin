@@ -1,0 +1,112 @@
+#if canImport(Testing)
+@testable import CompilerCore
+import Foundation
+import Testing
+
+extension JVMBackendTests {
+    @Test
+    func importedKotlinSAMAcceptsNullReferenceArgument() throws {
+        let stdlib = try ownStdlibLibrary()
+        try withWorkspace { root in
+            try """
+            package fixture
+
+            class Entry(val name: String)
+            fun interface Listener {
+                fun onChange(current: Entry, previous: Entry?)
+            }
+            fun notify(listener: Listener) = listener.onChange(Entry("current"), null)
+            """.write(to: root.appendingPathComponent("Provider.kt"), atomically: true, encoding: .utf8)
+            let provider = try jvmTool("kotlinc", ["Provider.kt", "-d", "provider.jar"], root: root)
+            try #require(provider.exitCode == 0, "\(provider.stderr)")
+            let cp = [root.appendingPathComponent("provider.jar").path, stdlib.path]
+            let (app, exit, diagnostics) = try m22Build(
+                root: root, sources: [("Main.kt", """
+                import fixture.notify
+
+                fun main() = notify { current, previous ->
+                    println(current.name + "/" + (previous?.name ?: "missing"))
+                }
+                """)], name: "app.jar", classpath: cp
+            )
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let run = try java(["-Xverify:all", "-cp", ([app.path] + cp).joined(separator: ":"), "MainKt"])
+            #expect(run.exitCode == 0, "\(run.stderr)")
+            #expect(run.stdout == "current/missing\n")
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func importedFlowMemberAndSuspendSamKeepTheirTypeArguments() throws {
+        let library = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let flow = """
+            package kotlinx.coroutines.flow
+            fun interface FlowCollector<in T> { suspend fun emit(value: T) }
+            interface Flow<out T> { suspend fun collect(collector: FlowCollector<T>) }
+            """
+            let model = """
+            package fixture
+            import kotlinx.coroutines.flow.Flow
+            import kotlinx.coroutines.flow.FlowCollector
+            data class Entry(val title: String)
+            class Provider {
+                fun results(): Flow<Entry> = object : Flow<Entry> {
+                    override suspend fun collect(collector: FlowCollector<Entry>) = collector.emit(Entry("flow"))
+                }
+            }
+            """
+            try flow.write(to: root.appendingPathComponent("Flow.kt"), atomically: true, encoding: .utf8)
+            try model.write(to: root.appendingPathComponent("Model.kt"), atomically: true, encoding: .utf8)
+            let dependency = root.appendingPathComponent("dependency.jar").path
+            let compiled = try jvmTool("kotlinc", ["Flow.kt", "Model.kt", "-d", dependency], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+            let classpath = [dependency, library.path]
+            let source = """
+            import fixture.Provider
+            suspend fun main() {
+                Provider().results().collect { entry -> println(entry.title) }
+            }
+            """
+            try assertJVMAppOutput(root: root, sources: [("Main.kt", source)], classpath: classpath, expected: "flow\n")
+        }
+    }
+}
+
+extension JVMBackendTests {
+    @Test
+    func kotlinConsumersLinkToExportsUsingImportedValueClasses() throws {
+        let stdlib = try ownStdlibLibrary()
+        try withWorkspace { root in
+            let dependency = "package api\n@JvmInline value class ItemId(val value: String)"
+            try dependency.write(to: root.appendingPathComponent("Dependency.kt"), atomically: true, encoding: .utf8)
+            let library = root.appendingPathComponent("dependency.jar")
+            let compiled = try jvmTool("kotlinc", ["Dependency.kt", "-d", library.path], root: root)
+            try #require(compiled.exitCode == 0, "\(compiled.stderr)")
+
+            let source = """
+            package consumer
+            import api.ItemId
+            fun ItemId.label(): String = "item " + value
+            fun echo(id: ItemId): ItemId = id
+            """
+            let (app, exit, diagnostics) = try m22Build(root: root, sources: [("Labels.kt", source)], name: "labels.jar", classpath: [library.path, stdlib.path])
+            try #require(exit == 0, "\(diagnostics.map(\.message))")
+            let caller = """
+            import api.ItemId
+            import consumer.echo
+            import consumer.label
+            fun main() { println(echo(ItemId("24")).label()) }
+            """
+            try caller.write(to: root.appendingPathComponent("Caller.kt"), atomically: true, encoding: .utf8)
+            let classpath = [app.path, library.path].joined(separator: ":")
+            let compiledCaller = try jvmTool("kotlinc", ["Caller.kt", "-classpath", classpath, "-d", "caller.jar"], root: root)
+            try #require(compiledCaller.exitCode == 0, "\(compiledCaller.stderr)")
+            let run = try java(["-Xverify:all", "-cp", [root.appendingPathComponent("caller.jar").path, classpath, stdlib.path].joined(separator: ":"), "CallerKt"])
+            #expect(run.stdout == "item 24\n")
+        }
+    }
+}
+#endif
