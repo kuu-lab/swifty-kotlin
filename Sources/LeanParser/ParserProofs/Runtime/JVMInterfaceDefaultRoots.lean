@@ -1,4 +1,4 @@
-import ParserProofs.JVMInterfaceDefaultForwarders
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMInterfaceDefaultRoots
 

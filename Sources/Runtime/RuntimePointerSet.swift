@@ -24,6 +24,36 @@ func runtimePointerSetMayContain(_ key: UInt) -> Bool {
         && key <= UInt(bitPattern: kkrt_atomic_word_load(runtimePointerSetUpperBound))
 }
 
+// Bumped by every successful `RuntimePointerSet.remove`; receiver caches that
+// recorded an older value must revalidate under the GC lock.
+nonisolated(unsafe) let runtimePointerSetRemovalEpoch: UnsafeMutablePointer<Int> = {
+    let cell = UnsafeMutablePointer<Int>.allocate(capacity: 1)
+    cell.initialize(to: 0)
+    return cell
+}()
+
+// Callers hold the GC lock, which serializes the load/store pairs. kk_alloc
+// heap allocations (GCState.heapObjects) must widen the bounds too:
+// runtimeRawMayBeManagedReference relies on them covering every address the
+// collector can treat as a child reference.
+@inline(__always)
+func runtimePointerSetWidenBounds(_ key: UInt) {
+    if key < UInt(bitPattern: kkrt_atomic_word_load(runtimePointerSetLowerBound)) {
+        kkrt_atomic_word_store(runtimePointerSetLowerBound, Int(bitPattern: key))
+    }
+    if key > UInt(bitPattern: kkrt_atomic_word_load(runtimePointerSetUpperBound)) {
+        kkrt_atomic_word_store(runtimePointerSetUpperBound, Int(bitPattern: key))
+    }
+}
+
+// `false` means `raw` was never a registered object pointer or managed heap
+// allocation (the bounds only widen), so storing or overwriting it cannot
+// change the collector's view of child references.
+@inline(__always)
+func runtimeRawMayBeManagedReference(_ raw: Int) -> Bool {
+    raw != 0 && runtimePointerSetMayContain(UInt(bitPattern: raw))
+}
+
 struct RuntimePointerSet {
     private static let emptySlot: UInt = 0
     private static let tombstoneSlot: UInt = 1
@@ -94,12 +124,7 @@ struct RuntimePointerSet {
         }
         slots[index] = key
         liveCount += 1
-        if key < UInt(bitPattern: kkrt_atomic_word_load(runtimePointerSetLowerBound)) {
-            kkrt_atomic_word_store(runtimePointerSetLowerBound, Int(bitPattern: key))
-        }
-        if key > UInt(bitPattern: kkrt_atomic_word_load(runtimePointerSetUpperBound)) {
-            kkrt_atomic_word_store(runtimePointerSetUpperBound, Int(bitPattern: key))
-        }
+        runtimePointerSetWidenBounds(key)
         return true
     }
 
@@ -122,6 +147,7 @@ struct RuntimePointerSet {
                 slots[index] = Self.tombstoneSlot
                 liveCount -= 1
                 tombstoneCount += 1
+                _ = kkrt_atomic_word_fetch_add(runtimePointerSetRemovalEpoch, 1)
                 return key
             }
             if slot == Self.emptySlot { return nil }

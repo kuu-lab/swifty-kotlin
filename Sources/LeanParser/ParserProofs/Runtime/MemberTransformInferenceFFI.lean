@@ -1,4 +1,4 @@
-import ParserProofs.MemberTransformInference
+import ParserProofs.MemberPropertyToTransform
 
 namespace ParserProofs.Runtime.MemberTransformInferenceFFI
 

@@ -221,7 +221,7 @@ theorem inapplicable_probe_requires_retry_and_excludes_members_instance :
     let state := ⟨[10], [20, 21], [30]⟩
     (afterProbePlan .inapplicable state).action = .retryNeeded ∧
       (afterProbePlan .inapplicable state).excluded = [30, 20, 21] := by
-  native_decide
+  simp [afterProbePlan, unionPreservingOrder]
 
 theorem outer_receiver_fallback_prefers_first_common_receiver_instance :
     let nearerOnly := CandidateFacts.mk 40 true false false true true [0b010]

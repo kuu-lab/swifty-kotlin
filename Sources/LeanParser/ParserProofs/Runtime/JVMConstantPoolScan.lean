@@ -1,4 +1,4 @@
-import ParserProofs.JVMConstantPoolScan
+import ParserProofs.JVMConstantToReified
 
 namespace ParserProofs.Runtime.JVMConstantPoolScan
 

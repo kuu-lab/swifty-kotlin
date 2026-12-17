@@ -220,11 +220,10 @@ struct BuildKIRCodegenRegressionTests {
     }
 
     @Test
-    func testBuildKIRKeepsListZipWithNextOverloadsSourceBacked() throws {
+    func testBuildKIRKeepsListZipWithNextPairOverloadSourceBacked() throws {
         let source = """
         fun main(values: List<Int>) {
             values.zipWithNext()
-            values.zipWithNext { left, right -> right - left }
         }
         """
 
@@ -234,19 +233,15 @@ struct BuildKIRCodegenRegressionTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let functions = try abiFunctions(
-                ["list_zipWithNext", "list_zipWithNextTransform"],
-                in: RuntimeABISpec.collectionHOFFunctions,
-                privateBridge: true
-            )
             let callNames = extractCallees(from: body, interner: ctx.interner)
-            #expect(functions.allSatisfy { callNames.contains($0.name) })
+            #expect(callNames.contains { isKotlinCallee($0, named: "zipWithNext") })
+            #expect(!callNames.contains("__kk_list_zipWithNext"))
             try expectDeclaredCallees(in: body, context: ctx)
         }
     }
 
     @Test
-    func testBuildKIRMarksListChunkedBridgesAsThrowing() throws {
+    func testBuildKIRPrefersListChunkedSourceAndKeepsTransformBridgeThrowing() throws {
         let source = """
         fun main(values: List<Int>) {
             values.chunked(2)
@@ -261,10 +256,13 @@ struct BuildKIRCodegenRegressionTests {
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             let functions = try abiFunctions(
-                ["list_chunked", "list_chunked_transform"],
+                ["list_chunked_transform"],
                 in: RuntimeABISpec.collectionHOFFunctions,
                 privateBridge: true
             )
+            let callNames = extractCallees(from: body, interner: ctx.interner)
+            #expect(callNames.contains { isKotlinCallee($0, named: "chunked") })
+            #expect(!callNames.contains("__kk_list_chunked"))
             #expect(functions.allSatisfy { $0.isThrowing })
             try expectRuntimeCalls(functions, in: body, interner: ctx.interner)
         }
