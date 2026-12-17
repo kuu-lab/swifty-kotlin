@@ -720,6 +720,7 @@ extension CallLowerer {
                 receiverExpr: receiverExpr,
                 calleeNameStr: calleeNameStr,
                 args: args,
+                chosenCallee: chosenBase64Callee,
                 sema: sema,
                 arena: arena,
                 interner: interner,

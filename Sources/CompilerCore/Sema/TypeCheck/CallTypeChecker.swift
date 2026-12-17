@@ -249,60 +249,6 @@ extension CallTypeChecker {
 }
 
 extension CallTypeChecker {
-    private static let jvmSequenceBuilderCandidateWidth = 9
-
-    private static func jvmSequenceBuilderWireValue(_ name: InternedString?) -> UInt64 {
-        guard let name else { return 0 }
-        return UInt64(UInt32(bitPattern: name.rawValue))
-    }
-
-    func jvmSequenceBuilderName(_ name: InternedString?, ctx: TypeInferenceContext, locals: LocalBindings) -> InternedString? {
-        let visible = name.map { ctx.filterByVisibility(ctx.cachedScopeLookup($0)).visible } ?? []
-        var words: [UInt64] = [UInt64(visible.count)]
-        words.reserveCapacity(1 + visible.count * Self.jvmSequenceBuilderCandidateWidth)
-        for candidate in visible {
-            let symbol = ctx.cachedSymbol(candidate)
-            let standard = symbol?.declSite.map {
-                driver.sourceManager?.origin(of: $0.start.file) == .residualStdlib
-            } == true
-            words.append(symbol == nil ? 0 : 1)
-            words.append(symbol?.kind == .function ? 1 : 0)
-            words.append(standard ? 1 : 0)
-            words.append(symbol?.flags.contains(.synthetic) == true ? 1 : 0)
-            words.append(Self.jvmSequenceBuilderWireValue(symbol?.name))
-            let fqName = symbol?.fqName ?? []
-            words.append(UInt64(fqName.count))
-            for index in 0 ..< 3 {
-                words.append(fqName.indices.contains(index) ? Self.jvmSequenceBuilderWireValue(fqName[index]) : 0)
-            }
-        }
-
-        let knownNames = KnownCompilerNames(interner: ctx.interner)
-        let result = requireLeanResult(LeanParser.jvmSequenceBuilderResolution(
-            words: words,
-            requiresResolvedLibraryCalls: ctx.sema.requiresResolvedLibraryCalls,
-            hasName: name != nil,
-            localShadowed: name.map { locals[$0] != nil } ?? false,
-            kotlin: Self.jvmSequenceBuilderWireValue(knownNames.kotlin),
-            sequences: Self.jvmSequenceBuilderWireValue(knownNames.sequences),
-            sequenceName: Self.jvmSequenceBuilderWireValue(knownNames.sequenceFn),
-            iteratorName: Self.jvmSequenceBuilderWireValue(knownNames.iterator)
-        ))
-        switch result.status {
-        case 0:
-            return nil
-        case 1:
-            guard let bits = UInt32(exactly: result.name) else {
-                preconditionFailure("Lean JVM sequence-builder result does not fit an interned name")
-            }
-            return InternedString(rawValue: Int32(bitPattern: bits))
-        default:
-            preconditionFailure("Lean JVM sequence-builder resolution rejected a malformed candidate matrix")
-        }
-    }
-}
-
-extension CallTypeChecker {
     func inferMemberCallExpr(
         _ id: ExprID, receiverID: ExprID, calleeName: InternedString,
         args: [CallArgument], range: SourceRange, ctx: TypeInferenceContext,
@@ -744,6 +690,33 @@ extension CallTypeChecker {
     }
 }
 
+private struct TypeQualifierPathNode {
+    enum Kind: UInt64 {
+        case name = 0
+        case member = 1
+        case call = 2
+    }
+
+    let word: UInt64
+    let name: InternedString?
+    let typeArgs: [TypeRefID]
+
+    init(
+        _ kind: Kind,
+        name: InternedString? = nil,
+        typeArgs: [TypeRefID] = [],
+        hasValueArguments: Bool = false,
+        marked: Bool = false
+    ) {
+        self.word = kind.rawValue
+            | (typeArgs.isEmpty ? 0 : 4)
+            | (hasValueArguments ? 8 : 0)
+            | (marked ? 16 : 0)
+        self.name = name
+        self.typeArgs = typeArgs
+    }
+}
+
 extension CallTypeChecker {
     func inferTypeQualifierCallExpr(
         _ id: ExprID,
@@ -754,45 +727,8 @@ extension CallTypeChecker {
         let ast = ctx.ast
         let sema = ctx.sema
 
-        var segments: [NamedTypeSegment] = []
-        var terminalExprID: ExprID?
-
-        func appendPath(from exprID: ExprID) -> Bool {
-            guard let expr = ast.arena.expr(exprID) else { return false }
-            switch expr {
-            case let .nameRef(name, _):
-                segments.append(NamedTypeSegment(name: name))
-                terminalExprID = exprID
-                return true
-            case let .memberCall(owner, name, segmentTypeArgs, segmentArgs, _):
-                guard segmentArgs.isEmpty, !ast.arena.isExplicitCall(exprID),
-                      appendPath(from: owner)
-                else { return false }
-                segments.append(NamedTypeSegment(name: name, args: segmentTypeArgs.map { TypeArgRef.invariant($0) }))
-                return true
-            case let .call(callee, callTypeArgs, callArgs, _):
-                guard callArgs.isEmpty, ast.arena.isTypeQualifierCall(exprID),
-                      appendPath(from: callee)
-                else { return false }
-                guard let last = segments.popLast() else { return false }
-                segments.append(NamedTypeSegment(
-                    name: last.name,
-                    args: last.args + callTypeArgs.map { TypeArgRef.invariant($0) }
-                ))
-                return true
-            default:
-                return false
-            }
-        }
-
-        guard appendPath(from: calleeID), !segments.isEmpty else { return nil }
-
-        let typeRef: TypeRef = if segments.dropLast().contains(where: { !$0.args.isEmpty }) {
-            .qualifiedNamed(segments: segments, nullable: false)
-        } else {
-            .named(path: segments.map(\.name), args: segments.last?.args ?? [], nullable: false)
-        }
-        let typeRefID = ast.arena.appendTypeRef(typeRef)
+        guard let path = planTypeQualifierPath(from: calleeID, arena: ast.arena) else { return nil }
+        let typeRefID = ast.arena.appendTypeRef(path.typeRef)
         let resolved = driver.helpers.resolveTypeRef(
             typeRefID,
             ast: ast,
@@ -807,12 +743,55 @@ extension CallTypeChecker {
             return nil
         }
         sema.bindings.bindIdentifier(id, symbol: nominal)
-        if let terminalExprID {
-            sema.bindings.bindIdentifier(terminalExprID, symbol: nominal)
-            sema.bindings.bindExprType(terminalExprID, type: resolved)
-        }
+        sema.bindings.bindIdentifier(path.root, symbol: nominal)
+        sema.bindings.bindExprType(path.root, type: resolved)
         sema.bindings.bindExprType(id, type: resolved)
         return resolved
+    }
+
+    private func planTypeQualifierPath(from calleeID: ExprID, arena: ASTArena) -> (typeRef: TypeRef, root: ExprID)? {
+        var nodes: [TypeQualifierPathNode] = []
+        var exprID = calleeID
+        collect: while let expr = arena.expr(exprID) {
+            switch expr {
+            case let .nameRef(name, _):
+                nodes.append(TypeQualifierPathNode(.name, name: name))
+                break collect
+            case let .memberCall(owner, name, typeArgs, args, _):
+                nodes.append(TypeQualifierPathNode(
+                    .member, name: name, typeArgs: typeArgs, hasValueArguments: !args.isEmpty,
+                    marked: arena.isExplicitCall(exprID)
+                ))
+                exprID = owner
+            case let .call(callee, typeArgs, args, _):
+                nodes.append(TypeQualifierPathNode(
+                    .call, typeArgs: typeArgs, hasValueArguments: !args.isEmpty,
+                    marked: arena.isTypeQualifierCall(exprID)
+                ))
+                exprID = callee
+            default:
+                break collect
+            }
+        }
+        nodes.reverse()
+
+        let plan = requireLeanResult(LeanParser.runScan(
+            TypeQualifierCallPathInput(steps: nodes.map(\.word))
+        ))
+        guard plan.accepted else { return nil }
+
+        let boundaries = plan.segmentStarts.map { Int($0) } + [nodes.count]
+        let segments = zip(boundaries, boundaries.dropFirst()).map { start, end in
+            let name = requireLeanResult(nodes[start].name)
+            let args = nodes[start ..< end].flatMap(\.typeArgs).map(TypeArgRef.invariant)
+            return NamedTypeSegment(name: name, args: args)
+        }
+        let typeRef: TypeRef = if plan.isQualified {
+            .qualifiedNamed(segments: segments, nullable: false)
+        } else {
+            .named(path: segments.map(\.name), args: requireLeanResult(segments.last).args, nullable: false)
+        }
+        return (typeRef, exprID)
     }
 }
 

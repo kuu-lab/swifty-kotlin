@@ -1,4 +1,4 @@
-import ParserProofs.JVMRawConstantPool
+import ParserProofs.JVMConstantToReified
 
 namespace ParserProofs.Runtime.JVMRawConstantPoolPlan
 
