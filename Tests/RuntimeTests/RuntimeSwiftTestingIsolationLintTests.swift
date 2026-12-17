@@ -17,11 +17,12 @@ import Testing
 @Suite
 struct RuntimeSwiftTestingIsolationLintTests {
     private static let forbiddenABIOperations = [
-        "_runtime_force_reset",
         "_system_gc",
         "_gc_collect",
         "_gc_schedule",
     ]
+
+    private static let runtimeForceResetName = "kk_runtime_force_reset"
 
     // Split so this file's own source never matches the marker.
     private static let swiftTestingMarker = "canImport(" + "Testing)"
@@ -32,8 +33,8 @@ struct RuntimeSwiftTestingIsolationLintTests {
             let specs = RuntimeABISpec.allFunctions.filter { $0.name.hasSuffix(operation) }
             try #require(specs.count == 1, "Expected one runtime ABI declaration for \(operation)")
             return specs[0].name
-        }
-        let forceReset = try #require(forbiddenCalls.first { $0.hasSuffix("_runtime_force_reset") })
+        } + [Self.runtimeForceResetName]
+        let forceReset = Self.runtimeForceResetName
         // Internal reset helpers are not ABI exports; derive their common prefix
         // from the public reset entry point instead of pinning each helper name.
         let resetPrefix = String(forceReset.dropLast("force_reset".count)) + "reset_"
