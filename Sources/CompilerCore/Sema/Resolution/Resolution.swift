@@ -1222,7 +1222,10 @@ extension OverloadResolver {
                 + signature.contextParameterTypes
                 + (signature.receiverType.map { [$0] } ?? [])
             for (index, typeParamSymbol) in signature.typeParameterSymbols.enumerated() {
-                guard let typeVariable = typeVarBySymbol[typeParamSymbol],
+                // Discarding the value is not type evidence. A reified parameter
+                // still affects generated code, so it cannot default to a bound.
+                guard !signature.reifiedTypeParameterIndices.contains(index),
+                      let typeVariable = typeVarBySymbol[typeParamSymbol],
                       explicitTypeSubstitution[typeVariable] == nil,
                       containsTypeVariable(
                           signature.returnType,

@@ -1,4 +1,4 @@
-import ParserProofs.SnapshotTypeReference
+import ParserProofs.SnapshotLambdaToType
 
 set_option warningAsError true
 

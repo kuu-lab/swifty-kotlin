@@ -339,24 +339,37 @@ final class WasmModuleContext {
         argumentCount: Int,
         argumentTypes: [TypeID?]
     ) -> CalleeResolution? {
-        guard name.hasPrefix("kk_fn_"),
-              symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true,
-              let inner = Self.demangleKkFnName(name),
-              !inner.hasPrefix("__")
-        else { return nil }
-        if let index = helperIndexByName["\(name)/\(argumentCount)"] {
-            return .emittedHelper(index)
-        }
-        if let helper = stdlibIntrinsicName(symbol: symbol, argumentCount: argumentCount) {
-            return .emittedHelper(emittedHelperIndex(for: helper, argumentCount: argumentCount))
-        }
-        if let helper = stdlibShimName(for: name, argumentTypes: argumentTypes)
-            ?? stdlibShimName(for: inner, argumentTypes: argumentTypes)
-        {
-            return .emittedHelper(emittedHelperIndex(for: helper, argumentCount: argumentCount))
-        }
-        if let thunk = memberThunkInfo(for: symbol) {
-            return .emittedHelper(emittedHelperIndex(for: thunk.helper, argumentCount: thunk.arity))
+        let hasLinkPrefix = name.hasPrefix("kk_fn_")
+        let isImportedLibrary = hasLinkPrefix && symbols?.symbol(symbol)?.flags.contains(.importedLibrary) == true
+        let inner = isImportedLibrary ? Self.demangleKkFnName(name) : nil
+        let probes = LeanWasmMaterializedShim.probes(
+            hasLinkPrefix: hasLinkPrefix,
+            isImportedLibrary: isImportedLibrary,
+            innerName: inner
+        )
+        for probe in probes {
+            let candidate: (helper: String, arity: Int)?
+            switch probe {
+            case .existingHelper:
+                if let index = helperIndexByName["\(name)/\(argumentCount)"] {
+                    return .emittedHelper(index)
+                }
+                continue
+            case .stdlibIntrinsic:
+                candidate = stdlibIntrinsicName(symbol: symbol, argumentCount: argumentCount)
+                    .map { ($0, argumentCount) }
+            case .linkNameShim:
+                candidate = stdlibShimName(for: name, argumentTypes: argumentTypes)
+                    .map { ($0, argumentCount) }
+            case .innerNameShim:
+                candidate = inner.flatMap { stdlibShimName(for: $0, argumentTypes: argumentTypes) }
+                    .map { ($0, argumentCount) }
+            case .memberThunk:
+                candidate = memberThunkInfo(for: symbol).map { ($0.helper, $0.arity) }
+            }
+            if let candidate {
+                return .emittedHelper(emittedHelperIndex(for: candidate.helper, argumentCount: candidate.arity))
+            }
         }
         return nil
     }
@@ -383,6 +396,17 @@ final class WasmModuleContext {
     /// defaulted slots carry their real default values, so the helpers can
     /// ignore the trailing mask.
     private func stdlibShimName(for name: String, argumentTypes: [TypeID?]) -> String? {
+        func receiverShim() -> String? {
+            guard let receiver = argumentTypes.first, let receiver,
+                  let types, case let .classType(owner) = types.kind(of: receiver),
+                  let symbol = symbols?.symbol(owner.classSymbol)
+            else { return nil }
+            return selectWasmReceiverShimWithLean(
+                owner: symbol.fqName.map { interner.resolve($0) },
+                member: name,
+                argumentCount: argumentTypes.count
+            )
+        }
         func isChar(_ index: Int) -> Bool {
             guard index < argumentTypes.count, let t = argumentTypes[index],
                   let types, case .primitive(.char, _) = types.kind(of: t)
@@ -391,48 +415,10 @@ final class WasmModuleContext {
         }
         switch name {
         case "getValue", "get", "value", "isInitialized":
-            // `Lazy.getValue` (lazy delegation) and the `value`/`isInitialized`
-            // accessors — receiver must be a Lazy class; Map.get and other
-            // same-named members stay unrouted.
-            guard argumentTypes.count == (name == "getValue" ? 3 : 1),
-                  let recv = argumentTypes.first, let t = recv,
-                  let types, case let .classType(ct) = types.kind(of: t),
-                  let recvSym = symbols?.symbol(ct.classSymbol)
-            else { return nil }
-            let knownNames = KnownCompilerNames(interner: interner)
-            guard recvSym.fqName.count == 2, recvSym.fqName[0] == knownNames.kotlin,
-                  ["Lazy", "LazyImpl", "SynchronizedLazyImpl", "UnsafeLazyImpl"]
-                      .contains(interner.resolve(recvSym.fqName[1]))
-            else { return nil }
-            return name == "isInitialized"
-                ? "kk_lazy_is_initialized"
-                : "kk_lazy_get_value"
+            return receiverShim()
         case "isSuccess", "isFailure", "getOrNull", "exceptionOrNull", "getOrThrow",
              "getOrDefault", "equals":
-            // `kotlin.Result` members — the box carries
-            // {isSuccess@16, value@24, exception@32}.
-            guard let recv = argumentTypes.first, let t = recv,
-                  let types, case let .classType(ct) = types.kind(of: t),
-                  let recvSym = symbols?.symbol(ct.classSymbol)
-            else { return nil }
-            guard recvSym.fqName == KnownCompilerNames(interner: interner).kotlinResultFQName else { return nil }
-            switch name {
-            case "isSuccess", "isFailure", "getOrNull", "exceptionOrNull", "getOrThrow":
-                guard argumentTypes.count == 1 else { return nil }
-                switch name {
-                case "isSuccess": return "kk_runtime_result_is_success"
-                case "isFailure": return "kk_runtime_result_is_failure"
-                case "getOrNull": return "kk_runtime_result_value_or_null"
-                case "exceptionOrNull": return "kk_runtime_result_exception_or_null"
-                default: return "kk_runtime_result_get_or_throw"
-                }
-            case "getOrDefault":
-                return argumentTypes.count == 2
-                    ? "kk_runtime_result_get_or_default" : nil
-            default:
-                return argumentTypes.count == 2
-                    ? "kk_runtime_result_equals" : nil
-            }
+            return receiverShim()
         case "lazyOf":
             return argumentTypes.count == 1 ? "kk_lazy_of" : nil
         default:

@@ -1,4 +1,4 @@
-import ParserProofs.CollectionHOFRewritePlan
+import ParserProofs.CollectionCallToMember
 
 namespace ParserProofs.Runtime.CollectionHOFRewrite
 

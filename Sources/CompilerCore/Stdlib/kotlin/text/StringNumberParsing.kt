@@ -21,12 +21,6 @@ private external fun __kk_string_toBigDecimal(str: String): BigDecimal
 @KsSymbolName("__kk_string_toBigDecimalOrNull")
 private external fun __kk_string_toBigDecimalOrNull(str: String): BigDecimal?
 
-@KsSymbolName("__kk_string_toLong_radix")
-private external fun __kk_string_toLong_radix(str: String, radix: Int): Long
-
-@KsSymbolName("__kk_string_toLongOrNull_radix")
-private external fun __kk_string_toLongOrNull_radix(str: String, radix: Int): Long?
-
 @KsSymbolName("__kk_string_toUIntOrNull_radix")
 private external fun __kk_string_toUIntOrNull_radix(str: String, radix: Int): UInt?
 
@@ -93,18 +87,6 @@ private fun parseSignedInt(input: CharSequence, radix: Int): Int? {
         index++
     }
     return if (negative) result else -result
-}
-
-public fun String.toLong(): Long = toLong(10)
-
-public fun String.toLong(radix: Int): Long {
-    return __kk_string_toLong_radix(this, radix)
-}
-
-public fun String.toLongOrNull(): Long? = toLongOrNull(10)
-
-public fun String.toLongOrNull(radix: Int): Long? {
-    return __kk_string_toLongOrNull_radix(this, radix)
 }
 
 public fun String.toShort(): Short = toShort(10)
