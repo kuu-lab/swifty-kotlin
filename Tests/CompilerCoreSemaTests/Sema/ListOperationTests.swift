@@ -39,7 +39,7 @@ struct ListOfExpectedTypeTests {
                 .replacingOccurrences(of: "take", with: "take\(index)") + "\n"
             ranges.append(start..<source.utf8.count)
         }
-        let ctx = try semaContext(from: source, expecting: [.anySeverity("KSWIFTK-SEMA-0002", atLeast: true)], includeStdlib: true)
+        let ctx = try semaContext(from: source, expecting: [.error(count: invalidSources.count, atLeast: true)], includeStdlib: true)
         let errors = ctx.errorDiagnostics
         for (input, range) in zip(invalidSources, ranges) {
             #expect(errors.contains {
