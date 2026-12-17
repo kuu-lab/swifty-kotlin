@@ -130,6 +130,18 @@ public infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> {
     return result
 }
 
+public infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> {
+    val result = toMutableSet()
+    for (element in other) result.add(element)
+    return result
+}
+
+public infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> {
+    val result = toMutableSet()
+    for (element in other) result.remove(element)
+    return result
+}
+
 public fun <T> Iterable<T>.distinct(): List<T> = this.toMutableSet().toList()
 private fun <T> reverseInPlace(list: MutableList<T>) {
     var left = 0
@@ -278,6 +290,26 @@ public inline fun <T> Iterable<T>.firstOrNull(predicate: (T) -> Boolean): T? {
     for (element in this) if (predicate(element)) return element
     return null
 }
+
+public inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+    var last: T? = null
+    for (element in this) if (predicate(element)) last = element
+    return last
+}
+
+public inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+    var index = this.size - 1
+    while (index >= 0) {
+        val element = this[index]
+        if (predicate(element)) return element
+        index--
+    }
+    return null
+}
+
+public inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
+
+public inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? = lastOrNull(predicate)
 
 public fun <T> List<T>.getOrNull(index: Int): T? = if (index >= 0 && index < size) this[index] else null
 

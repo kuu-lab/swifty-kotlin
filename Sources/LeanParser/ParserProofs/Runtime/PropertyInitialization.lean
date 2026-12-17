@@ -1,4 +1,4 @@
-import ParserProofs.PropertyInitialization
+import ParserProofs.PropertyAccessorToStub
 
 namespace ParserProofs.Runtime.PropertyInitialization
 

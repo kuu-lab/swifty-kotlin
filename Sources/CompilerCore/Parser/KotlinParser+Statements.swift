@@ -381,13 +381,36 @@ extension KotlinParser {
         stopBeforeTopLevelComma: Bool
     ) -> Int? {
         let cap = 4096
-        var input: [UInt64] = [0, 0]
+        var flags: UInt64 = 0
+        if inBlock { flags |= 1 }
+        if stopBeforeElse { flags |= 2 }
+        if stopBeforeCatchFinally { flags |= 4 }
+        if stopBeforeTopLevelComma { flags |= 8 }
+        var input: [UInt64] = [0, flags]
         var flatTokens: [Token] = []
         var count = 0
+        var window = 16
+        var depth = BracketDepth()
+        var stoppedAtUnsupportedToken = false
+
+        func scanPrefix() -> Int? {
+            input[0] = UInt64(count)
+            guard let consumed = LeanParser.inlineBodyScan(input), consumed <= UInt64(count) else { return nil }
+            return Int(consumed)
+        }
+
         while count < cap {
             let token = stream.peek(count)
             if token.kind == .eof { break }
-            flatTokens.append(token)
+            // A full CST scan is needed if one of these tokens is consumed.
+            // An earlier boundary wholly inside the prefix is still exact.
+            if (inBlock && depth.isTopLevel && token.kind == .symbol(.lBrace))
+                || token.kind == .keyword(.when) || token.kind == .softKeyword(.context)
+            {
+                stoppedAtUnsupportedToken = true
+                break
+            }
+
             var word = inlineBodyScanClassBits(of: token.kind)
             switch token.kind {
             case .keyword(.else): word |= 16
@@ -396,52 +419,50 @@ extension KotlinParser {
             }
             if token.kind == .symbol(.comma) { word |= 64 }
             if token.kind == .symbol(.semicolon) { word |= 128 }
-            let labelStart = LeanParser.isLabelStart(self, atOffset: count)
-            let stops = !labelStart && LeanParser.shouldStopStatementBefore(
-                token,
-                inBlock: inBlock,
-                hasLeadingNewline: hasLeadingNewline(token),
-                diagnostics: diagnostics
-            )
-            if stops { word |= 256 }
-            if hasLeadingNewline(token) { word |= 512 }
-            if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) { word |= 1024 }
-            if case .symbol = token.kind,
-               LeanParser.continuesExpressionBeforeNewline(token, diagnostics: diagnostics)
-            {
-                word |= 2048
+            let leadingNewline = hasLeadingNewline(token)
+            if leadingNewline { word |= 512 }
+
+            // Lean only reads these boundary facts outside delimiter/template
+            // groups. The local depth mirrors ibsCls/IBSState.track; it does not
+            // make any statement-boundary decisions.
+            if depth.isTopLevel && depth.template == 0 {
+                if LeanParser.shouldStopStatementBefore(
+                    token, inBlock: inBlock, hasLeadingNewline: leadingNewline, diagnostics: diagnostics
+                ), !token.kind.isLabelName || !LeanParser.isLabelStart(self, atOffset: count) {
+                    word |= 256
+                }
+                if leadingNewline && count > 0 {
+                    if inBlock {
+                        if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) {
+                            word |= 1024
+                        }
+                    } else if case .symbol = token.kind,
+                              LeanParser.continuesExpressionBeforeNewline(token, diagnostics: diagnostics)
+                    {
+                        word |= 2048
+                    } else if Self.endsWithPendingInfixOperator(flatTokens, diagnostics: diagnostics) {
+                        word |= 16384
+                    }
+                }
             }
-            if LeanParser.isAnonymousFunctionExpressionStart(self, at: count) { word |= 4096 }
+            // The context-clause bit is unset on this fast path; anonymous
+            // function-start is therefore never consulted by the Lean scan.
+            flatTokens.append(token)
+            depth.track(token.kind)
             input.append(UInt64(word))
             count += 1
-        }
-        if count >= cap { return nil }
-        // Pending-infix oracle: exact without top-level blocks because the
-        // flat stream prefix then equals the consumed children tokens.
-        for index in 0 ..< count {
-            if Self.endsWithPendingInfixOperator(flatTokens[0 ..< index], diagnostics: diagnostics) {
-                input[2 + index] |= 16384
+
+            // A strict stop is independent of any token beyond this window.
+            // Consuming the whole prefix is inconclusive: the last token
+            // may have stopped only because the supplied input ended.
+            if count == window {
+                guard let consumed = scanPrefix() else { return nil }
+                if consumed < count { return consumed }
+                window *= 2
             }
         }
-        var flags: UInt64 = 0
-        if inBlock { flags |= 1 }
-        if stopBeforeElse { flags |= 2 }
-        if stopBeforeCatchFinally { flags |= 4 }
-        if stopBeforeTopLevelComma { flags |= 8 }
-        input[0] = UInt64(count)
-        input[1] = flags
-        guard let consumed = LeanParser.inlineBodyScan(input), consumed <= UInt64(count) else { return nil }
-        // Conservative exactness check over the consumed region: fall back
-        // when oracle bits could diverge from real-children evaluation.
-        var checkDepth = BracketDepth()
-        for index in 0 ..< Int(consumed) {
-            let token = flatTokens[index]
-            if inBlock, checkDepth.isTopLevel, token.kind == .symbol(.lBrace) { return nil }
-            if token.kind == .keyword(.when) { return nil }
-            if token.kind == .softKeyword(.context) { return nil }
-            checkDepth.track(token.kind)
-        }
-        return Int(consumed)
+        guard count < cap, let consumed = scanPrefix() else { return nil }
+        return stoppedAtUnsupportedToken && consumed == count ? nil : consumed
     }
 
     func consumeInlineBody(

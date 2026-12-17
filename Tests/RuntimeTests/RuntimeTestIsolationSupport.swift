@@ -185,24 +185,42 @@ private func acquireSemaphores(
     )
 }
 
-/// Wait for runtime locks on a libdispatch worker instead of a cooperative
-/// Swift Concurrency thread. Blocking the cooperative pool here can deadlock
-/// when multiple Swift Testing cases contend for the same process-wide lock.
+// Do not enqueue every blocked waiter onto a global concurrent pool. Each
+// lock has one serial wait lane, so at most one worker per lock is blocked.
+// A holder can still schedule its reset (and tests can schedule work) on the
+// global pool while other isolation cases are queued.
+private let runtimeWaitLanes: [ObjectIdentifier: DispatchQueue] = Dictionary(uniqueKeysWithValues:
+    [gcSemaphore, metadataSemaphore, flowSemaphore, threadLocalSemaphore, delegateSemaphore]
+        .enumerated().map { index, semaphore in
+            (ObjectIdentifier(semaphore), DispatchQueue(label: "RuntimeTestIsolation.wait.\(index)", qos: .userInitiated))
+        }
+)
+private let testSemaphoreWaitLane = DispatchQueue(label: "RuntimeTestIsolation.wait.test", qos: .userInitiated)
+
 private func acquireSemaphores(
     _ semaphores: [DispatchSemaphore],
-    testName: String
+    testName: String,
+    timeout: DispatchTimeInterval = runtimeIsolationLockWaitTimeout,
+    testWaitLane: DispatchQueue? = nil
 ) async throws -> [DispatchSemaphore] {
-    try await withCheckedThrowingContinuation { continuation in
-        DispatchQueue.global(qos: .userInitiated).async {
-            do {
-                continuation.resume(
-                    returning: try acquireSemaphoresBlocking(semaphores, testName: testName)
-                )
-            } catch {
-                continuation.resume(throwing: error)
+    var acquired: [DispatchSemaphore] = []
+    for semaphore in semaphores {
+        let lane = testWaitLane ?? runtimeWaitLanes[ObjectIdentifier(semaphore)] ?? testSemaphoreWaitLane
+        // Count time queued on the lane as part of the existing wait timeout.
+        let deadline = DispatchTime.now() + timeout
+        let succeeded = await withCheckedContinuation { continuation in
+            lane.async {
+                continuation.resume(returning: DispatchTime.now() < deadline
+                    && semaphore.wait(timeout: deadline) == .success)
             }
         }
+        guard succeeded else {
+            releaseSemaphores(acquired)
+            throw RuntimeIsolationLockTimeoutError(testName: testName)
+        }
+        acquired.append(semaphore)
     }
+    return acquired
 }
 
 private func acquireSemaphoresBlocking(
@@ -272,6 +290,50 @@ func runtimeIsolationSemaphoreWaitRunsOffCooperativePool() async throws {
     )
     #expect(acquired.count == 1)
     releaseSemaphores(acquired)
+}
+
+@Test
+func runtimeIsolationAsyncWaitersCannotBlockGlobalUnblockWork() async throws {
+    let held = DispatchSemaphore(value: 0)
+    let lane = DispatchQueue(label: "RuntimeTestIsolation.stress", qos: .userInitiated)
+    try await withThrowingTaskGroup(of: Void.self) { group in
+        for _ in 0 ..< 512 {
+            group.addTask {
+                let acquired = try await acquireSemaphores(
+                    [held], testName: "async-wait-lane-stress", timeout: .seconds(3), testWaitLane: lane
+                )
+                releaseSemaphores(acquired)
+            }
+        }
+        try await Task.sleep(for: .milliseconds(100))
+        DispatchQueue.global(qos: .userInitiated).async {
+            held.signal()
+        }
+        try await group.waitForAll()
+    }
+}
+
+@Test
+func runtimeIsolationAsyncTimeoutReleasesPreviouslyAcquiredLocks() async {
+    let available = DispatchSemaphore(value: 1)
+    let held = DispatchSemaphore(value: 0)
+    let lane = DispatchQueue(label: "RuntimeTestIsolation.timeout", qos: .userInitiated)
+    do {
+        let acquired = try await acquireSemaphores(
+            [available, held], testName: "async-wait-lane-timeout", timeout: .milliseconds(50), testWaitLane: lane
+        )
+        releaseSemaphores(acquired)
+        Issue.record("Expected the second lock to time out")
+    } catch let error as RuntimeIsolationLockTimeoutError {
+        #expect(error.testName == "async-wait-lane-timeout")
+    } catch {
+        Issue.record("Unexpected error: \(error)")
+    }
+    let remaining = (try? acquireSemaphoresBlocking(
+        [available], testName: "async-wait-lane-postcondition", timeout: .nanoseconds(0)
+    )) ?? []
+    #expect(remaining.count == 1)
+    releaseSemaphores(remaining)
 }
 
 /// Thread-safe observer of the maximum number of holders inside a critical
