@@ -303,17 +303,6 @@ extension CallTypeChecker {
                 }
             }
 
-            if let resultType = inferSequenceScopeYieldAllImplicitReceiverCall(
-                id,
-                calleeName: calleeName,
-                args: args,
-                ctx: ctx,
-                locals: &locals,
-                explicitTypeArgs: explicitTypeArgs
-            ) {
-                return resultType
-            }
-
             var memberCandidates = driver.helpers.collectMemberFunctionCandidates(
                 named: calleeName,
                 receiverType: nonNullReceiver,

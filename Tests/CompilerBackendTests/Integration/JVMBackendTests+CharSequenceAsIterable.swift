@@ -12,9 +12,8 @@ extension JVMBackendTests {
             "false", "false", "[a, b]", "[a, b]", "[a, b]", "[a, b]", "true", "[]", "[]", "[x, y]", "[x, y]",
         ].joined(separator: "\n") + "\n"
 
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: .jvmJar, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
+        
     }
 
     @Test
@@ -45,9 +44,8 @@ extension JVMBackendTests {
             println(0 in (5 downTo 1))
         }
         """
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: "true\nfalse\n", mode: .jvmJar, root: root)
-        }
+        try runRuntimeParity(source, expected: "true\nfalse\n", mode: .jvmJar)
+        
     }
 
     @Test
@@ -58,9 +56,8 @@ extension JVMBackendTests {
             println(('a'..end step 2).toList())
         }
         """
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: "[a, c, e]\n", mode: .jvmJar, root: root)
-        }
+        try runRuntimeParity(source, expected: "[a, c, e]\n", mode: .jvmJar)
+        
     }
 
     @Test

@@ -1,6 +1,11 @@
 // swiftlint:disable file_length
 
 extension CallLowerer {
+    func usesKotlinZipWithNextPairOverload(_ chosenCallee: SymbolID?, sema: SemaModule) -> Bool {
+        guard let chosenCallee else { return false }
+        return sema.symbols.isSourceBackedSymbol(chosenCallee) && !sema.symbols.isSyntheticStubSymbol(chosenCallee)
+    }
+
     func isCollectionHOFCallee(
         _ calleeName: InternedString,
         interner: StringInterner

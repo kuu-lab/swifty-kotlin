@@ -101,20 +101,32 @@ extension BuildASTPhase.ExpressionParser {
             }
         }
 
-        var trailingExpr: ExprID?
-        if let lastID = statements.last, let lastExpr = astArena.expr(lastID) {
-            switch lastExpr {
-            case .localDecl, .localAssign, .memberAssign, .safeMemberAssign, .indexedAssign, .compoundAssign, .indexedCompoundAssign, .memberCompoundAssign, .localFunDecl, .localNominalDecl:
-                break
-            default:
-                if !astArena.isCallResultCompoundAssignmentBlock(lastID) {
-                    trailingExpr = statements.removeLast()
-                }
-            }
-        }
-
         let range = SourceRange(start: openBrace.range.start, end: end)
+        guard let hasTrailingExpression = LeanParser.blockHasTrailingExpression(
+            lastKind: blockTailKind(statements.last), diagnostics: diagnostics, fallbackRange: range
+        ) else { return nil }
+        let trailingExpr = hasTrailingExpression ? statements.popLast() : nil
         return astArena.appendExpr(.blockExpr(statements: statements, trailingExpr: trailingExpr, range: range))
+    }
+
+    func blockTailKind(_ lastID: ExprID?) -> LeanParser.BlockTailKind {
+        guard let lastID, let expression = astArena.expr(lastID) else { return .missing }
+        switch expression {
+        case .localDecl: return .localDecl
+        case .destructuringDecl: return .destructuringDecl
+        case .localFunDecl: return .localFunDecl
+        case .localNominalDecl: return .localNominalDecl
+        case .localAssign: return .localAssign
+        case .memberAssign: return .memberAssign
+        case .safeMemberAssign: return .safeMemberAssign
+        case .indexedAssign: return .indexedAssign
+        case .compoundAssign: return .compoundAssign
+        case .indexedCompoundAssign: return .indexedCompoundAssign
+        case .memberCompoundAssign: return .memberCompoundAssign
+        case .blockExpr where astArena.isCallResultCompoundAssignmentBlock(lastID):
+            return .callResultCompoundAssignment
+        default: return .other
+        }
     }
 
     func parseTrailingPostfixMutation(_ tokens: ArraySlice<Token>) -> ExprID? {

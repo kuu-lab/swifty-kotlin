@@ -57,171 +57,24 @@ extension CollectionLiteralConstructionLoweringPass {
             return true
         }
 
-        if callee == lookup.kkListIteratorName, arguments.count == 1 {
-            if let result { state.listIteratorExprIDs.insert(result.rawValue) }
-            loweredBody.append(.call(callee: callee, arguments: arguments, result: result, canThrow: false, thrownResult: thrownResult))
+        guard arguments.count == 1 else { return false }
+        let receiver = arguments[0]
+        if rewriteIteratorBridgeCall(
+            callee: callee,
+            receiver: receiver,
+            result: result,
+            canThrow: canThrow,
+            thrownResult: thrownResult,
+            module: module,
+            ctx: ctx,
+            lookup: lookup,
+            state: &state,
+            loweredBody: &loweredBody
+        ) {
             return true
         }
 
-        if callee == lookup.kkRangeIteratorName, arguments.count == 1 {
-            let argID = arguments[0]
-            if state.ulongRangeExprIDs.contains(argID.rawValue) {
-                if let result { state.ulongRangeIteratorExprIDs.insert(result.rawValue) }
-                loweredBody.append(.call(callee: lookup.kkULongRangeIteratorName, arguments: arguments, result: result, canThrow: false))
-                return true
-            }
-            if module.arena.exprType(argID) == ctx.sema?.types.uintType {
-                loweredBody.append(.call(
-                    callee: ctx.interner.intern("__kk_uint_range_iterator"),
-                    arguments: arguments,
-                    result: result,
-                    canThrow: false
-                ))
-                return true
-            }
-        }
-
-        if callee == lookup.kkRangeIteratorName, arguments.count == 1 {
-            let argID = arguments[0]
-            if state.listExprIDs.contains(argID.rawValue) || state.setExprIDs.contains(argID.rawValue) {
-                if let result { state.listIteratorExprIDs.insert(result.rawValue) }
-                loweredBody.append(.call(
-                    callee: lookup.kkListIteratorName,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: false,
-                    thrownResult: thrownResult
-                ))
-                return true
-            }
-            if state.mapExprIDs.contains(argID.rawValue) {
-                if let result { state.mapIteratorExprIDs.insert(result.rawValue) }
-                loweredBody.append(.call(callee: lookup.kkMapIteratorName, arguments: arguments, result: result, canThrow: false))
-                return true
-            }
-            if state.iteratorBuilderExprIDs.contains(argID.rawValue) {
-                if let result {
-                    state.iteratorBuilderExprIDs.insert(result.rawValue)
-                    loweredBody.append(.copy(from: argID, to: result))
-                }
-                return true
-            }
-        }
-
-        if callee == lookup.kkRangeHasNextName, arguments.count == 1 {
-            let argID = arguments[0]
-            if state.ulongRangeIteratorExprIDs.contains(argID.rawValue) {
-                loweredBody.append(.call(callee: lookup.kkULongRangeHasNextName, arguments: arguments, result: result, canThrow: false))
-                return true
-            }
-        }
-
-        if (callee == lookup.kkRangeHasNextName || callee == ctx.interner.intern("kk_iterator_hasNext")), arguments.count == 1 {
-            let argID = arguments[0]
-            if state.listIteratorExprIDs.contains(argID.rawValue) {
-                loweredBody.append(.call(callee: lookup.kkListIteratorHasNextName, arguments: arguments, result: result, canThrow: false))
-                return true
-            }
-            if state.mapIteratorExprIDs.contains(argID.rawValue) {
-                loweredBody.append(.call(callee: lookup.kkMapIteratorHasNextName, arguments: arguments, result: result, canThrow: false))
-                return true
-            }
-            if state.iteratorBuilderExprIDs.contains(argID.rawValue) {
-                loweredBody.append(.call(
-                    callee: lookup.kkIteratorBuilderHasNextName,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult
-                ))
-                return true
-            }
-        }
-
-        if callee == lookup.kkRangeNextName, arguments.count == 1 {
-            let argID = arguments[0]
-            if state.ulongRangeIteratorExprIDs.contains(argID.rawValue) {
-                loweredBody.append(.call(callee: lookup.kkULongRangeNextName, arguments: arguments, result: result, canThrow: false))
-                return true
-            }
-        }
-
-        if (callee == lookup.kkRangeNextName || callee == ctx.interner.intern("kk_iterator_next")), arguments.count == 1 {
-            let argID = arguments[0]
-            if state.listIteratorExprIDs.contains(argID.rawValue) {
-                appendListIteratorNextWithUnboxing(
-                    callee: lookup.kkListIteratorNextName,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult,
-                    module: module,
-                    ctx: ctx,
-                    loweredBody: &loweredBody
-                )
-                return true
-            }
-            if state.mapIteratorExprIDs.contains(argID.rawValue) {
-                loweredBody.append(.call(
-                    callee: lookup.kkMapIteratorNextName,
-                    arguments: arguments,
-                    result: result,
-                    canThrow: canThrow,
-                    thrownResult: thrownResult
-                ))
-                return true
-            }
-            if state.iteratorBuilderExprIDs.contains(argID.rawValue) {
-                if callee == ctx.interner.intern("kk_iterator_next") {
-                    // kk_iterator_next accepts outThrown and already
-                    // dispatches RuntimeIteratorBuilderBox, raising
-                    // NoSuchElementException through the thrown channel.
-                    // Keep the callee so the thrown channel (and the rethrow
-                    // tail CallLowerer emits for it) stays defined — the
-                    // 1-arg __kk_iterator_builder_next cannot accept
-                    // outThrown, so rewriting to it orphaned the tail's reads
-                    // (KSWIFTK-KIR-0003) and downgraded exhaustion to a panic.
-                    loweredBody.append(.call(callee: callee, arguments: arguments, result: result, canThrow: canThrow, thrownResult: thrownResult))
-                } else {
-                    loweredBody.append(.call(callee: lookup.kkIteratorBuilderNextName, arguments: arguments, result: result, canThrow: false))
-                }
-                return true
-            }
-        }
-
-        if callee == lookup.listIteratorMemberName, arguments.count == 1 {
-            let receiverID = arguments[0]
-            if state.listExprIDs.contains(receiverID.rawValue) {
-                if let result { state.listIteratorExprIDs.insert(result.rawValue) }
-                loweredBody.append(.call(
-                    callee: lookup.kkListIteratorName,
-                    arguments: [receiverID],
-                    result: result,
-                    canThrow: false,
-                    thrownResult: thrownResult
-                ))
-                return true
-            }
-        }
-
-        if callee == lookup.iteratorName, arguments.count == 1 {
-            let receiverID = arguments[0]
-            if state.listExprIDs.contains(receiverID.rawValue) || state.setExprIDs.contains(receiverID.rawValue) {
-                if let result { state.listIteratorExprIDs.insert(result.rawValue) }
-                loweredBody.append(.call(
-                    callee: lookup.kkListIteratorName,
-                    arguments: [receiverID],
-                    result: result,
-                    canThrow: false,
-                    thrownResult: thrownResult
-                ))
-                return true
-            }
-        }
-
-        let isListIteratorReceiverCall = arguments.count == 1
-            && state.listIteratorExprIDs.contains(arguments[0].rawValue)
-        if isListIteratorReceiverCall,
+        if state.listIteratorExprIDs.contains(receiver.rawValue),
            callee == lookup.hasPreviousName || callee == lookup.previousName
                 || callee == lookup.nextIndexName || callee == lookup.previousIndexName {
             let runtimeCallee: InternedString = switch callee {
@@ -239,6 +92,101 @@ extension CollectionLiteralConstructionLoweringPass {
         }
 
         return false
+    }
+
+    private func rewriteIteratorBridgeCall(
+        callee: InternedString,
+        receiver: KIRExprID,
+        result: KIRExprID?,
+        canThrow: Bool,
+        thrownResult: KIRExprID?,
+        module: KIRModule,
+        ctx: KIRContext,
+        lookup: CollectionLiteralLookupTables,
+        state: inout CollectionRewriteState,
+        loweredBody: inout KIRLoweringEmitContext
+    ) -> Bool {
+        let inputCallee: LeanParser.IteratorBridgeCallee
+        switch callee {
+        case lookup.kkListIteratorName: inputCallee = .listIterator
+        case lookup.kkRangeIteratorName: inputCallee = .rangeIterator
+        case lookup.kkRangeHasNextName: inputCallee = .rangeHasNext
+        case lookup.kkIteratorBuilderHasNextName: inputCallee = .iteratorHasNext
+        case lookup.kkRangeNextName: inputCallee = .rangeNext
+        case lookup.kkIteratorNextName: inputCallee = .iteratorNext
+        case lookup.listIteratorMemberName: inputCallee = .listIteratorMember
+        case lookup.iteratorName: inputCallee = .iteratorMember
+        default: return false
+        }
+
+        let id = receiver.rawValue
+        let plan = requireLeanResult(LeanParser.iteratorBridgePlan(
+            inputCallee,
+            ulongRange: state.ulongRangeExprIDs.contains(id),
+            uintType: module.arena.exprType(receiver) == ctx.sema?.types.uintType,
+            list: state.listExprIDs.contains(id),
+            set: state.setExprIDs.contains(id),
+            map: state.mapExprIDs.contains(id),
+            ulongRangeIterator: state.ulongRangeIteratorExprIDs.contains(id),
+            listIterator: state.listIteratorExprIDs.contains(id),
+            mapIterator: state.mapIteratorExprIDs.contains(id),
+            builder: state.iteratorBuilderExprIDs.contains(id)
+        ))
+        if let result {
+            switch plan.kind {
+            case .none: break
+            case .list: state.listIteratorExprIDs.insert(result.rawValue)
+            case .map: state.mapIteratorExprIDs.insert(result.rawValue)
+            case .ulongRange: state.ulongRangeIteratorExprIDs.insert(result.rawValue)
+            case .builder: state.iteratorBuilderExprIDs.insert(result.rawValue)
+            }
+        }
+
+        let runtimeCallee: InternedString
+        switch plan.action {
+        case .unchanged:
+            return false
+        case .copyReceiver:
+            if let result { loweredBody.append(.copy(from: receiver, to: result)) }
+            return true
+        case .listIterator: runtimeCallee = lookup.kkListIteratorName
+        case .mapIterator: runtimeCallee = lookup.kkMapIteratorName
+        case .ulongRangeIterator: runtimeCallee = lookup.kkULongRangeIteratorName
+        case .uintRangeIterator: runtimeCallee = ctx.interner.intern("__kk_uint_range_iterator")
+        case .listHasNext: runtimeCallee = lookup.kkListIteratorHasNextName
+        case .mapHasNext: runtimeCallee = lookup.kkMapIteratorHasNextName
+        case .ulongRangeHasNext: runtimeCallee = lookup.kkULongRangeHasNextName
+        case .builderHasNext: runtimeCallee = lookup.kkIteratorBuilderHasNextName
+        case .listNext: runtimeCallee = lookup.kkListIteratorNextName
+        case .mapNext: runtimeCallee = lookup.kkMapIteratorNextName
+        case .ulongRangeNext: runtimeCallee = lookup.kkULongRangeNextName
+        case .builderNext: runtimeCallee = lookup.kkIteratorBuilderNextName
+        case .iteratorNext: runtimeCallee = lookup.kkIteratorNextName
+        }
+
+        let bridgeCanThrow = plan.thrownChannel == .preserve && canThrow
+        let bridgeThrownResult = plan.thrownChannel == .discard ? nil : thrownResult
+        if plan.action == .listNext {
+            appendListIteratorNextWithUnboxing(
+                callee: runtimeCallee,
+                arguments: [receiver],
+                result: result,
+                canThrow: bridgeCanThrow,
+                thrownResult: bridgeThrownResult,
+                module: module,
+                ctx: ctx,
+                loweredBody: &loweredBody
+            )
+        } else {
+            loweredBody.append(.call(
+                callee: runtimeCallee,
+                arguments: [receiver],
+                result: result,
+                canThrow: bridgeCanThrow,
+                thrownResult: bridgeThrownResult
+            ))
+        }
+        return true
     }
 
     private func tagArrayValueIfNeeded(

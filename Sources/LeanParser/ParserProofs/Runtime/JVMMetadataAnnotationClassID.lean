@@ -58,14 +58,33 @@ def run (input : ScanInput) : ScanResult := Id.run do
   if status != 0 then return ⟨status, 0, #[]⟩
   return ⟨0, dimensions, name.data.map UInt8.toUInt64⟩
 
-private def asciiInput (descriptor : String) (use : UInt8) : ScanInput :=
-  ⟨descriptor.toUTF8, descriptor.utf8ByteSize, use⟩
+theorem arrayStatus_zero_dimensions (use : UInt8) :
+    arrayStatus use 0 = 0 := rfl
 
-example : run (asciiInput "[[V" 2) == ⟨0, 2, "kotlin/Unit".toUTF8.data.map UInt8.toUInt64⟩ := by
-  native_decide
+theorem arrayStatus_positive_dimensions (dimensions : Nat) (hPos : dimensions ≠ 0) :
+    arrayStatus 0 dimensions = 2 ∧
+    arrayStatus 1 dimensions = 3 ∧
+    ∀ use : UInt8, use ≠ 0 → use ≠ 1 → arrayStatus use dimensions = 0 := by
+  refine ⟨?_, ?_, ?_⟩
+  · simp [arrayStatus, hPos]
+  · simp [arrayStatus, hPos]
+  · intro use h0 h1
+    simp [arrayStatus, hPos, h0, h1]
 
-example : run (asciiInput "[Lpkg/Outer$Nested;" 1) == ⟨3, 0, #[]⟩ := by native_decide
-example : run (asciiInput "[Q" 0) == ⟨1, 0, #[]⟩ := by native_decide
-example : run (asciiInput "L;" 0) == ⟨0, 0, #[]⟩ := by native_decide
+theorem run_rejects_invalid_use (input : ScanInput) (hUse : input.use > 2) :
+    run input = ⟨4, 0, #[]⟩ := by
+  unfold run
+  simp [hUse]
+
+theorem run_rejects_invalid_size (input : ScanInput)
+    (hNe1 : input.bytes.size ≠ input.descriptorSize)
+    (hNe2 : input.bytes.size ≠ input.descriptorSize * 2) :
+    run input = ⟨4, 0, #[]⟩ := by
+  unfold run
+  simp [hNe1, hNe2]
+
+theorem primitiveName_nonempty (p : Primitive) :
+    (primitiveName p).isEmpty = false := by
+  cases p <;> rfl
 
 end ParserProofs.Runtime.JVMMetadataAnnotationClassID

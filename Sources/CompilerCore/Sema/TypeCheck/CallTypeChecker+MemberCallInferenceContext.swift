@@ -102,7 +102,8 @@ extension CallTypeChecker {
 
         if let result = tryInferClassRefMemberCall(
             request.id, receiverID: request.receiverID, calleeName: request.calleeName, args: request.args,
-            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx, locals: &locals
+            explicitTypeArgs: request.explicitTypeArgs, range: request.range, ctx: request.ctx,
+            expectedType: request.expectedType, locals: &locals
         ) {
             return result
         }
@@ -121,7 +122,8 @@ extension CallTypeChecker {
         _ request: MemberCallInferenceRequest,
         locals: LocalBindings
     ) -> TypeID? {
-        guard request.args.isEmpty,
+        guard request.ctx.classLiteralValueRoot == nil,
+              request.args.isEmpty,
               request.explicitTypeArgs.isEmpty,
               !request.safeCall,
               !request.isExplicitCall,
@@ -288,7 +290,8 @@ extension CallTypeChecker {
         locals: inout LocalBindings
     ) -> TypeID? {
 
-        guard let receiverPath = qualifiedCalleePath(for: request.receiverID, ast: request.ast),
+        guard request.ctx.classLiteralValueRoot == nil,
+              let receiverPath = qualifiedCalleePath(for: request.receiverID, ast: request.ast),
               !receiverPath.isEmpty,
               locals[receiverPath[0]] == nil
         else { return nil }
@@ -496,17 +499,6 @@ extension CallTypeChecker {
         let (vis, _) = request.ctx.filterByVisibility(fqnCandidates, usageRange: request.range)
         guard !vis.isEmpty else { return nil }
 
-        if request.sema.requiresResolvedLibraryCalls,
-           receiverPath == KnownCompilerNames(interner: request.interner).kotlinSequencesPackage,
-           ["sequence", "iterator"].contains(request.interner.resolve(request.calleeName)),
-           vis.contains(where: { candidate in
-               request.ctx.cachedSymbol(candidate)?.declSite.map { driver.sourceManager?.origin(of: $0.start.file) == .residualStdlib } == true
-           }),
-           let builder = inferSequenceBuilderCall(request.id, args: request.args, range: request.range, ctx: request.ctx, locals: &locals, expectedType: request.expectedType, explicitTypeArgs: request.explicitTypeArgs, calleeName: request.calleeName, jvmBuilderName: request.calleeName)
-               ?? inferIteratorBuilderCall(request.id, args: request.args, range: request.range, ctx: request.ctx, locals: &locals, expectedType: request.expectedType, explicitTypeArgs: request.explicitTypeArgs, calleeName: request.calleeName, jvmBuilderName: request.calleeName) {
-            request.sema.bindings.markFQNTopLevelCallExpr(request.id)
-            return builder
-        }
         if let builderResult = inferReceiverBuilderCall(
             request.id, calleeName: request.calleeName, args: request.args, range: request.range,
             ctx: request.ctx, locals: &locals, expectedType: request.expectedType,

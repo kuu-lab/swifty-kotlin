@@ -120,7 +120,7 @@ theorem presentSlots_strictly_ordered (presence : SlotPresence) :
     (presentSlots presence).Pairwise (· < ·) := by
   cases presence with
   | mk objectSelf companionBlock companion =>
-    cases objectSelf <;> cases companionBlock <;> cases companion <;> native_decide
+    cases objectSelf <;> cases companionBlock <;> cases companion <;> decide
 
 theorem operatorIndices_strictly_ordered (operators : List Bool) :
     (operatorIndices operators).Pairwise (· < ·) :=
