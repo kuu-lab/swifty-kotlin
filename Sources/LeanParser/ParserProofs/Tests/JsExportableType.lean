@@ -1,4 +1,4 @@
-import ParserProofs.JsExportableType
+import ParserProofs.JsExportableToFile
 
 namespace ParserProofs.Tests.JsExportableType
 

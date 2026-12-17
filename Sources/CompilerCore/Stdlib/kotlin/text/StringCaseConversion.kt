@@ -17,20 +17,13 @@ private external fun String.__kkStringLowercase(): String
  */
 public fun String.lowercase(): String = this.__kkStringLowercase()
 
-/**
- * Each character is converted through [Char.uppercase], so multi-character mappings
- * such as sharp-s to "SS" are preserved.
- */
-public fun String.uppercase(): String {
-    if (this.length == 0) return this
-    val sb = StringBuilder()
-    var i = 0
-    while (i < length) {
-        sb.append(this[i].uppercase())
-        i += 1
-    }
-    return sb.toString()
-}
+// Map Unicode scalars rather than interpreting each UTF-16 code unit as a
+// separate character. This preserves supplementary-plane case pairs and
+// multi-character mappings, while keeping unpaired surrogates intact.
+@KsSymbolName("kk_string_uppercase")
+private external fun String.__kkStringUppercase(): String
+
+public fun String.uppercase(): String = if (isEmpty()) this else this.__kkStringUppercase()
 
 @Deprecated("Use lowercase() instead.", ReplaceWith("lowercase()"))
 @DeprecatedSinceKotlin(warningSince = "1.5", errorSince = "2.1")
