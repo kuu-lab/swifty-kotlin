@@ -310,7 +310,7 @@ enum CLIParser {
                 optLevel = level
             case "--target":
                 let value = try requireValue(option: arg, args: args, index: &index)
-                guard let parsed = parseTargetTriple(value) else {
+                guard let parsed = parseCLITargetTriple(value) else {
                     throw CLIParseError.invalidTargetTriple(value)
                 }
                 target = parsed
@@ -621,26 +621,5 @@ enum CLIParser {
         default:
             nil
         }
-    }
-
-    private static func parseTargetTriple(_ value: String) -> TargetTriple? {
-        switch value {
-        case "wasm32-wasi", "wasm-wasi", "wasm32-unknown-wasi",
-             "wasm32-wasip1", "wasm32-unknown-wasip1":
-            return .wasmWASI
-        case "wasm-js", "wasm32-js", "wasm32-unknown-js", "wasm32-web":
-            return .wasmJS
-        default:
-            break
-        }
-        let parts = value.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count >= 3 else {
-            return nil
-        }
-        let arch = parts[0]
-        let vendor = parts[1]
-        let os = parts[2]
-        let version = parts.count > 3 ? parts[3] : nil
-        return TargetTriple(arch: arch, vendor: vendor, os: os, osVersion: version)
     }
 }

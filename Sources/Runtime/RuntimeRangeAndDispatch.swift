@@ -1080,6 +1080,21 @@ public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<I
         }
 }
 
+/// Native compiler hook for a dead Iterator.next() result. The callback still
+/// runs and uses the normal thrown channel, but its value needs no boxing or
+/// erased type recovery. Other iterator representations keep their dispatch.
+@_cdecl("__kk_iterator_next_discard")
+public func kk_iterator_next_discard(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    if resolveRuntimeObjectHandle(iterRaw) is RuntimeObjectBox {
+        outThrown?.pointee = 0
+        if runtimeObjectIteratorMethodCall(iterRaw, methodSlot: 1, outThrown: outThrown) != nil {
+            return 0
+        }
+    }
+    _ = kk_iterator_next(iterRaw, outThrown)
+    return 0
+}
+
 private func runtimeObjectIteratorMethodCall(
     _ iterRaw: Int,
     methodSlot: Int,
@@ -1155,14 +1170,17 @@ public func kk_range_count(_ rangeRaw: Int) -> Int {
     guard let range = runtimeRangeBox(from: rangeRaw) else {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: invalid range handle in __kk_range_count")
     }
+    let distance: UInt
     if range.step > 0 {
         guard range.first <= range.last else { return 0 }
-        return (range.last &- range.first) / range.step &+ 1
+        distance = UInt(bitPattern: range.last) &- UInt(bitPattern: range.first)
     } else if range.step < 0 {
         guard range.first >= range.last else { return 0 }
-        return (range.first &- range.last) / (0 &- range.step) &+ 1
+        distance = UInt(bitPattern: range.first) &- UInt(bitPattern: range.last)
+    } else {
+        return 0
     }
-    return 0
+    return Int(bitPattern: (distance / range.step.magnitude) &+ 1)
 }
 
 @_cdecl("__kk_range_isEmpty")

@@ -114,10 +114,9 @@ public fun Float.withSign(sign: Float): Float {
 public fun Float.withSign(sign: Int): Float =
     if (sign < 0) -abs(this) else abs(this)
 
-// The native implementations of roundToInt / roundToLong / ulp / nextUp /
-// nextDown remain bridges because rounding must preserve Kotlin's NaN
-// exception and saturation contract, while the precision helpers operate on
-// IEEE 754 bit patterns.
+// roundToInt / roundToLong preserve Kotlin's NaN exception and saturation
+// contract through native bridges. ulp and the Double adjacency operations
+// also keep their native implementations.
 
 @KsSymbolName("__kk_math_sqrt")
 internal external fun __kkMathSqrt(x: Double): Double
@@ -220,12 +219,6 @@ internal external fun __kkDoubleUlp(x: Double): Double
 
 @KsSymbolName("__kk_float_ulp")
 internal external fun __kkFloatUlp(x: Float): Float
-
-@KsSymbolName("__kk_float_nextUp")
-internal external fun __kkFloatNextUp(x: Float): Float
-
-@KsSymbolName("__kk_float_nextDown")
-internal external fun __kkFloatNextDown(x: Float): Float
 
 public fun sqrt(x: Double): Double = __kkMathSqrt(x)
 
@@ -349,8 +342,25 @@ public val Float.ulp: Float get() = __kkFloatUlp(this)
 
 public fun Double.nextUp(): Double = doubleAdjacentValue(up = true)
 
-public fun Float.nextUp(): Float = __kkFloatNextUp(this)
+public fun Float.nextUp(): Float = floatAdjacentValue(up = true)
 
 public fun Double.nextDown(): Double = doubleAdjacentValue(up = false)
 
-public fun Float.nextDown(): Float = __kkFloatNextDown(this)
+public fun Float.nextDown(): Float = floatAdjacentValue(up = false)
+
+private fun Float.floatAdjacentValue(up: Boolean): Float {
+    val bits = toRawBits()
+    val magnitude = bits and Int.MAX_VALUE
+    val negative = bits < 0
+    val infiniteMagnitude = 0x7F80_0000
+    val next = when {
+        // Match the native Float operation: quiet signaling NaNs but keep
+        // the original sign and the rest of the payload.
+        magnitude > infiniteMagnitude -> bits or 0x0040_0000
+        magnitude == 0 -> if (up) 1 else Int.MIN_VALUE or 1
+        magnitude == infiniteMagnitude && negative != up -> bits
+        negative == up -> bits - 1
+        else -> bits + 1
+    }
+    return Float.fromBits(next)
+}

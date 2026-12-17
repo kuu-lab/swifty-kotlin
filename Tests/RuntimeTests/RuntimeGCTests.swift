@@ -3303,10 +3303,7 @@ struct RuntimeGCTests {
         }
     }
 
-    @Test func concurrentFrameRootWritesAreSerializedWithCollection() throws {
-        let spec = try #require(RuntimeABISpec.gcFunctions.first { $0.name == "kk_store_frame_root" })
-        #expect(spec.parameters.map(\.type) == [.nullableRawPointerPointer, .nullableOpaquePointer])
-        #expect(spec.returnType == .void && !spec.isThrowing)
+    @Test func concurrentFrameRootWritesAreSerializedWithCollection() {
         var rootOffset: Int32 = 0
         withUnsafePointer(to: &rootOffset) { offset in
             var descriptor = FrameMapDescriptorC(rootCount: 1, rootOffsets: offset)

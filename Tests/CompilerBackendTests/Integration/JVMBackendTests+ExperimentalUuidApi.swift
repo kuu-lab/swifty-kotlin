@@ -6,16 +6,15 @@ import Testing
 extension JVMBackendTests {
     @Test(arguments: [EmitMode.jvmClass, .jvmJar])
     func experimentalUuidApiConstructorMatchesRuntimeParity(mode: EmitMode) throws {
-        try withWorkspace { root in
-            try runRuntimeParity("""
-            import kotlin.uuid.ExperimentalUuidApi
+        try runRuntimeParity("""
+        import kotlin.uuid.ExperimentalUuidApi
 
-            fun main() {
-                val marker = ExperimentalUuidApi()
-                println(marker is Annotation)
-            }
-            """, expected: "true\n", mode: mode, root: root)
+        fun main() {
+            val marker = ExperimentalUuidApi()
+            println(marker is Annotation)
         }
+        """, expected: "true\n", mode: mode)
+        
     }
 }
 #endif

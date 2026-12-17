@@ -2,7 +2,8 @@ import Foundation
 
 class RuntimeArrayBox {
     private final class Storage {
-        var values: [RuntimeValue]
+        // Every write holds viewLock (see storePrimitiveIfUntracked).
+        @exclusivity(unchecked) var values: [RuntimeValue]
         var componentType: Int?
         var nativeBytes: UnsafeMutableBufferPointer<UInt8>?
         deinit { nativeBytes?.deallocate() }
@@ -142,6 +143,7 @@ class RuntimeArrayBox {
             return value.legacyRawValue
         }
         set {
+            if case .stored = storePrimitiveIfUntracked(newValue, at: index) { return }
             mutateObjectFields(index: index) {
                 if let bytes = storage.nativeBytes { bytes[index] = UInt8(truncatingIfNeeded: newValue) }
                 storage.values[index] = RuntimeValue(
@@ -150,6 +152,54 @@ class RuntimeArrayBox {
                 )
             }
         }
+    }
+
+    enum PrimitiveStoreResult {
+        case stored
+        case outOfBounds(count: Int)
+        case needsTrackedStore
+    }
+
+    // The heap-root mirror only holds slots whose value passes
+    // runtimeRawMayBeManagedReference, and every slot write holds viewLock, so
+    // when neither the old nor the new value can be a managed reference the
+    // slot has no mirror entry before or after the store and the GC lock can
+    // be skipped. Readers of `storage.values` that hold only the GC lock run
+    // on unpublished boxes (registration) or under viewLock (primitiveView).
+    func storePrimitiveIfUntracked(_ value: Int, at index: Int, anyFallbackTag: Int32? = nil) -> PrimitiveStoreResult {
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        let count = storage.values.count
+        guard index >= 0, index < count else { return .outOfBounds(count: count) }
+        guard storage.nativeBytes == nil, !runtimeRawMayBeManagedReference(value) else {
+            return .needsTrackedStore
+        }
+        let existing = storage.values[index]
+        if let oldRaw = existing.childReferenceRawValue, runtimeRawMayBeManagedReference(oldRaw) {
+            return .needsTrackedStore
+        }
+        storage.values[index] = RuntimeValue(raw: value, anyFallbackTag: anyFallbackTag ?? existing.anyFallbackTag)
+        return .stored
+    }
+
+    func legacyRawValueIfInBounds(_ index: Int) -> Int? {
+        storage.viewLock.lock()
+        let value: RuntimeValue
+        if let bytes = storage.nativeBytes {
+            guard index >= 0, index < bytes.count else {
+                storage.viewLock.unlock()
+                return nil
+            }
+            value = RuntimeValue(raw: Int(Int8(bitPattern: bytes[index])))
+        } else {
+            guard index >= 0, index < storage.values.count else {
+                storage.viewLock.unlock()
+                return nil
+            }
+            value = storage.values[index]
+        }
+        storage.viewLock.unlock()
+        return value.legacyRawValue
     }
 
     func value(at index: Int) -> RuntimeValue {
@@ -168,6 +218,44 @@ class RuntimeArrayBox {
         mutateObjectFields(index: index) {
             if let bytes = storage.nativeBytes { bytes[index] = UInt8(truncatingIfNeeded: value.legacyRawValue) }
             storage.values[index] = runtimeValuePreservingAnyFallbackTag(value, existing: storage.values[index])
+        }
+    }
+
+    /// Raw element values of `range`, read under one lock (bulk CharArray paths).
+    func rawValues(in range: Range<Int>) -> [Int] {
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        if let bytes = storage.nativeBytes {
+            return range.map { Int(Int8(bitPattern: bytes[$0])) }
+        }
+        return storage.values[range].map(\.legacyRawValue)
+    }
+
+    /// Stores `raws` starting at `start` with one lock/GC bookkeeping pass,
+    /// instead of one `subscript` set (lock + GC record) per element.
+    func setRawValues<C: Collection>(_ raws: C, startingAt start: Int) where C.Element == Int {
+        guard !raws.isEmpty else { return }
+        storage.viewLock.lock()
+        defer { storage.viewLock.unlock() }
+        var index = start
+        if let bytes = storage.nativeBytes {
+            for raw in raws {
+                bytes[index] = UInt8(truncatingIfNeeded: raw)
+                storage.values[index] = RuntimeValue(raw: raw, anyFallbackTag: storage.values[index].anyFallbackTag)
+                index += 1
+            }
+            return
+        }
+        runtimeStorage.withGCLock { state in
+            for raw in raws {
+                storage.values[index] = RuntimeValue(raw: raw, anyFallbackTag: storage.values[index].anyFallbackTag)
+                recordManagedHeapFieldLocked(index: index, state: &state)
+                index += 1
+            }
+            let owner = UInt(bitPattern: Unmanaged.passUnretained(self).toOpaque())
+            if state.objectPointers.contains(owner) {
+                state.arrayStorageByOwner[owner] = ObjectIdentifier(storage)
+            }
         }
     }
 

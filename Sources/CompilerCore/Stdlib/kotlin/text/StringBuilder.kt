@@ -2,18 +2,43 @@ package kotlin.text
 
 import kotlin.internal.KsSymbolName
 
+/**
+ * Pure-Kotlin StringBuilder backed by a UTF-16 [CharArray] buffer and a
+ * logical [count]. The buffer size is the builder capacity, mirroring
+ * java.lang.AbstractStringBuilder (default capacity 16, growth to
+ * `2 * capacity + 2`, `length + 16` for String/CharSequence seeds).
+ */
 public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder> {
-    constructor()
-    constructor(content: String)
-    constructor(content: CharSequence)
-    constructor(capacity: Int)
+    private var buffer: CharArray
+    private var count: Int = 0
+
+    constructor() {
+        buffer = CharArray(16)
+    }
+
+    constructor(content: String) {
+        buffer = CharArray(content.length + 16)
+        appendString(content)
+    }
+
+    constructor(content: CharSequence) {
+        buffer = CharArray(content.length + 16)
+        appendCharSequenceRange(content, 0, content.length)
+    }
+
+    constructor(capacity: Int) {
+        if (capacity < 0) {
+            throw NegativeArraySizeException("$capacity")
+        }
+        buffer = CharArray(capacity)
+    }
 
     override val length: Int
-        get() = __kk_string_builder_length()
+        get() = count
 
     override operator fun get(index: Int): Char {
         checkElementIndex(index)
-        return __kk_string_builder_get(index)
+        return buffer[index]
     }
 
     fun getChars(srcBegin: Int, srcEnd: Int, dst: CharArray?, dstBegin: Int) {
@@ -39,8 +64,12 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     override fun subSequence(startIndex: Int, endIndex: Int): CharSequence =
         toString().substring(startIndex, endIndex)
 
-    override fun append(value: Char): StringBuilder =
-        __kk_string_builder_append_char(value)
+    override fun append(value: Char): StringBuilder {
+        if (count == buffer.size) ensureCapacityInternal(count + 1)
+        buffer[count] = value
+        count += 1
+        return this
+    }
 
     override fun append(value: CharSequence?): StringBuilder {
         if (value == null) return append("null")
@@ -54,13 +83,13 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun append(value: String?): StringBuilder =
-        __kk_string_builder_append_obj(value)
+        appendString(if (value == null) "null" else value)
 
     fun append(value: Boolean): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun append(value: Int): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun appendCodePoint(codePoint: Int): StringBuilder {
         if (codePoint < 0 || codePoint > 0x10FFFF) {
@@ -121,22 +150,22 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun append(value: Long): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun append(value: Float): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun append(value: Double): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun append(value: Any?): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun append(value: Byte): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     fun append(value: Short): StringBuilder =
-        __kk_string_builder_append_obj(value.toString())
+        appendString(value.toString())
 
     // JVM's CharArray platform overload accepts nullable arguments, but throws on null.
     fun append(value: CharArray?): StringBuilder {
@@ -156,15 +185,15 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     fun append(vararg value: Any?): StringBuilder {
         var index = 0
         while (index < value.size) {
-            __kk_string_builder_append_obj(value[index].toString())
+            appendString(value[index].toString())
             index += 1
         }
         return this
     }
 
     fun appendLine(value: Any?): StringBuilder {
-        __kk_string_builder_append_obj(value.toString())
-        __kk_string_builder_append_obj("\n")
+        appendString(value.toString())
+        appendString("\n")
         return this
     }
 
@@ -224,7 +253,7 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     inline fun appendLine(value: String?): StringBuilder = append(value).appendLine()
 
     fun appendLine(): StringBuilder {
-        __kk_string_builder_append_obj("\n")
+        appendString("\n")
         return this
     }
 
@@ -355,21 +384,29 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
 
     fun insert(index: Int, value: CharSequence?): StringBuilder {
         checkInsertIndex(index)
-        return __kk_string_builder_insert_char_sequence(index, value)
+        if (value == null) return insertChars(index, "null", 0, 4)
+        // JVM snapshots a self-referential CharSequence before opening the
+        // gap, so `ab`.insert(1, itself) yields `aabb`.
+        val source: CharSequence = if (value === this) toString() else value
+        return insertChars(index, source, 0, source.length)
     }
 
     fun delete(startIndex: Int, endIndex: Int): StringBuilder {
         // AbstractStringBuilder clamps endIndex to the builder length before
         // checking the reversed range, so delete(4, 9) deletes 4..length.
-        val builderLength = currentLength()
+        val builderLength = count
         val effectiveEnd = if (endIndex > builderLength) builderLength else endIndex
         if (startIndex < 0 || effectiveEnd < startIndex) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$startIndex, $effectiveEnd) out of bounds for length $builderLength"
             )
         }
-        val current = toString()
-        return resetTo(current.substring(0, startIndex) + current.substring(effectiveEnd))
+        val removed = effectiveEnd - startIndex
+        if (removed > 0) {
+            moveTail(effectiveEnd, startIndex)
+            count -= removed
+        }
+        return this
     }
 
     fun deleteRange(startIndex: Int, endIndex: Int): StringBuilder =
@@ -381,39 +418,41 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
     }
 
     fun reverse(): StringBuilder {
-        val length = this.length
+        val length = count
         if (length <= 1) return this
 
-        val current = toString()
-        val chars = CharArray(length)
-        var index = 0
-        while (index < length) {
-            chars[index] = current[length - 1 - index]
-            index += 1
+        var low = 0
+        var high = length - 1
+        while (low < high) {
+            val swapped = buffer[low]
+            buffer[low] = buffer[high]
+            buffer[high] = swapped
+            low += 1
+            high -= 1
         }
 
         // KUU-641: restore valid surrogate pairs swapped by the unit reversal,
         // matching Kotlin/JVM AbstractStringBuilder.reverse().
-        index = 0
+        var index = 0
         while (index < length - 1) {
-            val first = chars[index]
-            val second = chars[index + 1]
+            val first = buffer[index]
+            val second = buffer[index + 1]
             if (first.isLowSurrogate() && second.isHighSurrogate()) {
-                chars[index] = second
-                chars[index + 1] = first
+                buffer[index] = second
+                buffer[index + 1] = first
                 index += 2
             } else {
                 index += 1
             }
         }
-
-        return clear().append(chars)
+        return this
     }
 
     fun deleteCharAt(index: Int): StringBuilder {
         checkElementIndex(index)
-        val current = toString()
-        return resetTo(current.substring(0, index) + current.substring(index + 1))
+        moveTail(index + 1, index)
+        count -= 1
+        return this
     }
 
     fun deleteAt(index: Int): StringBuilder =
@@ -431,7 +470,11 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         if (startIndex < 0 || startIndex > value.size || endIndex < startIndex || endIndex > value.size) {
             throw IndexOutOfBoundsException("Range [$startIndex, $endIndex) out of bounds for length ${value.size}")
         }
-        return __kk_string_builder_append_char_array(value, startIndex, endIndex)
+        val added = endIndex - startIndex
+        ensureCapacityInternal(count + added)
+        __kk_chararray_copy_range(value, startIndex, buffer, count, added)
+        count += added
+        return this
     }
 
     private fun appendCharSequenceRange(
@@ -445,19 +488,32 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
                 "Range [$startIndex, $endIndex) out of bounds for length $sourceLength"
             )
         }
-        val chars = CharArray(endIndex - startIndex)
-        var index = startIndex
-        while (index < endIndex) {
-            chars[index - startIndex] = value[index]
+        val added = endIndex - startIndex
+        ensureCapacityInternal(count + added)
+        if (value is String) {
+            __kk_string_copy_into_chararray(value, startIndex, endIndex, buffer, count)
+            count += added
+            return this
+        }
+        if (value is StringBuilder) {
+            // Safe for `value === this`: only indices below the old count are read.
+            __kk_chararray_copy_range(value.buffer, startIndex, buffer, count, added)
+            count += added
+            return this
+        }
+        var index = 0
+        while (index < added) {
+            buffer[count + index] = value[startIndex + index]
             index++
         }
-        return appendRange(chars, 0, chars.size)
+        count += added
+        return this
     }
 
     fun insertRange(index: Int, value: CharSequence, startIndex: Int, endIndex: Int): StringBuilder {
         // JVM checks the insertion index (StringIndexOutOfBoundsException)
         // before the source range (IndexOutOfBoundsException).
-        val builderLength = currentLength()
+        val builderLength = count
         if (index < 0 || index > builderLength) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$index, $builderLength) out of bounds for length $builderLength"
@@ -469,17 +525,12 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
                 "Range [$startIndex, $endIndex) out of bounds for length $sourceLength"
             )
         }
-        val chars = CharArray(endIndex - startIndex)
-        var sourceIndex = startIndex
-        while (sourceIndex < endIndex) {
-            chars[sourceIndex - startIndex] = value[sourceIndex]
-            sourceIndex++
-        }
-        return insertRange(index, chars, 0, chars.size)
+        val source: CharSequence = if (value === this) toString() else value
+        return insertChars(index, source, startIndex, endIndex)
     }
 
     fun insertRange(index: Int, value: CharArray, startIndex: Int, endIndex: Int): StringBuilder {
-        val builderLength = currentLength()
+        val builderLength = count
         if (index < 0 || index > builderLength) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$index, $builderLength) out of bounds for length $builderLength"
@@ -490,67 +541,105 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
                 "Range [$startIndex, $endIndex) out of bounds for length ${value.size}"
             )
         }
-        return __kk_string_builder_insert_char_array(index, value, startIndex, endIndex)
+        val added = endIndex - startIndex
+        openGap(index, added)
+        __kk_chararray_copy_range(value, startIndex, buffer, index, added)
+        return this
     }
 
     fun indexOf(string: String): Int =
-        __kk_string_builder_index_of(string, 0)
+        indexOf(string, 0)
 
-    fun indexOf(string: String, startIndex: Int): Int =
-        __kk_string_builder_index_of(string, startIndex)
+    fun indexOf(string: String, startIndex: Int): Int {
+        val start = if (startIndex < 0) 0 else startIndex
+        val needleLength = string.length
+        if (needleLength == 0) {
+            return if (start < count) start else count
+        }
+        val lastStart = count - needleLength
+        var index = start
+        while (index <= lastStart) {
+            if (regionMatchesAt(index, string)) return index
+            index++
+        }
+        return -1
+    }
 
     fun lastIndexOf(string: String): Int =
-        __kk_string_builder_last_index_of(string, __kk_string_builder_length_utf16())
+        lastIndexOf(string, count)
 
-    fun lastIndexOf(string: String, startIndex: Int): Int =
-        __kk_string_builder_last_index_of(string, startIndex)
+    fun lastIndexOf(string: String, startIndex: Int): Int {
+        if (startIndex < 0) return -1
+        val needleLength = string.length
+        if (needleLength == 0) {
+            return if (startIndex < count) startIndex else count
+        }
+        val lastStart = count - needleLength
+        if (lastStart < 0) return -1
+        var index = if (startIndex < lastStart) startIndex else lastStart
+        while (index >= 0) {
+            if (regionMatchesAt(index, string)) return index
+            index--
+        }
+        return -1
+    }
 
     fun setLength(newLength: Int): Unit {
         if (newLength < 0) {
             throw java.lang.StringIndexOutOfBoundsException("String index out of range: $newLength")
         }
-        __kk_string_builder_set_length(newLength)
+        if (newLength > count) {
+            ensureCapacityInternal(newLength)
+            // The buffer may hold stale characters from an earlier shrink;
+            // JVM pads the grown region with '\u0000'.
+            var index = count
+            while (index < newLength) {
+                buffer[index] = 0.toChar()
+                index++
+            }
+        }
+        count = newLength
     }
 
     fun substring(startIndex: Int): String {
-        val builderLength = currentLength()
+        val builderLength = count
         if (startIndex < 0 || startIndex > builderLength) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$startIndex, $builderLength) out of bounds for length $builderLength"
             )
         }
-        return __kk_string_builder_substring(startIndex, __kk_string_builder_length_utf16())
+        return copyToString(startIndex, builderLength)
     }
 
     fun substring(startIndex: Int, endIndex: Int): String {
-        val builderLength = currentLength()
+        val builderLength = count
         if (startIndex < 0 || startIndex > builderLength || endIndex < startIndex || endIndex > builderLength) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$startIndex, $endIndex) out of bounds for length $builderLength"
             )
         }
-        return __kk_string_builder_substring(startIndex, endIndex)
+        return copyToString(startIndex, endIndex)
     }
 
     fun toCharArray(
         destination: CharArray,
         destinationOffset: Int = 0,
         startIndex: Int = 0,
-        endIndex: Int = __kk_string_builder_length_utf16()
+        endIndex: Int = this.length
     ): Unit {
-        val builderLength = currentLength()
+        val builderLength = count
         if (startIndex < 0 || startIndex > builderLength || endIndex < startIndex || endIndex > builderLength) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$startIndex, $endIndex) out of bounds for length $builderLength"
             )
         }
-        val count = endIndex - startIndex
-        if (destinationOffset < 0 || destinationOffset > destination.size - count) {
+        val copied = endIndex - startIndex
+        if (destinationOffset < 0 || destinationOffset > destination.size - copied) {
             throw IndexOutOfBoundsException(
-                "Range [$destinationOffset, ${destinationOffset + count}) out of bounds for length ${destination.size}"
+                "Range [$destinationOffset, ${destinationOffset + copied}) out of bounds for length ${destination.size}"
             )
         }
-        __kk_string_builder_to_char_array(destination, destinationOffset, startIndex, endIndex)
+        __kk_chararray_copy_range(buffer, startIndex, destination, destinationOffset, copied)
     }
 
     fun setRange(startIndex: Int, endIndex: Int, value: String): StringBuilder =
@@ -561,20 +650,24 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
 
     fun setCharAt(index: Int, value: Char): Unit {
         checkElementIndex(index)
-        replaceString(index, index + 1, value.toString(), false)
+        buffer[index] = value
     }
 
     fun capacity(): Int =
-        __kk_string_builder_capacity()
+        buffer.size
 
-    fun ensureCapacity(minimumCapacity: Int): Unit =
-        __kk_string_builder_ensure_capacity(minimumCapacity)
+    fun ensureCapacity(minimumCapacity: Int): Unit {
+        ensureCapacityInternal(minimumCapacity)
+    }
 
-    fun trimToSize(): Unit =
-        __kk_string_builder_trim_to_size()
+    fun trimToSize(): Unit {
+        if (buffer.size > count) {
+            buffer = copyBuffer(count)
+        }
+    }
 
     override fun toString(): String =
-        __kk_string_builder_toString()
+        copyToString(0, count)
 
     override operator fun compareTo(other: StringBuilder): Int {
         val limit = if (length < other.length) length else other.length
@@ -587,30 +680,105 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         return length - other.length
     }
 
-    private fun insertString(index: Int, value: String): StringBuilder {
-        checkInsertIndex(index)
-        return __kk_string_builder_insert_obj(index, value)
-    }
-
-    private fun replaceString(startIndex: Int, endIndex: Int, value: String, clampEnd: Boolean): StringBuilder {
-        val current = toString()
-        val effectiveEnd = if (clampEnd && endIndex > current.length) current.length else endIndex
-        if (startIndex < 0 || effectiveEnd < startIndex || effectiveEnd > current.length) {
-            throw java.lang.StringIndexOutOfBoundsException(
-                "Range [$startIndex, $effectiveEnd) out of bounds for length ${current.length}"
-            )
-        }
-        return resetTo(current.substring(0, startIndex) + value + current.substring(effectiveEnd))
-    }
-
-    private fun resetTo(value: String): StringBuilder {
-        clear()
-        __kk_string_builder_append_obj(value)
+    private fun appendString(value: String): StringBuilder {
+        val added = value.length
+        ensureCapacityInternal(count + added)
+        __kk_string_copy_into_chararray(value, 0, added, buffer, count)
+        count += added
         return this
     }
 
+    private fun insertString(index: Int, value: String): StringBuilder {
+        checkInsertIndex(index)
+        return insertChars(index, value, 0, value.length)
+    }
+
+    /** Inserts `value[startIndex, endIndex)` at [index]; bounds are pre-checked. */
+    private fun insertChars(index: Int, value: CharSequence, startIndex: Int, endIndex: Int): StringBuilder {
+        val added = endIndex - startIndex
+        openGap(index, added)
+        if (value is String) {
+            __kk_string_copy_into_chararray(value, startIndex, endIndex, buffer, index)
+            return this
+        }
+        var offset = 0
+        while (offset < added) {
+            buffer[index + offset] = value[startIndex + offset]
+            offset++
+        }
+        return this
+    }
+
+    private fun replaceString(startIndex: Int, endIndex: Int, value: String, clampEnd: Boolean): StringBuilder {
+        val builderLength = count
+        val effectiveEnd = if (clampEnd && endIndex > builderLength) builderLength else endIndex
+        if (startIndex < 0 || effectiveEnd < startIndex || effectiveEnd > builderLength) {
+            throw java.lang.StringIndexOutOfBoundsException(
+                "Range [$startIndex, $effectiveEnd) out of bounds for length $builderLength"
+            )
+        }
+        val removed = effectiveEnd - startIndex
+        val added = value.length
+        val newCount = builderLength - removed + added
+        ensureCapacityInternal(newCount)
+        if (added != removed) {
+            moveTail(effectiveEnd, startIndex + added)
+        }
+        __kk_string_copy_into_chararray(value, 0, added, buffer, startIndex)
+        count = newCount
+        return this
+    }
+
+    /** Grows the buffer to hold [added] more chars and shifts `[index, count)` right. */
+    private fun openGap(index: Int, added: Int) {
+        if (added <= 0) return
+        ensureCapacityInternal(count + added)
+        moveTail(index, index + added)
+        count += added
+    }
+
+    /**
+     * Moves `buffer[from, count)` so it starts at [to]. Callers update
+     * [count] afterwards and guarantee the capacity for the moved tail.
+     */
+    private fun moveTail(from: Int, to: Int) {
+        val moved = count - from
+        if (moved <= 0 || from == to) return
+        __kk_chararray_copy_range(buffer, from, buffer, to, moved)
+    }
+
+    private fun ensureCapacityInternal(minimumCapacity: Int) {
+        val capacity = buffer.size
+        if (minimumCapacity <= capacity) return
+        // `2 * capacity + 2`, saturated at Int.MAX_VALUE on overflow.
+        val grown = if (capacity > (Int.MAX_VALUE - 2) / 2) Int.MAX_VALUE else capacity * 2 + 2
+        buffer = copyBuffer(if (grown > minimumCapacity) grown else minimumCapacity)
+    }
+
+    /** A new buffer of [newCapacity] holding the current `[0, count)` units. */
+    private fun copyBuffer(newCapacity: Int): CharArray {
+        val replacement = CharArray(newCapacity)
+        __kk_chararray_copy_range(buffer, 0, replacement, 0, if (count < newCapacity) count else newCapacity)
+        return replacement
+    }
+
+    private fun regionMatchesAt(index: Int, needle: String): Boolean {
+        var offset = 0
+        val needleLength = needle.length
+        while (offset < needleLength) {
+            if (buffer[index + offset] != needle[offset]) return false
+            offset++
+        }
+        return true
+    }
+
+    private fun copyToString(startIndex: Int, endIndex: Int): String {
+        if (startIndex == endIndex) return ""
+        return __kk_chararray_range_to_string(buffer, startIndex, endIndex)
+    }
+
     private fun checkInsertIndex(index: Int) {
-        val currentLength = currentLength()
+        val currentLength = count
         if (index < 0 || index > currentLength) {
             throw java.lang.StringIndexOutOfBoundsException(
                 "Range [$index, $currentLength) out of bounds for length $currentLength"
@@ -618,72 +786,36 @@ public class StringBuilder : Appendable, CharSequence, Comparable<StringBuilder>
         }
     }
 
-
     private fun checkElementIndex(index: Int) {
-        val currentLength = currentLength()
+        val currentLength = count
         if (index < 0 || index >= currentLength) {
             throw java.lang.StringIndexOutOfBoundsException("Index $index out of bounds for length $currentLength")
         }
     }
-
-    private fun currentLength(): Int =
-        __kk_string_builder_length()
-
-    @KsSymbolName("__kk_string_builder_append_obj")
-    private external fun __kk_string_builder_append_obj(value: Any?): StringBuilder
-
-    @KsSymbolName("__kk_string_builder_append_char")
-    private external fun __kk_string_builder_append_char(value: Char): StringBuilder
-
-    @KsSymbolName("__kk_string_builder_append_char_array")
-    private external fun __kk_string_builder_append_char_array(value: CharArray, startIndex: Int, endIndex: Int): StringBuilder
-
-    @KsSymbolName("__kk_string_builder_insert_obj")
-    private external fun __kk_string_builder_insert_obj(index: Int, value: Any?): StringBuilder
-
-    @KsSymbolName("__kk_string_builder_insert_char_sequence")
-    private external fun __kk_string_builder_insert_char_sequence(index: Int, value: CharSequence?): StringBuilder
-
-    @KsSymbolName("__kk_string_builder_insert_char_array")
-    private external fun __kk_string_builder_insert_char_array(index: Int, value: CharArray, startIndex: Int, endIndex: Int): StringBuilder
-
-    @KsSymbolName("__kk_string_builder_index_of")
-    private external fun __kk_string_builder_index_of(value: String, startIndex: Int): Int
-
-    @KsSymbolName("__kk_string_builder_last_index_of")
-    private external fun __kk_string_builder_last_index_of(value: String, startIndex: Int): Int
-
-    @KsSymbolName("__kk_string_builder_set_length")
-    private external fun __kk_string_builder_set_length(newLength: Int): Unit
-
-    @KsSymbolName("__kk_string_builder_substring")
-    private external fun __kk_string_builder_substring(startIndex: Int, endIndex: Int): String
-
-    @KsSymbolName("__kk_string_builder_to_char_array")
-    private external fun __kk_string_builder_to_char_array(destination: CharArray, destinationOffset: Int, startIndex: Int, endIndex: Int): Unit
-
-    @KsSymbolName("__kk_string_builder_length_utf16")
-    private external fun __kk_string_builder_length_utf16(): Int
-
-    @KsSymbolName("__kk_string_builder_toString")
-    private external fun __kk_string_builder_toString(): String
-
-    @KsSymbolName("__kk_string_builder_get")
-    private external fun __kk_string_builder_get(index: Int): Char
-
-    @KsSymbolName("__kk_string_builder_length_prop")
-    private external fun __kk_string_builder_length(): Int
-
-
-    @KsSymbolName("__kk_string_builder_capacity")
-    private external fun __kk_string_builder_capacity(): Int
-
-    @KsSymbolName("__kk_string_builder_ensure_capacity")
-    private external fun __kk_string_builder_ensure_capacity(minimumCapacity: Int): Unit
-
-    @KsSymbolName("__kk_string_builder_trim_to_size")
-    private external fun __kk_string_builder_trim_to_size(): Unit
 }
+
+// Bulk CharArray <-> String primitives (Sources/Runtime/RuntimeCharArrayBulk.swift).
+// Callers validate every range before calling.
+@KsSymbolName("__kk_chararray_range_to_string")
+private external fun __kk_chararray_range_to_string(chars: CharArray, startIndex: Int, endIndex: Int): String
+
+@KsSymbolName("__kk_string_copy_into_chararray")
+private external fun __kk_string_copy_into_chararray(
+    value: String,
+    startIndex: Int,
+    endIndex: Int,
+    destination: CharArray,
+    destinationOffset: Int
+): Unit
+
+@KsSymbolName("__kk_chararray_copy_range")
+private external fun __kk_chararray_copy_range(
+    source: CharArray,
+    sourceOffset: Int,
+    destination: CharArray,
+    destinationOffset: Int,
+    length: Int
+): Unit
 
 public fun buildString(builderAction: StringBuilder.() -> Unit): String {
     val builder = StringBuilder()

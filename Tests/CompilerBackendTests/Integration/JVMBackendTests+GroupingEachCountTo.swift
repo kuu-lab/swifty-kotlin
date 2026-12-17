@@ -23,9 +23,8 @@ extension JVMBackendTests {
         }
         """#
 
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: "{a=12, b=1}\n{a=12, b=1}\ntrue\n", mode: .jvmJar, root: root)
-        }
+        try runRuntimeParity(source, expected: "{a=12, b=1}\n{a=12, b=1}\ntrue\n", mode: .jvmJar)
+        
     }
 }
 #endif

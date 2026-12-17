@@ -63,7 +63,10 @@ struct AdvancedTypeInferenceTests {
                 Issue.record("Expected a builder collection type")
                 return
             }
-            #expect(classType.args.first == .out(sema.types.intType))
+            // The resolved declaration spells Sequence<T> / Iterator<T>.
+            // Covariance is declared on the class, not added at the call site.
+            #expect(classType.args.first == .invariant(sema.types.intType))
+            #expect(sema.types.nominalTypeParameterVariances(for: classType.classSymbol) == [.out])
         }
     }
 
