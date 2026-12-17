@@ -1,5 +1,10 @@
 import ParserProofs.InferredPropertyPrecheckToPublication
 
+set_option warningAsError true
+
+-- Sections preserve the source modules' local opens.
+
+section
 namespace ParserProofs.Runtime.InferredPropertyPrecheck
 
 open ParserProofs.InferredPropertyPrecheck
@@ -24,7 +29,7 @@ structure Input where
 structure Result where
   probe : Probe
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.InferredPropertyPrecheck.run
 def run (input : Input) : Result :=
   ⟨select {
     hasDeclaredType := input.hasDeclaredType
@@ -45,3 +50,46 @@ def run (input : Input) : Result :=
   }⟩
 
 end ParserProofs.Runtime.InferredPropertyPrecheck
+end
+
+section
+namespace ParserProofs.Runtime.InferredPropertyPublication
+
+open ParserProofs.InferredPropertyPublication
+
+structure Input where
+  hasDeclaredType : Bool
+  hasBackingField : Bool
+  hasReceiver : Bool
+  hasDelegate : Bool
+  hasInitializer : Bool
+  isVar : Bool
+  hasContextReceivers : Bool
+  hasTypeParameters : Bool
+  getterHasReturnType : Bool
+  getterBody : AccessorBody
+  hasSetter : Bool
+  setterHasBody : Bool
+
+structure Result where
+  publication : Publication
+
+-- @describe scalar ParserProofs.Runtime.InferredPropertyPublication.run
+def run (input : Input) : Result :=
+  ⟨select {
+    hasDeclaredType := input.hasDeclaredType
+    hasBackingField := input.hasBackingField
+    hasReceiver := input.hasReceiver
+    hasDelegate := input.hasDelegate
+    hasInitializer := input.hasInitializer
+    isVar := input.isVar
+    hasContextReceivers := input.hasContextReceivers
+    hasTypeParameters := input.hasTypeParameters
+    getterHasReturnType := input.getterHasReturnType
+    getterBody := input.getterBody
+    hasSetter := input.hasSetter
+    setterHasBody := input.setterHasBody
+  }⟩
+
+end ParserProofs.Runtime.InferredPropertyPublication
+end
