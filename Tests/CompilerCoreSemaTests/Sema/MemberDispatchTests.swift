@@ -15,8 +15,22 @@ struct MemberRuntimeDispatchTests {
             (.uintRange, "randomOrNull", 0, nil),
             (.ulongRange, "randomOrNull", 1, nil),
             (.charRange, "randomOrNull", 0, nil),
+            (.longRange, "firstOrNull", 0, runtimeABIName(.longRangeFirstOrNull)),
+            (.longRange, "firstOrNull", 2, runtimeABIName(.rangeFirstOrNullPredicate)),
+            (.longRange, "lastOrNull", 0, runtimeABIName(.longRangeLastOrNull)),
+            (.longRange, "lastOrNull", 2, runtimeABIName(.rangeLastOrNullPredicate)),
+            (.charProgression, "toList", 0, runtimeABIName(.charRangeToList)),
+            (.charProgression, "step", 1, runtimeABIName(.charRangeStep)),
+            (.longProgression, "step", 0, runtimeABIName(.longRangeStep)),
             (.uintProgression, "step", 2, nil),
             (.ulongProgression, "contains", 1, nil),
+            // step(n) as a dot call (arity 1) must resolve to the progression-
+            // constructing runtime function, not the step-property getter
+            // (KSWIFTK-RUNTIME-0001: (1L..10L).step(2L) used to alias the getter
+            // and hand back a raw step value instead of a new range handle).
+            (.intRange, "step", 1, runtimeABIName(.opStep)),
+            (.longRange, "step", 1, runtimeABIName(.opStep)),
+            (.longProgression, "step", 1, runtimeABIName(.opStep)),
             (.uintRange, "step", 1, nil),
             (.ulongRange, "step", 1, nil),
         ]
@@ -32,10 +46,21 @@ struct MemberRuntimeDispatchTests {
 
     @Test func testRangeRuntimeDispatchPreservesPredicateAndProgressionRouting() {
         let cases: [(MemberDispatchReceiverKind, String, Int, String?)] = [
+            (.longRange, "first", 0, "__kk_range_first"),
+            (.longRange, "first", 1, "__kk_range_first_predicate"),
+            (.longRange, "last", Int.min, "__kk_range_last"),
+            (.longRange, "lastOrNull", Int.min, runtimeABIName(.rangeLastOrNullPredicate)),
+            (.charRange, "take", 1, "__kk_char_range_take"),
+            (.charProgression, "take", 1, "__kk_range_take"),
+            (.charProgression, "step", 0, runtimeABIName(.charRangeStep)),
+            (.uintRange, "contains", 1, runtimeABIName(.rangeContains)),
             (.uintRange, "first", 1, nil),
             (.uintProgression, "first", 0, nil),
+            (.uintProgression, "first", 1, "__kk_uint_range_first_predicate"),
+            (.ulongRange, "first", 0, "__kk_range_first"),
             (.ulongRange, "first", 1, nil),
             (.ulongProgression, "first", 0, nil),
+            (.ulongProgression, "first", 1, "__kk_ulong_range_first_predicate"),
             (.ulongProgression, "average", 0, nil),
             (.intRange, "lastOrNull", Int.max, nil),
             (.intRange, "first\0", 0, nil),
@@ -79,6 +104,14 @@ struct MemberRuntimeDispatchTests {
                 "UIntProgression.\(member.0) should be source-backed after KSP-1529"
             )
         }
+
+        let uintProgressionKey = MemberDispatchKey(receiverKind: .uintProgression, memberName: "reduce", arity: 1)
+        #expect(MemberRuntimeDispatch.rangeRuntimeLinkName(for: uintProgressionKey) == runtimeABIName(.uintRangeReduce))
+
+        // KSP-1523 retains the constant-time step property bridge (arity 0),
+        // demoted to an internal `__kk_` link by KSP-709.
+        let uintStepPropertyKey = MemberDispatchKey(receiverKind: .uintProgression, memberName: "step", arity: 0)
+        #expect(MemberRuntimeDispatch.rangeRuntimeLinkName(for: uintStepPropertyKey) == runtimeABIName(.uintRangeStep))
     }
 
     @Test func testUIntRangeKSP1523MembersNeverResolveToDeletedRuntimeNames() {
@@ -133,6 +166,23 @@ struct MemberRuntimeDispatchTests {
                 "ULongProgression.\(member.0) should be source-backed after KSP-1530"
             )
         }
+
+        // reduce/fold/forEach/etc. on ULongProgression are outside KSP-1530's
+        // scope and still share the (KSP-709-demoted) __kk_ulong_range_*
+        // runtime prefix.
+        let ulongProgressionKey = MemberDispatchKey(receiverKind: .ulongProgression, memberName: "reduce", arity: 1)
+        #expect(isInternalCompilerDispatch(MemberRuntimeDispatch.rangeRuntimeLinkName(for: ulongProgressionKey), .ulongRangeReduce))
+
+        let ulongProgressionForEachKey = MemberDispatchKey(receiverKind: .ulongProgression, memberName: "forEach", arity: 1)
+        #expect(
+            MemberRuntimeDispatch.rangeRuntimeLinkName(for: ulongProgressionForEachKey)
+                == runtimeABIName(.ulongRangeForEach)
+        )
+
+        // KSP-1524 retains the constant-time step property bridge (arity 0),
+        // demoted to an internal `__kk_` link by KSP-709.
+        let ulongStepPropertyKey = MemberDispatchKey(receiverKind: .ulongProgression, memberName: "step", arity: 0)
+        #expect(MemberRuntimeDispatch.rangeRuntimeLinkName(for: ulongStepPropertyKey) == runtimeABIName(.ulongRangeStep))
     }
 
     @Test func testULongRangeKSP1524MembersNeverResolveToDeletedRuntimeNames() {
@@ -147,6 +197,22 @@ struct MemberRuntimeDispatchTests {
             #expect(
                 !hasRuntimeABIFamily(resolved, .ulongRange),
                 "ULongRange.\(member.0)/\(member.1) resolved to \(resolved ?? "nil"), a deleted Runtime symbol"
+            )
+        }
+    }
+
+    @Test func testCollectionRuntimeDispatchUsesStdlibSurfaceSpec() {
+        let cases: [(MemberDispatchReceiverKind, String, Int, String)] = [
+            (.iterable, "firstNotNullOf", 1, runtimeABIName(.iterableFirstNotNullOf)),
+            (.list, "forEach", 1, runtimeABIName(.listForEach)),
+            (.sequence, "firstOrNull", 0, runtimeABIName(.sequenceFirstOrNull)),
+        ]
+
+        for (receiverKind, memberName, arity, expectedLinkName) in cases {
+            let key = MemberDispatchKey(receiverKind: receiverKind, memberName: memberName, arity: arity)
+            #expect(
+                MemberRuntimeDispatch.collectionRuntimeLinkName(for: key) == expectedLinkName,
+                "\(receiverKind.rawValue).\(memberName)/\(arity)"
             )
         }
     }
@@ -227,6 +293,34 @@ struct MemberRuntimeDispatchTests {
                 MemberRuntimeDispatch.collectionRuntimeLinkName(for: key) == nil,
                 "Map.\(memberName)/\(arity) should be source-backed after KSP-430"
             )
+        }
+    }
+
+    @Test func testStringRuntimeDispatchUsesFlatStringTable() {
+        let cases: [(String, Int, String, Bool)] = [
+            ("lowercase", 0, runtimeABIName(.stringLowercaseFlat), false),
+            ("uppercase", 0, "kk_string_uppercase_flat", false),
+            ("toDouble", 0, "__kk_string_toDouble_flat", true),
+            ("toDoubleOrNull", 0, "__kk_string_toDoubleOrNull_flat", false),
+            ("toFloatOrNull", 0, "__kk_string_toFloatOrNull_flat", false),
+            ("toRegex", 0, "__kk_string_toRegex_flat", false),
+            ("firstOrNull", 0, "__kk_string_firstOrNull_flat", false),
+            ("lastOrNull", 0, "__kk_string_lastOrNull_flat", false),
+            ("singleOrNull", 0, runtimeABIName(.stringSingleOrNullFlat), false),
+            ("get", 1, "__kk_string_get_flat", false),
+            ("compareTo", 1, "kk_string_compareTo_flat", false),
+            ("matches", 1, "__kk_string_matches_regex_flat", false),
+            ("encodeToByteArray", 1, "__kk_string_encodeToByteArray_charset_flat", false),
+            ("toByteArray", 1, "__kk_string_toByteArray_charset_flat", false),
+        ]
+
+        for (memberName, arity, expectedLinkName, canThrow) in cases {
+            let key = MemberDispatchKey(receiverKind: .string, memberName: memberName, arity: arity)
+            let spec = MemberRuntimeDispatch.stringRuntimeCall(for: key)
+            #expect(spec?.runtimeLinkName == expectedLinkName, "String.\(memberName)/\(arity)")
+            #expect(spec?.canThrow == canThrow, "String.\(memberName)/\(arity) canThrow")
+            #expect(spec?.argumentMode == .lowered, "String.\(memberName)/\(arity) argument mode")
+            #expect(spec?.thrownResultMode == MemberRuntimeThrownResultMode.none, "String.\(memberName)/\(arity) thrown result")
         }
     }
 
