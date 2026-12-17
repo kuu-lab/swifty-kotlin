@@ -1,6 +1,6 @@
 /- Record-shaped AndroidX Context service lowering plan for the generated
    word binding. -/
-import ParserProofs.AndroidXContextService
+import ParserProofs.AndroidXActivityToContext
 
 namespace ParserProofs.Runtime.AndroidXContextServiceCallPlan
 

@@ -2,7 +2,7 @@
    `viewModels` facade method. The byte stream is little-endian: schema,
    owner, method name, descriptor, and flags. Strings are UInt64 byte lengths
    followed by UTF-8 bytes. Flag bit 0 is the JVM static bit. -/
-import ParserProofs.AndroidXActivityViewModel
+import ParserProofs.AndroidXActivityToContext
 
 namespace ParserProofs.Runtime.AndroidXActivityViewModelMethodIdentity
 

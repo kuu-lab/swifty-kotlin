@@ -1,6 +1,6 @@
 /- Record-shaped AndroidX activity `viewModels` lowering plan for the
    generated word binding. -/
-import ParserProofs.AndroidXActivityViewModel
+import ParserProofs.AndroidXActivityToContext
 
 namespace ParserProofs.Runtime.AndroidXActivityViewModelCallPlan
 
