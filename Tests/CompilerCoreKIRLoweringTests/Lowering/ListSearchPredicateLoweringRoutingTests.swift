@@ -191,6 +191,36 @@ struct ListSearchPredicateLoweringRoutingTests {
         try assertPostCollectionLiteralRouting(ctx, module: loweredModule)
     }
 
+    @Test
+    func iterableIndexSearchResolvesTypedSourceAndUserOverloads() throws {
+        let source = """
+        private fun Iterable<Int>.indexOf(value: String): String = value
+        private fun Iterable<Int>.lastIndexOf(value: String): String = value
+
+        fun userSearch(xs: Iterable<Int>): String = xs.indexOf("first") + xs.lastIndexOf("last")
+        fun sourceSearch(xs: Iterable<Int>): Int = xs.indexOf(3) + xs.lastIndexOf(4)
+        """
+        let ctx = try kirContext(from: source, moduleName: "IterableIndexSearch", emit: .kirDump, includeStdlib: true)
+        let module = try #require(ctx.kir)
+        let sema = try #require(ctx.sema)
+        let names: Set<String> = ["indexOf", "lastIndexOf"]
+
+        for (function, expectedBundled) in [("userSearch", false), ("sourceSearch", true)] {
+            let body = try findKIRFunctionBody(named: function, in: module, interner: ctx.interner)
+            let calls = Self.calls(in: body, matching: names, sema: sema, interner: ctx.interner)
+            #expect(calls.map(\.name) == ["indexOf", "lastIndexOf"])
+            for call in calls {
+                let symbol = try #require(call.symbol)
+                let file = try #require(sema.symbols.sourceFileID(for: symbol))
+                let path = ctx.sourceManager.path(of: file)
+                if expectedBundled {
+                    #expect(path == "__bundled_kotlin/collections/Iterables.kt")
+                } else {
+                    #expect(!path.hasPrefix("__bundled_kotlin/"))
+                }
+            }
+        }
+    }
 
     private func assertPostCollectionLiteralRouting(
         _ ctx: CompilationContext,

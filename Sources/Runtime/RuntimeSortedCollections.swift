@@ -86,15 +86,24 @@ struct RuntimeSortedBounds {
            compare(lower, upper) > 0 {
             return false
         }
-        if let endpoint = range.lowerBoundRaw {
-            if let lowerBoundRaw, compare(endpoint, lowerBoundRaw) < 0 { return false }
-            if let upperBoundRaw, compare(endpoint, upperBoundRaw) > 0 { return false }
+        func acceptsEndpoint(_ endpoint: Int, inclusive: Bool) -> Bool {
+            if let lowerBoundRaw {
+                let ordering = compare(endpoint, lowerBoundRaw)
+                if ordering < 0 || (ordering == 0 && inclusive && !lowerBoundInclusive) {
+                    return false
+                }
+            }
+            if let upperBoundRaw {
+                let ordering = compare(endpoint, upperBoundRaw)
+                if ordering > 0 || (ordering == 0 && inclusive && !upperBoundInclusive) {
+                    return false
+                }
+            }
+            return true
         }
-        if let endpoint = range.upperBoundRaw {
-            if let lowerBoundRaw, compare(endpoint, lowerBoundRaw) < 0 { return false }
-            if let upperBoundRaw, compare(endpoint, upperBoundRaw) > 0 { return false }
-        }
-        return true
+
+        return (range.lowerBoundRaw.map { acceptsEndpoint($0, inclusive: true) } ?? true)
+            && (range.upperBoundRaw.map { acceptsEndpoint($0, inclusive: false) } ?? true)
     }
 
     private init(
