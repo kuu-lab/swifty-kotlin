@@ -39,6 +39,19 @@ extension BundledStdlibExecutionTests {
         try compileAndRunKotlin(
             try repositoryFileSource("Scripts/diff_cases/sequence_terminal_contracts.kt"),
             expectedOutput: """
+            [lazy_predicate_pull_counts]
+            true:1:0
+            false:1:0
+            true:2:2
+            false:2:2
+            false:2:2
+            true:3:3
+            false:0:0
+            true:0:0
+            true:0:0
+            false:0:0
+            true:0:0
+            [terminal_empty_and_multiple]
             -1
             -1
             -1
