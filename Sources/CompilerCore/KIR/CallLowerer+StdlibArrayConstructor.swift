@@ -48,35 +48,12 @@ extension CallLowerer {
         propertyConstantInitializers: [SymbolID: KIRExprKind],
         instructions: inout [KIRInstruction]
     ) -> KIRExprID? {
-        // Bundled source bodies are omitted from regular `kirDump`/library
-        // output, so a source-backed primitive-array initializer can reach
-        // this lowerer without a body to inline. Preserve its Sema binding
-        // while reusing the compiler-provided array allocation and loop path.
-        let isSourceBackedArrayInitializer: Bool = {
-            guard args.count == 2,
-                  sema.bindings.stdlibSpecialCallKind(for: exprID) == nil,
-                  let chosen = sema.bindings.callBinding(for: exprID)?.chosenCallee,
-                  let symbol = sema.symbols.symbol(chosen),
-                  symbol.kind == .function,
-                  sema.symbols.isSourceBackedSymbol(chosen),
-                  symbol.fqName.count == 2,
-                  symbol.fqName[0] == interner.intern("kotlin"),
-                  let signature = sema.symbols.functionSignature(for: chosen),
-                  signature.receiverType == nil,
-                  signature.parameterTypes.count == args.count
-            else {
-                return false
-            }
-            let knownNames = KnownCompilerNames(interner: interner)
-            return knownNames.isArrayLikeName(symbol.name)
-                && ReceiverClassifier(sema: sema, interner: interner).isArrayLikeType(signature.returnType)
-        }()
-        guard (sema.bindings.stdlibSpecialCallKind(for: exprID) == .arrayConstructor
-            || isSourceBackedArrayInitializer),
-            args.count == 1 || args.count == 2
-        else {
+        guard let plan = arrayConstructorCallPlan(exprID, args: args, ast: ast, sema: sema, interner: interner) else {
             return nil
         }
+        let sizeIndex = Int(plan.sizeIndex)
+        let initializerIndex = plan.hasInitializer ? Int(plan.initializerIndex) : nil
+        let deferredInitializerIndex = plan.deferInitializer ? initializerIndex : nil
 
         let intType = sema.types.intType
         let boolType = sema.types.booleanType
@@ -89,11 +66,9 @@ extension CallLowerer {
                 .flatMap { sema.symbols.functionSignature(for: $0)?.returnType },
         ].compactMap { runtimeArrayNominalTypeID($0, sema: sema, interner: interner) }.first
 
-        let sizeIndex = args.firstIndex { $0.label == interner.intern("size") } ?? 0
-        let initializerIndex = args.firstIndex { $0.label == interner.intern("init") } ?? 1
         var evaluated: [Int: KIRExprID] = [:]
         for (index, argument) in args.enumerated() {
-            if index == initializerIndex, case .lambdaLiteral = ast.arena.expr(argument.expr) { continue }
+            if index == deferredInitializerIndex { continue }
             evaluated[index] = driver.lowerExpr(argument.expr, ast: ast, sema: sema, arena: arena, interner: interner, propertyConstantInitializers: propertyConstantInitializers, instructions: &instructions)
         }
         guard let sizeExpr = evaluated[sizeIndex] else { return nil }
@@ -117,7 +92,7 @@ extension CallLowerer {
             arena: arena, interner: interner, instructions: &instructions
         )
 
-        guard args.count == 2 else {
+        guard let initializerIndex else {
             return arrayExpr
         }
 
@@ -142,9 +117,10 @@ extension CallLowerer {
         instructions.append(.jumpIfEqual(lhs: conditionExpr, rhs: falseExpr, target: exitLabel))
 
         var lambdaResultExpr: KIRExprID?
-        if let actionExprNode = ast.arena.expr(args[initializerIndex].expr),
-           case let .lambdaLiteral(_, bodyExpr, _, _) = actionExprNode
-        {
+        if plan.deferInitializer {
+            guard case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[initializerIndex].expr) else {
+                preconditionFailure("Lean deferred an array initializer that is not a lambda literal")
+            }
             let lambdaParamSymbol = driver.lambdaLowerer.syntheticLambdaParamSymbol(
                 lambdaExprID: args[initializerIndex].expr,
                 paramIndex: 0
@@ -259,5 +235,68 @@ extension CallLowerer {
         instructions.append(.label(exitLabel))
 
         return arrayExpr
+    }
+
+    private func arrayConstructorCallPlan(
+        _ exprID: ExprID,
+        args: [CallArgument],
+        ast: ASTModule,
+        sema: SemaModule,
+        interner: StringInterner
+    ) -> ArrayConstructorCallPlanResult? {
+        let specialKind = sema.bindings.stdlibSpecialCallKind(for: exprID)
+        let chosenCallee = args.count == 2 && specialKind == nil
+            ? sema.bindings.callBinding(for: exprID)?.chosenCallee
+            : nil
+        guard specialKind == .arrayConstructor || chosenCallee != nil else { return nil }
+        let symbol = chosenCallee.flatMap { sema.symbols.symbol($0) }
+        let signature = chosenCallee.flatMap { sema.symbols.functionSignature(for: $0) }
+        let isTopLevelKotlin = symbol.map {
+            $0.fqName.count == 2 && $0.fqName.first == interner.intern("kotlin")
+        } ?? false
+        let hasArrayName = isTopLevelKotlin && (symbol.map {
+            KnownCompilerNames(interner: interner).isArrayLikeName($0.name)
+        } ?? false)
+        let size = interner.intern("size")
+        let initializer = interner.intern("init")
+
+        func argumentFacts(at index: Int) -> (label: UInt8, isLambdaLiteral: Bool) {
+            guard args.indices.contains(index) else { return (0, false) }
+            let argument = args[index]
+            let label: UInt8 = switch argument.label {
+            case size: 1
+            case initializer: 2
+            default: 0
+            }
+            if case .lambdaLiteral = ast.arena.expr(argument.expr) {
+                return (label, true)
+            }
+            return (label, false)
+        }
+
+        let first = argumentFacts(at: 0)
+        let second = argumentFacts(at: 1)
+        let input = ArrayConstructorCallPlanInput(
+            arity: UInt64(args.count),
+            isBuiltin: specialKind == .arrayConstructor,
+            hasSpecialCallKind: specialKind != nil,
+            isFunction: symbol?.kind == .function,
+            isSourceBacked: chosenCallee.map { sema.symbols.isSourceBackedSymbol($0) } ?? false,
+            isTopLevelKotlin: isTopLevelKotlin,
+            hasReceiver: signature?.receiverType != nil,
+            parameterCount: UInt64(signature?.parameterTypes.count ?? 0),
+            hasArrayName: hasArrayName,
+            returnsArray: hasArrayName && (signature.map {
+                ReceiverClassifier(sema: sema, interner: interner).isArrayLikeType($0.returnType)
+            } ?? false),
+            firstLabel: first.label,
+            firstIsLambdaLiteral: first.isLambdaLiteral,
+            secondLabel: second.label,
+            secondIsLambdaLiteral: second.isLambdaLiteral
+        )
+        guard let result = LeanParser.runWordBatch([input])?.first else {
+            preconditionFailure("Lean array constructor call planning is unavailable")
+        }
+        return result.selected ? result : nil
     }
 }

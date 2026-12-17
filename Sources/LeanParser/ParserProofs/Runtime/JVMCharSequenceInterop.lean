@@ -1,5 +1,5 @@
 import Std.Data.HashSet
-import ParserProofs.JVMCharSequenceInterop
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMCharSequenceInterop
 

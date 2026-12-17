@@ -254,70 +254,69 @@ theorem receiver_source_priority (provided expression implicitExtension : Bool) 
        else if expression then .expression
        else if implicitExtension then .implicitExtension
        else .none) := by
-  cases provided <;> cases expression <;> cases implicitExtension <;> decide
+  cases provided <;> cases expression <;> cases implicitExtension <;> rfl
 
-theorem receiver_error_precedes_type_error_instance :
-    planCall ⟨false, false, false, false⟩ =
+theorem receiver_error_precedes_type_error (hasReifiedType : Bool) :
+    planCall ⟨false, false, false, hasReifiedType⟩ =
       ⟨.missingReceiver, .none, 0, false, false, false⟩ := by
-  decide
+  simp [planCall, chooseReceiverSource]
 
-theorem receiver_priority_instances :
-    planCall ⟨true, true, true, true⟩ =
+theorem receiver_priority_with_reified_type (expression implicitExtension : Bool) :
+    planCall ⟨true, expression, implicitExtension, true⟩ =
       ⟨.none, .providedValue, 2, true, true, true⟩ ∧
-    planCall ⟨false, true, true, true⟩ =
+    planCall ⟨false, true, implicitExtension, true⟩ =
       ⟨.none, .expression, 2, true, true, true⟩ ∧
     planCall ⟨false, false, true, true⟩ =
       ⟨.none, .implicitExtension, 2, true, true, true⟩ := by
-  constructor
-  · decide
-  · constructor <;> decide
+  simp [planCall, chooseReceiverSource]
 
-def row (name descriptor : String) (isStatic isProtected isPackagePrivate : Bool) : MethodRow :=
-  ⟨name, descriptor, isStatic, isProtected, isPackagePrivate⟩
+theorem missing_reified_type_rejected_when_receiver_present (facts : CallFacts)
+    (hRecv : chooseReceiverSource facts.hasProvidedValue facts.hasReceiverExpression facts.hasImplicitExtension ≠ .none)
+    (hNoReified : facts.hasReifiedType = false) :
+    (planCall facts).error = .missingReifiedType := by
+  simp [planCall, hRecv, hNoReified]
 
-def firstSelectionFixture : List MethodRow := [
-  row serviceName "(I)Ljava/lang/Object;" true false false,
-  row serviceName compatDescriptor false false false,
-  row serviceName compatDescriptor true true false,
-  row serviceName compatDescriptor true false false,
-  row serviceName compatDescriptor true false false
-]
+theorem compatMethod_iff (method : MethodRow) :
+    compatMethod method = true ↔
+      method.isStatic = true ∧
+      method.isProtected = false ∧
+      method.name = serviceName ∧
+      method.descriptor = compatDescriptor := by
+  simp [compatMethod, accessible, Bool.and_eq_true, beq_iff_eq, and_assoc]
 
-theorem first_exact_compat_row_selected_instance :
-    selectCompatMethod firstSelectionFixture = some 3 := by
-  decide
+theorem package_private_row_remains_visible_to_selection (method : MethodRow)
+    (hStatic : method.isStatic = true)
+    (hNotProt : method.isProtected = false)
+    (hName : method.name = serviceName)
+    (hDesc : method.descriptor = compatDescriptor)
+    (hPkgPriv : method.isPackagePrivate = true) :
+    selectCompatMethod [method] = some 0 ∧
+      packagePrivateShapePresent [method] = true := by
+  have hCompat : compatMethod method = true :=
+    (compatMethod_iff method).mpr ⟨hStatic, hNotProt, hName, hDesc⟩
+  refine ⟨?_, ?_⟩
+  · simp [selectCompatMethod, positions, fastCompatAt, hCompat]
+  · simp [packagePrivateShapePresent, exactCompatShape, hName, hDesc, hPkgPriv]
 
-theorem rows_before_first_selection_are_rejected_instance :
-    compatAt firstSelectionFixture 0 = false ∧
-    compatAt firstSelectionFixture 1 = false ∧
-    compatAt firstSelectionFixture 2 = false ∧
-    compatAt firstSelectionFixture 3 = true := by
-  decide
+theorem classpath_requires_context (facts : ClasspathFacts) (entryIdx : Nat)
+    (hFacade : facadeCompatible facts.facade = true)
+    (hEntry : selectEntry facadeOwner facts.facade.methods = some entryIdx)
+    (hNoContext : facts.contextPresent = false) :
+    (selectClasspath facts).compatible = false ∧
+      (selectClasspath facts).rejection = .missingContext := by
+  simp [selectClasspath, incomplete, hFacade, hEntry, hNoContext]
 
-theorem package_private_row_remains_visible_to_selection_instance :
-    selectCompatMethod [row serviceName compatDescriptor true false true] = some 0 ∧
-      observationBits [row serviceName compatDescriptor true false true] = 4 := by
-  constructor <;> decide
-
-theorem classpath_requires_context_and_selects_methods_instance :
-    (selectClasspath {
-      facade := ⟨true, .kotlinFile, facadeOwner, [
-        row serviceName entryDescriptor true false false
-      ]⟩
-      contextPresent := true
-      compat := ⟨true, .nonKotlin, compatOwner, [
-        row serviceName compatDescriptor true false false
-      ]⟩
-    }).compatible = true ∧
-    (selectClasspath {
-      facade := ⟨true, .kotlinFile, facadeOwner, [
-        row serviceName entryDescriptor true false false
-      ]⟩
-      contextPresent := false
-      compat := ⟨true, .nonKotlin, compatOwner, [
-        row serviceName compatDescriptor true false false
-      ]⟩
-    }).rejection = .missingContext := by
-  constructor <;> decide
+theorem classpath_compatible_when_all_guards_hold
+    (facts : ClasspathFacts) (entryIdx methodIdx : Nat)
+    (hFacade : facadeCompatible facts.facade = true)
+    (hEntry : selectEntry facadeOwner facts.facade.methods = some entryIdx)
+    (hContext : facts.contextPresent = true)
+    (hCompatOwner : ownerMatches compatOwner facts.compat = true)
+    (hMethod : selectCompatMethod facts.compat.methods = some methodIdx) :
+    (selectClasspath facts).compatible = true ∧
+      (selectClasspath facts).rejection = .none ∧
+      (selectClasspath facts).entryIndex = some entryIdx ∧
+      (selectClasspath facts).methodIndex = some methodIdx := by
+  simp [selectClasspath, hFacade, hEntry, hContext, hCompatOwner, hMethod]
 
 end ParserProofs.AndroidXContextService

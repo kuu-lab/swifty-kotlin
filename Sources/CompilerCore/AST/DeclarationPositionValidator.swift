@@ -1244,17 +1244,20 @@ struct DeclarationPositionValidator {
     }
 
     private func validateDuplicateTypeParamNames(_ typeParams: [TypeParamDecl], range: SourceRange) {
-        var seen: Set<InternedString> = []
-        var reported: Set<InternedString> = []
-        for param in typeParams where !seen.insert(param.name).inserted {
-            if reported.insert(param.name).inserted {
-                let name = interner.resolve(param.name)
-                diagnostics?.error(
-                    "KSWIFTK-SEMA-0436",
-                    "conflicting declarations: \(name), \(name).",
-                    range: range
-                )
-            }
+        guard typeParams.count > 1 else { return }
+        let input = DuplicateTypeParameterNamesInput(
+            names: typeParams.map { UInt64(UInt32(bitPattern: $0.name.rawValue)) }
+        )
+        guard let result = LeanParser.runScan(input) else {
+            preconditionFailure("Lean duplicate type parameter names are unavailable")
+        }
+        for id in result.duplicates {
+            let name = interner.resolve(InternedString(rawValue: Int32(bitPattern: UInt32(id))))
+            diagnostics?.error(
+                "KSWIFTK-SEMA-0436",
+                "conflicting declarations: \(name), \(name).",
+                range: range
+            )
         }
     }
 
