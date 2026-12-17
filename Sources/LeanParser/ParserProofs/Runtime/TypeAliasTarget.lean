@@ -1,4 +1,4 @@
-import ParserProofs.TypeAliasExpansion
+import ParserProofs.TypeAliasToDisplay
 
 namespace ParserProofs.Runtime.TypeAliasTarget
 
