@@ -33,13 +33,6 @@ extension CallTypeChecker {
         }
         guard calleeName != knownNames.contains else { return nil }
 
-        if calleeName == knownNames.size,
-           args.isEmpty,
-           ctx.ast.arena.isExplicitCall(id)
-        {
-            return nil
-        }
-
         if sema.requiresResolvedLibraryCalls, knownNames.jvmSourceCollectionCalls.contains(calleeName) { return nil }
         if sema.bindings.exprTypes[receiverID] == nil {
             _ = driver.inferExpr(receiverID, ctx: ctx, locals: &locals)

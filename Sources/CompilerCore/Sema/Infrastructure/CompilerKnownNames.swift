@@ -1291,8 +1291,6 @@ package struct KnownCompilerNames {
         ].map { $0.map(interner.intern) })
 
         collectionMembers = Set([
-            "size",
-            "isEmpty",
             "contains",
             "containsAll",
             "first",
@@ -1421,8 +1419,6 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "size",
-            "isEmpty",
             "contains",
             "count",
             "iterator",
@@ -1482,7 +1478,6 @@ package struct KnownCompilerNames {
             "minusElement",
         ].map { interner.intern($0) })
         intReturningMembers = Set([
-            "size",
             "indexOf",
             "lastIndexOf",
             "indexOfFirst",
@@ -1492,7 +1487,6 @@ package struct KnownCompilerNames {
             "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
-            "isEmpty",
             "contains",
             "containsAll",
             "containsKey",
