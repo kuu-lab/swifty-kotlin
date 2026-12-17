@@ -1,6 +1,5 @@
 import ParserProofs.ReflectionMetadata
-import ParserProofs.Runtime.CompactMetadataRecordEncode
-import ParserProofs.Runtime.CompactMetadataRecordDecode
+import ParserProofs.Runtime.CompactMetadataRecordDecodeToEncode
 import Std.Tactic.BVDecide
 
 namespace ParserProofs.Tests.CompactMetadataRecord

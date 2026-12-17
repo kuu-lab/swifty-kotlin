@@ -11,6 +11,7 @@ struct SequenceLookupNames {
     let kkIteratorBuilderBuildName: InternedString
     let kkIteratorBuilderHasNextName: InternedString
     let kkIteratorBuilderNextName: InternedString
+    let kkIteratorNextName: InternedString
     let kkSequenceFlatMapName: InternedString
     let kkSequenceFlatMapIndexedName: InternedString
     let kkSequenceShuffledName: InternedString
@@ -63,6 +64,7 @@ struct SequenceLookupNames {
         kkIteratorBuilderBuildName = interner.intern("__kk_iterator_builder_build")
         kkIteratorBuilderHasNextName = interner.intern("kk_iterator_hasNext")
         kkIteratorBuilderNextName = interner.intern("__kk_iterator_builder_next")
+        kkIteratorNextName = interner.intern("kk_iterator_next")
         kkSequenceFlatMapName = interner.intern("kk_sequence_flatMap")
         kkSequenceFlatMapIndexedName = interner.intern("kk_sequence_flatMapIndexed")
         kkSequenceShuffledName = interner.intern("kk_sequence_shuffled")

@@ -1,4 +1,4 @@
-import ParserProofs.JVMInterfaceDefaultForwarders
+import ParserProofs.JVMToJvm
 import Std.Data.HashSet
 
 namespace ParserProofs.Runtime.JVMInterfaceDefaultForwarders
