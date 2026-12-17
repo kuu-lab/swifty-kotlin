@@ -1,5 +1,6 @@
 import Dispatch
 import Foundation
+import RuntimeCAtomics
 
 let runtimePrimitiveBoxTag: UInt = 0xA500_0000_0000_0005
 let runtimePrimitiveBoxTagMask: UInt = 0xFF00_0000_0000_0007
@@ -172,10 +173,64 @@ struct RuntimeFIFOQueue<Element> {
     }
 }
 
+// Per-thread direct-mapped cache of validated array-box receivers: `ways`
+// entries of (raw, box, epoch) words in a malloc'd buffer, so a lookup costs
+// one pthread_getspecific and no retain. An entry is trusted only while its
+// epoch equals runtimePointerSetRemovalEpoch, so a hit gives the same answer
+// as the GC-locked registry lookup.
+private enum RuntimeReceiverCache {
+    static let ways = 4
+    static let wordsPerEntry = 3
+
+    static let key: pthread_key_t = {
+        var key = pthread_key_t()
+        #if canImport(Glibc) || canImport(Musl)
+        pthread_key_create(&key) { buffer in buffer?.deallocate() }
+        #else
+        pthread_key_create(&key) { buffer in buffer.deallocate() }
+        #endif
+        return key
+    }()
+
+    @inline(__always)
+    static func entry(for raw: Int) -> UnsafeMutablePointer<Int> {
+        let buffer: UnsafeMutablePointer<Int>
+        if let existing = pthread_getspecific(key) {
+            buffer = existing.assumingMemoryBound(to: Int.self)
+        } else {
+            buffer = .allocate(capacity: ways * wordsPerEntry)
+            buffer.initialize(repeating: 0, count: ways * wordsPerEntry)
+            pthread_setspecific(key, buffer)
+        }
+        let bits = UInt(bitPattern: raw)
+        let way = Int(((bits >> 4) ^ (bits >> 7)) & UInt(ways - 1))
+        return buffer + way * wordsPerEntry
+    }
+}
+
+@inline(__always)
+func runtimeCachedArrayBox(
+    _ rawValue: Int,
+    epoch: Int = kkrt_atomic_word_load(runtimePointerSetRemovalEpoch)
+) -> RuntimeArrayBox? {
+    let entry = RuntimeReceiverCache.entry(for: rawValue)
+    guard entry[0] == rawValue, entry[2] == epoch,
+          let cached = UnsafeRawPointer(bitPattern: entry[1])
+    else { return nil }
+    return Unmanaged<RuntimeArrayBox>.fromOpaque(cached).takeUnretainedValue()
+}
+
 func runtimeArrayBox(from rawValue: Int) -> RuntimeArrayBox? {
     guard let ptr = UnsafeMutableRawPointer(bitPattern: rawValue) else {
         return nil
     }
+    // Read the epoch before the registry check: a removal racing the check
+    // either makes it fail or bumps the epoch past the cached value.
+    let epoch = kkrt_atomic_word_load(runtimePointerSetRemovalEpoch)
+    if let cached = runtimeCachedArrayBox(rawValue, epoch: epoch) {
+        return cached
+    }
+    let entry = RuntimeReceiverCache.entry(for: rawValue)
     let isObjectPointer = runtimeStorage.withGCLock { state in
         state.objectPointers.contains(UInt(bitPattern: ptr))
     }
@@ -185,6 +240,9 @@ func runtimeArrayBox(from rawValue: Int) -> RuntimeArrayBox? {
     guard let box = tryCast(ptr, to: RuntimeArrayBox.self) else {
         return nil
     }
+    entry[0] = rawValue
+    entry[1] = Int(bitPattern: Unmanaged.passUnretained(box).toOpaque())
+    entry[2] = epoch
     return box
 }
 
@@ -538,9 +596,6 @@ func runtimeStringOrBuilderUTF16Units(from raw: Int) -> [UInt16]? {
     if let stringBox = object as? RuntimeStringBox {
         return stringBox.utf16CodeUnits
     }
-    if let builderBox = object as? RuntimeStringBuilderBox {
-        return builderBox.units
-    }
     return nil
 }
 
@@ -569,9 +624,6 @@ func runtimeCharSequenceUTF16Length(from raw: Int) -> Int? {
     let object = Unmanaged<AnyObject>.fromOpaque(ptr).takeUnretainedValue()
     if let stringBox = object as? RuntimeStringBox {
         return stringBox.utf16Length
-    }
-    if let builderBox = object as? RuntimeStringBuilderBox {
-        return builderBox.units.count
     }
     let lengthPointer = kk_itable_lookup_dynamic(
         raw,

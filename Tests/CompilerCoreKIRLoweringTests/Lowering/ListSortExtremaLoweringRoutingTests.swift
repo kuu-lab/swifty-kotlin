@@ -152,8 +152,8 @@ struct ListSortExtremaLoweringRoutingTests {
     }
 
     /// KUU-542: `Set` receivers have no Set-specific bundled declarations for
-    /// most of the extrema/sorting family — only `minOrNull` / `maxOrNull` /
-    /// `sorted` / `sortedDescending` exist in `SetHOF.kt`.  Every other call
+    /// most of the extrema/sorting family — only `sorted` / `sortedDescending`
+    /// exist in `SetHOF.kt`.  Every other call
     /// must resolve to the generic `Iterable<T>` source declarations.  Before
     /// the fix these calls stayed unbound and `CallLowerer` emitted the
     /// spec-only `kk_list_*` bridges, which failed at link time with

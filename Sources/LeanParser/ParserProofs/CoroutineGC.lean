@@ -294,7 +294,7 @@ theorem mark_decreases {visited : Array Bool} {block : Nat}
   omega
 
 -- Expanding a block removes one false mark. Skipping a repeat removes one work item.
-private def visit (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
+def visit (graph : Graph) (accepts : Nat → Bool) (pending : List Nat)
     (visited : Array Bool) : Array Bool × Option Nat :=
   match pending with
   | [] => (visited, none)
@@ -414,7 +414,7 @@ private theorem visit_selected (graph : Graph) (accepts : Nat → Bool) (pending
     intro inv found
     exact ih (inv.skip (fun valid => (bound (inv.size.symm ▸ valid)).elim)) found
 
-private def initial (graph : Graph) : Array Bool :=
+def initial (graph : Graph) : Array Bool :=
   Array.replicate graph.size false
 
 private theorem initial_invariant (graph : Graph) : Invariant graph [0] (initial graph) := by
@@ -920,6 +920,38 @@ private def signedExpressionOrderKey (expressionID : UInt32) : Nat :=
 def sortedExpressions (expressions : ExpressionSet) : Array UInt32 :=
   expressions.ordered.qsort fun left right =>
     signedExpressionOrderKey left < signedExpressionOrderKey right
+
+inductive PrimitiveNullability where
+  | nonNull | nullable | platformType
+
+inductive RootType where
+  | unknown | error | unit | nullableUnit | platformUnit | nothing | any | stringStruct
+  | primitive (nullability : PrimitiveNullability)
+  | classType | typeParam | functionType | intersection | kClassType
+
+inductive SymbolKind where
+  | unknown | object | property | field | backingField | other
+
+def isReferenceType : RootType → Bool
+  | .unknown | .any | .classType | .typeParam | .functionType | .intersection | .kClassType => true
+  | .primitive .nullable | .primitive .platformType => true
+  | .error | .unit | .nullableUnit | .platformUnit | .nothing | .stringStruct | .primitive .nonNull => false
+
+def isDeclaredGlobalRoot (isThreadLocal : Bool) (type : RootType) : Bool :=
+  !isThreadLocal && isReferenceType type
+
+def isUndeclaredGlobalRoot (isThreadLocal : Bool) (kind : SymbolKind) : Bool :=
+  !isThreadLocal && (match kind with
+    | .object | .property | .field | .backingField => isReferenceType .unknown
+    | .unknown | .other => false)
+
+theorem threadLocalGlobalsAreExcluded (type : RootType) (kind : SymbolKind) :
+    isDeclaredGlobalRoot true type = false ∧ isUndeclaredGlobalRoot true kind = false := by
+  exact ⟨rfl, rfl⟩
+
+theorem declaredStaticGlobalUsesReferenceType (type : RootType) :
+    isDeclaredGlobalRoot false type = isReferenceType type := by
+  rfl
 
 def parameterSlot (ordinal : Nat) : Nat :=
   ordinal

@@ -5,6 +5,62 @@ import Testing
 @Suite
 struct KlibIrTableTests {
 
+    private static func declarationWords(_ words: [Int32]) -> [UInt8] {
+        var bytes: [UInt8] = []
+        for word in words { appendInt32(&bytes, word) }
+        return bytes
+    }
+
+    @Test
+    func declarationRowHonorsSignedCountsAndSliceBounds() throws {
+        let empty = Self.declarationWords([0])
+        #expect(try KlibIrDeclarationTable(bytes: empty).count == 0)
+        for (start, end) in [(-1, 4), (0, 5), (1, 4), (4, 3), (0, -1), (Int.max, Int.max)] {
+            #expect(throws: KlibFormatError.corruptChunk("truncated declaration header")) {
+                _ = try KlibIrDeclarationTable(bytes: empty, at: start, end: end)
+            }
+        }
+        for count in [Int32.min, -1, 1, Int32.max] {
+            #expect(throws: KlibFormatError.corruptChunk("invalid declaration count \(count)")) {
+                _ = try KlibIrDeclarationTable(bytes: Self.declarationWords([count]))
+            }
+        }
+    }
+
+    @Test
+    func declarationCoordinatesRespectHeaderAndEndExclusiveLimit() throws {
+        for (offset, size): (Int32, Int32) in [(-1, 0), (15, 0), (17, 0), (16, -1), (16, 1), (16, .max)] {
+            let bytes = Self.declarationWords([1, -7, offset, size]) + [0xAA]
+            #expect(throws: KlibFormatError.corruptChunk("declaration -7 coordinates out of bounds")) {
+                _ = try KlibIrDeclarationTable(bytes: bytes, end: 16)
+            }
+        }
+        let bytes = Self.declarationWords([1, .min, 16, 0])
+        let table = try KlibIrDeclarationTable(bytes: bytes)
+        #expect(try table.element(.min).isEmpty)
+    }
+
+    @Test
+    func declarationCoordinatesAreCheckedBeforeDuplicateIds() {
+        let prefix = Self.declarationWords([2, -2, 28, 0, -2])
+        #expect(throws: KlibFormatError.corruptChunk("duplicate declaration id -2")) {
+            _ = try KlibIrDeclarationTable(bytes: prefix + Self.declarationWords([28, 0]))
+        }
+        #expect(throws: KlibFormatError.corruptChunk("declaration -2 coordinates out of bounds")) {
+            _ = try KlibIrDeclarationTable(bytes: prefix + Self.declarationWords([27, 0]))
+        }
+    }
+
+    @Test
+    func declarationScanReturnsAllTriplesBeyondBridgeSlack() throws {
+        let count: Int32 = 128
+        var words = [count]
+        for id in 0 ..< count { words += [id, 4 + 12 * count, 1] }
+        let table = try KlibIrDeclarationTable(bytes: Self.declarationWords(words) + [0xAA])
+        #expect(table.count == Int(count))
+        #expect(Array(try table.element(count - 1)) == [0xAA])
+    }
+
     @Test
     func readInt32RejectsOutOfRangeOffsets() {
         let bytes: [UInt8] = [0x01, 0x23, 0x45, 0x67]
