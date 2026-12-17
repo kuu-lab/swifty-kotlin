@@ -31,6 +31,17 @@ struct CompoundAssignmentScopeLeanTests {
     }
 
     @Test
+    func sameNamedCallableDoesNotExcludeAnExplicitlyImportedObjectProperty() throws {
+        let ctx = try semaContext(from: """
+        import Host.value as counter
+        object Host { var value: Int = 0 }
+        fun counter(value: Int): Int = value
+        fun update() { counter += 1 }
+        """, includeStdlib: false)
+        try assertOnlyCompoundAssignment(in: ctx, bindsTo: ["Host", "value"])
+    }
+
+    @Test
     func inheritedImplicitPropertyTakesPriorityOverTopLevelProperty() throws {
         let ctx = try semaContext(from: """
         var value: Int = 0
