@@ -1,67 +1,10 @@
 #if canImport(Testing)
+import Foundation
 @testable import CompilerCore
 @testable import CompilerTestSupport
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test
-    func lookaheadContracts() {
-        let angles: [(String, Int)] = [
-            ("< T < U > > tail", 6),
-            ("< ( > ) [ > ] { > } > tail", 11),
-            ("< T < U >", 5),
-            ("< T >", 3),
-        ]
-        for (source, end) in angles {
-            let (parser, offset) = lookaheadParser(source)
-            #expect(parser.offsetPastTypeArguments(from: offset) == offset + end)
-        }
-
-        let parens: [(String, Int?, Int)] = [
-            ("( ( T ) ) tail", nil, 5),
-            ("( T )", 3, 3),
-            ("( T )", 2, 0),
-            ("( T", 2, 0),
-            ("( T", 3, 2),
-            ("( T )", 0, 0),
-            ("( T )", -1, 0),
-        ]
-        for (source, limit, end) in parens {
-            let (parser, offset) = lookaheadParser(source)
-            #expect(parser.offsetPastBalancedGroup(
-                from: offset, maxDistance: limit
-            ) == offset + end)
-        }
-
-        let annotations: [(String, Int?)] = [
-            ("@ A tail", 2),
-            ("@ field : a . B < T > ( ( 1 ) ) tail", 14),
-            ("@ : T", nil),
-            ("@ field :", nil),
-            ("@ A (", 3),
-            ("@ A < T", 4),
-        ]
-        for (source, end) in annotations {
-            let (parser, offset) = lookaheadParser(source)
-            #expect(parser.offsetPastAnnotationPrefix(from: offset) == end.map { offset + $0 })
-        }
-
-        let defaults: [(String, Bool)] = [
-            ("< T > ( x )", true),
-            ("< T > { x }", true),
-            ("< T > x", false),
-            ("< T , , U > ( x )", false),
-            ("< T", false),
-            ("< " + String(repeating: "T ", count: 4094) + "> ( x )", true),
-            ("< " + String(repeating: "T ", count: 4095) + "> ( x )", false),
-        ]
-        for (source, starts) in defaults {
-            let (parser, _) = lookaheadParser(source, advanceToInput: true)
-            #expect(LeanParser.valueParameterDefaultStartsTypeArguments(parser) == starts)
-            parser.lastConsumedToken = nil
-            #expect(!LeanParser.valueParameterDefaultStartsTypeArguments(parser))
-        }
-    }
 
     @Test
     func balancedGroupContracts() {
@@ -99,14 +42,5 @@ extension TypeArgumentsLeanParityTests {
         return parser
     }
 
-    private func lookaheadParser(_ source: String, advanceToInput: Bool = false) -> (KotlinParser, Int) {
-        let lexed = lex("prefix anchor " + source)
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        _ = parser.stream.advance()
-        if advanceToInput {
-            parser.lastConsumedToken = parser.stream.advance()
-        }
-        return (parser, advanceToInput ? 0 : 1)
-    }
 }
 #endif

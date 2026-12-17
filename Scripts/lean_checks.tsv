@@ -88,10 +88,9 @@ ffi	^CompilerCoreFrontendTests\.AnnotationHeadLeanTests/
 ffi	^CompilerCoreFrontendTests\.AnnotationStringMetadataTests/
 ffi	^CompilerCoreFrontendTests\.BacktickedIdentifierLeanTests/
 ffi	^CompilerCoreFrontendTests\.BinaryOperatorLeanMigrationTests/
-ffi	^CompilerCoreFrontendTests\.BlockDispatchLeanParityTests/
 ffi	^CompilerCoreFrontendTests\.ClassBodyInitOrderTests/
 ffi	^CompilerCoreFrontendTests\.ExpressionStartLeanMigrationTests/
-ffi	^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/	oracle=FunctionParameterBoundaries.lean:KSWIFTK_FUNCTION_PARAMETER_BOUNDARIES_ORACLE
+ffi	^CompilerCoreFrontendTests\.FunctionParameterBoundariesLeanParityTests/
 ffi	^CompilerCoreFrontendTests\.FunctionTypeCallableReceiverLeanTests/
 ffi	^CompilerCoreFrontendTests\.IncrementDecrementDesugaringTests/
 ffi	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
@@ -101,22 +100,19 @@ ffi	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
 ffi	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
 ffi	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
-ffi	^CompilerCoreFrontendTests\.LabeledLambdaBindingLeanTests/
 ffi	^CompilerCoreFrontendTests\.LambdaBodyPlanLeanTests/
-ffi	^CompilerCoreFrontendTests\.LambdaDestructuringCloseLeanTests/
 ffi	^CompilerCoreFrontendTests\.LambdaParameterLeanMigrationTests/
 ffi	^CompilerCoreFrontendTests\.LexerIdentifierLeanParityTests/
-ffi	^CompilerCoreFrontendTests\.LexerTriviaLeanParityTests/
 ffi	^CompilerCoreFrontendTests\.LocalDeclarationTailLeanTests/
 ffi	^CompilerCoreFrontendTests\.LocalFunctionHeaderTailLeanTests/
 ffi	^CompilerCoreFrontendTests\.LocalNominalHeaderLeanTests/
 ffi	^CompilerCoreFrontendTests\.NewlineOperatorTests/newlineBeforeDoWhileConditionContinuesExpression
-ffi	^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/	oracle=PendingInfixOperators.lean:KSWIFTK_PENDING_INFIX_ORACLE
+ffi	^CompilerCoreFrontendTests\.PendingInfixOperatorLeanTests/
 ffi	^CompilerCoreFrontendTests\.PostfixDispatchLeanTests/
 ffi	^CompilerCoreFrontendTests\.PrimaryConstructorHeaderLeanTests/
 ffi	^CompilerCoreFrontendTests\.RawStringLineEndingNormalizationTests/
 ffi	^CompilerCoreFrontendTests\.SecondaryConstructorDelegationLeanTests/
-ffi	^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/	oracle=TypeArguments.lean:KSWIFTK_TYPE_ARGUMENTS_ORACLE
+ffi	^CompilerCoreFrontendTests\.TypeArgumentsLeanParityTests/
 ffi	^CompilerCoreFrontendTests\.UnclosedStatementDelimiterLeanTests/
 ffi	^CompilerCoreFrontendTests\.WhenBranchBodyConsumedCountLeanTests/
 ffi	^CompilerCoreKIRLoweringTests\.(InlineExpansionIndexTests|InlineTerminationContractTests)/

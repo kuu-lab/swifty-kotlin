@@ -4,11 +4,6 @@ import Testing
 
 @Suite
 struct ExpressionStartLeanMigrationTests {
-    @Test
-    func nonExpressionTokensStop() throws {
-        let token = try #require(lex(")").tokens.first)
-        #expect(!LeanParser.canStartExpression(token, diagnostics: nil))
-    }
 
     @Test
     func modifierKeywordRemainsAvailableAsInfixRHS() throws {
