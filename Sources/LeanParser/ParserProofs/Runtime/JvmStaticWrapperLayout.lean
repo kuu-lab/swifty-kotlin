@@ -1,4 +1,4 @@
-import ParserProofs.JvmStaticLowering
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JvmStaticWrapperLayout
 

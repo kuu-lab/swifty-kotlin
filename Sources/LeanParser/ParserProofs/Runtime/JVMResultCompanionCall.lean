@@ -1,5 +1,5 @@
 /- Record-shaped JVM Result companion lowering decision for the word binding. -/
-import ParserProofs.JVMResultCompanionCall
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMResultCompanionCall
 

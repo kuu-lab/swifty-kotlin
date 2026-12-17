@@ -1,4 +1,4 @@
-import ParserProofs.JVMSequenceSuspension
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMSequenceSuspension
 

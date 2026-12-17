@@ -1,4 +1,4 @@
-import ParserProofs.PropertyFieldTarget
+import ParserProofs.PropertyAccessorToStub
 
 namespace ParserProofs.Runtime.PropertyFieldTarget
 

@@ -1,4 +1,4 @@
-import ParserProofs.PropertyReferenceInterfaceRegistration
+import ParserProofs.PropertyAccessorToStub
 
 namespace ParserProofs.Runtime.PropertyReferenceInterfaceRegistration
 

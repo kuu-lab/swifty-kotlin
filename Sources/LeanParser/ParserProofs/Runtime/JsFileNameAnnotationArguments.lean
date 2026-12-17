@@ -1,4 +1,4 @@
-import ParserProofs.JsFileNameAnnotationArguments
+import ParserProofs.JsExportableToFile
 
 namespace ParserProofs.Runtime.JsFileNameAnnotationArguments
 
