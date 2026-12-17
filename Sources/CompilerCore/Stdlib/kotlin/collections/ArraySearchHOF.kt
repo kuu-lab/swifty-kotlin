@@ -196,6 +196,18 @@ public fun <T> Array<T>.lastOrNull(predicate: (T) -> Boolean): T? {
     return null
 }
 
+@SinceKotlin("1.5")
+public inline fun <T, R : Any> Array<out T>.firstNotNullOfOrNull(transform: (T) -> R?): R? {
+    val length = size
+    var index = 0
+    while (index < length) {
+        val result = transform(this[index])
+        if (result != null) return result
+        index++
+    }
+    return null
+}
+
 public fun <T> Array<T>.any(): Boolean = this.size != 0
 
 public fun <T> Array<T>.any(predicate: (T) -> Boolean): Boolean {

@@ -120,6 +120,7 @@ extension CallLowerer {
         receiverExpr: ExprID,
         calleeNameStr: String,
         args: [CallArgument],
+        chosenCallee: SymbolID?,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
@@ -149,7 +150,12 @@ extension CallLowerer {
             case "firstNotNullOf":
                 "__kk_iterable_firstNotNullOf"
             case "firstNotNullOfOrNull":
-                "__kk_iterable_firstNotNullOfOrNull"
+                if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
+                    nil
+                } else {
+                    "__kk_iterable_firstNotNullOfOrNull"
+                }
             default:
                 nil
             }
