@@ -6,20 +6,20 @@ structure Input where
   sourceParamCount : UInt64
   valueParamCount : UInt64
   maskCount : UInt64
-  hasDefault : UInt8
-  isStatic : UInt8
-  isSuspend : UInt8
-  hasAnnotation : UInt8
-  hasComposer : UInt8
-  masksAreInt : UInt8
+  hasDefault : Bool
+  isStatic : Bool
+  isSuspend : Bool
+  hasAnnotation : Bool
+  hasComposer : Bool
+  masksAreInt : Bool
 
 structure Result where
-  valid : UInt8
+  valid : Bool
 
 -- @describe scalar
 def run (input : Input) : Result :=
-  ⟨if ParserProofs.composeMemberABI input.sourceParamCount.toNat input.valueParamCount.toNat
-      input.maskCount.toNat (input.hasDefault != 0) (input.isStatic != 0) (input.isSuspend != 0)
-      (input.hasAnnotation != 0) (input.hasComposer != 0) (input.masksAreInt != 0) then 1 else 0⟩
+  ⟨ParserProofs.composeMemberABI input.sourceParamCount.toNat input.valueParamCount.toNat
+    input.maskCount.toNat input.hasDefault input.isStatic input.isSuspend
+    input.hasAnnotation input.hasComposer input.masksAreInt⟩
 
 end ParserProofs.Runtime.ComposeMemberABI

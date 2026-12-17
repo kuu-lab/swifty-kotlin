@@ -469,57 +469,57 @@ private def keyOf (text : String) : List Nat :=
 
 theorem unreferenced_companion_is_not_synthesized :
     synthesisPlan [] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem duplicate_references_are_synthesized_once :
     synthesisPlan [candidateOf 7 (keyOf "pkg.Owner.Companion"), candidateOf 7 (keyOf "pkg.Owner.Companion")] [] [] =
       [⟨7, true⟩] := by
-  native_decide
+  decide +kernel
 
 theorem fq_name_order_controls_generation_order :
     synthesisPlan [candidateOf 9 (keyOf "z.Owner.Companion"), candidateOf 4 (keyOf "a.Owner.Companion")] [] [] =
       [⟨4, true⟩, ⟨9, true⟩] := by
-  native_decide
+  simp +decide [synthesisPlan, sortByOrderingKey, uniqueBySymbol, eligible, candidateOf, keyOf]
 
 theorem equal_fq_names_use_symbol_order_as_deterministic_tie_break :
     synthesisPlan [candidateOf 9 (keyOf "a.Owner.Companion"), candidateOf 4 (keyOf "a.Owner.Companion")] [] [] =
       [⟨4, true⟩, ⟨9, true⟩] := by
-  native_decide
+  simp +decide [synthesisPlan, sortByOrderingKey, uniqueBySymbol, eligible, candidateOf, keyOf]
 
 theorem expect_companion_is_not_synthesized :
     synthesisPlan [⟨7, true, true, true, false, .classNominal, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem external_companion_is_not_synthesized :
     synthesisPlan [⟨7, true, true, false, true, .classNominal, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem non_object_is_not_synthesized :
     synthesisPlan [⟨7, false, true, false, false, .classNominal, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem mismatched_owner_companion_is_not_synthesized :
     synthesisPlan [⟨7, true, true, false, false, .classNominal, false, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem package_owned_object_is_not_synthesized :
     synthesisPlan [⟨7, true, true, false, false, .ineligible, true, keyOf "a.Owner.Companion"⟩] [] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem interface_and_enum_owners_are_eligible :
     synthesisPlan
       [⟨7, true, true, false, false, .interface, true, keyOf "a.Interface.Companion"⟩,
        ⟨8, true, true, false, false, .enumClass, true, keyOf "z.Enum.Companion"⟩] [] [] =
       [⟨7, true⟩, ⟨8, true⟩] := by
-  native_decide
+  simp +decide [synthesisPlan, sortByOrderingKey, uniqueBySymbol, eligible, keyOf]
 
 theorem existing_global_suppresses_all_declarations_for_that_companion :
     synthesisPlan [candidateOf 7 (keyOf "a.Owner.Companion")] [7] [] = [] := by
-  native_decide
+  decide +kernel
 
 theorem existing_nominal_is_reused_while_global_and_initializer_are_emitted :
     synthesisPlan [candidateOf 7 (keyOf "a.Owner.Companion")] [] [7] = [⟨7, false⟩] := by
-  native_decide
+  decide +kernel
 
 theorem eligibility_gate_matches_reference_shape (candidate : Candidate)
     (h : eligible candidate = true) :
