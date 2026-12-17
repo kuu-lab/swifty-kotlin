@@ -249,6 +249,7 @@ private def readRows (read : List Nat → Option (α × List Nat)) (words : List
 def run (input : Input) : Result :=
   let words := input.words.toList.map UInt64.toNat
   let encoded := match input.sectionID with
+    | 0 => (readRows readBlob words).map encodeFunctionNames
     | 1 => (readRows readType words).map encodeTypes
     | 2 => (readRows readImport words).map encodeImports
     | 3 => some (encodeFunctions words)

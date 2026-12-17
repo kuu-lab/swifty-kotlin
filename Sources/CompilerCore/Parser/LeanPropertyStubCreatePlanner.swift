@@ -1,35 +1,25 @@
 import Foundation
 
+extension LeanBindings.PropertyStubCreatePlan.Shape {
+    var arity: Int {
+        switch self {
+        case .property0, .mutableProperty0: 0
+        case .property1, .mutableProperty1: 1
+        case .property2, .mutableProperty2: 2
+        }
+    }
+
+    var isMutable: Bool {
+        switch self {
+        case .mutableProperty0, .mutableProperty1, .mutableProperty2: true
+        case .property0, .property1, .property2: false
+        }
+    }
+}
+
 enum LeanPropertyStubCreatePlanner {
-    enum StubKind: UInt8 {
-        case localStub = 0
-        case realWrapper = 1
-        case cachedTypedStub = 2
-    }
-
-    enum PropertyShape: UInt8 {
-        case property0 = 0
-        case mutableProperty0 = 1
-        case property1 = 2
-        case mutableProperty1 = 3
-        case property2 = 4
-        case mutableProperty2 = 5
-
-        var arity: Int {
-            switch self {
-            case .property0, .mutableProperty0: 0
-            case .property1, .mutableProperty1: 1
-            case .property2, .mutableProperty2: 2
-            }
-        }
-
-        var isMutable: Bool {
-            switch self {
-            case .mutableProperty0, .mutableProperty1, .mutableProperty2: true
-            case .property0, .property1, .property2: false
-            }
-        }
-    }
+    typealias StubKind = LeanBindings.PropertyStubCreatePlan.StubKind
+    typealias PropertyShape = LeanBindings.PropertyStubCreatePlan.Shape
 
     struct Decision: Equatable {
         let stubKind: StubKind
@@ -48,32 +38,24 @@ enum LeanPropertyStubCreatePlanner {
         wrapperAvailable: Bool,
         hasDelegateValue: Bool
     ) -> Decision {
-        guard let tag = LeanParser.propertyStubCreatePlan(
-            isLocal: isLocal ? 1 : 0,
+        guard let result = LeanParser.propertyStubCreatePlan(
+            isLocal: isLocal,
             ownerKind: ownerKindCode(ownerKind),
-            hasExtensionReceiver: hasExtensionReceiver ? 1 : 0,
-            isMutable: isMutable ? 1 : 0,
-            wrapperAvailable: wrapperAvailable ? 1 : 0,
-            hasDelegateValue: hasDelegateValue ? 1 : 0
+            hasExtensionReceiver: hasExtensionReceiver,
+            isMutable: isMutable,
+            wrapperAvailable: wrapperAvailable,
+            hasDelegateValue: hasDelegateValue
         ) else {
             preconditionFailure("LeanPropertyStubCreatePlanner did not return a valid result")
         }
 
-        let kindTag = UInt8(truncatingIfNeeded: tag & 0x3)
-        let shapeTag = UInt8(truncatingIfNeeded: (tag >> 2) & 0x7)
-        guard let stubKind = StubKind(rawValue: kindTag),
-              let shape = PropertyShape(rawValue: shapeTag)
-        else {
-            preconditionFailure("LeanPropertyStubCreatePlanner returned an invalid plan")
-        }
-
         return Decision(
-            stubKind: stubKind,
-            shape: shape,
-            hasOwnerReceiver: tag & 0x20 != 0,
-            hasExtensionReceiver: tag & 0x40 != 0,
-            attachDescription: tag & 0x80 != 0,
-            attachDelegateHandle: tag & 0x100 != 0
+            stubKind: result.kind,
+            shape: result.shape,
+            hasOwnerReceiver: result.hasOwnerReceiver,
+            hasExtensionReceiver: result.hasExtensionReceiver,
+            attachDescription: result.attachDescription,
+            attachDelegateHandle: result.attachDelegateHandle
         )
     }
 

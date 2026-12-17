@@ -187,7 +187,7 @@ extension CallTypeChecker {
         interner: StringInterner
     ) -> Bool {
         // KSP-1519: sequence {} / iterator {} are source-backed
-        // (Stdlib/kotlin/sequences/SequenceBuilder.kt) but still need the
+        // (Stdlib/kotlin/sequences/SequenceFactories.kt) but still need the
         // builder-DSL lambda-receiver-type bootstrap below (T is recovered from
         // yield()/yieldAll() calls inside the lambda, which ordinary overload
         // resolution cannot do). buildList/buildSet/buildMap no longer need this
