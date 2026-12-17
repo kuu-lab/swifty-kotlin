@@ -129,7 +129,10 @@ struct ZipArchiveTests {
         private var files: [File] = []
 
         mutating func addStored(_ name: String, _ contents: String, extra: [UInt8] = []) {
-            let bytes = Array(contents.utf8)
+            addStored(name, Array(contents.utf8), extra: extra)
+        }
+
+        mutating func addStored(_ name: String, _ bytes: [UInt8], extra: [UInt8] = []) {
             files.append(File(name: name, method: 0, compressed: bytes, uncompressed: bytes, extra: extra))
         }
 
