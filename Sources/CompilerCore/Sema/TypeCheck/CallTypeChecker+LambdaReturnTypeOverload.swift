@@ -1136,7 +1136,20 @@ extension CallTypeChecker {
                 argType: argTypes[lambdaIndex],
                 args: args,
                 callRange: range,
-                ctx: ctx
+                ctx: ctx,
+                genericCandidateMatches: { candidate in
+                    // Include the lambda result in the same constraint problem as
+                    // the non-lambda arguments, receiver and declared bounds.
+                    !ctx.resolver.probeCall(
+                        candidates: [candidate],
+                        call: call,
+                        expectedType: nil,
+                        implicitReceiverType: implicitReceiverType,
+                        candidateArgumentTypes: candidateArgumentTypes,
+                        resultIsDiscarded: ctx.isCallResultDiscarded,
+                        ctx: ctx.sema
+                    ).viableCandidates.isEmpty
+                }
             ) {
             case .resolveOriginal:
                 return resolve(candidates, expectedType: nil)
@@ -1626,7 +1639,8 @@ extension CallTypeChecker {
         argType: TypeID,
         args: [CallArgument],
         callRange: SourceRange,
-        ctx: TypeInferenceContext
+        ctx: TypeInferenceContext,
+        genericCandidateMatches: (SymbolID) -> Bool
     ) -> LeanParser.LambdaReturnTypeRefinementAction {
         let sema = ctx.sema
         guard case let .functionType(argumentFunctionType) = sema.types.kind(of: argType) else {
@@ -1648,6 +1662,11 @@ extension CallTypeChecker {
                   case let .functionType(parameterFunctionType) = sema.types.kind(of: parameterType)
             else {
                 return .missingFunctionParameter
+            }
+            if signature.typeParameterSymbols.contains(where: {
+                sema.types.typeContainsTypeParam(parameterFunctionType.returnType, symbol: $0)
+            }) {
+                return genericCandidateMatches(candidate) ? .compatible : .incompatible
             }
             return sema.types.isSubtype(argumentFunctionType.returnType, parameterFunctionType.returnType)
                 ? .compatible : .incompatible
