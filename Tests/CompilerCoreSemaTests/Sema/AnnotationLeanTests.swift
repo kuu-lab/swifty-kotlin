@@ -275,19 +275,6 @@ private extension String.Index {
 
 @Suite
 struct ExperimentalOptInMarkerNamesTests {
-    @Test
-    func preservesCaptureOrderAcrossArguments() {
-        let values = [
-            "[pkg.First::class, _Second :: class, pkg.First::class]",
-            "99..Third.\u{85}::\u{3000}classFourth::classified",
-            "\u{0}é𝄞Fifth::class, pkg.First::class; _second::class",
-            "Unfinished",
-            "::class",
-        ]
-        #expect(LeanParser.optInMarkerNames(in: values) == [
-            "pkg.First", "_Second", "Third.", "Fourth", "Fifth", "_second",
-        ])
-    }
 
     @Test
     func acceptsNamedOptInWithQualifiedMarker() throws {

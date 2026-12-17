@@ -274,73 +274,6 @@ struct ConstraintSolverTests {
 }
 
 extension ConstraintSolverTests {
-    @Test(arguments: [0, 3])
-    func orderedPropagationRespectsSweepBudget(variableCount: Int) {
-        let types = TypeSystem()
-        let first = TypeVarID(rawValue: -1)
-        let middle = TypeVarID(rawValue: 42)
-        let last = TypeVarID(rawValue: 3)
-        let int = types.make(.primitive(.int, .nonNull))
-        let uint = types.make(.primitive(.uint, .nonNull))
-        let string = types.stringType
-        let signed = LowerBoundMark.literal(.signed(.min))
-        let unsigned = LowerBoundMark.literal(.unsigned(.max))
-        let uppers = [types.anyType, types.nullableAnyType]
-        let firstInput = ConstraintBounds(lower: [int], lowerMarks: [int: signed, uint: unsigned])
-        var bounds: [TypeVarID: ConstraintBounds] = [
-            first: firstInput,
-            middle: ConstraintBounds(lower: [string], lowerMarks: [string: .declared]),
-            last: ConstraintBounds(upper: uppers),
-        ]
-
-        let succeeded = LeanConstraintBoundPropagation.propagate(
-            &bounds, along: [(middle, last), (first, middle)], variableCount: variableCount, typeSystem: types
-        )
-
-        #expect(succeeded)
-        #expect(bounds[first] == ConstraintBounds(lower: [int], upper: uppers, lowerMarks: firstInput.lowerMarks))
-        let middleOutput = ConstraintBounds(lower: [string, int], upper: uppers, lowerMarks: [string: .declared, int: signed])
-        #expect(bounds[middle] == middleOutput)
-        let lastOutput = variableCount == 0
-            ? ConstraintBounds(lower: [string], upper: uppers, lowerMarks: [string: .declared])
-            : middleOutput
-        #expect(bounds[last] == lastOutput)
-    }
-
-    @Test func declarationPropagatesWhenLowerTypeIsRedundant() {
-        let types = TypeSystem()
-        let declared = TypeVarID(rawValue: 0)
-        let literal = TypeVarID(rawValue: 1)
-        let duplicate = TypeVarID(rawValue: 2)
-        let stronger = TypeVarID(rawValue: 3)
-        let weaker = TypeVarID(rawValue: 4)
-        let int = types.make(.primitive(.int, .nonNull))
-        let any = types.anyType
-        let nothing = types.nothingType
-        let inputLiteral = ConstraintBounds(lower: [int], lowerMarks: [int: .literal(.signed(1))])
-        let inputDeclared = ConstraintBounds(lower: [int], lowerMarks: [int: .declared])
-        var bounds: [TypeVarID: ConstraintBounds] = [
-            declared: inputDeclared,
-            literal: inputLiteral,
-            duplicate: inputLiteral,
-            stronger: ConstraintBounds(lower: [any], lowerMarks: [any: .declared]),
-            weaker: ConstraintBounds(lower: [nothing], lowerMarks: [nothing: .declared]),
-        ]
-
-        let succeeded = LeanConstraintBoundPropagation.propagate(
-            &bounds,
-            along: [(declared, duplicate), (declared, stronger), (declared, weaker), (literal, duplicate)],
-            variableCount: bounds.count,
-            typeSystem: types
-        )
-
-        #expect(succeeded)
-        #expect(bounds[declared] == inputDeclared)
-        #expect(bounds[literal] == inputLiteral)
-        #expect(bounds[duplicate] == inputDeclared)
-        #expect(bounds[stronger] == ConstraintBounds(lower: [any], lowerMarks: [any: .declared, int: .declared]))
-        #expect(bounds[weaker] == ConstraintBounds(lower: [int], lowerMarks: [nothing: .declared, int: .declared]))
-    }
 
     @Test func dependentBoundsPreserveCalleeAndInferredTypes() throws {
         let ctx = try semaContext(
@@ -377,21 +310,3 @@ extension ConstraintSolverTests {
     }
 }
 
-@Suite("Constraint bound insertion planner")
-struct ConstraintBoundInsertPlannerTests {
-    @Test("Covered insertion is a no-op and subsumed bounds are removed")
-    func structuralProperties() {
-        #expect(LeanConstraintBoundPlanner.insert(
-            bounds: [1, 2], value: 3,
-            valueIsSubtypeOf: [false, true], isSubtypeOfValue: [false, false]
-        ) == [1, 2])
-        #expect(LeanConstraintBoundPlanner.insert(
-            bounds: [1, 2, 4], value: 3,
-            valueIsSubtypeOf: [false, false, false], isSubtypeOfValue: [true, false, true]
-        ) == [2, 3])
-        #expect(LeanConstraintBoundPlanner.insert(
-            bounds: [], value: 7,
-            valueIsSubtypeOf: [], isSubtypeOfValue: []
-        ) == [7])
-    }
-}

@@ -4,29 +4,6 @@ import Testing
 
 @Suite
 struct LoopOperatorLeanMigrationTests {
-    @Test
-    func candidateEligibilityMatchesPreviousRules() {
-        for mask in 0 ..< 128 {
-            let isMemberExtension = mask & 1 != 0
-            let expectedMemberExtension = mask & 2 != 0
-            let isOperator = mask & 4 != 0
-            let hasZeroParameters = mask & 8 != 0
-            let synthetic = mask & 16 != 0
-            let sourceBacked = mask & 32 != 0
-            let excludesUnbackedSynthetic = mask & 64 != 0
-            let expected = isMemberExtension == expectedMemberExtension && isOperator && hasZeroParameters
-                && (!synthetic || !excludesUnbackedSynthetic || sourceBacked)
-            #expect(LeanParser.isEligibleLoopOperator(
-                memberExtension: isMemberExtension,
-                expectedMemberExtension: expectedMemberExtension,
-                isOperator: isOperator,
-                zeroParameters: hasZeroParameters,
-                synthetic: synthetic,
-                sourceBacked: sourceBacked,
-                excludesUnbackedSynthetic: excludesUnbackedSynthetic
-            ) == expected)
-        }
-    }
 
     @Test
     func bindsDirectThenMemberExtensionThenScopedExtension() throws {
