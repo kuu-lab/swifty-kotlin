@@ -859,6 +859,16 @@ package func registerWasmTableSlotWithLean(
 }
 
 package enum LeanWasmSectionEncoder {
+    package static func functionNames(_ names: [String]) -> [UInt8]? {
+        var words = [UInt64(names.count)]
+        for name in names {
+            appendBlob(name.utf8, to: &words)
+        }
+        // Each length can grow by nine bytes and each new index takes up to ten.
+        // Reserve room for the custom name, subsection header and vector count.
+        return encode(section: 0, words: words, capacityBoost: 26 + 19 * names.count)
+    }
+
     package static func types(_ types: [(params: [UInt8], results: [UInt8])]) -> [UInt8]? {
         var words = [UInt64(types.count)]
         for type in types {

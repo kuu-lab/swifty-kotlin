@@ -77,11 +77,12 @@ extension CallTypeChecker {
             sema.bindings.bindExprType(id, type: resultType)
             return resultType
         }
-        if sema.bindings.isFloatingPointRangeExpr(receiverID),
+        if let elementType = sema.bindings.floatingPointRangeElementType(forExpr: receiverID),
            let floatingPointResult = tryRangeMembershipFallback(
             calleeName: calleeName,
             knownNames: knownNames,
             args: args,
+            containsParameterType: elementType,
             safeCall: safeCall,
             ctx: ctx,
             locals: &locals
@@ -313,14 +314,21 @@ extension CallTypeChecker {
         calleeName: InternedString,
         knownNames: KnownCompilerNames,
         args: [CallArgument],
+        containsParameterType: TypeID? = nil,
         safeCall: Bool,
         ctx: TypeInferenceContext,
         locals: inout LocalBindings
     ) -> TypeID? {
         switch calleeName {
         case knownNames.contains:
-            guard args.count == 1 else { return nil }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals)
+            guard let argument = args.first, args.count == 1 else { return nil }
+            let argumentType = driver.inferExpr(argument.expr, ctx: ctx, locals: &locals)
+            if let containsParameterType {
+                guard !argument.isSpread,
+                      argument.label == nil || argument.label == knownNames.value,
+                      ctx.sema.types.isSubtype(argumentType, containsParameterType)
+                else { return nil }
+            }
         case knownNames.isEmpty:
             guard args.isEmpty else { return nil }
         default:

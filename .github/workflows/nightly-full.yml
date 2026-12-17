@@ -124,6 +124,13 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           compression-level: 0
+      # Keep nightly's full incremental build cache separate from the CAS
+      # consumed by pull_request and merge_group jobs.
+      - name: Publish Swift compilation CAS for CI
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && github.ref == 'refs/heads/master' }}
+        uses: ./.github/actions/setup-swift-compilation-cache
+        with:
+          publish: "true"
 
   verify-core:
     name: Verification 1/5 (CompilerCore and Smoke, shard ${{ matrix.shard_label }}/8)

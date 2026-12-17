@@ -852,7 +852,7 @@ final class RuntimeWeakReferenceBox: @unchecked Sendable {
                         isLive = true
                     }
                     guard isLive else { return false }
-                    if let topFrame = state.shadowFrames[threadID]?.frames.last {
+                    if let topFrame = state.shadowFrames[threadID]?.top {
                         if let rootSlot, rootSlot >= 0 {
                             topFrame.slots[rootSlot] = current
                         } else {
@@ -887,7 +887,7 @@ private func runtimeStoreWeakResultInShadow(_ slot: Int?, value: Int) {
     guard let slot, slot >= 0 else { return }
     let threadID = runtimeGCCurrentThreadID()
     runtimeStorage.withGCLock { state in
-        state.shadowFrames[threadID]?.frames.last?.slots[slot] = value
+        state.shadowFrames[threadID]?.top?.slots[slot] = value
     }
 }
 
