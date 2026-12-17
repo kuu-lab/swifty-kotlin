@@ -38,60 +38,11 @@ extension CallTypeChecker {
         request: MemberCallInferenceRequest,
         lookupReceiverType: TypeID
     ) {
-        if request.calleeName == request.knownNames.withDefault,
-           ReceiverClassifier(sema: request.sema, interner: request.interner).isMutableMapType(lookupReceiverType)
-        {
-            let mutableMapCandidates = candidates.filter { candidate in
-                guard request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      let receiver = signature.receiverType,
-                      let receiverSymbol = driver.helpers.nominalSymbol(of: receiver, types: request.sema.types),
-                      let symbol = request.sema.symbols.symbol(receiverSymbol)
-                else {
-                    return false
-                }
-                return symbol.fqName == request.knownNames.kotlinCollectionsMutableMapFQName
-            }
-            if !mutableMapCandidates.isEmpty {
-                candidates = mutableMapCandidates
-            }
-        }
-        if request.calleeName == request.knownNames.coerceIn,
-           !request.args.contains(where: { request.sema.bindings.isFloatingPointRangeExpr($0.expr) })
-        {
-            candidates.removeAll { candidate in
-                guard let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.typeParameterSymbols.count == 1,
-                      signature.parameterTypes.count == 1,
-                      let (_, parameterSymbol) = resolveClassTypeSymbol(
-                          signature.parameterTypes[0], sema: request.sema
-                      )
-                else {
-                    return false
-                }
-                return parameterSymbol.name == request.knownNames.closedFloatingPointRange
-            }
-        }
-        if request.calleeName == request.knownNames.coerceIn,
-           request.args.contains(where: { request.sema.bindings.isFloatingPointRangeExpr($0.expr) })
-        {
-            let genericRangeCandidates = request.sema.symbols.lookupByShortName(request.calleeName).filter { candidate in
-                guard let symbol = request.sema.symbols.symbol(candidate),
-                      symbol.kind == .function,
-                      request.sema.symbols.isSourceBackedSymbol(candidate),
-                      let signature = request.sema.symbols.functionSignature(for: candidate),
-                      signature.typeParameterSymbols.count == 1,
-                      signature.parameterTypes.count == 1,
-                      let (_, parameterSymbol) = resolveClassTypeSymbol(
-                          signature.parameterTypes[0], sema: request.sema
-                      )
-                else {
-                    return false
-                }
-                return parameterSymbol.name == request.knownNames.closedFloatingPointRange
-            }
-            candidates.append(contentsOf: genericRangeCandidates.filter { !candidates.contains($0) })
-        }
+        candidates = planDefaultAndCoerceInCandidates(
+            candidates,
+            request: request,
+            lookupReceiverType: lookupReceiverType
+        )
     }
 
     func filterRegularMemberCallCandidates(

@@ -7,6 +7,7 @@ enum WasmRuntimeHelpers {
     static let inlineCalleeNames: Set<String> = [
         "kk_int_narrow",
         "kk_uint_narrow",
+        "kk_op_ishl", "kk_op_iushr",
         "kk_abort_unreachable",
         "kk_lateinit_is_initialized",
         "kk_lateinit_get_or_throw",
@@ -95,6 +96,15 @@ enum WasmRuntimeHelpers {
         case "kk_uint_narrow":
             code.op(WasmOpcode.i32WrapI64)
             code.op(WasmOpcode.i64ExtendI32U)
+        case "kk_op_ishl", "kk_op_iushr":
+            // i32 operations mask the count to five bits; the resulting
+            // Kotlin Int occupies a sign-extended runtime word.
+            code.localSet(emission.scratchLocal)
+            code.op(WasmOpcode.i32WrapI64)
+            code.localGet(emission.scratchLocal)
+            code.op(WasmOpcode.i32WrapI64)
+            code.op(name == "kk_op_ishl" ? WasmOpcode.i32Shl : WasmOpcode.i32ShrU)
+            code.op(WasmOpcode.i64ExtendI32S)
         case "kk_abort_unreachable":
             code.op(WasmOpcode.unreachable)
             code.i64Const(0)
@@ -345,6 +355,8 @@ enum WasmRuntimeHelpers {
         "kk_op_shl": WasmOpcode.i64Shl,
         "kk_op_shr": WasmOpcode.i64ShrS,
         "kk_op_ushr": WasmOpcode.i64ShrU,
+        "kk_op_lshl": WasmOpcode.i64Shl,
+        "kk_op_lushr": WasmOpcode.i64ShrU,
     ]
 
     private static let comparisonOpcodes: Set<String> = [
@@ -724,7 +736,7 @@ enum WasmRuntimeHelpers {
         "__kk_wasm_string_reversed",
         "__kk_wasm_char_upper", "__kk_wasm_char_lower",
         "__kk_wasm_char_upper_str", "__kk_wasm_char_lower_str",
-        "__kk_string_get_flat", "kk_string_lowercase",
+        "__kk_string_get_flat", "kk_string_lowercase", "kk_string_uppercase",
         "__kk_string_split", "__kk_string_split_limit",
         "__kk_char_uppercase_string", "__kk_char_lowercase_string",
         "__kk_char_titlecase_string",
@@ -2131,10 +2143,12 @@ enum WasmRuntimeHelpers {
             extraLocals = 6
             emitFormatFpBody(&code, ctx: ctx, isFloat: name.hasSuffix("float"))
         case "__kk_wasm_string_upper", "__kk_wasm_string_lower",
-             "kk_string_lowercase":
+             "kk_string_lowercase", "kk_string_uppercase":
             extraLocals = 6
+            // Source-backed case functions use the same ASCII implementation
+            // as the existing wasm stdlib shims.
             emitStringCaseBody(&code, ctx: ctx, argumentCount: argumentCount,
-                               upper: name.hasSuffix("upper"))
+                               upper: name == "__kk_wasm_string_upper" || name == "kk_string_uppercase")
         case "__kk_wasm_string_substring", "__kk_wasm_string_substring_to":
             extraLocals = 3
             emitSubstringBody(&code, ctx: ctx, argumentCount: argumentCount)
@@ -2615,31 +2629,7 @@ enum WasmRuntimeHelpers {
     }
 
     private static func rangeBoxTypeID(for name: String) -> Int64 {
-        switch name {
-        case "__kk_op_rangeTo", "__kk_op_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.IntRange")
-        case "__kk_long_rangeTo", "__kk_long_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.LongRange")
-        case "__kk_char_rangeTo", "__kk_char_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.CharRange")
-        case "__kk_uint_rangeTo", "__kk_uint_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.UIntRange")
-        case "__kk_ulong_rangeTo", "__kk_op_ulong_rangeUntil":
-            return stableNominalTypeID("kotlin.ranges.ULongRange")
-        case "__kk_op_downTo", "__kk_op_step",
-             "__kk_int_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.IntProgression")
-        case "__kk_long_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.LongProgression")
-        case "__kk_char_range_step", "__kk_char_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.CharProgression")
-        case "__kk_uint_downTo", "__kk_uint_step", "__kk_uint_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.UIntProgression")
-        case "__kk_ulong_downTo", "__kk_ulong_step", "__kk_ulong_progression_fromClosedRange":
-            return stableNominalTypeID("kotlin.ranges.ULongProgression")
-        default:
-            return stableNominalTypeID("kotlin.ranges.IntProgression")
-        }
+        stableNominalTypeID(wasmRangeBoxNominalNameWithLean(name))
     }
 
     private static func emitRangeBoxBody(

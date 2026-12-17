@@ -1,0 +1,64 @@
+name: Setup Swift compilation cache
+description: Restore or publish only the Swift compilation CAS, never SwiftPM build products.
+
+inputs:
+  publish:
+    description: Publish the existing CAS from a trusted master build instead of restoring it.
+    default: "false"
+    required: false
+
+runs:
+  using: composite
+  steps:
+    - name: Compute Swift compilation cache key
+      id: key
+      shell: bash
+      env:
+        CACHE_OS: ${{ runner.os }}
+        CACHE_ARCH: ${{ runner.arch }}
+        CACHE_COMMIT: ${{ github.sha }}
+      run: |
+        toolchain="$(swift --version)"
+        compatibility="$(printf '%s\n' "${ImageOS:-unknown}" "$toolchain" | shasum -a 256)"
+        prefix="swift-compilation-cas-v1-${CACHE_OS}-${CACHE_ARCH}-${compatibility%% *}-"
+        {
+          echo "primary=${prefix}${CACHE_COMMIT}"
+          echo "prefix=${prefix}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Restore Swift compilation CAS
+      if: inputs.publish != 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: .build/out/CompilationCache.noindex
+        key: ${{ steps.key.outputs.primary }}
+        restore-keys: |
+          ${{ steps.key.outputs.prefix }}
+
+    - name: Check for populated Swift compilation CAS
+      id: cas
+      if: inputs.publish == 'true' && github.ref == 'refs/heads/master'
+      shell: bash
+      run: |
+        cas=.build/out/CompilationCache.noindex
+        populated=false
+        if [[ -d "$cas" ]] && [[ -n "$(find "$cas" -type f -size +0c -print -quit)" ]]; then
+          populated=true
+        fi
+        echo "populated=$populated" >> "$GITHUB_OUTPUT"
+
+    - name: Check whether this commit's CAS cache already exists
+      id: lookup
+      if: steps.cas.outputs.populated == 'true'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: .build/out/CompilationCache.noindex
+        key: ${{ steps.key.outputs.primary }}
+        lookup-only: true
+
+    - name: Publish Swift compilation CAS
+      if: steps.cas.outputs.populated == 'true' && steps.lookup.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: .build/out/CompilationCache.noindex
+        key: ${{ steps.key.outputs.primary }}

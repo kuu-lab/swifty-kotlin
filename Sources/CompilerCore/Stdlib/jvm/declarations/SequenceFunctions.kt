@@ -73,5 +73,11 @@ fun Sequence<Double>.maxOrNull(): Double? = null
 fun Sequence<Float>.maxOrNull(): Float? = null
 fun <T: Comparable<T>> Sequence<T>.minOrNull(): T? = null
 fun <T: Comparable<T>> Sequence<T>.maxOrNull(): T? = null
+fun Sequence<Double>.max(): Double = null!!
+fun Sequence<Float>.max(): Float = null!!
+fun <T: Comparable<T>> Sequence<T>.max(): T = null!!
+fun Sequence<Double>.min(): Double = null!!
+fun Sequence<Float>.min(): Float = null!!
+fun <T: Comparable<T>> Sequence<T>.min(): T = null!!
 fun <K, V> Sequence<Pair<K, V>>.toMap(): Map<K, V> = null!!
 fun <T> Sequence<T>.joinToString(separator: CharSequence = ", ", prefix: CharSequence = "", postfix: CharSequence = "", limit: Int = -1, truncated: CharSequence = "...", transform: ((T) -> CharSequence)? = null): String = null!!
