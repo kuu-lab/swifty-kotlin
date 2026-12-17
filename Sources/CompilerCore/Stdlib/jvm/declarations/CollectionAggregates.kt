@@ -27,6 +27,152 @@ public fun <T : Comparable<T>> Iterable<T>.max(): T = null!!
 public fun Iterable<Double>.min(): Double = null!!
 public fun Iterable<Float>.min(): Float = null!!
 public fun <T : Comparable<T>> Iterable<T>.min(): T = null!!
-public fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R = null!!
 public fun <T, R : Comparable<R>> Iterable<T>.maxByOrNull(selector: (T) -> R): T? = null!!
+public fun <T, R : Comparable<R>> Iterable<T>.minByOrNull(selector: (T) -> R): T? = null!!
+public fun <T, R : Comparable<R>> Iterable<T>.maxBy(selector: (T) -> R): T = null!!
+public fun <T, R : Comparable<R>> Iterable<T>.minBy(selector: (T) -> R): T = null!!
 public fun <T, R> Iterable<T>.maxOfWith(comparator: Comparator<in R>, selector: (T) -> R): R = null!!
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.maxOf(selector: (T) -> Double): Double {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.max(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.maxOf(selector: (T) -> Float): Float {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.max(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T, R : Comparable<R>> Iterable<T>.maxOf(selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (result < value) result = value
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.minOf(selector: (T) -> Double): Double {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.min(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.minOf(selector: (T) -> Float): Float {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.min(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T, R : Comparable<R>> Iterable<T>.minOf(selector: (T) -> R): R {
+    val iterator = iterator()
+    if (!iterator.hasNext()) throw NoSuchElementException()
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (value < result) result = value
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.maxOfOrNull(selector: (T) -> Double): Double? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.max(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.maxOfOrNull(selector: (T) -> Float): Float? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.max(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T, R : Comparable<R>> Iterable<T>.maxOfOrNull(selector: (T) -> R): R? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (result < value) result = value
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.minOfOrNull(selector: (T) -> Double): Double? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.min(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T> Iterable<T>.minOfOrNull(selector: (T) -> Float): Float? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        result = kotlin.math.min(result, value)
+    }
+    return result
+}
+@OptIn(kotlin.experimental.ExperimentalTypeInference::class)
+@OverloadResolutionByLambdaReturnType
+public inline fun <T, R : Comparable<R>> Iterable<T>.minOfOrNull(selector: (T) -> R): R? {
+    val iterator = iterator()
+    if (!iterator.hasNext()) return null
+    var result = selector(iterator.next())
+    while (iterator.hasNext()) {
+        val value = selector(iterator.next())
+        if (value < result) result = value
+    }
+    return result
+}

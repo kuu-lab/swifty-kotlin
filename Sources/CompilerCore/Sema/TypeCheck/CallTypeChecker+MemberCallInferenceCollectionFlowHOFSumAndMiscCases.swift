@@ -137,6 +137,15 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 } else {
                     resultType = sema.types.anyType
                 }
+                if !isSequenceReceiver, !isRangeReceiver {
+                    _ = bindBundledIterableSourceFunction(
+                        typeArguments: [collectionElementType],
+                        enforceTypeParameterCount: true,
+                        matchingReceiverElementType: collectionElementType,
+                        allowNominalIterableReceiver: true,
+                        allowCollectionReceiver: true
+                    )
+                }
             } else {
                 guard args.count == 1 else {
                     sema.bindings.bindExprType(id, type: sema.types.anyType)
@@ -182,31 +191,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 if didBindIterableSource,
                    let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
                 {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-
-        case "indexOfFirst", "indexOfLast":
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.intType)
-                return sema.types.intType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.booleanType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            resultType = sema.types.intType
-            let didBindSource = if isIterableIndexReceiver {
-                bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-            } else {
-                bindBundledListSourceFunction(typeArguments: [collectionElementType])
-            }
-            if didBindSource {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             }
@@ -385,23 +369,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "intersect", "union", "subtract":
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: sema.types.anyType)
-            if let setSymbol = lookupStdlibSymbol("Set", symbols: sema.symbols, interner: interner) {
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: setSymbol,
-                    args: [.out(collectionElementType)],
-                    nullability: .nonNull
-                )))
-            } else {
-                resultType = sema.types.anyType
-            }
-            _ = bindBundledIterableSourceFunction(typeArguments: [collectionElementType])
-
         case "sumByDouble":
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
@@ -426,264 +393,6 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
                 }
             }
-
-        case "max", "min", "maxOrNull", "minOrNull":
-            guard args.isEmpty else {
-                sema.bindings.bindExprType(id, type: sema.types.anyType)
-                return sema.types.anyType
-            }
-            if let comparableSymbol = sema.types.comparableInterfaceSymbol {
-                let comparableElementType = sema.types.make(.classType(ClassType(
-                    classSymbol: comparableSymbol,
-                    args: [.invariant(collectionElementType)],
-                    nullability: .nonNull
-                )))
-                if !sema.types.isSubtype(collectionElementType, comparableElementType) {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-BOUND",
-                        "Type argument does not satisfy upper bound constraint.",
-                        range: ast.arena.exprRange(id)
-                    )
-                    let failedType = safeCall ? sema.types.nullableAnyType : sema.types.anyType
-                    sema.bindings.bindExprType(id, type: failedType)
-                    return failedType
-                }
-            }
-            // KUU-553/KUU-542: concrete Float/Double receivers must use the
-            // exact Iterable overloads. The generic List<T> declarations
-            // erase the floating-point specialization before code generation.
-            let isFloatingPointElement = collectionElementType == sema.types.doubleType
-                || collectionElementType == sema.types.floatType
-            if !isFloatingPointElement {
-                _ = bindBundledListSourceFunction(typeArguments: [collectionElementType])
-            }
-            sourceBackedIterableAggregateTypeArguments = isFloatingPointElement
-                ? []
-                : [collectionElementType]
-            resultType = (calleeStr == "max" || calleeStr == "min")
-                ? collectionElementType
-                : sema.types.makeNullable(collectionElementType)
-
-        case "maxBy", "minBy", "maxByOrNull", "minByOrNull":
-            guard args.count == 1 else {
-                let failedType = safeCall ? sema.types.makeNullable(sema.types.errorType) : sema.types.errorType
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.anyType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let selectorType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-            } else if let lambdaExprType = sema.bindings.exprType(for: args[0].expr),
-                      case let .functionType(fnType) = sema.types.kind(of: lambdaExprType)
-            {
-                sema.types.makeNonNullable(fnType.returnType)
-            } else {
-                sema.types.anyType
-            }
-            do {
-                let primitiveComparableTypes: Set<TypeID> = [
-                    sema.types.intType,
-                    sema.types.longType,
-                    sema.types.floatType,
-                    sema.types.doubleType,
-                    sema.types.charType,
-                    sema.types.stringType,
-                    sema.types.make(.primitive(.uint, .nonNull)),
-                    sema.types.make(.primitive(.ulong, .nonNull)),
-                ]
-                let isPrimitiveComparable = primitiveComparableTypes.contains(selectorType)
-                let isNominalComparable: Bool
-                if let comparableSymbol = sema.types.comparableInterfaceSymbol {
-                    let comparableSelectorType = sema.types.make(.classType(ClassType(
-                        classSymbol: comparableSymbol,
-                        args: [.invariant(selectorType)],
-                        nullability: .nonNull
-                    )))
-                    isNominalComparable = sema.types.isSubtype(selectorType, comparableSelectorType)
-                } else {
-                    isNominalComparable = false
-                }
-                if selectorType != sema.types.anyType, !isPrimitiveComparable, !isNominalComparable {
-                    ctx.sema.diagnostics.error(
-                        "KSWIFTK-SEMA-BOUND",
-                        "Type argument does not satisfy upper bound constraint.",
-                        range: ast.arena.exprRange(id)
-                    )
-                    let failedType = safeCall ? sema.types.makeNullable(sema.types.errorType) : sema.types.errorType
-                    sema.bindings.bindExprType(id, type: failedType)
-                    return failedType
-                }
-            }
-            resultType = (calleeStr == "maxBy" || calleeStr == "minBy")
-                ? collectionElementType
-                : sema.types.makeNullable(collectionElementType)
-            if (calleeStr == "maxByOrNull" || calleeStr == "minByOrNull"), isSequenceReceiver {
-                sourceBackedSequenceAggregateTypeArguments = [collectionElementType, selectorType]
-            }
-            if isMapReceiver, calleeStr == "maxBy" || calleeStr == "minBy" {
-                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorType, locals: &locals),
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            } else if bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorType]) {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-            if isMapReceiver, calleeStr == "maxByOrNull" || calleeStr == "minByOrNull" {
-                _ = bindBundledMapSourceFunction(locals: &locals)
-            }
-            sourceBackedIterableAggregateTypeArguments = [collectionElementType, selectorType]
-
-        case "maxOf", "minOf":
-            guard args.count == 1 else {
-                sema.bindings.bindExprType(id, type: sema.types.errorType)
-                return sema.types.errorType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.anyType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let selectorType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-            } else if let lambdaExprType = sema.bindings.exprType(for: args[0].expr),
-                      case let .functionType(fnType) = sema.types.kind(of: lambdaExprType)
-            {
-                sema.types.makeNonNullable(fnType.returnType)
-            } else {
-                sema.types.anyType
-            }
-            let isFloatingPointSelector = selectorType == sema.types.doubleType || selectorType == sema.types.floatType
-            let usesFloatingPointIterableAggregate = isFloatingPointSelector && explicitTypeArgs.count <= 1
-            if isMapReceiver, calleeStr == "maxOf" || calleeStr == "minOf" {
-                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorType, locals: &locals),
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            } else if !usesFloatingPointIterableAggregate,
-                      bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorType])
-            {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-            let sourceTypeArguments = usesFloatingPointIterableAggregate
-                ? [collectionElementType]
-                : [collectionElementType, selectorType]
-            sourceBackedIterableAggregateTypeArguments = sourceTypeArguments
-            sourceBackedIterableAggregateMatchingParameterTypes = [sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: selectorType
-            )))]
-            resultType = selectorType
-
-        case "maxOfOrNull", "minOfOrNull":
-            guard args.count == 1 else {
-                let failedType = safeCall ? sema.types.makeNullable(sema.types.errorType) : sema.types.errorType
-                ctx.sema.diagnostics.error(
-                    "KSWIFTK-SEMA-0024",
-                    "No viable overload found for call.",
-                    range: ast.arena.exprRange(id)
-                )
-                sema.bindings.bindExprType(id, type: failedType)
-                return failedType
-            }
-            let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: sema.types.anyType
-            )))
-            if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
-            }
-            _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            let selectorType: TypeID = if case let .lambdaLiteral(_, bodyExpr, _, _) = ast.arena.expr(args[0].expr) {
-                sema.types.makeNonNullable(sema.bindings.exprType(for: bodyExpr) ?? sema.types.anyType)
-            } else if let lambdaExprType = sema.bindings.exprType(for: args[0].expr),
-                      case let .functionType(fnType) = sema.types.kind(of: lambdaExprType)
-            {
-                sema.types.makeNonNullable(fnType.returnType)
-            } else {
-                sema.types.anyType
-            }
-            let selectorKind = sema.types.kind(of: selectorType)
-            if case .typeParam = selectorKind {} else {
-                do {
-                    let primitiveComparableTypes: Set<TypeID> = [
-                        sema.types.intType,
-                        sema.types.longType,
-                        sema.types.floatType,
-                        sema.types.doubleType,
-                        sema.types.charType,
-                        sema.types.stringType,
-                        sema.types.make(.primitive(.uint, .nonNull)),
-                        sema.types.make(.primitive(.ulong, .nonNull)),
-                    ]
-                    let isPrimitiveComparable = primitiveComparableTypes.contains(selectorType)
-                    let isNominalComparable: Bool
-                    if let comparableSymbol = sema.types.comparableInterfaceSymbol {
-                        let comparableSelectorType = sema.types.make(.classType(ClassType(
-                            classSymbol: comparableSymbol,
-                            args: [.invariant(selectorType)],
-                            nullability: .nonNull
-                        )))
-                        isNominalComparable = sema.types.isSubtype(selectorType, comparableSelectorType)
-                    } else {
-                        isNominalComparable = false
-                    }
-                    if selectorType != sema.types.anyType, !isPrimitiveComparable, !isNominalComparable {
-                        ctx.sema.diagnostics.error(
-                            "KSWIFTK-SEMA-BOUND",
-                            "Type argument does not satisfy upper bound constraint.",
-                            range: ast.arena.exprRange(id)
-                        )
-                        let failedType = safeCall ? sema.types.makeNullable(sema.types.errorType) : sema.types.errorType
-                        sema.bindings.bindExprType(id, type: failedType)
-                        return failedType
-                    }
-                }
-            }
-            let isFloatingPointSelector = selectorType == sema.types.doubleType || selectorType == sema.types.floatType
-            let usesFloatingPointIterableAggregate = isFloatingPointSelector && explicitTypeArgs.count <= 1
-            resultType = sema.types.makeNullable(selectorType)
-            if isMapReceiver, calleeStr == "maxOfOrNull" || calleeStr == "minOfOrNull" {
-                if bindBundledMapSourceFunction(matchingLambdaReturnType: selectorType, locals: &locals),
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef
-                {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            } else if !usesFloatingPointIterableAggregate,
-                      bindBundledListSourceFunction(typeArguments: [collectionElementType, selectorType])
-            {
-                if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            }
-            let sourceTypeArguments = usesFloatingPointIterableAggregate
-                ? [collectionElementType]
-                : [collectionElementType, selectorType]
-            sourceBackedIterableAggregateTypeArguments = sourceTypeArguments
-            sourceBackedIterableAggregateMatchingParameterTypes = [sema.types.make(.functionType(FunctionType(
-                params: [collectionElementType],
-                returnType: selectorType
-            )))]
 
         case "binarySearch":
             let comparatorFQName: [InternedString] = [interner.intern("kotlin"), interner.intern("Comparator")]
