@@ -1621,6 +1621,11 @@ extension CallLowerer {
             callee = "__kk_list_chunked_transform"
             canThrow = true
         case (knownNames.windowed, 4):
+            if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+               !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+               sema.symbols.functionSignature(for: chosenCallee)?.parameterTypes.count == 3 {
+                return nil
+            }
             callee = "__kk_list_windowed"
             canThrow = true
         case (knownNames.windowed, 6):
