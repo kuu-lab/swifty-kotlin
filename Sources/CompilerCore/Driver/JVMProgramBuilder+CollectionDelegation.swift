@@ -160,41 +160,49 @@ extension JVMProgramBuilder {
     }
 
     func collectionDelegationMethods(_ plan: JVMClassPlan, existing: [JVMFunction]) throws -> [JVMFunction] {
-        var signatures = Set(existing.map { $0.reference.name + $0.reference.descriptor })
-        var functions: [JVMFunction] = []
+        var entries: [(candidate: LeanJVMCollectionDelegation.Candidate, field: JVMField)] = []
         for (symbol, _, field) in plan.delegateFields {
             guard let semantic = sema.symbols.propertyType(for: symbol), case let .classType(type) = sema.types.kind(of: semantic), let source = try? className(type.classSymbol), source.hasPrefix("kotlin/collections/"), let owner = JVMClasspathIndex.builtinName(source) else { continue }
-            let mutable = String(source.split(separator: "/").last!).hasPrefix("Mutable")
+            let isMutable = source.split(separator: "/").last!.hasPrefix("Mutable")
             for contract in Self.collectionMethods(owner) {
-                if mutable && contract.readOnlyOnly { continue }
-                if owner == "java/util/Map", contract.name == "getOrDefault" { continue }
-                let target = contract.method
-                guard signatures.insert(target.name + target.descriptor).inserted else { continue }
-                let b = try nominalBuilder(plan, name: target.name, parameters: target.parameters, result: target.result)
-                if contract.mutating && !mutable {
-                    let message = try b.constant(.string("Operation is not supported for read-only collection"), .string)
-                    let error = try b.constructJDK("java/lang/UnsupportedOperationException", parameters: [.string], arguments: [message])
-                    b.instructions.append(.throwValue(error))
-                } else if target.name == "toArray" {
-                    let parameters = [JVMValueType.reference("java/util/Collection", nullable: false)] + target.parameters
-                    let helper = JVMForeignMethod(owner: "kotlin/jvm/internal/CollectionToArray", name: "toArray", descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + target.result.descriptor, parameters: parameters, result: target.result, isStatic: true, isInterface: false, isAbstract: false)
-                    let result = try b.value(target.result)
-                    b.instructions.append(.foreignCall(helper, receiver: nil, arguments: [b.thisValue!] + Array(b.locals.dropFirst().prefix(target.parameters.count)), result: result))
-                    b.instructions.append(.returnValue(result))
-                } else {
-                    let delegate = try b.value(field.type); b.instructions.append(.getField(field, b.thisValue!, delegate))
-                    let result = target.result == .unit ? nil : try b.value(target.result)
-                    b.instructions.append(.foreignCall(target, receiver: delegate, arguments: Array(b.locals.dropFirst().prefix(target.parameters.count)), result: result))
-                    b.instructions.append(.returnValue(result))
-                }
-                var function = b.finish(); function.access = 1; function.isMetadataHidden = true
-                if target.name == "toArray", !target.parameters.isEmpty {
-                    function.parameterNames = ["array"]
-                    function.genericSignature = "<T:Ljava/lang/Object;>([TT;)[TT;"
-                }
-                if contract.mutating && !mutable { function.checksParameters = false }
-                functions.append(function)
+                let candidate = LeanJVMCollectionDelegation.Candidate(
+                    target: contract.method, isMutable: isMutable,
+                    isMutating: contract.mutating, isReadOnlyOnly: contract.readOnlyOnly
+                )
+                entries.append((candidate, field))
             }
+        }
+        guard !entries.isEmpty else { return [] }
+        let actions = LeanJVMCollectionDelegation.actions(existing: existing.map(\.reference), candidates: entries.map(\.candidate))
+        var functions: [JVMFunction] = []
+        for ((candidate, field), action) in zip(entries, actions) {
+            guard let action else { continue }
+            let target = candidate.target
+            let b = try nominalBuilder(plan, name: target.name, parameters: target.parameters, result: target.result)
+            switch action {
+            case .unsupported:
+                let message = try b.constant(.string("Operation is not supported for read-only collection"), .string)
+                let error = try b.constructJDK("java/lang/UnsupportedOperationException", parameters: [.string], arguments: [message])
+                b.instructions.append(.throwValue(error))
+            case .arrayHelper, .typedArrayHelper:
+                let parameters = [JVMValueType.reference("java/util/Collection", nullable: false)] + target.parameters
+                let helper = JVMForeignMethod(owner: "kotlin/jvm/internal/CollectionToArray", name: "toArray", descriptor: "(" + parameters.map(\.descriptor).joined() + ")" + target.result.descriptor, parameters: parameters, result: target.result, isStatic: true, isInterface: false, isAbstract: false)
+                let result = try b.value(target.result)
+                b.instructions.append(.foreignCall(helper, receiver: nil, arguments: [b.thisValue!] + Array(b.locals.dropFirst().prefix(target.parameters.count)), result: result))
+                b.instructions.append(.returnValue(result))
+            case .forward:
+                let delegate = try b.value(field.type); b.instructions.append(.getField(field, b.thisValue!, delegate))
+                let result = target.result == .unit ? nil : try b.value(target.result)
+                b.instructions.append(.foreignCall(target, receiver: delegate, arguments: Array(b.locals.dropFirst().prefix(target.parameters.count)), result: result))
+                b.instructions.append(.returnValue(result))
+            }
+            var function = b.finish(); function.access = 1; function.isMetadataHidden = true
+            if action == .typedArrayHelper {
+                function.parameterNames = ["array"]
+                function.genericSignature = "<T:Ljava/lang/Object;>([TT;)[TT;"
+            }
+            if action == .unsupported { function.checksParameters = false }
+            functions.append(function)
         }
         return functions
     }
