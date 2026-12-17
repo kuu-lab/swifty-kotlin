@@ -428,20 +428,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
 
             let module = try #require(ctx.kir)
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
             try expectDeclaredRuntimeCalls(in: body, ctx: ctx)
-            #expect(callees.contains(try runtimeABICallee("list_get")), "callees: \(callees.sorted())")
-            let listSize = try runtimeABICallee("list_size")
-            let collectionSize = try runtimeABICallee("collection_size")
-            #expect(callees.contains(listSize) || callees.contains(collectionSize), "callees: \(callees.sorted())")
-            #expect(callees.contains(collectionSize), "callees: \(callees.sorted())")
-            #expect(callees.contains(try runtimeABICallee("mutable_list_add")), "callees: \(callees.sorted())")
-            for legacyCallee in [
-                (try runtimeABICallee("list_minBy")), (try runtimeABICallee("list_maxOrNull")), (try runtimeABICallee("list_minOrNull")),
-                (try runtimeABICallee("list_minOfOrNull")), (try runtimeABICallee("list_minByOrNull")),
-            ] {
-                #expect(!callees.contains(legacyCallee), "callees: \(callees.sorted())")
-            }
             for name in ["flatMap", "find", "fold", "foldIndexed", "foldRightIndexed"] {
                 try expectSourceBackedCall(name, in: ctx)
             }

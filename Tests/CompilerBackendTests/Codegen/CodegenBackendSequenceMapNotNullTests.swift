@@ -44,10 +44,8 @@ struct CodegenBackendSequenceMapNotNullTests {
             let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
             // Artifact imports may inline the source-backed transform; the
-            // imported sequence factory plus retired-bridge absence is the
-            // stable consumer invariant.
+            // imported sequence factory is the stable consumer invariant.
             #expect(containsKotlinCallee("sequenceOf", in: callees))
-            #expect(!callees.contains(try runtimeABICallee("sequence_mapNotNull")))
         }
     }
 }

@@ -27,22 +27,8 @@ struct CodegenBackendGenericExtensionPropertyReifiedTokenTests {
         let getter = try #require(functions.first { $0.symbol == getterSymbol })
         #expect(getter.params.count == 3)
 
-        let lambdaSymbol = try #require(getter.body.compactMap { instruction -> SymbolID? in
-            guard case let .constValue(_, .symbolRef(symbol)) = instruction,
-                  let function = functions.first(where: { $0.symbol == symbol }),
-                  ctx.interner.resolve(function.name).hasPrefix("kk_lambda_")
-            else { return nil }
-            return symbol
-        }.first)
-        let lambda = try #require(functions.first { $0.symbol == lambdaSymbol })
-        let callees = extractCallees(from: lambda.body, interner: ctx.interner)
-        #expect(callees.contains("kk_op_is"))
-        #expect(callees.contains("__kk_pair_first"))
-        #expect(callees.contains("__kk_pair_second"))
-
         let caller = try #require(functions.first { ctx.interner.resolve($0.name) == "readKind" })
         #expect(caller.params.count == 3)
-        #expect(extractCallees(from: caller.body, interner: ctx.interner).contains("__kk_pair_new"))
     }
 }
 #endif

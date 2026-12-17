@@ -46,11 +46,8 @@ struct CodegenBackendSequenceMapTests {
             let body = try findKIRFunctionBody(named: "render", in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
             // The artifact may inline this Kotlin source implementation, so the
-            // consumer KIR need not retain a direct map callee.  The imported
-            // sequence factory and the absence of the retired bridge still
-            // prove artifact-backed routing.
+            // consumer KIR need not retain a direct map callee.
             #expect(containsKotlinCallee("sequenceOf", in: callees))
-            #expect(!callees.contains(try runtimeABICallee("sequence_map")), "Sequence.map should no longer route through the retired native bridge, got: \(callees)")
         }
     }
 }

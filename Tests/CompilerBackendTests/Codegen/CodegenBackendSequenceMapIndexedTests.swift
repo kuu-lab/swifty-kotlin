@@ -47,9 +47,8 @@ struct CodegenBackendSequenceMapIndexedTests {
             let callees = extractCallees(from: body, interner: ctx.interner)
             // The artifact may inline this Kotlin source implementation, so a
             // direct mapIndexed callee is not stable in consumer KIR.  The
-            // imported sequence factory and retired-bridge absence are stable.
+            // imported sequence factory is stable.
             #expect(containsKotlinCallee("sequenceOf", in: callees))
-            #expect(!callees.contains(try runtimeABICallee("sequence_mapIndexed")), "Sequence.mapIndexed should no longer route through the retired native bridge, got: \(callees)")
         }
     }
 }

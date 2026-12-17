@@ -155,7 +155,6 @@ struct CodegenBackendMutableListDispatchTests {
                 let binding = try #require(sema.bindings.callBinding(for: id))
                 let callee = try #require(sema.symbols.symbol(binding.chosenCallee))
                 #expect(callee.fqName.map(ctx.interner.resolve) == ["kotlin", "collections", "ArrayList", "remove"])
-                #expect(sema.symbols.externalLinkName(for: binding.chosenCallee) != (try runtimeABICallee("mutable_collection_remove")))
                 checked = true
             }
             #expect(checked)

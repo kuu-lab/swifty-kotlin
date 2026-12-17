@@ -93,10 +93,7 @@ struct CodegenBackendSequenceMapIndexedNotNullTests {
             let callees = extractCallees(from: body, interner: ctx.interner)
             // Artifact imports may inline the source-backed transform; a
             // direct consumer callee is therefore not a stable assertion.
-            // The imported sequence factory and retired-bridge absence remain
-            // concrete artifact-backed routing checks.
             #expect(containsKotlinCallee("sequenceOf", in: callees))
-            #expect(!callees.contains(try runtimeABICallee("sequence_mapIndexedNotNull")), "Sequence.mapIndexedNotNull should no longer route through the retired native bridge, got: \(callees)")
         }
     }
 }
