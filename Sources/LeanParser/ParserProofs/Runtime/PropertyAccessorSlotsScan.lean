@@ -4,7 +4,7 @@ Input: startSlot, propertyCount, then per property (mutable, inheritedGetter+1,
 inheritedSetter+1). Output: nextSlot followed by per-property (getterSlot,
 setterSlot+1) — the original ABI's flat layout. Invalid inputs yield valid = 0.
 -/
-import ParserProofs.PropertyAccessorSlots
+import ParserProofs.PropertyAccessorToStub
 
 namespace ParserProofs.Runtime.PropertyAccessorSlotsScan
 

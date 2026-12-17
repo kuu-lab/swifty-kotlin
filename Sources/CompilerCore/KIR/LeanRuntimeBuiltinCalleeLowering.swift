@@ -14,8 +14,6 @@ extension CallSupportLowerer {
             calleeKind = .primitiveArray
         case "Regex":
             calleeKind = .regex
-        case "StringBuilder":
-            calleeKind = .stringBuilder
         default:
             calleeKind = .other
         }
@@ -49,14 +47,6 @@ extension CallSupportLowerer {
             runtimeName = "__kk_regex_create_with_option_flat"
         case .regexOptions:
             runtimeName = "__kk_regex_create_with_options_flat"
-        case .stringBuilderEmpty:
-            runtimeName = "__kk_string_builder_new"
-        case .stringBuilderString, .stringBuilderUnresolved:
-            runtimeName = "__kk_string_builder_new_from_string_flat"
-        case .stringBuilderCharSequence:
-            runtimeName = "__kk_string_builder_new_from_char_sequence"
-        case .stringBuilderCapacity:
-            runtimeName = "__kk_string_builder_new_capacity_checked"
         }
         return interner.intern(runtimeName)
     }

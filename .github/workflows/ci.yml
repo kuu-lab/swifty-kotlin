@@ -3,12 +3,16 @@ name: CI
 # Minimal gate for pull requests and the merge queue: repository checks, Lean
 # proof checking, and a debug build of every source and test target plus Lean
 # regression checks. Shared core targets build once in `build-core`, then
-# parallel shards build only their own test targets and run their Lean checks
-# without recompiling `CompilerCore`/`CompilerBackend`; Runtime targets build
+# backend and frontend lanes build their test targets and run Lean checks.
+# Three Sema shards share one test bundle from `sema-build`; Runtime targets build
 # independently from t=0 in `runtime-tests`. CompilerCore in that shared debug
 # build is compiled with `-O` so the Lean regression shards do not execute an
 # `-Onone` Sema. SmokeTests and the full test/diff suite run every morning in
 # nightly-full.yml.
+#
+# Core and test shards restore only the compilation CAS published by nightly's
+# build-debug-tests job. The independent Runtime job skips the remote Swift
+# cache, and this workflow never writes caches from untrusted PR code.
 
 on:
   pull_request:
@@ -52,7 +56,11 @@ jobs:
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       KSWIFTK_CI_TEST_TARGETS: RuntimeTests,RuntimeTestsParallel
+      KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
       SWIFT_BUILD_SYSTEM: native
+      SWIFT_ENABLE_COMPILE_CACHE: "1"
+      SWIFT_ENABLE_CACHE_REMARKS: "1"
+      SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
       SWIFT_TEST_BUILD_TARGETS: RuntimeTests RuntimeTestsParallel
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
@@ -94,8 +102,12 @@ jobs:
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       KSWIFTK_CI_TEST_TARGETS: none
+      KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
       SWIFT_BUILD_DEFAULT_PRODUCTS: "1"
       SWIFT_BUILD_SYSTEM: native
+      SWIFT_ENABLE_COMPILE_CACHE: "1"
+      SWIFT_ENABLE_CACHE_REMARKS: "1"
+      SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
       SWIFT_TEST_BUILD_TARGETS: CompilerTestSupport TestStdlibCache
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
@@ -113,6 +125,8 @@ jobs:
         run: bash Scripts/build_lean.sh --verify || bash Scripts/build_lean.sh
       - name: Show toolchain versions
         run: swift --version
+      - name: Restore Swift compilation CAS
+        uses: ./.github/actions/setup-swift-compilation-cache
       - name: Pin source timestamps for cross-job incremental reuse
         run: bash Scripts/pin_source_mtimes.sh
       - name: Configure build parallelism
@@ -135,10 +149,9 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y zstd
           fi
-          tar --posix -I 'zstd -T0 -1' -cf "$RUNNER_TEMP/core-build.tar.zst" \
+          tar --posix --exclude='.build/out/CompilationCache.noindex' -I 'zstd -T0 -1' -cf "$RUNNER_TEMP/core-build.tar.zst" \
             .build \
             Sources/CompilerCore/LeanParserResources \
-            Sources/CompilerCore/Parser/LeanParserBuildIdentity.swift \
             Sources/CompilerCore/Parser/GeneratedLeanBindings.swift \
             Sources/LeanParser/ParserProofs/Runtime/TypedDispatch*.lean \
             Sources/LeanParser/ParserProofs/Runtime/TypedScalar.lean \
@@ -167,24 +180,6 @@ jobs:
             test_targets: CompilerBackendTests
             lean_check_modules: CompilerBackendTests
             needs_lean: false
-          - name: Sema tests (1/3)
-            test_targets: CompilerCoreSemaTests
-            lean_check_modules: CompilerCoreSemaTests
-            lean_check_shard_index: "1"
-            lean_check_shard_count: "3"
-            needs_lean: false
-          - name: Sema tests (2/3)
-            test_targets: CompilerCoreSemaTests
-            lean_check_modules: CompilerCoreSemaTests
-            lean_check_shard_index: "2"
-            lean_check_shard_count: "3"
-            needs_lean: false
-          - name: Sema tests (3/3)
-            test_targets: CompilerCoreSemaTests
-            lean_check_modules: CompilerCoreSemaTests
-            lean_check_shard_index: "3"
-            lean_check_shard_count: "3"
-            needs_lean: false
           - name: Core, Frontend, KIR, LSP & CLI tests
             test_targets: CompilerCoreFrontendTests,CompilerCoreKIRLoweringTests,CompilerCoreTests,LSPServerTests,KSwiftKCLITests
             lean_check_modules: CompilerCoreFrontendTests,CompilerCoreKIRLoweringTests,CompilerCoreTests,LSPServerTests,KSwiftKCLITests
@@ -192,10 +187,12 @@ jobs:
     env:
       KSWIFTK_CI_FAST_BUILD: "1"
       KSWIFTK_CI_TEST_TARGETS: ${{ matrix.test_targets }}
+      KSWIFTK_OPTIMIZE_COMPILER_CORE: "1"
       LEAN_CHECK_MODULES: ${{ matrix.lean_check_modules }}
-      LEAN_CHECK_SHARD_INDEX: ${{ matrix.lean_check_shard_index }}
-      LEAN_CHECK_SHARD_COUNT: ${{ matrix.lean_check_shard_count }}
       SWIFT_BUILD_SYSTEM: native
+      SWIFT_ENABLE_COMPILE_CACHE: "1"
+      SWIFT_ENABLE_CACHE_REMARKS: "1"
+      SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
       SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -226,6 +223,8 @@ jobs:
           tar -I 'zstd -d' -xf "$RUNNER_TEMP/core-build.tar.zst"
           rm -f "$RUNNER_TEMP/core-build.tar.zst"
           bash Scripts/pin_source_mtimes.sh
+      - name: Restore Swift compilation CAS
+        uses: ./.github/actions/setup-swift-compilation-cache
       - name: Configure build and test parallelism
         run: |
           worker_count="$(nproc)"
@@ -251,12 +250,10 @@ jobs:
             echo '('
             echo 'set -e'
             echo 'worker_count="$(nproc)"'
-            echo 'export KSWIFTK_CI_FAST_BUILD=1 KSWIFTK_OPTIMIZE_COMPILER_CORE=1 SWIFT_BUILD_SYSTEM=native'
+            echo 'export KSWIFTK_CI_FAST_BUILD=1 SWIFT_BUILD_SYSTEM=native SWIFT_ENABLE_COMPILE_CACHE=1 KSWIFTK_OPTIMIZE_COMPILER_CORE=1'
+            echo 'export SWIFT_CAS_PATH="$PWD/.build/out/CompilationCache.noindex"'
             echo "export KSWIFTK_CI_TEST_TARGETS='${KSWIFTK_CI_TEST_TARGETS}'"
             echo "export LEAN_CHECK_MODULES='${LEAN_CHECK_MODULES}'"
-            if [[ -n "${LEAN_CHECK_SHARD_INDEX:-}" || -n "${LEAN_CHECK_SHARD_COUNT:-}" ]]; then
-              echo "export LEAN_CHECK_SHARD_INDEX='${LEAN_CHECK_SHARD_INDEX:-}' LEAN_CHECK_SHARD_COUNT='${LEAN_CHECK_SHARD_COUNT:-}'"
-            fi
             echo 'export LEAN_CHECK_SCOPE=ffi'
             echo 'bash Scripts/build_lean.sh'
             echo "bash Scripts/build_swift_tests.sh -j \"\$worker_count\" $SWIFT_XSWIFTC_FLAGS"
@@ -267,11 +264,131 @@ jobs:
             echo 'Full verification runs every morning in `nightly-full.yml`; trigger it with workflow_dispatch on this branch to run it before merging.'
           } >> "$GITHUB_STEP_SUMMARY"
 
+  sema-build:
+    name: Build Sema test bundle once
+    needs: [build-core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      KSWIFTK_CI_TEST_TARGETS: CompilerCoreSemaTests
+      SWIFT_BUILD_SYSTEM: native
+      SWIFT_ENABLE_COMPILE_CACHE: "1"
+      SWIFT_ENABLE_CACHE_REMARKS: "1"
+      SWIFT_CAS_PATH: ${{ github.workspace }}/.build/out/CompilationCache.noindex
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Setup SwiftPM build cache
+        uses: ./.github/actions/setup-swiftpm-cache
+        with:
+          swift-version: "6.3"
+          build-variant: fast
+          save: "false"
+      - name: Download core build artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}
+      - name: Restore core build outputs and pin source timestamps
+        run: |
+          # The core artifact has this commit's products and excludes the CAS.
+          # Keep the restored CAS so unchanged test compiles replay.
+          cas_stash="$RUNNER_TEMP/compilation-cache"
+          rm -rf "$cas_stash"
+          if [[ -d "$SWIFT_CAS_PATH" ]]; then
+            mv "$SWIFT_CAS_PATH" "$cas_stash"
+          fi
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          rm -rf .build Sources/CompilerCore/LeanParserResources
+          tar -I 'zstd -d' -xf "$RUNNER_TEMP/core-build.tar.zst"
+          rm -f "$RUNNER_TEMP/core-build.tar.zst"
+          mkdir -p .build/out
+          if [[ -d "$cas_stash" ]]; then
+            rm -rf "$SWIFT_CAS_PATH"
+            mv "$cas_stash" "$SWIFT_CAS_PATH"
+          fi
+          bash Scripts/pin_source_mtimes.sh
+      - name: Configure build and test parallelism
+        run: |
+          worker_count="$(nproc)"
+          if ! [[ "$worker_count" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Unable to detect a positive logical CPU count: $worker_count" >&2
+            exit 1
+          fi
+          {
+            echo "SWIFT_TEST_BUILD_JOBS=$worker_count"
+            echo "SWIFT_TEST_WORKERS=$worker_count"
+          } >> "$GITHUB_ENV"
+          echo "Detected $worker_count logical CPUs"
+      - name: Build Swift test bundle
+        run: bash Scripts/build_swift_tests.sh -j "$SWIFT_TEST_BUILD_JOBS" $SWIFT_XSWIFTC_FLAGS
+      - name: Package runnable Sema build outputs
+        run: bash Scripts/package_sema_ci_bundle.sh "$RUNNER_TEMP/sema-tests.tar.zst"
+      - name: Upload Sema test bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # A failed-shards-only rerun still needs the successful producer's bundle.
+          name: sema-tests-${{ github.run_id }}-${{ github.sha }}
+          overwrite: true
+          path: ${{ runner.temp }}/sema-tests.tar.zst
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+
+  sema-tests:
+    name: Check Sema tests (${{ matrix.shard }}/3)
+    needs: [sema-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      KSWIFTK_CI_FAST_BUILD: "1"
+      KSWIFTK_CI_TEST_TARGETS: CompilerCoreSemaTests
+      LEAN_CHECK_SCOPE: ffi
+      LEAN_CHECK_MODULES: CompilerCoreSemaTests
+      LEAN_CHECK_SHARD_INDEX: ${{ matrix.shard }}
+      LEAN_CHECK_SHARD_COUNT: "3"
+      SWIFT_BUILD_SYSTEM: native
+      SWIFT_XSWIFTC_FLAGS: -Xswiftc -swift-version -Xswiftc 6 -Xswiftc -strict-concurrency=complete -Xswiftc -warn-concurrency
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Setup Swift
+        uses: ./.github/actions/setup-swift
+        with:
+          swift-version: "6.3"
+      - name: Download Sema test bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sema-tests-${{ github.run_id }}-${{ github.sha }}
+          path: ${{ runner.temp }}
+      - name: Restore runnable outputs and verify toolchain
+        run: |
+          if ! command -v zstd >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y zstd
+          fi
+          zstd -dc "$RUNNER_TEMP/sema-tests.tar.zst" | tar -xf -
+          diff -u sema-swift-version.txt <(swift --version)
+          rm sema-swift-version.txt
+      - name: Check bundled Lean parser
+        run: SWIFT_TEST_WORKERS="$(nproc)" bash Scripts/check_lean.sh --skip-build $SWIFT_XSWIFTC_FLAGS
+
   # Single required status check for the master ruleset. Adding or removing
   # jobs above only requires updating this job's `needs`, not the ruleset.
   ci-gate:
     name: CI gate
-    needs: [repository-checks, lean-proofs, runtime-tests, build-core, swift-tests]
+    needs: [repository-checks, lean-proofs, runtime-tests, build-core, swift-tests, sema-tests]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
