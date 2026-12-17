@@ -281,24 +281,6 @@ public fun <T : Comparable<T>> Set<T>.sortedDescending(): List<T> {
     return result
 }
 
-public fun <T : Comparable<T>> Set<T>.maxOrNull(): T? {
-    var best: T? = null
-    for (element in this) {
-        val current = best
-        if (current == null || current.compareTo(element) < 0) best = element
-    }
-    return best
-}
-
-public fun <T : Comparable<T>> Set<T>.minOrNull(): T? {
-    var best: T? = null
-    for (element in this) {
-        val current = best
-        if (current == null || current.compareTo(element) > 0) best = element
-    }
-    return best
-}
-
 public fun <T> Set<T>.toSet(): Set<T> {
     val result = mutableSetOf<T>()
     for (element in this) {

@@ -257,7 +257,10 @@ enum TypeRefParserCore {
             var ref = inner.ref
             if next < tokens.count, tokens[next].kind == .symbol(.question) {
                 next += 1
-                ref = nullableVariant(of: ref, astArena: astArena)
+                guard let rewritten = rewriteTypeRef(ref, astArena: astArena, diagnostics: diagnostics) else {
+                    return nil
+                }
+                ref = rewritten
             }
             if next < tokens.count, tokens[next].kind == .symbol(.arrow) {
                 // `(T) -> U` reaching here means the caller disallowed function
@@ -342,7 +345,10 @@ enum TypeRefParserCore {
         }
 
         if next < tokens.count, tokens[next].kind == .symbol(.question) {
-            return (nullableVariant(of: receiverRef, astArena: astArena), next + 1)
+            guard let rewritten = rewriteTypeRef(receiverRef, astArena: astArena, diagnostics: diagnostics) else {
+                return nil
+            }
+            return (rewritten, next + 1)
         }
         return (receiverRef, next)
     }
@@ -512,12 +518,11 @@ enum TypeRefParserCore {
                 options: options,
                 diagnostics: diagnostics,
                 recursionDepth: recursionDepth + 1
-            ), let wrapped = wrapTypeRefInGroup(
+            ), let wrapped = rewriteTypeRef(
                 parsed.ref,
                 astArena: astArena,
-                contextReceivers: contextReceivers,
-                isSuspend: true,
-                nullable: false
+                diagnostics: diagnostics,
+                group: TypeRefGroup(contextReceivers: contextReceivers, isSuspend: true, nullable: false)
             ), unwrapsToFunctionType(wrapped, astArena: astArena) else {
                 return nil
             }
@@ -606,7 +611,12 @@ enum TypeRefParserCore {
                     return nil
                 }
                 let nullable = end > closeParen + 1
-                let receiver = nullable ? nullableVariant(of: inner.ref, astArena: astArena) : inner.ref
+                guard let receiver = nullable
+                    ? rewriteTypeRef(inner.ref, astArena: astArena, diagnostics: diagnostics)
+                    : inner.ref
+                else {
+                    return nil
+                }
                 if let receiverFnType = parseReceiverFunctionTypeRefSuffix(
                     tokens,
                     from: end,
@@ -621,12 +631,15 @@ enum TypeRefParserCore {
                 ) {
                     return receiverFnType
                 }
-                guard let grouped = wrapTypeRefInGroup(
+                guard let grouped = rewriteTypeRef(
                     inner.ref,
                     astArena: astArena,
-                    contextReceivers: contextReceivers,
-                    isSuspend: prefix.isSuspend,
-                    nullable: nullable
+                    diagnostics: diagnostics,
+                    group: TypeRefGroup(
+                        contextReceivers: contextReceivers,
+                        isSuspend: prefix.isSuspend,
+                        nullable: nullable
+                    )
                 ) else {
                     return nil
                 }
@@ -638,47 +651,100 @@ enum TypeRefParserCore {
         }
     }
 
-    private static func wrapTypeRefInGroup(
+    private struct TypeRefGroup {
+        let contextReceivers: [TypeRefID]
+        let isSuspend: Bool
+        let nullable: Bool
+    }
+
+    private enum TypeRefLeafKind: UInt8 {
+        case missing, nullableType, intersection
+    }
+
+    private enum TypeRefRewriteAction: UInt8 {
+        case reject, reuseRoot, reuseLeaf, replaceLeaf
+    }
+
+    private static func rewriteTypeRef(
         _ refID: TypeRefID,
         astArena: ASTArena,
-        contextReceivers: [TypeRefID],
-        isSuspend: Bool,
-        nullable: Bool
+        diagnostics: DiagnosticEngine?,
+        group: TypeRefGroup? = nil
     ) -> TypeRefID? {
-        guard let ref = astArena.typeRef(refID) else {
+        var leafID = refID
+        var leaf = astArena.typeRef(leafID)
+        var annotationLayers: [[AnnotationNode]] = []
+        while case let .annotated(base, annotations) = leaf {
+            annotationLayers.append(annotations)
+            leafID = base
+            leaf = astArena.typeRef(base)
+        }
+
+        let shape: (kind: TypeRefLeafKind, nullable: Bool, isSuspend: Bool) = switch leaf {
+        case let .named(_, _, nullable), let .qualifiedNamed(_, nullable):
+            (.nullableType, nullable, false)
+        case let .functionType(_, _, _, _, isSuspend, nullable):
+            (.nullableType, nullable, isSuspend)
+        case .intersection:
+            (.intersection, false, false)
+        case .none:
+            (.missing, false, false)
+        case .annotated:
+            preconditionFailure("Expected a type reference without annotation wrappers")
+        }
+
+        guard let depth = UInt8(exactly: annotationLayers.count),
+              let plan = LeanParser.runScan(NullableTypeRefInput(
+                  leafKind: shape.kind.rawValue,
+                  annotationDepth: depth,
+                  grouped: group != nil,
+                  nullable: group?.nullable ?? true,
+                  isSuspend: group?.isSuspend ?? false,
+                  hasContextReceivers: group.map { !$0.contextReceivers.isEmpty } ?? false,
+                  innerNullable: shape.nullable,
+                  innerSuspend: shape.isSuspend
+              ), capacityBoost: annotationLayers.count),
+              let action = TypeRefRewriteAction(rawValue: plan.action),
+              plan.annotations.allSatisfy({ $0 < UInt64(depth) })
+        else {
+            LeanParser.reportUnavailable(diagnostics, at: nil)
             return nil
         }
-        if !nullable, contextReceivers.isEmpty, !isSuspend {
+
+        switch action {
+        case .reject:
+            return nil
+        case .reuseRoot:
             return refID
-        }
-        switch ref {
-        case let .named(path, args, innerNullable):
-            return astArena.appendTypeRef(.named(path: path, args: args, nullable: innerNullable || nullable))
-        case let .qualifiedNamed(segments, innerNullable):
-            return astArena.appendTypeRef(.qualifiedNamed(segments: segments, nullable: innerNullable || nullable))
-        case let .functionType(innerContextReceivers, receiver, params, returnType, innerIsSuspend, innerNullable):
-            return astArena.appendTypeRef(.functionType(
-                contextReceivers: contextReceivers + innerContextReceivers,
-                receiver: receiver,
-                params: params,
-                returnType: returnType,
-                isSuspend: isSuspend || innerIsSuspend,
-                nullable: innerNullable || nullable
-            ))
-        case let .annotated(base, annotations):
-            guard let wrappedBase = wrapTypeRefInGroup(
-                base,
-                astArena: astArena,
-                contextReceivers: contextReceivers,
-                isSuspend: isSuspend,
-                nullable: nullable
-            ) else {
+        case .reuseLeaf:
+            break
+        case .replaceLeaf:
+            let replacement: TypeRef
+            switch leaf {
+            case let .named(path, args, _):
+                replacement = .named(path: path, args: args, nullable: plan.nullable)
+            case let .qualifiedNamed(segments, _):
+                replacement = .qualifiedNamed(segments: segments, nullable: plan.nullable)
+            case let .functionType(contextReceivers, receiver, params, returnType, _, _):
+                replacement = .functionType(
+                    contextReceivers: (group?.contextReceivers ?? []) + contextReceivers,
+                    receiver: receiver,
+                    params: params,
+                    returnType: returnType,
+                    isSuspend: plan.isSuspend,
+                    nullable: plan.nullable
+                )
+            case .none, .annotated, .intersection:
+                LeanParser.reportUnavailable(diagnostics, at: nil)
                 return nil
             }
-            return astArena.appendTypeRef(.annotated(base: wrappedBase, annotations: annotations))
-        case .intersection:
-            return nullable ? nil : refID
+            leafID = astArena.appendTypeRef(replacement)
         }
+
+        for index in plan.annotations {
+            leafID = astArena.appendTypeRef(.annotated(base: leafID, annotations: annotationLayers[Int(index)]))
+        }
+        return leafID
     }
 
     private static func unwrapsToFunctionType(_ refID: TypeRefID, astArena: ASTArena) -> Bool {
@@ -838,28 +904,6 @@ enum TypeRefParserCore {
         }
 
         return refs
-    }
-
-    private static func nullableVariant(of ref: TypeRefID, astArena: ASTArena) -> TypeRefID {
-        switch astArena.typeRef(ref) {
-        case let .named(path, args, nullable):
-            return nullable ? ref : astArena.appendTypeRef(.named(path: path, args: args, nullable: true))
-        case let .qualifiedNamed(segments, nullable):
-            return nullable ? ref : astArena.appendTypeRef(.qualifiedNamed(segments: segments, nullable: true))
-        case let .functionType(contextReceivers, receiver, params, returnType, isSuspend, nullable):
-            return nullable ? ref : astArena.appendTypeRef(.functionType(
-                contextReceivers: contextReceivers,
-                receiver: receiver,
-                params: params,
-                returnType: returnType,
-                isSuspend: isSuspend,
-                nullable: true
-            ))
-        case let .annotated(base, annotations):
-            return astArena.appendTypeRef(.annotated(base: nullableVariant(of: base, astArena: astArena), annotations: annotations))
-        case .intersection, .none:
-            return ref
-        }
     }
 
     private static func identifier(
@@ -1085,9 +1129,15 @@ enum TypeRefParserCore {
             return nil
         }
 
+        guard let rewrittenReceiver = delimiter.nullable
+            ? rewriteTypeRef(receiver, astArena: astArena, diagnostics: diagnostics)
+            : receiver
+        else {
+            return nil
+        }
         let ref = astArena.appendTypeRef(.functionType(
             contextReceivers: contextReceivers,
-            receiver: delimiter.nullable ? nullableVariant(of: receiver, astArena: astArena) : receiver,
+            receiver: rewrittenReceiver,
             params: params,
             returnType: returnRef.ref,
             isSuspend: isSuspend,
