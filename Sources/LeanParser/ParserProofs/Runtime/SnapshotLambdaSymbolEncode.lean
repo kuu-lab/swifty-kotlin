@@ -1,4 +1,4 @@
-import ParserProofs.SnapshotLambdaSymbol
+import ParserProofs.SnapshotLambdaToType
 
 namespace ParserProofs.Runtime.SnapshotLambdaSymbolEncode
 

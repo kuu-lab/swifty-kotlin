@@ -24,27 +24,29 @@ struct JVMSequenceBuilderLeanMigrationTests {
     """
 
     @Test
-    func residualSequenceFactoryUsesLeanInterceptionInJVMMode() throws {
+    func residualSequenceFactoryUsesReceiverBuilderInferenceInJVMMode() throws {
         let ctx = try makeJVMContext("""
         fun build() {
-            sequence<Int> { }
+            sequence { yield(1) }
         }
         """)
         let sema = try #require(ctx.sema)
         let sequenceCalls = try callBindings(to: ["kotlin", "sequences", "sequence"], in: ctx)
         #expect(sequenceCalls.count == 1, "Expected one resolved stdlib sequence call")
-        #expect(sequenceCalls.allSatisfy { sema.bindings.isCollectionExpr($0) })
+        #expect(sequenceCalls.allSatisfy { sema.bindings.callBinding(for: $0)?.substitutedTypeArguments == [sema.types.intType] })
     }
 
     @Test
-    func residualIteratorFactoryUsesLeanInterceptionInJVMMode() throws {
+    func residualIteratorFactoryUsesReceiverBuilderInferenceInJVMMode() throws {
         let ctx = try makeJVMContext("""
         fun build() {
-            iterator<Int> { }
+            iterator { yield(1) }
         }
         """)
         let iteratorCalls = try callBindings(to: ["kotlin", "sequences", "iterator"], in: ctx)
         #expect(iteratorCalls.count == 1, "Expected one resolved stdlib iterator call")
+        let sema = try #require(ctx.sema)
+        #expect(iteratorCalls.allSatisfy { sema.bindings.callBinding(for: $0)?.substitutedTypeArguments == [sema.types.intType] })
     }
 
     @Test
