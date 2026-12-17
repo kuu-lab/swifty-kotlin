@@ -176,9 +176,9 @@ extension CallTypeChecker {
                     for candidate in visibleMembers {
                         guard let signature = sema.symbols.functionSignature(for: candidate),
                               sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                              let declaredReceiver = signature.receiverType,
+                              signature.receiverType != nil,
                               let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                                  implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
+                                  callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
                               })
                         else {
                             regularMembers.append(candidate)
@@ -272,14 +272,10 @@ extension CallTypeChecker {
                         for ownerMembers in membersAtLevel {
                             for candidate in ownerMembers {
                                 guard sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil,
-                                      let declaredReceiver = sema.symbols.functionSignature(
-                                          for: candidate
-                                      )?.receiverType,
+                                      sema.symbols.functionSignature(for: candidate)?.receiverType != nil,
                                       let pickedIndex = towerEntries.firstIndex(where: { entry in
-                                          implicitMemberExtensionReceiverMatches(
-                                              entry.type,
-                                              declared: declaredReceiver,
-                                              sema: sema
+                                          callCandidateDeclaredReceiver(
+                                              candidate, matchesTowerEntryType: entry.type, ctx: ctx
                                           )
                                       }),
                                       pickedIndex == levelIndex
@@ -380,9 +376,9 @@ extension CallTypeChecker {
                             continue
                         }
                         guard let signature = sema.symbols.functionSignature(for: candidate),
-                              let declaredReceiver = signature.receiverType,
+                              signature.receiverType != nil,
                               let picked = ctx.implicitReceiverMemberLookupEntries().first(where: { entry in
-                                  implicitMemberExtensionReceiverMatches(entry.type, declared: declaredReceiver, sema: sema)
+                                  callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: entry.type, ctx: ctx)
                               })
                         else { continue }
                         memberExtensionCandidates.append((candidate, picked.type))
