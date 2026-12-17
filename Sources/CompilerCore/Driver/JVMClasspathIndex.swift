@@ -2078,9 +2078,10 @@ final class JVMClasspathIndex {
         // Covered Java supertypes render as Kotlin mapped types whose
         // member names differ from the erased classfile signatures; bridge
         // the differences explicitly (see kotlinSupertypeName).
-        let numberBridged = !info.isInterface && inheritsJavaType(info, "java/lang/Number")
-        let charSequenceBridged = inheritsJavaType(info, "java/lang/CharSequence")
-        let appendableBridged = inheritsJavaType(info, "java/lang/Appendable")
+        let inherited = javaAncestry.parents(of: info)
+        let numberBridged = !info.isInterface && inherited.contains(.number)
+        let charSequenceBridged = inherited.contains(.charSequence)
+        let appendableBridged = inherited.contains(.appendable)
         /// kotlin.CharSequence's `get(index: Int): Char` member: either the
         /// classfile's own `get(int)` or a synthesized delegate over `charAt`.
         func isCharSequenceGet(_ method: JVMForeignMethod) -> Bool {
@@ -2307,7 +2308,7 @@ final class JVMClasspathIndex {
             var overrides = overridesParent(method, in: info)
             if activeCoveredNames.contains("java/lang/Iterable"),
                method.name == "iterator", method.parameters.isEmpty,
-               method.result.referenceName == "java/util/Iterator", inheritsJavaType(info, "java/lang/Iterable") {
+               method.result.referenceName == "java/util/Iterator", inherited.contains(.iterable) {
                 overrides = true
             }
             if !overrides, method.kotlinFunction?.result.contains("->") == true,
@@ -2344,7 +2345,7 @@ final class JVMClasspathIndex {
                 && kotlinFunction(method)?.isOperator == true
             let needsIteratorOperator = method.kotlinFunction?.isOperator != true
                 && method.sourceName == "iterator" && method.sourceParameters.isEmpty
-                && method.result.referenceName == "java/util/Iterator" && inheritsJavaType(info, "java/lang/Iterable")
+                && method.result.referenceName == "java/util/Iterator" && inherited.contains(.iterable)
                 && !(usesKotlinMetadata && kotlinFunction(method)?.isOperator == true)
             if (needsGetOperator && !kotlinDeclaresOperator) || needsIteratorOperator {
                 source += "operator "
@@ -3164,32 +3165,64 @@ final class JVMClasspathIndex {
         activeCoveredNames.contains(name) && Self.jdkToKotlinTypeNames[name] != nil
     }
 
-    /// Whether `info` inherits the given Java class through its superclass
-    /// or interface chain (erased classfile names).
-    private func inheritsJavaType(_ info: JVMClassInfo, _ target: String) -> Bool {
-        var visited = Set<String>()
-        var queue = [info.superclass].compactMap { $0 } + info.interfaces
-        while let name = queue.popLast() {
-            if name == target { return true }
-            guard visited.insert(name).inserted, let parent = hierarchyClasses[name] else { continue }
-            queue.append(contentsOf: [parent.superclass].compactMap { $0 } + parent.interfaces)
+    private lazy var javaAncestry = JavaAncestry(hierarchyClasses)
+
+    struct JavaAncestry {
+        struct Contracts: OptionSet {
+            let rawValue: UInt64
+            static let number = Contracts(rawValue: 1)
+            static let charSequence = Contracts(rawValue: 2)
+            static let appendable = Contracts(rawValue: 4)
+            static let iterable = Contracts(rawValue: 8)
         }
-        return false
+
+        private let inclusive: [String: Contracts]
+
+        init(_ hierarchy: [String: JVMClassInfo]) {
+            var ids: [String: UInt64] = [
+                "java/lang/Number": 0, "java/lang/CharSequence": 1,
+                "java/lang/Appendable": 2, "java/lang/Iterable": 3,
+            ]
+            ids.reserveCapacity(hierarchy.count + 4)
+            for name in hierarchy.keys where ids[name] == nil {
+                ids[name] = UInt64(ids.count)
+            }
+            var edges: [UInt64] = []
+            edges.reserveCapacity(hierarchy.count * 2)
+            for (name, info) in hierarchy {
+                guard let child = ids[name] else { continue }
+                if let superclass = info.superclass, let parent = ids[superclass] {
+                    edges.append(parent)
+                    edges.append(child)
+                }
+                for interface in info.interfaces {
+                    guard let parent = ids[interface] else { continue }
+                    edges.append(parent)
+                    edges.append(child)
+                }
+            }
+            let input = JVMJavaAncestryInput(edges: edges, nodeCount: UInt64(ids.count))
+            let masks = requireLeanResult(LeanParser.runScan(input, capacityBoost: max(0, ids.count - edges.count))).masks
+            precondition(masks.count == ids.count)
+            inclusive = ids.compactMapValues { id in
+                let mask = masks[Int(id)]
+                return mask == 0 ? nil : Contracts(rawValue: mask)
+            }
+        }
+
+        // Imported classes can have rewritten direct parents. Only subsequent
+        // hops follow the original classfile hierarchy.
+        func parents(of info: JVMClassInfo) -> Contracts {
+            var contracts = info.superclass.flatMap { inclusive[$0] } ?? []
+            for name in info.interfaces {
+                if let other = inclusive[name] { contracts.formUnion(other) }
+            }
+            return contracts
+        }
     }
 
     private func defaultArgumentMethod(for method: JVMForeignMethod, in info: JVMClassInfo) -> JVMForeignMethod? {
-        guard let function = method.kotlinFunction, !function.isSuspend,
-              function.contextParameters.isEmpty,
-              function.parameters.contains(where: \.hasDefaultValue),
-              method.parameters.count == function.parameters.count + function.leadingParameterCount
-        else { return nil }
-        let masks = String(repeating: "I", count: (function.parameters.count + 31) / 32)
-        let dispatch = method.isStatic ? "" : "L\(info.name);"
-        let descriptor = "(" + dispatch + method.parameters.map(\.descriptor).joined() + masks
-            + "Ljava/lang/Object;)" + method.result.descriptor
-        return info.defaultArgumentMethods.first {
-            $0.isStatic && $0.name == method.name + "$default" && $0.descriptor == descriptor
-        }
+        LeanJVMClasspathDefault.select(for: method, owner: info.name, candidates: info.defaultArgumentMethods)
     }
 
     /// Generic signatures name the declaring class's own type variables
