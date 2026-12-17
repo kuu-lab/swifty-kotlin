@@ -10,10 +10,9 @@ name: CI
 # `-Onone` Sema. SmokeTests and the full test/diff suite run every morning in
 # nightly-full.yml.
 #
-# Swift build jobs restore nightly's fast SwiftPM cache and do not save it:
-# this gate runs on untrusted PR code. SWIFT_ENABLE_COMPILE_CACHE and
-# KSWIFTK_OPTIMIZE_COMPILER_CORE match `build-debug-tests`, which is the job
-# that populates that cache.
+# Core and test shards restore only the compilation CAS published by nightly's
+# build-debug-tests job. The independent Runtime job skips the remote Swift
+# cache, and this workflow never writes caches from untrusted PR code.
 
 on:
   pull_request:
