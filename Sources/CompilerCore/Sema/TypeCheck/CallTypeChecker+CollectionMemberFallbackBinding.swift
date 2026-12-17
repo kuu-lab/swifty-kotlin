@@ -766,7 +766,7 @@ extension CallTypeChecker {
         switch memberName {
         case "elementAt", "indexOf", "lastIndexOf", "asIterable", "asSequence",
              "toSet", "toMutableList", "joinToString", "maxOrNull", "sumOf",
-             "zip", "associateWith", "groupBy", "partition", "takeWhile",
+             "zip", "associateWith", "partition", "takeWhile",
              "dropWhile", "distinct", "sortedDescending", "flatMap", "intersect",
              "union", "subtract", "withIndex", "shuffled":
             return true
@@ -871,7 +871,7 @@ extension CallTypeChecker {
         switch memberName {
         case "takeWhile", "dropWhile":
             returnType = sema.types.booleanType
-        case "sumOf", "associateWith", "groupBy", "flatMap":
+        case "sumOf", "associateWith", "flatMap":
             returnType = sema.types.anyType
         default:
             return nil
@@ -914,7 +914,7 @@ extension CallTypeChecker {
             nullability: .nonNull
         )))
         let memberName = interner.resolve(calleeName)
-        let lambdaBodyReturnType: TypeID? = if ["sumOf", "associateWith", "groupBy", "flatMap"]
+        let lambdaBodyReturnType: TypeID? = if ["sumOf", "associateWith", "flatMap"]
             .contains(memberName),
             args.count == 1,
             let argument = ctx.ast.arena.expr(args[0].expr),

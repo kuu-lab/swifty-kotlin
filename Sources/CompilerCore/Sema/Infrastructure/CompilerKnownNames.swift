@@ -1619,7 +1619,6 @@ package struct KnownCompilerNames {
             "runningFoldIndexed",
             "runningReduce",
             "runningReduceIndexed",
-            "groupBy",
             "sortedBy",
             "count",
             "first",
