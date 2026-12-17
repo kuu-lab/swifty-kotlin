@@ -39,6 +39,7 @@ ffi	^CompilerBackendTests\.JVMBackendTests/valueClassGeneratedSemanticsMatchCarr
 ffi	^CompilerBackendTests\.JVMBackendTests/valueCoroutineReturnPlan
 ffi	^CompilerBackendTests\.JVMBootstrapMethodsTests/
 ffi	^CompilerBackendTests\.JVMCharSequenceInteropPlanTests/
+ffi	^CompilerBackendTests\.JVMClasspathDefaultTests/
 ffi	^CompilerBackendTests\.JVMContextResolutionTests/
 ffi	^CompilerBackendTests\.JVMImportedContextArgumentModeTests/
 ffi	^CompilerBackendTests\.JVMInnerClassesTests/
