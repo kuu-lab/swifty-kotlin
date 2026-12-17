@@ -1,4 +1,4 @@
-import ParserProofs.VirtualDispatch
+import ParserProofs.VirtualDispatchToFunction
 
 namespace ParserProofs.Runtime.VirtualDispatchVtable
 

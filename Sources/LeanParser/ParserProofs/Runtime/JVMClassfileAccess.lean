@@ -1,4 +1,4 @@
-import ParserProofs.JVMClassfileAccess
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMClassfileAccess
 

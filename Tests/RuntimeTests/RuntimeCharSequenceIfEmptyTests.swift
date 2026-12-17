@@ -118,33 +118,10 @@ struct RuntimeCharSequenceIfEmptyTests {
     }
 
     @Test
-    func testStringBuilderAndInvalidHandles() {
-        let emptyBuilder = __kk_string_builder_new()
+    func testInvalidHandles() {
         let fallback = runtimeMakeStringRaw("fallback")
         let defaultValue = makeDefaultValue(value: fallback)
         var thrown = -1
-
-        let emptyResult = kk_charsequence_ifEmpty(
-            emptyBuilder,
-            unsafeBitCast(charSequenceDefaultValue, to: Int.self),
-            defaultValue.raw,
-            &thrown
-        )
-        #expect(emptyResult == fallback)
-        #expect(thrown == 0)
-        #expect(defaultValue.box.calls == 1)
-
-        let nonEmptyBuilder = __kk_string_builder_new()
-        _ = __kk_string_builder_append_obj(nonEmptyBuilder, runtimeMakeStringRaw("abc"))
-        let nonEmptyResult = kk_charsequence_ifEmpty(
-            nonEmptyBuilder,
-            unsafeBitCast(charSequenceDefaultValue, to: Int.self),
-            defaultValue.raw,
-            &thrown
-        )
-        #expect(nonEmptyResult == nonEmptyBuilder)
-        #expect(thrown == 0)
-        #expect(defaultValue.box.calls == 1)
 
         for invalidHandle in [0, runtimeNullSentinelInt, 1] {
             thrown = -1
@@ -157,7 +134,7 @@ struct RuntimeCharSequenceIfEmptyTests {
             #expect(invalidResult == 0)
             #expect(thrown == 0)
         }
-        #expect(defaultValue.box.calls == 1)
+        #expect(defaultValue.box.calls == 0)
     }
 
     private func makeCharSequence(

@@ -277,25 +277,25 @@ theorem resolve_self_alias_immediately (steps : StepTable) (start : Nat)
     simp [successor, outside] at self
 
 example : resolve #[1, 2] 0 = 1 := by
-  native_decide
+  decide +kernel
 
 -- A long acyclic chain ends at its terminal successor.
 example : resolve #[1, 2, 3, 4, 5, 6, 7, 8, 9] 0 = 8 := by
-  native_decide
+  decide +kernel
 
 -- A two-node cycle first revisits whichever node started the walk.
 example : resolve #[1, 0] 0 = 0 := by
-  native_decide
+  decide +kernel
 
 example : resolve #[1, 0] 1 = 1 := by
-  native_decide
+  decide +kernel
 
 -- A tail enters a three-node cycle, whose first repeated member is the entry.
 example : resolve #[1, 2, 3, 1, 4] 0 = 1 := by
-  native_decide
+  decide +kernel
 
 example : resolve #[1, 2, 3, 1, 4] 2 = 2 := by
-  native_decide
+  decide +kernel
 
 end ParserProofs.InlineExprAliasResolution
 
@@ -459,16 +459,16 @@ theorem invariant_copy_preserves_rebound (storage : ExprMap) (state : ScanState)
   simp [step, same]
 
 example : (scan #[.symbolRef 0 20, .copy 1 0, .copy 0 1]).contains 20 = false := by
-  native_decide
+  simp [scan, storageSymbols, step, copySource, recordWrite]
 
 example : (scan #[.symbolRef 0 20, .copy 1 0, .label, .copy 0 1]).contains 20 = true := by
-  native_decide
+  simp [scan, storageSymbols, step, copySource, recordWrite]
 
 example : (scan #[.symbolRef 0 20, .copy 1 0, .write 1, .copy 0 1]).contains 20 = true := by
-  native_decide
+  simp [scan, storageSymbols, step, copySource, recordWrite, overwrite]
 
 example : (scan #[.symbolRef 0 20, .symbolRef 0 21]).contains 21 = true := by
-  native_decide
+  simp [scan, storageSymbols, step, recordWrite, overwrite]
 
 private def chain (length : Nat) : ExprMap := Id.run do
   let mut edges : ExprMap := {}
@@ -477,7 +477,7 @@ private def chain (length : Nat) : ExprMap := Id.run do
   return edges
 
 example : copySource (chain 17) 16 16 = 0 ∧ copySource (chain 17) 17 16 = 1 := by
-  native_decide
+  simp [chain, copySource, List.range', Std.HashMap.getElem_insert]
 
 end ParserProofs.InlineParameterRebinding
 
