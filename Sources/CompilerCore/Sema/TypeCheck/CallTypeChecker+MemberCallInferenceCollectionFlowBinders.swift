@@ -269,8 +269,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     || calleeStr == "associateByTo"
                     || calleeStr == "associateWithTo"
                     || calleeStr == "find"
-                    || isIterableFilterFamilyHOF))
-                    || (isIterableIndexReceiver && isIterableIndexFamilyHOF)))
+                    || isIterableFilterFamilyHOF))))
                 || (allowConcreteForEachReceiver
                     && ((isListReceiver && !isEnumEntriesReceiver) || isSetReceiver)))
         else {

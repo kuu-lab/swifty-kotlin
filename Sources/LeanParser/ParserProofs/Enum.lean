@@ -181,49 +181,114 @@ theorem invalid_access_preserves_original (classIsEnum helperFound resultExists 
     planRewrite .none classIsEnum helperFound resultExists propertyTypeAvailable propertyType anyType unitType =
       ⟨false, false, 0⟩ := rfl
 
-private def getterCall (id property : String) : List UInt8 :=
-  asciiBytes ("$enumConstructorProperty$" ++ id ++ "$" ++ property)
+theorem splitAtFirst_preserves_later_separators (needle : UInt8) (before after : List UInt8)
+    (hNoNeedle : needle ∉ before) :
+    splitAtFirst needle (before ++ needle :: after) = some (before, after) := by
+  induction before with
+  | nil => simp [splitAtFirst]
+  | cons b rest ih =>
+    have hNe : b ≠ needle := fun h => hNoNeedle (by simp [h])
+    have hRest : needle ∉ rest := fun h => hNoNeedle (by simp [h])
+    simp [splitAtFirst, hNe, ih hRest]
 
-private def setterCall (id property : String) : List UInt8 :=
-  asciiBytes ("$enumPropertySetter$" ++ id ++ "$" ++ property)
+theorem getter_parse_extracts_id_and_property
+    (digits property : List UInt8) (classIDBits : Nat)
+    (hNoDollar : dollarByte ∉ digits)
+    (hNonEmpty : property ≠ [])
+    (hBits : parseInt32Bits digits = some classIDBits) :
+    parsePlaceholder (getterPrefix ++ digits ++ [dollarByte] ++ property) 1 true =
+      some ⟨.getter, classIDBits, property⟩ := by
+  have hTake : (getterPrefix ++ (digits ++ dollarByte :: property)).take getterPrefix.length = getterPrefix := by
+    simp
+  have hDrop : (getterPrefix ++ (digits ++ dollarByte :: property)).drop getterPrefix.length =
+      digits ++ dollarByte :: property := by
+    simp
+  have hAssoc : getterPrefix ++ digits ++ [dollarByte] ++ property =
+      getterPrefix ++ (digits ++ dollarByte :: property) := by
+    simp [List.append_assoc]
+  rw [hAssoc]
+  unfold parsePlaceholder selectAccess hasPrefixBytes
+  simp only [beq_self_eq_true, Bool.true_and, hTake, ↓reduceIte, accessPrefix, hDrop, Option.bind_eq_bind, Option.bind_some]
+  rw [splitAtFirst_preserves_later_separators dollarByte digits property hNoDollar]
+  cases property with
+  | nil => exact absurd rfl hNonEmpty
+  | cons _ _ => simp [hBits]
 
-theorem getter_parse_extracts_id_and_property_instance :
-    parsePlaceholder (getterCall "42" "rgb") 1 true =
-      some ⟨.getter, 42, asciiBytes "rgb"⟩ := by
-  decide
+theorem setter_parse_extracts_id_and_property
+    (digits property : List UInt8) (classIDBits : Nat)
+    (hNoDollar : dollarByte ∉ digits)
+    (hNonEmpty : property ≠ [])
+    (hBits : parseInt32Bits digits = some classIDBits) :
+    parsePlaceholder (setterPrefix ++ digits ++ [dollarByte] ++ property) 2 true =
+      some ⟨.setter, classIDBits, property⟩ := by
+  have hTake : (setterPrefix ++ (digits ++ dollarByte :: property)).take setterPrefix.length = setterPrefix := by
+    simp
+  have hDrop : (setterPrefix ++ (digits ++ dollarByte :: property)).drop setterPrefix.length =
+      digits ++ dollarByte :: property := by
+    simp
+  have hAssoc : setterPrefix ++ digits ++ [dollarByte] ++ property =
+      setterPrefix ++ (digits ++ dollarByte :: property) := by
+    simp [List.append_assoc]
+  rw [hAssoc]
+  unfold parsePlaceholder selectAccess hasPrefixBytes
+  have hNe21 : ¬ ((2 : Nat) == 1) = true := by decide
+  simp only [hNe21, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte,
+    beq_self_eq_true, Bool.true_and, hTake, accessPrefix, hDrop, Option.bind_eq_bind, Option.bind_some]
+  rw [splitAtFirst_preserves_later_separators dollarByte digits property hNoDollar]
+  cases property with
+  | nil => exact absurd rfl hNonEmpty
+  | cons _ _ => simp [hBits]
 
-theorem setter_parse_extracts_id_and_property_instance :
-    parsePlaceholder (setterCall "-1" "value") 2 true =
-      some ⟨.setter, 4294967295, asciiBytes "value"⟩ := by
-  decide
+theorem parseInt32Bits_plus_prefix (rest : List UInt8) (magnitude : Nat)
+    (hMag : unsignedDigitsValue rest = some magnitude) :
+    parseInt32Bits (43 :: rest) =
+      if magnitude ≤ 2147483647 then some magnitude else none := by
+  simp [parseInt32Bits, hMag]
 
-theorem property_may_contain_later_dollar_instance :
-    parsePlaceholder (getterCall "7" "a$b") 1 true =
-      some ⟨.getter, 7, asciiBytes "a$b"⟩ := by
-  decide
+theorem parseInt32Bits_minus_prefix (rest : List UInt8) (magnitude : Nat)
+    (hMag : unsignedDigitsValue rest = some magnitude) :
+    parseInt32Bits (45 :: rest) =
+      if magnitude ≤ 2147483648 then some ((4294967296 - magnitude) % 4294967296) else none := by
+  simp [parseInt32Bits, hMag]
 
-theorem signed_decimal_boundaries_match_int32_instance :
-    parseInt32Bits (asciiBytes "2147483647") = some 2147483647 ∧
-    parseInt32Bits (asciiBytes "2147483648") = none ∧
-    parseInt32Bits (asciiBytes "-2147483648") = some 2147483648 ∧
-    parseInt32Bits (asciiBytes "-2147483649") = none ∧
-    parseInt32Bits (asciiBytes "+42") = some 42 := by
-  decide
+theorem parseInt32Bits_unsigned (sign : UInt8) (rest : List UInt8) (magnitude : Nat)
+    (hNotPlus : sign ≠ 43) (hNotMinus : sign ≠ 45)
+    (hMag : unsignedDigitsValue (sign :: rest) = some magnitude) :
+    parseInt32Bits (sign :: rest) =
+      if magnitude ≤ 2147483647 then some magnitude else none := by
+  simp [parseInt32Bits, hNotPlus, hNotMinus, hMag]
 
-theorem malformed_placeholders_are_rejected_instance :
-    parsePlaceholder (getterCall "7" "") 1 true = none ∧
-    parsePlaceholder (asciiBytes "$enumConstructorProperty$7rgb") 1 true = none ∧
-    parsePlaceholder (asciiBytes "$enumConstructorProperty$x$rgb") 1 true = none ∧
-    parsePlaceholder (getterCall "7" "rgb") 2 true = none ∧
-    parsePlaceholder (setterCall "7" "rgb") 1 true = none ∧
-    parsePlaceholder (getterCall "7" "rgb") 1 false = none := by
-  decide
+theorem parsePlaceholder_rejects_non_nil_symbol (bytes : List UInt8) (argumentCount : Nat) :
+    parsePlaceholder bytes argumentCount false = none := by
+  simp [parsePlaceholder, selectAccess]
 
-theorem getter_rewrite_plan_instances :
-    planRewrite .getter true true false false 20 4 1 = ⟨true, false, 4⟩ ∧
-    planRewrite .getter true true false true 20 4 1 = ⟨true, false, 20⟩ ∧
-    planRewrite .setter true true false true 20 4 1 = ⟨true, false, 1⟩ := by
-  decide
+theorem parsePlaceholder_rejects_wrong_arity (bytes : List UInt8) (argumentCount : Nat)
+    (hNe1 : argumentCount ≠ 1) (hNe2 : argumentCount ≠ 2) :
+    parsePlaceholder bytes argumentCount true = none := by
+  simp [parsePlaceholder, selectAccess, hNe1, hNe2]
+
+theorem parsePlaceholder_rejects_empty_property (digits : List UInt8)
+    (hNoDollar : dollarByte ∉ digits) :
+    parsePlaceholder (getterPrefix ++ digits ++ [dollarByte]) 1 true = none := by
+  have hTake : (getterPrefix ++ (digits ++ [dollarByte])).take getterPrefix.length = getterPrefix := by
+    simp
+  have hDrop : (getterPrefix ++ (digits ++ [dollarByte])).drop getterPrefix.length =
+      digits ++ [dollarByte] := by
+    simp
+  have hAssoc : getterPrefix ++ digits ++ [dollarByte] =
+      getterPrefix ++ (digits ++ [dollarByte]) := by
+    simp [List.append_assoc]
+  rw [hAssoc]
+  unfold parsePlaceholder selectAccess hasPrefixBytes
+  simp only [beq_self_eq_true, Bool.true_and, hTake, ↓reduceIte, accessPrefix, hDrop, Option.bind_eq_bind, Option.bind_some]
+  rw [splitAtFirst_preserves_later_separators dollarByte digits [] hNoDollar]
+  rfl
+
+theorem getter_and_setter_rewrite_plans (propertyType anyType unitType : Nat) :
+    planRewrite .getter true true false false propertyType anyType unitType = ⟨true, false, anyType⟩ ∧
+    planRewrite .getter true true false true propertyType anyType unitType = ⟨true, false, propertyType⟩ ∧
+    planRewrite .setter true true false true propertyType anyType unitType = ⟨true, false, unitType⟩ := by
+  simp [planRewrite, temporaryResultType]
 
 end ParserProofs.EnumConstructorPropertyCall
 

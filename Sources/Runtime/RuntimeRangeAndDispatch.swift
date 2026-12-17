@@ -1080,6 +1080,21 @@ public func kk_iterator_next(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<I
         }
 }
 
+/// Native compiler hook for a dead Iterator.next() result. The callback still
+/// runs and uses the normal thrown channel, but its value needs no boxing or
+/// erased type recovery. Other iterator representations keep their dispatch.
+@_cdecl("__kk_iterator_next_discard")
+public func kk_iterator_next_discard(_ iterRaw: Int, _ outThrown: UnsafeMutablePointer<Int>?) -> Int {
+    if resolveRuntimeObjectHandle(iterRaw) is RuntimeObjectBox {
+        outThrown?.pointee = 0
+        if runtimeObjectIteratorMethodCall(iterRaw, methodSlot: 1, outThrown: outThrown) != nil {
+            return 0
+        }
+    }
+    _ = kk_iterator_next(iterRaw, outThrown)
+    return 0
+}
+
 private func runtimeObjectIteratorMethodCall(
     _ iterRaw: Int,
     methodSlot: Int,
