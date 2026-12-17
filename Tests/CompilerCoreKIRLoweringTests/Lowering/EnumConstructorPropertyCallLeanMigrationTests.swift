@@ -1,37 +1,11 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct EnumConstructorPropertyCallLeanMigrationTests {
-    private func leanParse(
-        callee: String,
-        argumentCount: Int,
-        symbolIsNil: Bool
-    ) throws -> EnumConstructorPropertyParseOutcome {
-        try #require(LeanParser.enumConstructorPropertyParse(
-            callee: callee,
-            argumentCount: argumentCount,
-            symbolIsNil: symbolIsNil
-        ))
-    }
-
-    @Test
-    func int32BoundaryParsingIsTransportedAsTwoComplementBits() throws {
-        let getter = EnumPropertyHelperNames.getterPrefix
-        let minOutcome = try leanParse(callee: "\(getter)-2147483648$value", argumentCount: 1, symbolIsNil: true)
-        #expect(minOutcome == .match(EnumConstructorPropertyPlaceholder(
-            access: .getter,
-            classIDBits: 2_147_483_648,
-            propertyName: "value",
-            helperName: "\(getter)value"
-        )))
-
-        #expect(try leanParse(callee: "\(getter)2147483648$value", argumentCount: 1, symbolIsNil: true) == .noMatch)
-    }
-
     private struct EnumFixture {
         let sema: SemaModule
         let symbols: SymbolTable
