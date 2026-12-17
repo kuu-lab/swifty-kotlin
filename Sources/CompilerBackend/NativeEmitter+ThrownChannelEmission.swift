@@ -175,8 +175,7 @@ extension NativeEmitter.FunctionEmissionContext {
 
         bindings.positionBuilder(builder, at: throwBlock)
         storeOutThrownIfNonNull(errorHandle, suffix: "soe")
-        emitRuntimeStackTraceExit()
-        _ = bindings.buildRet(builder, value: zeroReturnValue)
+        emitGCFrameExit(handoff: errorHandle, thrown: errorHandle, returnValue: zeroReturnValue)
 
         currentBlock = okBlock
         bindings.positionBuilder(builder, at: okBlock)

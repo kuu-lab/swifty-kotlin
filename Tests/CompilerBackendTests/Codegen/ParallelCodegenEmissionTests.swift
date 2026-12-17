@@ -154,7 +154,7 @@ struct ParallelCodegenEmissionTests {
             let function = try #require(ir.components(separatedBy: "\ndefine ").first { definition in
                 definition.prefix(while: { $0 != "\n" }).contains("combine")
             })
-            let registration = try #require(function.range(of: "@kk_gc_frame_enter"))
+            let registration = try #require(function.range(of: "@kk_gc_frame_enter_traced"))
             let instructions = function[..<registration.lowerBound].split(separator: "\n")
             let declared = instructions.compactMap { line -> Substring? in
                 let fields = line.split(separator: " ")

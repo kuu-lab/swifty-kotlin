@@ -158,8 +158,8 @@ extension NativeEmitter.FunctionEmissionContext {
     func emitGCFrameEnter() throws {
         guard let pointerType = typeLowering?.dataPointerType,
               let enterFunction = declareExternalFunction(
-                  named: "kk_gc_frame_enter",
-                  parameterTypes: [pointerType, int64Type],
+                  named: "kk_gc_frame_enter_traced",
+                  parameterTypes: [pointerType, int64Type, int64Type, int64Type, int64Type, int64Type],
                   returnType: int64Type
               ),
               let rootSlots = gcRootFramePointer ?? bindings.constPointerNull(pointerType),
@@ -171,7 +171,8 @@ extension NativeEmitter.FunctionEmissionContext {
             builder,
             functionType: enterFunction.type,
             callee: enterFunction.value,
-            arguments: [rootSlots, rootCount],
+            arguments: [rootSlots, rootCount]
+                + (gcFrameStackTraceArguments ?? Array(repeating: zeroValue!, count: 4)),
             name: nameCounter.nextName("gc_frame_enter_")
         )
     }
@@ -263,8 +264,6 @@ extension NativeEmitter.FunctionEmissionContext {
             switch event {
             case .frameExit:
                 emitGCFrameExitCall(result: result, thrown: thrown)
-            case .stackTraceExit:
-                emitRuntimeStackTraceExit()
             case .returnValue:
                 _ = bindings.buildRet(builder, value: returnValue)
             }

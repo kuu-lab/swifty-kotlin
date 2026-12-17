@@ -96,8 +96,7 @@ public enum LeanCoroutineResumePlanner {
 public enum LeanGCFrameExitPlanner {
     public enum Event: Int {
         case frameExit = 0
-        case stackTraceExit = 1
-        case returnValue = 2
+        case returnValue = 1
     }
 
     public struct Plan {
