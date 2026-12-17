@@ -1,4 +1,4 @@
-import ParserProofs.PropertyAccessorSlots
+import ParserProofs.PropertyAccessorToStub
 
 namespace ParserProofs.Runtime.InterfacePropertySlotsScan
 
