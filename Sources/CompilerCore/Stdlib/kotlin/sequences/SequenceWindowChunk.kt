@@ -113,46 +113,38 @@ public fun <T> Sequence<T>.dropWhile(predicate: (T) -> Boolean): Sequence<T> {
     return object : Sequence<T> {
         override fun iterator(): Iterator<T> = object : Iterator<T> {
             val sourceIterator = source.iterator()
-            var dropped = false
-            var nextState = -2
+            var dropState = -1
             var nextItem: T? = null
 
-            fun ensureNext() {
-                if (nextState == 0 || nextState == -1) return
-                if (dropped) {
-                    if (sourceIterator.hasNext()) {
-                        nextItem = sourceIterator.next()
-                        nextState = 0
-                    } else {
-                        nextState = -1
-                    }
-                    return
-                }
+            fun skipPrefix() {
+                if (dropState != -1) return
                 while (sourceIterator.hasNext()) {
                     val item = sourceIterator.next()
                     if (!predicate(item)) {
-                        dropped = true
                         nextItem = item
-                        nextState = 0
+                        dropState = 1
                         return
                     }
                 }
-                nextState = -1
+                dropState = 0
             }
 
             override fun hasNext(): Boolean {
-                ensureNext()
-                return nextState == 0
+                skipPrefix()
+                // Only skipping the prefix may consume an item during hasNext().
+                return dropState == 1 || sourceIterator.hasNext()
             }
 
             override fun next(): T {
-                ensureNext()
-                if (nextState != 0) throw NoSuchElementException()
-                nextState = -2
-                @Suppress("UNCHECKED_CAST")
-                val result = nextItem as T
-                nextItem = null
-                return result
+                skipPrefix()
+                if (dropState == 1) {
+                    @Suppress("UNCHECKED_CAST")
+                    val result = nextItem as T
+                    nextItem = null
+                    dropState = 0
+                    return result
+                }
+                return sourceIterator.next()
             }
         }
     }
