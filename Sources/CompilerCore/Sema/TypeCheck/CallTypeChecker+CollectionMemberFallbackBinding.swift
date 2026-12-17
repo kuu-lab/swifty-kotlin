@@ -348,12 +348,6 @@ extension CallTypeChecker {
             return nil
         }
 
-        if calleeName == knownNames.flatten, !isSequenceReceiver,
-           receiverElementType != sema.types.anyType,
-           !receiverClassifier.isCollectionLikeType(receiverElementType) {
-            return nil
-        }
-
         // The bundled `zip` overloads take `other: Iterable<R>` / `Array<out R>`
         // (plus an optional `(T, R) -> V` transform); Sequence receivers are
         // already excluded by isSupportedCollectionFallbackMember. An argument

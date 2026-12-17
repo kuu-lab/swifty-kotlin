@@ -261,7 +261,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
 
             let finalType = safeCall ? sema.types.makeNullable(resultType) : resultType
             if isSyntheticSequenceReceiver,
-               ["map", "filter", "flatMap", "flatMapIndexed", "flatten", "sortedBy", "sortedByDescending", "takeWhile", "dropWhile", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
+               ["map", "filter", "flatMap", "flatMapIndexed", "sortedBy", "sortedByDescending", "takeWhile", "dropWhile", "onEach", "onEachIndexed", "distinctBy"].contains(calleeStr)
             {
                 sema.bindings.markCollectionExpr(id)
             }

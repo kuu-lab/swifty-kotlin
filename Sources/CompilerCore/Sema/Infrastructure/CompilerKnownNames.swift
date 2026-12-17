@@ -342,7 +342,6 @@ package struct KnownCompilerNames {
     let firstNotNullOfOrNull: InternedString
     let firstOrNull: InternedString
     let flatMapIndexed: InternedString
-    let flatten: InternedString
     let fold: InternedString
     let foldIndexed: InternedString
     let foldRight: InternedString
@@ -974,7 +973,6 @@ package struct KnownCompilerNames {
         firstNotNullOfOrNull = interner.intern("firstNotNullOfOrNull")
         firstOrNull = interner.intern("firstOrNull")
         flatMapIndexed = interner.intern("flatMapIndexed")
-        flatten = interner.intern("flatten")
         fold = interner.intern("fold")
         foldIndexed = interner.intern("foldIndexed")
         foldRight = interner.intern("foldRight")
@@ -1356,7 +1354,6 @@ package struct KnownCompilerNames {
             "shuffled",
             "distinct",
             "distinctBy",
-            "flatten",
             "chunked",
             "windowed",
             "firstNotNullOf",
@@ -1456,7 +1453,6 @@ package struct KnownCompilerNames {
             "sorted",
             "distinct",
             "distinctBy",
-            "flatten",
             "chunked",
             "windowed",
             "withIndex",
@@ -1680,7 +1676,6 @@ package struct KnownCompilerNames {
             "distinctBy",
             "zip",
             "zipWithNext",
-            "flatten",
             "asSequence",
             "sum",
             "average",
@@ -1994,7 +1989,6 @@ package struct KnownCompilerNames {
             "constrainOnce",
             "orEmpty",
             "distinct",
-            "flatten",
             "filterNotNull",
             "withIndex",
             "toList",
