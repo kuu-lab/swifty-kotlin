@@ -415,6 +415,39 @@ def run (input : Input) : Result :=
 
 end ParserProofs.Runtime.DoBodyScan
 
+/- One scalar inquiry for the three facts used while packing a brace-less
+do body. Use the same label, boundary, and newline policies as the public
+individual queries. -/
+namespace ParserProofs.Runtime.DoBodyTokenFacts
+
+open TypeArguments.FFI
+
+structure Input where
+  boundaryKind : UInt8
+  splitKind : UInt8
+  leadingNewline : Bool
+  identifierLike : Bool
+  nextAt : Bool
+
+structure Result where
+  stops : Bool
+  splits : Bool
+
+-- @describe scalar ParserProofs.Runtime.DoBodyTokenFacts.run
+def run (input : Input) : Result :=
+  let labelInput : TypeArguments.FFI.Input := {
+    count := 2
+    read := fun index =>
+      if index = 0 then { identifierLike := input.identifierLike }
+      else if index == 1 && input.nextAt then { kind := .at }
+      else {}
+  }
+  ⟨!(labelStartsAt labelInput 0) &&
+      shouldStopStatementBefore true input.leadingNewline (decodeKind input.boundaryKind),
+    shouldSplitStatementOnNewline (decodeKind input.splitKind)⟩
+
+end ParserProofs.Runtime.DoBodyTokenFacts
+
 -- Original module: ParserProofs.Runtime.DoWhileScan
 /-
 Record-shaped do-while keyword scan for the generated word binding.
