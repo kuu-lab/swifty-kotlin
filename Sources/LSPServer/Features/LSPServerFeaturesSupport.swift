@@ -91,41 +91,16 @@ public enum HoverFeature {
             }
         }
 
-        guard let markdown = renderMarkdown(
+        guard let markdown = LeanLSPHoverMarkdown.render(
             symbolName: symbolName,
             kindLabel: symbolKindLabel,
-            typeString: typeString
+            typeName: typeString
         ) else {
             return nil
         }
 
         let range = ast.arena.exprRange(exprID).map { LSPConvert.range($0, sourceManager) }
         return Hover(contents: MarkupContent(kind: "markdown", value: markdown), range: range)
-    }
-
-    private static func renderMarkdown(
-        symbolName: String?,
-        kindLabel: String?,
-        typeString: String?
-    ) -> String? {
-        var signature: String?
-        if let name = symbolName {
-            if let type = typeString {
-                signature = "\(name): \(type)"
-            } else {
-                signature = name
-            }
-        } else if let type = typeString {
-            signature = type
-        }
-
-        guard let signature else { return nil }
-
-        var value = "```kotlin\n\(signature)\n```"
-        if let kindLabel {
-            value += "\n\n\(kindLabel)"
-        }
-        return value
     }
 }
 

@@ -951,3 +951,29 @@ struct RuntimeRangeProgressionEdgeCaseTests {
 private let rangePredicateNever: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int = { _, _, _ in
     0
 }
+
+extension RuntimeRangeProgressionEdgeCaseTests {
+    @Test(arguments: [false, true])
+    func longProgressionCountUsesFullWidthEndpointDistance(descending: Bool) throws {
+        let start = descending ? Int.max : Int.min
+        let end = descending ? Int.min : Int.max
+        let step = descending ? -Int.max : Int.max
+        var thrown = 0
+        let progression = __kk_long_progression_fromClosedRange(0, start, end, step, &thrown)
+        try #require(thrown == 0)
+        #expect(kk_range_count(progression) == 3)
+    }
+
+    @Test(arguments: [false, true])
+    func longProgressionCountKeepsLargestRepresentableKotlinInt(descending: Bool) throws {
+        let start = descending ? Int.max : Int.min
+        let step = 1 << 33
+        let distance = UInt(step) * UInt(Int32.max - 1)
+        let startBits = UInt(bitPattern: start)
+        let end = Int(bitPattern: descending ? startBits &- distance : startBits &+ distance)
+        var thrown = 0
+        let progression = __kk_long_progression_fromClosedRange(0, start, end, descending ? -step : step, &thrown)
+        try #require(thrown == 0)
+        #expect(kk_range_count(progression) == Int(Int32.max))
+    }
+}
