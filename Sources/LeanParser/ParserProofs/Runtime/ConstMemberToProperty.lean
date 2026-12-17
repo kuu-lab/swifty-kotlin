@@ -1,5 +1,10 @@
 import ParserProofs.ConstMemberToProperty
 
+set_option warningAsError true
+
+-- Sections preserve the source modules' local opens.
+
+section
 namespace ParserProofs.Runtime.ConstMemberFold
 
 open ParserProofs.ConstMemberFold
@@ -28,7 +33,7 @@ structure Input where
 structure Result where
   allowed : Bool
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.ConstMemberFold.run
 def run (input : Input) : Result :=
   let facts : CallFacts := {
     operation := input.operation
@@ -54,3 +59,52 @@ def run (input : Input) : Result :=
   ⟨canFold facts⟩
 
 end ParserProofs.Runtime.ConstMemberFold
+end
+
+section
+namespace ParserProofs.Runtime.ConstPropertyHeader
+
+open ParserProofs.ConstPropertyValidation
+
+structure Input where
+  isVar : Bool
+  hasGetter : Bool
+  hasInitializer : Bool
+  annotation : AnnotationKind
+  isNonNull : Bool
+
+structure Result where
+  mutableProperty : Bool
+  customGetter : Bool
+  missingInitializer : Bool
+  invalidType : Bool
+
+-- @describe scalar ParserProofs.Runtime.ConstPropertyHeader.run
+def run (input : Input) : Result :=
+  let diagnostics := headerDiagnostics input.isVar input.hasGetter
+    input.hasInitializer input.annotation input.isNonNull
+  ⟨diagnostics.mutableProperty, diagnostics.customGetter,
+    diagnostics.missingInitializer, diagnostics.invalidType⟩
+
+end ParserProofs.Runtime.ConstPropertyHeader
+end
+
+section
+namespace ParserProofs.Runtime.ConstPropertyPosition
+
+open ParserProofs.ConstPropertyValidation
+
+structure Input where
+  site : OwnerSite
+  isVar : Bool
+
+structure Result where
+  invalidPosition : Bool
+  mutableProperty : Bool
+
+-- @describe scalar ParserProofs.Runtime.ConstPropertyPosition.run
+def run (input : Input) : Result :=
+  ⟨invalidPosition input.site, input.isVar⟩
+
+end ParserProofs.Runtime.ConstPropertyPosition
+end
