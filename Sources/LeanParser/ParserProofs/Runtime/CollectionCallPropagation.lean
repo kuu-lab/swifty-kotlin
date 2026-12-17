@@ -1,4 +1,4 @@
-import ParserProofs.CollectionCallPropagation
+import ParserProofs.CollectionCallToMember
 
 namespace ParserProofs.Runtime.CollectionCallPropagation
 

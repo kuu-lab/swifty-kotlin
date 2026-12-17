@@ -166,10 +166,10 @@ extension CallTypeChecker {
         func matchesReceiver(_ candidate: SymbolID, receiverType: TypeID) -> Bool {
             guard let receiver = ctx.sema.symbols.functionSignature(for: candidate)?.receiverType
             else { return false }
-            return extensionSyntheticFallbackReceiverMatches(
+            return extensionReceiverMatchesDuringBuilderInference(
                 callSiteReceiver: receiverType,
                 declaredReceiver: receiver,
-                sema: ctx.sema
+                ctx: ctx
             )
         }
         guard candidates.allSatisfy({ ctx.sema.symbols.functionSignature(for: $0)?.receiverType != nil }) else {
@@ -264,14 +264,15 @@ extension CallTypeChecker {
         guard let declaredReceiver = ctx.sema.symbols.functionSignature(for: candidate)?.receiverType
         else { return false }
         if ctx.sema.symbols.memberExtensionOwnerSymbol(for: candidate) != nil {
-            return implicitMemberExtensionReceiverMatches(
-                entryType, declared: declaredReceiver, sema: ctx.sema
-            )
+            return implicitMemberExtensionReceiverMatches(entryType, declared: declaredReceiver, sema: ctx.sema)
+                || deferredBuilderReceiverConstraints(
+                    callSiteReceiver: entryType, declaredReceiver: declaredReceiver, ctx: ctx
+                ) != nil
         }
-        return extensionSyntheticFallbackReceiverMatches(
+        return extensionReceiverMatchesDuringBuilderInference(
             callSiteReceiver: entryType,
             declaredReceiver: declaredReceiver,
-            sema: ctx.sema
+            ctx: ctx
         )
     }
 

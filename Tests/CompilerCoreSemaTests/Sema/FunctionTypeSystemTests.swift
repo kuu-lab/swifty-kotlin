@@ -322,6 +322,24 @@ struct UnitCoercionGenericCallInferenceTests {
     }
 
     @Test
+    func discardedCallDoesNotInventReifiedTypeArgument() throws {
+        let ctx = try semaContext(from: """
+        inline fun <reified R : Any> R?.materialize(): R? = this
+        inline fun <reified R : Any> String.unrelatedResult(): R? = null
+        fun accept(block: () -> Unit) {}
+        fun probe(value: String) {
+            value.unrelatedResult()
+            accept { value.unrelatedResult() }
+            value.unrelatedResult<Int>()
+            val contextual: Int? = value.unrelatedResult()
+            value.materialize()
+        }
+        """, expecting: [.error("KSWIFTK-SEMA-INFER", count: 2)], includeStdlib: false)
+        let errors = diagnosticsForPath(ctx.inputPath(), in: ctx).filter { $0.severity == .error }
+        #expect(errors.map(\.code) == ["KSWIFTK-SEMA-INFER", "KSWIFTK-SEMA-INFER"])
+    }
+
+    @Test
     func explicitAndFixedReturnCallsRemainAccepted() throws {
         let source = """
         fun <K> materialize(): K = "str" as K
