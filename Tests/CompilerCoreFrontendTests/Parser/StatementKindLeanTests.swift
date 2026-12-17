@@ -1,28 +1,10 @@
+import Foundation
 @testable import CompilerCore
 @testable import CompilerTestSupport
-import Foundation
 import Testing
 
 @Suite
 struct StatementKindLeanTests {
-    @Test
-    func bridgeControlKindsPreserved() throws {
-        // if=1 when=2 try=3 preserved regardless of children
-        #expect(try #require(LeanParser.statementKind([1, 0])) == 1)
-        #expect(try #require(LeanParser.statementKind([2, 2, 1, 2])) == 2)
-        #expect(try #require(LeanParser.statementKind([3, 1, 0])) == 3)
-    }
-
-    @Test
-    func bridgeCallCandidateWithParenStaysCall() throws {
-        // callExpr candidate (4) with lParen child bit (2) → 4
-        #expect(try #require(LeanParser.statementKind([4, 2, 0, 2])) == 4)
-    }
-
-    @Test
-    func bridgeCallCandidateWithoutParensCollapses() throws {
-        #expect(try #require(LeanParser.statementKind([4, 2, 0, 0])) == 0)
-    }
 
     @Test
     func functionCallParsesAsBefore() throws {

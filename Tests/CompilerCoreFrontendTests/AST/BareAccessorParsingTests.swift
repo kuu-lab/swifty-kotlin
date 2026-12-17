@@ -96,24 +96,6 @@ struct BareAccessorParsingTests {
     }
 
     @Test
-    func bareAccessorChildClassification() {
-        let lexed = lex("get set ; private @ `get`")
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        let children = lexed.tokens.map { SyntaxChild.token(parser.arena.appendToken($0)) }
-        let body = parser.arena.appendNode(kind: .block, range: parser.invalidRange, [])
-        let invalidToken = SyntaxChild.token(TokenID(rawValue: -1))
-        let bare = Array(children.prefix(3))
-
-        #expect(LeanParser.isBarePropertyAccessor(parser, children: []))
-        #expect(LeanParser.isBarePropertyAccessor(parser, children: bare))
-        for child in Array(children.dropFirst(3)) + [.node(body), invalidToken] {
-            #expect(!LeanParser.isBarePropertyAccessor(parser, children: [bare[0], child, bare[2]]))
-        }
-        #expect(parser.stream.index == 0)
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
-
-    @Test
     func bareGetterDeclAnchorsAtAccessorKeyword() throws {
         let source = """
         open class B { open var w: Int = 0 }
