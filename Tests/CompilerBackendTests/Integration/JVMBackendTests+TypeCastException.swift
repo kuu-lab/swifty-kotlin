@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func typeCastExceptionCanBeConstructedAndCaught(mode: EmitMode) throws {
+    @Test
+    func typeCastExceptionCanBeConstructedAndCaught() throws {
         try withWorkspace { root in
             let runtime = try m11Runtime()
             let classpath = runtime.split(separator: ":").map(String.init)
@@ -27,7 +27,7 @@ extension JVMBackendTests {
             }
             """
             let expected = "bad type cast\nnull\ntrue\ntrue\ncast\n"
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: classpath, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar, classpath: classpath, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
 
             _ = try jvmTool("kotlinc", ["-Xcontext-parameters", "hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])

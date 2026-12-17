@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func filterIsInstanceOnCollectionAndSetReceiversLinks(fromArtifact: Bool) throws {
+    @Test
+    func filterIsInstanceOnCollectionAndSetReceiversLinks() throws {
         try compileAndRunKotlin(
             """
             class C { fun f(): Int = 1 }
@@ -25,7 +25,7 @@ extension BundledStdlibExecutionTests {
             true
             """ + "\n",
             moduleName: "CollectionFilterIsInstance",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

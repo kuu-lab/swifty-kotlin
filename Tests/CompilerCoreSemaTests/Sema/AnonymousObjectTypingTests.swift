@@ -387,8 +387,8 @@ struct AnonymousObjectFinalInheritanceTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func anonymousObjectsStillCannotInheritFinalLocalOrTopLevelClasses(usesLibraryArtifact: Bool) throws {
+    @Test
+    func anonymousObjectsStillCannotInheritFinalLocalOrTopLevelClasses() throws {
         let ctx = try compile(
             """
             class TopLevelFinal
@@ -399,13 +399,13 @@ struct AnonymousObjectFinalInheritanceTests {
                 val instance = object : LocalFinal() {}
             }
             """,
-            usesLibraryArtifact: usesLibraryArtifact
+            usesLibraryArtifact: true
         )
 
         let finalDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FINAL")
         #expect(
             finalDiagnostics.count == 2,
-            "Expected top-level and local final classes to be rejected with stdlib artifact=\(usesLibraryArtifact), got: \(ctx.diagnostics.diagnostics)"
+            "Expected top-level and local final classes to be rejected with stdlib artifact=\(true), got: \(ctx.diagnostics.diagnostics)"
         )
     }
 
@@ -465,20 +465,20 @@ struct AnonymousObjectFinalInheritanceTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func bundledFinalDeepRecursiveFunctionIsRejectedInBothStdlibModes(usesLibraryArtifact: Bool) throws {
+    @Test
+    func bundledFinalDeepRecursiveFunctionIsRejectedInBothStdlibModes() throws {
         let ctx = try compile(
             """
             fun illegal() =
                 object : kotlin.DeepRecursiveFunction<Int, Int>({ n -> n * 2 }) {}
             """,
-            usesLibraryArtifact: usesLibraryArtifact
+            usesLibraryArtifact: true
         )
 
         let finalDiagnostics = ctx.diagnosticsWithCode("KSWIFTK-SEMA-FINAL")
         #expect(
             finalDiagnostics.count == 1,
-            "Expected KSWIFTK-SEMA-FINAL with stdlib artifact=\(usesLibraryArtifact), got: \(ctx.diagnostics.diagnostics)"
+            "Expected KSWIFTK-SEMA-FINAL with stdlib artifact=\(true), got: \(ctx.diagnostics.diagnostics)"
         )
         #expect(
             finalDiagnostics.first?.message

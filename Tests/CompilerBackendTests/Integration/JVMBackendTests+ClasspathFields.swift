@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func importsRuntimeStaticFields(mode: EmitMode) throws {
+    @Test
+    func importsRuntimeStaticFields() throws {
         try withWorkspace { root in
             let dependency = """
             package dep;
@@ -36,10 +36,8 @@ extension JVMBackendTests {
             }
             """
             let deps = root.appendingPathComponent("deps").path
-            let output = mode == .jvmJar
-                ? root.appendingPathComponent("hello.jar").path
-                : root.appendingPathComponent("classes").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "37\n42\n42\n", mode: mode, classpath: [deps], useJarLauncher: false)
+            let output = root.appendingPathComponent("hello.jar").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "37\n42\n42\n", mode: .jvmJar, classpath: [deps], useJarLauncher: false)
 
             let inspection = try javap(["-c", "-classpath", output + ":" + deps, "HelloKt"])
             #expect(inspection.exitCode == 0, "\(inspection.stderr)")

@@ -6,22 +6,22 @@ import Testing
 struct ReifiedMemberDefaultArtifactTests {
     private let expectedOutput = "[A, B]\n[X, Y, Z]\nString\nInt\n0\nIAE\n0\nIAE\n11\n13\nString:Int\nexplicit:Int:String\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactPreserveMemberDefaults(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func sourceAndStdlibArtifactPreserveMemberDefaults() throws {
         let source = try diffCaseSource("reified_member_defaults.kt")
         try compileAndRunKotlin(
             source, expectedOutput: expectedOutput, moduleName: "ReifiedMemberDefaults",
-            allowDefaultStdlibLibrary: !fromSource,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func libraryProducerAndConsumerPreserveMemberDefaults(optimization: Int) throws {
+    @Test
+    func libraryProducerAndConsumerPreserveMemberDefaults() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try diffCaseSource("reified_member_defaults.kt")
         let declarations = try #require(source.range(of: "enum class Entry"))

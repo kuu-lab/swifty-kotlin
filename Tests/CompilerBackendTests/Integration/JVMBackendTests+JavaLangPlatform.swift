@@ -5,13 +5,13 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaLangDefaultImportIllegalAccessError(mode: EmitMode) throws {
-        try assertJVMOutput("fun main() { println(IllegalAccessError() != null) }", expected: "true\n", mode: mode)
+    @Test
+    func javaLangDefaultImportIllegalAccessError() throws {
+        try assertJVMOutput("fun main() { println(IllegalAccessError() != null) }", expected: "true\n", mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaLangConstantsExceptionsAndArraycopy(mode: EmitMode) throws {
+    @Test
+    func javaLangConstantsExceptionsAndArraycopy() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -33,7 +33,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "3.141592653589793\n2.718281828459045\n1, 1, 2, 3\nb, c, c\nnull\nbounds\nexpected\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

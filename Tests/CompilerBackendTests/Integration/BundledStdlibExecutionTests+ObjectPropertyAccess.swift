@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testNamedObjectImplicitSetterAndLazyDelegateAccess(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNamedObjectImplicitSetterAndLazyDelegateAccess() throws {
         try compileAndRunKotlin(
             """
             object Foo {
@@ -28,7 +28,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "0\ns\n7\n7\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

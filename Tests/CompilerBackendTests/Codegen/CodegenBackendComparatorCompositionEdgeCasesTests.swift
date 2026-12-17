@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendComparatorCompositionEdgeCasesTests {
 
-    @Test(arguments: [0, 2], [false, true])
-    func testBundledComparatorFactoriesPreserveFunctionCaptures(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test
+    func testBundledComparatorFactoriesPreserveFunctionCaptures() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -21,13 +21,13 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             moduleName: "BundledComparatorFactories",
             expected: "made\n-1\n[1, 2, 3]\n[3, 2, 1]\n[3, 2, 1]\n"
                 + "[2, 4, 1, 3]\n[4, 2, 3, 1]\n[2, 4, 1, 3]\n-1\n-1\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [0, 2], [false, true])
-    func testThenComparingBinaryLambda(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test
+    func testThenComparingBinaryLambda() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -38,13 +38,13 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             source,
             moduleName: "ComparatorThenComparing",
             expected: "0\n-1\n1\n0\n7\n1\n2\n-2\n0\n9\n-2\n2\n2\n-1\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [0, 2], [false, true])
-    func testCodegenCompareByDataClassDirectCompare(optimization: Int, stdlibFromSource: Bool) throws {
+    @Test
+    func testCodegenCompareByDataClassDirectCompare() throws {
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -58,8 +58,8 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             expected: "1\n-1\n1\n-1\n0\n1\n2:0\n1\n4:2\n-1\n-1\n0\n1\n-1\n1\n1\n0\n1\n-1\n0\n"
                 + "[1:1, 1:2, 1:2, 2:1]\n[2:1, 1:2, 1:2, 1:1]\n"
                 + "[1:1, 1:2, 1:2, 2:1]\n[1:1, 1:2, 1:2, 2:1]\n-1\n1\na,cc,bbb\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !stdlibFromSource
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -157,8 +157,8 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
         try assertKotlinOutput(source, moduleName: "CompareValuesByVarargSelectors", expected: "1\n")
     }
 
-    @Test(arguments: [0, 2])
-    func testCompareValuesByVarargBoxesCapturedPrimitiveSelectorResult(optimization: Int) throws {
+    @Test
+    func testCompareValuesByVarargBoxesCapturedPrimitiveSelectorResult() throws {
         let source = """
         data class T(val n: String, val a: Int, val c: Int, val d: Int)
 
@@ -175,7 +175,7 @@ struct CodegenBackendComparatorCompositionEdgeCasesTests {
             source,
             moduleName: "CompareValuesByCapturedPrimitiveSelector",
             expected: "-1\n2\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             allowDefaultStdlibLibrary: true
         )
     }

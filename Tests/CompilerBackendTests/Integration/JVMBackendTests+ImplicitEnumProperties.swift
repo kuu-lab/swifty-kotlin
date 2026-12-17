@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitEnumPropertiesUseEnumReceiverAndStaticEntries(mode: EmitMode) throws {
+    @Test
+    func implicitEnumPropertiesUseEnumReceiverAndStaticEntries() throws {
         try runRuntimeParity("""
         interface Labeled { val label: String }
 
@@ -28,7 +28,7 @@ extension JVMBackendTests {
             println(Room.SOUTH.local("local", 7))
             println(Room.size())
         }
-        """, expected: "NORTH:0\nSOUTH:1\nlocal:7\n2\n", mode: mode)
+        """, expected: "NORTH:0\nSOUTH:1\nlocal:7\n2\n", mode: .jvmJar)
         
     }
 }

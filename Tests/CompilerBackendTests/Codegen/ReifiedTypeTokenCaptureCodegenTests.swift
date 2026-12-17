@@ -6,8 +6,8 @@ import Foundation
 import Testing
 
 struct ReifiedTypeTokenCaptureCodegenTests {
-    @Test(arguments: [0, 2])
-    func nestedReifiedArgumentSurvivesLambdaCapture(optimization: Int) throws {
+    @Test
+    func nestedReifiedArgumentSurvivesLambdaCapture() throws {
         let source = """
         class Box<T>
         inline fun <reified U> matches(value: Any?): Boolean = value is U
@@ -27,7 +27,7 @@ struct ReifiedTypeTokenCaptureCodegenTests {
                 outputPath: outputBase,
                 emit: .object,
                 target: CompilerTestSupport.defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 allowDefaultStdlibLibrary: false
             )

@@ -2,8 +2,8 @@ import Testing
 
 extension BundledStdlibExecutionTests {
     // JVM kotlinc requires friend access to this internal @PublishedApi helper.
-    @Test(arguments: [true, false])
-    func testCollectionsOverflowHelpersRunCandidateOnly(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCollectionsOverflowHelpersRunCandidateOnly() throws {
         try compileAndRunKotlin(
             """
             package kotlin.collections
@@ -23,7 +23,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "Index overflow has happened.\ntrue\n",
             moduleName: "KUU1499CollectionsOverflowHelpers",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

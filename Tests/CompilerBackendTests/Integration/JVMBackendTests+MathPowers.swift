@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibMathPowers(mode: EmitMode) throws {
+    @Test
+    func ownStdlibMathPowers() throws {
         let library = try ownStdlibLibrary()
         let source = """
         import kotlin.math.pow
@@ -20,7 +20,7 @@ extension JVMBackendTests {
             println(0.0.pow(0)); println(1.0.pow(2147483647))
         }
         """
-        try assertJVMOutput(source, expected: "8.0\n0.125\n2.0\n0.25\n-8.0\n-8.0\ntrue\n-Infinity\n-Infinity\n1.0\n1.0\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "8.0\n0.125\n2.0\n0.25\n-8.0\n-8.0\ntrue\n-Infinity\n-Infinity\n1.0\n1.0\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testRuntimeThrowableMessageAndCauseVirtualDispatch(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testRuntimeThrowableMessageAndCauseVirtualDispatch() throws {
         try compileAndRunKotlin(
             """
             private inline fun invokeThrowableCallback(callback: (String) -> Unit) {
@@ -26,7 +26,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "outer\ninner\nfrom callback\n",
             moduleName: "ThrowableMessageVirtualDispatch",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

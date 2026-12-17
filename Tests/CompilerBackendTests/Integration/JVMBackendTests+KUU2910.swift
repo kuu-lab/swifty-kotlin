@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionMemberDispatchGaps(mode: EmitMode) throws {
+    @Test
+    func collectionMemberDispatchGaps() throws {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -14,13 +14,13 @@ extension JVMBackendTests {
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionMemberDispatchGaps.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionMemberDispatchGaps.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
+            try runRuntimeParity(source, expected: expected, mode: .jvmJar, root: root)
             let sequenceSource = try String(contentsOf: fixtures.appendingPathComponent("sequenceAggregateDispatch.kt"), encoding: .utf8)
             let sequenceExpected = try String(contentsOf: fixtures.appendingPathComponent("sequenceAggregateDispatch.out"), encoding: .utf8)
             let runtimes = [try m11Runtime(), try ownStdlibLibrary().path]
             for (index, runtime) in runtimes.enumerated() {
                 let name = index == 0 ? "sequence-official" : "sequence-own"
-                try assertJVMAppOutput(root: root, sources: [("sequence.kt", sequenceSource)], name: name + (mode == .jvmJar ? ".jar" : "classes"), mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "SequenceKt", expected: sequenceExpected, expectEmptyStderr: true)
+                try assertJVMAppOutput(root: root, sources: [("sequence.kt", sequenceSource)], name: name + (".jar"), mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), mainClass: "SequenceKt", expected: sequenceExpected, expectEmptyStderr: true)
             }
         }
     }

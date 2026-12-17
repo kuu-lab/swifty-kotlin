@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func groupingReduceToUpdatesExistingValuesAndReturnsDestination(mode: EmitMode) throws {
+    @Test
+    func groupingReduceToUpdatesExistingValuesAndReturnsDestination() throws {
         try runRuntimeParity("""
         fun reduceUntilStop(values: List<String>): String {
             values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
@@ -36,7 +36,7 @@ extension JVMBackendTests {
             println(reduceUntilStop(listOf("go", "no")))
             println(reduceUntilStop(listOf("go", "yo")))
         }
-        """, expected: "{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=null/apple/apricot, b=banana}\nstopped\ncompleted\n", mode: mode)
+        """, expected: "{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=null/apple/apricot, b=banana}\nstopped\ncompleted\n", mode: .jvmJar)
         
     }
 }

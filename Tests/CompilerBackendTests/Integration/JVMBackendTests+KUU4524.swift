@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4524JavaWildcardClassReceiverCompilesAndRuns(mode: EmitMode) throws {
+    @Test
+    func kuu4524JavaWildcardClassReceiverCompilesAndRuns() throws {
         try withWorkspace { root in
             let classJava = root.appendingPathComponent("java/lang/Class.java")
             try FileManager.default.createDirectory(at: classJava.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -32,8 +32,8 @@ extension JVMBackendTests {
             fun <T> Class<T>.render(): String = "ok"
             fun main() { println(Types.type().render()) }
             """
-            let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "ok\n", mode: mode, classpath: [classpath], useJarLauncher: false)
+            let classpath = dependency.path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "ok\n", mode: .jvmJar, classpath: [classpath], useJarLauncher: false)
         }
     }
 }

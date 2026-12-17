@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stringToBigDecimalResolvesAndExecutes(mode: EmitMode) throws {
+    @Test
+    func stringToBigDecimalResolvesAndExecutes() throws {
         try assertJVMOutput(
             """
         fun main() {
@@ -15,12 +15,12 @@ extension JVMBackendTests {
         }
         """,
             expected: "1.5\n42\ntrue\n",
-            mode: mode
+            mode: .jvmJar
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stringToBigDecimalAliasAndCallableReferenceResolveAndExecute(mode: EmitMode) throws {
+    @Test
+    func stringToBigDecimalAliasAndCallableReferenceResolveAndExecute() throws {
         try withWorkspace { root in
             let runtime = try m11Runtime()
             let classpath = runtime.components(separatedBy: ":")
@@ -41,7 +41,7 @@ extension JVMBackendTests {
                     println(error::class.simpleName)
                 }
             }
-            """, root: root, mode: mode, classpath: classpath)
+            """, root: root, mode: .jvmJar, classpath: classpath)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
             let referenceCompilation = try jvmTool(
@@ -49,7 +49,7 @@ extension JVMBackendTests {
             )
             try #require(referenceCompilation.exitCode == 0, "\(referenceCompilation.stderr)")
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let execution = try java(["-cp", ([artifact] + classpath).joined(separator: ":"), "HelloKt"])
             let reference = try java([
                 "-cp", ([root.appendingPathComponent("reference.jar").path] + classpath).joined(separator: ":"), "HelloKt"

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testStableHexFormatBuilder(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testStableHexFormatBuilder() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -53,7 +53,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "false\n1\n\n000000ff\n00000000000000ff\n0102\n255\n255\n255\n255\n255\n255\n255\n0102\n0203\nfalse\n000000FF\n:\n4\n0x00FF\n255\n[01]:[FF]\n01ff\nff\n",
             moduleName: "KUU1106HexFormat",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

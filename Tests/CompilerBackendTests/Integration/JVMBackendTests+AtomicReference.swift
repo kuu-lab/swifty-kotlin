@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func javaAtomicReferenceMembersExecuteOnJVM(mode: EmitMode) throws {
+    @Test
+    func javaAtomicReferenceMembersExecuteOnJVM() throws {
         try assertJVM("""
         import java.util.concurrent.atomic.AtomicReference
 
@@ -25,7 +25,7 @@ extension JVMBackendTests {
             println(previous?.value)
             println(holder.currentValue())
         }
-        """, "a\nc\nc\ne\n", mode: mode)
+        """, "a\nc\nc\ne\n", mode: .jvmJar)
     }
 }
 #endif

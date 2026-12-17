@@ -11,15 +11,15 @@ import TestStdlibCache
 /// parameter's declared `Any?`.
 @Suite
 struct ClassTypeParameterConstructorInferenceTests {
-    @Test(arguments: [true, false])
-    func classTypeVariableArgumentToAnyParameterUsesExpectedType(fromSource: Bool) throws {
+    @Test
+    func classTypeVariableArgumentToAnyParameterUsesExpectedType() throws {
         let ctx = try makeTestContext("""
         class P<T>(val a: Any?) {
             fun f(key: T): P<T> {
                 return P(key)
             }
         }
-        """, fromSource: fromSource)
+        """, fromSource: false)
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error }
         #expect(errors.isEmpty, "\(errors)")

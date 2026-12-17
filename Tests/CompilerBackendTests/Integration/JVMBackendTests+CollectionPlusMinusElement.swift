@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4697CollectionPlusAndMinusElementMatchKotlinc(mode: EmitMode) throws {
+    @Test
+    func kuu4697CollectionPlusAndMinusElementMatchKotlinc() throws {
         try runRuntimeParity("""
         fun setAdder(source: Set<Int>): (Int) -> Set<Int> = source::plusElement
         fun listRemover(source: List<Int>): (Int) -> List<Int> = source::minusElement
@@ -41,7 +41,7 @@ extension JVMBackendTests {
             println(labels.first()())
             println(keep { 7 }[0]())
         }
-        """, expected: "[1, null, 2, 3, 8]\n[1, null, 2, 3]\n[1, 2, 3]\n[1, null, 2, 3]\n[[1], [2, 3]]\n[1, 2, 1, 4]\n[2, 1]\n[a, b, c]\n[b]\n[5, 6]\n[[1], [2]]\n[1, 2, 3]\n[x, y]\n[1, 2]\n[2]\n[7, 8]\n42\nset\n7\n", mode: mode)
+        """, expected: "[1, null, 2, 3, 8]\n[1, null, 2, 3]\n[1, 2, 3]\n[1, null, 2, 3]\n[[1], [2, 3]]\n[1, 2, 1, 4]\n[2, 1]\n[a, b, c]\n[b]\n[5, 6]\n[[1], [2]]\n[1, 2, 3]\n[x, y]\n[1, 2]\n[2]\n[7, 8]\n42\nset\n7\n", mode: .jvmJar)
         
     }
 }

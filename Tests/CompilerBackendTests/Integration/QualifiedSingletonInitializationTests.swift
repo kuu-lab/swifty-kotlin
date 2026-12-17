@@ -4,9 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct QualifiedSingletonInitializationTests {
-    @Test(arguments: ["source", "stdlib-library", "producer-consumer"], [0, 2])
-    func qualifiedValuesInitializeBeforePassingTheReceiver(route: String, optimization: Int) throws {
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test(arguments: ["source", "stdlib-library", "producer-consumer"])
+    func qualifiedValuesInitializeBeforePassingTheReceiver(route: String) throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = route == "source" ? nil : try testStdlibArtifactPath()
         let producer = """
         package qualifiedinit

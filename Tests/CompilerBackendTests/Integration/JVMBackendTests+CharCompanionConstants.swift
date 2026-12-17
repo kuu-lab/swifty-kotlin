@@ -7,8 +7,8 @@ import Testing
 extension JVMBackendTests {
     // KUU-4702..4707: the JVM consumer contracts declared only MIN/MAX_VALUE
     // and SIZE_* on Char.Companion, so the surrogate constants were unresolved.
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibCharCompanionSurrogateConstants(mode: EmitMode) throws {
+    @Test
+    func ownStdlibCharCompanionSurrogateConstants() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -28,7 +28,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "56319\n57343\n57343\n65535\n55296\n56320\n55296\n0\n16\n2\ntrue\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

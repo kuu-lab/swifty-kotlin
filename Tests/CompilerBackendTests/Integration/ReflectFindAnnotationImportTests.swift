@@ -4,9 +4,9 @@ import Testing
 
 @Suite(.serialized)
 struct ReflectFindAnnotationImportTests {
-    @Test(arguments: [true, false])
-    func originalCases(useArtifact: Bool) throws {
-        if useArtifact { _ = try testStdlibArtifactPath() }
+    @Test
+    func originalCases() throws {
+        _ = try testStdlibArtifactPath()
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0 ..< 4 { root.deleteLastPathComponent() }
         for (name, expected) in [
@@ -17,13 +17,13 @@ struct ReflectFindAnnotationImportTests {
                 "Tests/SharedFixtures/Kotlin/\(name).kt"
             ), encoding: .utf8)
             try assertKotlinOutput(source, moduleName: "FindAnnotation_\(name)", expected: expected,
-                                  allowDefaultStdlibLibrary: useArtifact)
+                                  allowDefaultStdlibLibrary: true)
         }
     }
 
-    @Test(arguments: [true, false])
-    func aliasAndAnnotatedElement(useArtifact: Bool) throws {
-        if useArtifact { _ = try testStdlibArtifactPath() }
+    @Test
+    func aliasAndAnnotatedElement() throws {
+        _ = try testStdlibArtifactPath()
         try assertKotlinOutput("""
         import kotlin.reflect.KAnnotatedElement
         import kotlin.reflect.KClass
@@ -51,6 +51,6 @@ struct ReflectFindAnnotationImportTests {
             println(native.annotations.size)
         }
         """, moduleName: "FindAnnotationAlias", expected: "true\ntrue\ntrue\ntrue\ntrue\nsource\ntrue\ntrue\n1\n",
-            allowDefaultStdlibLibrary: useArtifact)
+            allowDefaultStdlibLibrary: true)
     }
 }

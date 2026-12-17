@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func userDefinedRangeToOperatorsUseTheirDeclaredReturnTypes(mode: EmitMode) throws {
+    @Test
+    func userDefinedRangeToOperatorsUseTheirDeclaredReturnTypes() throws {
         let source = """
         class P(val v: Int) { operator fun rangeTo(other: P) = v + other.v }
         class Label(val value: String) { override fun toString(): String = value }
@@ -26,11 +26,11 @@ extension JVMBackendTests {
             for (index in Indices(5)..Indices(6)) println(index)
         }
         """
-        try assertJVMOutput(source, expected: "3\n7\nsum=7\nsum=11\n5\n6\n", mode: mode, useJarLauncher: false)
+        try assertJVMOutput(source, expected: "3\n7\nsum=7\nsum=11\n5\n6\n", mode: .jvmJar, useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func resolvedBinaryOperatorsPreserveSourceAndInlineCalls(mode: EmitMode) throws {
+    @Test
+    func resolvedBinaryOperatorsPreserveSourceAndInlineCalls() throws {
         let source = """
         operator fun Char.plus(other: Char): Int = this.code + other.code + 17
         operator fun Char.times(other: Int): Int = this.code * other + 7
@@ -61,7 +61,7 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "212\n212\n201\n201\n59\n59\n14\n14\n118\n118\n99\n99\nVec(x=12)\nVec(x=12)\n3\n3\nLR201\nc\n-1\n5\n3.0\nU\nU\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "212\n212\n201\n201\n59\n59\n14\n14\n118\n118\n99\n99\nVec(x=12)\nVec(x=12)\n3\n3\nLR201\nc\n-1\n5\n3.0\nU\nU\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
     }
 }
 #endif

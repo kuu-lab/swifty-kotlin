@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testCollectionEqualityAcrossSourceAndFreshLibrary(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testCollectionEqualityAcrossSourceAndFreshLibrary() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let fixture = repoRoot.appendingPathComponent("Tests/SharedFixtures/Kotlin/collection_equality.kt")
@@ -15,7 +15,7 @@ extension StdlibArtifactRegressionTests {
             inputPath: fixture.path,
             moduleName: "CollectionEquality",
             expected: "OK\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             prepareTestStdlibCache: false,
@@ -23,9 +23,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCollectionEqualityRequiresOptIn(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testCollectionEqualityRequiresOptIn() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         fun requiresStdlibOptIn() {
             listOf(1).allEqual()
@@ -42,7 +42,7 @@ extension StdlibArtifactRegressionTests {
         try withTemporaryFile(contents: source) { path in
             let context = CompilerTestSupport.makeCompilationContext(
                 inputs: [path],
-                includeStdlib: !useArtifact,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )

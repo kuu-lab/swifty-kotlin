@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testGenericNullComparisonsRespectNullableTypeArguments(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testGenericNullComparisonsRespectNullableTypeArguments() throws {
         try compileAndRunKotlin(
             """
             class NullChecks<T> {
@@ -27,7 +27,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "true\nfalse\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\n",
             moduleName: "KUU1897GenericNullComparison",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

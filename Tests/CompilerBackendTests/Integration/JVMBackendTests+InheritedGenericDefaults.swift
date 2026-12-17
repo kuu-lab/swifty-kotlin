@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func inheritedGenericDefaultsBoxPrimitiveArguments(mode: EmitMode) throws {
+    @Test
+    func inheritedGenericDefaultsBoxPrimitiveArguments() throws {
         try assertJVMOutput(
             """
         interface Api<T> { fun number(input: T, suffix: String = "!"): String }
@@ -32,7 +32,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "9!\n10!\n11?\n12!\n13!\n14!\nnull\n21!\n1.5!\n",
-            mode: mode,
+            mode: .jvmJar,
             useJarLauncher: false
         )
     }

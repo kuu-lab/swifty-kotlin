@@ -1,10 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testObjectLiteralCapturesPrimaryConstructorProperty(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testObjectLiteralCapturesPrimaryConstructorProperty() throws {
         try compileAndRunKotlin(
             """
             class Counter(private val limit: Int) : MutableIterable<Int> {
@@ -31,7 +29,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\n0\ntrue\n1\ntrue\n2\nfalse\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

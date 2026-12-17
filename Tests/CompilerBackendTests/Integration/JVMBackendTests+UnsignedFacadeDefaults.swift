@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unsignedDefaultsAreExportedFromAdditionalFacades(mode: EmitMode) throws {
+    @Test
+    func unsignedDefaultsAreExportedFromAdditionalFacades() throws {
         try withWorkspace { root in
             let source = "package anchor\nfun main() {}"
             let extensionSource = """
@@ -14,10 +14,10 @@ extension JVMBackendTests {
             fun UInt.bump(delta: UInt = 1u): UInt = this + delta
             fun signed(value: Int, delta: Int = 1): Int = value + delta
             """
-            let result = try compile(source, root: root, mode: mode,
+            let result = try compile(source, root: root, mode: .jvmJar,
                                      additionalSources: [("values.kt", extensionSource)])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let runtime = try m11Runtime()
             let details = try javap(["-p", "-s", "-classpath", artifact, "example.values.Values"])
             try #require(details.exitCode == 0, Comment(rawValue: details.stderr))

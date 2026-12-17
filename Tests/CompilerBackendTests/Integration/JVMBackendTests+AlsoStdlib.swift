@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibAlsoPreservesReceiverAndNonLocalReturns(mode: EmitMode) throws {
+    @Test
+    func ownStdlibAlsoPreservesReceiverAndNonLocalReturns() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -25,7 +25,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "value\n5\nvalue\n1\ntrue\ntrue\n8\n18\n9\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

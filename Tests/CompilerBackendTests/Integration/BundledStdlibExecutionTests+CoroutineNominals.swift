@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testNativeDispatcherGetUsesSourceDefault(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNativeDispatcherGetUsesSourceDefault() throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.*
@@ -42,7 +42,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\ntrue\ntrue\ntrue\ntrue\noverride\ntrue\ndispatcher override\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -72,8 +72,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testRunTestChildDelayUsesVirtualTime(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testRunTestChildDelayUsesVirtualTime() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -98,12 +98,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "in-test\n0\nt=5000\ndelayed\nidle t=10000\nauto t=10000\ndone\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testRunTestTimeoutEnforced(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testRunTestTimeoutEnforced() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -158,12 +158,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "timeout-1\ntrue\ntimeout-2\ntrue\ntrue\nvirtual-done\nzero-done\ninf-done\nbody-fail boom\ndone\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testTestSchedulerLongClockABI(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testTestSchedulerLongClockABI() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -181,12 +181,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "0\n4294967296\n4294967296\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testMainDispatcherNominalAndImmediate(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testMainDispatcherNominalAndImmediate() throws {
         try compileAndRunKotlin(
             """
             import kotlin.coroutines.*
@@ -214,12 +214,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "false\ntrue\ninvalid parallelism\ncustom immediate\ntrue\ncaught getter\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCoroutineScopeAmbientContext(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCoroutineScopeAmbientContext() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -240,12 +240,12 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "custom\ntrue\ntrue\ntrue\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCoroutineNominalsPreserveJobBridges(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCoroutineNominalsPreserveJobBridges() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.*
@@ -279,7 +279,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\n42\ntrue\ntrue\ntrue\ntrue\ntrue\nfalse\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

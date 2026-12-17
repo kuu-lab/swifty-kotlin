@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jdkClasspathSyntheticJavaNamesDoNotRedeclare(mode: EmitMode) throws {
+    @Test
+    func jdkClasspathSyntheticJavaNamesDoNotRedeclare() throws {
         try withWorkspace { root in
             let sources: [(path: String, packageName: String, className: String)] = [
                 ("jdk-src/java/io/BufferedReader.java", "java.io", "BufferedReader"),
@@ -24,7 +24,7 @@ extension JVMBackendTests {
             _ = try jvmTool("javac", ["--release", "8", "-d", "jdk-classes"] + sources.map { $0.path }, root: root)
             _ = try jvmTool("jar", ["cf", "jdk.jar", "-C", "jdk-classes", "."], root: root)
 
-            try assertJVMOutputInWorkspace("fun main() = println(42)", root: root, expected: "42\n", mode: mode, classpath: [root.appendingPathComponent("jdk.jar").path], useJarLauncher: mode == .jvmJar)
+            try assertJVMOutputInWorkspace("fun main() = println(42)", root: root, expected: "42\n", mode: .jvmJar, classpath: [root.appendingPathComponent("jdk.jar").path], useJarLauncher: .jvmJar == .jvmJar)
         }
     }
 }

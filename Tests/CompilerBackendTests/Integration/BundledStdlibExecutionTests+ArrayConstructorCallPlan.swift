@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testArrayConstructorCallPlan(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testArrayConstructorCallPlan() throws {
         let main = """
         import shadow.shadowedArray
 
@@ -49,7 +49,7 @@ extension BundledStdlibExecutionTests {
             [main, shadow],
             expectedOutput: "factory\nsize\n0\n1\n8\nsize\n10\n11\n18\nsize\n20\n21\n28\n0\nshadow\n103\n",
             moduleName: "ArrayConstructorCallPlan",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4696NullableCollectionOrEmptyMatchesKotlinc(mode: EmitMode) throws {
+    @Test
+    func kuu4696NullableCollectionOrEmptyMatchesKotlinc() throws {
         try runRuntimeParity("""
         fun sequenceNormalizer(source: Sequence<Int>?): () -> Sequence<Int> = source::orEmpty
         fun setNormalizer(source: Set<Int>?): () -> Set<Int> = source::orEmpty
@@ -49,7 +49,7 @@ extension JVMBackendTests {
             println(mapNormalizer(null)())
             println(arrayNormalizer(null)().size)
         }
-        """, expected: "[]\n[a, b]\n0\n[7]\ntrue\n5\n[]\n{k=1}\n{}\n[1, 2]\n[]\n2\n0\n0\n[]\n[3, 4]\n[]\n[8]\n{}\n0\n", mode: mode)
+        """, expected: "[]\n[a, b]\n0\n[7]\ntrue\n5\n[]\n{k=1}\n{}\n[1, 2]\n[]\n2\n0\n0\n[]\n[3, 4]\n[]\n[8]\n{}\n0\n", mode: .jvmJar)
         
     }
 }

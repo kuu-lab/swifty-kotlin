@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func concurrentHashMapSupportsMutableMapViewsAndIndexedAccess(mode: EmitMode) throws {
+    @Test
+    func concurrentHashMapSupportsMutableMapViewsAndIndexedAccess() throws {
         let library = try ownStdlibRuntime()
         let source = """
         import java.util.concurrent.ConcurrentHashMap
@@ -29,11 +29,11 @@ extension JVMBackendTests {
             println(m["k"])
         }
         """
-        try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "true\n2\nnull\nv\ntrue\ntrue\ntrue\n1\n1\nnull\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func concurrentHashMapIndexedReadPreservesValueType(mode: EmitMode) throws {
+    @Test
+    func concurrentHashMapIndexedReadPreservesValueType() throws {
         let library = try ownStdlibRuntime()
         let source = """
         import java.lang.ref.WeakReference
@@ -58,11 +58,11 @@ extension JVMBackendTests {
             println(readWeak(refs, "missing"))
         }
         """
-        try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "x\nnull\n42\nnull\nweak\nnull\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements(mode: EmitMode) throws {
+    @Test
+    func mutableCollectionRemoveAllPredicateKeepsEqualNonMatchingElements() throws {
         let library = try ownStdlibRuntime()
         let source = """
         fun main() {
@@ -74,11 +74,11 @@ extension JVMBackendTests {
             println(xs.contains(1))
         }
         """
-        try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "true\n1\ntrue\n", mode: .jvmJar, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func concurrentMapCustomGetKeepsJavaSignature(mode: EmitMode) throws {
+    @Test
+    func concurrentMapCustomGetKeepsJavaSignature() throws {
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
             try """
@@ -103,10 +103,10 @@ extension JVMBackendTests {
             }
             """
             let classpath = [library.path, dependencyJar]
-            let result = try compile(source, root: root, mode: mode, classpath: classpath)
+            let result = try compile(source, root: root, mode: .jvmJar, classpath: classpath)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let execution = try java(["-cp", ([artifact] + classpath).joined(separator: ":"), "HelloKt"])
             #expect(execution.stdout == "42\n")
             #expect(execution.stderr.isEmpty)

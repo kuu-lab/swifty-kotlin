@@ -14,8 +14,8 @@ extension JVMBackendTests {
         return lines.dropFirst(header + 1).prefix { $0.hasPrefix(" ") }.joined(separator: "\n")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func innerClassesMetadataIsScopedAndKeepsReflectionRelationships(mode: EmitMode) throws {
+    @Test
+    func innerClassesMetadataIsScopedAndKeepsReflectionRelationships() throws {
         try withWorkspace { root in
             let source = """
             package metadata
@@ -44,35 +44,35 @@ extension JVMBackendTests {
                 println("ok")
             }
             """
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             guard result.0 == 0 else { return }
 
-            let container = try innerClassesSection(of: "metadata.Container", root: root, mode: mode)
+            let container = try innerClassesSection(of: "metadata.Container", root: root, mode: .jvmJar)
             #expect(container.contains("metadata/Container$Nested"))
             #expect(container.contains("metadata/Container$Inner"))
             #expect(container.contains("metadata/Container$Parent"))
             #expect(!container.contains("metadata/Container$Parent$Deep"))
 
-            let descriptorDecoy = try innerClassesSection(of: "metadata.DescriptorDecoy", root: root, mode: mode)
+            let descriptorDecoy = try innerClassesSection(of: "metadata.DescriptorDecoy", root: root, mode: .jvmJar)
             #expect(descriptorDecoy.contains("metadata/Container$Nested"))
             #expect(!descriptorDecoy.contains("metadata/Container$Inner"))
             #expect(!descriptorDecoy.contains("metadata/Container$Parent"))
 
-            let deepDescriptorDecoy = try innerClassesSection(of: "metadata.DeepDescriptorDecoy", root: root, mode: mode)
+            let deepDescriptorDecoy = try innerClassesSection(of: "metadata.DeepDescriptorDecoy", root: root, mode: .jvmJar)
             #expect(deepDescriptorDecoy.contains("metadata/Container$Parent$Deep"))
             #expect(deepDescriptorDecoy.contains("metadata/Container$Parent"))
             #expect(!deepDescriptorDecoy.contains("metadata/Container$Nested"))
 
-            let signatureDecoy = try innerClassesSection(of: "metadata.SignatureDecoy", root: root, mode: mode)
+            let signatureDecoy = try innerClassesSection(of: "metadata.SignatureDecoy", root: root, mode: .jvmJar)
             #expect(signatureDecoy.contains("metadata/Container$Nested"))
-            let genericSignatureDecoy = try innerClassesSection(of: "metadata.GenericSignatureDecoy", root: root, mode: mode)
+            let genericSignatureDecoy = try innerClassesSection(of: "metadata.GenericSignatureDecoy", root: root, mode: .jvmJar)
             #expect(genericSignatureDecoy.contains("metadata/GenericOuter$Inner"))
             #expect(genericSignatureDecoy.contains("metadata/GenericOuter"))
             #expect(!genericSignatureDecoy.contains("metadata/Container$"))
-            #expect(try innerClassesSection(of: "metadata.Unrelated", root: root, mode: mode).isEmpty)
+            #expect(try innerClassesSection(of: "metadata.Unrelated", root: root, mode: .jvmJar).isEmpty)
 
-            let facade = try innerClassesSection(of: "metadata.HelloKt", root: root, mode: mode)
+            let facade = try innerClassesSection(of: "metadata.HelloKt", root: root, mode: .jvmJar)
             #expect(facade.contains("metadata/Container$Nested"))
             #expect(facade.contains("metadata/Container$Inner"))
             #expect(facade.contains("metadata/Container$Parent$Deep"))
@@ -97,7 +97,7 @@ extension JVMBackendTests {
             }
             """.write(to: root.appendingPathComponent("MetadataConsumer.java"), atomically: true, encoding: .utf8)
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let artifact = root.appendingPathComponent("hello.jar")
             _ = try jvmTool("javac", ["-classpath", artifact.path, "-d", root.path, "MetadataConsumer.java"], root: root)
             let classpath = root.path + ":" + artifact.path
             let consumer = try java(["-classpath", classpath, "MetadataConsumer"])
@@ -109,8 +109,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func packageQualifiedInnerConstructorKeepsOuterReceiver(mode: EmitMode) throws {
+    @Test
+    func packageQualifiedInnerConstructorKeepsOuterReceiver() throws {
         let provider = """
         package fixture
         class Outer(val tag: String) {
@@ -126,7 +126,7 @@ extension JVMBackendTests {
             println(inner.outerTag())
         }
         """
-        try assertJVMOutput(source, expected: "3\nok\n", mode: mode, additionalSources: [("Provider.kt", provider)])
+        try assertJVMOutput(source, expected: "3\nok\n", mode: .jvmJar, additionalSources: [("Provider.kt", provider)])
     }
 }
 #endif

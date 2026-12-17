@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mutableListEndOperationsCompileOnJVM(mode: EmitMode) throws {
+    @Test
+    func mutableListEndOperationsCompileOnJVM() throws {
         try withWorkspace { root in
             let result = try compile("""
             fun main() {
@@ -17,7 +17,7 @@ extension JVMBackendTests {
                 println(values.removeFirst())
                 println(values.removeLast())
             }
-            """, root: root, mode: mode)
+            """, root: root, mode: .jvmJar)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }

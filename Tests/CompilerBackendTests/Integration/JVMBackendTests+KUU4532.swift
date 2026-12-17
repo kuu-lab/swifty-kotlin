@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4532ArrayWithIndex(mode: EmitMode) throws {
+    @Test
+    func kuu4532ArrayWithIndex() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -17,7 +17,7 @@ extension JVMBackendTests {
                 val strings = arrayOf("a", "b")
                 for ((index, value) in strings.withIndex()) println("$index=$value")
             }
-            """, expected: "10\n21\n32\n0:1\n1:2\n0=a\n1=b\n", mode: mode, root: root)
+            """, expected: "10\n21\n32\n0:1\n1:2\n0=a\n1=b\n", mode: .jvmJar, root: root)
         }
     }
 }

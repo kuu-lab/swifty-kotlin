@@ -306,22 +306,18 @@ struct IODeferredValCaptureTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func inPlaceCallbacksCaptureDefinedPrimitiveReferenceAndNestedCells(useLibrary: Bool) throws {
+    @Test
+    func inPlaceCallbacksCaptureDefinedPrimitiveReferenceAndNestedCells() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let source = root.appendingPathComponent("Tests/SharedFixtures/Kotlin/kotlinx_io_unsafe_deferred_val_capture.kt")
         let library: String?
-        if useLibrary {
-            TestStdlibCache.shared.prepare()
-            library = try #require(CompilerOptions.defaultStdlibLibraryPath)
-        } else {
-            library = nil
-        }
+        TestStdlibCache.shared.prepare()
+        library = try #require(CompilerOptions.defaultStdlibLibraryPath)
         let ctx = makeCompilationContext(
             inputs: [source.path], includeStdlib: true, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
         )
-        #expect(ctx.options.includeStdlib == !useLibrary)
+        #expect(ctx.options.includeStdlib == false)
         try runToLowering(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)

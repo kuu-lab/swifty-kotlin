@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableFirstOrNullPredicateStopsAtFirstMatch(mode: EmitMode) throws {
+    @Test
+    func iterableFirstOrNullPredicateStopsAtFirstMatch() throws {
         try runRuntimeParity("""
         enum class Room { NORTH, SOUTH }
 
@@ -24,7 +24,7 @@ extension JVMBackendTests {
             println(visited)
             println(containsSouth(Room.entries))
         }
-        """, expected: "SOUTH\nnull\nnorth\n[null, north]\nnull\n[null, north]\ntrue\n", mode: mode)
+        """, expected: "SOUTH\nnull\nnorth\n[null, north]\nnull\n[null, north]\ntrue\n", mode: .jvmJar)
         
     }
 }

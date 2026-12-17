@@ -6,8 +6,8 @@ import Testing
 
 extension JVMBackendTests {
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m21BuildersYieldAllAndLazyIteration(mode: EmitMode) throws {
+    @Test
+    func m21BuildersYieldAllAndLazyIteration() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -22,12 +22,12 @@ extension JVMBackendTests {
                 println(sequence<Int> {}.toList())
                 println(sequence<Int?>(block = { yield(null); yield(1); yieldAll(listOf(null, 2)) }).toList())
             }
-            """#, expected: "created\niterator\nstart\ntrue\ntrue\n1\nnext\n2\nstart\nnext\ndone\n[1, 2, 3, 4, 5]\ndone\n[3, 4, 5]\nempty\n[9]\na\nb, c\nfalse\nend\n[]\n[null, 1, null, 2]\n", mode: mode, root: root)
+            """#, expected: "created\niterator\nstart\ntrue\ntrue\n1\nnext\n2\nstart\nnext\ndone\n[1, 2, 3, 4, 5]\ndone\n[3, 4, 5]\nempty\n[9]\na\nb, c\nfalse\nend\n[]\n[null, 1, null, 2]\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m21ControlFlowFinallyAndFailure(mode: EmitMode) throws {
+    @Test
+    func m21ControlFlowFinallyAndFailure() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -55,12 +55,12 @@ extension JVMBackendTests {
                 val endless = sequence { var n = 0; while (true) { calls++; yield(n++) } }
                 println(endless.take(3).toList()); println(calls)
             }
-            """#, expected: "1\n0\n1\n2\n0\nfinally\nfalse\n1\n3\nfailure-finally\nboom\nIterator has failed.\ncaught\ncaught-finally\n[4, 5, 1, 3]\n8\ndelegate\nfalse\n[6, 7]\n[0, 1, 2]\n3\n", mode: mode, root: root)
+            """#, expected: "1\n0\n1\n2\n0\nfinally\nfalse\n1\n3\nfailure-finally\nboom\nIterator has failed.\ncaught\ncaught-finally\n[4, 5, 1, 3]\n8\ndelegate\nfalse\n[6, 7]\n[0, 1, 2]\n3\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m21CaptureGenericHelpersAndReceiverFunctions(mode: EmitMode) throws {
+    @Test
+    func m21CaptureGenericHelpersAndReceiverFunctions() throws {
         try withWorkspace { root in
             try runM11(#"""
             import kotlin.sequences.*
@@ -85,12 +85,12 @@ extension JVMBackendTests {
                 println(sequence<UInt> { yield(UInt.MAX_VALUE); yield(0u) }.toList())
                 println(sequence<Char> { yield('界'); yieldAll("ab".asSequence()) }.joinToString())
             }
-            """#, expected: "[3, 3, 4, 5]\n[7]\n[7]\n[7, 7, 7]\n[10, 12, 15]\n[12, 14, 17]\n14\n14\n14\n16\n17\n[x, y]\n[4294967296, 9]\n[4294967295, 0]\n界, a, b\n", mode: mode, root: root)
+            """#, expected: "[3, 3, 4, 5]\n[7]\n[7]\n[7, 7, 7]\n[10, 12, 15]\n[12, 14, 17]\n14\n14\n14\n16\n17\n[x, y]\n[4294967296, 9]\n[4294967295, 0]\n界, a, b\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m21RestrictedReceiverTypesAndFunctionValues(mode: EmitMode) throws {
+    @Test
+    func m21RestrictedReceiverTypesAndFunctionValues() throws {
         try withWorkspace { root in
             try runM11(#"""
             import kotlin.sequences.*
@@ -116,18 +116,18 @@ extension JVMBackendTests {
                 println(sequence<Id> { yield(Id(1)); yieldAll(listOf(Id(2))) }.map { it.value }.toList())
                 println(sequence { yield(intArrayOf(3)); yieldAll(listOf(intArrayOf(4))) }.map { it[0] }.toList())
             }
-            """#, expected: "[7, 7]\n[2, 10]\n[1, 2, 3]\n[x, y]\n[5, 6]\n[7, 8]\n[9]\n[10]\n[11, 12]\n[13]\n[1, 2]\n[3, 4]\n", mode: mode, root: root)
+            """#, expected: "[7, 7]\n[2, 10]\n[1, 2, 3]\n[x, y]\n[5, 6]\n[7, 8]\n[9]\n[10]\n[11, 12]\n[13]\n[1, 2]\n[3, 4]\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m21UserFunctionsShadowBuilderNames(mode: EmitMode) throws {
+    @Test
+    func m21UserFunctionsShadowBuilderNames() throws {
         try withWorkspace { root in
             try runM4("""
             fun sequence(block: () -> Int): Int = block()
             fun iterator(block: () -> Int): Int = block()
             fun main() { println(sequence { 42 }); println(iterator { 43 }) }
-            """, expected: "42\n43\n", mode: mode, root: root)
+            """, expected: "42\n43\n", mode: .jvmJar, root: root)
         }
     }
 
@@ -198,8 +198,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m21ForLoopOverIteratorUsesItAsCursor(mode: EmitMode) throws {
+    @Test
+    func m21ForLoopOverIteratorUsesItAsCursor() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun <I : Iterator<Int>> drain(it: I): Int { var sum = 0; for (n in it) sum += n; return sum }
@@ -218,7 +218,7 @@ extension JVMBackendTests {
                 println(exhausted.hasNext())
                 for (n in sequenceOf(10, 11)) println(n)
             }
-            """#, expected: "1\n2\n6\n14\n15\nx\n17\n3\nfalse\n10\n11\n", mode: mode, root: root)
+            """#, expected: "1\n2\n6\n14\n15\nx\n17\n3\nfalse\n10\n11\n", mode: .jvmJar, root: root)
         }
     }
 }

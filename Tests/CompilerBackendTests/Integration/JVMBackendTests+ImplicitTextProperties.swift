@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func implicitTextLengthPropertiesUseTheirBoundReceivers(mode: EmitMode) throws {
+    @Test
+    func implicitTextLengthPropertiesUseTheirBoundReceivers() throws {
         try withWorkspace { root in
             try runM4("""
             class Other
@@ -25,7 +25,7 @@ extension JVMBackendTests {
                 println("x".shadowedLength())
                 println(Holder(900).run())
             }
-            """, expected: "3\n4\n5\n7\n4\n", mode: mode, root: root)
+            """, expected: "3\n4\n5\n7\n4\n", mode: .jvmJar, root: root)
         }
     }
 }

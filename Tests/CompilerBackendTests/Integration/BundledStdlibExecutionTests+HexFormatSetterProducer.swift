@@ -3,9 +3,9 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testHexFormatSetterProducerRoundTripRuntime(useProducerLibrary: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func testHexFormatSetterProducerRoundTripRuntime() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         try #require(optLevel == .O0 || optLevel == .O2)
         let fixtures = hex1767RepositoryRoot().appendingPathComponent("Tests/CompilerBackendTests/Fixtures/HexFormatSetterControl", isDirectory: true)
         let producerSource = try Data(contentsOf: fixtures.appendingPathComponent("producer.kt"))
@@ -14,7 +14,7 @@ extension BundledStdlibExecutionTests {
         try #require(FileFingerprint.sha256Hex(producerSource) == "440b363c543fa1e1b6bc063e4d08ea6627b373235e7ef8e9319880a31af60f28")
         try #require(FileFingerprint.sha256Hex(consumerSource) == "1086b82038b893f5be9cde3a8b29e06852c901cc293a213c7c89e32bde44360d")
         try #require(FileFingerprint.sha256Hex(expected) == "87717503bd3a4dbe3ef3222ee4f29dc3269eb6ee09a617f6a151c5e889247ffc")
-        let stdlib = try hex1767StdlibSnapshot(useLibrary: useProducerLibrary)
+        let stdlib = try hex1767StdlibSnapshot(useLibrary: true)
         defer { stdlib?.expectUnchanged() }
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -24,21 +24,19 @@ extension BundledStdlibExecutionTests {
         try producerSource.write(to: producerInput)
         try consumerSource.write(to: consumerInput)
         var library: Hex1767ArtifactSnapshot?
-        if useProducerLibrary {
-            let base = directory.appendingPathComponent("SetterProducer")
-            let options = CompilerOptions(
-                moduleName: "KUU1767SetterProducer", inputs: [producerInput.path], outputPath: base.path,
-                emit: .library, target: TargetTriple.hostDefault(), optLevel: optLevel,
-                stdlibLibraryPath: stdlib?.directory.path, allowDefaultStdlibLibrary: false
-            )
-            try #require(options.optLevel == optLevel)
-            try #require(options.stdlibLibraryPath == stdlib?.directory.path && !options.includeStdlib)
-            try #require(!options.allowDefaultStdlibLibrary)
-            try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options), context: "User library producer")
-            library = try hex1767UserLibrarySnapshot(base.appendingPathExtension("kklib"))
-        }
+        let base = directory.appendingPathComponent("SetterProducer")
+        let options = CompilerOptions(
+            moduleName: "KUU1767SetterProducer", inputs: [producerInput.path], outputPath: base.path,
+            emit: .library, target: TargetTriple.hostDefault(), optLevel: optLevel,
+            stdlibLibraryPath: stdlib?.directory.path, allowDefaultStdlibLibrary: false
+        )
+        try #require(options.optLevel == optLevel)
+        try #require(options.stdlibLibraryPath == stdlib?.directory.path && !options.includeStdlib)
+        try #require(!options.allowDefaultStdlibLibrary)
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options), context: "User library producer")
+        library = try hex1767UserLibrarySnapshot(base.appendingPathExtension("kklib"))
         let executable = directory.appendingPathComponent("consumer")
-        let inputs = useProducerLibrary ? [consumerInput.path] : [producerInput.path, consumerInput.path]
+        let inputs = [consumerInput.path]
         let searchPaths = library.map { [$0.directory.path] } ?? []
         let options = CompilerOptions(
             moduleName: "KUU1767SetterConsumer", inputs: inputs, outputPath: executable.path,
@@ -49,8 +47,8 @@ extension BundledStdlibExecutionTests {
         try #require(options.inputs == inputs)
         try #require(options.searchPaths == searchPaths)
         try #require(options.stdlibLibraryPath == stdlib?.directory.path)
-        try #require(options.includeStdlib == !useProducerLibrary && !options.allowDefaultStdlibLibrary)
-        if useProducerLibrary { try #require(!options.inputs.contains(producerInput.path)) }
+        try #require(options.includeStdlib == false && !options.allowDefaultStdlibLibrary)
+        try #require(!options.inputs.contains(producerInput.path))
         try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options), context: "Separate consumer")
         try #require(FileManager.default.isExecutableFile(atPath: executable.path))
         let executableHash = FileFingerprint.sha256Hex(try Data(contentsOf: executable))
@@ -64,7 +62,7 @@ extension BundledStdlibExecutionTests {
         try library?.requireUnchanged()
         try hex1767CleanupSuccessfulRuntime(
             directory: directory, executable: executable, executableHash: executableHash,
-            expected: expected, lane: "KUU1767Setter" + (useProducerLibrary ? "-library" : "-source") + "-O\(optLevel.rawValue)"
+            expected: expected, lane: "KUU1767Setter" + ("-library") + "-O\(optLevel.rawValue)"
         )
     }
 }

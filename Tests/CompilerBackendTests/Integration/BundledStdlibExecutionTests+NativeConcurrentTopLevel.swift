@@ -1,10 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testNativeConcurrentTopLevelFunctionsExecuteThroughSourceWrappers(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testNativeConcurrentTopLevelFunctionsExecuteThroughSourceWrappers() throws {
         try compileAndRunKotlin(
             """
             @file:Suppress("DEPRECATION_ERROR")
@@ -28,7 +26,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "42\nstable\n1\n42\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

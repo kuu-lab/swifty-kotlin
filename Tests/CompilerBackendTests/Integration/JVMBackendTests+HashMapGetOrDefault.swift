@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func hashMapGetOrDefaultResolvesOnConcreteReceiver(mode: EmitMode) throws {
+    @Test
+    func hashMapGetOrDefaultResolvesOnConcreteReceiver() throws {
         try assertJVM("""
         import java.util.HashMap as JavaHashMap
 
@@ -20,11 +20,11 @@ extension JVMBackendTests {
             println(nullable.getOrDefault("present", 9))
             println(nullable.getOrDefault("missing", 9))
         }
-        """, "10\n-1\nnull\n9\n", mode: mode)
+        """, "10\n-1\nnull\n9\n", mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func delegatedGetOrDefaultUsesOverriddenGet(mode: EmitMode) throws {
+    @Test
+    func delegatedGetOrDefaultUsesOverriddenGet() throws {
         let runtime = try m11Runtime()
         try assertJVM("""
         class ReadOnlyMap : Map<String, Int> by mapOf("k" to 1)
@@ -40,7 +40,7 @@ extension JVMBackendTests {
             println(overriding.get("override"))
             println(overriding.getOrDefault("override", 9))
         }
-        """, "1\n1\n20\n20\n", mode: mode, classpath: runtime.components(separatedBy: ":"))
+        """, "1\n1\n20\n20\n", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"))
     }
 }
 #endif

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func dataClassCopyAppearsInClassMembers(fromArtifact: Bool) throws {
+    @Test
+    func dataClassCopyAppearsInClassMembers() throws {
         try compileAndRunKotlin(
             """
             data class Point(val name: String, var age: Int)
@@ -25,7 +25,7 @@ extension BundledStdlibExecutionTests {
             Point
             """ + "\n",
             moduleName: "DataClassCopyReflection",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

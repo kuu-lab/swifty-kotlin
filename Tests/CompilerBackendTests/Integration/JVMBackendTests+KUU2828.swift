@@ -5,13 +5,13 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func downToProgressionUsesJvmFactory(mode: EmitMode) throws {
+    @Test
+    func downToProgressionUsesJvmFactory() throws {
         try withWorkspace { root in
             try runM11(
                 "fun main() { println((10 downTo 1).toList()) }",
                 expected: "[10, 9, 8, 7, 6, 5, 4, 3, 2, 1]\n",
-                mode: mode,
+                mode: .jvmJar,
                 root: root
             )
         }

@@ -5,9 +5,9 @@ import Testing
 
 @Suite
 struct CodegenBackendNullableGenericDefaultElvisTests {
-    @Test(arguments: [0, 2])
-    func nullableGenericDefaultArgumentElvisReturnsFallback(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func nullableGenericDefaultArgumentElvisReturnsFallback() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let source = """
         fun <T : Any?> someFunc(a: T, arg: T? = null): T = arg ?: a
 

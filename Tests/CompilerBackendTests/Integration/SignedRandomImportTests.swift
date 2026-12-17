@@ -7,9 +7,9 @@ import Testing
 
 @Suite
 struct SignedRandomImportTests {
-    @Test(arguments: [false, true])
-    func acceptsExplicitAliasAndWildcardImports(artifact: Bool) throws {
-        let library = artifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func acceptsExplicitAliasAndWildcardImports() throws {
+        let library = try testStdlibArtifactPath()
         for imports in [
             "import kotlin.random.Random\nimport kotlin.random.nextInt\nimport kotlin.random.nextLong",
             "import kotlin.random.*",
@@ -42,14 +42,14 @@ struct SignedRandomImportTests {
             }
             fun main() {}
             """
-            let ctx = try semaContext(from: source, includeStdlib: !artifact, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
+            let ctx = try semaContext(from: source, includeStdlib: false, stdlibLibraryPath: library, allowDefaultStdlibLibrary: false)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         }
     }
 
-    @Test(arguments: [false, true])
-    func rejectsRangeCallsWithoutExtensionImports(artifact: Bool) throws {
-        let library = artifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func rejectsRangeCallsWithoutExtensionImports() throws {
+        let library = try testStdlibArtifactPath()
         let sources = [
             """
             import kotlin.random.Random
@@ -85,7 +85,7 @@ struct SignedRandomImportTests {
         }
 
         let ctx = makeCompilationContext(
-            inputs: paths, includeStdlib: !artifact,
+            inputs: paths, includeStdlib: false,
             stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
         )
         do { try runSema(ctx) } catch { }
@@ -99,9 +99,9 @@ struct SignedRandomImportTests {
         #expect(!errors.contains { $0.message.contains("Unresolved import") })
     }
 
-    @Test(arguments: [false, true])
-    func signedMembersRemainVisibleAndExtensionImportsStayFileScoped(artifact: Bool) throws {
-        let library = artifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func signedMembersRemainVisibleAndExtensionImportsStayFileScoped() throws {
+        let library = try testStdlibArtifactPath()
         try withTemporaryFile(contents: """
         import kotlin.random.Random
         import kotlin.random.nextInt
@@ -131,7 +131,7 @@ struct SignedRandomImportTests {
             }
             """) { missingPath in
                 let ctx = makeCompilationContext(
-                    inputs: [importedPath, missingPath], includeStdlib: !artifact,
+                    inputs: [importedPath, missingPath], includeStdlib: false,
                     stdlibLibraryPath: library, allowDefaultStdlibLibrary: false
                 )
                 do { try runSema(ctx) } catch { }

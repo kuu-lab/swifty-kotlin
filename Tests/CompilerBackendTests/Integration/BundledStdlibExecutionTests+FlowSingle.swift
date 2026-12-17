@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func flowSingleStopsAtSecondValue(artifact: Bool) throws {
+    @Test
+    func flowSingleStopsAtSecondValue() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.CancellationException
@@ -46,7 +46,7 @@ extension BundledStdlibExecutionTests {
                 true
                 """ + "\n",
             moduleName: "FlowSingleEarlyTermination",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

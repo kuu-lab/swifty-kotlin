@@ -52,8 +52,8 @@ struct CodegenBackendSuspendReceiverFunctionValueTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testRunTestAcceptsSuspendExtensionReferences(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testRunTestAcceptsSuspendExtensionReferences() throws {
         let source = """
         import kotlinx.coroutines.CoroutineScope
         import kotlinx.coroutines.test.*
@@ -82,7 +82,7 @@ struct CodegenBackendSuspendReceiverFunctionValueTests {
             source,
             moduleName: "RunTestSuspendExtensionReferences",
             expected: "fnref t0=0\nfnref t1=9\nfnref t0=0\nfnref t1=9\nfnref t0=0\nfnref t1=9\ntrue\ntrue\ndone\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 

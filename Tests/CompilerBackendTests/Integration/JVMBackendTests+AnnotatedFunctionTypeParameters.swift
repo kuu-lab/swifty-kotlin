@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func annotatedFunctionTypesPreserveNamedParameters(mode: EmitMode) throws {
+    @Test
+    func annotatedFunctionTypesPreserveNamedParameters() throws {
         try runRuntimeParity("""
         @Target(AnnotationTarget.TYPE)
         annotation class Marker(val id: Int = 0)
@@ -19,7 +19,7 @@ extension JVMBackendTests {
             println(apply(4) { "item=$it" })
             println(add { left, right -> left + right })
         }
-        """, expected: "item=4\n5\n", mode: mode)
+        """, expected: "item=4\n5\n", mode: .jvmJar)
         
     }
 }

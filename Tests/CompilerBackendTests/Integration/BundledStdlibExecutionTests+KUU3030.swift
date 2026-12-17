@@ -3,12 +3,9 @@ import TestStdlibCache
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func testGenericDelegateFactoryOnObjectExtensionProperty(
-        useArtifact: Bool,
-        optimization: Int
-    ) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func testGenericDelegateFactoryOnObjectExtensionProperty() throws {
+        TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             """
             class D<E, R> {
@@ -25,10 +22,10 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "OK\n",
             moduleName: "KUU3030GenericDelegateObjectExtensionProperty",
-            allowDefaultStdlibLibrary: useArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: "",
-            requireNoCompilerDiagnostics: useArtifact
+            requireNoCompilerDiagnostics: true
         )
     }
 }

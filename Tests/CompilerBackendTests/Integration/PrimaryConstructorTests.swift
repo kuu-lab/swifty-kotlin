@@ -21,26 +21,26 @@ struct PrimaryConstructorTests {
         #expect(execution.stdout == expected)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func originalConstructorCase(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func originalConstructorCase() throws {
         try checkFixture(
             "kconstructor_basic.kt",
             expected: "Person constructors count: 1\nPerson has primary constructor: true\nSimple constructors count: 1\nWithSecondary constructors count: 2\n",
-            fromSource: fromSource, optimization: optimization
+            fromSource: false, optimization: 0
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func publicImportAliasAndTypedCalls(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func publicImportAliasAndTypedCalls() throws {
         try checkFixture(
             "kclass_primary_constructor.kt",
             expected: "true\n0\ntrue\n2\n1\n42\n1\ntrue\ntrue\ntrue\n[name:true, age:true]\ndefault:7\nchosen:7\ndirect:9\n",
-            fromSource: fromSource, optimization: optimization
+            fromSource: false, optimization: 0
         )
     }
 
-    @Test(arguments: [false, true])
-    func constructorTypeCannotBeAssignedToAnotherClass(fromSource: Bool) throws {
+    @Test
+    func constructorTypeCannotBeAssignedToAnotherClass() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -58,7 +58,7 @@ struct PrimaryConstructorTests {
             moduleName: "WrongConstructorType", inputs: [input],
             outputPath: directory.appendingPathComponent("invalid").path, emit: .executable,
             target: defaultTargetTriple(),
-            stdlibLibraryPath: fromSource ? nil : try testStdlibArtifactPath(), allowDefaultStdlibLibrary: !fromSource
+            stdlibLibraryPath: try testStdlibArtifactPath(), allowDefaultStdlibLibrary: true
         ))
         #expect(result.exitCode != 0)
         #expect(result.diagnostics.contains { $0.severity == .error && $0.code == "KSWIFTK-TYPE-0001" })

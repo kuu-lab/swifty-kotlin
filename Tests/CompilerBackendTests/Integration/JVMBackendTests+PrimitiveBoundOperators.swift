@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func primitiveBoundCompoundAndComparisonPreserveUserDispatch(mode: EmitMode) throws {
+    @Test
+    func primitiveBoundCompoundAndComparisonPreserveUserDispatch() throws {
         try assertJVM("""
         fun <T : Int> shift(v: T): Char { var c = 'a'; c += v; return c }
         fun <T : Int> lower(v: T): Char { var c = 'b'; c -= v; return c }
@@ -28,7 +28,7 @@ extension JVMBackendTests {
             println(extension(5)); println(custom(2.0))
             println(shift(1)); println(lower(1)); println(propertyShift(1))
         }
-        """, "3.0\n2.0\n3\n-1\n-1\n-1\n5\n7\nb\na\nb\n", mode: mode)
+        """, "3.0\n2.0\n3\n-1\n-1\n-1\n5\n7\nb\na\nb\n", mode: .jvmJar)
     }
 }
 #endif

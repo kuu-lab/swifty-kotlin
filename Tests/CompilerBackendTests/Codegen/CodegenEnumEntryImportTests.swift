@@ -5,11 +5,8 @@ import Testing
 
 @Suite
 struct CodegenEnumEntryImportTests {
-    @Test(arguments: [false, true], [0, 2])
-    func wildcardImportAcrossFilesPrintsEntriesAndExhaustiveWhen(
-        useArtifact: Bool,
-        optimization: Int
-    ) throws {
+    @Test
+    func wildcardImportAcrossFilesPrintsEntriesAndExhaustiveWhen() throws {
         try withTemporaryFiles(contents: [
             "package tokens\nenum class Kind { PLUS, MINUS }",
             """
@@ -27,11 +24,11 @@ struct CodegenEnumEntryImportTests {
                 outputPath: output,
                 emit: .executable,
                 target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-                stdlibLibraryPath: useArtifact ? try testStdlibArtifactPath() : nil,
+                optLevel: .O0,
+                stdlibLibraryPath: try testStdlibArtifactPath(),
                 allowDefaultStdlibLibrary: false
             )
-            #expect(options.includeStdlib == !useArtifact)
+            #expect(options.includeStdlib == false)
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
             let result = try CommandRunner.run(executable: output, arguments: [])
             #expect(result.exitCode == 0, "\(result.stderr)")

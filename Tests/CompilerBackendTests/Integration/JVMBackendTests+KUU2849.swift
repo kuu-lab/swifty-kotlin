@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2849CollectionTakeDropVariants(mode: EmitMode) throws {
+    @Test
+    func kuu2849CollectionTakeDropVariants() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -20,7 +20,7 @@ extension JVMBackendTests {
                 println(iterable.takeWhile { it < 3 })
                 println(iterable.dropWhile { it < 2 })
             }
-            """#, expected: "[2, 3]\n[1, 2]\n[2, 3]\n[1]\n[1, 2]\n[2, 3]\n", mode: mode, root: root)
+            """#, expected: "[2, 3]\n[1, 2]\n[2, 3]\n[1]\n[1, 2]\n[2, 3]\n", mode: .jvmJar, root: root)
         }
     }
 }

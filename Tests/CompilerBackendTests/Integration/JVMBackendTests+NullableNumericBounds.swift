@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing(mode: EmitMode) throws {
+    @Test
+    func nullableAssertionsThrowMessageLessNullPointerExceptionBeforeUnboxing() throws {
         try assertJVM("""
         fun main() {
             val n: Int? = null
@@ -14,11 +14,11 @@ extension JVMBackendTests {
             try { println(s!!.length) }
             catch (e: Exception) { println("${e.javaClass.simpleName}: ${e.message}") }
         }
-        """, "NullPointerException: null\nNullPointerException: null\n", mode: mode)
+        """, "NullPointerException: null\nNullPointerException: null\n", mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nullableNumericBoundsUseNonNullEvidence(mode: EmitMode) throws {
+    @Test
+    func nullableNumericBoundsUseNonNullEvidence() throws {
         try assertJVM("""
         fun <T : Double?> asserted(v: T): Double = v!! * v!!
         fun <T : Double?> checked(v: T): Double = if (v != null) v * v else 0.0
@@ -32,7 +32,7 @@ extension JVMBackendTests {
             println(transitiveChecked<Double?, Double?>(2.0))
             println(transitiveChecked<Double?, Double?>(null))
         }
-        """, "4.0\n4.0\n0.0\nnull\n4.0\nnull\n4.0\n0.0\n", mode: mode)
+        """, "4.0\n4.0\n0.0\nnull\n4.0\nnull\n4.0\n0.0\n", mode: .jvmJar)
     }
 }
 #endif

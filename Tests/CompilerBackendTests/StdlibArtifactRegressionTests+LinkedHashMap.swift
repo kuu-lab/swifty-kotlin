@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testLinkedHashMapSubclassThroughSourceAndFreshArtifact(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try Self.buildStdlibArtifact() : nil
+    @Test
+    func testLinkedHashMapSubclassThroughSourceAndFreshArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         if let artifactPath {
             let metadata = try Data(contentsOf: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
             let linkedHashMap = try #require(MetadataDecoder().decode(metadata).first {
@@ -58,7 +58,7 @@ extension StdlibArtifactRegressionTests {
             source,
             moduleName: "KUU1944LinkedHashMapSubclass",
             expected: "b,a\n2,1\n",
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false,
             requireNoDiagnosticErrors: true

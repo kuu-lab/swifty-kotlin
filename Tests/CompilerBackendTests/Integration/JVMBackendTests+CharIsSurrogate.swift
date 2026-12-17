@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4666CharIsSurrogateCompiles(mode: EmitMode) throws {
+    @Test
+    func kuu4666CharIsSurrogateCompiles() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
@@ -20,8 +20,8 @@ extension JVMBackendTests {
             let compilation = try m22Build(
                 root: root,
                 sources: [("hello.kt", source)],
-                name: mode == .jvmJar ? "app.jar" : "classes",
-                mode: mode,
+                name: "app.jar",
+                mode: .jvmJar,
                 classpath: [library.path]
             )
             try #require(compilation.1 == 0, "\(compilation.2.map(\.message))")

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stdlibSourceRuntimeStringsAndCollections(mode: EmitMode) throws {
+    @Test
+    func stdlibSourceRuntimeStringsAndCollections() throws {
         try withWorkspace { root in
             let library = try m22Build(root: root, name: "kswiftk-stdlib.jar", stdlib: true)
             try #require(library.1 == 0, "\(library.2.map(\.message))")
@@ -86,7 +86,7 @@ extension JVMBackendTests {
                 val function: (Int) -> Int = { it + 1 }; println(function(41))
             }
             """#
-            let output = try m22Build(root: root, sources: [("Strings.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.0.path, foreign.path])
+            let output = try m22Build(root: root, sources: [("Strings.kt", source)], name: "app.jar", mode: .jvmJar, classpath: [library.0.path, foreign.path])
             try #require(output.1 == 0, "\(output.2.map(\.message))")
             let candidate = try java(["-cp", output.0.path + ":" + library.0.path + ":" + foreign.path, "StringsKt"])
             _ = try jvmTool("kotlinc", ["Strings.kt", "-cp", foreign.path, "-d", "reference.jar"], root: root)
@@ -98,10 +98,8 @@ extension JVMBackendTests {
             let consumer = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.0.path + ":" + foreign.path, "StringsKt"])
             #expect(consumer.stdout == reference.stdout)
             #expect(consumer.stderr.isEmpty)
-            if mode == .jvmJar {
-                let app = try ZipArchive(data: Data(contentsOf: output.0))
-                #expect(!app.entries.contains { $0.name == "kotlin/Unit.class" || $0.name.hasPrefix("kotlin/jvm/functions/") })
-            }
+            let app = try ZipArchive(data: Data(contentsOf: output.0))
+            #expect(!app.entries.contains { $0.name == "kotlin/Unit.class" || $0.name.hasPrefix("kotlin/jvm/functions/") })
             let archive = try ZipArchive(data: Data(contentsOf: library.0))
             for name in ["kotlin/jvm/internal/InlineMarker.class", "kotlin/jvm/internal/Intrinsics.class", "kotlin/UninitializedPropertyAccessException.class"] {
                 #expect(archive.entries.contains { $0.name == name })

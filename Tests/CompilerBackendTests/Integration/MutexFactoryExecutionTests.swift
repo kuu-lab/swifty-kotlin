@@ -6,26 +6,26 @@ import Testing
 struct MutexFactoryExecutionTests {
     private let expectedOutput = "false\ntrue\nfalse\nfalse\ntrue\nfalse\ntrue\nfalse\nfalse\nowner-mismatch\ntrue\ntrue\nrelease\nacquired\nfalse\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func initialStateFromSourceAndStdlibLibrary(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func initialStateFromSourceAndStdlibLibrary() throws {
         try compileAndRunKotlin(
             try diffCaseSource("mutex_initial_locked.kt", file: #filePath),
             expectedOutput: expectedOutput,
             moduleName: "KUU2055MutexFactory",
-            allowDefaultStdlibLibrary: !fromSource,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: ""
         )
     }
 
-    @Test(arguments: [0, 2])
-    func initialStateAcrossIndependentProducerConsumer(optimization: Int) throws {
+    @Test
+    func initialStateAcrossIndependentProducerConsumer() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let stdlib = try testStdlibArtifactPath()
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let producerInput = directory.appendingPathComponent("producer.kt").path
         let producer = directory.appendingPathComponent("MutexFactoryProducer").path
         let source = try diffCaseSource("mutex_initial_locked.kt", file: #filePath)

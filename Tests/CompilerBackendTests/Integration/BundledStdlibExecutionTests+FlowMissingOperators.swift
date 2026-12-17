@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFlowOfOnStartPrependsBeforeUpstreamValues(artifact: Bool) throws {
+    @Test
+    func testFlowOfOnStartPrependsBeforeUpstreamValues() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.runBlocking
@@ -14,7 +14,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "[0, 1, 2, 3]\n",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

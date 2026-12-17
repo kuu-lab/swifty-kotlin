@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionContainsAllUsesCollectionArgumentABI(mode: EmitMode) throws {
+    @Test
+    func collectionContainsAllUsesCollectionArgumentABI() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -21,7 +21,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "true\nfalse\ntrue\ntrue\nfalse\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

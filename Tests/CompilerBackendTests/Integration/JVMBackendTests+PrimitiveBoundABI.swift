@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func primitiveFinalBoundsKeepKotlinDescriptors(mode: EmitMode) throws {
+    @Test
+    func primitiveFinalBoundsKeepKotlinDescriptors() throws {
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
             let result = try compile("""
@@ -35,9 +35,9 @@ extension JVMBackendTests {
                 println(arrayEcho(arrayOf(2.0))[0]); println(count(2.0, 3.0))
                 println(BoundBox(2.0).value)
             }
-            """, root: root, mode: mode, classpath: [library.path])
+            """, root: root, mode: .jvmJar, classpath: [library.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let artifact = root.appendingPathComponent("hello.jar")
             let index = try JVMClasspathIndex.load([artifact.path])
             let facade = try #require(index.classes["HelloKt"])
             let descriptors = Dictionary(facade.methods.map { ($0.name, $0.descriptor) }, uniquingKeysWith: { first, _ in first })

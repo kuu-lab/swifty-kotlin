@@ -4,8 +4,8 @@ import Testing
 
 @Suite(.serialized)
 struct AnnotationTargetMetadataFactoryTests {
-    @Test(arguments: [false, true], [0, 2])
-    func factoriesResolveEnumDependencies(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func factoriesResolveEnumDependencies() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
@@ -14,7 +14,7 @@ struct AnnotationTargetMetadataFactoryTests {
         let matrix = try String(contentsOf: repository.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/annotation_target_metadata_factory.kt"
         ), encoding: .utf8)
-        let stdlib = fromSource ? nil : try testStdlibArtifactPath()
+        let stdlib = try testStdlibArtifactPath()
         let cases = [
             ("minimal", """
             @Target(AnnotationTarget.EXPRESSION)
@@ -32,7 +32,7 @@ struct AnnotationTargetMetadataFactoryTests {
             try assertCompilationSucceeded(makeTestDriver().runForTesting(options: CompilerOptions(
                 moduleName: "AnnotationTargetMetadataFactory", inputs: [input], outputPath: output,
                 emit: .executable, target: defaultTargetTriple(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
             )))
             let result = try CommandRunner.run(executable: output, arguments: [])

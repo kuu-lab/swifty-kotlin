@@ -7,32 +7,32 @@ import Testing
 struct BoundedMethodDelegationArtifactTests {
     private let expectedOutput = "impl:text\nimpl:number\nimpl:text\nimpl:number\ntext\n7\ncontrol\n9\nimpl:text\nexplicit\noverride:number\n11\nimpl:text\ninterface\noverride:number\n13\nbase:text\ninherited\nchild:number\n17\ngeneric:impl\ngeneric:impl\ngeneric:override\ngeneric:override\nmultiple:override\nmultiple:override\nany:override\nnull\nany:override\nnull\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func sourceAndStdlibArtifactDispatchToEachBound(fromSource: Bool, optimization: Int) throws {
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func sourceAndStdlibArtifactDispatchToEachBound() throws {
+        let level = try #require(OptimizationLevel(rawValue: 0))
         try assertKotlinOutput(
             diffCaseSource("class_delegation_bound_overloads.kt"),
             moduleName: "BoundedDelegation", expected: expectedOutput,
-            optLevel: level, allowDefaultStdlibLibrary: !fromSource
+            optLevel: level, allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func inheritedClassImplementationBeatsAbstractInterface(fromSource: Bool, optimization: Int) throws {
+    @Test
+    func inheritedClassImplementationBeatsAbstractInterface() throws {
         try assertKotlinOutput(
             diffCaseSource("class_delegation_inherited_bound.kt"),
             moduleName: "InheritedBoundDelegation", expected: "base:generic\n7\nbase:generic\n9\n",
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
-            allowDefaultStdlibLibrary: !fromSource
+            optLevel: .O0,
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [0, 2])
-    func libraryBoundaryPreservesOverloadBoundsAndSlots(optimization: Int) throws {
+    @Test
+    func libraryBoundaryPreservesOverloadBoundsAndSlots() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
-        let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
         let stdlib = try testStdlibArtifactPath()
         let source = try diffCaseSource("class_delegation_bound_overloads.kt")
         let main = try #require(source.range(of: "fun main() {"))

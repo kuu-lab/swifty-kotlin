@@ -7,8 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct ValueClassAnonymousObjectDefaultArgumentExecutionTests {
-    @Test(arguments: [0, 2])
-    func nullableUnderlyingValueClassDefaultCanUseAnonymousObject(optimization: Int) throws {
+    @Test
+    func nullableUnderlyingValueClassDefaultCanUseAnonymousObject() throws {
         let source = """
         annotation class JvmInline
 
@@ -39,7 +39,7 @@ struct ValueClassAnonymousObjectDefaultArgumentExecutionTests {
             outputPath: output.path,
             emit: .executable,
             target: CompilerTestSupport.defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         )

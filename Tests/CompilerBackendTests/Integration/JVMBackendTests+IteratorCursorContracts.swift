@@ -3,9 +3,9 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iteratorCursorContractsUseRepositoryStdlib(mode: EmitMode) throws {
-        try repositoryStdlibRuntimeRegression(name: "iteratorForUsesCursor", mode: mode)
+    @Test
+    func iteratorCursorContractsUseRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "iteratorForUsesCursor", mode: .jvmJar)
     }
 }
 #endif

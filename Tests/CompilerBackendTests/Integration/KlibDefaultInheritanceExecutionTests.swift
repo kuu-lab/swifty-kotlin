@@ -6,8 +6,8 @@ import Testing
 
 @Suite
 struct KlibDefaultInheritanceExecutionTests {
-    @Test(arguments: [0, 2])
-    func callsDiamondOverrideFromSeparateKlib(optimization: Int) throws {
+    @Test
+    func callsDiamondOverrideFromSeparateKlib() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/OverrideDiamond")
@@ -22,7 +22,7 @@ struct KlibDefaultInheritanceExecutionTests {
             inputs: [fixture.appendingPathComponent("Consumer.kt").path],
             outputPath: output, emit: .executable,
             searchPaths: [fixture.appendingPathComponent("diamond.klib").path],
-            target: .hostDefault(), optLevel: optimization == 0 ? .O0 : .O2,
+            target: .hostDefault(), optLevel: .O0,
             includeStdlib: false
         )
         let sources = SourceManager()

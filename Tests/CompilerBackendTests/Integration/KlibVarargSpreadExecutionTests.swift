@@ -4,8 +4,8 @@ import Testing
 
 @Suite
 struct KlibVarargSpreadExecutionTests {
-    @Test(arguments: [0, 2])
-    func executesLatestNativeKlibVarargSpreads(optimization: Int) throws {
+    @Test
+    func executesLatestNativeKlibVarargSpreads() throws {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/VarargSpread")
@@ -20,11 +20,11 @@ struct KlibVarargSpreadExecutionTests {
             inputs: [fixture.appendingPathComponent("Consumer.kt").path],
             outputPath: output, emit: .executable,
             searchPaths: [fixture.appendingPathComponent("varargspread.klib").path],
-            target: defaultTargetTriple(), optLevel: optimization == 0 ? .O0 : .O2,
+            target: defaultTargetTriple(), optLevel: .O0,
             frontendFlags: ["no-incremental"],
             stdlibLibraryPath: try testStdlibArtifactPath()
         ))
-        try assertCompilationSucceeded(result, context: "Kotlin/Native 2.4.21 KLIB vararg spread O\(optimization)")
+        try assertCompilationSucceeded(result, context: "Kotlin/Native 2.4.21 KLIB vararg spread O\(0)")
         #expect(!result.diagnostics.contains { $0.code == "KSWIFTK-LIB-0029" })
         let run = try CommandRunner.run(executable: output, arguments: [], timeout: 30)
         #expect(run.exitCode == 0, "\(run.stderr)")

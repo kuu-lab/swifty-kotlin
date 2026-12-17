@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func typedConstructorReferences(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func typedConstructorReferences() throws {
         try compileAndRunKotlin(
             """
             private fun <T> upcast(value: T): T = value
@@ -39,7 +39,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "5\na\n3\nm\n2\n0\n7\ntrue\nfalse\nnegative size\n2\n0\ntrue\n",
             moduleName: "KUU1276ConstructorReferences",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

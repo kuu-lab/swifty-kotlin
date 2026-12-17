@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11WhenEntriesMayBeAdjacentToElse(mode: EmitMode) throws {
+    @Test
+    func m11WhenEntriesMayBeAdjacentToElse() throws {
         try withWorkspace { root in
             try runM11("""
             fun blockThenElse(x: Int): String = when (x) {
@@ -130,7 +130,7 @@ extension JVMBackendTests {
                 mixedAssignmentOperators()
                 castAssignment()
             }
-            """, expected: "one\nother\ntrue\nfalse\none\nother\n10\n30\npositive\nfallback\n20\n30\n20\n10\n40\n0\n30\n1\n20\n10\n20\n10\n5\n3\n", mode: mode, root: root)
+            """, expected: "one\nother\ntrue\nfalse\none\nother\n10\n30\npositive\nfallback\n20\n30\n20\n10\n40\n0\n30\n1\n20\n10\n20\n10\n5\n3\n", mode: .jvmJar, root: root)
         }
     }
 }

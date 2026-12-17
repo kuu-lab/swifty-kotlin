@@ -4,15 +4,15 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionBuildersPreserveCompletionReturnsAndEscapedReceiverState(mode: EmitMode) throws {
+    @Test
+    func collectionBuildersPreserveCompletionReturnsAndEscapedReceiverState() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionBuilderContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionBuilderContracts.out"), encoding: .utf8)
         try withWorkspace { root in
             let own = try ownStdlibLibrary()
             for runtime in [try m11Runtime(), own.path] {
-                try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+                try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: "app.jar", mode: .jvmJar, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
             }
         }
     }

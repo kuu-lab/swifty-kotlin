@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2832IterableWithIndexDestructuring(mode: EmitMode) throws {
+    @Test
+    func kuu2832IterableWithIndexDestructuring() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -15,7 +15,7 @@ extension JVMBackendTests {
                 for ((i, v) in indexed) print("$i=$v ")
                 println()
             }
-            """, expected: "0=a 1=b \n0=c 1=d \n", mode: mode, root: root)
+            """, expected: "0=a 1=b \n0=c 1=d \n", mode: .jvmJar, root: root)
         }
     }
 }

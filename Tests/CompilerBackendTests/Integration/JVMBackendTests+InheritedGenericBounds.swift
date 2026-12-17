@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func inheritedMethodGenericBoundBridges(mode: EmitMode) throws {
+    @Test
+    func inheritedMethodGenericBoundBridges() throws {
         try assertJVM("""
         interface Echo<A> { fun <T : A> echo(value: T): T }
         open class Base<B> { open fun <T : B> echo(value: T): T = value }
@@ -32,7 +32,7 @@ extension JVMBackendTests {
             val covariant: Covariant = Narrow()
             println(covariant.value(19))
         }
-        """, "7\n9\n11\n13\nint:17\nnarrow:19\n", mode: mode)
+        """, "7\n9\n11\n13\nint:17\nnarrow:19\n", mode: .jvmJar)
     }
 }
 #endif

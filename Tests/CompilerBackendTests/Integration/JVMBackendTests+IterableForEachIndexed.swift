@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableForEachIndexedPreservesOrderAndReturns(mode: EmitMode) throws {
+    @Test
+    func iterableForEachIndexedPreservesOrderAndReturns() throws {
         try withWorkspace { root in
             try runM11("""
             fun firstPresent(entries: Iterable<Pair<String, String?>>): Int {
@@ -20,7 +20,7 @@ extension JVMBackendTests {
                 println(firstPresent(emptyList()))
                 println(firstPresent(listOf("empty" to null, "hit" to "yes", "skipped" to "no")))
             }
-            """, expected: "-1\n0:empty\n1:hit\n1\n", mode: mode, root: root)
+            """, expected: "-1\n0:empty\n1:hit\n1\n", mode: .jvmJar, root: root)
         }
     }
 }

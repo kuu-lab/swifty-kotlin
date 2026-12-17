@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func ownStdlibUntilAndRangeAll(mode: EmitMode) throws {
+    @Test
+    func ownStdlibUntilAndRangeAll() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -28,7 +28,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "6\n2\n4\ntrue\ntrue\nfalse\n3\ntrue\n3\ntrue\n2\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

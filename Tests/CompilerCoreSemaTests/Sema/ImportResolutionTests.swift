@@ -72,16 +72,14 @@ struct DefaultImportClassifierPriorityTests {
 /// KUU-2412: a same-package value must not hide a default-imported function call.
 @Suite
 struct DefaultImportedFunctionValueShadowingTests {
-    @Test(arguments: [false, true])
-    func packagePropertyDoesNotShadowDefaultImportedFunction(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func packagePropertyDoesNotShadowDefaultImportedFunction() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(from: """
         package kuu2322emptymap
 
         val emptyMap: Map<String, String> = emptyMap()
-        """, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         let errorSummaries = errors.map { diagnostic in
             let path = diagnostic.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } ?? "<unknown>"

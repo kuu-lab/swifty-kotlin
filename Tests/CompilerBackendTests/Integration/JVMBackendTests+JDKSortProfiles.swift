@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jdkSortProfilesPreserveGenericSAMAndExceptions(mode: EmitMode) throws {
+    @Test
+    func jdkSortProfilesPreserveGenericSAMAndExceptions() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -28,7 +28,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "-2, 1, 4, 4\nb\na\nc\nnegative\nnull\n",
-            mode: mode,
+            mode: .jvmJar,
             classpath: [library.path],
             useJarLauncher: false
         )

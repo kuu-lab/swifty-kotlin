@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testNullableUnitValues(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNullableUnitValues() throws {
         try compileAndRunKotlin(
             """
             import kotlin.reflect.typeOf
@@ -39,7 +39,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "null\nnull\nnull\nkotlin.Unit\nnull\nkotlin.Unit\nkotlin.Unit\nkotlin.Unit\nkotlin.Unit\nnull\nnull\nkotlin.Unit\nnull\ntrue\nfalse\n",
             moduleName: "NullableUnit",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

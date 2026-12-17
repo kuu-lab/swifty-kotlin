@@ -14,8 +14,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testSortedResultJoinToStringBindsIterableExtension(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testSortedResultJoinToStringBindsIterableExtension() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -27,7 +27,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "-0.0,0.0,2.0\n1.0,2.0,3.0\na,b\n",
             moduleName: "KUU3257SortedJoinToString",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

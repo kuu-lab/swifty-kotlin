@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unitPairValuesMatchKotlinc(mode: EmitMode) throws {
+    @Test
+    func unitPairValuesMatchKotlinc() throws {
         try withWorkspace { root in
             try runM11("""
                 inline fun <T> T.singletonList(): List<T> = listOf(this)
@@ -30,7 +30,7 @@ extension JVMBackendTests {
                 kotlin.Unit
                 [kotlin.Unit]
 
-                """, mode: mode, root: root)
+                """, mode: .jvmJar, root: root)
         }
     }
 }

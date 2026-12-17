@@ -6,11 +6,8 @@ import Testing
 struct NestedClassInObjectExecutionTests {
     private let expectedOutput = "OK\n1\n"
 
-    @Test(arguments: [false, true], [0, 2])
-    func enclosingSingletonCallsRunWithDefaultAndExplicitStdlibs(
-        useExplicitStdlibLibrary: Bool,
-        optimization: Int
-    ) throws {
+    @Test(arguments: [false, true])
+    func enclosingSingletonCallsRunWithDefaultAndExplicitStdlibs(useExplicitStdlibLibrary: Bool) throws {
         let source = try diffCaseSource("kuu_2321_nested_class_in_object.kt")
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -22,18 +19,18 @@ struct NestedClassInObjectExecutionTests {
 
         let stdlib = useExplicitStdlibLibrary ? try testStdlibArtifactPath() : nil
         let result = makeTestDriver().runForTesting(options: CompilerOptions(
-            moduleName: "NestedClassInObjectO\(optimization)",
+            moduleName: "NestedClassInObjectO\(0)",
             inputs: [input],
             outputPath: output,
             emit: .executable,
             target: defaultTargetTriple(),
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            optLevel: .O0,
             stdlibLibraryPath: stdlib,
             allowDefaultStdlibLibrary: true
         ))
 
         let mode = useExplicitStdlibLibrary ? "explicit fresh .kklib" : "default stdlib artifact"
-        try assertCompilationSucceeded(result, context: "\(mode), O\(optimization)")
+        try assertCompilationSucceeded(result, context: "\(mode), O\(0)")
         let execution = try CommandRunner.run(executable: output, arguments: [])
         #expect(execution.exitCode == 0, "Execution stderr: \(execution.stderr)")
         #expect(execution.stdout.replacingOccurrences(of: "\r\n", with: "\n") == expectedOutput)

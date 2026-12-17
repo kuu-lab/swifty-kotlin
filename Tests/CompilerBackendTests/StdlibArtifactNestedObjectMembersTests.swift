@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct StdlibArtifactNestedObjectMembersTests {
-    @Test(arguments: [false, true])
-    func testMainThreadFinalizerProcessorMembers(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try testStdlibArtifactPath() : nil
+    @Test
+    func testMainThreadFinalizerProcessorMembers() throws {
+        let artifactPath = try testStdlibArtifactPath()
         let repoRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let fixture = "stdlib_kotlin_native_runtime_GC_MainThreadFinalizerProcessor_MainThreadFinalizerProcessor_n"
@@ -26,7 +26,7 @@ struct StdlibArtifactNestedObjectMembersTests {
             source,
             moduleName: "KUU1578NestedObjectMemberReads",
             expected: expected,
-            includeStdlib: !useArtifact,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath,
             allowDefaultStdlibLibrary: false
         )

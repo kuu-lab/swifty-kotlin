@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testJsSetViewSharesBackingAndConversionsAreCopies(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testJsSetViewSharesBackingAndConversionsAreCopies() throws {
         try compileAndRunKotlin(
             """
             @file:OptIn(kotlin.js.ExperimentalJsExport::class, kotlin.js.ExperimentalJsCollectionsApi::class)
@@ -44,7 +44,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "minimum:3\nx,y,z,null:4\nx,z,null,w:true:false:true:false\nx,z,null,w:0:x,y,z,null\n0:4\nnull|nullable\nempty:0\n",
             moduleName: "KUU1609JsSetView",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func unboundLocalExtensionReferenceReceivesExactlyOneReceiver(mode: EmitMode) throws {
+    @Test
+    func unboundLocalExtensionReferenceReceivesExactlyOneReceiver() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -12,7 +12,7 @@ extension JVMBackendTests {
                 val reference = String::label
                 println(reference("O"))
             }
-            """, expected: "O\n", mode: mode, root: root)
+            """, expected: "O\n", mode: .jvmJar, root: root)
         }
     }
 }

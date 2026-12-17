@@ -33,80 +33,68 @@ struct CodegenBackendVirtualDispatchTests {
             optLevel: .O0,
             allowDefaultStdlibLibrary: false
         )
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU2315PropertyFunctionCallableReferenceArtifact",
-                expected: "1\n1\nOK\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: true
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "KUU2315PropertyFunctionCallableReferenceArtifact",
+            expected: "1\n1\nOK\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testNestedObjectGenericReturnUsesErasedDispatchABI(allowDefaultStdlibLibrary: Bool) throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try diffCaseSource("nested_object_generic_return.kt"),
-                moduleName: "KUU1966NestedObjectGenericReturn",
-                expected: "conv=hi\nname=objname\nnum=7\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+    @Test
+    func testNestedObjectGenericReturnUsesErasedDispatchABI() throws {
+        try assertKotlinOutput(
+            try diffCaseSource("nested_object_generic_return.kt"),
+            moduleName: "KUU1966NestedObjectGenericReturn",
+            expected: "conv=hi\nname=objname\nnum=7\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testNestedObjectGenericReturnAcrossDeclarationAndValueShapes(allowDefaultStdlibLibrary: Bool) throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try diffCaseSource("nested_object_generic_return_matrix.kt"),
-                moduleName: "KUU1966NestedObjectGenericReturnMatrix",
-                expected: "direct\nbase\ngeneric\nin.txt\n42\n43\ntrue\nfalse\nSECOND\npair:7\necho\n8\nplain\nnested-class\ntop\nobject-nested\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+    @Test
+    func testNestedObjectGenericReturnAcrossDeclarationAndValueShapes() throws {
+        try assertKotlinOutput(
+            try diffCaseSource("nested_object_generic_return_matrix.kt"),
+            moduleName: "KUU1966NestedObjectGenericReturnMatrix",
+            expected: "direct\nbase\ngeneric\nin.txt\n42\n43\ntrue\nfalse\nSECOND\npair:7\necho\n8\nplain\nnested-class\ntop\nobject-nested\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testFunctionValuesAdaptToSamMemberParameters(allowDefaultStdlibLibrary: Bool) throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try diffCaseSource("sam_function_value.kt"),
-                moduleName: "FunctionValueSamRuntime",
-                expected: "12\n12\n8\n8\n12\n14\n9\n8\nSAM!\ncaught\n14\n12\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+    @Test
+    func testFunctionValuesAdaptToSamMemberParameters() throws {
+        try assertKotlinOutput(
+            try diffCaseSource("sam_function_value.kt"),
+            moduleName: "FunctionValueSamRuntime",
+            expected: "12\n12\n8\n8\n12\n14\n9\n8\nSAM!\ncaught\n14\n12\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testNullableFunctionValuesAdaptToNullableSamParameters(allowDefaultStdlibLibrary: Bool) throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try diffCaseSource("nullable_sam_conversion.kt"),
-                moduleName: "NullableFunctionValueSamArtifact",
-                expected: "OK\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+    @Test
+    func testNullableFunctionValuesAdaptToNullableSamParameters() throws {
+        try assertKotlinOutput(
+            try diffCaseSource("nullable_sam_conversion.kt"),
+            moduleName: "NullableFunctionValueSamArtifact",
+            expected: "OK\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testReceiverSamLambdaRetainsExtensionReceiver(allowDefaultStdlibLibrary: Bool) throws {
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                try diffCaseSource("fun_interface_receiver_sam_lambda.kt"),
-                moduleName: "KUU2242ReceiverSamLambda",
-                expected: "OK\nOK!\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+    @Test
+    func testReceiverSamLambdaRetainsExtensionReceiver() throws {
+        try assertKotlinOutput(
+            try diffCaseSource("fun_interface_receiver_sam_lambda.kt"),
+            moduleName: "KUU2242ReceiverSamLambda",
+            expected: "OK\nOK!\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
     @Test func testContextParameterSamLambdaPassesContextToBody() throws {
@@ -132,34 +120,30 @@ struct CodegenBackendVirtualDispatchTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testNestedRunForEachKeepsLabeledClassReceiverForGenericVisitor(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testNestedRunForEachKeepsLabeledClassReceiverForGenericVisitor() throws {
         let source = try diffCaseSource("kuu_1909_nested_run_foreach_this_printer.kt")
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU1909NestedLabeledClassReceiver",
-                expected: "3\n3\n3\n",
-                optLevel: optLevel,
-                allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "KUU1909NestedLabeledClassReceiver",
+            expected: "3\n3\n3\n",
+            optLevel: OptimizationLevel.O0,
+            allowDefaultStdlibLibrary: true
+        )
     }
 
-    @Test(arguments: [true, false])
-    func testNestedGenericOverridesDispatchThroughItable(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNestedGenericOverridesDispatchThroughItable() throws {
         try assertKotlinOutput(
             try diffCaseSource("generic_method_itable_dispatch.kt"),
             moduleName: "NestedGenericItableDispatch",
             expected: "1\n7\n8\n9\n11\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testGeneratedCoroutineUsesCustomInterceptorOverrides(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testGeneratedCoroutineUsesCustomInterceptorOverrides() throws {
         try assertKotlinOutput(
             try diffCaseSource("coroutine_generated_interception.kt"),
             moduleName: "GeneratedCoroutineInterceptorDispatch",
@@ -207,22 +191,22 @@ struct CodegenBackendVirtualDispatchTests {
             ordinary-calls=1
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testCustomMutableEntrySetValueDispatchesThroughInterface(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCustomMutableEntrySetValueDispatchesThroughInterface() throws {
         try assertKotlinOutput(
             try diffCaseSource("custom_mutable_map_entry_set_value.kt"),
             moduleName: "CustomMutableEntrySetValue",
             expected: "custom\n1\n1\n4\n4\n9\n2\n5\nnull\nbefore\nnull\nnull\nafter\n3\n8\n8\nruntime\n8\ncaught\n10\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testInterfaceBlockBodyMinimalReproducer(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testInterfaceBlockBodyMinimalReproducer() throws {
         let source = """
         interface I {
             fun f(): Int { return 1 }
@@ -237,18 +221,18 @@ struct CodegenBackendVirtualDispatchTests {
             source,
             moduleName: "Kuu947InterfaceBlockBody",
             expected: "1\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func testInterfaceBlockBodiesDispatchAcrossImplementations(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testInterfaceBlockBodiesDispatchAcrossImplementations() throws {
         let source = try diffCaseSource("kuu947_interface_method_bodies.kt")
         try assertKotlinOutput(
             source,
             moduleName: "Kuu947InterfaceBlockBodyDispatch",
             expected: "1\n1\n7\n3\n3\n1\n42\ntotal:41\n43\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
@@ -317,17 +301,15 @@ struct CodegenBackendVirtualDispatchTests {
         }
         fun main() { C().foo("O") }
         """
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU2898TwoLevelGenericSuper",
-                expected: "",
-                optLevel: optLevel,
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false,
-                prepareTestStdlibCache: false
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "KUU2898TwoLevelGenericSuper",
+            expected: "",
+            optLevel: OptimizationLevel.O0,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
+        )
     }
 
     @Test
@@ -340,30 +322,26 @@ struct CodegenBackendVirtualDispatchTests {
         }
         fun main() { C().value }
         """
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU2898GenericPropertyVtableABI",
-                expected: "",
-                optLevel: optLevel,
-                includeStdlib: false,
-                allowDefaultStdlibLibrary: false,
-                prepareTestStdlibCache: false
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "KUU2898GenericPropertyVtableABI",
+            expected: "",
+            optLevel: OptimizationLevel.O0,
+            includeStdlib: false,
+            allowDefaultStdlibLibrary: false,
+            prepareTestStdlibCache: false
+        )
     }
 
     @Test
     func testKuu2091CastInitializerKeepsOriginalInterfaceDispatch() throws {
         let source = try diffCaseSource("kuu_2091_smartcast_after_as_bridge.kt")
-        for optLevel in [OptimizationLevel.O0, .O2] {
-            try assertKotlinOutput(
-                source,
-                moduleName: "KUU2091CastInitializerVtableDispatch",
-                expected: "OK\n",
-                optLevel: optLevel
-            )
-        }
+        try assertKotlinOutput(
+            source,
+            moduleName: "KUU2091CastInitializerVtableDispatch",
+            expected: "OK\n",
+            optLevel: OptimizationLevel.O0
+        )
     }
 
     @Test

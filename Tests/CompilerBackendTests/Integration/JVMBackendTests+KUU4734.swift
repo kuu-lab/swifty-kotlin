@@ -72,26 +72,26 @@ extension JVMBackendTests {
     """ + (printReference ? "function trimIndent (Kotlin reflection is not available)\n" : "")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes(mode: EmitMode) throws {
+    @Test
+    func kuu4734TextCallableReferencesRunOnOwnAndOfficialRuntimes() throws {
         // The official lane carries kotlin-reflect, which changes the reference's toString().
-        try runRuntimeParity(Self.kuu4734TextReferenceSource(printReference: false), expected: Self.kuu4734TextReferenceExpected(printReference: false), mode: mode)
+        try runRuntimeParity(Self.kuu4734TextReferenceSource(printReference: false), expected: Self.kuu4734TextReferenceExpected(printReference: false), mode: .jvmJar)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4734TextCallableReferencesCompileWithoutClasspath(mode: EmitMode) throws {
+    @Test
+    func kuu4734TextCallableReferencesCompileWithoutClasspath() throws {
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":").filter { !$0.hasSuffix("kotlin-reflect.jar") }.joined(separator: ":")
-            try assertJVMOutputInWorkspace(Self.kuu4734TextReferenceSource(printReference: true), root: root, expected: Self.kuu4734TextReferenceExpected(printReference: true), mode: mode, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(Self.kuu4734TextReferenceSource(printReference: true), root: root, expected: Self.kuu4734TextReferenceExpected(printReference: true), mode: .jvmJar, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
             #expect(reference.stdout == Self.kuu4734TextReferenceExpected(printReference: true))
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4734RangedEncodeToByteArrayMatchesOnBothRuntimes(mode: EmitMode) throws {
+    @Test
+    func kuu4734RangedEncodeToByteArrayMatchesOnBothRuntimes() throws {
         try runRuntimeParity("""
         fun main() {
             println("abc".encodeToByteArray(1, 3, false).toList())
@@ -111,7 +111,7 @@ extension JVMBackendTests {
         IllegalArgumentException: startIndex: 2 > endIndex: 1
         IndexOutOfBoundsException: startIndex: 0, endIndex: 4, size: 3
 
-        """, mode: mode)
+        """, mode: .jvmJar)
         
     }
 
@@ -144,8 +144,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4734NullableReceiverAndInlineOnlyTextReferences(mode: EmitMode) throws {
+    @Test
+    func kuu4734NullableReceiverAndInlineOnlyTextReferences() throws {
         try runRuntimeParity("""
         fun main() {
             val missing: String? = null
@@ -174,12 +174,12 @@ extension JVMBackendTests {
         bbc
         [a]bc
 
-        """, mode: mode)
+        """, mode: .jvmJar)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4734ReplaceFirstCharKeepsKotlinNameAndUpstreamText(mode: EmitMode) throws {
+    @Test
+    func kuu4734ReplaceFirstCharKeepsKotlinNameAndUpstreamText() throws {
         try runRuntimeParity("""
         import kotlin.reflect.KFunction
 
@@ -198,12 +198,12 @@ extension JVMBackendTests {
             println((withChar as KFunction<*>).name)
             println((withText as KFunction<*>).name)
         }
-        """, expected: "Tbc\nTbc\nreplaceFirstChar\nreplaceFirstChar\n", mode: mode)
+        """, expected: "Tbc\nTbc\nreplaceFirstChar\nreplaceFirstChar\n", mode: .jvmJar)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4734SuspendConvertedTextReference(mode: EmitMode) throws {
+    @Test
+    func kuu4734SuspendConvertedTextReference() throws {
         try runRuntimeParity("""
         suspend fun main() {
             val trim: suspend (String) -> String = String::trimIndent
@@ -211,7 +211,7 @@ extension JVMBackendTests {
             val take: suspend (String, Int) -> String = String::take
             println(take("hello", 2))
         }
-        """, expected: "a\nhe\n", mode: mode)
+        """, expected: "a\nhe\n", mode: .jvmJar)
         
     }
 

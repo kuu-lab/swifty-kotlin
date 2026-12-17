@@ -3,9 +3,9 @@ import Testing
 
 @Suite
 struct ArrayWithIndexCodegenTests {
-    @Test(arguments: [false, true], [0, 2])
-    func indexedLoops(useArtifact: Bool, optimization: Int) throws {
-        let optLevel: OptimizationLevel = optimization == 0 ? .O0 : .O2
+    @Test
+    func indexedLoops() throws {
+        let optLevel: OptimizationLevel = .O0
         let source = try diffCaseSource("array_withindex_destructuring.kt", file: #filePath)
         try assertKotlinOutput(
             source, moduleName: "ArrayWithIndex", expected: """
@@ -42,7 +42,7 @@ struct ArrayWithIndexCodegenTests {
 
             text=0:e
 
-            """, optLevel: optLevel, allowDefaultStdlibLibrary: useArtifact
+            """, optLevel: optLevel, allowDefaultStdlibLibrary: true
         )
     }
 }

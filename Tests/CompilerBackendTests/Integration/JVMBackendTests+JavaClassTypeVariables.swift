@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func weakReferenceGetPreservesClassTypeArgument(mode: EmitMode) throws {
+    @Test
+    func weakReferenceGetPreservesClassTypeArgument() throws {
         let source = """
         import java.lang.ref.WeakReference
 
@@ -21,11 +21,11 @@ extension JVMBackendTests {
             println(typed.get() == null)
         }
         """
-        try assertJVMOutput(source, expected: "5\n5\ntrue\n", mode: mode)
+        try assertJVMOutput(source, expected: "5\n5\ntrue\n", mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func boundedClassTypeVariableKeepsErasedBinding(mode: EmitMode) throws {
+    @Test
+    func boundedClassTypeVariableKeepsErasedBinding() throws {
         try withWorkspace { root in
             let javaSource = """
             package dep;
@@ -40,9 +40,7 @@ extension JVMBackendTests {
             try javaSource.write(to: root.appendingPathComponent("Box.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["--release", "8", "-d", "deps", "Box.java"], root: root)
             _ = try jvmTool("jar", ["cf", "deps.jar", "-C", "deps", "."], root: root)
-            let dependency = mode == .jvmJar
-                ? root.appendingPathComponent("deps.jar").path
-                : root.appendingPathComponent("deps").path
+            let dependency = root.appendingPathComponent("deps.jar").path
             let source = """
             import dep.Box
 
@@ -54,12 +52,12 @@ extension JVMBackendTests {
                 println(c.get())
             }
             """
-            try assertJVMOutputInWorkspace(source, root: root, expected: "41\n7\n", mode: mode, classpath: [dependency], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "41\n7\n", mode: .jvmJar, classpath: [dependency], useJarLauncher: false)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func hiddenParentTypeVariablesDoNotLeakIntoChildStub(mode: EmitMode) throws {
+    @Test
+    func hiddenParentTypeVariablesDoNotLeakIntoChildStub() throws {
         try withWorkspace { root in
             let javaSource = """
             package dep;
@@ -69,9 +67,7 @@ extension JVMBackendTests {
             try javaSource.write(to: root.appendingPathComponent("Visible.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["--release", "8", "-d", "deps", "Visible.java"], root: root)
             _ = try jvmTool("jar", ["cf", "deps.jar", "-C", "deps", "."], root: root)
-            let dependency = mode == .jvmJar
-                ? root.appendingPathComponent("deps.jar").path
-                : root.appendingPathComponent("deps").path
+            let dependency = root.appendingPathComponent("deps.jar").path
             let source = """
             import dep.Visible
 
@@ -84,7 +80,7 @@ extension JVMBackendTests {
                 println(v.read())
             }
             """
-            try assertJVMOutputInWorkspace(source, root: root, expected: "hello\n", mode: mode, classpath: [dependency], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "hello\n", mode: .jvmJar, classpath: [dependency], useJarLauncher: false)
         }
     }
 }

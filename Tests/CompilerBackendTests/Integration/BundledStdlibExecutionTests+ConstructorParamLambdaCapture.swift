@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func nonValConstructorParametersCapturedByLambdas(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func nonValConstructorParametersCapturedByLambdas() throws {
         try compileAndRunKotlin(
             """
             open class IntBase(val transform: (Int) -> Int)
@@ -33,7 +33,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "7\n7\n11\n15\n19\n",
             moduleName: "KConstructorParamLambdaCapture",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

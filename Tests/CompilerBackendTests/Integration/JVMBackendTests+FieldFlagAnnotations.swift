@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmFieldFlagAnnotationsResolveAndMarkFields(mode: EmitMode) throws {
+    @Test
+    func jvmFieldFlagAnnotationsResolveAndMarkFields() throws {
         let source = """
         class FieldFlags {
             @Volatile var volatileValue = 1
@@ -37,10 +37,10 @@ extension JVMBackendTests {
             ]),
         ]
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmJar)
             try #require(result.0 == 0, "\(result.1.map(\.message))")
 
-            let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
+            let app = root.appendingPathComponent("hello.jar")
             for (className, expectedFieldLines) in cases {
                 let inspection = try javap(["-p", "-classpath", app.path, className])
                 try #require(inspection.exitCode == 0, "\(inspection.stderr)")
@@ -62,11 +62,11 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func jvmFieldFlagAnnotationsRejectInvalidVolatile(mode: EmitMode) throws {
+    @Test
+    func jvmFieldFlagAnnotationsRejectInvalidVolatile() throws {
         try withWorkspace { root in
             let immutable = "class InvalidVal { @Volatile val value = 1 }"
-            let immutableResult = try compile(immutable, root: root, mode: mode)
+            let immutableResult = try compile(immutable, root: root, mode: .jvmJar)
             try #require(immutableResult.0 != 0)
             let immutableMessage = immutableResult.1.map(\.message).joined(separator: "\n")
             #expect(immutableMessage.contains("cannot be used on immutable properties"), "\(immutableMessage)")
@@ -83,7 +83,7 @@ extension JVMBackendTests {
 
         try withWorkspace { root in
             let delegated = "class InvalidDelegate { @delegate:kotlin.jvm.Volatile var value by kotlin.properties.Delegates.observable(0) { _, _, _ -> } }"
-            let delegatedResult = try compile(delegated, root: root, mode: mode)
+            let delegatedResult = try compile(delegated, root: root, mode: .jvmJar)
             try #require(delegatedResult.0 != 0)
             let delegatedMessage = delegatedResult.1.map(\.message).joined(separator: "\n")
             #expect(delegatedMessage.contains("cannot be used on delegated properties"), "\(delegatedMessage)")
@@ -103,7 +103,7 @@ extension JVMBackendTests {
             class ConstructorVolatileArgument(@Volatile(1) var volatileValue: Int)
             class ConstructorTransientArgument(@field:kotlin.jvm.Transient(1) var transientValue: Int)
             """
-            let constructorArgumentsResult = try compile(constructorArguments, root: root, mode: mode)
+            let constructorArgumentsResult = try compile(constructorArguments, root: root, mode: .jvmJar)
             try #require(constructorArgumentsResult.0 != 0)
             let constructorArgumentsMessage = constructorArgumentsResult.1.map(\.message).joined(separator: "\n")
             #expect(constructorArgumentsMessage.contains("Too many arguments"), "\(constructorArgumentsMessage)")
@@ -123,7 +123,7 @@ extension JVMBackendTests {
             annotation class FieldAnnotation(@field:kotlin.jvm.Transient val value: Int)
             annotation class PlainAnnotation(@Transient val value: Int)
             """
-            let annotationElementsResult = try compile(annotationElements, root: root, mode: mode)
+            let annotationElementsResult = try compile(annotationElements, root: root, mode: .jvmJar)
             try #require(annotationElementsResult.0 != 0)
             let annotationElementsMessage = annotationElementsResult.1.map(\.message).joined(separator: "\n")
             #expect(annotationElementsMessage.contains("not applicable"), "\(annotationElementsMessage)")

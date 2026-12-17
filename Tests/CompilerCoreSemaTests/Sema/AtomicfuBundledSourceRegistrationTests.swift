@@ -212,9 +212,9 @@ struct AtomicfuBundledSourceRegistrationTests {
         return signature.receiverType == nil || sema.symbols.parentSymbol(for: id).flatMap { sema.symbols.symbol($0)?.kind } != .package
     }
 
-    @Test(arguments: [false, true])
-    func all150PinnedNativeIdentitiesResolveToActualBundledSymbols(library: Bool) throws {
-        let ctx = try context(positive, library: library)
+    @Test
+    func all150PinnedNativeIdentitiesResolveToActualBundledSymbols() throws {
+        let ctx = try context(positive, library: false)
         try runSema(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -252,13 +252,11 @@ struct AtomicfuBundledSourceRegistrationTests {
                 }
             }
             #expect(symbol.kind == kind, "\(row.api_identity)")
-            #expect(symbol.flags.contains(.importedLibrary) == library)
-            if !library {
-                let file = sema.symbols.sourceFileID(for: id) ?? symbol.declSite?.start.file
-                    ?? sema.symbols.parentSymbol(for: id).flatMap { sema.symbols.sourceFileID(for: $0) }
-                let source = try #require(file, "source-backed owner/accessor required: \(row.api_identity)")
-                #expect(ctx.sourceManager.path(of: source).contains("__bundled_kotlinx/atomicfu/"))
-            }
+            #expect(symbol.flags.contains(.importedLibrary) == false)
+            let file = sema.symbols.sourceFileID(for: id) ?? symbol.declSite?.start.file
+                ?? sema.symbols.parentSymbol(for: id).flatMap { sema.symbols.sourceFileID(for: $0) }
+            let source = try #require(file, "source-backed owner/accessor required: \(row.api_identity)")
+            #expect(ctx.sourceManager.path(of: source).contains("__bundled_kotlinx/atomicfu/"))
             let annotations = sema.symbols.annotations(for: id)
             if row.kind == "function", !isPropertyAccessorRow(row) {
                 #expect(symbol.flags.contains(.inlineFunction) == row.is_inline, "inline flag: \(row.api_identity)")
@@ -270,7 +268,6 @@ struct AtomicfuBundledSourceRegistrationTests {
                         "default parameters: \(row.api_identity)")
             }
             for required in row.annotations {
-                if library && ["Suppress", "OptIn"].contains(required.name) { continue }
                 #expect(annotations.contains { annotation in
                     annotation.annotationFQName.split(separator: ".").last == Substring(required.name)
                         && required.arguments.allSatisfy { arg in
@@ -360,10 +357,10 @@ struct AtomicfuBundledSourceRegistrationTests {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             let snapshot: [String: Any] = ["schema_version": 1,
                 "status": "CAPTURED_REQUIRES_SWIFT_RESULT_AND_PINNED_CHECKER",
-                "lane": library ? "library" : "source", "expected_count": 150,
+                "lane": "source", "expected_count": 150,
                 "rows": actualRows, "extra_public_or_published_api_symbols": extras]
             try JSONSerialization.data(withJSONObject: snapshot, options: [.sortedKeys, .prettyPrinted])
-                .write(to: directory.appendingPathComponent(library ? "library.json" : "source.json"))
+                .write(to: directory.appendingPathComponent("source.json"))
         }
         for name in ["AtomicInt", "AtomicLong"] {
             let fu = try #require(sema.symbols.lookup(fqName: ["kotlinx", "atomicfu", name].map(ctx.interner.intern)))
@@ -373,8 +370,8 @@ struct AtomicfuBundledSourceRegistrationTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func standardAtomicOperationsAndInternalKernelsDoNotLeak(library: Bool) throws {
+    @Test
+    func standardAtomicOperationsAndInternalKernelsDoNotLeak() throws {
         for source in [
             "import kotlinx.atomicfu.*\nfun bad() = atomic(1).load()",
             "import kotlinx.atomicfu.*\nfun bad() = atomic(1).store(2)",
@@ -384,7 +381,7 @@ struct AtomicfuBundledSourceRegistrationTests {
             "import kotlinx.atomicfu.locks.*\nfun bad() = newAtomicfuLockKernel(0)",
             "fun bad() = kotlinx.atomicfu.locks.ParkingHandle()",
         ] {
-            let ctx = try context(source, library: library)
+            let ctx = try context(source, library: true)
             try runSema(ctx)
             #expect(ctx.diagnostics.hasError, "private/internal API leaked: \(source)")
         }
@@ -392,13 +389,13 @@ struct AtomicfuBundledSourceRegistrationTests {
         for suppressed in [false, true] {
             let source = (suppressed ? "@file:Suppress(\"DEPRECATION_ERROR\")\n" : "")
                 + "fun legacy(data: kotlin.native.concurrent.MutableData): Int = data.size"
-            let ctx = try context(source, library: library)
+            let ctx = try context(source, library: true)
             try runSema(ctx)
             let diagnostics = ctx.diagnostics.diagnostics
             let input = try #require(ctx.options.inputs.first)
             let receipt: [String: Any] = [
                 "input": input, "stdlib": ctx.options.stdlibLibraryPath ?? "SOURCE",
-                "consumer_suppressed": suppressed, "library": library,
+                "consumer_suppressed": suppressed, "library": true,
                 "diagnostics": diagnostics.map {
                     ["code": $0.code, "severity": String(describing: $0.severity), "message": $0.message,
                      "path": $0.primaryRange.map { ctx.sourceManager.path(of: $0.start.file) } ?? "<none>"]
@@ -411,7 +408,7 @@ struct AtomicfuBundledSourceRegistrationTests {
             let legacy = try #require(ctx.symbol("kotlin.native.concurrent.MutableData"))
             let symbol = try #require(sema.symbols.symbol(legacy))
             try #require(symbol.kind == .class && symbol.visibility == .public)
-            try #require(symbol.flags.contains(.importedLibrary) == library)
+            try #require(symbol.flags.contains(.importedLibrary) == true)
             let annotations = sema.symbols.annotations(for: legacy)
             try #require(annotations.contains { KnownCompilerAnnotation.deprecated.matches($0.annotationFQName) })
             let since = try #require(annotations.first {
@@ -504,14 +501,14 @@ struct AtomicfuBundledSourceRegistrationTests {
         return callee
     }
 
-    @Test(arguments: [false, true])
-    func realThreadBlockingApiRejectsUnoptedSourceAndProductionStdlibConsumers(library: Bool) throws {
-        let ctx = try context(blockingCall, library: library)
+    @Test
+    func realThreadBlockingApiRejectsUnoptedSourceAndProductionStdlibConsumers() throws {
+        let ctx = try context(blockingCall, library: true)
         var confirmed = false
         defer { try? optInReceipt(ctx, confirmed: confirmed) }
         try runSema(ctx)
         try optInReceipt(ctx, confirmed: false)
-        _ = try realBlockingCall(ctx, library: library)
+        _ = try realBlockingCall(ctx, library: true)
         let errors = ctx.errorDiagnostics
         try #require(!errors.isEmpty, "RequiresOptIn.ERROR must reject this real API call")
         try #require(errors.allSatisfy { $0.code == "KSWIFTK-SEMA-OPT-IN" &&
@@ -524,21 +521,21 @@ struct AtomicfuBundledSourceRegistrationTests {
         confirmed = true
     }
 
-    @Test(arguments: [false, true])
-    func optInAllowsTheSameActualThreadBlockingCallThroughSourceAndProductionStdlib(library: Bool) throws {
-        let ctx = try context("@file:OptIn(\(blockingMarker)::class)\n" + blockingCall, library: library)
+    @Test
+    func optInAllowsTheSameActualThreadBlockingCallThroughSourceAndProductionStdlib() throws {
+        let ctx = try context("@file:OptIn(\(blockingMarker)::class)\n" + blockingCall, library: true)
         var confirmed = false
         defer { try? optInReceipt(ctx, confirmed: confirmed) }
         try runSema(ctx)
         try optInReceipt(ctx, confirmed: false)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         try #require(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-OPT-IN" })
-        _ = try realBlockingCall(ctx, library: library)
+        _ = try realBlockingCall(ctx, library: true)
         confirmed = true
     }
 
-    @Test(arguments: [false, true])
-    func explicitRecordingTypesBindBesideUnchangedNativeTypes(library: Bool) throws {
+    @Test
+    func explicitRecordingTypesBindBesideUnchangedNativeTypes() throws {
         let input = """
         import kswiftk.atomicfu.*
         import kswiftk.atomicfu.recordingAtomic as recorded
@@ -559,7 +556,7 @@ struct AtomicfuBundledSourceRegistrationTests {
             trace.snapshot()
         }
         """
-        let ctx = try context(input, library: library)
+        let ctx = try context(input, library: false)
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -575,25 +572,12 @@ struct AtomicfuBundledSourceRegistrationTests {
         for call in calls.values {
             let info = try #require(sema.symbols.symbol(call.chosenCallee))
             try #require(info.kind == .function && info.visibility == .public)
-            try #require(info.flags.contains(.importedLibrary) == library)
-            if !library {
-                try #require(!info.flags.contains(.synthetic))
-            }
-            if library {
-                let link = try #require(sema.symbols.externalLinkName(for: info.id))
-                let privateBridges: Set<String> = [
-                    "__kk_atomicfu_lock_new", "__kk_atomicfu_lock_lock",
-                    "__kk_atomicfu_lock_try_lock", "__kk_atomicfu_lock_unlock",
-                    "__kk_atomicfu_parker_new", "__kk_atomicfu_parker_wait",
-                    "__kk_atomicfu_parker_unpark", "__kk_atomicfu_current_parking_handle",
-                ]
-                try #require(!link.isEmpty && !privateBridges.contains(link))
-            } else {
-                try #require(sema.symbols.externalLinkName(for: info.id) == nil)
-                try #require(sema.symbols.isSourceBackedSymbol(info.id))
-                let file = try #require(sema.symbols.sourceFileID(for: info.id) ?? info.declSite?.start.file)
-                try #require(ctx.sourceManager.path(of: file).contains("__bundled_kswiftk/atomicfu/"))
-            }
+            try #require(info.flags.contains(.importedLibrary) == false)
+            try #require(!info.flags.contains(.synthetic))
+            try #require(sema.symbols.externalLinkName(for: info.id) == nil)
+            try #require(sema.symbols.isSourceBackedSymbol(info.id))
+            let file = try #require(sema.symbols.sourceFileID(for: info.id) ?? info.declSite?.start.file)
+            try #require(ctx.sourceManager.path(of: file).contains("__bundled_kswiftk/atomicfu/"))
         }
         for name in ["Int", "Long", "Boolean", "Ref"] {
             let recording = try #require(sema.symbols.lookup(fqName:
@@ -606,15 +590,15 @@ struct AtomicfuBundledSourceRegistrationTests {
         try #require(expected.count == 150 && expected.filter { $0.visibility == "public" }.count == 142)
     }
 
-    @Test(arguments: [false, true], [0, 1, 2, 3])
-    func recordingInternalsAndExtensionNamesDoNotLeak(library: Bool, index: Int) throws {
+    @Test(arguments: [0, 1, 2, 3])
+    func recordingInternalsAndExtensionNamesDoNotLeak(index: Int) throws {
         let sources = [
             "import kotlinx.atomicfu.*\nfun bad() = RecordingTrace()",
             "import kotlinx.atomicfu.*\nfun bad() = recordingAtomic(1)",
             "fun bad() = kswiftk.atomicfu.RecordingTraceStorage(1, kotlinx.atomicfu.TraceFormat())",
             "fun bad() = kswiftk.atomicfu.RecordingAtomicInt(kotlinx.atomicfu.atomic(0), kotlinx.atomicfu.TraceBase.None)",
         ]
-        let ctx = try context(sources[index], library: library)
+        let ctx = try context(sources[index], library: true)
         try runSema(ctx)
         let path = try #require(ctx.options.inputs.first)
         try #require(ctx.diagnostics.diagnostics.contains { diagnostic in

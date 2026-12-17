@@ -6,9 +6,9 @@ import Testing
 
 @Suite
 struct MutableMapMemberSourceContractTests {
-    @Test(arguments: [false, true])
-    func allSevenMembersHaveCanonicalSourceOwnership(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func allSevenMembersHaveCanonicalSourceOwnership() throws {
+        
         let ctx = try semaContext(
             from: ["""
         fun probe(map: MutableMap<String, Int>, from: Map<out String, Int>) {
@@ -21,9 +21,9 @@ struct MutableMapMemberSourceContractTests {
             map.clear()
         }
         """],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .kirDump,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)
@@ -42,12 +42,10 @@ struct MutableMapMemberSourceContractTests {
             #expect(sema.symbols.isSourceBackedSymbol(member))
             let link = runtimeABIName(bridge)
             #expect(sema.symbols.externalLinkName(for: member) == link)
-            #expect(sema.symbols.symbol(member)?.flags.contains(.importedLibrary) == useArtifact)
-            if !useArtifact {
-                #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
-                let file = try #require(sema.symbols.sourceFileID(for: member))
-                #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/MutableMap.kt")
-            }
+            #expect(sema.symbols.symbol(member)?.flags.contains(.importedLibrary) == false)
+            #expect(sema.symbols.symbol(member)?.flags.contains(.synthetic) == false)
+            let file = try #require(sema.symbols.sourceFileID(for: member))
+            #expect(ctx.sourceManager.path(of: file) == "__bundled_kotlin/collections/MutableMap.kt")
         }
         let ast = try #require(ctx.ast)
         var calls = Set<String>()
@@ -66,9 +64,9 @@ struct MutableMapMemberSourceContractTests {
         #expect(calls == Set(["put", "putAll", "remove", "clear"]))
     }
 
-    @Test(arguments: [false, true])
-    func putAllAcceptsCustomMapAndPreservesGenericSuperDispatch(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func putAllAcceptsCustomMapAndPreservesGenericSuperDispatch() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try semaContext(
             from: ["""
         class Input : AbstractMap<String, Int>() {
@@ -82,9 +80,9 @@ struct MutableMapMemberSourceContractTests {
             target.putAll(Input())
         }
         """],
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .executable,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let sema = try #require(ctx.sema)

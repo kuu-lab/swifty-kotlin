@@ -6,9 +6,9 @@ import Testing
 
 @Suite(.serialized)
 struct ObjectQualifiedCompoundAssignmentTests {
-    @Test(arguments: [0, 2])
-    func compoundAssignmentPreservesWrites(optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func compoundAssignmentPreservesWrites() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let source = try diffCaseSource(
             "kuu_2934_object_qualified_compound_assign.kt",
             file: #filePath

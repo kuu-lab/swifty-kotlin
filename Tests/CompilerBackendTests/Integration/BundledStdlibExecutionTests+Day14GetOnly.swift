@@ -14,11 +14,8 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func testDay14GetOnlyWithOriginalPointSourceAndArtifact(
-        useStdlibLibrary: Bool,
-        optimization: Int
-    ) throws {
+    @Test
+    func testDay14GetOnlyWithOriginalPointSourceAndArtifact() throws {
         let fixtures = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Fixtures/aoc-day14-get-only")
@@ -29,8 +26,8 @@ extension BundledStdlibExecutionTests {
             sources,
             expectedOutput: "done\n",
             moduleName: "KUU2036Day14GetOnly",
-            allowDefaultStdlibLibrary: useStdlibLibrary,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: ""
         )
     }

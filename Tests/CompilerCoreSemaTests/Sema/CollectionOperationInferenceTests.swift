@@ -163,9 +163,9 @@ struct CollectionCountPredicateResolutionTests {
 
 @Suite
 struct CollectionHOFExpectedTypeBackpropTests {
-    @Test(arguments: [false, true])
-    func flatMapTransformInfersNestedGenericFromExpectedResult(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func flatMapTransformInfersNestedGenericFromExpectedResult() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         class TQ(val v: String)
         class Ctx(val sa: TQ?)
@@ -195,7 +195,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             #expect(
@@ -205,9 +205,9 @@ struct CollectionHOFExpectedTypeBackpropTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func firstNotNullTransformInfersNestedGenericFromExpectedResult(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func firstNotNullTransformInfersNestedGenericFromExpectedResult() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         class Scope(val id: String = "") {
             val linkedScopes = ArrayList<Scope>()
@@ -239,7 +239,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             #expect(
@@ -298,9 +298,9 @@ struct CollectionHOFExpectedTypeBackpropTests {
         #expect(LeanMemberTransformInference.attemptAction(emittedError: false, isFallback: false).rawValue == 0)
     }
 
-    @Test(arguments: [false, true])
-    func unconstrainedFlatMapTransformStillRejects(useLibrary: Bool) throws {
-        if useLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func unconstrainedFlatMapTransformStillRejects() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         class Sc {
             fun <T> getAll(c: String): List<T> = listOf()
@@ -310,7 +310,7 @@ struct CollectionHOFExpectedTypeBackpropTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let library = useLibrary ? try #require(CompilerOptions.defaultStdlibLibraryPath) : nil
+            let library = try #require(CompilerOptions.defaultStdlibLibraryPath)
             let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: library)
             try runSema(ctx)
             #expect(

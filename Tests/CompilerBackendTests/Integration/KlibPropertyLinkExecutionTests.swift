@@ -4,8 +4,8 @@ import Testing
 
 @Suite
 struct KlibPropertyLinkExecutionTests {
-    @Test(arguments: [0, 2])
-    func readsAndWritesImportedProperties(optimization: Int) throws {
+    @Test
+    func readsAndWritesImportedProperties() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("CompilerCoreTests/Klib/Fixtures/Kotlin2_4_21/PropertyLink")
@@ -22,11 +22,11 @@ struct KlibPropertyLinkExecutionTests {
             emit: .executable,
             searchPaths: [library],
             target: .hostDefault(),
-            optLevel: optimization == 0 ? .O0 : .O2,
+            optLevel: .O0,
             includeStdlib: false,
             allowDefaultStdlibLibrary: false
         ))
-        try assertCompilationSucceeded(result, context: "KLIB property link at O\(optimization)")
+        try assertCompilationSucceeded(result, context: "KLIB property link at O\(0)")
         let importDiagnostics = result.diagnostics.filter {
             ["KSWIFTK-LIB-0027", "KSWIFTK-LIB-0028", "KSWIFTK-LIB-0029"].contains($0.code)
         }

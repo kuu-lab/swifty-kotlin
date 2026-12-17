@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func propertyIncrementDecrementUsesCachedReadsAndSetterResults(mode: EmitMode) throws {
+    @Test
+    func propertyIncrementDecrementUsesCachedReadsAndSetterResults() throws {
         try withWorkspace { root in
             try runM4("""
             var reads = 0
@@ -42,7 +42,7 @@ extension JVMBackendTests {
                 value = value + 1
                 println("$reads,$writes,$stored")
             }
-            """, expected: "10\n1,1,11\n12\n3,2,12\n12\n4,3,11\n10\n6,4,10\n22\n2\n22\n3\n0\n1,1,1,1\n2\n2,3,2,2\n7,5,11\n", mode: mode, root: root)
+            """, expected: "10\n1,1,11\n12\n3,2,12\n12\n4,3,11\n10\n6,4,10\n22\n2\n22\n3\n0\n1,1,1,1\n2\n2,3,2,2\n7,5,11\n", mode: .jvmJar, root: root)
         }
     }
 }

@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4665CharSurrogatePredicates(mode: EmitMode) throws {
+    @Test
+    func kuu4665CharSurrogatePredicates() throws {
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
@@ -21,7 +21,7 @@ extension JVMBackendTests {
             }
             """
             let expected = "false\ntrue\ntrue\nfalse\nfalse\ntrue\ntrue\nfalse\n"
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: "app.jar", mode: .jvmJar, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])

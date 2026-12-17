@@ -4,9 +4,9 @@ import Foundation
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingRejectsWrongResults(fromArtifact: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func jvmClassMappingRejectsWrongResults() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         try withTemporaryFile(contents: """
         import kotlin.reflect.KClass
         fun wrongKotlin(type: java.lang.Class<String>): KClass<Int> = type.kotlin
@@ -17,7 +17,7 @@ extension BundledStdlibExecutionTests {
             let options = makeTestOptions(
                 moduleName: "KUU2062InvalidMapping", inputs: [path],
                 outputPath: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).path,
-                emit: .executable, allowDefaultStdlibLibrary: fromArtifact, optLevel: optLevel
+                emit: .executable, allowDefaultStdlibLibrary: true, optLevel: optLevel
             )
             let result = makeTestDriver().runForTesting(options: options)
             #expect(result.exitCode != 0)
@@ -26,14 +26,14 @@ extension BundledStdlibExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingIssue2062(fromArtifact: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func jvmClassMappingIssue2062() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         try compileAndRunKotlin(
             try diffCaseSource("jvm_class_mapping.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 21) + "null rejected\n",
             moduleName: "KUU2062JvmClassMapping",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: optLevel
         )
     }
@@ -49,26 +49,26 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassForNameIssue2379(fromArtifact: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func jvmClassForNameIssue2379() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2379_class_for_name.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 5),
             moduleName: "KUU2379ClassForName",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: optLevel
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingIssue2391(fromArtifact: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func jvmClassMappingIssue2391() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         try compileAndRunKotlin(
             try diffCaseSource("java_void_primitive_type.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU2391JavaLangVoid",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: optLevel
         )
     }

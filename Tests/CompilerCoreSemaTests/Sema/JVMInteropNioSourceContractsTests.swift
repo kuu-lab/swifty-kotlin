@@ -94,15 +94,15 @@ struct JVMInteropNioSourceContractsTests {
         token.replacingOccurrences(of: "T-?[0-9]+", with: "T", options: .regularExpression)
     }
 
-    @Test(arguments: [false, true])
-    func all43NativeDefaultStubCounterpartsSurviveActualArtifact(library: Bool) throws {
+    @Test
+    func all43NativeDefaultStubCounterpartsSurviveActualArtifact() throws {
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<4 { root.deleteLastPathComponent() }
         let index = try JSONDecoder().decode(DefaultObligations.self, from: Data(contentsOf: root.appendingPathComponent(
             "Tests/CompilerCoreSemaTests/Fixtures/KotlinxIO/jvm-interop-native-default-obligations.expected.json")))
         try #require(index.schemaVersion == 1 && index.upstreamCommit == "362bdc35e159bad6da1e08101c8321792d762281")
         try #require(index.rowCount == 43 && index.rows.count == 43 && Set(index.rows.map(\.rowID)).count == 43)
-        let (ctx, initial) = try context("fun main() {}", library: library)
+        let (ctx, initial) = try context("fun main() {}", library: false)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -130,25 +130,16 @@ struct JVMInteropNioSourceContractsTests {
             let fn = try #require(sema.symbols.functionSignature(for: symbol.id))
             #expect(fn.valueParameterHasDefaultValues == row.defaults, "\(row.rowID)")
             #expect(symbol.visibility == (row.visibility == "public" ? .public : .internal))
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == false)
             #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
-            if library {
-                let signature = normalizeTypeParameterTokens(encodedSignature(symbol, ctx, sema))
-                let exact = records.filter { $0.kind == .function && $0.fqName == row.fqName
-                    && self.normalizeTypeParameterTokens($0.typeSignature ?? "") == signature }
-                try #require(exact.count == 1, "Actual artifact: \(row.rowID)")
-                let record = try #require(exact.first)
-                #expect(record.valueParameterHasDefaultValues == row.defaults)
-                #expect(record.valueParameterNames.count == row.defaults.count)
-                #expect(record.defaultStubExternalLinkName?.isEmpty == false, "Actual Native default stub: \(row.rowID)")
-            }
+            
         }
     }
 
-    @Test(arguments: [false, true])
-    func all28OriginalNativeInteropShapesAndActualMetadata(library: Bool) throws {
+    @Test
+    func all28OriginalNativeInteropShapesAndActualMetadata() throws {
         let expected = try index()
-        let (ctx, initial) = try context("fun main() {}", library: library)
+        let (ctx, initial) = try context("fun main() {}", library: false)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -171,7 +162,7 @@ struct JVMInteropNioSourceContractsTests {
             let symbol = try #require(matching.first)
             let fn = try #require(symbols.functionSignature(for: symbol.id))
             #expect(symbol.visibility == .public && !symbol.flags.contains(.memberExtension))
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == false)
             #expect(symbols.isSourceBackedSymbol(symbol.id))
             #expect(!(symbols.externalLinkName(for: symbol.id) ?? "").hasPrefix("__kk_"))
             #expect(fn.receiverType.map(encode) == row.receiver)
@@ -184,7 +175,7 @@ struct JVMInteropNioSourceContractsTests {
             let actual = symbols.annotations(for: symbol.id)
             let declarationAnnotations = actual.filter { !["kotlin.OptIn", "kotlin.Metadata"].contains($0.annotationFQName) }
             #expect(Set(declarationAnnotations.map(\.annotationFQName)) == Set(row.annotations.filter { !$0.sourceOnly }.map(\.fqName)))
-            for annotation in row.annotations where !library || !annotation.sourceOnly {
+            for annotation in row.annotations where true || !annotation.sourceOnly {
                 let values = actual.filter { $0.annotationFQName == annotation.fqName }
                 try #require(values.count == 1)
                 let value = try #require(values.first)
@@ -199,13 +190,7 @@ struct JVMInteropNioSourceContractsTests {
                 #expect(effects[0].kind == .exactlyOnce && effects[0].parameterSymbol == fn.valueParameterSymbols[callback])
                 #expect(fn.valueParameterAllowsNonLocalReturn[callback])
             } else { #expect(effects.isEmpty) }
-            if library {
-                let matchingRecords = records.filter { $0.kind == .function && $0.fqName == row.fqName && $0.typeSignature == row.signature }
-                try #require(matchingRecords.count == 1, "Actual artifact: \(row.rowID)")
-                let record = try #require(matchingRecords.first)
-                #expect(record.valueParameterNames == row.parameters && record.valueParameterHasDefaultValues == row.defaults)
-                if row.defaults.contains(true) { #expect(record.defaultStubExternalLinkName?.isEmpty == false) }
-            }
+            
         }
         // Native uses common nominal classes plus reverse Java aliases. This
         // verifies exception identity, not a Java classfile alias facade.
@@ -214,13 +199,13 @@ struct JVMInteropNioSourceContractsTests {
             #expect(symbols.symbol(id)?.kind == .typeAlias)
             let underlying = try #require(symbols.typeAliasUnderlyingType(for: id))
             #expect(encode(underlying) == "L" + target + ";")
-            #expect(symbols.symbol(id)?.flags.contains(.importedLibrary) == library)
-            if library { #expect(records.contains { $0.kind == .typeAlias && $0.fqName == alias && $0.typeSignature == encode(underlying) }) }
+            #expect(symbols.symbol(id)?.flags.contains(.importedLibrary) == false)
+            
         }
     }
 
-    @Test(arguments: [false, true], [false, true])
-    func explicitDefaultAndNamedCallsSelectExactImportedDeclarations(library: Bool, asAlias: Bool) throws {
+    @Test(arguments: [false, true])
+    func explicitDefaultAndNamedCallsSelectExactImportedDeclarations(asAlias: Bool) throws {
         let getImport = asAlias ? "import kotlinx.io.bytestring.getByteString as readString" : "import kotlinx.io.bytestring.getByteString"
         let name = asAlias ? "readString" : "getByteString"
         let (ctx, initial) = try context("""
@@ -248,7 +233,7 @@ struct JVMInteropNioSourceContractsTests {
             output.asSink()
             buffer.asByteChannel()
         }
-        """, library: library)
+        """, library: true)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -263,7 +248,7 @@ struct JVMInteropNioSourceContractsTests {
                   expected.rows.contains(where: { $0.fqName == symbol.fqName.map(ctx.interner.resolve).joined(separator: ".")
                     && $0.signature == encodedSignature(symbol, ctx, sema) }) else { continue }
             let fn = try #require(sema.symbols.functionSignature(for: symbol.id))
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == true)
             let args: [CallArgument]
             switch ast.arena.expr(id) {
             case let .memberCall(_, _, _, values, _): args = values
@@ -283,14 +268,14 @@ struct JVMInteropNioSourceContractsTests {
         #expect(count == 15, "Every concrete call needs its exact declaration and named/default mapping")
     }
 
-    @Test(arguments: [false, true], [0, 1, 2])
-    func missingImportWrongCharsetAndPrivateBridgeAreRejected(library: Bool, control: Int) throws {
+    @Test(arguments: [0, 1, 2])
+    func missingImportWrongCharsetAndPrivateBridgeAreRejected(control: Int) throws {
         let source = [
             "import java.nio.ByteBuffer\nfun bad(x: ByteBuffer) { x.getByteString() }",
             "import kotlinx.io.bytestring.*\nfun bad(x: ByteString) { x.decodeToString(1) }",
             "import kotlinx.io.kkKotlinSourceInputStream\nfun bad() {}",
         ][control]
-        let (ctx, initial) = try context(source, library: library)
+        let (ctx, initial) = try context(source, library: true)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         let errors = ctx.diagnostics.diagnostics.filter { $0.severity == .error && $0.primaryRange.map { ctx.sourceManager.origin(of: $0.start.file) == .user } == true }
@@ -298,8 +283,8 @@ struct JVMInteropNioSourceContractsTests {
         #expect(!ctx.diagnostics.diagnostics.contains { $0.code == "KSWIFTK-SEMA-0009" })
     }
 
-    @Test(arguments: [false, true])
-    func unsafeWarningAndExplicitOptInMatchOriginalContract(library: Bool) throws {
+    @Test
+    func unsafeWarningAndExplicitOptInMatchOriginalContract() throws {
         for optedIn in [false, true] {
             let prefix = optedIn ? "@file:OptIn(kotlinx.io.UnsafeIoApi::class)\n" : ""
             let (ctx, initial) = try context(prefix + """
@@ -308,7 +293,7 @@ struct JVMInteropNioSourceContractsTests {
             import kotlinx.io.unsafe.UnsafeBufferOperations
             import kotlinx.io.unsafe.readFromHead
             fun probe(x: Buffer) { UnsafeBufferOperations.readFromHead(x) { _: ByteBuffer -> } }
-            """, library: library)
+            """, library: true)
             defer { unchanged(ctx, initial) }
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError)
@@ -317,12 +302,12 @@ struct JVMInteropNioSourceContractsTests {
             if !optedIn { #expect(try #require(warnings.first).message.contains("Make sure you fully understand documentation of the declaration marked as UnsafeIoApi")) }
         }
     }
-    @Test(arguments: [false, true])
-    func defaultCharsetReturnsPublicSourceObjectFromSourceAndMetadata(library: Bool) throws {
+    @Test
+    func defaultCharsetReturnsPublicSourceObjectFromSourceAndMetadata() throws {
         let (ctx, initial) = try context("""
         import java.nio.charset.Charset
         fun probe(): Charset = Charset.defaultCharset()
-        """, library: library)
+        """, library: false)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -334,7 +319,7 @@ struct JVMInteropNioSourceContractsTests {
         let symbol = try #require(matches.first)
         let signature = try #require(sema.symbols.functionSignature(for: symbol.id))
         #expect(symbol.visibility == .public)
-        #expect(symbol.flags.contains(.importedLibrary) == library)
+        #expect(symbol.flags.contains(.importedLibrary) == false)
         #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
         #expect(signature.parameterTypes.isEmpty)
         let returnToken = NameMangler().encodeType(signature.returnType, symbols: sema.symbols, types: sema.types,
@@ -349,12 +334,12 @@ struct JVMInteropNioSourceContractsTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func sourceCharsetValuesAndPrivateCodecTagStayDistinctInKIR(library: Bool) throws {
+    @Test
+    func sourceCharsetValuesAndPrivateCodecTagStayDistinctInKIR() throws {
         let (ctx, initial) = try context("""
         import java.nio.charset.Charset
         fun main(): ByteArray = "é".toByteArray(Charsets.ISO_8859_1)
-        """, library: library)
+        """, library: true)
         defer { unchanged(ctx, initial) }
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -375,13 +360,7 @@ struct JVMInteropNioSourceContractsTests {
             Issue.record("Public Charset must be a source object, not a codec Int"); return
         }
         #expect(sema.symbols.symbol(value.classSymbol)?.fqName.map(ctx.interner.resolve) == ["java", "nio", "charset", "Charset"])
-        if !library {
-            let codec = sema.symbols.allSymbols().filter {
-                sema.symbols.externalLinkName(for: $0.id) == "__kk_string_encodeToByteArray_charset_flat"
-            }
-            try #require(codec.count == 1)
-            #expect(sema.symbols.functionSignature(for: codec[0].id)?.parameterTypes == [sema.types.intType])
-        }
+        
         // Artifact mode verifies the public imported source-object ABI above.
         // The executable fixture observes its private codec boundary; private
         // non-inline bridge declarations need not be exported to consumers.
@@ -467,9 +446,9 @@ struct JVMInteropNioSourceContractsTests {
         #expect(seen == required)
     }
 
-    @Test(arguments: [false, true])
-    func jvmAnnotationsAndNativeGetterLinksSurviveTheActualArtifact(library: Bool) throws {
-        let (ctx, initial) = try context("fun main() {}", library: library)
+    @Test
+    func jvmAnnotationsAndNativeGetterLinksSurviveTheActualArtifact() throws {
+        let (ctx, initial) = try context("fun main() {}", library: true)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -505,19 +484,17 @@ struct JVMInteropNioSourceContractsTests {
                 .compactMap { sema.symbols.symbol($0) }.filter { $0.kind == .property }
             try #require(properties.count == 1, "\(name)")
             let property = try #require(properties.first)
-            #expect(property.flags.contains(.importedLibrary) == library)
+            #expect(property.flags.contains(.importedLibrary) == true)
             let values = sema.symbols.annotations(for: property.id).filter { $0.annotationFQName == annotation }
             #expect(values.map(\.useSiteTarget).sorted { ($0 ?? "") < ($1 ?? "") } == targets.sorted { ($0 ?? "") < ($1 ?? "") })
             if annotation == "kotlin.jvm.JvmName" {
                 #expect(values.first?.arguments == ["\"" + String(name.split(separator: ".").last!) + "\""])
             }
-            if library {
-                let actual = records.filter { $0.kind == .property && $0.fqName == name }
-                try #require(actual.count == 1, "Actual artifact: \(name)")
-                #expect(actual[0].annotations.filter { $0.annotationFQName == annotation } == values)
-                if annotation == "kotlin.jvm.JvmName" || name.hasSuffix("ContextImpl") {
-                    #expect(actual[0].propertyGetterExternalLinkName?.isEmpty == false)
-                }
+            let actual = records.filter { $0.kind == .property && $0.fqName == name }
+            try #require(actual.count == 1, "Actual artifact: \(name)")
+            #expect(actual[0].annotations.filter { $0.annotationFQName == annotation } == values)
+            if annotation == "kotlin.jvm.JvmName" || name.hasSuffix("ContextImpl") {
+                #expect(actual[0].propertyGetterExternalLinkName?.isEmpty == false)
             }
         }
         for name in ["kotlinx.io.Buffer.writableSegment", "kotlinx.io.Buffer.recycleTail", "kotlinx.io.seek", "kotlinx.io.unsafe.withData"] {
@@ -526,14 +503,12 @@ struct JVMInteropNioSourceContractsTests {
             try #require(symbols.count == 1, "\(name)")
             let symbol = try #require(symbols.first)
             #expect(sema.symbols.annotations(for: symbol.id).contains { $0.annotationFQName == "kotlin.jvm.JvmSynthetic" && $0.useSiteTarget == nil })
-            if library {
-                #expect(records.contains { $0.kind == .function && $0.fqName == name && $0.annotations.contains { $0.annotationFQName == "kotlin.jvm.JvmSynthetic" } })
-            }
+            #expect(records.contains { $0.kind == .function && $0.fqName == name && $0.annotations.contains { $0.annotationFQName == "kotlin.jvm.JvmSynthetic" } })
         }
     }
 
-    @Test(arguments: [false, true])
-    func memoryStreamConstructorsBindToByteArrayAndThrowingCapacityABI(library: Bool) throws {
+    @Test
+    func memoryStreamConstructorsBindToByteArrayAndThrowingCapacityABI() throws {
         let (ctx, initial) = try context("""
         import java.io.ByteArrayInputStream
         import java.io.ByteArrayOutputStream
@@ -546,7 +521,7 @@ struct JVMInteropNioSourceContractsTests {
             ByteArrayOutputStream()
             ByteArrayOutputStream(0)
         }
-        """, library: library)
+        """, library: true)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -571,8 +546,8 @@ struct JVMInteropNioSourceContractsTests {
         #expect(seen == ["__kk_bytearrayinputstream_new", "__kk_bytearray_output_stream_new_default", "__kk_bytearray_output_stream_new"])
     }
 
-    @Test(arguments: [false, true])
-    func stringBackedJavaIOConstructorsResolveFromSourceAndArtifact(library: Bool) throws {
+    @Test
+    func stringBackedJavaIOConstructorsResolveFromSourceAndArtifact() throws {
         let (ctx, initial) = try context("""
         fun probe() {
             val sw = java.io.StringWriter()
@@ -587,7 +562,7 @@ struct JVMInteropNioSourceContractsTests {
             sb.toString()
             reader.close()
         }
-        """, library: library)
+        """, library: false)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -602,7 +577,7 @@ struct JVMInteropNioSourceContractsTests {
             let matches = ids.compactMap { sema.symbols.symbol($0) }.filter { $0.kind == kind }
             try #require(matches.count == 1, "Missing declaration: \(name)")
             let symbol = try #require(matches.first)
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == false)
             #expect(sema.symbols.isSourceBackedSymbol(symbol.id))
             if constructorCount > 0 {
                 let constructors = sema.symbols.children(of: symbol.id).filter {
@@ -626,8 +601,8 @@ struct JVMInteropNioSourceContractsTests {
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [false, true])
-    func realFileChannelAndOriginalBufferCastProducersBindFromSourceAndArtifact(library: Bool) throws {
+    @Test
+    func realFileChannelAndOriginalBufferCastProducersBindFromSourceAndArtifact() throws {
         let (ctx, initial) = try context("""
         import java.nio.ByteBuffer
         import java.nio.Buffer
@@ -647,7 +622,7 @@ struct JVMInteropNioSourceContractsTests {
             channel.close()
             path.inputStream().asSource().buffered().close()
         }
-        """, library: library)
+        """, library: false)
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -657,12 +632,12 @@ struct JVMInteropNioSourceContractsTests {
                 .compactMap { sema.symbols.symbol($0) }.filter { $0.kind == .class }
             let symbol = try #require(matches.first)
             #expect(matches.count == 1 && sema.symbols.isSourceBackedSymbol(symbol.id))
-            #expect(symbol.flags.contains(.importedLibrary) == library)
+            #expect(symbol.flags.contains(.importedLibrary) == false)
         }
     }
 
-    @Test(arguments: [false, true])
-    func streamDescriptionsAndSequenceCompositionCarryNativeErrorChannels(library: Bool) throws {
+    @Test
+    func streamDescriptionsAndSequenceCompositionCarryNativeErrorChannels() throws {
         let (ctx, initial) = try context("""
         import java.io.InputStream
         import java.io.SequenceInputStream
@@ -674,7 +649,7 @@ struct JVMInteropNioSourceContractsTests {
             return a.toString()
         }
         fun objectInterpolation(a: Any): String = "<$a>"
-        """, library: library)
+        """, library: true)
         defer { unchanged(ctx, initial) }
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")

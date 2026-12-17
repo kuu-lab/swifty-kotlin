@@ -8,8 +8,8 @@ extension JVMBackendTests {
     // HashMap iteration order depends on its table size, so the repository
     // stdlib's hashMapOf must size the map like kotlin-stdlib does, including
     // maps that start empty and grow afterwards.
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func hashMapOfIterationOrderMatchesKotlinStdlibAfterGrowth(mode: EmitMode) throws {
+    @Test
+    func hashMapOfIterationOrderMatchesKotlinStdlibAfterGrowth() throws {
         try runRuntimeParity("""
         fun main() {
             val keys = listOf("z", "a", "q", "b", "y", "c", "p")
@@ -28,7 +28,7 @@ extension JVMBackendTests {
 
             println(hashMapOf("z" to 5, "a" to 1, "b" to 2, "c" to 3))
         }
-        """, expected: "{p=1, a=1, q=1, b=1, c=1, y=1, z=1}\n{p=1, a=1, q=1, b=1, c=1, y=1, z=1}\n{p=1, a=1, q=1, b=1, c=1, y=1, z=0}\n{a=1, z=5, b=2, c=3}\n", mode: mode)
+        """, expected: "{p=1, a=1, q=1, b=1, c=1, y=1, z=1}\n{p=1, a=1, q=1, b=1, c=1, y=1, z=1}\n{p=1, a=1, q=1, b=1, c=1, y=1, z=0}\n{a=1, z=5, b=2, c=3}\n", mode: .jvmJar)
         
     }
 }

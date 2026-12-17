@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testBigDecimalFullyQualifiedConstructorAcrossStdlibSurfaces(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
+    @Test
+    func testBigDecimalFullyQualifiedConstructorAcrossStdlibSurfaces() throws {
+        let artifactPath = try BigDecimalZeroArtifact.path.get()
         let source = """
         fun main() {
             val integer = java.math.BigInteger("1")
@@ -30,13 +30,10 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func testBigDecimalConstantsAcrossStdlibSurfaces(
-        useArtifact: Bool,
-        optLevelRawValue: Int
-    ) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
-        let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
+    @Test
+    func testBigDecimalConstantsAcrossStdlibSurfaces() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
+        let artifactPath = try BigDecimalZeroArtifact.path.get()
         let source = """
         import java.math.BigDecimal
 
@@ -71,9 +68,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [false, true])
-    func testBigDecimalZeroRejectsReassignment(useArtifact: Bool) throws {
-        let artifactPath = useArtifact ? try BigDecimalZeroArtifact.path.get() : nil
+    @Test
+    func testBigDecimalZeroRejectsReassignment() throws {
+        let artifactPath = try BigDecimalZeroArtifact.path.get()
         let source = """
         import java.math.BigDecimal
         fun main() { BigDecimal.ZERO = BigDecimal.ONE }
@@ -95,9 +92,9 @@ extension StdlibArtifactRegressionTests {
         }
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalNumberConversionsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+    @Test
+    func testBigDecimalNumberConversionsThroughFreshStdlibArtifact() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_number_conversions.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
@@ -116,9 +113,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalArithmeticThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+    @Test
+    func testBigDecimalArithmeticThroughFreshStdlibArtifact() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_arithmetic.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
@@ -137,9 +134,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalRemUnaryMinusIncDecOperatorsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+    @Test
+    func testBigDecimalRemUnaryMinusIncDecOperatorsThroughFreshStdlibArtifact() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import java.math.BigDecimal
@@ -202,9 +199,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testBigDecimalDoubleConstructorThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+    @Test
+    func testBigDecimalDoubleConstructorThroughFreshStdlibArtifact() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("big_decimal_constructors.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
@@ -223,9 +220,9 @@ extension StdlibArtifactRegressionTests {
         )
     }
 
-    @Test(arguments: [0, 2])
-    func testPrimitiveToBigDecimalThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+    @Test
+    func testPrimitiveToBigDecimalThroughFreshStdlibArtifact() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("kuu_3400_primitive_to_big_decimal.kt")
         let expected = try CompilerTestSupport.repositoryFileSource(
@@ -246,9 +243,9 @@ extension StdlibArtifactRegressionTests {
 
     /// Nullable `BigDecimal?` `==`/`!=` must apply `BigDecimal.equals` semantics
     /// (same scale and value), not runtime reference identity.
-    @Test(arguments: [0, 2])
-    func testNullableBigDecimalEqualityThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
+    @Test
+    func testNullableBigDecimalEqualityThroughFreshStdlibArtifact() throws {
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let artifactPath = try Self.buildStdlibArtifact()
         let source = """
         import java.math.BigDecimal

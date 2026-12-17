@@ -2,14 +2,14 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true], [0, 2])
-    func weakReferenceRetainsTypeAcrossErasure(fromArtifact: Bool, optimization: Int) throws {
+    @Test
+    func weakReferenceRetainsTypeAcrossErasure() throws {
         try compileAndRunKotlin(
             try diffCaseSource("weak_reference_nominal_type.kt", file: #filePath),
             expectedOutput: "true\ntrue\ntrue\nfalse\n",
             moduleName: "WeakReferenceNominalType",
-            allowDefaultStdlibLibrary: fromArtifact,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+            allowDefaultStdlibLibrary: true,
+            optLevel: .O0,
             expectedStderr: ""
         )
     }

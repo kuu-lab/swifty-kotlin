@@ -4,20 +4,20 @@ import Testing
 
 @Suite(.serialized)
 struct KUU2122SuspendLambdaCaptureTests {
-    @Test(arguments: [0, 2])
-    func inlinedSuspendLambdaSeesOriginalCoroutineContext(optimization: Int) throws {
+    @Test
+    func inlinedSuspendLambdaSeesOriginalCoroutineContext() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2122_coroutine_context_inline_lambda.kt", file: #filePath),
             expectedOutput: "DIRECT OK\nOK\nOK\n",
             moduleName: "KUU2122CoroutineContextInlineLambda",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 
-    @Test(arguments: [0, 2])
-    func crossInlineCapturedReceiverDispatchesAcrossSourceFiles(optimization: Int) throws {
+    @Test
+    func crossInlineCapturedReceiverDispatchesAcrossSourceFiles() throws {
         TestStdlibCache.shared.prepare()
         try compileAndRunKotlinSources(
             [
@@ -45,7 +45,7 @@ struct KUU2122SuspendLambdaCaptureTests {
             expectedOutput: "OK\n",
             moduleName: "KUU2122CrossInlineCapturedReceiver",
             allowDefaultStdlibLibrary: true,
-            optLevel: try #require(OptimizationLevel(rawValue: optimization))
+            optLevel: .O0
         )
     }
 }

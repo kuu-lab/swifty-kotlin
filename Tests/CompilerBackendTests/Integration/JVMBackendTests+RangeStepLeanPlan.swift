@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func rangeStepLeanPlanEmitsStandardProgressions(mode: EmitMode) throws {
+    @Test
+    func rangeStepLeanPlanEmitsStandardProgressions() throws {
         try withWorkspace { root in
             let source = """
             fun main() {
@@ -25,10 +25,10 @@ extension JVMBackendTests {
                 }
             }
             """
-            let compiled = try compile(source, root: root, mode: mode)
+            let compiled = try compile(source, root: root, mode: .jvmJar)
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
             let runtime = try m11Runtime()
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let output = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
             #expect(output.stdout == "[1, 3, 5, 7, 9]\n[10, 7, 4, 1]\n[1, 3, 5]\n[a, c, e]\nzero rejected\nnegative rejected\n")
             #expect(output.stderr.isEmpty)

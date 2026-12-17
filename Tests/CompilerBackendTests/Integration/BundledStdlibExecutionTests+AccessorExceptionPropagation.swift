@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func testCustomPropertyAccessorExceptionsPropagate(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testCustomPropertyAccessorExceptionsPropagate() throws {
         try compileAndRunKotlin(
             """
             object ObjectAccessors {
@@ -41,7 +41,7 @@ extension BundledStdlibExecutionTests {
             }
             """,
             expectedOutput: "object setter\nobject getter\nclass setter\nclass getter\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

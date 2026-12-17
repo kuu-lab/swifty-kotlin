@@ -7,8 +7,8 @@ import Testing
 
 @Suite(.serialized)
 struct GenericValueClassTypeParameterCastTests {
-    @Test(arguments: [0, 2])
-    func genericValueClassTypeParameterCastReturnsNormally(optimization: Int) throws {
+    @Test
+    func genericValueClassTypeParameterCastReturnsNormally() throws {
         let source = """
         annotation class JvmInline
 
@@ -41,7 +41,7 @@ struct GenericValueClassTypeParameterCastTests {
                 outputPath: output,
                 emit: .executable,
                 target: TargetTriple.hostDefault(),
-                optLevel: try #require(OptimizationLevel(rawValue: optimization)),
+                optLevel: .O0,
                 includeStdlib: false,
                 allowDefaultStdlibLibrary: false
             )

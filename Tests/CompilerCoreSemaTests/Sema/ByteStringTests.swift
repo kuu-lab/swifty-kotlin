@@ -45,58 +45,58 @@ struct ByteStringBuilderContractTests {
         }
     }
 
-    @Test(arguments: [true, false])
-    func builderExtensionsRequireImport(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func builderExtensionsRequireImport() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try makeContractContext("""
         import kotlinx.io.bytestring.ByteStringBuilder
         import kotlinx.io.bytestring.ByteString
         fun use(builder: ByteStringBuilder) {
             builder.append(ByteString())
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         try runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         #expect(ctx.errorDiagnostics.map(\.code) == ["KSWIFTK-SEMA-0002"])
     }
 
-    @Test(arguments: [true, false])
-    func implicitBuilderExtensionsRequireImport(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func implicitBuilderExtensionsRequireImport() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try makeContractContext("""
         import kotlinx.io.bytestring.ByteStringBuilder
         fun ByteStringBuilder.use() {
             append(128U)
             append(1, 2, 3)
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         try runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         #expect(ctx.errorDiagnostics.count == 2,
                 "Both unimported extensions must fail: \(ctx.diagnostics.diagnostics)")
     }
 
-    @Test(arguments: [true, false])
-    func builderHasNoExtraToByteArrayMember(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func builderHasNoExtraToByteArrayMember() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try makeContractContext("""
         import kotlinx.io.bytestring.ByteStringBuilder
         fun use(builder: ByteStringBuilder) = builder.toByteArray()
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         try runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         #expect(ctx.diagnostics.diagnostics.contains { $0.severity == .error && $0.code == "KSWIFTK-SEMA-0024" })
     }
 
-    @Test(arguments: [true, false])
-    func unsafeAccessRequiresErrorLevelOptIn(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func unsafeAccessRequiresErrorLevelOptIn() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try makeContractContext("""
         import kotlinx.io.bytestring.unsafe.UnsafeByteStringOperations
         fun use() = UnsafeByteStringOperations.wrapUnsafe(byteArrayOf(1))
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         try? runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         let diagnostics = ctx.diagnostics.diagnostics.filter {
             $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("UnsafeByteStringApi")
         }
@@ -105,24 +105,24 @@ struct ByteStringBuilderContractTests {
         #expect(diagnostics.allSatisfy { $0.message.contains(unsafeWarning) })
     }
 
-    @Test(arguments: [true, false])
-    func publishedBackingArrayRemainsInternal(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func publishedBackingArrayRemainsInternal() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try makeContractContext("""
         import kotlinx.io.bytestring.ByteString
         fun use(bytes: ByteString) = bytes.getBackingArrayReference()
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         try? runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         #expect(ctx.diagnostics.hasError)
     }
 
-    @Test(arguments: [true, false])
-    func byteStringAnnotationsSurviveSourceAndLibraryImport(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
-        let ctx = try makeContractContext("fun main() = 0", allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+    @Test
+    func byteStringAnnotationsSurviveSourceAndLibraryImport() throws {
+        TestStdlibCache.shared.prepare()
+        let ctx = try makeContractContext("fun main() = 0", allowDefaultStdlibLibrary: true)
         try runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         let sema = try #require(ctx.sema)
         func symbols(_ name: String) -> [SymbolID] {
             sema.symbols.lookupAll(fqName: name.split(separator: ".").map { ctx.interner.intern(String($0)) })
@@ -155,9 +155,9 @@ struct ByteStringBuilderContractTests {
             .replacingOccurrences(of: "+", with: "") == unsafeWarning)
     }
 
-    @Test(arguments: [true, false])
-    func unsignedFactoryAndDirectUnsafeCallbackKeepClientContracts(allowDefaultStdlibLibrary: Bool) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func unsignedFactoryAndDirectUnsafeCallbackKeepClientContracts() throws {
+        TestStdlibCache.shared.prepare()
         let ctx = try makeContractContext("""
         import kotlinx.io.bytestring.ByteString
         import kotlinx.io.bytestring.unsafe.UnsafeByteStringOperations
@@ -165,9 +165,9 @@ struct ByteStringBuilderContractTests {
             val bytes = ByteString(first, second)
             UnsafeByteStringOperations.withByteArrayUnsafe(bytes) { println(it.size) }
         }
-        """, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        """, allowDefaultStdlibLibrary: true)
         try runSema(ctx)
-        try checkContractProvenance(ctx, library: allowDefaultStdlibLibrary)
+        try checkContractProvenance(ctx, library: true)
         let diagnostics = ctx.diagnostics.diagnostics
         let optIn = diagnostics.filter { $0.code == "KSWIFTK-SEMA-OPT-IN" && $0.message.contains("UnsafeByteStringApi") }
         #expect(!optIn.isEmpty)

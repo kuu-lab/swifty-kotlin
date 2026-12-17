@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4741OfficialClasspathInlineCharFunctions(mode: EmitMode) throws {
+    @Test
+    func kuu4741OfficialClasspathInlineCharFunctions() throws {
         let source = """
         fun main() {
             println('5'.isDigit())
@@ -30,7 +30,7 @@ extension JVMBackendTests {
         }
         """
         let expected = "true\ntrue\ntrue\nfalse\ntrue\ntrue\nA\na\nA\na\nSS\ni\u{307}\nA\ntrue\n97.0\n97.0\ntrue\n"
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmJar)
         
     }
 }

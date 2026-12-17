@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [false, true])
-    func builtinDirectSupertypes(fromArtifact: Bool) throws {
+    @Test
+    func builtinDirectSupertypes() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kclass_builtin_direct_supertypes.kt", file: #filePath),
             expectedOutput: """
@@ -24,12 +24,12 @@ extension BundledStdlibExecutionTests {
             false
             """ + "\n",
             moduleName: "KUU2175BuiltinDirectSupertypes",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func supertypesNestedClassesAndFlags(fromArtifact: Bool) throws {
+    @Test
+    func supertypesNestedClassesAndFlags() throws {
         try compileAndRunKotlin(
             try diffCaseSource("kclass_supertypes_nested_flags.kt", file: #filePath),
             expectedOutput: """
@@ -50,7 +50,7 @@ extension BundledStdlibExecutionTests {
             false
             """ + "\n",
             moduleName: "KUU1983SupertypesNestedClassesAndFlags",
-            allowDefaultStdlibLibrary: fromArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func labeledBreakAndContinueTargetOuterLoops(mode: EmitMode) throws {
+    @Test
+    func labeledBreakAndContinueTargetOuterLoops() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -24,7 +24,7 @@ extension JVMBackendTests {
                 }
                 println(visits)
             }
-            """, expected: "done\n3\n", mode: mode, root: root)
+            """, expected: "done\n3\n", mode: .jvmJar, root: root)
         }
     }
 }

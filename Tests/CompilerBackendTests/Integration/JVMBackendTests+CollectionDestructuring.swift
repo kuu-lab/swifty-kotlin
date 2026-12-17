@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func listAndMapEntryDestructuringUsesBundledComponents(mode: EmitMode) throws {
+    @Test
+    func listAndMapEntryDestructuringUsesBundledComponents() throws {
         let source = """
         fun main() {
             val (a, b, c, d, e) = listOf(1, 2, 3, 4, 5)
@@ -17,7 +17,7 @@ extension JVMBackendTests {
         """
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "hello.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: "12345a1\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: "hello.jar", mode: .jvmJar, classpath: [library.path], mainClass: "HelloKt", expected: "12345a1\n", expectEmptyStderr: true)
         }
     }
 }

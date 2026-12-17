@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func nullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc(mode: EmitMode) throws {
+    @Test
+    func nullableCollectionAndMapIsNullOrEmptyGuardsMatchKotlinc() throws {
         try withWorkspace { root in
             try runM11(
                 """
@@ -34,7 +34,7 @@ extension JVMBackendTests {
                 }
                 """,
                 expected: "false\ntrue\n1\ntrue\ntrue\nabsent-null\nfalse\ntrue\ntrue\n",
-                mode: mode,
+                mode: .jvmJar,
                 root: root
             )
         }

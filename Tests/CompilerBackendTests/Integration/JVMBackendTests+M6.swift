@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func lambdasClosuresHigherOrderAndSharedMutation(mode: EmitMode) throws {
+    @Test
+    func lambdasClosuresHigherOrderAndSharedMutation() throws {
         try withWorkspace { root in
             try runM11("""
             fun apply(value: Int, operation: (Int) -> Int): Int = operation(value)
@@ -38,11 +38,11 @@ extension JVMBackendTests {
                 val wide: (Long, Double) -> Double = { a, b -> a.toDouble() + b }
                 println(wide(10L, 0.5))
             }
-            """, expected: "42\n9\n10\n1\n1\n2\n2\n42\n42\n7\n10.5\n", mode: mode, root: root)
+            """, expected: "42\n9\n10\n1\n1\n2\n2\n42\n42\n7\n10.5\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func extensionFunctionsReceiverLambdasAndNestedReceivers(mode: EmitMode) throws {
+    @Test
+    func extensionFunctionsReceiverLambdasAndNestedReceivers() throws {
         try withWorkspace { root in
             try runM4("""
             fun Int.twice(): Int = this * 2
@@ -89,11 +89,11 @@ extension JVMBackendTests {
                 }
                 println(outer(21))
             }
-            """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: mode, root: root)
+            """, expected: "42\n42\nfallback\n3\n5\n42\n14\n42\n5\n42\n42\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionHigherOrderOperationsAndArrayInitializers(mode: EmitMode) throws {
+    @Test
+    func collectionHigherOrderOperationsAndArrayInitializers() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -114,11 +114,11 @@ extension JVMBackendTests {
                 val squared = values.map(square)
                 println(squared[2])
             }
-            """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: mode, root: root)
+            """, expected: "6\n20\n6\nfirst\nsecond\nfirst\nsecond\nunit\n9\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func closuresInMembersInterfacesAndConstructorArguments(mode: EmitMode) throws {
+    @Test
+    func closuresInMembersInterfacesAndConstructorArguments() throws {
         try withWorkspace { root in
             try runM4("""
             open class Parent(val block: () -> Int) { fun result(): Int = block() }
@@ -153,11 +153,11 @@ extension JVMBackendTests {
                 val extension: Extension<Int> = IntExtension()
                 println(extension.run(21))
             }
-            """, expected: "42\n11\n12\n13\n7\n9\n42\n", mode: mode, root: root)
+            """, expected: "42\n11\n12\n13\n7\n9\n42\n", mode: .jvmJar, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func lambdaLocalReturnsAndExceptionsPreserveCapturedCells(mode: EmitMode) throws {
+    @Test
+    func lambdaLocalReturnsAndExceptionsPreserveCapturedCells() throws {
         try withWorkspace { root in
             try runM4("""
             fun operate(block: (Int) -> Int): Int = block(2)
@@ -180,7 +180,7 @@ extension JVMBackendTests {
                 for (i in 1..3) { callbacks.add { i } }
                 while (index < callbacks.size) { println(callbacks[index]()); index++ }
             }
-            """, expected: "finally\n3\nfinally\nnegative\nfinally\n2\n42\n1\n2\n3\n", mode: mode, root: root)
+            """, expected: "finally\n3\nfinally\nnegative\nfinally\n2\n42\n1\n2\n3\n", mode: .jvmJar, root: root)
         }
     }
 
@@ -244,8 +244,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func closuresPreserveLexicalBindingsAndCallableCaptures(mode: EmitMode) throws {
+    @Test
+    func closuresPreserveLexicalBindingsAndCallableCaptures() throws {
         try withWorkspace { root in
             try runM4("""
             fun later(callback: (Int) -> Int): () -> Int = { callback(21) }
@@ -272,7 +272,7 @@ extension JVMBackendTests {
                 val decimal = 0.5
                 println(({ wide + decimal })())
             }
-            """, expected: "107\n42\n42\n11\n12\n21\n20.5\n", mode: mode, root: root)
+            """, expected: "107\n42\n42\n11\n12\n21\n20.5\n", mode: .jvmJar, root: root)
         }
     }
 

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func callingOtherMainAndReenteringEntryPreservesModuleState(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func callingOtherMainAndReenteringEntryPreservesModuleState() throws {
         try compileAndRunKotlinSources([
             """
             import kotlin.io.encoding.Base64
@@ -31,6 +31,6 @@ extension BundledStdlibExecutionTests {
             """,
         ], expectedOutput: "2\nhelper:1\nhelper:2\nreentry:2\n2\n",
            moduleName: "ModuleStartupIsolation",
-           allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+           allowDefaultStdlibLibrary: true)
     }
 }

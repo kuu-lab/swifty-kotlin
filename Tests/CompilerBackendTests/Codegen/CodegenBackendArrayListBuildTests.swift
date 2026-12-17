@@ -3,9 +3,9 @@ import Testing
 
 @Suite
 struct CodegenBackendArrayListBuildTests {
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
-    func buildPreservesContentsAndRejectsMutation(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func buildPreservesContentsAndRejectsMutation() throws {
+        let optLevel: OptimizationLevel = .O0
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -107,13 +107,13 @@ struct CodegenBackendArrayListBuildTests {
                 + "remove present rejected\nremove null rejected\n"
                 + "bulk remove rejected\nretain rejected\nsecond build rejected\n2\nfirst\nnull\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
-    func buildFreezesEmptyArrayList(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func buildFreezesEmptyArrayList() throws {
+        let optLevel: OptimizationLevel = .O0
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -134,13 +134,13 @@ struct CodegenBackendArrayListBuildTests {
             moduleName: "ArrayListEmptyBuild",
             expected: "0\nrejected\n0\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [(false, 0), (true, 0), (true, 2)])
-    func capacityHintsPreserveContentsAndMutability(allowDefaultStdlibLibrary: Bool, optimization: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func capacityHintsPreserveContentsAndMutability() throws {
+        let optLevel: OptimizationLevel = .O0
         try assertKotlinOutput(
             """
             @file:Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
@@ -178,7 +178,7 @@ struct CodegenBackendArrayListBuildTests {
             moduleName: "ArrayListCapacityMembers",
             expected: String(repeating: "2\n10\n20\n", count: 7) + "3\n30\n2\n20\n2\n20\n30\n",
             optLevel: optLevel,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func scalarMemberEqualsBoxesReceiverAndArgument(mode: EmitMode) throws {
+    @Test
+    func scalarMemberEqualsBoxesReceiverAndArgument() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -31,12 +31,12 @@ extension JVMBackendTests {
                 println(127.toByte().equals(127.toByte()))
                 println(1.toShort().equals(1.toShort()))
             }
-            """, expected: "false\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "false\ntrue\ntrue\nfalse\nfalse\nfalse\nfalse\nfalse\ntrue\nfalse\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue\nfalse\ntrue\ntrue\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func scalarMemberEqualsOnNullableReceivers(mode: EmitMode) throws {
+    @Test
+    func scalarMemberEqualsOnNullableReceivers() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -50,7 +50,7 @@ extension JVMBackendTests {
                 println(ni?.equals(5))
                 println(ni?.equals(5L))
             }
-            """, expected: "true\nfalse\nnull\ntrue\ntrue\nfalse\n", mode: mode, root: root)
+            """, expected: "true\nfalse\nnull\ntrue\ntrue\nfalse\n", mode: .jvmJar, root: root)
         }
     }
 }

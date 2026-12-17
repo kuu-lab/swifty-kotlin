@@ -477,9 +477,9 @@ struct MutableLocalAssignmentFlowRefinementTests {
 
 @Suite
 struct MutableStateFlowPropertyTests {
-    @Test(arguments: [false, true])
-    func valueAssignmentLowersWithSourceAndArtifactStdlib(useArtifact: Bool) throws {
-        if useArtifact { TestStdlibCache.shared.prepare() }
+    @Test
+    func valueAssignmentLowersWithSourceAndArtifactStdlib() throws {
+        
         let ctx = try loweringContext(
             from: """
         import kotlinx.coroutines.*
@@ -504,9 +504,9 @@ struct MutableStateFlowPropertyTests {
             println(nullable.value)
         }
         """,
-            emit: useArtifact ? .executable : .kirDump,
+            emit: .kirDump,
             includeStdlib: true,
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: false
         )
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
 

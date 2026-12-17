@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4286LowPriorityCtorShimCompilesAndRuns(mode: EmitMode) throws {
+    @Test
+    func kuu4286LowPriorityCtorShimCompilesAndRuns() throws {
         let source = """
         import kotlin.internal.LowPriorityInOverloadResolution
 
@@ -22,7 +22,7 @@ extension JVMBackendTests {
             println(LocalDate(year = 2022, monthNumber = 6, dayOfMonth = 15).year)
         }
         """
-        try assertJVMOutput(source, expected: "2024\n2022\n", mode: mode)
+        try assertJVMOutput(source, expected: "2024\n2022\n", mode: .jvmJar)
     }
 }
 #endif

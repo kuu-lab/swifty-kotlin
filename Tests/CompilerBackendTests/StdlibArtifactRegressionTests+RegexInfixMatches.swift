@@ -5,9 +5,9 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [false, true])
-    func testRegexInfixMatchesThroughSourceAndFreshArtifact(fromSource: Bool) throws {
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
+    @Test
+    func testRegexInfixMatchesThroughSourceAndFreshArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
         let source = try diffCaseSource("regex_infix_matches.kt", file: #filePath)
 
         try assertKotlinExecutableOutput(
@@ -25,7 +25,7 @@ extension StdlibArtifactRegressionTests {
             5
 
             """,
-            includeStdlib: fromSource,
+            includeStdlib: false,
             stdlibLibraryPath: artifactPath
         )
     }

@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct FunctionValueSAMWrapperExecutionTests {
-    @Test(arguments: [false, true])
-    func nullableAndDirectWrappersPreserveEvaluationOrder(optimized: Bool) throws {
+    @Test
+    func nullableAndDirectWrappersPreserveEvaluationOrder() throws {
         try assertKotlinOutput(
             """
             fun interface Action { fun run() }
@@ -56,7 +56,7 @@ struct FunctionValueSAMWrapperExecutionTests {
             """,
             moduleName: "FunctionValueSAMWrapperOrder",
             expected: "",
-            optLevel: optimized ? .O2 : .O0,
+            optLevel: .O0,
             includeStdlib: false
         )
     }

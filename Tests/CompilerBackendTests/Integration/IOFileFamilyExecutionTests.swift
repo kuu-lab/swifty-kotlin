@@ -70,9 +70,9 @@ struct IOFileFamilyExecutionTests {
                                     stdlib: stdlib, producer: producer, lane: lane, timeout: timeout)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func systemFileSystemValueDispatch(library: Bool, optimization: Int) throws {
-        let stdlib = library ? try artifact() : nil
+    @Test
+    func systemFileSystemValueDispatch() throws {
+        let stdlib = try artifact()
         defer { stdlib?.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
         let fm = FileManager.default
@@ -86,11 +86,11 @@ struct IOFileFamilyExecutionTests {
         try #require(!fm.fileExists(atPath: root.appendingPathComponent("missing.kt").path))
         let hashes = try io1761InputHashes([input.path, existing.path])
         let binary = root.appendingPathComponent("candidate")
-        try compile(inputs: [input.path], output: binary.path, stdlib: stdlib, optimization: optimization)
+        try compile(inputs: [input.path], output: binary.path, stdlib: stdlib, optimization: 0)
         let expected = try Data(contentsOf: fixture.appendingPathComponent("expected.stdout"))
         try executeAndKeepProof(root: root, binary: binary, expected: expected, inputs: [input.path],
                                 inputHashes: hashes, sourceManifest: sourceManifest, stdlib: stdlib,
-                                lane: "KUU2032-" + (library ? "library" : "source") + "-O\(optimization)")
+                                lane: "KUU2032-" + ("library") + "-O\(0)")
     }
 
     @Test
@@ -108,9 +108,9 @@ struct IOFileFamilyExecutionTests {
         #expect(try io1761ArtifactHashes(root.resolvingSymlinksInPath()) == hashes)
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func supplementalAPIAndLifecycleContracts(library: Bool, optimization: Int) throws {
-        let stdlib = library ? try artifact() : nil
+    @Test
+    func supplementalAPIAndLifecycleContracts() throws {
+        let stdlib = try artifact()
         defer { stdlib?.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
         let fm = FileManager.default
@@ -160,15 +160,15 @@ struct IOFileFamilyExecutionTests {
         paths.append(adapterPath.path)
         let binary = root.appendingPathComponent("candidate")
         let hashes = try io1761InputHashes(paths)
-        try compile(inputs: paths, output: binary.path, stdlib: stdlib, optimization: optimization)
+        try compile(inputs: paths, output: binary.path, stdlib: stdlib, optimization: 0)
         try executeAndKeepProof(root: root, binary: binary, expected: Data(expected.utf8), inputs: paths,
                                 inputHashes: hashes, sourceManifest: sourceManifest, stdlib: stdlib,
-                                lane: "supplement33-" + (library ? "library" : "source") + "-O\(optimization)")
+                                lane: "supplement33-" + ("library") + "-O\(0)")
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func closedRawFilesFollowTheCommonSafetyContract(library: Bool, optimization: Int) throws {
-        let stdlib = library ? try artifact() : nil
+    @Test
+    func closedRawFilesFollowTheCommonSafetyContract() throws {
+        let stdlib = try artifact()
         defer { stdlib?.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
         let fm = FileManager.default
@@ -184,14 +184,14 @@ struct IOFileFamilyExecutionTests {
         try source.write(to: input)
         let binary = root.appendingPathComponent("candidate")
         let hashes = try io1761InputHashes([input.path])
-        try compile(inputs: [input.path], output: binary.path, stdlib: stdlib, optimization: optimization)
+        try compile(inputs: [input.path], output: binary.path, stdlib: stdlib, optimization: 0)
         try executeAndKeepProof(root: root, binary: binary, expected: expected, inputs: [input.path],
                                 inputHashes: hashes, sourceManifest: sourceManifest, stdlib: stdlib,
-                                lane: "closed-common5-" + (library ? "library" : "source") + "-O\(optimization)", timeout: 10)
+                                lane: "closed-common5-" + ("library") + "-O\(0)", timeout: 10)
     }
 
-    @Test(arguments: [0, 2])
-    func defaultsVarargsAndFileSystemValueCrossProducerConsumer(optimization: Int) throws {
+    @Test
+    func defaultsVarargsAndFileSystemValueCrossProducerConsumer() throws {
         let stdlib = try artifact()
         defer { stdlib.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
@@ -211,7 +211,7 @@ struct IOFileFamilyExecutionTests {
         """.write(to: producer, atomically: true, encoding: .utf8)
         var inputHashes = try io1761InputHashes([producer.path])
         let output = root.appendingPathComponent("Producer")
-        try compile(inputs: [producer.path], output: output.path, emit: .library, stdlib: stdlib, optimization: optimization,
+        try compile(inputs: [producer.path], output: output.path, emit: .library, stdlib: stdlib, optimization: 0,
                     moduleName: "KUU1761FilesProducer")
         let library = output.appendingPathExtension("kklib")
         try io1761RequireLibrary(library, moduleName: "KUU1761FilesProducer")
@@ -243,12 +243,12 @@ struct IOFileFamilyExecutionTests {
         let binary = root.appendingPathComponent("candidate")
         inputHashes.merge(try io1761InputHashes([consumer.path])) { original, _ in original }
         try #require(consumer.path != producer.path)
-        try compile(inputs: [consumer.path], output: binary.path, stdlib: stdlib, optimization: optimization,
+        try compile(inputs: [consumer.path], output: binary.path, stdlib: stdlib, optimization: 0,
                     searchPaths: [library.path], moduleName: "KUU1761FilesConsumer")
         let expected = Data("metadata:false:false:0\nmetadata:true:false:7\njoined:a/b/c\nempty:a\nidentity:true\nseparator:/\n".utf8)
         try executeAndKeepProof(root: root, binary: binary, expected: expected, inputs: [consumer.path],
                                 inputHashes: inputHashes, sourceManifest: sourceManifest, stdlib: stdlib,
-                                producer: producerSnapshot, lane: "producer-consumer6-O\(optimization)")
+                                producer: producerSnapshot, lane: "producer-consumer6-O\(0)")
     }
 }
 

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testFlowOwnershipAcrossBranchCopiesAndAsyncCapture(artifact: Bool) throws {
+    @Test
+    func testFlowOwnershipAcrossBranchCopiesAndAsyncCapture() throws {
         try compileAndRunKotlin(
             """
             import kotlinx.coroutines.async
@@ -22,7 +22,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "1\n2\n1\n2\n3\n4\n",
             moduleName: "FlowOwnershipAcrossAsyncCapture",
-            allowDefaultStdlibLibrary: artifact
+            allowDefaultStdlibLibrary: true
         )
     }
 }

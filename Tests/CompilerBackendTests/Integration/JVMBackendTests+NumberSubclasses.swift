@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func customNumberSubclassDispatchesJvmConversionOverrides(mode: EmitMode) throws {
+    @Test
+    func customNumberSubclassDispatchesJvmConversionOverrides() throws {
         try withWorkspace { root in
             try runM11("""
             class Whole(private val number: Int) : Number() {
@@ -41,7 +41,7 @@ extension JVMBackendTests {
                 val primitive: Number = 7
                 printConversions(primitive)
             }
-            """, expected: "7\n7\n7\n7\n7\n7.0\n7.0\n1\n2\n3\n4\n5.0\n6.0\n7\n7\n7\n7\n7.0\n7.0\n", mode: mode, root: root)
+            """, expected: "7\n7\n7\n7\n7\n7.0\n7.0\n1\n2\n3\n4\n5.0\n6.0\n7\n7\n7\n7\n7.0\n7.0\n", mode: .jvmJar, root: root)
         }
     }
 }

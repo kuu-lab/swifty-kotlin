@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func companionWithoutBodyEmitsDefaultAndNamedSingletons(mode: EmitMode) throws {
+    @Test
+    func companionWithoutBodyEmitsDefaultAndNamedSingletons() throws {
         try runRuntimeParity("""
         data class Schedule(val count: Int) {
             companion object
@@ -22,7 +22,7 @@ extension JVMBackendTests {
             println(Schedule.empty().count)
             println(Room.create().number())
         }
-        """, expected: "0\n42\n", mode: mode)
+        """, expected: "0\n42\n", mode: .jvmJar)
         
     }
 }

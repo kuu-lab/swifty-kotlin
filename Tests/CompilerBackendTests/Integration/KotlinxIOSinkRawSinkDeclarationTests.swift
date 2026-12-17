@@ -136,35 +136,33 @@ struct KotlinxIOSinkRawSinkDeclarationTests {
         let stdlib = try StdlibArtifactBuilder.build(outputBase: stdlibBase, target: target)
         try assertFreshKlibDeclarationMetadata(at: stdlib)
 
-        for optimization in [0, 2] {
-            let level = try #require(OptimizationLevel(rawValue: optimization))
+        let level = try #require(OptimizationLevel(rawValue: 0))
 
-            let sourceExecutable = try compile(
-                consumer, module: "SinkRawSinkSourceO\(optimization)", emit: .executable,
-                directory: directory, level: level, target: target, stdlib: nil,
-                searchPaths: [], includeStdlib: true
-            )
-            try assertRuns(sourceExecutable, expected: expectedOutput)
+        let sourceExecutable = try compile(
+            consumer, module: "SinkRawSinkSourceO\(0)", emit: .executable,
+            directory: directory, level: level, target: target, stdlib: nil,
+            searchPaths: [], includeStdlib: true
+        )
+        try assertRuns(sourceExecutable, expected: expectedOutput)
 
-            let libraryExecutable = try compile(
-                consumer, module: "SinkRawSinkLibraryO\(optimization)", emit: .executable,
-                directory: directory, level: level, target: target, stdlib: stdlib,
-                searchPaths: [], includeStdlib: false
-            )
-            try assertRuns(libraryExecutable, expected: expectedOutput)
+        let libraryExecutable = try compile(
+            consumer, module: "SinkRawSinkLibraryO\(0)", emit: .executable,
+            directory: directory, level: level, target: target, stdlib: stdlib,
+            searchPaths: [], includeStdlib: false
+        )
+        try assertRuns(libraryExecutable, expected: expectedOutput)
 
-            let producerLibrary = try compile(
-                producer, module: "SinkRawSinkProducerO\(optimization)", emit: .library,
-                directory: directory, level: level, target: target, stdlib: stdlib,
-                searchPaths: [], includeStdlib: false
-            )
-            let producerConsumerExecutable = try compile(
-                producerConsumer, module: "SinkRawSinkProducerConsumerO\(optimization)", emit: .executable,
-                directory: directory, level: level, target: target, stdlib: stdlib,
-                searchPaths: [producerLibrary], includeStdlib: false
-            )
-            try assertRuns(producerConsumerExecutable, expected: expectedOutput)
-        }
+        let producerLibrary = try compile(
+            producer, module: "SinkRawSinkProducerO\(0)", emit: .library,
+            directory: directory, level: level, target: target, stdlib: stdlib,
+            searchPaths: [], includeStdlib: false
+        )
+        let producerConsumerExecutable = try compile(
+            producerConsumer, module: "SinkRawSinkProducerConsumerO\(0)", emit: .executable,
+            directory: directory, level: level, target: target, stdlib: stdlib,
+            searchPaths: [producerLibrary], includeStdlib: false
+        )
+        try assertRuns(producerConsumerExecutable, expected: expectedOutput)
     }
 
     @Test

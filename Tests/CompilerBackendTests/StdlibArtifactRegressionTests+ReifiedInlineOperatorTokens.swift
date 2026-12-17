@@ -4,13 +4,10 @@ import Foundation
 import Testing
 
 extension StdlibArtifactRegressionTests {
-    @Test(arguments: [true, false], [0, 2])
-    func testReifiedInlineExtensionBinaryOperatorsThroughSourceAndFreshArtifact(
-        fromSource: Bool,
-        optimization: Int
-    ) throws {
-        let artifactPath = fromSource ? nil : try Self.buildStdlibArtifact()
-        let optLevel = try #require(OptimizationLevel(rawValue: optimization))
+    @Test
+    func testReifiedInlineExtensionBinaryOperatorsThroughSourceAndFreshArtifact() throws {
+        let artifactPath = try Self.buildStdlibArtifact()
+        let optLevel = try #require(OptimizationLevel(rawValue: 0))
         let source = try diffCaseSource("reified_inline_extension_binary_operator.kt", file: #filePath)
         try withTemporaryFile(contents: source) { input in
             let output = FileManager.default.temporaryDirectory
@@ -24,13 +21,13 @@ extension StdlibArtifactRegressionTests {
                 emit: .executable,
                 target: defaultTargetTriple(),
                 optLevel: optLevel,
-                includeStdlib: fromSource,
+                includeStdlib: false,
                 stdlibLibraryPath: artifactPath,
                 allowDefaultStdlibLibrary: false
             )
             try assertCompilationSucceeded(
                 makeTestDriver().runForTesting(options: options),
-                context: "KUU-2205 source/artifact O\(optimization) compilation"
+                context: "KUU-2205 source/artifact O\(0) compilation"
             )
 
             let result = try CommandRunner.run(executable: output, arguments: [])

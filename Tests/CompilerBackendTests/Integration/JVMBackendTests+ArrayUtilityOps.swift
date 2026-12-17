@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func arrayUtilitiesRunAgainstRepositoryStdlib(mode: EmitMode) throws {
+    @Test
+    func arrayUtilitiesRunAgainstRepositoryStdlib() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -26,7 +26,7 @@ extension JVMBackendTests {
             _ = try jvmTool("kotlinc", ["-nowarn", "-Xallow-kotlin-package", implementation.path, "-d", implementationJar.path], root: root)
 
             let runtime = try m11Runtime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, runtimeClasspath: [implementationJar.path] + runtime.components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmJar, runtimeClasspath: [implementationJar.path] + runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 }

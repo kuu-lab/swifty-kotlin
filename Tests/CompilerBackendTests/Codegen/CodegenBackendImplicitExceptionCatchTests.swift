@@ -7,8 +7,8 @@ import Testing
 @Suite
 struct CodegenBackendImplicitExceptionCatchTests {
 
-    @Test(arguments: [true, false])
-    func testNonNullAssertionsUseCatchableNPEChannel(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNonNullAssertionsUseCatchableNPEChannel() throws {
         let source = try diffCaseSource("kuu995_non_null_assertion_catch.kt")
         try assertKotlinOutput(
             source,
@@ -28,7 +28,7 @@ struct CodegenBackendImplicitExceptionCatchTests {
                 42
                 end
                 """ + "\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

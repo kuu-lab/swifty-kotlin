@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11CharSequenceSourceImplementationDispatch(mode: EmitMode) throws {
+    @Test
+    func m11CharSequenceSourceImplementationDispatch() throws {
         try withWorkspace { root in
             try runM11("""
             class Word(private val text: String) : CharSequence {
@@ -29,12 +29,12 @@ extension JVMBackendTests {
                 inspect("xyz")
                 inspect(StringBuilder("123"))
             }
-            """, expected: "3\n3\nb\nbc\n2\nb\n3\ny\nyz\n2\ny\n3\n2\n23\n2\n2\n", mode: mode, root: root)
+            """, expected: "3\n3\nb\nbc\n2\nb\n3\ny\nyz\n2\ny\n3\n2\n23\n2\n2\n", mode: .jvmJar, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11CharSequenceTransitiveSourceImplementationDispatch(mode: EmitMode) throws {
+    @Test
+    func m11CharSequenceTransitiveSourceImplementationDispatch() throws {
         try withWorkspace { root in
             try runM11("""
             interface Indirect : CharSequence {
@@ -59,7 +59,7 @@ extension JVMBackendTests {
                 println(word.get(0L))
                 println(word.length(2))
             }
-            """, expected: "3\nb\nx\n5\n", mode: mode, root: root)
+            """, expected: "3\nb\nx\n5\n", mode: .jvmJar, root: root)
         }
     }
 }

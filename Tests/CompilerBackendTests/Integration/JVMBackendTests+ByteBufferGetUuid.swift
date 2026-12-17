@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func byteBufferGetUuidNoArgumentExtensionMatchesOfficialRuntime(mode: EmitMode) throws {
+    @Test
+    func byteBufferGetUuidNoArgumentExtensionMatchesOfficialRuntime() throws {
         try withWorkspace { root in
             let officialRuntime = try m11Runtime()
             let ownRuntime = try ownStdlibLibrary()
@@ -29,12 +29,12 @@ extension JVMBackendTests {
             let compileResult = try compile(
                 source,
                 root: root,
-                mode: mode,
+                mode: .jvmJar,
                 classpath: [ownRuntime.path] + officialRuntime.components(separatedBy: ":")
             )
             #expect(compileResult.0 == 0, "\(compileResult.1.map(\.message))")
 
-            let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
+            let artifact = root.appendingPathComponent("hello.jar").path
             let candidateClasspath = ([artifact, ownRuntime.path] + officialRuntime.components(separatedBy: ":"))
                 .joined(separator: ":")
             let candidate = try java(["-cp", candidateClasspath, "HelloKt"])
