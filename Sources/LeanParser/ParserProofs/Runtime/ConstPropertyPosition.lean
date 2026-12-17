@@ -1,4 +1,4 @@
-import ParserProofs.ConstPropertyValidation
+import ParserProofs.ConstMemberToProperty
 
 namespace ParserProofs.Runtime.ConstPropertyPosition
 

@@ -1,4 +1,4 @@
-import ParserProofs.InferredPropertyPublication
+import ParserProofs.InferredPropertyPrecheckToPublication
 
 namespace ParserProofs.Runtime.InferredPropertyPublication
 

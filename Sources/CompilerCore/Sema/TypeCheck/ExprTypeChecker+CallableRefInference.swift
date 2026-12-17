@@ -271,13 +271,14 @@ extension ExprTypeChecker {
         if member == knownNames.className,
            let receiver
         {
+            var classRefContext = ctx
             if let result = inferQualifiedClassRefExpr(
-                id, receiver: receiver, range: range, ctx: ctx, locals: locals
+                id, receiver: receiver, range: range, ctx: &classRefContext, locals: locals
             ) {
                 return result
             }
             return inferExprReceiverClassRef(
-                id, receiver: receiver, range: range, ctx: ctx, locals: &locals
+                id, receiver: receiver, range: range, ctx: classRefContext, locals: &locals
             )
         }
 
@@ -2982,6 +2983,25 @@ extension ExprTypeChecker {
             {
                 return inferredType
             }
+            if case let .functionType(expectedFunction) = sema.types.kind(of: expectedType),
+               isConcreteKPropertyReferenceShape(inferredType, sema: sema, interner: interner),
+               case let .classType(propertyClass) = sema.types.kind(of: sema.types.makeNonNullable(inferredType)),
+               let valueArgument = propertyClass.args.last,
+               let valueType = kPropertyValueType(valueArgument),
+               valueType != expectedFunction.returnType,
+               sema.types.isSubtype(valueType, expectedFunction.returnType)
+            {
+                return sema.types.make(.functionType(FunctionType(
+                    contextReceivers: expectedFunction.contextReceivers,
+                    receiver: expectedFunction.receiver,
+                    params: expectedFunction.params,
+                    returnType: valueType,
+                    isSuspend: expectedFunction.isSuspend,
+                    isCallableReference: expectedFunction.isCallableReference,
+                    nullability: expectedFunction.nullability,
+                    throws: expectedFunction.throws
+                )))
+            }
             return expectedType
         }
         if let samFunctionType = driver.helpers.samCallableReferenceFunctionType(for: expectedType, sema: sema) {
@@ -3010,6 +3030,15 @@ extension ExprTypeChecker {
             return inferredType
         }
         return expectedType
+    }
+
+    private func kPropertyValueType(_ argument: TypeArg) -> TypeID? {
+        switch argument {
+        case let .invariant(type), let .out(type), let .in(type):
+            type
+        case .star:
+            nil
+        }
     }
 
     private func isConcreteKPropertyReferenceShape(
