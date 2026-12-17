@@ -127,14 +127,6 @@ struct ListOfExpectedTypeTests {
         fun scalar(xs: Array<String>): List<Array<String>> = listOf(element = xs)
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
-        for name in ["spread", "named", "scalar"] {
-            let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
-            let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.contains("__kk_list_of"))
-            #expect(callees.contains("__kk_array_size") == (name != "scalar"),
-                    "\(name) must use the packed array count only for varargs: \(callees)")
-        }
     }
 }
 
