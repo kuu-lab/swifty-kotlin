@@ -745,15 +745,8 @@ private func runtimeStringWriterBox(from raw: Int) -> RuntimeStringWriterBox? {
 }
 
 private func runtimeStringWriterNew(initialCapacity: Int?) -> Int {
-    let builder: RuntimeStringBuilderBox
-    if let initialCapacity {
-        builder = RuntimeStringBuilderBox(units: [], capacity: initialCapacity)
-    } else {
-        builder = RuntimeStringBuilderBox()
-    }
-    let bufferRaw = runtimeRegisterStringBuilderType(registerRuntimeObject(builder))
-    return runtimeRegisterJavaWriter(
-        RuntimeStringWriterBox(builder: builder, bufferRaw: bufferRaw),
+    runtimeRegisterJavaWriter(
+        RuntimeStringWriterBox(initialCapacity: initialCapacity),
         fqName: "java.io.StringWriter",
         parentFQName: "java.io.Writer"
     )
@@ -780,14 +773,6 @@ public func __kk_string_writer_to_string(_ writerRaw: Int) -> Int {
         fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_writer_to_string received invalid StringWriter handle")
     }
     return runtimeMakeUTF8StringRaw(writer.stringValue())
-}
-
-@_cdecl("__kk_string_writer_get_buffer")
-public func __kk_string_writer_get_buffer(_ writerRaw: Int) -> Int {
-    guard let writer = runtimeStringWriterBox(from: writerRaw) else {
-        fatalError("KSwiftK panic [\(runtimePanicDiagnosticCode)]: __kk_string_writer_get_buffer received invalid StringWriter handle")
-    }
-    return writer.bufferRaw
 }
 
 @_cdecl("__kk_buffered_writer_write")

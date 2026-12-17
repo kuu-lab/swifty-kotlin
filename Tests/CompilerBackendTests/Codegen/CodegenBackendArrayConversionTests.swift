@@ -7,16 +7,8 @@ import Testing
 
 @Suite
 struct CodegenBackendArrayConversionTests {
-    /// `kk_array_toMutableList` (the generic bridge this task's bug fix
-    /// stopped redirecting to) and `__kk_array_copyOf` (the generic-Array
-    /// `toTypedArray` bridge the deleted `+VirtualCallRewrite.swift` branch
-    /// used to redirect to unconditionally). `__kk_array_toList` is
-    /// deliberately not in this list: it is also the private `@KsSymbolName`
-    /// bridge `Array<out T>.toList()`'s own source body calls
-    /// (`ArrayConversions.kt`), so it is expected to appear as a real call
-    /// site here — a legitimate use this test must not flag.
     private static let legacyArrayConversionIRCallees = [
-        "@kk_array_toMutableList(", "@__kk_array_copyOf(",
+        "@kk_array_toMutableList(", "@__kk_array_copyOf(", "@__kk_array_toList(",
     ]
 
     /// Codegen declares the full runtime ABI surface up front regardless of
@@ -39,6 +31,7 @@ struct CodegenBackendArrayConversionTests {
             println(ints.toList())
             println(ints.toMutableList())
             println(longs.toMutableList())
+            println(generic.toList())
             println(generic.toMutableList())
             println(ints.sliceArray(0..1).toList())
             println(ints.reversedArray().toList())

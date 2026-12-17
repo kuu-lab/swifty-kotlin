@@ -58,6 +58,8 @@ enum WasmOpcode {
     static let i32Eq: UInt8 = 0x46
     static let i32And: UInt8 = 0x71
     static let i32Or: UInt8 = 0x72
+    static let i32Shl: UInt8 = 0x74
+    static let i32ShrU: UInt8 = 0x76
     static let i64Eqz: UInt8 = 0x50
     static let i64Eq: UInt8 = 0x51
     static let i64Ne: UInt8 = 0x52
@@ -208,11 +210,6 @@ private func wasmSignedLEB128(_ value: Int64) -> [UInt8] {
     requireLeanResult(LeanLEB128Encoder.signed(value))
 }
 
-private func wasmEncodeName(_ string: String) -> [UInt8] {
-    let bytes = Array(string.utf8)
-    return wasmUnsignedLEB128(UInt64(bytes.count)) + bytes
-}
-
 final class WasmModule {
     private var types: [WasmFuncType] = []
     private var typeIndexByType: [WasmFuncType: Int] = [:]
@@ -230,8 +227,6 @@ final class WasmModule {
 
     var exportMemoryName: String?
     var memoryMinPages: Int = 1
-
-    var functionCount: Int { imports.count + functionEntries.count }
 
     func funcTypeIndex(_ type: WasmFuncType) -> Int {
         if let existing = typeIndexByType[type] { return existing }
@@ -288,12 +283,6 @@ final class WasmModule {
         dataSegments.append((offset, bytes))
     }
 
-    func functionName(at index: Int) -> String {
-        index < imports.count
-            ? imports[index].name
-            : functionEntries[index - imports.count].name
-    }
-
     func encode() -> [UInt8] {
         var out: [UInt8] = [0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00]
 
@@ -340,20 +329,8 @@ final class WasmModule {
             writeSection(11, payload: dataSection)
         }
 
-        var nameSubsection: [UInt8] = []
-        writeULEB(UInt64(functionCount), to: &nameSubsection)
-        for index in 0..<functionCount {
-            writeULEB(UInt64(index), to: &nameSubsection)
-            nameSubsection.append(contentsOf: wasmEncodeName(functionName(at: index)))
-        }
-        var nameSection: [UInt8] = []
-        nameSection.append(contentsOf: wasmEncodeName("name"))
-        nameSection.append(0x01)
-        writeULEB(UInt64(nameSubsection.count), to: &nameSection)
-        nameSection.append(contentsOf: nameSubsection)
-        out.append(0x00)
-        writeULEB(UInt64(nameSection.count), to: &out)
-        out.append(contentsOf: nameSection)
+        let names = imports.map(\.name) + functionEntries.map(\.name)
+        writeSection(0, payload: requireLeanResult(LeanWasmSectionEncoder.functionNames(names)))
 
         return out
     }

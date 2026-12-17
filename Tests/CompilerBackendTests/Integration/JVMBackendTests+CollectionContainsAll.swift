@@ -26,5 +26,25 @@ extension JVMBackendTests {
             useJarLauncher: false
         )
     }
+
+    @Test
+    func collectionContainsAllPinsBareFactoryArgumentFromReceiver() throws {
+        let library = try ownStdlibLibrary()
+        try assertJVMOutput(
+            """
+        fun main() {
+            val list = listOf(1, 2, 3)
+            println(list.containsAll(emptyList()))
+            println(list.containsAll(listOf()))
+            println(setOf("a").containsAll(emptyList()))
+            println(mutableListOf(4).containsAll(listOf(4)))
+        }
+        """,
+            expected: "true\ntrue\ntrue\ntrue\n",
+            mode: .jvmClass,
+            classpath: [library.path],
+            useJarLauncher: false
+        )
+    }
 }
 #endif

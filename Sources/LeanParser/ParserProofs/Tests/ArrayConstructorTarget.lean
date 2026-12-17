@@ -1,4 +1,4 @@
-import ParserProofs.ArrayConstructorTarget
+import ParserProofs.ArrayConstructorToSource
 
 open ParserProofs.ArrayConstructorTarget
 

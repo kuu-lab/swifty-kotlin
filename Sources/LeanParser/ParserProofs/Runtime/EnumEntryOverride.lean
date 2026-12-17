@@ -1,4 +1,4 @@
-import ParserProofs.EnumEntryOverride
+import ParserProofs.EnumEntryOverrideToStorage
 
 namespace ParserProofs.Runtime.EnumEntryOverride
 

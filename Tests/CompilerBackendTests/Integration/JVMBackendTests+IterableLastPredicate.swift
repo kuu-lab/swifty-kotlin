@@ -46,9 +46,8 @@ extension JVMBackendTests {
         """
         let expected = "3\n2\nIterable forward\n42\nList contains no element matching the predicate.\nList contains no element matching the predicate.\nList contains no element matching the predicate.\n"
 
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: expected, mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: expected, mode: mode)
+        
     }
 }
 #endif
