@@ -168,13 +168,9 @@ struct ListSearchPredicateLoweringRoutingTests {
 
             let fileID = try #require(sema.symbols.sourceFileID(for: symbolID), "\(label): missing source file")
             let isListMember = call.name == "indexOf" || call.name == "lastIndexOf"
-            // `contains` is a `Collection` member: it binds to the bundled
-            // Collection.kt declaration and emits under its
-            // `externalLinkName` (`kk_op_contains`), never a ListSearchHOF
-            // extension or a `kk_*` collection rewrite.
             let expectedPath = isListMember
                 ? "__bundled_kotlin/collections/List/List.kt"
-                : call.name == "contains"
+                : call.name == "contains" || call.name == "containsAll"
                     ? "__bundled_kotlin/collections/Collection.kt"
                     : "__bundled_kotlin/collections/ListSearchHOF.kt"
             #expect(

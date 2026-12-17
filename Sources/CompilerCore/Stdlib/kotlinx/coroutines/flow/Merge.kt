@@ -134,7 +134,7 @@ public fun <T> Flow<Flow<T>>.flattenConcat(): Flow<T> {
 
 public fun <T> Iterable<Flow<T>>.merge(): Flow<T> {
     val sources = this
-    return mergeInternal(flow { for (source in sources) emit(source) }, DEFAULT_CONCURRENCY)
+    return mergeInternal(flow { for (source in sources) emit(source) }, UNBOUNDED_MERGE_CONCURRENCY)
 }
 
 public fun <T> Flow<Flow<T>>.flattenMerge(concurrency: Int = DEFAULT_CONCURRENCY): Flow<T> {
@@ -142,25 +142,31 @@ public fun <T> Flow<Flow<T>>.flattenMerge(concurrency: Int = DEFAULT_CONCURRENCY
     return mergeInternal(this, concurrency)
 }
 
+// Only merge(vararg) and Iterable.merge skip admission control. flattenMerge
+// validates a positive concurrency limit before calling this shared core.
+internal const val UNBOUNDED_MERGE_CONCURRENCY: Int = 0
+
 internal fun <T> mergeInternal(sources: Flow<Flow<T>>, concurrency: Int): Flow<T> = flow {
     coroutineScope {
         val emissions = Channel<T>(Channel.BUFFERED)
-        val completed = Channel<Unit>(concurrency)
+        val completed = if (concurrency > 0) Channel<Unit>(concurrency) else null
         val producer = launch {
             try {
                 coroutineScope {
                     var inFlight = 0
                     sources.collect { source ->
-                        if (inFlight == concurrency) {
-                            completed.receive()
-                            inFlight -= 1
+                        if (completed != null) {
+                            if (inFlight == concurrency) {
+                                completed.receive()
+                                inFlight -= 1
+                            }
+                            inFlight += 1
                         }
-                        inFlight += 1
                         launch {
                             try {
                                 source.collect { value -> emissions.send(value) }
                             } finally {
-                                completed.trySend(Unit)
+                                completed?.trySend(Unit)
                             }
                         }
                     }

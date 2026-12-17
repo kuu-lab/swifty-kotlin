@@ -1,4 +1,4 @@
-import ParserProofs.JVMVarargElement
+import ParserProofs.JVMTypeCheckSelectionAndValidation
 
 namespace ParserProofs.Runtime.JVMVarargElementSelection
 

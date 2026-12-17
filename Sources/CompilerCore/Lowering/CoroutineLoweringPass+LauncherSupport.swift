@@ -656,18 +656,6 @@ extension CoroutineLoweringPass {
         )
     }
 
-    /// `builderCallee` picks the family: `launch` returns a `Job` handle,
-    /// `async` a `Deferred` one carrying the block's result, so the two cannot
-    /// share entry points even where their scheduling is identical.
-    ///
-    /// A start argument that is not a compile-time-known entry (a
-    /// `CoroutineStart` read out of a variable, say) falls back to DEFAULT:
-    /// that is Kotlin's own default, and the only mode whose scheduling can be
-    /// chosen without knowing the value.
-    ///
-    /// Each name is spelled out rather than assembled from a base and a suffix
-    /// so that every emitted `kk_*` symbol stays greppable (and so reachable by
-    /// `Scripts/validate_runtime_abi_links.sh`).
     private func coroutineStartRuntimeCallees(
         startExpr: KIRExprID,
         builderCallee: InternedString,
@@ -675,52 +663,16 @@ extension CoroutineLoweringPass {
         using rewrite: SuspendRewriteContext
     ) -> (zeroArg: InternedString, withCont: InternedString) {
         let interner = rewrite.ctx.interner
-        let startMode = coroutineStartEntryName(
+        let entry = coroutineStartEntryName(
             startExpr,
             symbolByExprRaw: symbolByExprRaw,
             using: rewrite
         )
-        if builderCallee == interner.intern("async") {
-            switch startMode {
-            case "ATOMIC":
-                return (
-                    interner.intern("kk_kxmini_async_atomic"),
-                    interner.intern("kk_kxmini_async_atomic_with_cont")
-                )
-            case "LAZY":
-                return (
-                    interner.intern("kk_kxmini_async_lazy"),
-                    interner.intern("kk_kxmini_async_lazy_with_cont")
-                )
-            case "UNDISPATCHED":
-                return (
-                    interner.intern("kk_kxmini_async_undispatched"),
-                    interner.intern("kk_kxmini_async_undispatched_with_cont")
-                )
-            default:
-                return (
-                    interner.intern("kk_kxmini_async"),
-                    interner.intern("kk_kxmini_async_with_cont")
-                )
-            }
-        }
-        switch startMode {
-        case "LAZY":
-            return (
-                interner.intern("kk_kxmini_launch_lazy"),
-                interner.intern("kk_kxmini_launch_lazy_with_cont")
-            )
-        case "UNDISPATCHED":
-            return (
-                interner.intern("kk_kxmini_launch_undispatched"),
-                interner.intern("kk_kxmini_launch_undispatched_with_cont")
-            )
-        default:
-            return (
-                interner.intern("kk_kxmini_launch"),
-                interner.intern("kk_kxmini_launch_with_cont")
-            )
-        }
+        let symbols = LeanParser.coroutineStartRuntimeSymbols(
+            entry: entry,
+            isAsync: builderCallee == interner.intern("async")
+        )
+        return (interner.intern(symbols.zeroArg), interner.intern(symbols.withCont))
     }
 
     func coroutineStartEntryName(
@@ -1014,31 +966,8 @@ extension CoroutineLoweringPass {
         return rewritten
     }
 
-    private func lambdaExprID(from name: InternedString, interner: StringInterner) -> Int32? {
-        let rawName = interner.resolve(name)
-        let prefix = "kk_lambda_"
-        guard rawName.hasPrefix(prefix) else {
-            return nil
-        }
-        return Int32(rawName.dropFirst(prefix.count))
-    }
-
-    /// Number of leading capture parameters in the suspend function's param
-    /// list — the launcherArgs index of the receiver slot for unmarked
-    /// suspend values lowered captures-first (`[cap0..capN, receiver]`).
-    ///
-    /// When the receiver is an explicit param it sits right after the captures,
-    /// so this index is its position. CoroutineScope-receiver lambdas
-    /// (`launch {}`, `async {}`, `runTest {}` blocks) drop the receiver from
-    /// their params entirely — `this` binds via `contState.scope` — so the slot
-    /// lands one past the last param, where the thunk never reads it; either
-    /// way the captures stay intact. Returning the last param index instead
-    /// (`params.count - 1`) made the runtime-written scope overwrite the final
-    /// capture for those lambdas (KUU-1400).
-    ///
-    /// Returns nil when the function cannot be resolved; non-lambda suspend
-    /// functions have no synthetic capture params and report 0 (their receiver,
-    /// if any, is the first param).
+    // Implicit scope receivers can sit past the end of the parameter list.
+    // Using the final parameter slot would overwrite the last capture.
     func leadingCaptureParamCount(
         for suspendSymbol: SymbolID,
         using rewrite: SuspendRewriteContext
@@ -1046,22 +975,10 @@ extension CoroutineLoweringPass {
         guard let function = rewrite.module.arena.function(for: suspendSymbol) else {
             return nil
         }
-        guard let exprID = lambdaExprID(from: function.name, interner: rewrite.ctx.interner) else {
-            return 0
-        }
-        // Capture params come from the -2_000_000 band
-        // (`LambdaLowerer.syntheticLambdaCaptureParamSymbol`); the value-param
-        // band boundary for this lambda sits at -1_500_000 - exprID * 256.
-        let boundary = Int64(-1_500_000) - Int64(exprID) * 256
-        var count = 0
-        for param in function.params {
-            if Int64(param.symbol.rawValue) < boundary {
-                count += 1
-            } else {
-                break
-            }
-        }
-        return count
+        return LeanParser.leadingCoroutineCaptureCount(
+            name: rewrite.ctx.interner.resolve(function.name),
+            parameters: function.params
+        )
     }
 
     /// KSP-1573: rewrite `__kk_produce_launch(channel, block)` — the runtime
