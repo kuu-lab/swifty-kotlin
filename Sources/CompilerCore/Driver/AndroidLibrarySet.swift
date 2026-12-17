@@ -70,15 +70,10 @@ package final class AndroidLibrarySet {
             guard !name.hasPrefix("/"), !name.split(separator: "/").contains("..") else {
                 throw AndroidPackagingError.invalidInput("Android library \(origin) has an unsafe entry: \(name)")
             }
-            let isClasspathJar = name == "classes.jar" || (name.hasPrefix("libs/") && name.hasSuffix(".jar"))
-            let isResource = name.hasPrefix("res/")
-            let isAsset = name.hasPrefix("assets/")
-            let isNative = name.hasPrefix("jni/") && name.hasSuffix(".so")
-            guard isClasspathJar || isResource || isAsset || isNative || name == "AndroidManifest.xml" else {
-                continue
-            }
+            let kind = LeanParser.classifyAndroidAAREntry(name)
+            guard kind != .ignored else { continue }
             let bytes = Data(try archive.contents(of: entry))
-            if name == "AndroidManifest.xml" {
+            if kind == .manifest {
                 do {
                     manifest = try AndroidXMLElement.parse(bytes)
                 } catch {
@@ -89,10 +84,10 @@ package final class AndroidLibrarySet {
             let destination = directory.appendingPathComponent(name)
             try fileManager.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
             try bytes.write(to: destination)
-            if isClasspathJar { jars.append(destination.path) }
-            hasResources = hasResources || isResource
-            hasAssets = hasAssets || isAsset
-            hasNative = hasNative || isNative
+            if kind == .classpathJar { jars.append(destination.path) }
+            hasResources = hasResources || kind == .resource
+            hasAssets = hasAssets || kind == .asset
+            hasNative = hasNative || kind == .nativeLibrary
         }
         return Library(
             package: manifest?[attribute: "package"],

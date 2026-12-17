@@ -121,7 +121,8 @@ struct RuntimeLogicalStackTraceFrame: Equatable, Sendable {
 }
 
 private final class RuntimeLogicalStackTraceState {
-    var frames: [RuntimeLogicalStackTraceFrame] = []
+    // Thread-local: only the owning thread ever touches it.
+    @exclusivity(unchecked) var frames: [RuntimeLogicalStackTraceFrame] = []
 }
 
 private let runtimeLogicalStackTraceTLSKey = makePthreadKey()

@@ -26,6 +26,37 @@ fun Collection<Boolean>.toBooleanArray(): BooleanArray = null!!
 fun Collection<Int>.toIntArray(): IntArray = null!!
 fun <T> Iterable<T>.lastOrNull(): T? = null!!
 fun <T> List<T>.lastOrNull(): T? = null!!
+infix fun <T> Iterable<T>.intersect(other: Iterable<T>): Set<T> = null!!
+infix fun <T> Iterable<T>.union(other: Iterable<T>): Set<T> = null!!
+infix fun <T> Iterable<T>.subtract(other: Iterable<T>): Set<T> = null!!
+inline fun <T> Iterable<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+    var last: T? = null
+    for (element in this) if (predicate(element)) last = element
+    return last
+}
+inline fun <T> List<T>.lastOrNull(predicate: (T) -> Boolean): T? {
+    var index = this.size - 1
+    while (index >= 0) {
+        val element = this[index]
+        if (predicate(element)) return element
+        index--
+    }
+    return null
+}
+inline fun <T> Iterable<T>.findLast(predicate: (T) -> Boolean): T? {
+    var last: T? = null
+    for (element in this) if (predicate(element)) last = element
+    return last
+}
+inline fun <T> List<T>.findLast(predicate: (T) -> Boolean): T? {
+    var index = this.size - 1
+    while (index >= 0) {
+        val element = this[index]
+        if (predicate(element)) return element
+        index--
+    }
+    return null
+}
 fun <T> Iterable<T>.single(): T = null!!
 fun <T> List<T>.single(): T = null!!
 // Inline predicate extensions need their real bodies for caller-side expansion.

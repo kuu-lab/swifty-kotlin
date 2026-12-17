@@ -1,4 +1,4 @@
-import ParserProofs.JVMTypeCheckSelection
+import ParserProofs.JVMTypeCheckSelectionAndValidation
 
 namespace ParserProofs.Runtime.JVMCastSelection
 
