@@ -570,7 +570,7 @@ contain 68 explicit conversion-symbol cases; `kk_float_to_char` and
 These lowerers otherwise emit KIR `.call`
 or representation-preserving `.copy`; `KIRInstruction` currently has no typed
 numeric-cast case. Existing `CoercionRuntimeTests` and
-`RuntimeMathEdgeCaseTests` cover the wrap, truncation, Char, NaN, infinity, and
+`RuntimeMathTests` cover the wrap, truncation, Char, NaN, infinity, and
 precision boundaries used by this classification.
 
 The following adjacent surfaces are intentionally excluded from the 70-symbol
