@@ -64,7 +64,9 @@ source_fingerprint() {
             Sources/CompilerCore/Sema/NameMangler.swift \
             Sources/CompilerCore/Sema/DataFlow/DeclarationPositionValidation.swift \
             Sources/CompilerCore/Parser/LeanFeatures/LeanParser+Annotations.swift \
-            Sources/CompilerCore/Parser/LeanEnumModels.swift || return
+            Sources/CompilerCore/Parser/LeanEnumModels.swift \
+            Sources/CompilerCore/Driver/JVMProgram.swift \
+            Sources/CompilerCore/AST/ASTExprModels.swift || return
         "${hash[@]}" Scripts/build_lean.sh "$binding_tools"/*.py "$binding_tools"/*.lean "$source_dir/Bridge.c" "$source_dir/BridgeSupport.h" \
             "$source_dir/lakefile.toml" "$source_dir/lake-manifest.json" "$source_dir/lean-toolchain" || return
         { python3 -B "$binding_tools/RuntimeModules.py" --source-dir "$source_dir" --exclude-generated --format paths;
