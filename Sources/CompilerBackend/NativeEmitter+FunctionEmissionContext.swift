@@ -48,9 +48,7 @@ extension NativeEmitter {
         var stringAggregateBridge: NativeEmitter.StringAggregateBridgeContext!
         var coroutineRegisterRootFunction: LLVMFunction?
         var coroutineUnregisterRootFunction: LLVMFunction?
-        var gcFrameLeaveFunction: LLVMFunction?
-        var gcMutatorEnterFunction: LLVMFunction?
-        var gcMutatorLeaveFunction: LLVMFunction?
+        var gcRootFramePointer: LLVMCAPIBindings.LLVMValueRef?
         var gcSafepointFunction: LLVMFunction?
         var gcRootFrameActive = false
         var stackTraceFrameEntered = false

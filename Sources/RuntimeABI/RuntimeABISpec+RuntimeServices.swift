@@ -569,6 +569,8 @@ public extension RuntimeABISpec {
         gcABI.nt("kk_register_global_root", "slot:nullableRawPointerPointer"),
         gcABI.nt("kk_gc_push_root_frame", "rootSlots:nullableOpaquePointer rootCount"),
         gcABI.nt("kk_gc_frame_leave", "returnValue hasRootFrame"),
+        gcABI.nt("kk_gc_frame_enter", "rootSlots:nullableOpaquePointer rootCount", ret: .intptr),
+        gcABI.nt("kk_gc_frame_exit", "result thrown", ret: .intptr),
         gcABI.th("kk_register_coroutine_root", "value:nullableOpaquePointer", ret: .void),
         gcABI.th("kk_unregister_coroutine_root", "value:nullableOpaquePointer", ret: .void),
     ]

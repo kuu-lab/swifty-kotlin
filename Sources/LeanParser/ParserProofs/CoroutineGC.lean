@@ -780,9 +780,11 @@ set_option warningAsError true
 
 namespace ParserProofs.GCFrameExitPlan
 
+-- A generated frame leaves through one runtime call (kk_gc_frame_exit) that
+-- pops the shadow frame carrying its precise root slots, so the former
+-- separate root-frame leave and shadow pop are a single event.
 inductive FrameExitEvent where
-  | frameLeave
-  | shadowPop
+  | frameExit
   | stackTraceExit
   | returnValue
   deriving BEq, DecidableEq, Repr
@@ -792,33 +794,30 @@ structure FrameExitPlan where
   handoffPendingRoot : Bool
   events : List FrameExitEvent
 
-def frameExitEvents (rootFrameInstalled : Bool) : List FrameExitEvent :=
-  (if rootFrameInstalled then [.frameLeave] else []) ++
-    [.shadowPop, .stackTraceExit, .returnValue]
+def frameExitEvents : List FrameExitEvent :=
+  [.frameExit, .stackTraceExit, .returnValue]
 
 def plan (rootFrameInstalled handoffReturn exceptional : Bool) : FrameExitPlan :=
   let _ := exceptional
   { rootFrameExitCount := if rootFrameInstalled then 1 else 0,
     handoffPendingRoot := handoffReturn,
-    events := frameExitEvents rootFrameInstalled }
+    events := frameExitEvents }
 
 theorem events_shape (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events = frameExitEvents rootFrameInstalled := rfl
+    (plan rootFrameInstalled handoffReturn exceptional).events = frameExitEvents := rfl
 
-theorem frame_leave_count_matches_exit_count (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events.count .frameLeave =
-      (plan rootFrameInstalled handoffReturn exceptional).rootFrameExitCount := by
-  cases rootFrameInstalled <;> rfl
+theorem single_frame_exit (rootFrameInstalled handoffReturn exceptional : Bool) :
+    (plan rootFrameInstalled handoffReturn exceptional).events.count .frameExit = 1 := rfl
 
-theorem frame_leave_before_shadow_pop (handoffReturn exceptional : Bool) :
-    (plan true handoffReturn exceptional).events.idxOf .frameLeave <
-      (plan true handoffReturn exceptional).events.idxOf .shadowPop := by
+theorem frame_exit_before_stack_trace_exit (rootFrameInstalled handoffReturn exceptional : Bool) :
+    (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .frameExit <
+      (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .stackTraceExit := by
   decide +revert
 
-theorem shadow_pop_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
-    (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .shadowPop <
+theorem frame_exit_before_return (rootFrameInstalled handoffReturn exceptional : Bool) :
+    (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .frameExit <
       (plan rootFrameInstalled handoffReturn exceptional).events.idxOf .returnValue := by
-  cases rootFrameInstalled <;> decide +revert
+  decide +revert
 
 theorem root_frame_exit_count_matches_frame_presence (rootFrameInstalled handoffReturn exceptional : Bool) :
     (plan rootFrameInstalled handoffReturn exceptional).rootFrameExitCount =

@@ -104,20 +104,19 @@ struct GCShadowFrameCodegenTests {
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner,
                                typeSystem: withoutTypeInformation ? nil : types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        let push = try #require(ir.range(of: "call i64 @kk_gc_push_root_frame("))
+        let push = try #require(ir.range(of: "call i64 @kk_gc_frame_enter("))
         let beforePush = ir[..<push.lowerBound]
         #expect(containsStore(beforePush, value: "%0", pointer: "%gc_param_root_0")
             || containsStore(beforePush, value: "%0", pointer: "%gc_root_slots"))
         #expect(containsStore(beforePush, value: "%1", pointer: "%gc_param_root_1"))
         let pushDeclaration = try #require(ir.split(separator: "\n").first {
-            $0.hasPrefix("declare i64 @kk_gc_push_root_frame(")
+            $0.hasPrefix("declare i64 @kk_gc_frame_enter(")
         })
         #expect(pushDeclaration.contains("(i8*, i64)") || pushDeclaration.contains("(ptr, i64)"))
         #expect(!ir.contains("call i64 @kk_gc_root_store("))
         let overflowCheck = try #require(ir.range(of: "call i64 @kk_stack_overflow_check("))
         #expect(overflowCheck.lowerBound < push.lowerBound)
-        #expect(!beforePush.contains("call i64 @kk_gc_frame_leave("))
-        #expect(!beforePush.contains("call i64 @kk_gc_shadow_pop("))
+        #expect(!beforePush.contains("call i64 @kk_gc_frame_exit("))
     }
 
     @Test(arguments: [0, 2])
@@ -166,7 +165,7 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types, symbols: symbols)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        let push = try #require(ir.range(of: "call i64 @kk_gc_push_root_frame("))
+        let push = try #require(ir.range(of: "call i64 @kk_gc_frame_enter("))
         let conversion = try #require(
             ir.range(of: "call ptr @kk_string_to_flat(")
                 ?? ir.range(of: "call i8* @kk_string_to_flat(")
@@ -331,13 +330,13 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_shadow_push(").count - 1 == 2)
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_shadow_pop(").count - 1 == 2)
-        // Reference expressions already have precise native-stack root slots;
-        // mirroring them through the shadow frame would be redundant work.
+        #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_enter(").count - 1 == 2)
+        #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_exit(").count - 1 == 2)
         #expect(!ir.contains("call i64 @kk_gc_shadow_set("))
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_push_root_frame(").count - 1 == 2)
-        #expect(ir.components(separatedBy: "call i64 @kk_gc_frame_leave(").count - 1 == 2)
+        for legacy in ["kk_gc_push_root_frame", "kk_gc_frame_leave", "kk_gc_shadow_push", "kk_gc_shadow_pop",
+                       "__kk_gc_mutator_enter", "__kk_gc_mutator_leave"] {
+            #expect(!ir.contains("@\(legacy)("))
+        }
         func indexOfLine(_ lines: [Substring], containing token: String, from start: Int) -> Int? {
             guard start < lines.count else { return nil }
             for index in start ..< lines.count where lines[index].contains(token) {
@@ -346,19 +345,17 @@ struct GCShadowFrameCodegenTests {
             return nil
         }
         let exitSections = ir.components(separatedBy: "\ndefine ").dropFirst().filter {
-            $0.contains("call i64 @kk_gc_frame_leave(")
+            $0.contains("call i64 @kk_gc_frame_exit(")
         }
         #expect(exitSections.count == 2)
         for section in exitSections {
             let lines = section.split(separator: "\n")
-            guard let frameLeave = indexOfLine(lines, containing: "call i64 @kk_gc_frame_leave(", from: 0),
-                  let shadowPop = indexOfLine(lines, containing: "call i64 @kk_gc_shadow_pop(", from: frameLeave + 1)
-            else {
-                Issue.record("GC frame leave is not followed by shadow pop")
+            guard let frameExit = indexOfLine(lines, containing: "call i64 @kk_gc_frame_exit(", from: 0) else {
+                Issue.record("GC frame exit is missing")
                 continue
             }
             if optimization == 0 {
-                guard let stackTraceExit = indexOfLine(lines, containing: "call i64 @kk_runtime_stack_trace_exit(", from: shadowPop + 1)
+                guard let stackTraceExit = indexOfLine(lines, containing: "call i64 @kk_runtime_stack_trace_exit(", from: frameExit + 1)
                 else {
                     Issue.record("GC frame exit events are out of order")
                     continue
@@ -369,12 +366,7 @@ struct GCShadowFrameCodegenTests {
             }
         }
         #expect(!ir.contains("call i64 @kk_gc_root_store("))
-        #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_enter()").count - 1 == 2)
-        #expect(ir.components(separatedBy: "call void @__kk_gc_mutator_leave()").count - 1 == 2)
-        #expect(ir.contains("declare i64 @kk_gc_shadow_push()"))
-        #expect(ir.contains("declare i64 @kk_gc_shadow_pop(i64, i64)"))
-        #expect(ir.contains("declare void @__kk_gc_mutator_enter()"))
-        #expect(ir.contains("declare void @__kk_gc_mutator_leave()"))
+        #expect(ir.contains("declare i64 @kk_gc_frame_exit(i64, i64)"))
     }
 
     @Test(arguments: [0, 2])
@@ -412,7 +404,7 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let ir = try String(contentsOfFile: irPath, encoding: .utf8)
-        #expect(ir.contains("call void @__kk_gc_mutator_enter()"))
+        #expect(ir.contains("call i64 @kk_gc_frame_enter("))
         #expect(ir.contains("call void @__kk_gc_safepoint()"))
         // Clearing the precise root slot is a direct native-stack store; only
         // transient return handoffs still use kk_gc_shadow_set.
@@ -440,9 +432,9 @@ struct GCShadowFrameCodegenTests {
         defer { try? FileManager.default.removeItem(atPath: irPath) }
         try backend.emitLLVMIR(module: module, outputIRPath: irPath, interner: interner, typeSystem: types)
         let lines = try String(contentsOfFile: irPath, encoding: .utf8).split(separator: "\n")
-        #expect(!lines.contains { $0.contains("call i64 @kk_gc_frame_leave(") })
-        guard let shadowPop = lines.firstIndex(where: { $0.contains("call i64 @kk_gc_shadow_pop(") }),
-              let stackTraceExit = lines[shadowPop...].firstIndex(where: { $0.contains("call i64 @kk_runtime_stack_trace_exit(") }),
+        #expect(lines.contains { $0.contains("call i64 @kk_gc_frame_enter(ptr null, i64 0)") || $0.contains("call i64 @kk_gc_frame_enter(i8* null, i64 0)") })
+        guard let frameExit = lines.firstIndex(where: { $0.contains("call i64 @kk_gc_frame_exit(") }),
+              let stackTraceExit = lines[frameExit...].firstIndex(where: { $0.contains("call i64 @kk_runtime_stack_trace_exit(") }),
               lines[stackTraceExit...].contains(where: { $0.trimmingCharacters(in: .whitespaces).hasPrefix("ret ") })
         else {
             Issue.record("rootless GC frame exit events are out of order")
