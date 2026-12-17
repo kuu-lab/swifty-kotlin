@@ -179,25 +179,25 @@ def omObjectLiteralMemberRanges (tokens : List Nat) (baseRanges : List OMRange) 
   omMergeContextRanges tokens (omMergeBraceRanges tokens validRanges)
 
 theorem om_empty_ranges : omObjectLiteralMemberRanges [] [] = [] := by
-  native_decide
+  decide
 
 theorem om_block_continuation_merges_accessible_header :
     omObjectLiteralMemberRanges [20, 1, 5, 6, 8]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 5 }] =
       [{ startIndex := 0, endIndex := 5 }] := by
-  native_decide
+  decide
 
 theorem om_context_clause_glues_to_following_member :
     omObjectLiteralMemberRanges [17, 5, 20, 6, 21, 20]
       [{ startIndex := 0, endIndex := 4 }, { startIndex := 4, endIndex := 6 }] =
       [{ startIndex := 0, endIndex := 6 }] := by
-  native_decide
+  decide
 
 theorem om_independent_members_do_not_merge :
     omObjectLiteralMemberRanges [20, 20]
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] =
       [{ startIndex := 0, endIndex := 1 }, { startIndex := 1, endIndex := 2 }] := by
-  native_decide
+  decide
 
 end ParserProofs
 
@@ -513,55 +513,55 @@ def validArrayInput : Input := {
 
 theorem no_arguments_do_not_require_signature :
     resolve { validArrayInput with parameterCount := 0, hasSignature := false } = some .noArguments := by
-  native_decide
+  decide
 
 theorem invariant_string_array_is_accepted :
     resolve validArrayInput = some .stringArray := by
-  native_decide
+  decide
 
 theorem out_projected_string_array_is_accepted :
     resolve { validArrayInput with arrayProjection := outProjection } = some .stringArray := by
-  native_decide
+  decide
 
 theorem in_projected_string_array_is_rejected :
     resolve { validArrayInput with arrayProjection := inProjection } = none := by
-  native_decide
+  decide
 
 theorem star_projected_string_array_is_rejected :
     resolve { validArrayInput with arrayProjection := starProjection } = none := by
-  native_decide
+  decide
 
 theorem unavailable_projection_is_rejected :
     resolve { validArrayInput with arrayProjection := unavailableProjection } = none := by
-  native_decide
+  decide
 
 theorem nullable_array_is_rejected :
     resolve { validArrayInput with arrayIsNonNull := false } = none := by
-  native_decide
+  decide
 
 theorem nullable_string_element_is_rejected :
     resolve { validArrayInput with arrayElementIsString := false } = none := by
-  native_decide
+  decide
 
 theorem non_array_parameter_is_rejected :
     resolve { validArrayInput with parameterIsKotlinArray := false } = none := by
-  native_decide
+  decide
 
 theorem non_single_array_argument_is_rejected :
     resolve { validArrayInput with arrayArgumentCount := 2 } = none := by
-  native_decide
+  decide
 
 theorem receiver_context_type_parameters_and_suspend_are_rejected :
     resolve { validArrayInput with hasReceiver := true } = none
     ∧ resolve { validArrayInput with hasContextReceivers := true } = none
     ∧ resolve { validArrayInput with hasTypeParameters := true } = none
     ∧ resolve { validArrayInput with isSuspend := true } = none := by
-  native_decide
+  decide
 
 theorem missing_signature_and_wrong_parameter_count_are_rejected :
     resolve { validArrayInput with hasSignature := false } = none
     ∧ resolve { validArrayInput with parameterCount := 2 } = none := by
-  native_decide
+  decide
 
 end ParserProofs.EntryPointArgumentShape
 

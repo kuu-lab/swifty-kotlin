@@ -105,10 +105,38 @@ public struct DeclarationDependencyGraph: Equatable, Codable, Sendable {
 
     public func cacheKey(for id: String, environment: String) -> String? {
         guard let unit = units[id] else { return nil }
-        var parts = ["decl-v1", environment, unit.id, unit.signatureHash, unit.bodyHash]
-        for reference in unit.references.sorted() {
-            parts.append("\(reference)=\(units[reference]?.signatureHash ?? "external")")
+        // ASCII is ordered in Lean. Only Swift knows its exact Unicode comparison
+        // semantics; supply that order for mixed sets without changing spelling.
+        let references = unit.references.allSatisfy { $0.utf8.allSatisfy { $0 < 128 } }
+            ? Array(unit.references) : unit.references.sorted()
+        var bytes: [UInt8] = []
+        func appendCount(_ count: Int) {
+            withUnsafeBytes(of: UInt64(count).littleEndian) { bytes.append(contentsOf: $0) }
         }
-        return ContentAddressedStore.makeKey(parts: parts)
+        func appendText(_ text: String) {
+            appendCount(text.utf8.count)
+            bytes.append(contentsOf: text.utf8)
+        }
+
+        appendCount(4 + 2 * references.count)
+        appendText(environment)
+        appendText(unit.id)
+        appendText(unit.signatureHash)
+        appendText(unit.bodyHash)
+        for name in references {
+            appendText(name)
+            let signature = units[name]?.signatureHash
+            appendCount(1 + (signature?.utf8.count ?? 0))
+            bytes.append(signature == nil ? 0 : 1)
+            if let signature { bytes.append(contentsOf: signature.utf8) }
+        }
+        // Input packs eight bytes per word; output uses a word per byte.
+        // Each dependency replaces 17 framing bytes with at most 20 length
+        // bytes, an equals sign and the eight-byte external marker.
+        let result = requireLeanResult(LeanParser.runScan(
+            DeclarationCacheKeyInput(bytes: bytes), capacityBoost: bytes.count + 12 * references.count
+        ))
+        guard !result.words.isEmpty else { return nil }
+        return FileFingerprint.sha256Hex(Data(result.words.map { UInt8($0) }))
     }
 }

@@ -198,6 +198,26 @@ struct WasmCodegenTests {
         #expect(run?.stdout.contains("wasm hello") == true)
     }
 
+    @Test
+    func runsSourceUppercaseHelperUnderNodeWASI() throws {
+        guard nodePath() != nil else { return }
+        let arena = KIRArena()
+        let mainSymbol = SymbolID(rawValue: 1)
+        let input = arena.appendExpr(.unit)
+        let uppercase = arena.appendExpr(.unit)
+        let body: [KIRInstruction] = [
+            .constValue(result: input, value: .stringLiteral(interner.intern("aZé𐐨ß"))),
+            .call(callee: interner.intern("kk_string_uppercase"), arguments: [input], result: uppercase, canThrow: false),
+            println(interner.intern("__kk_println_raw"), uppercase),
+            .returnUnit,
+        ]
+        let declID = arena.appendDecl(.function(makeFunction(symbol: mainSymbol, name: "main", params: [], body: body)))
+        let module = KIRModule(files: [KIRFile(fileID: FileID(rawValue: 0), decls: [declID])], arena: arena)
+        let run = try runUnderNode(emit(module, entry: mainSymbol))
+        #expect(run?.status == 0)
+        #expect(run?.stdout == "AZé𐐨ß\n")
+    }
+
     func emit(_ module: KIRModule, entry: SymbolID) throws -> [UInt8] {
         let diagnostics = DiagnosticEngine()
         let result = try WasmEmitter().emitModule(

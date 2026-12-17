@@ -35,12 +35,16 @@ def hasReachableMark (graph : Graph) : Bool :=
 theorem markedTypeReachable (graph : Graph) : hasReachableMark graph = true ↔ Reachable graph 1 := by
   simp [hasReachableMark, mem_blockOrder]
 
-example : hasReachableMark #[[2], [], [3], [2]] = false := by native_decide
+example : hasReachableMark #[[2], [], [3], [2]] = false := by
+  simp [hasReachableMark, blockOrder, reachableMask, initial, visit, successors]
 
-example : hasReachableMark #[[2], [], [3], [2, 4], [1]] = true := by native_decide
+example : hasReachableMark #[[2], [], [3], [2, 4], [1]] = true := by
+  simp [hasReachableMark, blockOrder, reachableMask, initial, visit, successors]
 
-example : hasReachableMark #[[2], [], [3, 4], [5], [5], [1]] = true := by native_decide
+example : hasReachableMark #[[2], [], [3, 4], [5], [5], [1]] = true := by
+  simp [hasReachableMark, blockOrder, reachableMask, initial, visit, successors]
 
-example : hasReachableMark #[[2], [], [3, 4], [5], [5], [], [1]] = false := by native_decide
+example : hasReachableMark #[[2], [], [3, 4], [5], [5], [], [1]] = false := by
+  simp [hasReachableMark, blockOrder, reachableMask, initial, visit, successors]
 
 end ParserProofs.AssignmentOverloadEligibility
