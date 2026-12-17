@@ -241,9 +241,16 @@ extension CallTypeChecker {
               calleeName != launcherNames.async,
               calleeName != launcherNames.coroutineScope,
               calleeName != launcherNames.supervisorScope,
-              calleeName != launcherNames.suspendCoroutine,
-              calleeName != launcherNames.sequenceFn
+              calleeName != launcherNames.suspendCoroutine
         else { return nil }
+        // Only the standard sequence builder needs the yield scan and runtime
+        // entry ABI. A user declaration with the same name still infers its
+        // type variables from ordinary receiver calls, just like iterator.
+        if calleeName == launcherNames.sequenceFn,
+           receiverType == nil, candidateOverride == nil,
+           shouldUseBuilderDSLSpecialHandling(calleeName: calleeName, ctx: ctx, locals: locals) {
+            return nil
+        }
         let candidates = candidateOverride ?? ctx.filterByVisibility(ctx.cachedScopeLookup(calleeName)).visible
         if candidateOverride == nil {
             let importCandidates = explicitImportTopLevelFunctions(named: calleeName, ctx: ctx)
@@ -267,6 +274,18 @@ extension CallTypeChecker {
               !signature.typeParameterSymbols.isEmpty,
               explicitTypeArgs.isEmpty || explicitTypeArgs.count == signature.typeParameterSymbols.count
         else { return nil }
+        // The native stdlib iterator factory owns a suspend receiver ABI and
+        // yield/yieldAll inference. Removing its duplicate declaration must
+        // not let this generic path claim the now-unique candidate.
+        if receiverType == nil, candidateOverride == nil,
+           calleeName == launcherNames.iterator,
+           ctx.sema.symbols.symbol(candidate)?.fqName == [
+               launcherNames.kotlin, launcherNames.sequences, launcherNames.iterator,
+           ],
+           ctx.sema.symbols.isSourceBackedSymbol(candidate),
+           ctx.sema.symbols.externalLinkName(for: candidate) == "__kk_iterator_builder_build" {
+            return nil
+        }
         var implicitReceiverEntry: (type: TypeID, symbol: SymbolID?)?
         let resolvedReceiverType: TypeID?
         if let receiverType {

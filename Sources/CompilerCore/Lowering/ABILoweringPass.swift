@@ -1581,40 +1581,23 @@ final class ABILoweringPass: LoweringPass {
             }
             return sym.kind == .enumClass
         }()
-        // A nullable-underlying value class keeps payload-or-box
-        // representations on opposite sides of the `V`/`V?` boundary —
-        // `V` -> `V?`/`Any`/other reference slots box through
-        // `kk_value_class_box`, while `V?`/reference -> `V` unwraps through
-        // `kk_value_class_unbox` (KUU-3115).
-        // A reference-backed value class needs the same nominal wrapper at a
-        // copy boundary: `V` is the bare payload object, so `r as Any` would
-        // otherwise stash the shared `c` handle into the Any slot and compare
-        // equal to it — boxed equality is nominal on the JVM (KUU-3616).
         if let symbols,
-           let vcSymbol = nullableUnderlyingValueClassSymbol(
-               of: rawFromKind, types: types, symbols: symbols
-           ) ?? referenceBackedValueClassSymbol(
-               of: rawFromKind, types: types, symbols: symbols
-           ),
-           valueClassBoxTargetIsBoxed(rawToKind, symbols: symbols)
+           let conversion = LeanValueClassABIPlanner.copy(
+               from: rawFromKind, to: rawToKind, types: types, symbols: symbols
+           )
         {
             var instructions: [KIRInstruction] = []
-            emitValueClassBoxCall(
-                value: from, classSymbol: vcSymbol, result: to, types: types, symbols: symbols,
-                interner: interner, arena: module.arena, into: &instructions
-            )
-            return instructions
-        }
-        if let symbols,
-           let vcSymbol = referenceBackedValueClassSymbol(of: rawToKind, types: types, symbols: symbols)
-               ?? nullableUnderlyingValueClassSymbol(of: rawToKind, types: types, symbols: symbols),
-           valueClassUnboxSourceIsBoxed(rawFromKind, targetClassSymbol: vcSymbol)
-        {
-            var instructions: [KIRInstruction] = []
-            emitValueClassUnboxCall(
-                value: from, classSymbol: vcSymbol, result: to, types: types, symbols: symbols,
-                interner: interner, arena: module.arena, into: &instructions
-            )
+            if conversion.boxing {
+                emitValueClassBoxCall(
+                    value: from, classSymbol: conversion.classSymbol, result: to, types: types, symbols: symbols,
+                    interner: interner, arena: module.arena, into: &instructions
+                )
+            } else {
+                emitValueClassUnboxCall(
+                    value: from, classSymbol: conversion.classSymbol, result: to, types: types, symbols: symbols,
+                    interner: interner, arena: module.arena, into: &instructions
+                )
+            }
             return instructions
         }
         if !isDirectNonNullEnumCopy,

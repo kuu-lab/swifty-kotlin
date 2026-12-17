@@ -177,6 +177,30 @@ struct MemberApplicabilityScopeLeanMigrationTests {
     }
 
     @Test
+    func leanScalarRetryAdmissionMatchesLegacyWordTransportForEveryInputKind() throws {
+        for kind in UInt8.min ... UInt8.max {
+            for excluded in [false, true] {
+                for dslBlocked in [false, true] {
+                    for accessible in [false, true] {
+                        let tokens: [UInt64] = [
+                            3, excluded ? 1 : 0, UInt64(kind), dslBlocked ? 1 : 0, accessible ? 1 : 0
+                        ]
+                        let legacy = try #require(LeanParser.runScan(
+                            MemberApplicabilityScopeInput(tokens: tokens),
+                            capacityBoost: tokens.count + 16
+                        ))
+                        #expect(legacy.valid == 1)
+                        let scalar = LeanParser.memberApplicabilityScopeAdmission(
+                            excluded: excluded, kind: kind, dslBlocked: dslBlocked, accessible: accessible
+                        )
+                        #expect(legacy.words == [scalar ? 1 : 0])
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     func leanBridgeRoundTripsNegativeSymbolWords() {
         let negative = UInt64(bitPattern: Int64(Int32(-17)))
         let plan = LeanParser.memberApplicabilityScopeSeed(
