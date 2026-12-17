@@ -1,7 +1,7 @@
 /-
 Byte-array @JvmRecord validation planning for the generated word binding.
 -/
-import ParserProofs.JvmRecordValidation
+import ParserProofs.JVMTypeCheckSelectionAndValidation
 
 namespace ParserProofs.Runtime.JvmRecordValidation
 
