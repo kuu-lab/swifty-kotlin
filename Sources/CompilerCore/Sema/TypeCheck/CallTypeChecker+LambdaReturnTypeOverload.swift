@@ -1039,51 +1039,16 @@ extension CallTypeChecker {
         let hasRefinementAnnotation = (blockedLambdaRefinement || hasInputOnlyLambda) && candidates.contains {
             hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
         }
-        let inspectFunctionPositions = hasInputOnlyLambda && hasRefinementAnnotation
-        let functionParameterCount = inspectFunctionPositions ? args.indices.lazy.filter { [self] argIndex in
-            candidates.contains { candidate in
-                guard let signature = ctx.sema.symbols.functionSignature(for: candidate) else {
-                    return false
-                }
-                let parameterType: TypeID?
-                if lambdaLiteralIndices.contains(argIndex) {
-                    parameterType = lambdaParameterTypeForArgument(
-                        at: argIndex,
-                        args: args,
-                        callRange: range,
-                        in: signature,
-                        ctx: ctx
-                    )
-                } else {
-                    parameterType = parameterTypeForArgument(
-                        at: argIndex,
-                        argumentLabel: args[argIndex].label,
-                        in: signature,
-                        sema: ctx.sema
-                    )
-                }
-                guard let parameterType, case .functionType = ctx.sema.types.kind(of: parameterType) else {
-                    return false
-                }
-                return true
-            }
-        }.count : 0
-        let functionArgumentCount = inspectFunctionPositions ? args.indices.lazy.filter { index in
-            guard case .functionType = ctx.sema.types.kind(of: argTypes[index]),
-                  let expr = ctx.ast.arena.expr(args[index].expr)
-            else { return false }
-            if case .callableRef = expr { return false }
-            return true
-        }.count : 0
-
         let contextualExpectedType = overloadResolutionExpectedType(from: expectedType, sema: ctx.sema)
+        // The post-probe plan counts lambda literals only; already-typed
+        // function arguments must not cause the legacy early rejection.
         switch LeanParser.lambdaReturnTypeStart(
             blocked: blockedLambdaRefinement,
             annotated: hasRefinementAnnotation,
             unresolvedImplicitParameter: hasUnresolvableImplicitLambdaParameter,
             inputOnly: hasInputOnlyLambda,
-            functionParameterCount: functionParameterCount,
-            functionArgumentCount: functionArgumentCount
+            functionParameterCount: 0,
+            functionArgumentCount: 0
         ) {
         case .resolveContextually:
             return validateConstructorTypeInference(
@@ -1104,9 +1069,13 @@ extension CallTypeChecker {
             implicitReceiverType: implicitReceiverType,
             candidateArgumentTypes: candidateArgumentTypes,
             ignoringLambdaReturnTypeArgumentIndices: inputOnlyLambdaIndices,
+            compareSpecificityBeforeLambdaRefinement: hasRefinementAnnotation,
             resultIsDiscarded: ctx.isCallResultDiscarded,
             ctx: ctx.sema
         )
+        if let winner = probe.mostSpecificCandidate {
+            return resolve([winner], expectedType: nil)
+        }
         let viableSymbols = probe.viableCandidates.map(\.symbol)
         let lambdaIndex = lambdaLiteralIndices.first
         switch LeanParser.lambdaReturnTypeAfterProbe(
@@ -1156,9 +1125,18 @@ extension CallTypeChecker {
             case let .resolveCandidate(index):
                 return resolve([viableSymbols[index]], expectedType: nil)
             case let .ambiguous(indices):
-                return ambiguousCallResult(
-                    range: range, candidateSymbols: indices.map { viableSymbols[$0] }, sema: ctx.sema
-                )
+                let refinedCandidates = indices.map { viableSymbols[$0] }
+                let unannotatedCandidates = refinedCandidates.filter {
+                    !hasOverloadResolutionByLambdaReturnTypeAnnotation(symbol: $0, sema: ctx.sema)
+                }
+                guard !unannotatedCandidates.isEmpty else {
+                    return ambiguousCallResult(range: range, candidateSymbols: refinedCandidates, sema: ctx.sema)
+                }
+                let ordinarySelection = resolve(refinedCandidates, expectedType: nil)
+                if ordinarySelection.diagnostic?.code != "KSWIFTK-SEMA-0003" {
+                    return ordinarySelection
+                }
+                return resolve(unannotatedCandidates, expectedType: nil)
             }
         }
     }
