@@ -1641,10 +1641,6 @@ package struct KnownCompilerNames {
             "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "forEachIndexed",
-            "mapIndexed",
-            "mapIndexedNotNull",
-            "filterIndexed",
             "onEach",
             "onEachIndexed",
             "withIndex",
@@ -1744,7 +1740,6 @@ package struct KnownCompilerNames {
             "sortWith",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "mapIndexedNotNull",
             "dropLastWhile",
             "intersect",
             "union",
@@ -1789,7 +1784,6 @@ package struct KnownCompilerNames {
         sourceBackedListFilterNames = Set([
             "filter",
             "filterNot",
-            "filterIndexed",
         ].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
             "filter",

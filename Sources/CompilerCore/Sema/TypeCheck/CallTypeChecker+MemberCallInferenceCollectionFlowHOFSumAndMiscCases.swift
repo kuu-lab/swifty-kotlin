@@ -96,113 +96,32 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                 }
             }
 
-        case "forEachIndexed", "mapIndexed", "mapIndexedNotNull", "filterIndexed", "onEachIndexed":
+        case "onEachIndexed":
             guard args.count == 1 else {
                 sema.bindings.bindExprType(id, type: sema.types.anyType)
                 return sema.types.anyType
             }
-            let lambdaReturnType: TypeID = switch calleeStr {
-            case "forEachIndexed", "onEachIndexed":
-                sema.types.unitType
-            case "filterIndexed":
-                sema.types.booleanType
-            case "mapIndexedNotNull":
-                sema.types.nullableAnyType
-            default:
-                sema.types.nullableAnyType
-            }
             let lambdaExpectedType = sema.types.make(.functionType(FunctionType(
                 params: [sema.types.intType, collectionElementType],
-                returnType: lambdaReturnType
+                returnType: sema.types.unitType
             )))
             if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
                 sema.bindings.markCollectionHOFLambdaExpr(args[0].expr)
             }
             _ = driver.inferExpr(args[0].expr, ctx: ctx, locals: &locals, expectedType: lambdaExpectedType)
-            if calleeStr == "forEachIndexed" {
-                resultType = sema.types.unitType
-                if bindBundledIterableSourceFunction(typeArguments: [collectionElementType]),
-                   let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                    sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                }
-            } else if calleeStr == "onEachIndexed" {
-                if isSequenceReceiver {
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                } else {
-                    resultType = receiverType
-                }
-                if bindBundledListSourceFunction(typeArguments: [collectionElementType]) {
-                    if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                        sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                    }
-                }
-            } else if calleeStr == "filterIndexed" {
-                if isSequenceReceiver {
-                    resultType = makeSyntheticSequenceType(
-                        symbols: sema.symbols,
-                        types: sema.types,
-                        interner: interner,
-                        elementType: collectionElementType
-                    )
-                } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                    resultType = sema.types.make(.classType(ClassType(
-                        classSymbol: listSymbol,
-                        args: [.invariant(collectionElementType)],
-                        nullability: .nonNull
-                    )))
-                } else {
-                    resultType = receiverType
-                }
-            } else if isSequenceReceiver {
-                let inferredBodyType = inferredLambdaReturnType(
-                    argExpr: args[0].expr, ast: ast, sema: sema
-                )
-                let bodyType = calleeStr == "mapIndexedNotNull"
-                    ? sema.types.makeNonNullable(inferredBodyType)
-                    : inferredBodyType
+            if isSequenceReceiver {
                 resultType = makeSyntheticSequenceType(
                     symbols: sema.symbols,
                     types: sema.types,
                     interner: interner,
-                    elementType: bodyType
+                    elementType: collectionElementType
                 )
-            } else if let listSymbol = lookupStdlibSymbol("List", symbols: sema.symbols, interner: interner) {
-                let inferredBodyType = inferredLambdaReturnType(
-                    argExpr: args[0].expr, ast: ast, sema: sema
-                )
-                let bodyType = calleeStr == "mapIndexedNotNull"
-                    ? sema.types.makeNonNullable(inferredBodyType)
-                    : inferredBodyType
-                resultType = sema.types.make(.classType(ClassType(
-                    classSymbol: listSymbol,
-                    args: [.invariant(bodyType)],
-                    nullability: .nonNull
-                )))
-                if calleeStr == "mapIndexed" || calleeStr == "mapIndexedNotNull" {
-                    let didBindListSource = bindBundledListSourceFunction(
-                        typeArguments: [collectionElementType, bodyType]
-                    )
-                    let didBindIterableSource: Bool
-                    if !didBindListSource, !isArrayReceiver, !isMapReceiver {
-                        didBindIterableSource = bindBundledIterableSourceFunction(
-                            typeArguments: [collectionElementType, bodyType]
-                        )
-                    } else {
-                        didBindIterableSource = false
-                    }
-                    if didBindListSource || didBindIterableSource {
-                        if let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
-                            sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
-                        }
-                    }
-                }
             } else {
-                resultType = sema.types.anyType
+                resultType = receiverType
+            }
+            if bindBundledListSourceFunction(typeArguments: [collectionElementType]),
+               let lambdaExpr = ast.arena.expr(args[0].expr), lambdaExpr.isLambdaOrCallableRef {
+                sema.bindings.unmarkCollectionHOFLambdaExpr(args[0].expr)
             }
 
         case "sumOf", "sumBy":
