@@ -291,24 +291,24 @@ theorem iterable_int_sum_selects_int_accumulator :
     (plan validNumericInput).elementType = some .int ∧
     (plan validNumericInput).accumulatorType = some .int ∧
     (plan validNumericInput).usesCounter = false := by
-  native_decide
+  decide
 
 theorem collection_short_sum_widens_to_int :
     (plan { validNumericInput with expressionOwner := .collection, elementType := some .short }).accumulatorType =
       some .int := by
-  native_decide
+  decide
 
 theorem collection_ubyte_sum_accumulates_in_uint :
     (plan { validNumericInput with elementType := some .ubyte }).accumulatorType = some .uint ∧
     (plan { validNumericInput with elementType := some .ushort }).accumulatorType = some .uint := by
-  native_decide
+  decide
 
 theorem average_uses_double_counter_and_empty_nan :
     let averageInput := { validNumericInput with operation := .average, elementType := some .long }
     (plan averageInput).accumulatorType = some .double ∧
     (plan averageInput).usesCounter = true ∧
     (plan averageInput).emptyAverageIsNaN = true := by
-  native_decide
+  decide
 
 theorem int_range_average_uses_int_elements :
     let rangeInput := { validNumericInput with
@@ -320,11 +320,11 @@ theorem int_range_average_uses_int_elements :
     (plan rangeInput).selection = .numericAggregate ∧
     (plan rangeInput).elementType = some .int ∧
     (plan rangeInput).accumulatorType = some .double := by
-  native_decide
+  decide
 
 theorem int_range_sum_is_not_this_intrinsic :
     (plan { validNumericInput with expressionOwner := .intRange }).rejection = .unsupportedOwner := by
-  native_decide
+  decide
 
 theorem projections_and_element_types_reject_in_production_order :
     (plan { validNumericInput with projection := .input }).rejection = .rejectedProjection ∧
@@ -332,21 +332,21 @@ theorem projections_and_element_types_reject_in_production_order :
     (plan { validNumericInput with elementNullability := .nullable }).rejection = .nullableElement ∧
     (plan { validNumericInput with elementType := none }).rejection = .nonPrimitiveElement ∧
     (plan { validNumericInput with elementType := some .char }).rejection = .unsupportedElementType := by
-  native_decide
+  decide
 
 theorem running_reduce_selection_and_callback_shape :
     (plan validRunningReduceInput).selection = .runningReduce ∧
     (plan validRunningReduceInput).callbackRejected = false ∧
     (plan { validRunningReduceInput with callbackShape := .otherArity }).callbackRejected = true ∧
     (plan { validRunningReduceInput with callbackShape := .notFunction }).callbackRejected = true := by
-  native_decide
+  decide
 
 theorem running_reduce_rejections :
     (plan { validRunningReduceInput with argumentCount := 0 }).rejection = .invalidArgumentCount ∧
     (plan { validRunningReduceInput with firstArgumentIsSpread := true }).rejection = .spreadArgument ∧
     (plan { validRunningReduceInput with typeOwner := .intRange }).rejection = .unsupportedOwner ∧
     (plan { validRunningReduceInput with isExtension := true }).rejection = .extensionCall := by
-  native_decide
+  decide
 
 end ParserProofs.JVMCollectionAggregatePlan
 
@@ -792,15 +792,15 @@ private def stdlibCandidate (name terminal : Nat) : Candidate :=
 theorem resolve_accepts_sequence_and_iterator_factories :
     resolve fixtureEnv [stdlibCandidate 40 30] = some 40
     ∧ resolve fixtureEnv [stdlibCandidate 41 31] = some 41 := by
-  native_decide
+  decide
 
 theorem resolve_rejects_conflicting_factory_names :
     resolve fixtureEnv [stdlibCandidate 40 30, stdlibCandidate 41 30] = none := by
-  native_decide
+  decide
 
 theorem resolve_accepts_repeated_factory_name :
     resolve fixtureEnv [stdlibCandidate 40 30, stdlibCandidate 40 31] = some 40 := by
-  native_decide
+  decide
 
 theorem resolve_rejects_non_synthetic_user_candidate_before_later_stdlib_candidate :
     resolve fixtureEnv [
@@ -815,7 +815,7 @@ theorem resolve_rejects_non_synthetic_user_candidate_before_later_stdlib_candida
         fqName2 := 30 },
       stdlibCandidate 40 30
     ] = none := by
-  native_decide
+  decide
 
 theorem resolve_ignores_synthetic_user_and_nonfunction_candidates :
     resolve fixtureEnv [
@@ -839,7 +839,7 @@ theorem resolve_ignores_synthetic_user_and_nonfunction_candidates :
         fqName2 := 0 },
       stdlibCandidate 40 30
     ] = some 40 := by
-  native_decide
+  decide
 
 end ParserProofs.JVMSequenceBuilderResolution
 
@@ -1063,7 +1063,7 @@ theorem exact_companion_format_is_applicable_instance :
       parentSegmentCount := 3, parentFirst := 1, parentSecond := 2, parentThird := 3,
       kotlinName := 1, stringName := 2, companionName := 3,
       argumentCount := 2
-    } = true := by native_decide
+    } = true := by decide
 
 theorem same_name_user_declarations_are_not_applicable_instance :
     applies {
@@ -1077,7 +1077,7 @@ theorem same_name_user_declarations_are_not_applicable_instance :
       parentSegmentCount := 4, parentFirst := 1, parentSecond := 2, parentThird := 3,
       kotlinName := 1, stringName := 2, companionName := 3,
       argumentCount := 2
-    } = false := by native_decide
+    } = false := by decide
 
 theorem other_names_and_missing_format_argument_are_not_applicable_instance :
     applies {
@@ -1091,7 +1091,7 @@ theorem other_names_and_missing_format_argument_are_not_applicable_instance :
       parentSegmentCount := 3, parentFirst := 1, parentSecond := 2, parentThird := 3,
       kotlinName := 1, stringName := 2, companionName := 3,
       argumentCount := 0
-    } = false := by native_decide
+    } = false := by decide
 
 theorem spread_snapshots_are_immediate_and_left_to_right_instance :
     evaluationSteps true [true, false, true] =
@@ -1099,15 +1099,15 @@ theorem spread_snapshots_are_immediate_and_left_to_right_instance :
        .spread 0, .snapshot 0,
        .value 1,
        .spread 2, .snapshot 2,
-       .pack, .call] := by native_decide
+       .pack, .call] := by decide
 
 theorem receiverless_normal_arguments_have_no_snapshots_instance :
     evaluationSteps false [false, false] =
-      [.format, .value 0, .value 1, .pack, .call] := by native_decide
+      [.format, .value 0, .value 1, .pack, .call] := by decide
 
 theorem encoded_plan_has_step_count_and_pairs_instance :
     encodeDecision true (evaluationSteps false [true]) =
-      [1, 5, 2, 0, 4, 0, 5, 0, 6, 0, 7, 0] := by native_decide
+      [1, 5, 2, 0, 4, 0, 5, 0, 6, 0, 7, 0] := by decide
 
 end ParserProofs.JVMStringFormat
 

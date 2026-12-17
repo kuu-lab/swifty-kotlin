@@ -19,6 +19,6 @@ example : rejects "ul:18446744073709551616" = true := by decide
 example : rejects "c:4294967296" = true := by decide
 example : rejects "s:AA=" = true := by decide
 example : rejects "s:AA==AAAA" = true := by decide
-example : rejects "s:/w==" = true := by native_decide
+example : rejects "s:/w==" = true := by decide
 
 end ParserProofs.Tests.MetadataConstValue
