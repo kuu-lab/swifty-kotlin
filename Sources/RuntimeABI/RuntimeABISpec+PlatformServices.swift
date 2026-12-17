@@ -197,7 +197,6 @@ public extension RuntimeABISpec {
         fileIOABI.nt("__kk_string_writer_new_default"),
         fileIOABI.th("__kk_string_writer_new", "initialSize outThrown"),
         fileIOABI.nt("__kk_string_writer_to_string", "writerRaw"),
-        fileIOABI.nt("__kk_string_writer_get_buffer", "writerRaw"),
         // File must stay constructible for kotlin.io.FileSystemException (KSP-619)
         // and Files.kt's resolveSibling/normalize (KSP-483); see CLEANUP-STUB-107.
         fileIOABI.th("__kk_bytearray_output_stream_new_default"),

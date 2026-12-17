@@ -81,5 +81,41 @@ struct CodegenBackendStringReplaceFirstRemoveRangeTests {
                 + "\n"
         )
     }
+
+    @Test
+    func testCodegenReplaceFirstCharUsesKotlinCaseFolding() throws {
+        let source = #"""
+        fun main() {
+            println("ςσΣ".replaceFirst('Σ', 'X', ignoreCase = true))
+            println("Σςσ".replaceFirst('ς', 'X', ignoreCase = true))
+            println("ıiIİ".replaceFirst('I', 'X', ignoreCase = true))
+            println("İIıi".replaceFirst('i', 'X', ignoreCase = true))
+            println("aAa".replaceFirst('A', 'X', ignoreCase = true))
+            println("ςσΣ".replaceFirst('Σ', 'X'))
+            println("ςσ".replaceFirst('Σ', 'X', ignoreCase = false))
+            println("🙂ςσΣ".replaceFirst('Σ', 'X', ignoreCase = true))
+            val surrogate = "🙂\uD800\uD800".replaceFirst('\uD800', 'X', ignoreCase = true)
+            println("${surrogate[0].code},${surrogate[1].code},${surrogate[2].code},${surrogate[3].code}")
+        }
+        """#
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "ReplaceFirstCharCaseFolding",
+            expected:
+                """
+                XσΣ
+                Xςσ
+                XiIİ
+                XIıi
+                XAa
+                ςσX
+                ςσ
+                🙂XσΣ
+                55357,56898,88,55296
+                """
+                + "\n"
+        )
+    }
 }
 #endif

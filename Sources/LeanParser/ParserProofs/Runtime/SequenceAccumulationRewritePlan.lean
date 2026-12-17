@@ -1,4 +1,4 @@
-import ParserProofs.SequenceAccumulationRewritePlan
+import ParserProofs.SequenceAccumulationToTerminal
 
 namespace ParserProofs.Runtime.SequenceAccumulationRewritePlan
 
