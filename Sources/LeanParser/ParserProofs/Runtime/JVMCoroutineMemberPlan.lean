@@ -1,5 +1,5 @@
 /- Record-shaped JVM coroutine member decision for the generated word binding. -/
-import ParserProofs.JVMCoroutineMemberPlan
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMCoroutineMemberPlan
 

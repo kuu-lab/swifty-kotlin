@@ -548,6 +548,12 @@ enum LeanParser {
         return output
     }
 
+    static func classifyGCRoot(_ input: GCRootClassificationInput) -> Bool? {
+        guard let decision = bindings?.scalars.gCRootClassification.call(input)?.decision,
+              decision <= 1 else { return nil }
+        return decision == 1
+    }
+
     static func accessorVisibilityViolations(
         _ property: LeanBindings.DeclarationVisibility.Visibility?,
         _ getter: LeanBindings.DeclarationVisibility.Visibility?,

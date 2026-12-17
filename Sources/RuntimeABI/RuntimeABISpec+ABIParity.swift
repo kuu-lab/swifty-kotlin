@@ -147,6 +147,7 @@ public extension RuntimeABISpec {
         abiParity.th("__kk_io_createTempFile_prefix_suffix", "prefixRaw suffixRaw outThrown"),
         abiParity.th("kk_iterator_hasNext", "iterRaw outThrown"),
         iteratorNextSpec,
+        abiParity.th("__kk_iterator_next_discard", "iterRaw outThrown"),
         abiParity.nt("__kk_kclass_is_final", "kclassRaw"),
         abiParity.nt("__kk_kclass_is_open", "kclassRaw"),
         abiParity.th("__kk_kclass_register_member", "kclassRaw memberRaw"),

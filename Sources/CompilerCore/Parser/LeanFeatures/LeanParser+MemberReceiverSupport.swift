@@ -544,21 +544,19 @@ extension LeanParser {
 
     static func memberApplicabilityScopeAdmission(
         excluded: Bool,
-        kind: UInt64,
+        kind: UInt8,
         dslBlocked: Bool,
         accessible: Bool
     ) -> Bool {
-        let words = runMemberApplicabilityScope([
-            3,
-            excluded ? 1 : 0,
-            kind,
-            dslBlocked ? 1 : 0,
-            accessible ? 1 : 0,
-        ])
-        guard words == [1] || words == [0] else {
-            preconditionFailure("Lean member-applicability retry admission returned a malformed answer")
+        guard let answer = bindings?.scalars.memberApplicabilityRetryAdmission.call(.init(
+            excluded: excluded ? 1 : 0,
+            kind: kind,
+            dslBlocked: dslBlocked ? 1 : 0,
+            accessible: accessible ? 1 : 0
+        )), answer.admitted <= 1 else {
+            preconditionFailure("Lean member-applicability retry admission is unavailable")
         }
-        return words == [1]
+        return answer.admitted == 1
     }
 }
 

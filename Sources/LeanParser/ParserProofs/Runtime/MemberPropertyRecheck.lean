@@ -1,4 +1,4 @@
-import ParserProofs.MemberPropertyRecheck
+import ParserProofs.MemberPropertyToTransform
 
 namespace ParserProofs.Runtime.MemberPropertyRecheck
 
