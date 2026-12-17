@@ -1,5 +1,10 @@
 import ParserProofs.JVMLoweredConstructor
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
 namespace ParserProofs.Runtime.JVMLoweredConstructor
 
 structure JVMLoweredConstructorInput where
@@ -13,7 +18,7 @@ structure JVMLoweredConstructorResult where
   stripMarker : Bool
   defaults : Array UInt64
 
--- @describe word
+-- @describe word ParserProofs.Runtime.JVMLoweredConstructor.run
 def run (input : JVMLoweredConstructorInput) : JVMLoweredConstructorResult :=
   let bytes := input.flagsAndDescriptor
   let flags := bytes.extract 0 input.parameterCount.toNat
@@ -23,3 +28,20 @@ def run (input : JVMLoweredConstructorInput) : JVMLoweredConstructorResult :=
   | none => ⟨false, 0, false, #[]⟩
 
 end ParserProofs.Runtime.JVMLoweredConstructor
+end
+
+section
+namespace ParserProofs.Runtime.JVMLoweredConstructorVisibility
+
+structure VisibilityInput where
+  flags : UInt32
+
+structure VisibilityResult where
+  isProtected : Option Bool
+
+-- @describe scalar ParserProofs.Runtime.JVMLoweredConstructorVisibility.run
+def run (input : VisibilityInput) : VisibilityResult :=
+  ⟨JVMLoweredConstructor.visibility input.flags⟩
+
+end ParserProofs.Runtime.JVMLoweredConstructorVisibility
+end

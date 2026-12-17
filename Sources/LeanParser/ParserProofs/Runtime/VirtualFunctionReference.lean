@@ -1,4 +1,4 @@
-import ParserProofs.VirtualFunctionReference
+import ParserProofs.VirtualDispatchToFunction
 
 namespace ParserProofs.Runtime.VirtualFunctionReference
 

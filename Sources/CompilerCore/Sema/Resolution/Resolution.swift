@@ -1222,7 +1222,10 @@ extension OverloadResolver {
                 + signature.contextParameterTypes
                 + (signature.receiverType.map { [$0] } ?? [])
             for (index, typeParamSymbol) in signature.typeParameterSymbols.enumerated() {
-                guard let typeVariable = typeVarBySymbol[typeParamSymbol],
+                // Discarding the value is not type evidence. A reified parameter
+                // still affects generated code, so it cannot default to a bound.
+                guard !signature.reifiedTypeParameterIndices.contains(index),
+                      let typeVariable = typeVarBySymbol[typeParamSymbol],
                       explicitTypeSubstitution[typeVariable] == nil,
                       containsTypeVariable(
                           signature.returnType,
@@ -1798,6 +1801,31 @@ extension OverloadResolver {
                 $0.annotationFQName == KnownCompilerAnnotation.lowPriorityInOverloadResolution.qualifiedName
             }
         ))
+    }
+
+    func canSolveReceiverConstraint(
+        signature: FunctionSignature,
+        actualReceiver: TypeID,
+        range: SourceRange,
+        typeSystem: TypeSystem
+    ) -> Bool {
+        let typeVarBySymbol = typeSystem.makeTypeVarBySymbol(signature.typeParameterSymbols)
+        guard !containsTypeVariable(actualReceiver, typeVarBySymbol: typeVarBySymbol, typeSystem: typeSystem) else {
+            return true
+        }
+        guard let constraints = buildReceiverConstraints(
+            signature: signature,
+            implicitReceiverType: actualReceiver,
+            explicitTypeArgs: [],
+            typeVarBySymbol: typeVarBySymbol,
+            range: range,
+            typeSystem: typeSystem
+        ) else { return false }
+        return ConstraintSolver().solve(
+            vars: usedTypeVariables(from: constraints),
+            constraints: constraints,
+            typeSystem: typeSystem
+        ).isSuccess
     }
 
     private func buildReceiverConstraints(

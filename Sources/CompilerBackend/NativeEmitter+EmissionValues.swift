@@ -18,19 +18,17 @@ extension NativeEmitter.FunctionEmissionContext {
     /// remains a valid value for nullable primitives, enum ordinals, and Charset tags.
     /// Reference-like values still use zero as the null representation.
     func nullableRawScalarPreservesZero(_ type: TypeID?) -> Bool {
-        guard let type, let typeSystem else { return false }
-        switch typeSystem.kind(of: type) {
-        case .primitive(_, let nullability):
-            return nullability != .nonNull
-        case let .classType(classType):
-            guard let symbol = symbols?.symbol(classType.classSymbol) else { return false }
-            return symbol.kind == .enumClass
-                || symbol.fqName == KnownCompilerNames(interner: interner).kotlinTextCharsetFQName
-        case .unit, .nullableUnit, .platformUnit:
-            return true
-        default:
-            return false
+        let kind = type.flatMap { typeSystem?.kind(of: $0) }
+        let symbol: SemanticSymbol? = if case let .classType(classType) = kind {
+            symbols?.symbol(classType.classSymbol)
+        } else {
+            nil
         }
+        return LeanNativeNullableZero.preservesZero(
+            kind,
+            isEnum: symbol?.kind == .enumClass,
+            isCharset: symbol.map { $0.fqName == KnownCompilerNames(interner: interner).kotlinTextCharsetFQName } ?? false
+        )
     }
 
     func isCharSequenceRuntimeStringType(_ type: TypeID?) -> Bool {
