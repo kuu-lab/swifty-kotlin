@@ -1,5 +1,4 @@
-import ParserProofs.Runtime.LEB128Signed
-import ParserProofs.Runtime.LEB128Unsigned
+import ParserProofs.Runtime.LEB128SignedToUnsigned
 
 namespace ParserProofs.LEB128
 

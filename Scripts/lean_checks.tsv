@@ -32,6 +32,7 @@ ffi	^CompilerBackendTests\.JVMBackendTests/valueClassGeneratedSemanticsMatchCarr
 ffi	^CompilerBackendTests\.JVMBackendTests/valueCoroutineReturnPlan
 ffi	^CompilerBackendTests\.JVMBootstrapMethodsTests/
 ffi	^CompilerBackendTests\.JVMCharSequenceInteropPlanTests/
+ffi	^CompilerBackendTests\.JVMClasspathDefaultTests/
 ffi	^CompilerBackendTests\.JVMInnerClassesTests/
 ffi	^CompilerBackendTests\.JVMJarCRC32Tests/
 ffi	^CompilerBackendTests\.JVMJarRecordsTests/
@@ -80,6 +81,7 @@ ffi	^CompilerCoreFrontendTests\.IndexedAccessControlLeanMigrationTests/
 ffi	^CompilerCoreFrontendTests\.IntegerLiteralLeanParityTests/
 ffi	^CompilerCoreFrontendTests\.JVMInlineBodyDeferralTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKImportSelectionTests/
+ffi	^CompilerCoreFrontendTests\.JVMJavaAncestryTests/
 ffi	^CompilerCoreFrontendTests\.JVMJDKPackageBoundaryTests/
 ffi	^CompilerCoreFrontendTests\.KotlinStringEscapeDecodingTests
 ffi	^CompilerCoreFrontendTests\.LabeledLambdaBindingLeanTests/
@@ -346,6 +348,7 @@ ffi	^CompilerCoreTests\.CompilerPluginParcelizeTests/testIndirectAndSimpleNamePa
 ffi	^CompilerCoreTests\.CompilerPluginPowerAssertLeanParityTests/
 ffi	^CompilerCoreTests\.ContentAddressedEntryHeaderTests/
 ffi	^CompilerCoreTests\.ContentAddressedKeyLeanParityTests/
+ffi	^CompilerCoreTests\.DeclarationCacheKeyLeanTests/
 ffi	^CompilerCoreTests\.DeclarationGraphBuilderTests/
 ffi	^CompilerCoreTests\.DeflateBackReferenceLeanParityTests/
 ffi	^CompilerCoreTests\.DeflateBitReaderLeanParityTests/
