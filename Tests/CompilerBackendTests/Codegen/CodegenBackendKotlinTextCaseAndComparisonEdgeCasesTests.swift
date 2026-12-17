@@ -151,6 +151,33 @@ struct CodegenBackendKotlinTextCaseAndComparisonEdgeCasesTests {
         )
     }
 
+    @Test func testKotlinTextUppercaseMapsSupplementaryScalarsAndPreservesUTF16Units() throws {
+        let source = #"""
+        fun main() {
+            println("aZ|é|𐐨|𐓘|ß|ﬃ|ıi|İ|ςσ".uppercase())
+            val text = "\uD800a𐐨\uDC00z\u0000\uE800\uE000ß".uppercase()
+            var i = 0
+            while (i < text.length) {
+                if (i > 0) print(",")
+                print(text[i].code)
+                i++
+            }
+            println()
+        }
+        """#
+
+        try assertKotlinOutput(
+            source,
+            moduleName: "KotlinTextUppercaseUnicodeScalars",
+            expected:
+                """
+                AZ|É|𐐀|𐒰|SS|FFI|II|İ|ΣΣ
+                55296,65,55297,56320,56320,90,0,59392,57344,83,83
+                """
+                + "\n"
+        )
+    }
+
     @Test func testKotlinTextCaseInsensitiveOrderEdgeCases() throws {
         let source = """
         fun main() {
