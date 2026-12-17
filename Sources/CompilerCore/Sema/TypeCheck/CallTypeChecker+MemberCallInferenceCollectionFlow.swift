@@ -123,9 +123,6 @@ extension CallTypeChecker {
             request.sema.types.makeNonNullable(receiverType),
             sema: request.sema
         )
-        let isIterableIndexReceiver = !isSequenceReceiver
-            && !receiverClassifier.isCollectionLikeType(receiverType)
-            && receiverClassifier.isNominalIterableType(receiverType)
         let isRangeReceiver = MemberRuntimeDispatch.rangeReceiverKind(
             receiverExpr: request.receiverID,
             receiverType: receiverType,
@@ -271,7 +268,6 @@ extension CallTypeChecker {
         {
             return nil
         }
-        let isIterableIndexFamilyHOF = ["indexOfFirst", "indexOfLast"].contains(calleeStr)
         if request.knownNames.iterableMaxFamilyNames.contains(request.calleeName),
            (isCollectionReceiver || isIterableReceiver),
            !isSequenceReceiver,
@@ -290,7 +286,6 @@ extension CallTypeChecker {
         let isCollectionHOF = (isActiveCollectionHOFName || isIterableFilterFamilyHOF)
             && (isCollectionReceiver
                 || isSequenceReceiver
-                || (isIterableIndexFamilyHOF && isIterableIndexReceiver)
                 || (isIterableFilterFamilyHOF && isIterableReceiver)
                 || (calleeStr == "reduce" && isIterableReceiver && isPrimitiveOperatorReducerReference)
                 || (calleeStr == "none" && isIterableReceiver)
@@ -337,10 +332,8 @@ extension CallTypeChecker {
             isSequenceReceiver: isSequenceReceiver,
             isSetReceiver: isSetReceiver,
             isEnumEntriesReceiver: isEnumEntriesReceiver,
-            isIterableIndexReceiver: isIterableIndexReceiver,
             isRangeReceiver: isRangeReceiver,
             calleeStr: calleeStr,
-            isIterableIndexFamilyHOF: isIterableIndexFamilyHOF,
             isIterableFilterFamilyHOF: isIterableFilterFamilyHOF,
             isCollectionHOF: isCollectionHOF,
             isSourceBackedGenericOnEach: isSourceBackedGenericOnEach,

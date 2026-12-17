@@ -1,4 +1,4 @@
-import ParserProofs.JVMCoroutineMemberPlan
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Tests.JVMCoroutineMemberPlan
 

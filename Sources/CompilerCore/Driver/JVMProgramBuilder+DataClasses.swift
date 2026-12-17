@@ -21,6 +21,7 @@ extension JVMProgramBuilder {
 
     func dataMethods(_ plan: JVMClassPlan, existing: [JVMFunction]) throws -> [JVMFunction] {
         let props = try dataProperties(plan), type: JVMValueType = .reference(plan.name, nullable: false)
+        let propertyPlans = props.map { LeanParser.jvmDataClassPropertyPlan($0.type) }
         var generated: [JVMFunction] = []
         let symbols = methodSymbolsOwned(by: plan.name).filter { sema.symbols.symbol($0)?.flags.contains(.synthetic) == true }.sorted { $0.rawValue < $1.rawValue }
         for symbol in symbols {
@@ -42,14 +43,16 @@ extension JVMProgramBuilder {
                 let unequal = b.label()
                 b.instructions += [.instanceOf(other, plan.name, check), .jumpIfFalse(check, unequal)]
                 let cast = try b.convert(other, to: type)
-                for property in props {
+                for (property, propertyPlan) in zip(props, propertyPlans) {
                     let a = try b.value(property.type), c = try b.value(property.type)
                     b.instructions += [.getField(property.field!, own, a), .getField(property.field!, cast, c)]
-                    if property.type == .float || property.type == .double {
-                        let owner = property.type == .float ? "java/lang/Float" : "java/lang/Double"
-                        let compare = try b.jdkCall(owner, "compare", [property.type, property.type], .int, arguments: [a, c])!
+                    switch propertyPlan.equality {
+                    case .ordinary:
+                        b.instructions.append(.binary(.equal, a, c, check))
+                    case .floatingCompare:
+                        let compare = try b.jdkCall(property.type.boxName!, "compare", [property.type, property.type], .int, arguments: [a, c])!
                         b.instructions.append(.binary(.equal, compare, try b.constant(.int(0), .int), check))
-                    } else { b.instructions.append(.binary(.equal, a, c, check)) }
+                    }
                     b.instructions.append(.jumpIfFalse(check, unequal))
                 }
                 b.jump(yes); b.mark(unequal)
@@ -57,15 +60,22 @@ extension JVMProgramBuilder {
                 b.mark(yes); b.instructions += [.constant(.boolean(true), check), .returnValue(check)]
             } else if method.name == "hashCode" {
                 let result = try b.constant(.int(0), .int), factor = try b.constant(.int(31), .int)
-                for property in props {
-                    let field = try b.value(property.type); b.instructions.append(.getField(property.field!, own, field))
+                for (property, propertyPlan) in zip(props, propertyPlans) {
+                    let field = try b.value(property.type)
+                    b.instructions.append(.getField(property.field!, own, field))
                     let hash: JVMValue
-                    if property.type.referenceName?.hasPrefix("[") == true {
-                        let array = property.type.referenceName!, parameter = array.dropFirst().first == "L" || array.hasPrefix("[[") ? JVMValueType.reference("[Ljava/lang/Object;", nullable: true) : property.type
-                        hash = try b.jdkCall("java/util/Arrays", "hashCode", [parameter], .int, arguments: [field])!
-                    } else if let wrapper = JVMClasspathIndex.boxed(property.type).referenceName, property.type.referenceName == nil {
-                        hash = try b.jdkCall(wrapper, property.type.unsignedName == nil ? "hashCode" : "hashCode-impl", [property.type], .int, arguments: [field])!
-                    } else { hash = try b.jdkCall("java/util/Objects", "hashCode", [.reference("java/lang/Object", nullable: true)], .int, arguments: [field])! }
+                    switch propertyPlan.hashing {
+                    case .object:
+                        hash = try b.jdkCall("java/util/Objects", "hashCode", [.reference("java/lang/Object", nullable: true)], .int, arguments: [field])!
+                    case .objectArray:
+                        hash = try b.jdkCall("java/util/Arrays", "hashCode", [.reference("[Ljava/lang/Object;", nullable: true)], .int, arguments: [field])!
+                    case .primitiveArray:
+                        hash = try b.jdkCall("java/util/Arrays", "hashCode", [property.type], .int, arguments: [field])!
+                    case .primitiveWrapper:
+                        hash = try b.jdkCall(property.type.boxName!, "hashCode", [property.type], .int, arguments: [field])!
+                    case .unsignedWrapper:
+                        hash = try b.jdkCall(property.type.boxName!, "hashCode-impl", [property.type], .int, arguments: [field])!
+                    }
                     b.instructions += [.binary(.multiply, result, factor, result), .binary(.add, result, hash, result)]
                 }
                 b.instructions.append(.returnValue(result))
