@@ -506,15 +506,29 @@ extension CallTypeChecker {
         else { return parameterType }
         let lambdaInputs = functionType.contextReceivers + functionType.params
             + (functionType.receiver.map { [$0] } ?? [])
-        // The receiver may bind a lambda input indirectly through a
-        // dependent bound (e.g. receiver C where C : Box<Element>).
         let typeParameters = signature.typeParameterSymbols
-        guard typeParameters.contains(where: {
+        let parameterIndices = Dictionary(uniqueKeysWithValues: typeParameters.enumerated().map { ($1, $0) })
+        var receiverSymbols = Set(typeParameters.filter {
             sema.types.typeContainsTypeParam(declaredReceiver, symbol: $0)
-        }) else { return parameterType }
+        })
+        var pending = Array(receiverSymbols)
+        // A receiver can bind a lambda input indirectly through a dependent
+        // bound; unrelated argument-only bindings belong to the later pass.
+        while let symbol = pending.popLast(), let index = parameterIndices[symbol] {
+            let bounds = (signature.typeParameterUpperBoundsList.indices.contains(index)
+                ? signature.typeParameterUpperBoundsList[index] : [])
+                + sema.symbols.typeParameterUpperBounds(for: symbol)
+            for related in typeParameters where bounds.contains(where: {
+                sema.types.typeContainsTypeParam($0, symbol: related)
+            }) {
+                if receiverSymbols.insert(related).inserted {
+                    pending.append(related)
+                }
+            }
+        }
 
-        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(signature.typeParameterSymbols)
-        let inputVariables = Set(typeParameters.compactMap { symbol -> TypeVarID? in
+        let typeVarBySymbol = sema.types.makeTypeVarBySymbol(typeParameters)
+        let inputVariables = Set(receiverSymbols.compactMap { symbol -> TypeVarID? in
             guard lambdaInputs.contains(where: { sema.types.typeContainsTypeParam($0, symbol: symbol) }) else {
                 return nil
             }
@@ -528,7 +542,7 @@ extension CallTypeChecker {
             knownLambdaInputAnnotations: inferredLambdaInputAnnotations,
             typeSystem: sema.types,
             implicitReceiverType: receiverType
-        )
+        ).filter { inputVariables.contains($0.key) }
         guard !substitution.isEmpty else { return parameterType }
         func substituted(_ type: TypeID) -> TypeID {
             sema.types.substituteTypeParameters(
@@ -540,7 +554,7 @@ extension CallTypeChecker {
         // variables (e.g. R in (T) -> R) open for the lambda body to infer.
         let returnType = sema.types.substituteTypeParameters(
             in: functionType.returnType,
-            substitution: substitution.filter { inputVariables.contains($0.key) },
+            substitution: substitution,
             typeVarBySymbol: typeVarBySymbol
         )
         return sema.types.make(.functionType(FunctionType(
