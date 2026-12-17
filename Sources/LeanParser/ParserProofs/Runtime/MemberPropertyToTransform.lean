@@ -1,5 +1,32 @@
 import ParserProofs.MemberPropertyToTransform
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Runtime.MemberPropertyRecheck
+
+structure Input where
+  hasGetter : UInt8
+  hasInitializer : UInt8
+  hasDelegate : UInt8
+  hasBackingField : UInt8
+  hasNestedClasses : UInt8
+
+structure Result where
+  recheck : UInt8
+
+-- @describe scalar ParserProofs.Runtime.MemberPropertyRecheck.run
+def run (input : Input) : Result :=
+  ⟨if ParserProofs.MemberPropertyRecheck.needsRecheck
+      (input.hasGetter != 0) (input.hasInitializer != 0) (input.hasDelegate != 0)
+      (input.hasBackingField != 0) (input.hasNestedClasses != 0) then 1 else 0⟩
+
+end ParserProofs.Runtime.MemberPropertyRecheck
+end
+
+section
 namespace ParserProofs.Runtime.MemberSiteModifiers
 
 open ParserProofs.MemberSiteModifiers
@@ -48,7 +75,7 @@ private def pack : List Diagnostic → UInt16
   | [] => 0
   | diagnostic :: rest => encode diagnostic ||| (pack rest <<< 4)
 
--- @describe scalar
+-- @describe scalar ParserProofs.Runtime.MemberSiteModifiers.run
 def run (input : Input) : Result :=
   match decodeOwner input.owner, decodeMember input.member with
   | some owner, some member =>
@@ -57,3 +84,17 @@ def run (input : Input) : Result :=
   | _, _ => ⟨0⟩
 
 end ParserProofs.Runtime.MemberSiteModifiers
+end
+
+section
+namespace ParserProofs.Runtime.MemberTransformInferenceFFI
+
+open ParserProofs.MemberTransformInference
+
+@[export kswiftk_lean_member_transform_inference_compute]
+def compute (operation expectedUseful expectedSequence iterableAvailable sequenceAvailable isFallback emittedError : UInt8) : UInt32 :=
+  decide operation.toNat (expectedUseful != 0) (expectedSequence != 0) (iterableAvailable != 0)
+    (sequenceAvailable != 0) (isFallback != 0) (emittedError != 0)
+
+end ParserProofs.Runtime.MemberTransformInferenceFFI
+end
