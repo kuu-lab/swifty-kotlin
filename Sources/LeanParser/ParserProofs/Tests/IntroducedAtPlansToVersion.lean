@@ -1,5 +1,29 @@
 import ParserProofs.PlatformInterop
 
+set_option warningAsError true
+
+-- Each source is wrapped in `section` so a top-level `open` stays inside that source.
+
+section
+namespace ParserProofs.Tests.IntroducedAtPlans
+
+open ParserProofs.IntroducedAtPlans
+
+example : overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨2,true,false⟩] 2 false =
+  [⟨[0], true⟩, ⟨[0,1], true⟩] := by decide
+
+example : overloadPlans [⟨0,true,false⟩, ⟨1,true,false⟩, ⟨2,true,false⟩, ⟨0,false,false⟩] 2 false =
+  [⟨[0,3], true⟩, ⟨[0,1,3], true⟩] := by decide
+
+example : overloadPlans [⟨0,false,false⟩, ⟨1,true,false⟩, ⟨0,true,false⟩] 1 true =
+  [⟨[0,1], false⟩, ⟨[0], false⟩] := by decide
+
+example : overloadPlans [⟨1,true,true⟩] 1 false = [] := by decide
+
+end ParserProofs.Tests.IntroducedAtPlans
+end
+
+section
 namespace ParserProofs.Tests.IntroducedAtVersion
 
 open ParserProofs.IntroducedAtVersion
@@ -12,3 +36,4 @@ example : compareVersions ("1rc1".toUTF8.data.toList) ("1ga".toUTF8.data.toList)
 example : compareVersions ("1zz".toUTF8.data.toList) ("1".toUTF8.data.toList) = -1 := by decide +kernel
 
 end ParserProofs.Tests.IntroducedAtVersion
+end
