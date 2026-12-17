@@ -16,9 +16,8 @@ extension JVMBackendTests {
             encoding: .utf8
         )
 
-        try withWorkspace { root in
-            try runRuntimeParity(source, expected: "[1, 2]\nnull rejected\n", mode: mode, root: root)
-        }
+        try runRuntimeParity(source, expected: "[1, 2]\nnull rejected\n", mode: mode)
+        
     }
 }
 #endif

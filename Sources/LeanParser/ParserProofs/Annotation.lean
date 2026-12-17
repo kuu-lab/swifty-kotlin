@@ -136,23 +136,49 @@ def isLegal (bytes : List UInt8) (nodeCount : Nat) : Bool :=
   let nodes := (parseNodes bytes nodeCount).reverse
   nodeCount > 0 && validNode bytes nodes 0 (nodeCount + 1)
 
-theorem non_null_primitive_and_string_are_legal_instance :
-    validNode [] [⟨0, 0, 0, noParent, 0, 0⟩] 0 1 = true ∧
-    validNode [] [⟨1, 0, 0, noParent, 0, 0⟩] 0 1 = true ∧
-    validNode [] [⟨0, 1, 0, noParent, 0, 0⟩] 0 1 = false ∧
-    validNode [] [⟨1, 1, 0, noParent, 0, 0⟩] 0 1 = false := by decide
+theorem non_null_primitive_and_string_are_legal
+    (bytes : List UInt8) (nodes : List TypeNode) (index fuel : Nat) (node : TypeNode)
+    (hAt : nodes[index]? = some node)
+    (hKind : node.kind = annotationMemberTypeNodeKindPrimitive ∨ node.kind = annotationMemberTypeNodeKindString) :
+    validNode bytes nodes index (fuel + 1) = (node.nullability == nullabilityNonNull) := by
+  unfold validNode
+  simp only [List.getD_eq_getElem?_getD, hAt, Option.getD_some]
+  rcases hKind with h | h <;> simp [h]
 
-theorem kotlin_array_invariant_recurses_instance :
-    let arrayName := utf8 "kotlin.Array"
-    let arrayNode : TypeNode := ⟨5, 0, 0, noParent, 0, arrayName.length⟩
-    let enumNode : TypeNode := ⟨3, 0, 1, 0, 0, 0⟩
-    let projectedEnumNode : TypeNode := ⟨3, 0, 2, 0, 0, 0⟩
-    validNode arrayName [arrayNode, enumNode] 0 2 = true ∧
-    validNode arrayName [arrayNode, projectedEnumNode] 0 2 = false := by native_decide
+theorem kotlin_array_invariant_recurses
+    (bytes : List UInt8) (nodes : List TypeNode) (index fuel childIndex : Nat)
+    (node child : TypeNode)
+    (hAt : nodes[index]? = some node)
+    (hKind : node.kind = annotationMemberTypeNodeKindClass)
+    (hNonNull : node.nullability = nullabilityNonNull)
+    (hFq : (bytes.drop node.fqOffset).take node.fqLength = utf8 "kotlin.Array")
+    (hChild : directChildren nodes index = [(childIndex, child)]) :
+    validNode bytes nodes index (fuel + 1) =
+      (child.projection == 1 && validNode bytes nodes childIndex fuel) := by
+  have hNotPrimArr : isPrimitiveArrayName (utf8 "kotlin.Array") = false := by decide +kernel
+  rw [validNode]
+  simp only [List.getD_eq_getElem?_getD, hAt, Option.getD_some, hKind, hNonNull,
+    annotationMemberTypeNodeKindClass, annotationMemberTypeNodeKindPrimitive,
+    annotationMemberTypeNodeKindString, annotationMemberTypeNodeKindKClass,
+    annotationMemberTypeNodeKindEnumClass, annotationMemberTypeNodeKindAnnotationClass,
+    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hFq, hNotPrimArr,
+    beq_self_eq_true, hChild]
+  rfl
 
-theorem primitive_array_names_are_legal_instance :
-    isPrimitiveArrayName (utf8 "kotlin.IntArray") = true ∧
-    isPrimitiveArrayName (utf8 "kotlin.String") = false := by native_decide
+theorem primitive_array_class_node_is_legal
+    (bytes : List UInt8) (nodes : List TypeNode) (index fuel : Nat) (node : TypeNode)
+    (hAt : nodes[index]? = some node)
+    (hKind : node.kind = annotationMemberTypeNodeKindClass)
+    (hNonNull : node.nullability = nullabilityNonNull)
+    (hPrimArr : isPrimitiveArrayName ((bytes.drop node.fqOffset).take node.fqLength) = true) :
+    validNode bytes nodes index (fuel + 1) = true := by
+  unfold validNode
+  simp only [List.getD_eq_getElem?_getD, hAt, Option.getD_some, hKind, hNonNull,
+    annotationMemberTypeNodeKindClass, annotationMemberTypeNodeKindPrimitive,
+    annotationMemberTypeNodeKindString, annotationMemberTypeNodeKindKClass,
+    annotationMemberTypeNodeKindEnumClass, annotationMemberTypeNodeKindAnnotationClass,
+    bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hPrimArr]
+  rfl
 
 end ParserProofs.AnnotationMemberType
 
@@ -523,43 +549,53 @@ def plan (input : Input) : Plan :=
     lessThanEnd := input.lessThanEnd
     arguments := input.arguments.map decideArgument }
 
-theorem alias_arity_uses_resolved_alias_parameters_instance :
-    expectedCount 1 2 7 = 2 ∧ expectedCount 0 2 7 = 7 := by decide
+theorem alias_arity_uses_resolved_alias_parameters (aliasParameterCount nominalParameterCount : Nat) :
+    expectedCount 1 aliasParameterCount nominalParameterCount = aliasParameterCount ∧
+    ∀ kind, kind ≠ 1 → expectedCount kind aliasParameterCount nominalParameterCount = nominalParameterCount := by
+  refine ⟨rfl, ?_⟩
+  intro kind hNe
+  simp [expectedCount, hNe]
 
-def aliasOneArgument : Input := { constructorKind := 1, aliasParameterCount := 1, nominalParameterCount := 2, lessThanStart := 10, lessThanEnd := 11, arguments := [{ variance := 0, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 11, rangeEnd := 14 }] }
+theorem arity_mismatch_is_selected_from_the_resolved_constructor (input : Input) :
+    (plan input).hasArityMismatch =
+      (input.arguments.length != expectedCount input.constructorKind input.aliasParameterCount input.nominalParameterCount) := rfl
 
-def nominalOneArgument : Input := { constructorKind := 0, aliasParameterCount := 1, nominalParameterCount := 2, lessThanStart := 10, lessThanEnd := 11, arguments := [{ variance := 0, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 11, rangeEnd := 14 }] }
+theorem star_argument_skips_with_valid_variance (argument : ArgumentInput)
+    (hVar : argument.variance ≤ maxVariancePrefix)
+    (hStar : argument.singleStar = true) :
+    (decideArgument argument).action = actionSkip := by
+  have hNotGt : ¬ (argument.variance > maxVariancePrefix) := Nat.not_lt.mpr hVar
+  simp [decideArgument, hNotGt, hStar]
 
-theorem arity_mismatch_is_selected_from_the_resolved_constructor_instance :
-    (plan aliasOneArgument).hasArityMismatch = false ∧ (plan nominalOneArgument).hasArityMismatch = true := by
-  decide
+theorem resolved_argument_resolves_with_valid_variance (argument : ArgumentInput)
+    (hVar : argument.variance ≤ maxVariancePrefix)
+    (hNotStar : argument.singleStar = false)
+    (hBody : argument.bodyState = 2) :
+    (decideArgument argument).action = actionResolve := by
+  have hNotGt : ¬ (argument.variance > maxVariancePrefix) := Nat.not_lt.mpr hVar
+  simp [decideArgument, hNotGt, hNotStar, hBody]
 
-def projectedAndStarArguments : Input := { constructorKind := 0, aliasParameterCount := 0, nominalParameterCount := 4, lessThanStart := 20, lessThanEnd := 21, arguments := [
-  { variance := 1, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 21, rangeEnd := 24 },
-  { variance := 2, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 25, rangeEnd := 28 },
-  { variance := 0, bodyState := 0, singleStar := true, hasRange := true, rangeStart := 29, rangeEnd := 30 }] }
+theorem malformed_variance_prefix_is_rejected (argument : ArgumentInput)
+    (hVar : argument.variance > maxVariancePrefix) :
+    (decideArgument argument).action = actionInvalid := by
+  simp [decideArgument, hVar]
 
-theorem variance_and_star_arguments_preserve_their_individual_actions_instance :
-    (plan projectedAndStarArguments).arguments.map ArgumentDecision.action = [actionResolve, actionResolve, actionSkip] := by
-  decide
+theorem non_resolved_non_star_argument_is_invalid (argument : ArgumentInput)
+    (hNotStar : argument.singleStar = false)
+    (hNotResolved : argument.bodyState ≠ 2) :
+    (decideArgument argument).action = actionInvalid := by
+  unfold decideArgument
+  split
+  · rfl
+  · simp [hNotStar, hNotResolved]
 
-def malformedVarianceArgument : ArgumentInput := { variance := 3, bodyState := 2, singleStar := false, hasRange := true, rangeStart := 50, rangeEnd := 53 }
-
-theorem malformed_variance_prefix_is_rejected_instance :
-    (decideArgument malformedVarianceArgument).action = actionInvalid := by
-  decide
-
-def malformedArguments : Input := { constructorKind := 0, aliasParameterCount := 0, nominalParameterCount := 3, lessThanStart := 30, lessThanEnd := 31, arguments := [
-  { variance := 0, bodyState := 0, singleStar := false, hasRange := false, rangeStart := 0, rangeEnd := 0 },
-  { variance := 0, bodyState := 1, singleStar := false, hasRange := true, rangeStart := 32, rangeEnd := 38 },
-  { variance := 2, bodyState := 3, singleStar := false, hasRange := true, rangeStart := 40, rangeEnd := 47 }] }
-
-theorem empty_failed_and_partial_arguments_report_in_source_order_instance :
-    (plan malformedArguments).arguments = [
-      { action := actionInvalid, hasRange := false, rangeStart := 0, rangeEnd := 0 },
-      { action := actionInvalid, hasRange := true, rangeStart := 32, rangeEnd := 38 },
-      { action := actionInvalid, hasRange := true, rangeStart := 40, rangeEnd := 47 }] := by
-  decide
+theorem plan_preserves_argument_order_and_ranges (input : Input) (index : Nat) (argument : ArgumentInput)
+    (hAt : input.arguments[index]? = some argument) :
+    (plan input).arguments[index]? = some (decideArgument argument) ∧
+      (decideArgument argument).hasRange = argument.hasRange ∧
+      (decideArgument argument).rangeStart = argument.rangeStart ∧
+      (decideArgument argument).rangeEnd = argument.rangeEnd := by
+  simp [plan, decideArgument, hAt]
 
 end ParserProofs.AnnotationTypeArgumentPlan
 
