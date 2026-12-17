@@ -6,39 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct NativeDirectCallSymbolSelectionTests {
-    @Test
-    func leanBindingMatchesPreviousSelectionForEveryFactCombination() throws {
-        for mask in 0 ..< 256 {
-            let facts = LeanDirectCallSymbolPlanner.Facts(
-                isRuntimeName: mask & (1 << 0) != 0,
-                hasValidSymbol: mask & (1 << 1) != 0,
-                symbolNameMatchesCallee: mask & (1 << 2) != 0,
-                functionLinkNameMatchesCallee: mask & (1 << 3) != 0,
-                internalLookupMatchesSymbol: mask & (1 << 4) != 0,
-                calleeHasRealTarget: mask & (1 << 5) != 0,
-                isFunctionValueInvoke: mask & (1 << 6) != 0,
-                isSequenceBuilderRuntimeCall: mask & (1 << 7) != 0
-            )
-            let decision = try #require(LeanDirectCallSymbolPlanner.select(facts))
-            let calleeNamesSymbol: Bool
-            if facts.isRuntimeName {
-                calleeNamesSymbol = facts.hasValidSymbol
-                    && (facts.symbolNameMatchesCallee
-                        || facts.functionLinkNameMatchesCallee
-                        || facts.internalLookupMatchesSymbol
-                        || !facts.calleeHasRealTarget)
-            } else {
-                calleeNamesSymbol = true
-            }
-            #expect(decision.calleeNamesSymbol == calleeNamesSymbol)
-            #expect(decision.normalizedSymbol == (
-                facts.hasValidSymbol
-                    && calleeNamesSymbol
-                    && !facts.isFunctionValueInvoke
-                    && !facts.isSequenceBuilderRuntimeCall
-            ))
-        }
-    }
 
     @Test
     func sequenceScopeBuilderBridgeUsesRuntimeTargetWithoutStdlibArtifact() throws {

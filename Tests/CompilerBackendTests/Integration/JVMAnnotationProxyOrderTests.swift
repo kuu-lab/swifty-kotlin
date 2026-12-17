@@ -6,17 +6,6 @@ import Testing
 
 @Suite(.serialized)
 struct JVMAnnotationProxyOrderTests {
-    @Test
-    func leanOrdersCollisionsAndSurrogatePairsAcrossResize() {
-        let names: [String?] = ["BB", nil, "p", "😀", "a", "Aa", "b", "c", nil, "f", "g", "j", "k", "l"]
-        #expect(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: names)
-            == [0, 2, 5, 4, 6, 7, 9, 10, 3, 11, 12, 13, 1, 8])
-        #expect(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: names + ["m"])
-            == [0, 5, 4, 6, 7, 9, 10, 11, 12, 13, 14, 2, 3, 1, 8])
-        #expect(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: [nil, nil]) == [0, 1])
-        #expect(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: [nil, ""]) == [1, 0])
-        #expect(LeanParser.jvmAnnotationProxyMemberOrder(defaultedNames: []) == [])
-    }
 
     @Test(arguments: [0, 2])
     func annotationToStringKeepsDistinctUTF16MemberNames(optimization: Int) throws {

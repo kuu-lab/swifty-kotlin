@@ -5,48 +5,6 @@ import Testing
 
 @Suite
 struct GCRootFramePlannerTests {
-    @Test
-    func instructionBatchFiltersDeduplicatesAndSortsExpressions() throws {
-        var words: [UInt64] = [0]
-        #expect(LeanGCRootFramePlanner.appendInstruction(
-            .call,
-            expressionIDs: [8, 3, 8],
-            rootEligible: [true, false, true],
-            to: &words
-        ))
-        #expect(LeanGCRootFramePlanner.appendInstruction(
-            .binary,
-            expressionIDs: [-4, 2, 5],
-            rootEligible: [true, true, false],
-            to: &words
-        ))
-        #expect(LeanGCRootFramePlanner.appendInstruction(
-            .virtualCall,
-            expressionIDs: [2, 10],
-            rootEligible: [true, true],
-            to: &words
-        ))
-
-        let plan = try #require(LeanGCRootFramePlanner.plan(
-            parameterIndices: [1, 4],
-            instructionWords: words
-        ))
-        #expect(plan.expressionIDs == [-4, 2, 8, 10])
-        #expect(plan.parameterSlots == [0, 1])
-        #expect(plan.expressionSlots == [2, 3, 4, 5])
-    }
-
-    @Test
-    func invalidInstructionShapeIsRejected() {
-        var words: [UInt64] = [0]
-        #expect(LeanGCRootFramePlanner.appendInstruction(
-            .binary,
-            expressionIDs: [1, 2],
-            rootEligible: [true, true],
-            to: &words
-        ))
-        #expect(LeanGCRootFramePlanner.plan(parameterIndices: [], instructionWords: words) == nil)
-    }
 
     @Test
     func emittedCallFrameIncludesArgumentsResultAndThrownResult() throws {

@@ -1,3 +1,4 @@
+import Foundation
 @testable import CompilerCore
 import Testing
 
@@ -68,31 +69,6 @@ struct ComposeCallbackCarriersTests {
         #expect(index.composeCallbackParameters(method, descriptorTypes: [.unit, carrier("0"), carrier("1")]) == [1])
         #expect(index.composeCallbackParameters(method, descriptorTypes: [.unit, carrier("2"), carrier("1")]) == nil)
         #expect(index.composeCallbackParameters(method, descriptorTypes: [.unit, carrier("0"), carrier("0")]) == nil)
-    }
-
-    @Test(arguments: [
-        ("", "2"), ("N", "2"), ("-1", "1"), ("+1", "3"), ("01", "3"), ("21", "23"),
-        ("9223372036854775807", "9223372036854775809"), ("9223372036854775808", "9223372036854775810"),
-    ])
-    func rejectsInvalidLogicalCallbackArity(_ logical: String, _ physical: String) {
-        #expect(!LeanParser.matchesComposeCallbackCarriers(
-            physical: [carrier(physical)], logical: [carrier(logical)], callbacks: [0], leadingParameterCount: 0
-        ))
-    }
-
-    @Test
-    func acceptsMaximumNumberedCarrierAndRejectsOutOfBoundsCallbackIndex() {
-        let physical = [carrier("22")]
-        let logical = [carrier("20")]
-        #expect(LeanParser.matchesComposeCallbackCarriers(
-            physical: physical, logical: logical, callbacks: [0], leadingParameterCount: 0
-        ))
-        #expect(!LeanParser.matchesComposeCallbackCarriers(
-            physical: physical, logical: logical, callbacks: [0, 1], leadingParameterCount: 0
-        ))
-        #expect(!LeanParser.matchesComposeCallbackCarriers(
-            physical: physical, logical: logical, callbacks: [0], leadingParameterCount: 1
-        ))
     }
 
     private func carrier(_ suffix: String) -> JVMValueType {

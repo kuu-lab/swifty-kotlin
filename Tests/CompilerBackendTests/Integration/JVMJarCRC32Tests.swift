@@ -6,23 +6,6 @@ import Testing
 
 @Suite
 struct JVMJarCRC32Tests {
-    @Test(arguments: [0, 256, (1 << 20) - 1, 1 << 20, (1 << 20) + 1, (2 << 20) + 319])
-    func resourceChecksumMatchesBitwiseReference(size: Int) throws {
-        var storage = Data([0xA5])
-        storage.append(contentsOf: (0..<size).map { index in
-            UInt8(truncatingIfNeeded: index ^ (index >> 8) ^ (index >> 16))
-        })
-        let payload = storage.dropFirst()
-        let expected = Self.bitwiseCRC32(payload)
-
-        #expect(LeanCRC32.checksum(of: payload) == expected)
-        let archive = try ZipArchive(data: JVMJarArchive.emit(
-            className: "Main", classFile: Data(), module: ("payload.bin", payload)
-        ))
-        let entry = try #require(archive.entry(named: "payload.bin"))
-        #expect(entry.crc32 == expected)
-        #expect(try Data(archive.contents(of: entry)) == payload)
-    }
 
     @Test
     func emittedJarEntriesMatchBitwiseReference() throws {

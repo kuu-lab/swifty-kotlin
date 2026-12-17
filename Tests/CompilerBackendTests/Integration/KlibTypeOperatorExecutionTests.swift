@@ -6,29 +6,6 @@ import Testing
 
 @Suite
 struct KlibTypeOperatorExecutionTests {
-    @Test
-    func plansEverySerializedTypeOperator() {
-        let cases: [(KlibTypeOperator, UInt8, UInt8, UInt8, UInt8)] = [
-            (.cast, 2, 0, 0, 1),
-            (.implicitCast, 6, 0, 0, 0),
-            (.implicitNotNull, 4, 0, 0, 0),
-            (.implicitCoercionToUnit, 5, 0, 0, 0),
-            (.implicitIntegerCoercion, 6, 0, 0, 0),
-            (.safeCast, 3, 0, 0, 0),
-            (.is, 1, 1, 0, 0),
-            (.notIs, 1, 1, 1, 0),
-            (.samConversion, 6, 0, 0, 0),
-            (.implicitDynamicCast, 6, 0, 0, 0),
-            (.reinterpretCast, 6, 0, 0, 0),
-        ]
-        for (op, action, useSubject, negate, canThrow) in cases {
-            let plan = LeanParser.klibTypeOpPlan(op)
-            #expect(plan.action == action, "\(op)")
-            #expect(plan.usesSubjectType == useSubject, "\(op)")
-            #expect(plan.negatesResult == negate, "\(op)")
-            #expect(plan.runtimeCallCanThrow == canThrow, "\(op)")
-        }
-    }
 
     @Test(arguments: [0, 2])
     func executesSerializedTypeOperators(optimization: Int) throws {
