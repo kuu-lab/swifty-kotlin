@@ -1,4 +1,4 @@
-import ParserProofs.StringTemplateLowering
+import ParserProofs.StringLiteralToTemplate
 
 namespace ParserProofs.Runtime.StringTemplateConversion
 

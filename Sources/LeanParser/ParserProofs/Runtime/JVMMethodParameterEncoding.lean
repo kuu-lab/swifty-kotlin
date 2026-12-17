@@ -1,4 +1,4 @@
-import ParserProofs.JVMMethodParameters
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMMethodParameterEncoding
 
