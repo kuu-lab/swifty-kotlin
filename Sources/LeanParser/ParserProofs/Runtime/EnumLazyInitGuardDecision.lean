@@ -1,4 +1,4 @@
-import ParserProofs.Runtime.EnumLazyInitGuard
+import ParserProofs.Runtime.EnumLazyToString
 
 namespace ParserProofs.Runtime.EnumLazyInitGuardDecision
 
