@@ -17,7 +17,6 @@ import Testing
 @Suite
 struct RuntimeSwiftTestingIsolationLintTests {
     private static let forbiddenABIOperations = [
-        "_runtime_force_reset",
         "_system_gc",
         "_gc_collect",
         "_gc_schedule",
@@ -26,22 +25,50 @@ struct RuntimeSwiftTestingIsolationLintTests {
     // Split so this file's own source never matches the marker.
     private static let swiftTestingMarker = "canImport(" + "Testing)"
 
-    @Test
-    func testSwiftTestingSuitesDoNotResetGlobalRuntimeState() throws {
-        let forbiddenCalls = try Self.forbiddenABIOperations.map { operation in
+    // #16472 made the force reset hook Swift-only. Do not look it up in the
+    // production ABI, but still guard that hook and its Swift helpers.
+    private static let forbiddenSwiftHooks = [
+        "kk_runtime_force_reset",
+        "runtimeTryForceReset",
+    ]
+    private static let resetHelperPrefix = "kk_runtime_reset_"
+
+    private static func forbiddenCallPattern() throws -> NSRegularExpression {
+        let exportedCalls = try Self.forbiddenABIOperations.map { operation in
             let specs = RuntimeABISpec.allFunctions.filter { $0.name.hasSuffix(operation) }
             try #require(specs.count == 1, "Expected one runtime ABI declaration for \(operation)")
             return specs[0].name
         }
-        let forceReset = try #require(forbiddenCalls.first { $0.hasSuffix("_runtime_force_reset") })
-        // Internal reset helpers are not ABI exports; derive their common prefix
-        // from the public reset entry point instead of pinning each helper name.
-        let resetPrefix = String(forceReset.dropLast("force_reset".count)) + "reset_"
-        let alternatives = forbiddenCalls.map(NSRegularExpression.escapedPattern(for:))
-            + [NSRegularExpression.escapedPattern(for: resetPrefix) + #"\w+"#]
-        let callPattern = try NSRegularExpression(
+        let alternatives = (exportedCalls + Self.forbiddenSwiftHooks).map(NSRegularExpression.escapedPattern(for:))
+            + [NSRegularExpression.escapedPattern(for: Self.resetHelperPrefix) + #"\w+"#]
+        return try NSRegularExpression(
             pattern: #"\b("# + alternatives.joined(separator: "|") + #")\s*\("#
         )
+    }
+
+    @Test
+    func recognizesSwiftOnlyResetHooksAndExportedGCFunctions() throws {
+        let pattern = try Self.forbiddenCallPattern()
+        func matches(_ line: String) -> Bool {
+            pattern.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil
+        }
+        for call in [
+            "kk_runtime_force_reset()",
+            "if runtimeTryForceReset () {}",
+            "kk_runtime_reset_gc()",
+            "__kk_system_gc()",
+            "kk_gc_collect()",
+            "kk_gc_schedule(0)",
+        ] {
+            #expect(matches(call), "Must guard \(call)")
+        }
+        #expect(!matches("safe_kk_runtime_force_reset()"))
+        #expect(!matches("let fn = kk_gc_collect"))
+    }
+
+    @Test
+    func testSwiftTestingSuitesDoNotResetGlobalRuntimeState() throws {
+        let callPattern = try Self.forbiddenCallPattern()
         let thisFile = URL(fileURLWithPath: #filePath)
         let testsRoot = thisFile.deletingLastPathComponent().deletingLastPathComponent()
         var violations: [String] = []

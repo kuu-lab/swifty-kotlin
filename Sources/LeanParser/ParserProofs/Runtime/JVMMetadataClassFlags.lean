@@ -1,4 +1,4 @@
-import ParserProofs.JVMMetadataFlags
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMMetadataClassFlags
 
