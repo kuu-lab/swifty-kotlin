@@ -1,0 +1,19 @@
+import ParserProofs.ArrayClassLiteral
+
+namespace ParserProofs.Tests.ArrayClassLiteral
+
+open ParserProofs.ArrayClassLiteral
+
+example : accepts [1, 0, 1, 3] = true := rfl
+example : accepts [1, 0, 1, 0, 1, 1, 0] = true := rfl
+example : accepts [1, 0, 1, 0, 1, 2, 1] = true := rfl
+example : accepts [1, 0, 1, 0, 1, 2, 0] = false := rfl
+example : accepts [1, 0, 1, 0, 1, 4] = false := rfl
+example : accepts [1, 0, 1, 5] = false := rfl
+example : accepts [1, 0, 2, 3] = false := rfl
+example : accepts [1, 0, 1, 0, 0] = false := rfl
+example : accepts [1, 0, 1, 1, 1] = false := rfl
+example : accepts [1, 1, 1, 3] = false := rfl
+example : accepts [1, 0, 1] = false := rfl
+
+end ParserProofs.Tests.ArrayClassLiteral

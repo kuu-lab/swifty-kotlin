@@ -236,6 +236,35 @@ extension CallTypeChecker {
                 }
                 return nil
             }.first ?? callImplicitReceiverType
+            if ctx.builderInference?.isFinalized == false,
+               resolvedCandidates.count == 1,
+               let candidate = resolvedCandidates.first, let calleeName {
+                // Dispatch and extension receivers may come from different
+                // tower entries, e.g. an object in a nested scope lambda and
+                // an outer builder receiver.
+                let hidden = ctx.dslHiddenImplicitReceiverTypes()
+                let receivers = (callImplicitReceiverType.map { [$0] } ?? [])
+                    + ctx.implicitReceiverMemberLookupEntries().map(\.type)
+                var seen: Set<TypeID> = []
+                for receiver in receivers where !hidden.contains(receiver) && seen.insert(receiver).inserted {
+                    guard callCandidateDeclaredReceiver(candidate, matchesTowerEntryType: receiver, ctx: ctx),
+                          !isUnsafeNullableImplicitReceiverCall(
+                              candidate, supplyingReceiverType: receiver, argCount: args.count,
+                              sema: sema, interner: interner
+                          )
+                    else { continue }
+                    if let result = inferPostponedImplicitReceiverExtension(
+                        id, candidate: candidate, implicitReceiver: receiver,
+                        args: args, argumentTypes: argTypes, range: range, calleeName: calleeName,
+                        explicitTypeArgs: explicitTypeArgs, expectedType: expectedType, ctx: ctx
+                    ) {
+                        return result
+                    }
+                    // An already suitable nearer receiver must not leak type
+                    // evidence from an unrelated outer builder receiver.
+                    break
+                }
+            }
             let candidateSpecificNestedCallTypes = candidateSpecificNestedCallArgumentTypes(
                 candidates: resolvedCandidates,
                 args: args,

@@ -23,6 +23,10 @@ from Scalar import generate_scalars
 
 
 SCAN_INPUT_TYPES = ("ByteArray", "Array UInt64", "List Nat")
+# Keep other operations on the scalar output path until their real workload
+# warrants a bulk writer. This is a transport choice, not part of the v1 layout
+# or the operation's hashed signature.
+BULK_WORD_SCAN_OUTPUTS = {"ParserProofs.Runtime.DeflateHuffman.run"}
 
 
 def parse_swift_enum_cases(source, name, max_value=255):
@@ -508,6 +512,11 @@ def lean_word_encode_field(field, typ, idx_at, encode_enums, indent):
     raise ValueError(f"unsupported output field type: {typ}")
 
 
+# The JVM d1 reader receives packed bytes for potentially large Kotlin class
+# metadata. Keep the v1 frame unchanged and opt in only this byte scan.
+BULK_BYTE_SCAN_INPUTS = {"ParserProofs.Runtime.KotlinMetadataD1Decode.run"}
+
+
 def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enums):
     """Single-row word operation whose first input field is a variable-length
     sequence (ByteArray, Array UInt64 or List Nat).
@@ -519,7 +528,11 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     fixed_in_words = sum(field_word_width(typ) for _, typ in fixed)
     byte_field, byte_type = inputs[0]
     wordlist = byte_type != "ByteArray"
-    if byte_type == "List Nat":
+    if function in BULK_BYTE_SCAN_INPUTS:
+        if byte_type != "ByteArray":
+            raise ValueError(f"bulk byte input requires ByteArray, not {byte_type}")
+        decode = ["    let byteArray := readBytes ctx 2 byteCount.toUInt64"]
+    elif byte_type == "List Nat":
         decode = ["    let mut values : List Nat := []",
                   "    for j in [0:byteCount] do",
                   "      values := (readWord ctx (1 + byteCount - j).toUInt64).toNat :: values"]
@@ -577,8 +590,11 @@ def lean_scan_operation(function, inputs, outputs, key, decode_enums, encode_enu
     if any(array_out):
         afield = lean_ident(outputs[-1][0])
         lean.append(f"  let outCount := result.{afield}.size")
-        lean.append("  for j in [0:outCount] do")
-        lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
+        if function in BULK_WORD_SCAN_OUTPUTS:
+            lean.append(f"  writeWords ctx {out_offset} result.{afield}")
+        else:
+            lean.append("  for j in [0:outCount] do")
+            lean.append(f"    writeWord ctx ({out_offset} + j).toUInt64 (result.{afield}.getD j 0)")
         lean.append(f"  return (({out_offset} + outCount) : Nat).toUInt64")
     else:
         lean.append(f"  return ({out_offset} : UInt64)")
@@ -919,6 +935,7 @@ def generate(operations, out):
     shard_defs = [[] for _ in range(DISPATCH_SHARDS)]
     shard_decode_enums = [{} for _ in range(DISPATCH_SHARDS)]
     shard_encode_enums = [{} for _ in range(DISPATCH_SHARDS)]
+    shards_with_bulk_output = set()
     c_decls = ['#include "../BridgeSupport.h"', ""]
     c_cases = []
     swift = render_swift_enums(enums)
@@ -935,9 +952,18 @@ def generate(operations, out):
         outputs = op["output"]["fields"]
         if op["abi"] == "word":
             shard = key % DISPATCH_SHARDS
+            if function in BULK_WORD_SCAN_OUTPUTS:
+                shards_with_bulk_output.add(shard)
             mod = operation["module"]
             if mod not in shard_imports[shard]:
                 shard_imports[shard].append(mod)
+            if function in BULK_BYTE_SCAN_INPUTS and not any(
+                line.startswith("opaque readBytes ") for line in shard_defs[shard]
+            ):
+                shard_defs[shard].extend([
+                    '@[extern "kswiftk_lean_word_plan_read_bytes"]',
+                    'opaque readBytes (ctx : USize) (index byteCount : UInt64) : ByteArray',
+                ])
             shard_defs[shard].extend(lean_operation(
                 function, inputs, outputs, key, shard_decode_enums[shard], shard_encode_enums[shard]
             ))
@@ -957,6 +983,9 @@ def generate(operations, out):
                      'opaque readWord (ctx : USize) (index : UInt64) : UInt64',
                      '@[extern "kswiftk_lean_word_plan_write_output"]',
                      'opaque writeWord (ctx : USize) (index value : UInt64) : IO Unit']
+            if shard in shards_with_bulk_output:
+                lean += ['@[extern "kswiftk_lean_word_plan_write_output_array"]',
+                         'opaque writeWords (ctx : USize) (index : UInt64) (values : @& Array UInt64) : IO Unit']
             for enum_name, (helper, cases) in shard_decode_enums[shard].items():
                 qname = lean_qualified_name(enum_name)
                 lean.append(f"private def {helper} : UInt64 → Option {qname}")

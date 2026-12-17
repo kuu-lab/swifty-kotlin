@@ -1,4 +1,4 @@
-import ParserProofs.ConstMemberFold
+import ParserProofs.ConstMemberToProperty
 
 namespace ParserProofs.Runtime.ConstMemberFold
 
