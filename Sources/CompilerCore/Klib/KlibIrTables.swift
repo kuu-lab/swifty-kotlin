@@ -183,30 +183,37 @@ package struct KlibIrDeclarationTable {
         self.bytes = bytes
         self.start = start
         let limit = end ?? bytes.count
-        guard start >= 0, limit <= bytes.count, limit >= 4, start <= limit - 4 else {
+        guard start >= 0, start <= limit, limit <= bytes.count else {
             throw KlibFormatError.corruptChunk("truncated declaration header")
         }
-        let count = try Int(KlibChunkIO.readInt32(bytes, at: start))
-        guard count >= 0, count <= (limit - start - 4) / 12 else {
-            throw KlibFormatError.corruptChunk("invalid declaration count \(count)")
+        let row = start == 0 && limit == bytes.count ? bytes : Array(bytes[start ..< limit])
+        let input = KlibDeclarationIndexInput(bytes: row)
+        // Each 12-byte triple expands to three output words, twice its packed input width.
+        guard let result = LeanParser.runScan(input, capacityBoost: row.count / 8) else {
+            throw KlibFormatError.corruptChunk("Lean IR table Int32 decoding unavailable")
         }
-        let headerSize = 4 + count * 12
+        let detail = Int32(bitPattern: result.detail)
+        switch result.status {
+        case .truncated:
+            throw KlibFormatError.corruptChunk("truncated declaration header")
+        case .invalidCount:
+            throw KlibFormatError.corruptChunk("invalid declaration count \(detail)")
+        case .invalidCoordinates:
+            throw KlibFormatError.corruptChunk("declaration \(detail) coordinates out of bounds")
+        case .duplicate:
+            throw KlibFormatError.corruptChunk("duplicate declaration id \(detail)")
+        case .success:
+            break
+        }
+        let triples = result.triples
+        guard triples.count.isMultiple(of: 3) else {
+            throw KlibFormatError.corruptChunk("Lean IR table Int32 decoding unavailable")
+        }
         var coordinates: [Int32: Coordinates] = [:]
-        coordinates.reserveCapacity(count)
-        var position = start + 4
-        for _ in 0 ..< count {
-            let declId = try KlibChunkIO.readInt32(bytes, at: position)
-            let offset = try Int(KlibChunkIO.readInt32(bytes, at: position + 4))
-            let size = try Int(KlibChunkIO.readInt32(bytes, at: position + 8))
-            guard offset >= headerSize, offset <= limit - start,
-                  size >= 0, size <= limit - start - offset else {
-                throw KlibFormatError.corruptChunk("declaration \(declId) coordinates out of bounds")
-            }
-            guard coordinates[declId] == nil else {
-                throw KlibFormatError.corruptChunk("duplicate declaration id \(declId)")
-            }
-            coordinates[declId] = Coordinates(offset: offset, size: size)
-            position += 12
+        coordinates.reserveCapacity(triples.count / 3)
+        for i in stride(from: 0, to: triples.count, by: 3) {
+            let id = Int32(bitPattern: UInt32(triples[i]))
+            coordinates[id] = Coordinates(offset: Int(triples[i + 1]), size: Int(triples[i + 2]))
         }
         self.coordinates = coordinates
     }

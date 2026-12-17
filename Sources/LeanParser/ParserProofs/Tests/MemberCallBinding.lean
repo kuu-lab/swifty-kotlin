@@ -50,12 +50,12 @@ example :
       (availableCandidates [] true true 0
         [extensionCandidate 12 false true false true])
       (fun _ => true)).map Candidate.symbol = some 12 := by
-  native_decide
+  decide +kernel
 
 example :
     availableCandidates [] true false 0
       [extensionCandidate 12 false true false true] = [] := by
-  native_decide
+  decide +kernel
 
 example :
     (selectFirstCompatible

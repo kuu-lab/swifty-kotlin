@@ -1,4 +1,4 @@
-import ParserProofs.JVMAtomicMethod
+import ParserProofs.JVMToJvm
 
 namespace ParserProofs.Runtime.JVMAtomicMethod
 
