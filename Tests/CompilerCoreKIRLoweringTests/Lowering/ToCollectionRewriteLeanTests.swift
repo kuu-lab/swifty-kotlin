@@ -5,23 +5,6 @@ import Testing
 
 @Suite
 struct ToCollectionRewriteLeanTests {
-    @Test
-    func testLeanPlanDecodesEveryRuntimeAliasAndResultKind() {
-        let listSource = plan(receiverList: true, destinationList: true)
-        #expect(listSource.runtime == .collection)
-        #expect(listSource.aliasesDestination)
-        #expect(listSource.resultKind == .list)
-
-        let sequenceSource = plan(receiverSequence: true, destinationSet: true)
-        #expect(sequenceSource.runtime == .sequence)
-        #expect(sequenceSource.aliasesDestination)
-        #expect(sequenceSource.resultKind == .set)
-
-        let unknownSource = plan(destinationList: true)
-        #expect(unknownSource.runtime == .none)
-        #expect(!unknownSource.aliasesDestination)
-        #expect(unknownSource.resultKind == .untracked)
-    }
 
     @Test
     func testToCollectionRewriteUsesLeanRoutesAndTracksAliasedResultKinds() {

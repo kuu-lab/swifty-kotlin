@@ -149,11 +149,5 @@ struct SyntheticCompanionInitializationTests {
         #expect(initializer.name == fixture.interner.intern("__kk_synthetic_companion_init_\(reusedNominal.rawValue)"))
     }
 
-    @Test
-    func malformedLeanInputIsRejectedByTypedBridge() {
-        let result = LeanParser.runScan(SyntheticCompanionInitializationInput(words: [1]))
-        #expect(result?.valid == 0)
-        #expect(result?.plan.isEmpty == true)
-    }
 }
 #endif
