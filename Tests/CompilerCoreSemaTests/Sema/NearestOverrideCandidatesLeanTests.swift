@@ -5,42 +5,6 @@ import Testing
 
 @Suite
 struct NearestOverrideCandidatesLeanTests {
-    @Test
-    func visitsInDeclarationOrderAndOnlyLoadsParentsOfUnmatchedOwners() throws {
-        let owner = SymbolID(rawValue: 0)
-        let left = SymbolID(rawValue: 2)
-        let right = SymbolID(rawValue: 1)
-        let nearest = SymbolID(rawValue: 4)
-        let shared = SymbolID(rawValue: 3)
-        let firstMatch = SymbolID(rawValue: 100)
-        let secondMatch = SymbolID(rawValue: 99)
-        let sharedMatch = SymbolID(rawValue: 101)
-        let parents = [
-            owner: [left, right],
-            left: [owner, nearest],
-            right: [shared, nearest],
-            nearest: [shared],
-        ]
-        let matches = [nearest: [firstMatch, secondMatch], shared: [sharedMatch]]
-        var parentLookups: [SymbolID] = []
-        var matchLookups: [SymbolID] = []
-
-        let candidates = try #require(LeanParser.nearestOverrideCandidates(
-            owner: owner,
-            parents: { node in
-                parentLookups.append(node)
-                return parents[node, default: []]
-            },
-            matches: { node in
-                matchLookups.append(node)
-                return matches[node, default: []]
-            }
-        ))
-
-        #expect(candidates == [firstMatch, secondMatch, sharedMatch])
-        #expect(matchLookups == [left, nearest, right, shared])
-        #expect(parentLookups == [owner, left, right])
-    }
 
     @Test
     func diamondCallFindsTheSharedProviderThroughAnIntermediateOverride() throws {

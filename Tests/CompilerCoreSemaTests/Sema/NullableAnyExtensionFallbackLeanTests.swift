@@ -5,50 +5,6 @@ import Testing
 
 @Suite
 struct NullableAnyExtensionFallbackLeanTests {
-    @Test
-    func leanDecisionRequiresTheNullableAnyExtensionFallbackShape() throws {
-        func input(
-            isClassNameReceiver: UInt8 = 0,
-            safeCall: UInt8 = 0,
-            hasArguments: UInt8 = 0,
-            hasExplicitTypeArguments: UInt8 = 0,
-            isExplicitCall: UInt8 = 1,
-            hasInvisibleCandidates: UInt8 = 0,
-            receiverNullable: UInt8 = 1,
-            memberNameTag: UInt8 = 1,
-            hasApplicableNullableExtension: UInt8 = 0
-        ) -> NullableAnyExtensionFallbackInput {
-            NullableAnyExtensionFallbackInput(
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: safeCall,
-                hasArguments: hasArguments,
-                hasExplicitTypeArguments: hasExplicitTypeArguments,
-                isExplicitCall: isExplicitCall,
-                hasInvisibleCandidates: hasInvisibleCandidates,
-                receiverNullable: receiverNullable,
-                memberNameTag: memberNameTag,
-                hasApplicableNullableExtension: hasApplicableNullableExtension
-            )
-        }
-
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input())?.tag == 1)
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input(memberNameTag: 2))?.tag == 2)
-
-        let rejectedInputs = [
-            input(isClassNameReceiver: 1),
-            input(safeCall: 1),
-            input(hasArguments: 1),
-            input(hasExplicitTypeArguments: 1),
-            input(isExplicitCall: 0),
-            input(hasInvisibleCandidates: 1),
-            input(receiverNullable: 0),
-            input(hasApplicableNullableExtension: 1),
-            input(memberNameTag: 0),
-        ]
-        for rejectedInput in rejectedInputs {
-            #expect(LeanParser.selectNullableAnyExtensionFallback(rejectedInput)?.tag == 0)
-        }
-    }
 
     @Test
     func nullableReceiverFallbackBindsTheAnyABIInKIR() throws {

@@ -1,5 +1,5 @@
 import ParserProofs.CoroutineGC
-import ParserProofs.TypeAliasCycles
+import ParserProofs.TypeAliasToDisplay
 import Std.Data.HashMap
 import Std.Data.HashSet
 

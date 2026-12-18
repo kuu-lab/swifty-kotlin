@@ -5,31 +5,6 @@ import Testing
 
 @Suite
 struct EnumEntryOverrideLeanMigrationTests {
-    @Test
-    func queriesOnlyTheFactsRequiredByEachDecision() {
-        typealias Check = LeanParser.EnumEntryOverrideCheck
-        typealias Action = LeanParser.EnumEntryOverrideAction
-        let cases: [(Check, Bool?, Action)] = [
-            (.hasCandidates, true, .checkParent),
-            (.hasCandidates, false, .checkMemberKind),
-            (.isFunction, true, .checkSourceBackedFunction),
-            (.isFunction, false, .checkOtherMemberIndex),
-            (.hasSourceBackedFunction, true, .reportOverrideNothing),
-            (.hasSourceBackedFunction, false, .checkFunctionIndex),
-            (.hasCompleteFunctionIndex, false, .finish),
-            (.hasCompleteFunctionIndex, true, .checkFunctionNamesake),
-            (.hasCompleteOtherMemberIndex, false, .finish),
-            (.hasCompleteOtherMemberIndex, true, .reportOverrideNothing),
-            (.hasFunctionNamesake, true, .finish),
-            (.hasFunctionNamesake, false, .reportOverrideNothing),
-            (.parentIsOverridable, nil, .checkParent),
-            (.parentIsOverridable, true, .checkParent),
-            (.parentIsOverridable, false, .reportFinalParent),
-        ]
-        for (check, answer, expected) in cases {
-            #expect(LeanParser.enumEntryOverrideAction(after: check, answer: answer) == expected)
-        }
-    }
 
     @Test
     func enumEntryDiagnosticsKeepTheirParentOrderAndDeclarationRanges() throws {

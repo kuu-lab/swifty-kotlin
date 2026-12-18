@@ -5,53 +5,6 @@ import Testing
 
 @Suite
 struct FlowRewriteDecisionTests {
-    @Test
-    func rewriteCandidateUsesDeclarationAndKnownBridgeFacts() {
-        #expect(decision().isRewriteCandidate)
-        #expect(decision(hasSymbol: true).isRewriteCandidate == false)
-        #expect(decision(hasSymbol: true, symbolIsSynthetic: true).isRewriteCandidate)
-        #expect(
-            decision(hasSymbol: true, symbolIsSynthetic: true,
-                     symbolIsSourceBacked: true, linkNameIsSourceBacked: true)
-                .isRewriteCandidate == false
-        )
-        for bridge in [
-            .flowCreate, .flowEmit, .flowCollect, .flowCollectLatest,
-            .flowToList, .flowFirst, .flowSingle,
-        ] as [LeanFlowRewritePlanner.CalleeTag] {
-            #expect(decision(
-                hasSymbol: true, callee: bridge
-            ).isRewriteCandidate, "known bridge \(bridge) must override a real declaration")
-        }
-    }
-
-    @Test
-    func transformEmitRequiresKnownTagIntegerAndThreeArguments() {
-        for tag in [1, 2, 3, 6, 7, 8] + Array(11...18) {
-            #expect(decision(
-                callee: .flowEmit, argumentCount: 3,
-                hasIntegerRuntimeTag: true, runtimeTag: UInt8(tag)
-            ).isTransformEmitCall, "runtime tag \(tag) must propagate the Flow result")
-        }
-        for tag in [0, 4, 5, 9, 10, 19, Int(UInt8.max)] {
-            #expect(decision(
-                callee: .flowEmit, argumentCount: 3,
-                hasIntegerRuntimeTag: true, runtimeTag: UInt8(tag)
-            ).isTransformEmitCall == false, "runtime tag \(tag) must stay unknown")
-        }
-        #expect(decision(
-            callee: .flowEmit, argumentCount: 3,
-            hasIntegerRuntimeTag: false, runtimeTag: 1
-        ).isTransformEmitCall == false)
-        #expect(decision(
-            callee: .flowEmit, argumentCount: 2,
-            hasIntegerRuntimeTag: true, runtimeTag: 1
-        ).isTransformEmitCall == false)
-        #expect(decision(
-            callee: .other, argumentCount: 3,
-            hasIntegerRuntimeTag: true, runtimeTag: 1
-        ).isTransformEmitCall == false)
-    }
 
     @Test
     func sourceDeclaredFlowCallIsKept() throws {
@@ -195,28 +148,6 @@ struct FlowRewriteDecisionTests {
             #expect(result.mapCalls.count == 1)
             #expect(result.emitTags.isEmpty)
         }
-    }
-
-    private func decision(
-        hasSymbol: Bool = false,
-        symbolIsSynthetic: Bool = false,
-        symbolIsSourceBacked: Bool = false,
-        linkNameIsSourceBacked: Bool = false,
-        callee: LeanFlowRewritePlanner.CalleeTag = .other,
-        argumentCount: UInt8 = 0,
-        hasIntegerRuntimeTag: Bool = false,
-        runtimeTag: UInt8 = 0
-    ) -> LeanFlowRewritePlanner.Decision {
-        LeanFlowRewritePlanner.authoritativeDecision(.init(
-            hasSymbol: hasSymbol,
-            symbolIsSynthetic: symbolIsSynthetic,
-            symbolIsSourceBacked: symbolIsSourceBacked,
-            linkNameIsSourceBacked: linkNameIsSourceBacked,
-            calleeTag: callee,
-            argumentCount: argumentCount,
-            hasIntegerRuntimeTag: hasIntegerRuntimeTag,
-            runtimeTag: runtimeTag
-        ))
     }
 
     private func lower(

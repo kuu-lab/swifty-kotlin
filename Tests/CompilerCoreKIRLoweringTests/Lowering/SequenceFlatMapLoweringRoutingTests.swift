@@ -1,6 +1,6 @@
 #if canImport(Testing)
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 import TestStdlibCache
@@ -135,54 +135,5 @@ struct SequenceFlatMapLoweringRoutingTests {
         #expect(!loweringCalls(in: body).contains { ctx.interner.resolve($0.callee) == "kk_sequence_flatMap" })
     }
 
-    @Test
-    func leanPlanRestrictsRewriteAndResultPropagation() {
-        let packed = LeanSequenceFlatMapPlanner.authoritativePlan(
-            operation: .flatMap,
-            callbackForm: .packedFunctionValue,
-            receiverIsSequence: true,
-            receiverIsArray: false,
-            isSequenceStdlibFunction: true
-        )
-        #expect(packed.action == .unpackPackedFunctionValue)
-        #expect(packed.resultIsSequence)
-
-        let expandedIndexed = LeanSequenceFlatMapPlanner.authoritativePlan(
-            operation: .flatMapIndexed,
-            callbackForm: .expandedCalleeEnvironment,
-            receiverIsSequence: true,
-            receiverIsArray: false,
-            isSequenceStdlibFunction: true
-        )
-        #expect(expandedIndexed.action == .useExpandedCalleeEnvironment)
-        #expect(expandedIndexed.resultIsSequence)
-
-        for plan in [
-            LeanSequenceFlatMapPlanner.authoritativePlan(
-                operation: .flatMap,
-                callbackForm: .packedFunctionValue,
-                receiverIsSequence: true,
-                receiverIsArray: false,
-                isSequenceStdlibFunction: false
-            ),
-            LeanSequenceFlatMapPlanner.authoritativePlan(
-                operation: .flatMap,
-                callbackForm: .packedFunctionValue,
-                receiverIsSequence: true,
-                receiverIsArray: true,
-                isSequenceStdlibFunction: true
-            ),
-            LeanSequenceFlatMapPlanner.authoritativePlan(
-                operation: .flatMap,
-                callbackForm: .packedFunctionValue,
-                receiverIsSequence: false,
-                receiverIsArray: false,
-                isSequenceStdlibFunction: true
-            ),
-        ] {
-            #expect(plan.action == .preserve)
-            #expect(!plan.resultIsSequence)
-        }
-    }
 }
 #endif

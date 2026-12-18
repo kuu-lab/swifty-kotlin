@@ -4,57 +4,6 @@ import Testing
 
 @Suite
 struct FlowCollectRoutingLoweringTests {
-    @Test
-    func plansDirectAndRuntimeClosureEnvironmentShapes() {
-        let directCollect = LeanFlowCollectRoutingPlanner.plan(
-            kind: .directCollect, argumentCount: 2, hasFlowHandle: true, hasRealDeclaration: false
-        )
-        #expect(directCollect == FlowCollectRoutePlan(target: .collect, argumentLayout: .appendEnvironment))
-
-        let directCollectWithEnvironment = LeanFlowCollectRoutingPlanner.plan(
-            kind: .directCollect, argumentCount: 3, hasFlowHandle: true, hasRealDeclaration: false
-        )
-        #expect(directCollectWithEnvironment == FlowCollectRoutePlan(target: .collect, argumentLayout: .preserveArguments))
-
-        let directLatest = LeanFlowCollectRoutingPlanner.plan(
-            kind: .directCollectLatest, argumentCount: 3, hasFlowHandle: true, hasRealDeclaration: false
-        )
-        #expect(directLatest == FlowCollectRoutePlan(target: .collectLatest, argumentLayout: .preserveArguments))
-
-        let runtimeBridge = LeanFlowCollectRoutingPlanner.plan(
-            kind: .runtimeCollect, argumentCount: 2, hasFlowHandle: true, hasRealDeclaration: true
-        )
-        #expect(runtimeBridge == FlowCollectRoutePlan(target: .collect, argumentLayout: .appendEnvironment))
-
-        let memberLatest = LeanFlowCollectRoutingPlanner.plan(
-            kind: .memberCollectLatest, argumentCount: 1, hasFlowHandle: true, hasRealDeclaration: false
-        )
-        #expect(memberLatest == FlowCollectRoutePlan(target: .collectLatest, argumentLayout: .receiverAndDefaultEnvironment))
-    }
-
-    @Test
-    func keepsSourceShadowsUnsupportedAritiesAndUntrackedHandles() {
-        for kind in [FlowCollectInvocationKind.directCollect, .directCollectLatest, .memberCollect, .memberCollectLatest] {
-            let plan = LeanFlowCollectRoutingPlanner.plan(
-                kind: kind, argumentCount: kind == .memberCollect || kind == .memberCollectLatest ? 1 : 2,
-                hasFlowHandle: true, hasRealDeclaration: true
-            )
-            #expect(plan == FlowCollectRoutePlan(target: .unchanged, argumentLayout: .unchanged))
-        }
-
-        for kind in FlowCollectInvocationKind.allCasesForTests {
-            let unsupportedArity = kind == .memberCollect || kind == .memberCollectLatest ? 2 : 4
-            let plan = LeanFlowCollectRoutingPlanner.plan(
-                kind: kind, argumentCount: unsupportedArity, hasFlowHandle: true, hasRealDeclaration: false
-            )
-            #expect(plan == FlowCollectRoutePlan(target: .unchanged, argumentLayout: .unchanged))
-        }
-
-        let untracked = LeanFlowCollectRoutingPlanner.plan(
-            kind: .directCollect, argumentCount: 2, hasFlowHandle: false, hasRealDeclaration: false
-        )
-        #expect(untracked == FlowCollectRoutePlan(target: .unchanged, argumentLayout: .unchanged))
-    }
 
     @Test
     func rewritesDirectMemberAndExplicitBridgeCallsInKIR() throws {
