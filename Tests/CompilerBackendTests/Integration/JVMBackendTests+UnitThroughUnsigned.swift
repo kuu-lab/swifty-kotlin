@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func unitPairValuesMatchKotlinc(mode: EmitMode) throws {
+    @Test
+    func unitPairValuesMatchKotlinc() throws {
         try withWorkspace { root in
             try runM11("""
                 inline fun <T> T.singletonList(): List<T> = listOf(this)
@@ -31,14 +31,15 @@ extension JVMBackendTests {
                 kotlin.Unit
                 [kotlin.Unit]
 
-                """, mode: mode, root: root)
+                """, mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func unsignedDefaultsAreExportedFromAdditionalFacades(mode: EmitMode) throws {
+    @Test
+    func unsignedDefaultsAreExportedFromAdditionalFacades() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = "package anchor\nfun main() {}"
             let extensionSource = """
@@ -47,7 +48,7 @@ extension JVMBackendTests {
             fun UInt.bump(delta: UInt = 1u): UInt = this + delta
             fun signed(value: Int, delta: Int = 1): Int = value + delta
             """
-            let result = try compile(source, root: root, mode: mode,
+            let result = try compile(source, root: root, mode: .jvmClass,
                                      additionalSources: [("values.kt", extensionSource)])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path

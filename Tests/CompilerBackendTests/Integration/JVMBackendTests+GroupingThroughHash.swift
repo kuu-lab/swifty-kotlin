@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func groupingReduceToUpdatesExistingValuesAndReturnsDestination(mode: EmitMode) throws {
+    @Test
+    func groupingReduceToUpdatesExistingValuesAndReturnsDestination() throws {
         try runRuntimeParity("""
         fun reduceUntilStop(values: List<String>): String {
             values.groupingBy { it.length }.reduceTo(mutableMapOf<Int, String>()) { _, accumulator, element ->
@@ -36,14 +36,14 @@ extension JVMBackendTests {
             println(reduceUntilStop(listOf("go", "no")))
             println(reduceUntilStop(listOf("go", "yo")))
         }
-        """, expected: "{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=null/apple/apricot, b=banana}\nstopped\ncompleted\n", mode: mode)
+        """, expected: "{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=seed/apple/apricot, z=stay, b=banana}\ntrue\n{a=null/apple/apricot, b=banana}\nstopped\ncompleted\n", mode: .jvmClass)
         
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func hashMapGetOrDefaultResolvesOnConcreteReceiver(mode: EmitMode) throws {
+    @Test
+    func hashMapGetOrDefaultResolvesOnConcreteReceiver() throws {
         try assertJVM("""
         import java.util.HashMap as JavaHashMap
 
@@ -58,11 +58,11 @@ extension JVMBackendTests {
             println(nullable.getOrDefault("present", 9))
             println(nullable.getOrDefault("missing", 9))
         }
-        """, "10\n-1\nnull\n9\n", mode: mode)
+        """, "10\n-1\nnull\n9\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func delegatedGetOrDefaultUsesOverriddenGet(mode: EmitMode) throws {
+    @Test
+    func delegatedGetOrDefaultUsesOverriddenGet() throws {
         let runtime = try m11Runtime()
         try assertJVM("""
         class ReadOnlyMap : Map<String, Int> by mapOf("k" to 1)
@@ -78,7 +78,7 @@ extension JVMBackendTests {
             println(overriding.get("override"))
             println(overriding.getOrDefault("override", 9))
         }
-        """, "1\n1\n20\n20\n", mode: mode, classpath: runtime.components(separatedBy: ":"))
+        """, "1\n1\n20\n20\n", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"))
     }
 }
 

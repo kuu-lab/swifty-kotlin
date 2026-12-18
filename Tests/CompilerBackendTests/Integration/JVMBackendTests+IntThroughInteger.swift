@@ -29,8 +29,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func integerBitOperationsExecuteFromBundledJVMStdlib(mode: EmitMode) throws {
+    @Test
+    func integerBitOperationsExecuteFromBundledJVMStdlib() throws {
         try withWorkspace { root in
             let fixtures = URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent()
@@ -38,7 +38,7 @@ extension JVMBackendTests {
                 .appendingPathComponent("Fixtures/JVMOwnStdlib")
             let source = try String(contentsOf: fixtures.appendingPathComponent("integerBitOperations.kt"), encoding: .utf8)
             let expected = try String(contentsOf: fixtures.appendingPathComponent("integerBitOperations.out"), encoding: .utf8)
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass)
         }
     }
 }

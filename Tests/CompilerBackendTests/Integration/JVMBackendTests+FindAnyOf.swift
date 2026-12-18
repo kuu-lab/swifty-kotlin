@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func indexOfAnyResolvesOnExplicitCharSequenceReceiver(mode: EmitMode) throws {
+    @Test
+    func indexOfAnyResolvesOnExplicitCharSequenceReceiver() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -22,12 +22,12 @@ extension JVMBackendTests {
                 println("abc".indexOfAny(listOf(""), 2, false))
                 println("abc".indexOfAny(listOf("a"), 5, false))
             }
-            """#, expected: "2\n0\n-1\n-1\n1\n3\n0\n1\n2\n-1\n", mode: mode, root: root)
+            """#, expected: "2\n0\n-1\n-1\n1\n3\n0\n1\n2\n-1\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver(mode: EmitMode) throws {
+    @Test
+    func lastIndexOfAnyResolvesOnExplicitCharSequenceReceiver() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -35,12 +35,12 @@ extension JVMBackendTests {
                 println(text.lastIndexOfAny(charArrayOf('t', 'o'), 5, false))
                 println(text.lastIndexOfAny(listOf("ot", "li"), 5, false))
             }
-            """#, expected: "2\n3\n", mode: mode, root: root)
+            """#, expected: "2\n3\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func findAnyOfAndFindLastAnyOfMatchKotlinRuntime(mode: EmitMode) throws {
+    @Test
+    func findAnyOfAndFindLastAnyOfMatchKotlinRuntime() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -57,7 +57,7 @@ extension JVMBackendTests {
                 println("abc".findLastAnyOf(listOf("b", "C"), ignoreCase = true))
                 println("abc".findLastAnyOf(listOf("a"), startIndex = 2, ignoreCase = false))
             }
-            """#, expected: "5\n6\n0\n7\n(0, こんにちは)\n(7, こんにちは)\n(1, bc)\n(0, ABC)\n(2, C)\n(0, a)\n", mode: mode, root: root)
+            """#, expected: "5\n6\n0\n7\n(0, こんにちは)\n(7, こんにちは)\n(1, bc)\n(0, ABC)\n(2, C)\n(0, a)\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -99,7 +99,7 @@ extension JVMBackendTests {
             println(capitalBuilder.findLastAnyOf(supplementary, ignoreCase = true))
         }
         """#
-        try assertJVMOutput(source, expected: "-1\nnull\n-1\nnull\n2\n(2, )\n2\n(2, )\n3\n(3, )\n-1\nnull\n3\n(3, )\n2\n(2, )\n0\n0\n(0, 𐐨)\n(0, 𐐨)\n-1\n-1\nnull\nnull\n", includeJVMRuntime: true)
+        try assertJVMOutput(source, expected: "-1\nnull\n-1\nnull\n2\n(2, )\n2\n(2, )\n3\n(3, )\n-1\nnull\n3\n(3, )\n2\n(2, )\n0\n0\n(0, 𐐨)\n(0, 𐐨)\n-1\n-1\nnull\nnull\n", mode: .jvmJar, includeJVMRuntime: true)
     }
 }
 #endif

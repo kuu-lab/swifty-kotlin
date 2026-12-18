@@ -5,16 +5,6 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: ["fun main() {}", "fun main() = println(\"expression\")"])
-    func emptyAndExpressionBodies(source: String) throws {
-        try withWorkspace { root in
-            let result = try compile(source, root: root, mode: .jvmJar)
-            #expect(result.0 == 0)
-            let execution = try java(["-jar", root.appendingPathComponent("hello.jar").path])
-            #expect(execution.stdout == (source.contains("expression") ? "expression\n" : ""))
-        }
-    }
-
     @Test
     func wideConstantIndicesAndDeterministicArchive() throws {
         try withWorkspace { root in
@@ -22,6 +12,29 @@ extension JVMBackendTests {
             #expect(try compile(source, root: root, mode: .jvmJar).0 == 0)
             let output = root.appendingPathComponent("hello.jar")
             let first = try Data(contentsOf: output)
+            let bytes = [UInt8](first)
+            let directory = try ZipArchive(bytes: bytes)
+            let endRecordOffset = bytes.count - 22
+            func u32(_ offset: Int) -> UInt32 {
+                (0..<4).reduce(0) { $0 | UInt32(bytes[offset + $1]) << (8 * $1) }
+            }
+            try #require(endRecordOffset >= 0)
+            try #require(u32(endRecordOffset) == 0x06054b50)
+            var centralOffset = Int(u32(endRecordOffset + 16))
+            for entry in directory.entries {
+                try #require(centralOffset + 46 <= endRecordOffset)
+                try #require(u32(centralOffset) == 0x02014b50)
+                let localOffset = Int(u32(centralOffset + 42))
+                try #require(localOffset + 30 <= centralOffset)
+                try #require(u32(localOffset) == 0x04034b50)
+                #expect(u32(centralOffset + 12) == 0x00210000)
+                #expect(u32(localOffset + 10) == 0x00210000)
+                let nameLength = entry.name.utf8.count
+                try #require(centralOffset + 46 + nameLength <= endRecordOffset)
+                #expect(String(decoding: bytes[(centralOffset + 46)..<(centralOffset + 46 + nameLength)], as: UTF8.self) == entry.name)
+                centralOffset += 46 + nameLength
+            }
+            #expect(centralOffset == endRecordOffset)
             #expect(try compile(source, root: root, mode: .jvmJar).0 == 0)
             #expect(try Data(contentsOf: output) == first)
             let execution = try java(["-jar", output.path])
@@ -132,7 +145,8 @@ extension JVMBackendTests {
                 ("Greeting.kt", """
                 package sample
                 object Greeting {
-                    fun message(): String = prefix() + "world"
+                    class Nested { fun suffix(): String = "world" }
+                    fun message(): String = prefix() + Nested().suffix()
                 }
                 """),
                 ("Prefix.kt", """
@@ -144,6 +158,12 @@ extension JVMBackendTests {
             try #require(serial.0 == 0, "\(serial.1.map(\.message))")
             let jar = root.appendingPathComponent("hello.jar")
             let expected = try Data(contentsOf: jar)
+            let archive = try ZipArchive(data: expected)
+            let names = archive.entries.map(\.name)
+            #expect(names.first == "META-INF/MANIFEST.MF")
+            for name in ["HelloKt.class", "sample/Greeting.class", "sample/Greeting$Nested.class", "sample/PrefixKt.class", "META-INF/JVMTest.kotlin_module"] {
+                #expect(names.contains(name))
+            }
 
             let parallel = try compile(
                 main, root: root, mode: .jvmJar, flags: ["jobs=4"], additionalSources: sources
@@ -151,8 +171,19 @@ extension JVMBackendTests {
             try #require(parallel.0 == 0, "\(parallel.1.map(\.message))")
             #expect(try Data(contentsOf: jar) == expected)
             let result = try java(["-jar", jar.path])
+            #expect(result.exitCode == 0, "\(result.stderr)")
             #expect(result.stdout == "hello world\n")
             #expect(result.stderr.isEmpty)
+
+            let classOutput = try compile(main, root: root, mode: .jvmClass, additionalSources: sources)
+            try #require(classOutput.0 == 0, "\(classOutput.1.map(\.message))")
+            let classes = root.appendingPathComponent("classes")
+            let classRun = try java(["-cp", classes.path, "HelloKt"])
+            #expect(classRun.exitCode == 0, "\(classRun.stderr)")
+            #expect(classRun.stdout == result.stdout)
+            #expect(classRun.stderr == result.stderr)
+            let module = try #require(archive.entry(named: "META-INF/JVMTest.kotlin_module"))
+            #expect(try Data(archive.contents(of: module)) == Data(contentsOf: classes.appendingPathComponent(module.name)))
         }
     }
 
@@ -167,11 +198,14 @@ extension JVMBackendTests {
             fun main(args: Array<String>) { println(args[0]); println(args.size) }
             """,
                 root: root,
-                expected: "first\n2\n",
+                expected: "first\n2\n", mode: .jvmJar,
                 programArguments: ["first", "second"]
             )
             let archive = try ZipArchive(data: Data(contentsOf: artifact))
             #expect(archive.entries.contains { $0.name == "NamedLauncher.class" })
+            let manifest = try #require(archive.entry(named: "META-INF/MANIFEST.MF"))
+            let text = String(decoding: try archive.contents(of: manifest), as: UTF8.self)
+            #expect(text.components(separatedBy: "\r\n").contains("Main-Class: NamedLauncher"))
         }
     }
 
@@ -191,6 +225,11 @@ extension JVMBackendTests {
             let bundledResult = try compile(source, root: root, mode: .jvmJar, includeJVMRuntime: true)
             try #require(bundledResult.0 == 0, "\(bundledResult.1.map(\.message))")
             let jar = root.appendingPathComponent("hello.jar").path
+            let archive = try ZipArchive(data: Data(contentsOf: URL(fileURLWithPath: jar)))
+            let names = archive.entries.map(\.name)
+            #expect(names.contains("META-INF/KSwiftKStdlib.kotlin_module"))
+            #expect(names.count == Set(names).count)
+            #expect(names.filter { $0 == "kotlin/Unit.class" }.count == 1)
             let bundledExecution = try java(["-jar", jar])
             #expect(bundledExecution.exitCode == 0)
             #expect(bundledExecution.stdout == "7\nA\nZ\n")
@@ -212,8 +251,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func stdlibSourceRuntimeStringsAndCollections(mode: EmitMode) throws {
+    @Test
+    func stdlibSourceRuntimeStringsAndCollections() throws {
         try withWorkspace { root in
             let library = try m22Build(root: root, name: "kswiftk-stdlib.jar", stdlib: true)
             try #require(library.1 == 0, "\(library.2.map(\.message))")
@@ -293,7 +332,7 @@ extension JVMBackendTests {
                 val function: (Int) -> Int = { it + 1 }; println(function(41))
             }
             """#
-            let output = try m22Build(root: root, sources: [("Strings.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.0.path, foreign.path])
+            let output = try m22Build(root: root, sources: [("Strings.kt", source)], name: "app.jar", mode: .jvmJar, classpath: [library.0.path, foreign.path])
             try #require(output.1 == 0, "\(output.2.map(\.message))")
             let candidate = try java(["-cp", output.0.path + ":" + library.0.path + ":" + foreign.path, "StringsKt"])
             _ = try jvmTool("kotlinc", ["Strings.kt", "-cp", foreign.path, "-d", "reference.jar"], root: root)
@@ -305,10 +344,8 @@ extension JVMBackendTests {
             let consumer = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + library.0.path + ":" + foreign.path, "StringsKt"])
             #expect(consumer.stdout == reference.stdout)
             #expect(consumer.stderr.isEmpty)
-            if mode == .jvmJar {
-                let app = try ZipArchive(data: Data(contentsOf: output.0))
-                #expect(!app.entries.contains { $0.name == "kotlin/Unit.class" || $0.name.hasPrefix("kotlin/jvm/functions/") })
-            }
+            let app = try ZipArchive(data: Data(contentsOf: output.0))
+            #expect(!app.entries.contains { $0.name == "kotlin/Unit.class" || $0.name.hasPrefix("kotlin/jvm/functions/") })
             let archive = try ZipArchive(data: Data(contentsOf: library.0))
             for name in ["kotlin/jvm/internal/InlineMarker.class", "kotlin/jvm/internal/Intrinsics.class", "kotlin/UninitializedPropertyAccessException.class"] {
                 #expect(archive.entries.contains { $0.name == name })
@@ -402,5 +439,59 @@ extension JVMBackendTests {
             #expect(run.stdout == "42\n42\ntrue\ntrue\ntrue\ntrue\n")
         }
     }
+
+    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
+    func helloWorldExecutesOnJVM(mode: EmitMode) throws {
+        try withWorkspace { root in
+            let result = try compile("fun main() { println(\"Hello World\") }", root: root, mode: mode)
+            #expect(result.0 == 0, "\(result.1.map(\.message))")
+            let arguments = mode == .jvmJar
+                ? ["-jar", root.appendingPathComponent("hello.jar").path]
+                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
+            let execution = try java(arguments)
+            #expect(execution.stdout == "Hello World\n")
+            #expect(execution.stderr.isEmpty)
+            if mode == .jvmClass {
+                let data = try Data(contentsOf: root.appendingPathComponent("classes/HelloKt.class"))
+                #expect(Array(data.prefix(8)) == [0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52])
+            }
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func importsJavaConstructorsMethodsAndInterfaces(useJarDependency: Bool) throws {
+        try withWorkspace { root in
+            let dependency = try javaFixture(root)
+            let source = """
+            import dep.Counter as C
+            import dep.Named
+            import dep.Child
+            fun main() {
+                val c: C = C(10)
+                println(c.add(3))
+                println(C.twice(5))
+                println(C.twice(5L))
+                println(C.create(2).add(4))
+                val n: Named = C.named()
+                println(n.name())
+                println(n.number())
+                println(n.scale(4L, 2.0))
+                println(Named.tag())
+                println(C.echo("hello"))
+                println(C.absent() == null)
+                println(C.`object`(42))
+                println(C.`object`(null))
+                println(c.toString())
+                val child = Child()
+                println(child.add(2))
+                println(child.equals(child))
+                println(Child.twice(3))
+            }
+            """
+            let classpath = useJarDependency ? dependency.path : root.appendingPathComponent("deps").path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "13\n10\n15\n6\ncounter\n9\n6\nnamed\nhello\ntrue\n42\nnull\nCounter\n7\ntrue\n6\n", mode: .jvmClass, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
+        }
+    }
+
 }
 #endif

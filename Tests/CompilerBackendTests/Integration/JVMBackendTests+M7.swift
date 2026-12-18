@@ -18,8 +18,8 @@ extension JVMBackendTests {
         #expect(try java(["-jar", reference]).stdout == expected)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func suspendMainFunctionsReceiverLambdasAndGenericBridges(mode: EmitMode) throws {
+    @Test
+    func suspendMainFunctionsReceiverLambdasAndGenericBridges() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             interface Source<T> { suspend fun get(value: T): T }
@@ -36,12 +36,12 @@ extension JVMBackendTests {
                 println(callback())
                 println(main(7))
             }
-            """, expected: "42\n42\n42\n7\n", mode: mode, root: root)
+            """, expected: "42\n42\n42\n7\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func userDefinedCoroutineContextDispatchesThroughInterface(mode: EmitMode) throws {
+    @Test
+    func userDefinedCoroutineContextDispatchesThroughInterface() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             import kotlin.coroutines.*
@@ -57,7 +57,7 @@ extension JVMBackendTests {
                 println(context.fold(3) { result, _ -> result + 1 })
                 println(context.minusKey(ProbeKey) === context)
             }
-            """, expected: "true\n3\ntrue\n", mode: mode, root: root)
+            """, expected: "true\n3\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -76,8 +76,8 @@ extension JVMBackendTests {
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func suspensionResumesLocalsLoopsAndExceptionHandlers(mode: EmitMode) throws {
+    @Test
+    func suspensionResumesLocalsLoopsAndExceptionHandlers() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             import kotlin.coroutines.*
@@ -121,12 +121,12 @@ extension JVMBackendTests {
                 fail.startCoroutine(FailureSink())
                 gate.reject()
             }
-            """, expected: "paused\npaused again\nawaiting failure\nfailed\nfinally\n42\nfalse\ntrue\nfailed\n", mode: mode, root: root)
+            """, expected: "paused\npaused again\nawaiting failure\nfailed\nfinally\n42\nfalse\ntrue\nfailed\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func constructorArgumentsCanSuspendAndResumeInSourceOrder(mode: EmitMode) throws {
+    @Test
+    func constructorArgumentsCanSuspendAndResumeInSourceOrder() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             import kotlin.coroutines.*
@@ -166,12 +166,12 @@ extension JVMBackendTests {
                 println("paused")
                 gate.release(20)
             }
-            """, expected: "42\n42\nsync-first\nsync-second\nsync-third\n6\nbefore-suspend\npaused\nafter-resume\n60\ncomplete\n", mode: mode, root: root)
+            """, expected: "42\n42\nsync-first\nsync-second\nsync-third\n6\nbefore-suspend\npaused\nafter-resume\n60\ncomplete\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func suspendSAMAndSynchronousSafeContinuation(mode: EmitMode) throws {
+    @Test
+    func suspendSAMAndSynchronousSafeContinuation() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             import kotlin.coroutines.*
@@ -192,12 +192,12 @@ extension JVMBackendTests {
                 }
                 work.startCoroutine(Sink())
             }
-            """, expected: "42\n42\ncomplete\n", mode: mode, root: root)
+            """, expected: "42\n42\ncomplete\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func samConstructorsConversionsGenericsAndDefaultMethods(mode: EmitMode) throws {
+    @Test
+    func samConstructorsConversionsGenericsAndDefaultMethods() throws {
         try withWorkspace { root in
             try runM4("""
             fun interface Op { fun apply(value: Int): Int; fun tag(): Int = 9 }
@@ -217,12 +217,12 @@ extension JVMBackendTests {
                 val unit = Op { 7 }
                 println(unit.apply(0))
             }
-            """, expected: "42\n9\n42\n63\nsam\n7\n", mode: mode, root: root)
+            """, expected: "42\n9\n42\n63\nsam\n7\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func inlineFunctionsExpandCallbacksAndNonLocalReturns(mode: EmitMode) throws {
+    @Test
+    func inlineFunctionsExpandCallbacksAndNonLocalReturns() throws {
         try withWorkspace { root in
             try runM4("""
             inline fun twice(value: Int, block: (Int) -> Int): Int = block(value) + block(value)
@@ -244,7 +244,7 @@ extension JVMBackendTests {
                 println(save { 8 }())
                 println(wrap { 9 }())
             }
-            """, expected: "23\n2\nguard\n42\nguard\n7\n42\n8\n9\n", mode: mode, root: root)
+            """, expected: "23\n2\nguard\n42\nguard\n7\n42\n8\n9\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -376,7 +376,7 @@ extension JVMBackendTests {
         "suspend fun f(): Int = 1; fun f(c: kotlin.coroutines.Continuation<Int>): Any? = null",
     ])
     func invalidM7ProgramsPreservePreviousOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 }
 #endif

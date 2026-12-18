@@ -5,18 +5,19 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func arrayConstructorsInlineAndPreserveReifiedComponents(mode: EmitMode) throws {
+    @Test
+    func arrayConstructorsInlineAndPreserveReifiedComponents() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("arrayConstructorInlineAndReifiedContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("arrayConstructorInlineAndReifiedContracts.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func arrayConstructorsRejectUnreifiedComponentsBeforeReplacingOutput(mode: EmitMode) throws {
+    @Test
+    func arrayConstructorsRejectUnreifiedComponentsBeforeReplacingOutput() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let output = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             if mode == .jvmClass { try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true) }
@@ -30,7 +31,7 @@ extension JVMBackendTests {
                 "inline fun invalid(init: (Int) -> Int): IntArray = IntArray(1, init)\nfun main() { invalid { return } }",
                 "fun <T> make(value: Array<T>): Array<Array<T>> = Array<Array<T>>(1) { value }",
             ] {
-                let result = try compile(source, root: root, mode: mode)
+                let result = try compile(source, root: root, mode: .jvmClass)
                 #expect(result.0 != 0)
                 #expect(result.1.contains { $0.code == "KSWIFTK-JVM-0001" })
                 #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })

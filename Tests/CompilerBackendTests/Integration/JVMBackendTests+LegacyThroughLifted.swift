@@ -68,8 +68,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func incompatibleLiftedListHintsStopAfterOneRetry(mode: EmitMode) throws {
+    @Test
+    func incompatibleLiftedListHintsStopAfterOneRetry() throws {
+        let mode: EmitMode = .jvmClass
         for (declaration, callee) in [
             ("fun accepts(values: Iterable<String>) {}", "accepts"),
             ("class Owner { class Nested(val values: Iterable<String>) }", "Owner.Nested"),
@@ -78,7 +79,7 @@ extension JVMBackendTests {
                 let rejected = try compile("""
                 \(declaration)
                 fun main() { \(callee)(listOf(1)) }
-                """, root: root, mode: mode)
+                """, root: root, mode: .jvmClass)
                 #expect(rejected.0 != 0)
                 #expect(rejected.1.contains { $0.severity == .error && ($0.code.hasPrefix("KSWIFTK-SEMA") || $0.code.hasPrefix("KSWIFTK-TYPE")) })
                 #expect(!rejected.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
@@ -87,7 +88,7 @@ extension JVMBackendTests {
                 let accepted = try compile("""
                 \(declaration)
                 fun main() { \(callee)(listOf("one", "two")) }
-                """, root: root, mode: mode)
+                """, root: root, mode: .jvmClass)
                 #expect(accepted.0 == 0, "\(accepted.1.map(\.message))")
             }
         }

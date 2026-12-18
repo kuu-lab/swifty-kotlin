@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionDelegatesPreserveObjectClassAndErasedInterfaceDispatch(mode: EmitMode) throws {
+    @Test
+    func collectionDelegatesPreserveObjectClassAndErasedInterfaceDispatch() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let source = """
@@ -65,7 +66,7 @@ extension JVMBackendTests {
             #expect(abi.stdout.contains("<T> T[] toArray(T[]);"))
             #expect(abi.stdout.contains("descriptor: ([Ljava/lang/Object;)[Ljava/lang/Object;"))
             #expect(!abi.stdout.contains(" getOrDefault("))
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = root.appendingPathComponent("reference.jar")
             #expect(try java(["-Xverify:all", "-cp", reference.path + ":" + m11Runtime(), "HelloKt"]).stdout == expected)

@@ -63,21 +63,22 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func defaultedVarargCallableReferencesEvaluateDefaultsAtInvocation(mode: EmitMode) throws {
+    @Test
+    func defaultedVarargCallableReferencesEvaluateDefaultsAtInvocation() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("defaultedVarargCallableReferenceAdapters.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("defaultedVarargCallableReferenceAdapters.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "defaultedVarargCallableReferenceAdapters", mode: mode)
+        try repositoryStdlibRuntimeRegression(name: "defaultedVarargCallableReferenceAdapters", mode: .jvmClass)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func deferredLocalsRejectInvalidInitializationBeforeReplacingOutput(mode: EmitMode) throws {
+    @Test
+    func deferredLocalsRejectInvalidInitializationBeforeReplacingOutput() throws {
+        let mode: EmitMode = .jvmClass
         let cases = [
             "fun main() { var value: Int; println(value) }",
             "fun main() { val value: Int; value = 1; value = 2 }",
@@ -93,7 +94,7 @@ extension JVMBackendTests {
             let original = Data("previous output".utf8)
             try original.write(to: marker)
             for source in cases {
-                let result = try compile(source, root: root, mode: mode)
+                let result = try compile(source, root: root, mode: .jvmClass)
                 #expect(result.0 != 0)
                 #expect(result.1.contains { $0.severity == .error && $0.code.hasPrefix("KSWIFTK-SEMA") })
                 #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })

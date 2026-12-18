@@ -4,8 +4,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi(mode: EmitMode) throws {
+    @Test
+    func intRangeUntilExpressionsMatchKotlinAndExposeJavaAbi() throws {
+        let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
@@ -26,7 +27,7 @@ extension JVMBackendTests {
             """,
                 root: root,
                 expected: "[1, 2, 3]\ntrue\ntrue\n[-2147483648]\n[2147483646]\ntrue\ntrue\n[1, 2, 3]\n[1, 2, 3]\n",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":"),
                 useJarLauncher: false
             )

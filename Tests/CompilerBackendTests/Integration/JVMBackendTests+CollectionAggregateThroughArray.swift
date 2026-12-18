@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionAggregatesUseLeanPlansAndMatchKotlin(mode: EmitMode) throws {
+    @Test
+    func collectionAggregatesUseLeanPlansAndMatchKotlin() throws {
+        let mode: EmitMode = .jvmClass
         let runtime = try m11Runtime()
         try withWorkspace { root in
             let source = #"""
@@ -31,7 +32,7 @@ extension JVMBackendTests {
             let compilation = try compile(
                 source,
                 root: root,
-                mode: mode,
+                mode: .jvmClass,
                 classpath: runtime.components(separatedBy: ":")
             )
             try #require(compilation.0 == 0, "\(compilation.1.map(\.message))")
@@ -59,8 +60,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func bundledStdlibCollectionAggregates(mode: EmitMode) throws {
+    @Test
+    func bundledStdlibCollectionAggregates() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let runtime = try m11Runtime().components(separatedBy: ":")[0]
             let source = #"""
@@ -83,7 +85,7 @@ extension JVMBackendTests {
                 println(listOf(3.5f, 1.25f).minOrNull())
             }
             """#
-            let compiled = try compile(source, root: root, mode: mode, classpath: [runtime])
+            let compiled = try compile(source, root: root, mode: .jvmClass, classpath: [runtime])
             try #require(compiled.0 == 0, "\(compiled.1.map(\.message))")
             let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let candidate = try java(["-cp", app + ":" + runtime, "HelloKt"])
@@ -97,14 +99,14 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionArrayOperandsExpandElementsAndRemoveAllMatches(mode: EmitMode) throws {
+    @Test
+    func collectionArrayOperandsExpandElementsAndRemoveAllMatches() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionArrayOperatorOverloads.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionArrayOperatorOverloads.out"), encoding: .utf8)
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)

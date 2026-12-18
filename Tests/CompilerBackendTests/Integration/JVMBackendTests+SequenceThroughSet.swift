@@ -34,8 +34,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func sequencePlusOverloadsCallKotlinRuntime(mode: EmitMode) throws {
+    @Test
+    func sequencePlusOverloadsCallKotlinRuntime() throws {
         let source = #"""
         fun main() {
             val first = sequenceOf(1, 2)
@@ -48,7 +48,7 @@ extension JVMBackendTests {
         }
         """#
         let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "[1, 2, 3]\n[1, 2, 3]\n[1, 2, 4]\n[1, 2, 5]\n[1, 2, 6]\n", mode: mode, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+        try assertJVMOutput(source, expected: "[1, 2, 3]\n[1, 2, 3]\n[1, 2, 4]\n[1, 2, 5]\n[1, 2, 6]\n", mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 

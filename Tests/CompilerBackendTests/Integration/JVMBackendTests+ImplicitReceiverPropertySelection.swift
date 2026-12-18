@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func implicitMemberPropertiesUseLeanReceiverAndActionPlans(mode: EmitMode) throws {
+    @Test
+    func implicitMemberPropertiesUseLeanReceiverAndActionPlans() throws {
         try withWorkspace { root in
             try runM11("""
             class ImplicitPropertyOwner(val size: Int) {
@@ -57,7 +57,7 @@ extension JVMBackendTests {
             17
             local
             user-length:user-code:23:user-class
-            """ + "\n", mode: mode, root: root)
+            """ + "\n", mode: .jvmClass, root: root)
         }
     }
 }

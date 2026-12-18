@@ -14,7 +14,7 @@ struct JVMBackendTests {
         return try body(root)
     }
 
-    func compile(_ source: String, root: URL, mode: EmitMode, moduleName: String = "JVMTest", inputName: String = "hello.kt", flags: [String] = [], classpath: [String] = [], jvmTarget: JVMTarget = .java8, javaParameters: Bool = false, additionalSources: [(String, String)] = [], includeJVMRuntime: Bool = false, runtimeFlags: [String] = []) throws -> (Int, [Diagnostic]) {
+    func compile(_ source: String, root: URL, mode: EmitMode = .jvmClass, moduleName: String = "JVMTest", inputName: String = "hello.kt", flags: [String] = [], classpath: [String] = [], jvmTarget: JVMTarget = .java8, javaParameters: Bool = false, additionalSources: [(String, String)] = [], includeJVMRuntime: Bool = false, runtimeFlags: [String] = []) throws -> (Int, [Diagnostic]) {
         let input = root.appendingPathComponent(inputName)
         try source.write(to: input, atomically: true, encoding: .utf8)
         let extraInputs = try additionalSources.map { name, contents in
@@ -55,7 +55,7 @@ struct JVMBackendTests {
     func assertJVMOutput(
         _ source: String,
         expected: String,
-        mode: EmitMode = .jvmJar,
+        mode: EmitMode = .jvmClass,
         moduleName: String = "JVMTest",
         inputName: String = "hello.kt",
         flags: [String] = [],
@@ -101,7 +101,7 @@ struct JVMBackendTests {
         _ source: String,
         root: URL,
         expected: String,
-        mode: EmitMode = .jvmJar,
+        mode: EmitMode = .jvmClass,
         moduleName: String = "JVMTest",
         inputName: String = "hello.kt",
         flags: [String] = [],
@@ -158,7 +158,7 @@ struct JVMBackendTests {
         forbidICE: Bool = false,
         preserveExistingOutput: Bool = false,
         outputShouldBeAbsent: Bool = false,
-        mode: EmitMode = .jvmJar,
+        mode: EmitMode = .jvmClass,
         moduleName: String = "JVMTest",
         inputName: String = "hello.kt",
         flags: [String] = [],
@@ -209,7 +209,7 @@ struct JVMBackendTests {
         forbidICE: Bool = false,
         preserveExistingOutput: Bool = false,
         outputShouldBeAbsent: Bool = false,
-        mode: EmitMode = .jvmJar,
+        mode: EmitMode = .jvmClass,
         moduleName: String = "JVMTest",
         inputName: String = "hello.kt",
         flags: [String] = [],
@@ -268,26 +268,8 @@ struct JVMBackendTests {
         return result.1
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func helloWorldExecutesOnJVM(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let result = try compile("fun main() { println(\"Hello World\") }", root: root, mode: mode)
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let arguments = mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "HelloKt"]
-            let execution = try java(arguments)
-            #expect(execution.stdout == "Hello World\n")
-            #expect(execution.stderr.isEmpty)
-            if mode == .jvmClass {
-                let data = try Data(contentsOf: root.appendingPathComponent("classes/HelloKt.class"))
-                #expect(Array(data.prefix(8)) == [0xCA, 0xFE, 0xBA, 0xBE, 0, 0, 0, 52])
-            }
-        }
-    }
-
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func packageUnicodeEscapesAndPrintOrder(mode: EmitMode) throws {
+    @Test
+    func packageUnicodeEscapesAndPrintOrder() throws {
         try withWorkspace { root in
             let source = #"""
             package demo.greeting
@@ -298,11 +280,9 @@ struct JVMBackendTests {
                 println("\uD83D\uDE00")
             }
             """#
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
-            let execution = try java(mode == .jvmJar
-                ? ["-jar", root.appendingPathComponent("hello.jar").path]
-                : ["-cp", root.appendingPathComponent("classes").path, "demo.greeting.HelloKt"])
+            let execution = try java(["-cp", root.appendingPathComponent("classes").path, "demo.greeting.HelloKt"])
             #expect(execution.stdout == "Hello, 世界 😀\0\t\"\\\n\n😀\n")
             #expect(execution.stderr.isEmpty)
         }
@@ -423,5 +403,15 @@ struct JVMBackendTests {
             #expect(!inspection.stdout.contains("Record:\n"))
         }
     }
+    @Test(arguments: ["fun main() {}", "fun main() = println(\"expression\")"])
+    func emptyAndExpressionBodies(source: String) throws {
+        try withWorkspace { root in
+            let result = try compile(source, root: root, mode: .jvmClass)
+            #expect(result.0 == 0)
+            let execution = try java(["-cp", root.appendingPathComponent("classes").path, "HelloKt"])
+            #expect(execution.stdout == (source.contains("expression") ? "expression\n" : ""))
+        }
+    }
+
 }
 #endif

@@ -41,8 +41,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func javaAtomicReferenceMembersExecuteOnJVM(mode: EmitMode) throws {
+    @Test
+    func javaAtomicReferenceMembersExecuteOnJVM() throws {
         try assertJVM("""
         import java.util.concurrent.atomic.AtomicReference
 
@@ -61,7 +61,7 @@ extension JVMBackendTests {
             println(previous?.value)
             println(holder.currentValue())
         }
-        """, "a\nc\nc\ne\n", mode: mode)
+        """, "a\nc\nc\ne\n", mode: .jvmClass)
     }
 }
 
@@ -93,7 +93,7 @@ extension JVMBackendTests {
             fun main() { println(`hello world`()) }
             """,
                 root: root,
-                expected: "42\n"
+                expected: "42\n", mode: .jvmJar
             )
             let archive = try ZipArchive(data: Data(contentsOf: jar))
             let entry = try #require(archive.entries.first { $0.name == "HelloKt.class" })

@@ -3,8 +3,9 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func safeMemberExpressionEvaluatesOnceAndMaterializesEachBranch(mode: EmitMode) throws {
+    @Test
+    func safeMemberExpressionEvaluatesOnceAndMaterializesEachBranch() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             var receiverEvaluations = 0
@@ -54,7 +55,7 @@ extension JVMBackendTests {
                 try { terminatedArgument(Holder(0)) } catch (e: IllegalStateException) { println(e.message) }
             }
             """
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             let classpath = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let execution = try java(mode == .jvmJar

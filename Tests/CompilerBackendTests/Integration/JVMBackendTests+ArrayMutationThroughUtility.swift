@@ -46,8 +46,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func genericArraySortByCompilesAndRuns(mode: EmitMode) throws {
+    @Test
+    func genericArraySortByCompilesAndRuns() throws {
         let source = """
         fun main() {
             val values: Array<out Int> = arrayOf(1, 2)
@@ -58,7 +58,7 @@ extension JVMBackendTests {
         }
         """
         let runtime = try m11Runtime()
-        try assertJVMOutput(source, expected: "[2, 1]\n[2, 1]\n[bb, a, c]\n", mode: mode, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+        try assertJVMOutput(source, expected: "[2, 1]\n[2, 1]\n[bb, a, c]\n", mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
     }
 }
 
@@ -88,8 +88,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func arrayUtilitiesRunAgainstRepositoryStdlib(mode: EmitMode) throws {
+    @Test
+    func arrayUtilitiesRunAgainstRepositoryStdlib() throws {
         let repository = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -109,7 +109,7 @@ extension JVMBackendTests {
             _ = try jvmTool("kotlinc", ["-nowarn", "-Xallow-kotlin-package", implementation.path, "-d", implementationJar.path], root: root)
 
             let runtime = try m11Runtime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, runtimeClasspath: [implementationJar.path] + runtime.components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, runtimeClasspath: [implementationJar.path] + runtime.components(separatedBy: ":"), useJarLauncher: false)
         }
     }
 }

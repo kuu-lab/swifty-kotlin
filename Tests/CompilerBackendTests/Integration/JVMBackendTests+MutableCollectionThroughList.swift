@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func mutableCollectionAssignmentsUseMutationAndResolvedReassignment(mode: EmitMode) throws {
+    @Test
+    func mutableCollectionAssignmentsUseMutationAndResolvedReassignment() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("mutableCollectionAssignments.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("mutableCollectionAssignments.out"), encoding: .utf8)
@@ -15,7 +15,7 @@ extension JVMBackendTests {
             try FileManager.default.copyItem(at: fixture, to: root.appendingPathComponent("MutableCollectionOracle.java"))
             _ = try jvmTool("javac", ["-d", root.path, "MutableCollectionOracle.java"], root: root)
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [root.path, library.path], useJarLauncher: false, javaOptions: ["-Xverify:all"])
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [root.path, library.path], useJarLauncher: false, javaOptions: ["-Xverify:all"])
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", root.path, "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + root.path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)
@@ -23,8 +23,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionCompoundAssignmentsRejectReadOnlyValsAndWrongElements(mode: EmitMode) throws {
+    @Test
+    func collectionCompoundAssignmentsRejectReadOnlyValsAndWrongElements() throws {
         let library = try ownStdlibRuntime()
         for (source, diagnostic) in [
             ("fun main() { val values = listOf(1); values += 2 }", "KSWIFTK-SEMA-0014"),
@@ -33,7 +33,7 @@ extension JVMBackendTests {
             ("fun main() { mutableListOf(1).removeAll(arrayOf(\"x\")) }", "KSWIFTK-TYPE-0001"),
         ] {
             try withWorkspace { root in
-                let result = try compile(source, root: root, mode: mode, classpath: [library.path])
+                let result = try compile(source, root: root, mode: .jvmClass, classpath: [library.path])
                 #expect(result.0 != 0)
                 #expect(result.1.contains { $0.severity == .error && $0.code == diagnostic })
                 #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
@@ -44,8 +44,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func mutableListEndOperationsCompileOnJVM(mode: EmitMode) throws {
+    @Test
+    func mutableListEndOperationsCompileOnJVM() throws {
         try withWorkspace { root in
             let result = try compile("""
             fun main() {
@@ -56,7 +56,7 @@ extension JVMBackendTests {
                 println(values.removeFirst())
                 println(values.removeLast())
             }
-            """, root: root, mode: mode)
+            """, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
         }
     }

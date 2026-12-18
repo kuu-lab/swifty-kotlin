@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func methodOwnerIndexPreservesDataClassAndDelegationBehavior(mode: EmitMode) throws {
+    @Test
+    func methodOwnerIndexPreservesDataClassAndDelegationBehavior() throws {
         let source = """
         interface Box<T> { fun get(): T }
         data class Item(val id: Int, val label: String)
@@ -21,7 +21,7 @@ extension JVMBackendTests {
             println(DelegatingBox(StringBox("world")).get())
         }
         """
-        try assertJVMOutput(source, expected: "x\nhello\nworld\n", mode: mode)
+        try assertJVMOutput(source, expected: "x\nhello\nworld\n", mode: .jvmClass)
     }
 }
 

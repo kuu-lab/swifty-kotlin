@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func mutableMapPutIfAbsentMatchesKotlinJVM(mode: EmitMode) throws {
+    @Test
+    func mutableMapPutIfAbsentMatchesKotlinJVM() throws {
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
             let source = """
@@ -82,7 +82,7 @@ extension JVMBackendTests {
             first
             inserted
             """ + "\n"
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
 
             let referenceCompile = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             try #require(referenceCompile.exitCode == 0, "\(referenceCompile.stderr)")
@@ -93,8 +93,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func mutableMapPutIfAbsentCallableReflectionExposesJavaParameters(mode: EmitMode) throws {
+    @Test
+    func mutableMapPutIfAbsentCallableReflectionExposesJavaParameters() throws {
         let library = try ownStdlibRuntime()
         try assertJVMOutput(
             """
@@ -107,14 +107,14 @@ extension JVMBackendTests {
         }
         """,
             expected: "2\nnull\nfirst\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func mutableMapPutIfAbsentRejectsReadOnlyMap(mode: EmitMode) throws {
+    @Test
+    func mutableMapPutIfAbsentRejectsReadOnlyMap() throws {
         try assertJVMDiagnostics(
             """
         fun main() {
@@ -125,7 +125,7 @@ extension JVMBackendTests {
             code: "KSWIFTK-SEMA-0024",
             severity: .error,
             forbidICE: true,
-            mode: mode
+            mode: .jvmClass
         )
     }
 }

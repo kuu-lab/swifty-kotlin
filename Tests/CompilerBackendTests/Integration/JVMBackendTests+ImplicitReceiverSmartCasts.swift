@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func smartCastImplicitReceiversUseTheSelectedMemberOwner(mode: EmitMode) throws {
+    @Test
+    func smartCastImplicitReceiversUseTheSelectedMemberOwner() throws {
         try withWorkspace { root in
             try runM10("""
             sealed class Result {
@@ -30,12 +30,13 @@ extension JVMBackendTests {
                 println(leaf.mutate())
                 println(leaf.explicit())
             }
-            """, expected: "[ok1, err:bad]\n7\nleaf8\n8\n", mode: mode, root: root)
+            """, expected: "[ok1, err:bad]\n7\nleaf8\n8\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func smartCastImplicitForeignReceiversUseTheImportedMemberOwner(mode: EmitMode) throws {
+    @Test
+    func smartCastImplicitForeignReceiversUseTheImportedMemberOwner() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let dependency = try javaFixture(root)
             let source = """
@@ -48,7 +49,7 @@ extension JVMBackendTests {
                 println("other".read())
             }
             """
-            let result = try compile(source, root: root, mode: mode, classpath: [dependency.path])
+            let result = try compile(source, root: root, mode: .jvmClass, classpath: [dependency.path])
             try #require(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let run = try java(["-cp", artifact.path + ":" + dependency.path, "HelloKt"])

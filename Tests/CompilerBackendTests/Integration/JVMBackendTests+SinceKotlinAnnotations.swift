@@ -4,15 +4,16 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func sinceKotlinAnnotationsEmitLikeKotlinStdlib(mode: EmitMode) throws {
+    @Test
+    func sinceKotlinAnnotationsEmitLikeKotlinStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         @SinceKotlin("1.5")
         @DeprecatedSinceKotlin(warningSince = "1.6", errorSince = "1.8")
         fun main() { println("ok") }
         """
         try withWorkspace { root in
-            let result = try compile(source, root: root, mode: mode)
+            let result = try compile(source, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             let app = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let inspection = try javap(["-v", "-p", "-classpath", app.path, "HelloKt"])
@@ -27,14 +28,14 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func wasExperimentalRejectsUserUsageLikeKotlinc(mode: EmitMode) throws {
+    @Test
+    func wasExperimentalRejectsUserUsageLikeKotlinc() throws {
         let source = """
         annotation class Marker
         @WasExperimental(markerClass = [Marker::class])
         fun main() { println("ok") }
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0044", messageContains: "internal", severity: .error, expectedExitCode: 1, outputShouldBeAbsent: true, mode: mode)
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0044", messageContains: "internal", severity: .error, expectedExitCode: 1, outputShouldBeAbsent: true, mode: .jvmClass)
     }
 
     @Test

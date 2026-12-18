@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func resolvedUnaryOperatorsPreserveUnsignedExtensionsAndControls(mode: EmitMode) throws {
+    @Test
+    func resolvedUnaryOperatorsPreserveUnsignedExtensionsAndControls() throws {
         let source = """
         operator fun UByte.unaryMinus(): Int = 11
         operator fun UShort.unaryMinus(): Int = 12
@@ -66,7 +66,7 @@ extension JVMBackendTests {
         let expected = "11\n12\n13\n14\n13\n14\noperand\n13\n21\n22\n23\n24\n23\n24\n-1\n-1\n-1.5\n-1.5\n4294967295\n18446744073709551615\n-4\n-4\nTI-3\nTI-3\nU\n13\n23\ntrue\n-2147483648\n"
         try withWorkspace { root in
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "official.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("official.jar").path + ":" + library.path, "HelloKt"])
             #expect(reference.stdout == expected)

@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func byteBufferGetUuidNoArgumentExtensionMatchesOfficialRuntime(mode: EmitMode) throws {
+    @Test
+    func byteBufferGetUuidNoArgumentExtensionMatchesOfficialRuntime() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let officialRuntime = try m11Runtime()
             let ownRuntime = try ownStdlibLibrary()
@@ -30,7 +31,7 @@ extension JVMBackendTests {
             let compileResult = try compile(
                 source,
                 root: root,
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [ownRuntime.path] + officialRuntime.components(separatedBy: ":")
             )
             #expect(compileResult.0 == 0, "\(compileResult.1.map(\.message))")
@@ -55,8 +56,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func callablePropertiesSeparateDispatchAndFunctionReceivers(mode: EmitMode) throws {
+    @Test
+    func callablePropertiesSeparateDispatchAndFunctionReceivers() throws {
         try withWorkspace { root in
             try runM4("""
             class Converter(private val action: Int.() -> String) {
@@ -84,21 +85,21 @@ extension JVMBackendTests {
                 val present: String? = "y"
                 println(present?.tracked(3)); println(reads)
             }
-            """, expected: "n=7\nn=8\nn=9\nh=10\nh=11\ni=12\nnull\n0\nx2\n1\ny3\n2\n", mode: mode, root: root)
+            """, expected: "n=7\nn=8\nn=9\nh=10\nh=11\ni=12\nnull\n0\nx2\n1\ny3\n2\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func nonReifiedCallableReferenceAdapters(mode: EmitMode) throws {
+    @Test
+    func nonReifiedCallableReferenceAdapters() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("nonReifiedCallableReferenceAdapters.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("nonReifiedCallableReferenceAdapters.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "nonReifiedCallableReferenceAdapters", mode: mode)
+        try repositoryStdlibRuntimeRegression(name: "nonReifiedCallableReferenceAdapters", mode: .jvmClass)
     }
 }
 #endif

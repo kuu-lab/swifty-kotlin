@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func m19BuilderAndInlineText(mode: EmitMode) throws {
+    @Test
+    func m19BuilderAndInlineText() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun early(): Int { "abc".map { if (it == 'b') return 42; it }; return 0 }
@@ -23,12 +23,12 @@ extension JVMBackendTests {
                 println("abcd".windowed(2)); println("abcde".chunked(2)); println("abc".zipWithNext { a, b -> "" + a + b })
                 println(early())
             }
-            """#, expected: "ab界Z42true\n10\nA\nb!A\n2\nhello界42\n[97, 98, 99]\n[97, 99, 101]\nac\nac\n294\ncba\ntrue\n2\nab\nbc\n[ab, bc, cd]\n[ab, cd, e]\n[ab, bc]\n42\n", mode: mode, root: root)
+            """#, expected: "ab界Z42true\n10\nA\nb!A\n2\nhello界42\n[97, 98, 99]\n[97, 99, 101]\nac\nac\n294\ncba\ntrue\n2\nab\nbc\n[ab, bc, cd]\n[ab, cd, e]\n[ab, bc]\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m19RegexAndSequences(mode: EmitMode) throws {
+    @Test
+    func m19RegexAndSequences() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -44,11 +44,11 @@ extension JVMBackendTests {
                 for (m in Regex("").findAll("aa")) println(m.range.first)
                 println(Regex("a").find("bb")); println("ABC".matches(Regex("abc", RegexOption.IGNORE_CASE)))
             }
-            """#, expected: "(?<word>[a-z]+)([0-9]+)?\ntrue\ntrue\nAb12\n1\n4\nAb\n[Ab12, Ab, 12]\n12\n[a1, b2]\na[12]b[3]\na!b!\n[, a, , ]\n\\Qa.b\\E\nnull\na\n0\n1\n2\nnull\ntrue\n", mode: mode, root: root)
+            """#, expected: "(?<word>[a-z]+)([0-9]+)?\ntrue\ntrue\nAb12\n1\n4\nAb\n[Ab12, Ab, 12]\n12\n[a1, b2]\na[12]b[3]\na!b!\n[, a, , ]\n\\Qa.b\\E\nnull\na\n0\n1\n2\nnull\ntrue\n", mode: .jvmClass, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass])
-    func m19MutableSequencesAndHigherOrderVariants(mode: EmitMode) throws {
+    @Test
+    func m19MutableSequencesAndHigherOrderVariants() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun grow(b: StringBuilder, c: Char) { if (c == 'a') b.append('c') }
@@ -85,12 +85,12 @@ extension JVMBackendTests {
                 try { "".first { true } } catch (e: NoSuchElementException) { println("missing") }
                 try { "ab".single { true } } catch (e: IllegalArgumentException) { println("many") }
             }
-            """#, expected: "b\nb\n[a, b, c]\nab\nabc\nabc\nabc\n[a, b]\ntrue\nabc\nacd\njava.lang.StringBuilder\ncd\nab\n1\n1\nb\nnull\nb\nc\nnull\n[97, 99]\n[97, 101]\n[a, a, b, b]\n[97, 99]\n297\n2c1b0a\nc\na\nnull\nc\na\n[a, b, c]\n[65, 55357, 56832]\n[a, b]\ntrue\ntrue\ntrue\n2\n[3, 3, 1]\n[2, 2, 1]\nempty\nmissing\nmany\n", mode: mode, root: root)
+            """#, expected: "b\nb\n[a, b, c]\nab\nabc\nabc\nabc\n[a, b]\ntrue\nabc\nacd\njava.lang.StringBuilder\ncd\nab\n1\n1\nb\nnull\nb\nc\nnull\n[97, 99]\n[97, 101]\n[a, a, b, b]\n[97, 99]\n297\n2c1b0a\nc\na\nnull\nc\na\n[a, b, c]\n[65, 55357, 56832]\n[a, b]\ntrue\ntrue\ntrue\n2\n[3, 3, 1]\n[2, 2, 1]\nempty\nmissing\nmany\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m19BuilderRangesDefaultsAndExceptions(mode: EmitMode) throws {
+    @Test
+    func m19BuilderRangesDefaultsAndExceptions() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun effect() { println("effect") }
@@ -118,12 +118,12 @@ extension JVMBackendTests {
                 println(buildString(capacity = input(1), builderAction = { append('a'); append(length) }))
                 try { buildString(-1) { append('x') } } catch (e: NegativeArraySizeException) { println("capacity") }
             }
-            """#, expected: "a\nAb\nbc\n1\n2\ntrue\nc\n2\nABCD\ntrue\nBCxy\nyzBBCCxy\n!BB\n3\n6\neffect\nkotlin.Unit\nA/42//\n😀\n2\n0\nx\nnullarray\nset\ndelete\nrange\narg1\na1\ncapacity\n", mode: mode, root: root)
+            """#, expected: "a\nAb\nbc\n1\n2\ntrue\nc\n2\nABCD\ntrue\nBCxy\nyzBBCCxy\n!BB\n3\n6\neffect\nkotlin.Unit\nA/42//\n😀\n2\n0\nx\nnullarray\nset\ndelete\nrange\narg1\na1\ncapacity\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m19RegexBoundariesAndCallbacks(mode: EmitMode) throws {
+    @Test
+    func m19RegexBoundariesAndCallbacks() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun limit(): Int { println("limit"); return 2 }
@@ -151,12 +151,12 @@ extension JVMBackendTests {
                 try { "abc".windowed(0) } catch (e: IllegalArgumentException) { println("window") }
                 try { "abc".windowed(1, step = 0) } catch (e: IllegalArgumentException) { println("step") }
             }
-            """#, expected: "[0, 1, 2]\n0\n1\n0\n1\n[, a, a, ]\n-a-a-\n[aa:0:1, :2:1]\n3\nnull\n\na\na/\n[a, ]\naabb\n$1$1\n0\n[A, C]\n3\nA\n4\nlimit\ninput\n[a, b,c]\n[a, b,c]\n[a, b, ]\ntrue\ntrue\n\\$1\na\nnull\npattern\nindex\nsplit\nwindow\nstep\n", mode: mode, root: root)
+            """#, expected: "[0, 1, 2]\n0\n1\n0\n1\n[, a, a, ]\n-a-a-\n[aa:0:1, :2:1]\n3\nnull\n\na\na/\n[a, ]\naabb\n$1$1\n0\n[A, C]\n3\nA\n4\nlimit\ninput\n[a, b,c]\n[a, b,c]\n[a, b, ]\ntrue\ntrue\n\\$1\na\nnull\npattern\nindex\nsplit\nwindow\nstep\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m19InlineCallbacksSuspendAndFinally(mode: EmitMode) throws {
+    @Test
+    func m19InlineCallbacksSuspendAndFinally() throws {
         try withWorkspace { root in
             try runM11(#"""
             import kotlin.coroutines.*
@@ -187,7 +187,7 @@ extension JVMBackendTests {
                 val mapper: (Char) -> Int = { it.code }; println("ab".map(mapper))
                 println(buildString { "ab".forEachIndexed { i, c -> append(i); append(c) } })
             }
-            """#, expected: "innerouter\nfinally\nearly\npause1\npause2\na1b2\ncaptured\n[97, 98]\n0a1b\n", mode: mode, root: root)
+            """#, expected: "innerouter\nfinally\nearly\npause1\npause2\na1b2\ncaptured\n[97, 98]\n0a1b\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -206,7 +206,7 @@ extension JVMBackendTests {
         #"fun main() { println(Regex("a").find("a", unknown = 0)) }"#,
     ])
     func m19InvalidTextProgramsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
     @Test

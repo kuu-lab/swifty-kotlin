@@ -3,8 +3,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func implicitMemberExtensionPrefersTheBoundReceiverOverTheFunctionReceiver(mode: EmitMode) throws {
+    @Test
+    func implicitMemberExtensionPrefersTheBoundReceiverOverTheFunctionReceiver() throws {
         try withWorkspace { root in
             try runM11("""
             class Receiver(val rank: Int)
@@ -18,7 +18,7 @@ extension JVMBackendTests {
                 }
             }
             fun main() { Owner(1).run(Receiver(2)) }
-            """, expected: "31\n21\n", mode: mode, root: root)
+            """, expected: "31\n21\n", mode: .jvmClass, root: root)
         }
     }
 }
@@ -50,8 +50,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func implicitReceiverMemberPropertiesAndIteratorCall(mode: EmitMode) throws {
+    @Test
+    func implicitReceiverMemberPropertiesAndIteratorCall() throws {
         try runRuntimeParity("""
         fun List<Int>.implicitSize(): Int = size
         fun List<Int>.implicitIteratorValue(): Int = iterator().next()
@@ -74,14 +74,14 @@ extension JVMBackendTests {
             println("a😀".implicitLength())
             println(listOf(1).shadowedSize())
         }
-        """, expected: "2\n7\n1\n2\n2\n3\n3\n3\n9\n", mode: mode)
+        """, expected: "2\n7\n1\n2\n2\n3\n3\n3\n9\n", mode: .jvmClass)
         
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func implicitTextLengthPropertiesUseTheirBoundReceivers(mode: EmitMode) throws {
+    @Test
+    func implicitTextLengthPropertiesUseTheirBoundReceivers() throws {
         try withWorkspace { root in
             try runM4("""
             class Other
@@ -102,7 +102,7 @@ extension JVMBackendTests {
                 println("x".shadowedLength())
                 println(Holder(900).run())
             }
-            """, expected: "3\n4\n5\n7\n4\n", mode: mode, root: root)
+            """, expected: "3\n4\n5\n7\n4\n", mode: .jvmClass, root: root)
         }
     }
 }

@@ -5,32 +5,32 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func inheritedGenericDefaultReferenceAdaptersBoxArguments(mode: EmitMode) throws {
+    @Test
+    func inheritedGenericDefaultReferenceAdaptersBoxArguments() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("inheritedGenericDefaultReferenceAdapters.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("inheritedGenericDefaultReferenceAdapters.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "inheritedGenericDefaultReferenceAdapters", mode: mode)
+        try repositoryStdlibRuntimeRegression(name: "inheritedGenericDefaultReferenceAdapters", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func inheritedOnlyGenericDefaultReferenceAdaptersKeepDefaultOwner(mode: EmitMode) throws {
+    @Test
+    func inheritedOnlyGenericDefaultReferenceAdaptersKeepDefaultOwner() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("inheritedOnlyGenericDefaultReferenceAdapters.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("inheritedOnlyGenericDefaultReferenceAdapters.out"), encoding: .utf8)
         try withWorkspace { root in
-            try runM11(source, expected: expected, mode: mode, root: root)
+            try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "inheritedOnlyGenericDefaultReferenceAdapters", mode: mode)
+        try repositoryStdlibRuntimeRegression(name: "inheritedOnlyGenericDefaultReferenceAdapters", mode: .jvmClass)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func inheritedMethodGenericBoundBridges(mode: EmitMode) throws {
+    @Test
+    func inheritedMethodGenericBoundBridges() throws {
         try assertJVM("""
         interface Echo<A> { fun <T : A> echo(value: T): T }
         open class Base<B> { open fun <T : B> echo(value: T): T = value }
@@ -57,13 +57,13 @@ extension JVMBackendTests {
             val covariant: Covariant = Narrow()
             println(covariant.value(19))
         }
-        """, "7\n9\n11\n13\nint:17\nnarrow:19\n", mode: mode)
+        """, "7\n9\n11\n13\nint:17\nnarrow:19\n", mode: .jvmClass)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func inheritedGenericDefaultsBoxPrimitiveArguments(mode: EmitMode) throws {
+    @Test
+    func inheritedGenericDefaultsBoxPrimitiveArguments() throws {
         try assertJVMOutput(
             """
         interface Api<T> { fun number(input: T, suffix: String = "!"): String }
@@ -90,7 +90,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "9!\n10!\n11?\n12!\n13!\n14!\nnull\n21!\n1.5!\n",
-            mode: mode,
+            mode: .jvmClass,
             useJarLauncher: false
         )
     }

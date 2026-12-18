@@ -5,7 +5,7 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    func runM10(_ source: String, expected: String, mode: EmitMode, root: URL) throws {
+    func runM10(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL) throws {
         let result = try compile(source, root: root, mode: mode)
         #expect(result.0 == 0, "\(result.1.map(\.message))")
         guard result.0 == 0 else { return }
@@ -25,8 +25,8 @@ extension JVMBackendTests {
         #expect(try java(["-jar", reference]).stdout == expected)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10ClassDelegationAndOverrides(mode: EmitMode) throws {
+    @Test
+    func m10ClassDelegationAndOverrides() throws {
         try withWorkspace { root in
             try runM10("""
             interface Counter { var value: Int; fun next(step: Int = 1): Int; fun twice(): Int = next(2) }
@@ -49,12 +49,12 @@ extension JVMBackendTests {
                 val captured: Counter = object: Counter by store {}
                 println(captured.next()); println(AnonymousDelegate().read())
             }
-            """, expected: "11\n30\n32\n32\n30\n34\n21\n41\n35\n50\n", mode: mode, root: root)
+            """, expected: "11\n30\n32\n32\n30\n34\n21\n41\n35\n50\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10DelegatedPropertiesAndProvideDelegate(mode: EmitMode) throws {
+    @Test
+    func m10DelegatedPropertiesAndProvideDelegate() throws {
         try withWorkspace { root in
             try runM10("""
             import kotlin.reflect.KProperty
@@ -74,12 +74,12 @@ extension JVMBackendTests {
                 val change = { local += 4; local }
                 println(change()); println(change())
             }
-            """, expected: "top\n1\ntop\ntop\n2\nnumber\nnumber\n10\nnumber\nnumber\nnumber\n15\nlocal\nlocal\nlocal\n7\nlocal\nlocal\nlocal\n11\n", mode: mode, root: root)
+            """, expected: "top\n1\ntop\ntop\n2\nnumber\nnumber\n10\nnumber\nnumber\nnumber\n15\nlocal\nlocal\nlocal\n7\nlocal\nlocal\nlocal\n11\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10LazyInitializationAndRetry(mode: EmitMode) throws {
+    @Test
+    func m10LazyInitializationAndRetry() throws {
         try withWorkspace { root in
             try runM10("""
             var calls = 0
@@ -98,12 +98,12 @@ extension JVMBackendTests {
                 val state = lazy(lock = null) { 8 }
                 println(state.isInitialized()); println(state.value); println(state.isInitialized())
             }
-            """, expected: "0\n10\n10\n1\n10\n10\n14\n3\nretry\n42\n42\n2\nnull\nnull\n4\nfalse\n8\ntrue\n", mode: mode, root: root)
+            """, expected: "0\n10\n10\n1\n10\n10\n14\n3\nretry\n42\n42\n2\nnull\nnull\n4\nfalse\n8\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10LateinitFieldsLocalsAndInitializationQuery(mode: EmitMode) throws {
+    @Test
+    func m10LateinitFieldsLocalsAndInitializationQuery() throws {
         try withWorkspace { root in
             try runM10("""
             lateinit var top: String
@@ -123,11 +123,11 @@ extension JVMBackendTests {
                 try { println(read()) } catch (e: UninitializedPropertyAccessException) { println(e.message) }
                 local = "local"; println(read())
             }
-            """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: mode, root: root)
+            """, expected: "false\nfalse\nlateinit property top has not been initialized\nlateinit property text has not been initialized\ntrue\ntrue\ntop\nmember\nlateinit property local has not been initialized\nlocal\n", mode: .jvmClass, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10GenericClassDelegationAndPropertyOperators(mode: EmitMode) throws {
+    @Test
+    func m10GenericClassDelegationAndPropertyOperators() throws {
         try withWorkspace { root in
             try runM10("""
             import kotlin.reflect.KProperty
@@ -155,12 +155,12 @@ extension JVMBackendTests {
                 var x: Int by ExtensionDelegate(3)
                 x += 5; println(x)
             }
-            """, expected: "10\n20\n30\ngeneric\n4\n8\n8\n", mode: mode, root: root)
+            """, expected: "10\n20\n30\ngeneric\n4\n8\n8\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10StandardDelegatesAndInitializationOrder(mode: EmitMode) throws {
+    @Test
+    func m10StandardDelegatesAndInitializationOrder() throws {
         try withWorkspace { root in
             try runM10("""
             import kotlin.properties.Delegates
@@ -184,7 +184,7 @@ extension JVMBackendTests {
                 try { println(required) } catch (e: IllegalStateException) { println("missing") }
                 required = "ready"; println(required)
             }
-            """, expected: "1\n2\n3\n4\n2\n5\n5\n5\nobserved\n1\n2\n2\n10\n20\nmissing\nready\n", mode: mode, root: root)
+            """, expected: "1\n2\n3\n4\n2\n5\n5\n5\nobserved\n1\n2\n2\n10\n20\nmissing\nready\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -266,8 +266,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10PrivateFieldsDelegateOrderAndMutableTokens(mode: EmitMode) throws {
+    @Test
+    func m10PrivateFieldsDelegateOrderAndMutableTokens() throws {
         try withWorkspace { root in
             try runM10("""
             import kotlin.reflect.KProperty
@@ -296,12 +296,12 @@ extension JVMBackendTests {
                 val owner = Owner(); println(owner.number); owner.number = 1
                 var local: Int by Value(); println(local); local = 1
             }
-            """, expected: "20\n10\n3\nfalse\ntrue\ntrue\ntrue\nfalse\n42\ntrue\ntrue\ntrue\ntrue\n42\ntrue\n", mode: mode, root: root)
+            """, expected: "20\n10\n3\nfalse\ntrue\ntrue\ntrue\nfalse\n42\ntrue\ntrue\ntrue\ntrue\n42\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10MemberExtensionDelegationAndNamedFactories(mode: EmitMode) throws {
+    @Test
+    func m10MemberExtensionDelegationAndNamedFactories() throws {
         try withWorkspace { root in
             try runM10("""
             import kotlin.properties.Delegates
@@ -325,7 +325,7 @@ extension JVMBackendTests {
                 limited = 5; println(limited)
                 computed = 3; println(computed)
             }
-            """, expected: "42\n42\n2\n2\n10\n5\n", mode: mode, root: root)
+            """, expected: "42\n42\n2\n2\n10\n5\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -348,8 +348,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10ProvideDelegateReturningLazyReceivesPropertyToken(mode: EmitMode) throws {
+    @Test
+    func m10ProvideDelegateReturningLazyReceivesPropertyToken() throws {
         try withWorkspace { root in
             try runM10("""
             import kotlin.reflect.KProperty
@@ -365,12 +365,12 @@ extension JVMBackendTests {
                 val box = Box(); println(box.number); println(box.number)
                 val local: Int by Provider(); println(local); println(local)
             }
-            """, expected: "top\ninitialize\n42\n42\nnumber\ninitialize\n42\n42\nlocal\ninitialize\n42\n42\n", mode: mode, root: root)
+            """, expected: "top\ninitialize\n42\n42\nnumber\ninitialize\n42\n42\nlocal\ninitialize\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m10DelegatedInvokeAndLazyInterfaceBridges(mode: EmitMode) throws {
+    @Test
+    func m10DelegatedInvokeAndLazyInterfaceBridges() throws {
         try withWorkspace { root in
             try runM10("""
             interface Operation { operator fun invoke(n: Int = 21): Int }
@@ -390,7 +390,7 @@ extension JVMBackendTests {
                 println(forwarded.value); println(forwarded.isInitialized())
                 val delegated: Int by Immediate(); println(delegated)
             }
-            """, expected: "42\n40\n42\n42\ntrue\n42\n", mode: mode, root: root)
+            """, expected: "42\n40\n42\n42\ntrue\n42\n", mode: .jvmClass, root: root)
         }
     }
 

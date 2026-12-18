@@ -57,12 +57,12 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func boundedAnonymousOverridesExposeErasedBridges(mode: EmitMode) throws {
+    @Test
+    func boundedAnonymousOverridesExposeErasedBridges() throws {
         try assertJVM(
             try diffCaseSource("jvm_bounded_comparator_bridge.kt", file: #filePath),
             "1\n3\ncomparator cast\nmeasure cast\n",
-            mode: mode
+            mode: .jvmClass
         )
     }
 }
@@ -80,7 +80,7 @@ extension JVMBackendTests {
                 public void setItemCount(int value) { throw new AssertionError("wrong descriptor"); }
             }
             """.write(to: root.appendingPathComponent("Binding.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Binding.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             let source = """

@@ -75,8 +75,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func emptyCollectionFactoriesUsePublicABI(mode: EmitMode) throws {
+    @Test
+    func emptyCollectionFactoriesUsePublicABI() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -84,7 +84,7 @@ extension JVMBackendTests {
                 println(emptySet<Int>() === setOf<Int>())
                 println(emptyMap<Int, Int>() === mapOf<Int, Int>())
             }
-            """, expected: "true\ntrue\ntrue\n", mode: mode, root: root)
+            """, expected: "true\ntrue\ntrue\n", mode: .jvmClass, root: root)
         }
     }
 }

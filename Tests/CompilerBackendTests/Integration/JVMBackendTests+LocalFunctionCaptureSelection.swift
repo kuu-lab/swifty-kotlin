@@ -38,8 +38,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func localFunctionCapturesKeepReceiversAndSharedCell(mode: EmitMode) throws {
+    @Test
+    func localFunctionCapturesKeepReceiversAndSharedCell() throws {
         try withWorkspace { root in
             try runM11(
                 """
@@ -63,7 +63,7 @@ extension JVMBackendTests {
                 }
                 """,
                 expected: "31\n33\n36\n",
-                mode: mode,
+                mode: .jvmClass,
                 root: root
             )
         }

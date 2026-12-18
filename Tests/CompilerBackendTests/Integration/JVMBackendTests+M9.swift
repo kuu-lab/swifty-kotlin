@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9NamedAndDefaultArgumentsPreserveEvaluationOrder(mode: EmitMode) throws {
+    @Test
+    func m9NamedAndDefaultArgumentsPreserveEvaluationOrder() throws {
         try withWorkspace { root in
             try runM4("""
             fun mark(n: Int): Int { println(n); return n }
@@ -24,12 +24,12 @@ extension JVMBackendTests {
                 println(Box("hello").result(offset = 2))
                 println(Box().result())
             }
-            """, expected: "9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n", mode: mode, root: root)
+            """, expected: "9\n7\n2\n799\n1\n2\n3\n133\n8\n6\n4\n14\n7\n4\n5\n17\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9InheritedInterfaceAndInlineDefaults(mode: EmitMode) throws {
+    @Test
+    func m9InheritedInterfaceAndInlineDefaults() throws {
         try withWorkspace { root in
             try runM4("""
             interface Value { fun value(n: Int = 21): Int }
@@ -50,12 +50,12 @@ extension JVMBackendTests {
                 println(calculate(block = { it * 2 }, n = 10))
                 println(early())
             }
-            """, expected: "22\n22\n40\n42\n22\n20\n42\n", mode: mode, root: root)
+            """, expected: "22\n22\n40\n42\n22\n20\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9InnerInstancesAndNestedOuterChains(mode: EmitMode) throws {
+    @Test
+    func m9InnerInstancesAndNestedOuterChains() throws {
         try withWorkspace { root in
             try runM4("""
             class Outer(private var value: Int) {
@@ -81,12 +81,12 @@ extension JVMBackendTests {
                 println(a.owner() == first)
                 println(a.Deep().sum())
             }
-            """, expected: "41\n12\n40\n32\n40\ntrue\n62\n", mode: mode, root: root)
+            """, expected: "41\n12\n40\n32\n40\ntrue\n62\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9AnonymousObjectsCaptureAndInitializePerInstance(mode: EmitMode) throws {
+    @Test
+    func m9AnonymousObjectsCaptureAndInitializePerInstance() throws {
         try withWorkspace { root in
             try runM4("""
             interface Counter { fun next(): Int }
@@ -122,12 +122,12 @@ extension JVMBackendTests {
                 val anonymous = object { val answer = 42; fun read(): Int = answer }
                 println(anonymous.read())
             }
-            """, expected: "12\n112\n13\n17\n2\n12\n21\n22\n42\n", mode: mode, root: root)
+            """, expected: "12\n112\n13\n17\n2\n12\n21\n22\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9DataObjectsAndDataConstructorDefaults(mode: EmitMode) throws {
+    @Test
+    func m9DataObjectsAndDataConstructorDefaults() throws {
         try withWorkspace { root in
             try runM4("""
             package demo
@@ -145,11 +145,11 @@ extension JVMBackendTests {
                 println(Container.Nested.hashCode())
                 println(Point()); println(Point(label = "named").copy(x = 42))
             }
-            """, expected: "Empty\nNested\ncustom\ninherited\ntrue\n1759660386\n2065108975\nPoint(x=21, label=answer)\nPoint(x=42, label=named)\n", mode: mode, root: root, mainClass: "demo.HelloKt")
+            """, expected: "Empty\nNested\ncustom\ninherited\ntrue\n1759660386\n2065108975\nPoint(x=21, label=answer)\nPoint(x=42, label=named)\n", mode: .jvmClass, root: root, mainClass: "demo.HelloKt")
         }
     }
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9CapturesExistDuringBaseInitializationAndAnonymousDefaults(mode: EmitMode) throws {
+    @Test
+    func m9CapturesExistDuringBaseInitializationAndAnonymousDefaults() throws {
         try withWorkspace { root in
             try runM4("""
             open class Base { init { println(value()) }; open fun value(): Int = 0 }
@@ -167,12 +167,12 @@ extension JVMBackendTests {
                 outer.Child()
                 outer.anonymous()
             }
-            """, expected: "42\n42\n20\n21\n", mode: mode, root: root)
+            """, expected: "42\n42\n20\n21\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9ObjectEnumSuperDefaultsAndExplicitNoarg(mode: EmitMode) throws {
+    @Test
+    func m9ObjectEnumSuperDefaultsAndExplicitNoarg() throws {
         try withWorkspace { root in
             try runM4("""
             open class Base(val a: Int = 20, val b: Int = 22)
@@ -180,12 +180,12 @@ extension JVMBackendTests {
             enum class Entry(val value: Int = 42) { FIRST, SECOND(value = 21) { override fun read(): Int = value * 2 }; open fun read(): Int = value }
             class Box(val value: Int = 1) { constructor(): this(42) }
             fun main() { println(Child.a); println(Child.b); println(Entry.FIRST.read()); println(Entry.SECOND.read()); println(Box().value) }
-            """, expected: "20\n42\n42\n42\n42\n", mode: mode, root: root)
+            """, expected: "20\n42\n42\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9MultipleMasksWideValuesAndThrowingDefaults(mode: EmitMode) throws {
+    @Test
+    func m9MultipleMasksWideValuesAndThrowingDefaults() throws {
         try withWorkspace { root in
             let params = (0..<34).map { "p\($0): Int = \($0 + 1)" }.joined(separator: ", ")
             try runM4("""
@@ -207,24 +207,24 @@ extension JVMBackendTests {
                 try { stop() } catch (error: IllegalStateException) { println("stop") }
                 println(direct(n = 42))
             }
-            """, expected: "100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n", mode: mode, root: root)
+            """, expected: "100\n68\n42\n40\n3.5\nwide\n42\ncaught\nnull\nprovided\ndirect\nstop\n42\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9GenericAnonymousAndInnerClasses(mode: EmitMode) throws {
+    @Test
+    func m9GenericAnonymousAndInnerClasses() throws {
         try withWorkspace { root in
             try runM4("""
             interface Getter<T> { fun get(): T }
             fun <T> getter(value: T): Getter<T> = object: Getter<T> { override fun get(): T = value }
             class Outer<T>(val value: T) { inner class Inner<U>(val other: U) { fun first(): T = value; fun second(): U = other } }
             fun main() { val x = Outer(42).Inner("inner"); println(x.first()); println(x.second()); println(getter("anonymous").get()) }
-            """, expected: "42\ninner\nanonymous\n", mode: mode, root: root)
+            """, expected: "42\ninner\nanonymous\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9SuspendDefaultCallsUseContinuationBeforeMasks(mode: EmitMode) throws {
+    @Test
+    func m9SuspendDefaultCallsUseContinuationBeforeMasks() throws {
         try withWorkspace { root in
             try runM7Coroutine("""
             import kotlin.coroutines.*
@@ -236,7 +236,7 @@ extension JVMBackendTests {
                 println(suspended()); println(suspended(b = 22)); println(40.add())
                 val v: Value = Impl(); println(v.result())
             }
-            """, expected: "42\n42\n42\n42\n", mode: mode, root: root)
+            """, expected: "42\n42\n42\n42\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -249,11 +249,11 @@ extension JVMBackendTests {
         "interface A; interface B; fun make() = object: A, B {}; fun main() {}",
     ])
     func m9InvalidArgumentsAndNominalsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func m9NamedArrayAndHigherOrderArguments(mode: EmitMode) throws {
+    @Test
+    func m9NamedArrayAndHigherOrderArguments() throws {
         try withWorkspace { root in
             try runM11("""
             fun mark(n: Int): Int { println(n); return n }
@@ -264,7 +264,7 @@ extension JVMBackendTests {
                 println(message = values.fold(operation = operation(), initial = mark(10)))
                 println(values.map(transform = { it * 2 })[2])
             }
-            """, expected: "init\n3\noperation\n10\n16\n6\n", mode: mode, root: root)
+            """, expected: "init\n3\noperation\n10\n16\n6\n", mode: .jvmClass, root: root)
         }
     }
 

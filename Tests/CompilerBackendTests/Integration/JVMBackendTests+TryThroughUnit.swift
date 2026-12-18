@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func tryFinallyExpressionsChainIntoPostfixCalls(mode: EmitMode) throws {
+    @Test
+    func tryFinallyExpressionsChainIntoPostfixCalls() throws {
         try withWorkspace { root in
             try runM11("""
             fun savePages(): Int = 3
@@ -40,14 +40,14 @@ extension JVMBackendTests {
                     println("plain-finally")
                 }
             }
-            """, expected: "paused-check itemsTotal=3\nitemsSaved=3\ncleanup\nrecovered=42\nplain\nplain-finally\n", mode: mode, root: root)
+            """, expected: "paused-check itemsTotal=3\nitemsSaved=3\ncleanup\nrecovered=42\nplain\nplain-finally\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func typeCheckAndCastRoutesEvaluateTheirSourceOnce(mode: EmitMode) throws {
+    @Test
+    func typeCheckAndCastRoutesEvaluateTheirSourceOnce() throws {
         try withWorkspace { root in
             try runM11("""
             var evaluations = 0
@@ -74,20 +74,20 @@ extension JVMBackendTests {
                 println(nothing() as? MutableList<String> == null)
                 println(evaluations)
             }
-            """, expected: "text\n1\ntrue\n2\ntrue\n3\nnull cannot be cast to non-null type kotlin.String\n4\ntrue\n5\ntrue\n6\ntrue\n7\n", mode: mode, root: root)
+            """, expected: "text\n1\ntrue\n2\ntrue\n3\nnull cannot be cast to non-null type kotlin.String\n4\ntrue\n5\ntrue\n6\ntrue\n7\n", mode: .jvmClass, root: root)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func unitLambdaResultIsBoxedForAny(mode: EmitMode) throws {
-        try checkUnitObjectResultFixture("unitLambdaObjectResult", mode: mode)
+    @Test
+    func unitLambdaResultIsBoxedForAny() throws {
+        try checkUnitObjectResultFixture("unitLambdaObjectResult", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func unitObjectResultsPreserveEvaluationAndTermination(mode: EmitMode) throws {
-        try checkUnitObjectResultFixture("unitObjectResultContracts", mode: mode)
+    @Test
+    func unitObjectResultsPreserveEvaluationAndTermination() throws {
+        try checkUnitObjectResultFixture("unitObjectResultContracts", mode: .jvmClass)
     }
 
     private func checkUnitObjectResultFixture(_ name: String, mode: EmitMode) throws {

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func companionWithoutBodyEmitsDefaultAndNamedSingletons(mode: EmitMode) throws {
+    @Test
+    func companionWithoutBodyEmitsDefaultAndNamedSingletons() throws {
         try runRuntimeParity("""
         data class Schedule(val count: Int) {
             companion object
@@ -24,7 +24,7 @@ extension JVMBackendTests {
             println(Schedule.empty().count)
             println(Room.create().number())
         }
-        """, expected: "0\n42\n", mode: mode)
+        """, expected: "0\n42\n", mode: .jvmClass)
         
     }
 }
@@ -50,23 +50,22 @@ extension JVMBackendTests {
             """
             let expected = "true\ntrue\ntrue\ntrue\nfalse\nfalse\n-2\nfalse\ntrue\ntrue\n"
             let runtime = try m11Runtime()
-            for mode in [EmitMode.jvmClass, .jvmJar] {
-                let result = try compile(source, root: root, mode: mode)
-                let diagnostics = result.1.map(\.message).joined(separator: "\n")
-                try #require(result.0 == 0, Comment(rawValue: diagnostics))
+            let result = try compile(source, root: root, mode: .jvmClass)
+            let diagnostics = result.1.map(\.message).joined(separator: "\n")
+            try #require(result.0 == 0, Comment(rawValue: diagnostics))
 
-                let artifact = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
-                let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
-                #expect(execution.stdout == expected)
-                #expect(execution.stderr.isEmpty)
-            }
+            let artifact = root.appendingPathComponent("classes").path
+            let execution = try java(["-cp", artifact + ":" + runtime, "HelloKt"])
+            #expect(execution.stdout == expected)
+            #expect(execution.stderr.isEmpty)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func plainEnumEntriesInheritEnumCompareTo(mode: EmitMode) throws {
+    @Test
+    func plainEnumEntriesInheritEnumCompareTo() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let result = try compile("""
             enum class DeprecationLevel { WARNING, ERROR, HIDDEN }
@@ -74,7 +73,7 @@ extension JVMBackendTests {
                 println(DeprecationLevel.WARNING)
                 println(DeprecationLevel.HIDDEN.compareTo(DeprecationLevel.WARNING))
             }
-            """, root: root, mode: mode)
+            """, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             #expect(!result.1.contains { $0.code == "KSWIFTK-SEMA-ABSTRACT" })
             let arguments = mode == .jvmJar

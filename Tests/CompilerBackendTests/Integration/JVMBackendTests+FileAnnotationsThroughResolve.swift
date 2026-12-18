@@ -15,7 +15,7 @@ extension JVMBackendTests {
             fun main() { println("default facade") }
             """,
                 root: root,
-                expected: "default facade\n",
+                expected: "default facade\n", mode: .jvmJar,
                 useJarLauncher: false
             )
             let archive = try ZipArchive(data: Data(contentsOf: artifact))

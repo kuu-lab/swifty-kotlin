@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func kuu4697CollectionPlusAndMinusElementMatchKotlinc(mode: EmitMode) throws {
+    @Test
+    func kuu4697CollectionPlusAndMinusElementMatchKotlinc() throws {
         try runRuntimeParity("""
         fun setAdder(source: Set<Int>): (Int) -> Set<Int> = source::plusElement
         fun listRemover(source: List<Int>): (Int) -> List<Int> = source::minusElement
@@ -43,7 +43,7 @@ extension JVMBackendTests {
             println(labels.first()())
             println(keep { 7 }[0]())
         }
-        """, expected: "[1, null, 2, 3, 8]\n[1, null, 2, 3]\n[1, 2, 3]\n[1, null, 2, 3]\n[[1], [2, 3]]\n[1, 2, 1, 4]\n[2, 1]\n[a, b, c]\n[b]\n[5, 6]\n[[1], [2]]\n[1, 2, 3]\n[x, y]\n[1, 2]\n[2]\n[7, 8]\n42\nset\n7\n", mode: mode)
+        """, expected: "[1, null, 2, 3, 8]\n[1, null, 2, 3]\n[1, 2, 3]\n[1, null, 2, 3]\n[[1], [2, 3]]\n[1, 2, 1, 4]\n[2, 1]\n[a, b, c]\n[b]\n[5, 6]\n[[1], [2]]\n[1, 2, 3]\n[x, y]\n[1, 2]\n[2]\n[7, 8]\n42\nset\n7\n", mode: .jvmClass)
         
     }
 }
@@ -69,8 +69,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionRemovalPreservesBulkEvaluationAndJDKMembership(mode: EmitMode) throws {
+    @Test
+    func collectionRemovalPreservesBulkEvaluationAndJDKMembership() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionRemovalEvaluationContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionRemovalEvaluationContracts.out"), encoding: .utf8)
@@ -79,7 +79,7 @@ extension JVMBackendTests {
             try FileManager.default.copyItem(at: fixture, to: root.appendingPathComponent("RemovalMembershipLists.java"))
             _ = try jvmTool("javac", ["-d", root.path, "RemovalMembershipLists.java"], root: root)
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [root.path, library.path], useJarLauncher: false, javaOptions: ["-Xverify:all"])
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [root.path, library.path], useJarLauncher: false, javaOptions: ["-Xverify:all"])
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", root.path, "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + root.path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)
@@ -89,8 +89,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionRemovalPreservesMembershipOfSetOperands(mode: EmitMode) throws {
+    @Test
+    func collectionRemovalPreservesMembershipOfSetOperands() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionRemovalMembershipContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionRemovalMembershipContracts.out"), encoding: .utf8)
@@ -99,7 +99,7 @@ extension JVMBackendTests {
             try FileManager.default.copyItem(at: fixture, to: root.appendingPathComponent("CaseInsensitiveSets.java"))
             _ = try jvmTool("javac", ["-d", root.path, "CaseInsensitiveSets.java"], root: root)
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [root.path, library.path], useJarLauncher: false, javaOptions: ["-Xverify:all"])
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [root.path, library.path], useJarLauncher: false, javaOptions: ["-Xverify:all"])
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", root.path, "-d", "official.jar"], root: root)
             let foreign = try java(["-Xverify:all", "-cp", root.appendingPathComponent("official.jar").path + ":" + root.path + ":" + library.path, "HelloKt"])
             #expect(foreign.stdout == expected)

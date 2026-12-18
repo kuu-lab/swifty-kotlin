@@ -4,8 +4,8 @@
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func javaLangStringExposesJDKStaticAndInstanceMembers(mode: EmitMode) throws {
+    @Test
+    func javaLangStringExposesJDKStaticAndInstanceMembers() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -26,7 +26,7 @@ extension JVMBackendTests {
                 val kotlinString: String = "kotlin"
                 println(kotlinString.length)
             }
-            """, expected: "5\ntrue\ntext\nab\na-b\nx-y\nitem:3\ncd\nyz\n?abc?\ntrue\ntrue\n6\n", mode: mode, root: root)
+            """, expected: "5\ntrue\ntext\nab\na-b\nx-y\nitem:3\ncd\nyz\n?abc?\ntrue\ntrue\n6\n", mode: .jvmClass, root: root)
         }
     }
 

@@ -40,8 +40,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func annotatedFunctionTypesPreserveNamedParameters(mode: EmitMode) throws {
+    @Test
+    func annotatedFunctionTypesPreserveNamedParameters() throws {
         try runRuntimeParity("""
         @Target(AnnotationTarget.TYPE)
         annotation class Marker(val id: Int = 0)
@@ -56,14 +56,14 @@ extension JVMBackendTests {
             println(apply(4) { "item=$it" })
             println(add { left, right -> left + right })
         }
-        """, expected: "item=4\n5\n", mode: mode)
+        """, expected: "item=4\n5\n", mode: .jvmClass)
         
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func annotationConstructorsMaterializeInterfacesAndDefaults(mode: EmitMode) throws {
+    @Test
+    func annotationConstructorsMaterializeInterfacesAndDefaults() throws {
         try runRuntimeParity("""
         import kotlin.OverloadResolutionByLambdaReturnType
         import kotlin.experimental.ExperimentalTypeInference
@@ -85,12 +85,12 @@ extension JVMBackendTests {
             val array = Values(intArrayOf(1, 2))
             println(array.values[1]); println(array == Values(intArrayOf(1, 2)))
         }
-        """, expected: "true\ntrue\ndefault\n3\ncount;text;\nnamed\n7\ntrue\n2\ntrue\n", mode: mode)
+        """, expected: "true\ntrue\ndefault\n3\ncount;text;\nnamed\n7\ntrue\n2\ntrue\n", mode: .jvmClass)
         
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func annotationConstructorsAdaptClassArraysWithoutChangingOtherArrays(mode: EmitMode) throws {
+    @Test
+    func annotationConstructorsAdaptClassArraysWithoutChangingOtherArrays() throws {
         try runRuntimeParity("""
         import kotlin.reflect.KClass
         annotation class Classes(val types: Array<KClass<*>> = [Int::class], val scalar: KClass<*> = String::class, val names: Array<String> = ["default"])
@@ -105,7 +105,7 @@ extension JVMBackendTests {
             val copy = Classes(arrayOf(String::class, Int::class), scalar = Int::class, names = arrayOf("left", "right"))
             println(explicit == copy); println((explicit as Any).hashCode() == (copy as Any).hashCode())
         }
-        """, expected: "String\nInt\nInt\n0\nInt\nString\ndefault\nright\ntrue\ntrue\n", mode: mode)
+        """, expected: "String\nInt\nInt\n0\nInt\nString\ndefault\nright\ntrue\ntrue\n", mode: .jvmClass)
         
     }
 }

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func jvmStaticCompanionCallsPreserveDefaultsAndReceiverEffects(mode: EmitMode) throws {
+    @Test
+    func jvmStaticCompanionCallsPreserveDefaultsAndReceiverEffects() throws {
         try withWorkspace { root in
             try runM4("""
             var observed = 0
@@ -29,12 +29,13 @@ extension JVMBackendTests {
                 println(observed)
                 println(Counter.calls)
             }
-            """, expected: "10\nhi world\nhi sushi\n5\n1\n1\n", mode: mode, root: root)
+            """, expected: "10\nhi world\nhi sushi\n5\n1\n1\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func jvmStaticBridgeClassfilePolicyIsVisibleInJVMOutput(mode: EmitMode) throws {
+    @Test
+    func jvmStaticBridgeClassfilePolicyIsVisibleInJVMOutput() throws {
+        let mode: EmitMode = .jvmClass
         func flags(in output: String, methodToken: String) -> UInt32? {
             guard let methodRange = output.range(of: methodToken),
                   let flagsRange = output[methodRange.upperBound...].range(of: "flags: (0x"),
@@ -62,7 +63,7 @@ extension JVMBackendTests {
                 println(Holder.hidden())
                 println(InterfaceHolder.interfaceAnswer())
             }
-            """, expected: "unit\n9\n7\n", mode: mode, root: root)
+            """, expected: "unit\n9\n7\n", mode: .jvmClass, root: root)
 
             let classpath = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes").path
             let holderDump = try javap(["-v", "-p", "-classpath", classpath, "Holder"])

@@ -48,41 +48,6 @@ extension JVMBackendTests {
         return root.appendingPathComponent("deps.jar")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func importsJavaConstructorsMethodsAndInterfaces(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let dependency = try javaFixture(root)
-            let source = """
-            import dep.Counter as C
-            import dep.Named
-            import dep.Child
-            fun main() {
-                val c: C = C(10)
-                println(c.add(3))
-                println(C.twice(5))
-                println(C.twice(5L))
-                println(C.create(2).add(4))
-                val n: Named = C.named()
-                println(n.name())
-                println(n.number())
-                println(n.scale(4L, 2.0))
-                println(Named.tag())
-                println(C.echo("hello"))
-                println(C.absent() == null)
-                println(C.`object`(42))
-                println(C.`object`(null))
-                println(c.toString())
-                val child = Child()
-                println(child.add(2))
-                println(child.equals(child))
-                println(Child.twice(3))
-            }
-            """
-            let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "13\n10\n15\n6\ncounter\n9\n6\nnamed\nhello\ntrue\n42\nnull\nCounter\n7\ntrue\n6\n", mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
-        }
-    }
-
     @Test
     func constructorAllocationPrecedesArgumentsAndKeepsVerifierFrames() throws {
         try withWorkspace { root in

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func immutableComparablePrimitiveBoxesUseDirectComparison(mode: EmitMode) throws {
+    @Test
+    func immutableComparablePrimitiveBoxesUseDirectComparison() throws {
         try assertJVM("""
         class Custom : Comparable<Byte> { override fun compareTo(other: Byte): Int = -77 }
         fun <T : Comparable<T>> generic(a: T, b: T) = a.compareTo(b)
@@ -31,7 +31,7 @@ extension JVMBackendTests {
             println(closure())
             println(receiver().compareTo(argument()))
         }
-        """, "SA-1\n1\n-255\n-255\n-77\nU-255\n-77\n-255\nRA-77\n", mode: mode)
+        """, "SA-1\n1\n-255\n-255\n-77\nU-255\n-77\n-255\nRA-77\n", mode: .jvmClass)
     }
 }
 
@@ -73,8 +73,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func bundledKotlinComparatorSAMImplementsJDKInterface(mode: EmitMode) throws {
+    @Test
+    func bundledKotlinComparatorSAMImplementsJDKInterface() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             try runM4("""
             fun describe(c: Comparator<Int>, a: Int, b: Int) = c.compare(a, b)
@@ -87,7 +88,7 @@ extension JVMBackendTests {
                 println(byLength.compare("ab", "abc"))
                 println(byLength.compare("abc", "a"))
             }
-            """, expected: "1\n-1\n0\n-1\n2\n", mode: mode, root: root)
+            """, expected: "1\n-1\n0\n-1\n2\n", mode: .jvmClass, root: root)
 
             let classes = root.appendingPathComponent(mode == .jvmJar ? "hello.jar" : "classes")
             let listing = mode == .jvmJar

@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func enumRelationalOperatorsCompareOrdinals(mode: EmitMode) throws {
+    @Test
+    func enumRelationalOperatorsCompareOrdinals() throws {
         try assertJVM("""
         enum class Direction { NORTH, SOUTH, WEST }
         fun main() {
@@ -16,11 +16,11 @@ extension JVMBackendTests {
             println(Direction.SOUTH >= Direction.WEST)
             println(Direction.NORTH.compareTo(Direction.SOUTH))
         }
-        """, "true\ntrue\ntrue\nfalse\n-1\n", mode: mode)
+        """, "true\ntrue\ntrue\nfalse\n-1\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func comparableOperatorsUseSignedCompareToResults(mode: EmitMode) throws {
+    @Test
+    func comparableOperatorsUseSignedCompareToResults() throws {
         let source = """
         class Rank(val n: Int): Comparable<Rank> {
             override fun compareTo(other: Rank): Int = (n - other.n) * 11
@@ -45,11 +45,11 @@ extension JVMBackendTests {
         }
         """
         let library = try ownStdlibRuntime()
-        try assertJVMOutput(source, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nLRtrue\ntrue\ntrue\nfalse\nfalse\ntrue\n", mode: mode, classpath: [library.path], useJarLauncher: false)
+        try assertJVMOutput(source, expected: "true\ntrue\nfalse\nfalse\nfalse\nfalse\ntrue\ntrue\nfalse\ntrue\nfalse\ntrue\ntrue\ntrue\nLRtrue\ntrue\ntrue\nfalse\nfalse\ntrue\n", mode: .jvmClass, classpath: [library.path], useJarLauncher: false)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func nullableComparableUpperBoundComparisonAfterNullChecks(mode: EmitMode) throws {
+    @Test
+    func nullableComparableUpperBoundComparisonAfterNullChecks() throws {
         try assertJVM("""
         class Box<T : Comparable<T>?>(val v: T?) {
             fun isGreater(o: T?): Boolean = v != null && o != null && v > o
@@ -57,7 +57,7 @@ extension JVMBackendTests {
         fun main() {
             println(Box(1).isGreater(0))
         }
-        """, "true\n", mode: mode)
+        """, "true\n", mode: .jvmClass)
     }
 }
 #endif

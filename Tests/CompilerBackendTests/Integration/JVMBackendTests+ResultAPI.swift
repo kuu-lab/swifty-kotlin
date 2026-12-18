@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func resultApiCompilesAndRunsAgainstBundledJvmStdlib(mode: EmitMode) throws {
+    @Test
+    func resultApiCompilesAndRunsAgainstBundledJvmStdlib() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let runtime = try m11Runtime()
             let library = try ownStdlibLibrary()
@@ -31,7 +32,7 @@ extension JVMBackendTests {
                 root: root,
                 sources: [("ResultApi.kt", source)],
                 name: mode == .jvmJar ? "result-api.jar" : "result-api-classes",
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [library.path]
             )
             try #require(app.1 == 0, "\(app.2.map(\.message))")

@@ -5,15 +5,16 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionBuildersPreserveCompletionReturnsAndEscapedReceiverState(mode: EmitMode) throws {
+    @Test
+    func collectionBuildersPreserveCompletionReturnsAndEscapedReceiverState() throws {
+        let mode: EmitMode = .jvmClass
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionBuilderContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionBuilderContracts.out"), encoding: .utf8)
         try withWorkspace { root in
             let own = try ownStdlibLibrary()
             for runtime in [try m11Runtime(), own.path] {
-                try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+                try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: runtime.components(separatedBy: ":"), mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
             }
         }
     }
@@ -33,8 +34,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func collectionContainsAllUsesCollectionArgumentABI(mode: EmitMode) throws {
+    @Test
+    func collectionContainsAllUsesCollectionArgumentABI() throws {
         let library = try ownStdlibLibrary()
         try assertJVMOutput(
             """
@@ -49,7 +50,7 @@ extension JVMBackendTests {
         }
         """,
             expected: "true\nfalse\ntrue\ntrue\nfalse\n",
-            mode: mode,
+            mode: .jvmClass,
             classpath: [library.path],
             useJarLauncher: false
         )
@@ -77,8 +78,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func listAndMapEntryDestructuringUsesBundledComponents(mode: EmitMode) throws {
+    @Test
+    func listAndMapEntryDestructuringUsesBundledComponents() throws {
+        let mode: EmitMode = .jvmClass
         let source = """
         fun main() {
             val (a, b, c, d, e) = listOf(1, 2, 3, 4, 5)
@@ -89,7 +91,7 @@ extension JVMBackendTests {
         """
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "hello.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: "12345a1\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "hello.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: "12345a1\n", expectEmptyStderr: true)
         }
     }
 }

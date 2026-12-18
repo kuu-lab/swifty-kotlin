@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func kuu2886VarargCanAppearAlongsideOtherParameters(mode: EmitMode) throws {
+    @Test
+    func kuu2886VarargCanAppearAlongsideOtherParameters() throws {
         let source = #"""
         fun f(x: Int, vararg rest: String) = "$x:${rest.size}"
         fun g(vararg xs: Int, last: Int) = xs.size + last
@@ -18,17 +18,18 @@ extension JVMBackendTests {
             println(g(last = 4))
         }
         """#
-        try assertJVMOutput(source, expected: "1:2\n1:2\n1:0\n5\n4\n", mode: mode)
+        try assertJVMOutput(source, expected: "1:2\n1:2\n1:0\n5\n4\n", mode: .jvmClass)
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func kuu4543VarargAccVarargsFlagMatchesPhysicalLastParameter(mode: EmitMode) throws {
+    @Test
+    func kuu4543VarargAccVarargsFlagMatchesPhysicalLastParameter() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let result = try compile(#"""
             fun trailing(vararg values: Int, last: Int): Int = values.size + last
             fun terminal(x: Int, vararg values: String): Int = values.size + x
             fun main() {}
-            """#, root: root, mode: mode)
+            """#, root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
 
             let artifact = mode == .jvmJar
@@ -53,10 +54,11 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass])
-    func kuu4543SuspendVarargOmitsAccVarargs(mode: EmitMode) throws {
+    @Test
+    func kuu4543SuspendVarargOmitsAccVarargs() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
-            let result = try compile("suspend fun collect(vararg values: Int): Int = values.size\nfun main() {}", root: root, mode: mode)
+            let result = try compile("suspend fun collect(vararg values: Int): Int = values.size\nfun main() {}", root: root, mode: .jvmClass)
             #expect(result.0 == 0, "\(result.1.map(\.message))")
             let artifact = mode == .jvmJar
                 ? root.appendingPathComponent("hello.jar").path

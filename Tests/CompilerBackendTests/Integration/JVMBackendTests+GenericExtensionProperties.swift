@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass])
-    func topLevelGenericExtensionPropertiesMatchKotlinAndJava(mode: EmitMode) throws {
+    @Test
+    func topLevelGenericExtensionPropertiesMatchKotlinAndJava() throws {
+        let mode: EmitMode = .jvmClass
         try withWorkspace { root in
             let source = """
             val <T> List<T>.lastValue: T get() = this[size - 1]
@@ -27,7 +28,7 @@ extension JVMBackendTests {
                 println("JVM".bracketed)
             }
             """
-            let compiled = try compile(source, root: root, mode: mode)
+            let compiled = try compile(source, root: root, mode: .jvmClass)
             let diagnostics = compiled.1.map { "\($0.code): \($0.message)" }.joined(separator: " | ")
             try #require(compiled.0 == 0, "Unexpected compiler diagnostics: \(diagnostics)")
 
