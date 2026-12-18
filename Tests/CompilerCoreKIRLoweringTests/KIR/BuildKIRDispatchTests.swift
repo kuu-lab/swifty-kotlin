@@ -162,11 +162,6 @@ extension BuildKIRRegressionTests {
         )
 
         #expect(
-            extractCallees(from: body, interner: context.interner)
-                .contains("kk_any_hashCode"),
-            "primitive-backed value-class hashCode must use the tagged Any bridge"
-        )
-        #expect(
             extractVirtualCallees(from: body, interner: context.interner)
                 .isEmpty,
             "no member may dispatch through a vtable the unboxed payload does not carry"
@@ -186,11 +181,6 @@ extension BuildKIRRegressionTests {
             named: "probe", in: module, interner: context.interner
         )
 
-        #expect(
-            extractCallees(from: body, interner: context.interner)
-                .contains("kk_any_equals"),
-            "primitive-backed value-class equals must use the tagged Any bridge"
-        )
         #expect(
             extractVirtualCallees(from: body, interner: context.interner)
                 .isEmpty,

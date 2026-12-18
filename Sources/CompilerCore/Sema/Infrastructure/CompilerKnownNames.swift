@@ -342,7 +342,6 @@ package struct KnownCompilerNames {
     let firstNotNullOfOrNull: InternedString
     let firstOrNull: InternedString
     let flatMapIndexed: InternedString
-    let flatten: InternedString
     let fold: InternedString
     let foldIndexed: InternedString
     let foldRight: InternedString
@@ -974,7 +973,6 @@ package struct KnownCompilerNames {
         firstNotNullOfOrNull = interner.intern("firstNotNullOfOrNull")
         firstOrNull = interner.intern("firstOrNull")
         flatMapIndexed = interner.intern("flatMapIndexed")
-        flatten = interner.intern("flatten")
         fold = interner.intern("fold")
         foldIndexed = interner.intern("foldIndexed")
         foldRight = interner.intern("foldRight")
@@ -1291,8 +1289,6 @@ package struct KnownCompilerNames {
         ].map { $0.map(interner.intern) })
 
         collectionMembers = Set([
-            "size",
-            "isEmpty",
             "contains",
             "containsAll",
             "first",
@@ -1358,7 +1354,6 @@ package struct KnownCompilerNames {
             "shuffled",
             "distinct",
             "distinctBy",
-            "flatten",
             "chunked",
             "windowed",
             "firstNotNullOf",
@@ -1421,8 +1416,6 @@ package struct KnownCompilerNames {
         // forEach — stays on regular overload resolution, which binds the
         // bundled declarations and their exact result types.
         mapMembers = Set([
-            "size",
-            "isEmpty",
             "contains",
             "count",
             "iterator",
@@ -1460,7 +1453,6 @@ package struct KnownCompilerNames {
             "sorted",
             "distinct",
             "distinctBy",
-            "flatten",
             "chunked",
             "windowed",
             "withIndex",
@@ -1482,7 +1474,6 @@ package struct KnownCompilerNames {
             "minusElement",
         ].map { interner.intern($0) })
         intReturningMembers = Set([
-            "size",
             "indexOf",
             "lastIndexOf",
             "indexOfFirst",
@@ -1492,7 +1483,6 @@ package struct KnownCompilerNames {
             "binarySearchBy",
         ].map { interner.intern($0) })
         boolReturningMembers = Set([
-            "isEmpty",
             "contains",
             "containsAll",
             "containsKey",
@@ -1607,7 +1597,6 @@ package struct KnownCompilerNames {
             "flatMapIndexed",
             "any",
             "none",
-            "all",
             "fold",
             "foldRight",
             "reduce",
@@ -1626,7 +1615,6 @@ package struct KnownCompilerNames {
             "runningFoldIndexed",
             "runningReduce",
             "runningReduceIndexed",
-            "groupBy",
             "sortedBy",
             "count",
             "first",
@@ -1653,10 +1641,6 @@ package struct KnownCompilerNames {
             "filterNotNullTo",
             "mapKeysTo",
             "mapValuesTo",
-            "forEachIndexed",
-            "mapIndexed",
-            "mapIndexedNotNull",
-            "filterIndexed",
             "onEach",
             "onEachIndexed",
             "withIndex",
@@ -1688,7 +1672,6 @@ package struct KnownCompilerNames {
             "distinctBy",
             "zip",
             "zipWithNext",
-            "flatten",
             "asSequence",
             "sum",
             "average",
@@ -1722,7 +1705,6 @@ package struct KnownCompilerNames {
             "flatMap",
             "any",
             "none",
-            "all",
             "count",
             "contains",
             "asSequence",
@@ -1758,7 +1740,6 @@ package struct KnownCompilerNames {
             "sortWith",
         ].map { interner.intern($0) })
         sequenceExcludedCollectionHOFNames = Set([
-            "mapIndexedNotNull",
             "dropLastWhile",
             "intersect",
             "union",
@@ -1803,7 +1784,6 @@ package struct KnownCompilerNames {
         sourceBackedListFilterNames = Set([
             "filter",
             "filterNot",
-            "filterIndexed",
         ].map { interner.intern($0) })
         iterableSourceHOFNames = Set([
             "filter",
@@ -2003,7 +1983,6 @@ package struct KnownCompilerNames {
             "constrainOnce",
             "orEmpty",
             "distinct",
-            "flatten",
             "filterNotNull",
             "withIndex",
             "toList",
