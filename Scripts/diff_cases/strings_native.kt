@@ -869,7 +869,251 @@ private fun case_string_zipwithnext_transform() {
     println("x".zipWithNext { a, b -> "$a$b" })
 }
 
+private fun case_string_replace_remove_ranges() {
+    // replaceFirst — only the first occurrence is replaced
+    println("hello world hello".replaceFirst("hello", "hi"))
+    println("hello world".replaceFirst("xyz", "abc"))
+
+    // removeRange(startIndex, endIndex) — exclusive end
+    println("hello world".removeRange(5, 11))
+    println("hello world".removeRange(0, 6))
+    println("hello".removeRange(2, 2))
+
+    // removeRange(range) — IntRange, end is inclusive
+    println("hello world".removeRange(5..10))
+    println("hello world".removeRange(0..5))
+
+    // replaceRange(range, replacement) — replaces chars in the given inclusive range
+    println("hello world".replaceRange(0..4, "bye"))
+    println("hello world".replaceRange(6..10, "Kotlin"))
+
+    // replaceRange(startIndex, endIndex, replacement) — exclusive end (STDLIB-TEXT-FN-062)
+    println("hello world".replaceRange(0, 5, "bye"))
+    println("hello world".replaceRange(6, 11, "Kotlin"))
+    println("hello".replaceRange(1, 4, "EL"))
+    println("hello".replaceRange(0, 0, "HH"))
+}
+
+private fun case_string_replace_ignore_case() {
+    println("abcABC".replaceFirst("abc", "X", ignoreCase = true))
+    println("HELLO world HELLO".replaceFirst("hello", "hi", ignoreCase = true))
+    println("hello".replaceFirst("xyz", "Z", ignoreCase = true))
+}
+
+private fun case_string_replace_first_kotlin_char_folding() {
+    println("ςσΣ".replaceFirst('Σ', 'X', ignoreCase = true))
+    println("Σςσ".replaceFirst('ς', 'X', ignoreCase = true))
+    println("ıiIİ".replaceFirst('I', 'X', ignoreCase = true))
+    println("İIıi".replaceFirst('i', 'X', ignoreCase = true))
+    println("aAa".replaceFirst('A', 'X', ignoreCase = true))
+    println("ςσΣ".replaceFirst('Σ', 'X'))
+    println("ςσ".replaceFirst('Σ', 'X', ignoreCase = false))
+    println("🙂ςσΣ".replaceFirst('Σ', 'X', ignoreCase = true))
+    val surrogate = "🙂\uD800\uD800".replaceFirst('\uD800', 'X', ignoreCase = true)
+    println("${surrogate[0].code},${surrogate[1].code},${surrogate[2].code},${surrogate[3].code}")
+}
+
+private fun case_string_decimal_parsing_byte() {
+    println("42".toByte())
+    println("-42".toByte())
+    println("+42".toByte())
+    println("42".toByteOrNull())
+    println("+42".toByteOrNull())
+    println("127".toByteOrNull())
+    println("128".toByteOrNull())
+    println("abc".toByteOrNull())
+    println(" 42 ".toByteOrNull())
+    try { "999".toByte() } catch (e: Throwable) { println("overflow") }
+    try { "abc".toByte() } catch (e: Throwable) { println("invalid") }
+    try { " 42 ".toByte() } catch (e: Throwable) { println("whitespace") }
+}
+
+private fun case_string_decimal_parsing_short() {
+    println("1000".toShort())
+    println("-1000".toShort())
+    println("+1000".toShort())
+    println("32767".toShortOrNull())
+    println("-32768".toShortOrNull())
+    println("32768".toShortOrNull())
+    println("40000".toShortOrNull())
+    println("abc".toShortOrNull())
+    println(" 1000 ".toShortOrNull())
+    try { "40000".toShort() } catch (e: Throwable) { println("overflow") }
+    try { "abc".toShort() } catch (e: Throwable) { println("invalid") }
+    try { " 1000 ".toShort() } catch (e: Throwable) { println("whitespace") }
+}
+
+private fun case_string_decimal_parsing_long() {
+    println("9999999999".toLong())
+    println("-9999999999".toLong())
+    println("+9999999999".toLong())
+    println("9999999999".toLongOrNull())
+    println("99999999999999999999".toLongOrNull())
+    println("abc".toLongOrNull())
+    println(" 9999999999 ".toLongOrNull())
+    try { "99999999999999999999".toLong() } catch (e: Throwable) { println("overflow") }
+    try { "abc".toLong() } catch (e: Throwable) { println("invalid") }
+    try { " 9999999999 ".toLong() } catch (e: Throwable) { println("whitespace") }
+}
+
+private fun case_string_decimal_parsing_unsigned() {
+    println("255".toUByteOrNull())
+    println("256".toUByteOrNull())
+    println("65535".toUShortOrNull())
+    println("65536".toUShortOrNull())
+    println("4294967295".toUIntOrNull())
+    println("4294967296".toUIntOrNull())
+    // Compare ULong values by equality so we do not depend on signed raw rendering.
+    println("18446744073709551615".toULongOrNull() == ULong.MAX_VALUE)
+    println("18446744073709551616".toULongOrNull() == null)
+    println(" 255 ".toUByteOrNull())
+}
+
+private fun case_string_decimal_parsing_float() {
+    println("0.5".toFloat())
+    println("-2.0".toFloat())
+    println("+1.5".toFloat())
+    println(" 0.5 ".toFloat())
+    println("NaN".toFloat())
+    println("Infinity".toFloat())
+    println("1f".toFloat())
+    println("1.5d".toFloat())
+    println("0.5".toFloatOrNull())
+    println("1f".toFloatOrNull())
+    println("1.5d".toFloatOrNull())
+    println("inf".toFloatOrNull())
+    println("nan".toFloatOrNull())
+    println("infinity".toFloatOrNull())
+    println("-nan".toFloatOrNull())
+    println("INFINITY".toFloatOrNull())
+    println("abc".toFloatOrNull())
+    println(" ".toFloatOrNull())
+    try { "abc".toFloat() } catch (e: Throwable) { println("invalid") }
+    try { "inf".toFloat() } catch (e: Throwable) { println("invalid-inf") }
+    try { "  ".toFloat() } catch (e: Throwable) { println("empty") }
+}
+
+private fun case_string_decimal_parsing_boolean() {
+    println("true".toBoolean())
+    println("TRUE".toBoolean())
+    println("True".toBoolean())
+    println("false".toBoolean())
+    println("False".toBoolean())
+    println("yes".toBoolean())
+    println("1".toBoolean())
+    println("".toBoolean())
+}
+
+private fun case_string_decimal_parsing_strict_boolean() {
+    println("true".toBooleanStrict())
+    println("false".toBooleanStrict())
+    try { "True".toBooleanStrict() } catch (e: Throwable) { println("mixed-case") }
+    try { "FALSE".toBooleanStrict() } catch (e: Throwable) { println("uppercase") }
+    try { "yes".toBooleanStrict() } catch (e: Throwable) { println("non-boolean") }
+}
+
+private fun case_string_decimal_parsing_nullable_strict_boolean() {
+    println("true".toBooleanStrictOrNull())
+    println("false".toBooleanStrictOrNull())
+    println("True".toBooleanStrictOrNull())
+    println("FALSE".toBooleanStrictOrNull())
+    println("yes".toBooleanStrictOrNull())
+    println("".toBooleanStrictOrNull())
+}
+
+private fun case_string_signed_long_radix_boundaries() {
+    println("-8000000000000000".toLong(16))
+    println("-8000000000000000".toLongOrNull(16))
+    println("+7FFFFFFFFFFFFFFF".toLongOrNull(16))
+    println("8000000000000000".toLongOrNull(16))
+    println("-8000000000000001".toLongOrNull(16))
+    println("٢Ｆ".toLongOrNull(16))
+    println("𝟙".toLongOrNull())
+    println("²".toLongOrNull())
+    println("7\uD800".toLongOrNull())
+    println("00".toLongOrNull(2))
+    println("z".toLongOrNull(36))
+    println("2".toLongOrNull(2))
+    println("-".toLongOrNull())
+    println("+".toLongOrNull())
+    println("".toLongOrNull())
+    println(" 1".toLongOrNull())
+    println("−1".toLongOrNull())
+    println("-0".toLongOrNull())
+    println("-9223372036854775808".toLong())
+    println("9223372036854775808".toLongOrNull())
+    println(("٠".repeat(2048) + "١").toLongOrNull())
+    try { "".toLongOrNull(1) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { "1".toLong(37) } catch (e: IllegalArgumentException) { println(e.message) }
+    try { "bad!".toLong() } catch (e: NumberFormatException) { println(e.message) }
+    try { "bad!".toLong(16) } catch (e: NumberFormatException) { println(e.message) }
+}
+
+private fun string_unsigned_int_radix_boundaries_throwing(text: String, radix: Int) {
+    try { println(text.toUInt(radix)) }
+    catch (e: NumberFormatException) { println("NFE:" + e.message) }
+    catch (e: IllegalArgumentException) { println("IAE:" + e.message) }
+}
+private fun string_unsigned_int_radix_boundaries_nullable(text: String, radix: Int) {
+    try { println(text.toUIntOrNull(radix)) }
+    catch (e: IllegalArgumentException) { println("IAE:" + e.message) }
+}
+private fun case_string_unsigned_int_radix_boundaries() {
+    println("4294967295".toUInt())
+    println("4294967296".toUIntOrNull())
+    println("2147483648".toUIntOrNull())
+    string_unsigned_int_radix_boundaries_throwing("+ffffffff", 16)
+    string_unsigned_int_radix_boundaries_nullable("100000000", 16)
+    string_unsigned_int_radix_boundaries_nullable("zik0zj", 36)
+    string_unsigned_int_radix_boundaries_nullable("1z141z3", 36)
+    string_unsigned_int_radix_boundaries_nullable("1z141z4", 36)
+    string_unsigned_int_radix_boundaries_nullable("11111111111111111111111111111111", 2)
+    string_unsigned_int_radix_boundaries_nullable("100000000000000000000000000000000", 2)
+    string_unsigned_int_radix_boundaries_nullable("٢Ｆ", 16)
+    string_unsigned_int_radix_boundaries_nullable("𝟙", 10)
+    string_unsigned_int_radix_boundaries_nullable("²", 10)
+    string_unsigned_int_radix_boundaries_nullable("7\uD800", 10)
+    string_unsigned_int_radix_boundaries_nullable("−1", 10)
+    string_unsigned_int_radix_boundaries_nullable("-0", 10)
+    string_unsigned_int_radix_boundaries_nullable("-1", 10)
+    string_unsigned_int_radix_boundaries_nullable("+0", 10)
+    string_unsigned_int_radix_boundaries_nullable("+", 10)
+    string_unsigned_int_radix_boundaries_nullable("", 10)
+    string_unsigned_int_radix_boundaries_nullable(" 1", 10)
+    string_unsigned_int_radix_boundaries_nullable("2", 2)
+    string_unsigned_int_radix_boundaries_nullable("٠".repeat(2048) + "١", 10)
+    string_unsigned_int_radix_boundaries_nullable("", 1)
+    string_unsigned_int_radix_boundaries_throwing("1", 37)
+    string_unsigned_int_radix_boundaries_throwing("4294967296", 10)
+}
+
 fun main() {
+    println("[string_replace_remove_ranges]")
+    case_string_replace_remove_ranges()
+    println("[string_replace_ignore_case]")
+    case_string_replace_ignore_case()
+    println("[string_replace_first_kotlin_char_folding]")
+    case_string_replace_first_kotlin_char_folding()
+    println("[string_decimal_parsing_byte]")
+    case_string_decimal_parsing_byte()
+    println("[string_decimal_parsing_short]")
+    case_string_decimal_parsing_short()
+    println("[string_decimal_parsing_long]")
+    case_string_decimal_parsing_long()
+    println("[string_decimal_parsing_unsigned]")
+    case_string_decimal_parsing_unsigned()
+    println("[string_decimal_parsing_float]")
+    case_string_decimal_parsing_float()
+    println("[string_decimal_parsing_boolean]")
+    case_string_decimal_parsing_boolean()
+    println("[string_decimal_parsing_strict_boolean]")
+    case_string_decimal_parsing_strict_boolean()
+    println("[string_decimal_parsing_nullable_strict_boolean]")
+    case_string_decimal_parsing_nullable_strict_boolean()
+    println("[string_signed_long_radix_boundaries]")
+    case_string_signed_long_radix_boundaries()
+    println("[string_unsigned_int_radix_boundaries]")
+    case_string_unsigned_int_radix_boundaries()
     println("[string_affixes_replace]")
     case_string_affixes_replace()
     println("[string_builder_get_chars_native]")

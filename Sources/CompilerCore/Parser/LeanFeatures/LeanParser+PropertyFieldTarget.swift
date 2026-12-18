@@ -1,9 +1,5 @@
 extension LeanParser {
-    enum PropertyFieldTargetPlan: UInt8 {
-        case reject = 0
-        case allow = 1
-        case inspectAccessors = 2
-    }
+    typealias PropertyFieldTargetPlan = LeanBindings.PropertyFieldTarget.Plan
 
     private static let propertyFieldTargetBinding = PropertyFieldTargetScalar(resolve: resolveFeatureSymbol)
 
@@ -12,9 +8,7 @@ extension LeanParser {
         diagnostics: DiagnosticEngine,
         at range: SourceRange
     ) -> PropertyFieldTargetPlan? {
-        guard let tag = propertyFieldTargetBinding?.call(input)?.plan,
-              let plan = PropertyFieldTargetPlan(rawValue: tag)
-        else {
+        guard let plan = propertyFieldTargetBinding?.call(input)?.plan else {
             reportUnavailable(diagnostics, at: range)
             return nil
         }

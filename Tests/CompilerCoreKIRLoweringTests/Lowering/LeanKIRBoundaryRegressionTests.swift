@@ -1,5 +1,4 @@
 @testable import CompilerCore
-import Foundation
 import Testing
 
 @Suite
@@ -185,6 +184,8 @@ struct ComparableCharCompareToPlannerTests {
 
 }
 
+#if canImport(Testing)
+
 @Suite("Sequence plus/minus rewrite planner")
 struct SequencePlusMinusPlannerTests {
     private typealias Planner = LeanSequencePlusMinusRewritePlanner
@@ -225,6 +226,9 @@ struct SequencePlusMinusPlannerTests {
         #expect(minusElement.tracksSequenceResult)
     }
 }
+#endif
+
+#if canImport(Testing)
 
 @Suite
 struct SequenceTerminalPlannerTests {
@@ -340,3 +344,4 @@ struct SequenceTerminalPlannerTests {
         #expect(decision.terminal == nil)
     }
 }
+#endif

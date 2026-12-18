@@ -443,8 +443,8 @@ extension LeanParser {
         LubNullabilityScalar(resolve: resolveFeatureSymbol)
     }()
 
-    static func lubNullabilityDecision(anyMarked: UInt8, anyCapable: UInt8, baseCapable: UInt8) -> UInt8? {
-        lubNullabilityScalarBinding?.call(LubNullabilityInput(anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable))?.tag
+    static func lubNullabilityDecision(anyMarked: Bool, anyCapable: Bool, baseCapable: Bool) -> LeanBindings.LubWrap? {
+        lubNullabilityScalarBinding?.call(LubNullabilityInput(anyMarked: anyMarked, anyCapable: anyCapable, baseCapable: baseCapable))?.decision
     }
 }
 

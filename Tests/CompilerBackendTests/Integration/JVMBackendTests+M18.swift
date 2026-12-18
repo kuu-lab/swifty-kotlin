@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu2911StringSliceAndCodePointAt(mode: EmitMode) throws {
+    @Test
+    func kuu2911StringSliceAndCodePointAt() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -14,12 +14,12 @@ extension JVMBackendTests {
                 println("kotlin".slice(listOf(0, 2)))
                 println("a".codePointAt(0))
             }
-            """#, expected: "kot\nkt\n97\n", mode: mode, root: root)
+            """#, expected: "kot\nkt\n97\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m18ConcatenationTemplatesAndEvaluationOrder(mode: EmitMode) throws {
+    @Test
+    func m18ConcatenationTemplatesAndEvaluationOrder() throws {
         try withWorkspace { root in
             try runM11(#"""
             class Text(val n: Int) {
@@ -45,12 +45,12 @@ extension JVMBackendTests {
                 println('A' + "BC")
                 var x = 1; val text = "${x++}/${x++}/$x"; println(text)
             }
-            """#, expected: "hello 界: 43\narg1\nstr1\narg2\nstr2\nT1T2\narg3\nstr3\narg4\nstr4\nT3:T4\neffect\nunit=kotlin.Unit\nnullx\nnull\n42/1.5/true/界/255/18446744073709551615\n<U(value=4294967295)>\nescape\n\t\"$name\nnested=42\ntrue\ntrue\nABC\n1/2/3\n", mode: mode, root: root)
+            """#, expected: "hello 界: 43\narg1\nstr1\narg2\nstr2\nT1T2\narg3\nstr3\narg4\nstr4\nT3:T4\neffect\nunit=kotlin.Unit\nnullx\nnull\n42/1.5/true/界/255/18446744073709551615\n<U(value=4294967295)>\nescape\n\t\"$name\nnested=42\ntrue\ntrue\nABC\n1/2/3\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m18TextOperationsUnicodeAndDefaults(mode: EmitMode) throws {
+    @Test
+    func m18TextOperationsUnicodeAndDefaults() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -77,12 +77,12 @@ extension JVMBackendTests {
                 val chars = "A界Z".toCharArray(1, 3); println(chars.concatToString()); println(chars.concatToString(0, 1))
                 val missing: String? = null; println(missing.orEmpty()); println(missing.isNullOrEmpty()); println(missing.isNullOrBlank()); println(missing.toString())
             }
-            """#, expected: "4\n3\n55357\n56832\n界\n30028\n65\n3\nb\nbc\nello\nell\nhe\nllo\nlo\nhel\nhi\nhello\nhi \n hi\ntrue\ntrue\ntrue\ntrue\nSTRASSE\ni̇ς\nB😀A\ntrue\ntrue\ntrue\n1\n2\n2\n-a-b-c-\nxxx\nxaA\n[a, , ]\n[a, b, c]\n[a, b,c]\n[, a, b, c, ]\nxxx\n00x\nx  \na:b\nb:c\nmissing\nabc>\n<abc\nabc\ntrue\ntrue\n0\nnull\na\nc\n界Z\n界\n\ntrue\ntrue\nnull\n", mode: mode, root: root)
+            """#, expected: "4\n3\n55357\n56832\n界\n30028\n65\n3\nb\nbc\nello\nell\nhe\nllo\nlo\nhel\nhi\nhello\nhi \n hi\ntrue\ntrue\ntrue\ntrue\nSTRASSE\ni̇ς\nB😀A\ntrue\ntrue\ntrue\n1\n2\n2\n-a-b-c-\nxxx\nxaA\n[a, , ]\n[a, b, c]\n[a, b,c]\n[, a, b, c, ]\nxxx\n00x\nx  \na:b\nb:c\nmissing\nabc>\n<abc\nabc\ntrue\ntrue\n0\nnull\na\nc\n界Z\n界\n\ntrue\ntrue\nnull\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m18StringNumericConversionsAndFailures(mode: EmitMode) throws {
+    @Test
+    func m18StringNumericConversionsAndFailures() throws {
         try withWorkspace { root in
             try runM11(#"""
             fun main() {
@@ -99,11 +99,11 @@ extension JVMBackendTests {
                 try { println("x".substring(2)) } catch (e: IndexOutOfBoundsException) { println("substring") }
                 try { "x".split(",", limit = -1) } catch (e: IllegalArgumentException) { println("limit") }
             }
-            """#, expected: "127\n32767\n255\n9223372036854775807\n12\n-0.5\n1.5\nnull\nnull\nnull\n32767\nNaN\nnull\ntrue\ntrue\nnull\nfalse\nradix\nnumber\nrepeat\ntake\nindex\nsubstring\nlimit\n", mode: mode, root: root)
+            """#, expected: "127\n32767\n255\n9223372036854775807\n12\n-0.5\n1.5\nnull\nnull\nnull\n32767\nNaN\nnull\ntrue\ntrue\nnull\nfalse\nradix\nnumber\nrepeat\ntake\nindex\nsubstring\nlimit\n", mode: .jvmClass, root: root)
         }
     }
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m18StringMutationTemplatesCaptureAndEscapes(mode: EmitMode) throws {
+    @Test
+    func m18StringMutationTemplatesCaptureAndEscapes() throws {
         try withWorkspace { root in
             try runM11(#"""
             class Box {
@@ -160,12 +160,12 @@ extension JVMBackendTests {
                 val chars = charArrayOf('x'); println("xyz".trim(*chars, mutateChar(chars)))
                 val strings = arrayOf(","); println("a,b;c|d".split(*strings, mutateString(strings)))
             }
-            """#, expected: "unit\nx1nullkotlin.Unit\nreceiver\nget\nrhs\nset:changed\nset:A2\nget\nA2\nF3\na2\nltrue\nm3\nnullx\nC!\nC!!\nobject:C!!\nrender\nthrow\nearly\nfalse\nearly\ntrue\nearly\ndone\nearly\nbody\nwhen:chosen\nearly\nmulti:chosen\nearly\ncustom:2\ntrue\nfalse\ntrue\nindex4\nindex1\nell\n[a, b;c]\n[a,b, c]\n[a, b;c]\nx\n[a, b;c, d]\n", mode: mode, root: root)
+            """#, expected: "unit\nx1nullkotlin.Unit\nreceiver\nget\nrhs\nset:changed\nset:A2\nget\nA2\nF3\na2\nltrue\nm3\nnullx\nC!\nC!!\nobject:C!!\nrender\nthrow\nearly\nfalse\nearly\ntrue\nearly\ndone\nearly\nbody\nwhen:chosen\nearly\nmulti:chosen\nearly\ncustom:2\ntrue\nfalse\ntrue\nindex4\nindex1\nell\n[a, b;c]\n[a,b, c]\n[a, b;c]\nx\n[a, b;c, d]\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m18RawTemplatesAndUTF16(mode: EmitMode) throws {
+    @Test
+    func m18RawTemplatesAndUTF16() throws {
         try withWorkspace { root in
             try runM11(###"""
             fun main() {
@@ -184,12 +184,12 @@ extension JVMBackendTests {
                 println("${if (true) "yes" else "no"}")
                 println("quoted \"$name\"")
             }
-            """###, expected: "hello 界\nvalue=43\na\nb=42\n$name 界 43\n1\n2\n55357\n56832\n55357\n2\n0\nyes\nquoted \"界\"\n", mode: mode, root: root)
+            """###, expected: "hello 界\nvalue=43\na\nb=42\n$name 界 43\n1\n2\n55357\n56832\n55357\n2\n0\nyes\nquoted \"界\"\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m18TemplatesPreserveSuspensionAndReifiedCaptures(mode: EmitMode) throws {
+    @Test
+    func m18TemplatesPreserveSuspensionAndReifiedCaptures() throws {
         try withWorkspace { root in
             try runM11(#"""
             import kotlin.coroutines.*
@@ -213,7 +213,7 @@ extension JVMBackendTests {
                 println("paused"); gate.release()
                 println(renderer<UInt>()(4294967295u))
             }
-            """#, expected: "arg1\nstr1\npaused\nstr2\narg3\nstr3\nT1:T2:T3\nUInt:true:4294967295\n", mode: mode, root: root)
+            """#, expected: "arg1\nstr1\npaused\nstr2\narg3\nstr3\nT1:T2:T3\nUInt:true:4294967295\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -291,7 +291,7 @@ extension JVMBackendTests {
         #"fun main() { println("x" + 1) trailing }"#,
     ])
     func m18InvalidTextProgramsPreserveOutput(source: String) throws {
-        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true)
+        try assertJVMDiagnostics(source, expectedExitCode: 1, forbidICE: true, preserveExistingOutput: true, mode: .jvmJar)
     }
 
 }

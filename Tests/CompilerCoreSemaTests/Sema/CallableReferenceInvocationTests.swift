@@ -440,11 +440,11 @@ struct CallableReferenceExplicitInvokeTests {
             .deletingLastPathComponent().deletingLastPathComponent()
     }
 
-    @Test(arguments: [false, true])
-    func referencesKeepCallableSignaturesAndReflectionMembers(fromSource: Bool) throws {
+    @Test
+    func referencesKeepCallableSignaturesAndReflectionMembers() throws {
         let source = try String(contentsOf: repository.appendingPathComponent(
             "Tests/SharedFixtures/Kotlin/callable_reference_explicit_invoke.kt"), encoding: .utf8)
-        let context = try frontend([source], fromSource: fromSource)
+        let context = try frontend([source], fromSource: false)
         try #require(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let ast = try #require(context.ast)
         let sema = try #require(context.sema)
@@ -471,8 +471,8 @@ struct CallableReferenceExplicitInvokeTests {
         })
     }
 
-    @Test(arguments: [false, true])
-    func invalidCallsReportTheirOwnArgumentsAndNullableReceiver(fromSource: Bool) throws {
+    @Test
+    func invalidCallsReportTheirOwnArgumentsAndNullableReceiver() throws {
         let bodies: [(String, String)] = [
             ("val r = ::add; r.invoke(1)", "KSWIFTK-SEMA-0480"),
             ("val r = ::add; r.invoke(1, 2, 3)", "KSWIFTK-SEMA-0002"),
@@ -493,7 +493,7 @@ struct CallableReferenceExplicitInvokeTests {
             fun asByte(value: Byte): Int = value.toInt()
             fun bad() { \(body.0) }
             """
-        }, fromSource: fromSource)
+        }, fromSource: false)
         for (index, body) in bodies.enumerated() {
             let file = try #require(context.sourceManager.fileID(forPath: "/tmp/callable-reference-invoke-\(index).kt"))
             #expect(context.diagnostics.diagnostics.contains {

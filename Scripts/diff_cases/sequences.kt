@@ -458,7 +458,29 @@ private fun case_sequence_yieldall_range() {
     println(sequence { yieldAll(setOf(1, 2, 3)) }.toList())
 }
 
+private fun case_codegen_sequence_foreach_order() {
+    sequenceOf(1, 2, 3).forEach { value -> println(value) }
+}
+
+private fun case_codegen_sequence_foreach_empty() {
+    emptySequence<Int>().forEach { value -> println(value) }
+    println("done")
+}
+
+private fun case_codegen_sequence_foreach_after_filter() {
+    sequenceOf(1, 2, 3, 4, 5)
+        .filter { value -> value % 2 == 0 }
+        .forEach { value -> println(value) }
+}
+
 fun main() {
+    println("[sequence_foreach_order]")
+    case_codegen_sequence_foreach_order()
+    println("[sequence_foreach_empty]")
+    case_codegen_sequence_foreach_empty()
+    println("[sequence_foreach_after_filter]")
+    case_codegen_sequence_foreach_after_filter()
+
     println("[sequence_capture_laziness] ${caseSequenceCaptureAndLaziness()}")
     println("[sequence_short_circuit] ${caseSequenceShortCircuit()}")
     println("[yield_all_laziness] ${caseYieldAllLaziness()}")

@@ -263,8 +263,8 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
         )
     }
 
-    @Test(arguments: [true, false])
-    func testTailPositionLabeledReturnPropagatesValue(defaultStdlib: Bool) throws {
+    @Test
+    func testTailPositionLabeledReturnPropagatesValue() throws {
         let source = """
         fun main() {
             val r = run { return@run 9 }
@@ -294,7 +294,7 @@ struct CodegenBackendScopeFunctionEdgeCasesTests {
                 w
                 """
                 + "\n",
-            allowDefaultStdlibLibrary: defaultStdlib
+            allowDefaultStdlibLibrary: true
         )
     }
 

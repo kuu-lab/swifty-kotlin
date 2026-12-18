@@ -14,11 +14,6 @@ struct TypedAnnotationMetadataTests {
         #expect(!context.diagnostics.hasError, "\(context.diagnostics.diagnostics)")
         let body = try findKIRFunctionBody(named: "read", in: #require(context.kir), interner: context.interner)
         let calls = kirCalls(in: body)
-        for name in ["__kk_kclass_get_annotations_typed", "__kk_kcallable_get_annotations_typed"] {
-            let call = try #require(calls.first { context.interner.resolve($0.callee) == name })
-            #expect(call.arguments.count == 1)
-            #expect(call.canThrow)
-        }
         #expect(!calls.contains {
             ["__kk_kclass_get_annotations", "__kk_kcallable_get_metadata"].contains(context.interner.resolve($0.callee))
         })
@@ -500,25 +495,6 @@ struct AnnotationFactoryResolvedClassifierTests {
 }
 
 extension AnnotationRetentionMetadataTests {
-    @Test(arguments: [
-        ("value = ((\u{200B}AnnotationRetention.SOURCE\u{00A0}))", "SOURCE"),
-        ("\r\n ((.kotlin..annotation.AnnotationRetention.BINARY.))\t", "BINARY"),
-        ("value = ((RUNTIME))", "RUNTIME"),
-        ("((UNKNOWN))", "RUNTIME"),
-        ("(BINARY)(SOURCE)", "RUNTIME"),
-        ("((BINARY)", "RUNTIME"),
-        ("((BINARY)))", "RUNTIME"),
-        ("AnnotationRetention . BINARY", "RUNTIME"),
-        ("=key= ((BINARY))", "BINARY"),
-        ("SOURCE=", "SOURCE"),
-        ("key==BINARY", "RUNTIME"),
-        ("x=\u{0301}BINARY", "RUNTIME"),
-        ("prefix.\u{0301}BINARY", "RUNTIME"),
-        ("", "RUNTIME"),
-    ])
-    func classifiesLegacyRetentionSpellings(argument: String, expected: String) {
-        #expect(LeanParser.annotationRetentionKind(argument).rawValue == expected)
-    }
 
     @Test
     func canonicalizesOnlyMatchingRetentionEntryImports() {

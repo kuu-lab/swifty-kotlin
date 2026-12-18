@@ -17,8 +17,8 @@ extension LeanParser {
         importedCompanionInit: SymbolID?,
         entryMarker: SymbolID?
     ) -> EnumLazyInitGuardChoice? {
-        func word(_ symbol: SymbolID?) -> UInt32 {
-            symbol.map { UInt32(bitPattern: $0.rawValue) } ?? .max
+        func word(_ symbol: SymbolID?) -> UInt32? {
+            symbol.map { UInt32(bitPattern: $0.rawValue) }
         }
 
         guard let decision = enumLazyInitGuardBinding?.call(EnumLazyInitGuardDecisionInput(
