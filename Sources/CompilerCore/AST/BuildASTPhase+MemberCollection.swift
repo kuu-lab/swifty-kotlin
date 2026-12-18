@@ -333,9 +333,9 @@ extension BuildASTPhase {
             // Remove only entry-level semicolons; semicolons inside delegate
             // bodies (`by when (x) { 1 -> f(); g() ... }`) are part of the
             // expression's own statements and must remain available.
-            exprTokens = LeanParser.filterDelegateExpressionSemicolons(
+            exprTokens = requireLeanResult(LeanParser.filterDelegateExpressionSemicolons(
                 tokens[(byIndex + 1)...], diagnostics: diagnostics
-            ) ?? filterTopLevelSemicolons(tokens[(byIndex + 1)...])
+            ))
         } else {
             typeTokens = tokens
             exprTokens = []
@@ -445,42 +445,13 @@ extension BuildASTPhase {
         return .call(arguments: (tokens.startIndex + 1)..<(index - 1))
     }
 
-    private func splitSupertypeConstructorArgsInSwift(
-        _ tokens: ArraySlice<Token>
-    ) -> [Range<Int>] {
-        var ranges: [Range<Int>] = []
-        var currentStart = tokens.startIndex
-        var depth = BracketDepth()
-        var isParsingObjectLiteralHeader = false
-        for index in tokens.indices {
-            let token = tokens[index]
-            if depth.isAtTopLevel, token.kind == .keyword(.object) {
-                isParsingObjectLiteralHeader = true
-            }
-            if token.kind == .symbol(.comma), depth.isAtTopLevel, !isParsingObjectLiteralHeader {
-                ranges.append(currentStart..<index)
-                currentStart = index + 1
-                continue
-            }
-            if token.kind == .symbol(.lBrace), depth.isAtTopLevel, isParsingObjectLiteralHeader {
-                isParsingObjectLiteralHeader = false
-            }
-            depth.track(token.kind)
-        }
-        ranges.append(currentStart..<tokens.endIndex)
-        return ranges
-    }
-
     private func parseSuperTypeConstructorArgs(
         _ tokens: ArraySlice<Token>,
         interner: StringInterner,
         astArena: ASTArena
     ) -> [CallArgument] {
         var args: [CallArgument] = []
-        var ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics)
-        if ranges.isEmpty, !tokens.isEmpty {
-            ranges = splitSupertypeConstructorArgsInSwift(tokens)
-        }
+        let ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics)
         for range in ranges {
             if range.isEmpty {
                 let diagnosticRange = range.lowerBound < tokens.endIndex
