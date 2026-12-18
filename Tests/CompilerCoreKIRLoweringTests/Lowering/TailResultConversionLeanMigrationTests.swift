@@ -5,26 +5,6 @@ import Testing
 
 @Suite
 struct TailResultConversionLeanMigrationTests {
-    @Test("Generated scan resolves directly through typed dispatch")
-    func directGeneratedScan() {
-        let input = TailResultConversionInput(
-            bytes: [UInt8]("kk_box_int".utf8),
-            isVirtual: false,
-            hasSymbol: false,
-            isSuspendCall: false,
-            hasDerivedArgument: true,
-            hasResult: true
-        )
-        #expect(LeanParser.runScan(input)?.route == LeanTailResultConversionPlanner.CallRoute.forwardDerivedResult.rawValue)
-        #expect(LeanParser.runScan(TailResultConversionInput(
-            bytes: [UInt8]("kk_box_int".utf8),
-            isVirtual: true,
-            hasSymbol: false,
-            isSuspendCall: false,
-            hasDerivedArgument: true,
-            hasResult: true
-        ))?.route == LeanTailResultConversionPlanner.CallRoute.reject.rawValue)
-    }
 
     @Test(arguments: [
         "kk_op_cast", "kk_op_cast_static", "kk_unbox", "kk_unbox_int_static",

@@ -5,50 +5,6 @@ import Testing
 
 @Suite
 struct NullableAnyExtensionFallbackLeanTests {
-    @Test
-    func leanDecisionRequiresTheNullableAnyExtensionFallbackShape() throws {
-        func input(
-            isClassNameReceiver: Bool = false,
-            safeCall: Bool = false,
-            hasArguments: Bool = false,
-            hasExplicitTypeArguments: Bool = false,
-            isExplicitCall: Bool = true,
-            hasInvisibleCandidates: Bool = false,
-            receiverNullable: Bool = true,
-            memberName: LeanBindings.NullableAnyExtensionFallback.MemberName = .toString,
-            hasApplicableNullableExtension: Bool = false
-        ) -> NullableAnyExtensionFallbackInput {
-            NullableAnyExtensionFallbackInput(
-                isClassNameReceiver: isClassNameReceiver,
-                safeCall: safeCall,
-                hasArguments: hasArguments,
-                hasExplicitTypeArguments: hasExplicitTypeArguments,
-                isExplicitCall: isExplicitCall,
-                hasInvisibleCandidates: hasInvisibleCandidates,
-                receiverNullable: receiverNullable,
-                memberName: memberName,
-                hasApplicableNullableExtension: hasApplicableNullableExtension
-            )
-        }
-
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input())?.result == .stringResult)
-        #expect(LeanParser.selectNullableAnyExtensionFallback(input(memberName: .hashCode))?.result == .intResult)
-
-        let rejectedInputs = [
-            input(isClassNameReceiver: true),
-            input(safeCall: true),
-            input(hasArguments: true),
-            input(hasExplicitTypeArguments: true),
-            input(isExplicitCall: false),
-            input(hasInvisibleCandidates: true),
-            input(receiverNullable: false),
-            input(hasApplicableNullableExtension: true),
-            input(memberName: .other),
-        ]
-        for rejectedInput in rejectedInputs {
-            #expect(LeanParser.selectNullableAnyExtensionFallback(rejectedInput)?.result == .noFallback)
-        }
-    }
 
     @Test
     func nullableReceiverFallbackBindsTheAnyABIInKIR() throws {

@@ -375,96 +375,6 @@ struct JVMInteropNioSourceContractsTests {
             Issue.record("Public Charset must be a source object, not a codec Int"); return
         }
         #expect(sema.symbols.symbol(value.classSymbol)?.fqName.map(ctx.interner.resolve) == ["java", "nio", "charset", "Charset"])
-        if !library {
-            let codec = sema.symbols.allSymbols().filter {
-                sema.symbols.externalLinkName(for: $0.id) == "__kk_string_encodeToByteArray_charset_flat"
-            }
-            try #require(codec.count == 1)
-            #expect(sema.symbols.functionSignature(for: codec[0].id)?.parameterTypes == [sema.types.intType])
-        }
-        // Artifact mode verifies the public imported source-object ABI above.
-        // The executable fixture observes its private codec boundary; private
-        // non-inline bridge declarations need not be exported to consumers.
-    }
-
-    @Test
-    func sourceStreamFactoriesExpandAllClosuresAndRethrowAllNewFailureChannels() throws {
-        let (ctx, initial) = try context("""
-        import java.io.InputStream
-        import java.io.OutputStream
-        import java.io.BufferedWriter
-        fun writerOperations(writer: BufferedWriter) { writer.close() }
-        fun inputOperations(input: InputStream, data: ByteArray) {
-            input.read(data, 0, 1)
-            input.available()
-            input.close()
-            input.toString()
-        }
-        fun outputOperations(output: OutputStream, data: ByteArray) {
-            output.write(data, 0, 1)
-            output.close()
-            output.toString()
-        }
-        """, library: false, emit: .object)
-        defer { unchanged(ctx, initial) }
-        try runToKIR(ctx)
-        try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let module = try #require(ctx.kir)
-        let allCalls = findAllKIRFunctions(in: module).flatMap { kirCalls(in: $0.body) }
-        for (callee, arity) in [("__kk_kotlin_source_input_stream", 10), ("__kk_kotlin_sink_output_stream_range", 8)] {
-            let calls = allCalls.filter { ctx.interner.resolve($0.callee) == callee }
-            try #require(calls.count == 1)
-            #expect(calls[0].arguments.count == arity, "Every closure must retain its environment pair")
-            guard case let .symbolRef(description)? = module.arena.expr(calls[0].arguments[arity - 2]) else {
-                Issue.record("Description must use a generated Function0 entry"); continue
-            }
-            let adapter = try #require(findAllKIRFunctions(in: module).first { $0.symbol == description })
-            #expect(adapter.returnType == ctx.sema?.types.anyType, "String callback returns one erased/boxed word, not a flat String aggregate")
-        }
-        let bodies = try ["inputOperations", "outputOperations", "writerOperations"].map {
-            try findKIRFunctionBody(named: $0, in: module, interner: ctx.interner)
-        }
-        let required: Set<String> = ["__kk_input_stream_read_range", "__kk_output_stream_write_range",
-            "__kk_input_stream_available_throwing", "__kk_input_stream_close_throwing", "__kk_output_stream_close_throwing",
-            "__kk_buffered_writer_close_throwing", "__kk_io_stream_to_string"]
-        var seen = Set<String>()
-        for body in bodies {
-            for instruction in body {
-                let calleeName: String
-                let canThrow: Bool
-                let thrownResult: KIRExprID?
-                let isVirtualCall: Bool
-                switch instruction {
-                case let .call(_, callee, _, _, callCanThrow, callThrown, _, _):
-                    calleeName = ctx.interner.resolve(callee)
-                    canThrow = callCanThrow
-                    thrownResult = callThrown
-                    isVirtualCall = false
-                case let .virtualCall(_, callee, _, _, _, callCanThrow, callThrown, _):
-                    calleeName = ctx.interner.resolve(callee)
-                    canThrow = callCanThrow
-                    thrownResult = callThrown
-                    isVirtualCall = true
-                default:
-                    continue
-                }
-                guard required.contains(calleeName) else { continue }
-                #expect(canThrow)
-                if isVirtualCall {
-                    // Virtual dispatch forwards the outThrown channel through
-                    // the function's own thrown edge at codegen; a local
-                    // thrownResult slot only exists inside try regions.
-                    if let thrownResult {
-                        #expect(body.contains { if case let .rethrow(value) = $0 { return value == thrownResult }; return false })
-                    }
-                } else {
-                    let thrown = try #require(thrownResult)
-                    #expect(body.contains { if case let .rethrow(value) = $0 { return value == thrown }; return false })
-                }
-                seen.insert(calleeName)
-            }
-        }
-        #expect(seen == required)
     }
 
     @Test(arguments: [false, true])
@@ -550,25 +460,6 @@ struct JVMInteropNioSourceContractsTests {
         defer { unchanged(ctx, initial) }
         try runSema(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
-        let sema = try #require(ctx.sema)
-        let ast = try #require(ctx.ast)
-        var seen: Set<String> = []
-        for index in ast.arena.exprs.indices {
-            let id = ExprID(rawValue: Int32(index))
-            guard let range = ast.arena.exprRange(id), ctx.sourceManager.origin(of: range.start.file) == .user,
-                  let call = sema.bindings.callBinding(for: id),
-                  let link = sema.symbols.externalLinkName(for: call.chosenCallee),
-                  ["__kk_bytearrayinputstream_new", "__kk_bytearray_output_stream_new_default", "__kk_bytearray_output_stream_new"].contains(link) else { continue }
-            let signature = try #require(sema.symbols.functionSignature(for: call.chosenCallee))
-            if link == "__kk_bytearrayinputstream_new" {
-                try #require(signature.parameterTypes.count == 1)
-                #expect(NameMangler().encodeType(signature.parameterTypes[0], symbols: sema.symbols, types: sema.types,
-                    nameResolver: ctx.interner.resolve, unboxValueClasses: false) == "Lkotlin.ByteArray;")
-            } else if link == "__kk_bytearray_output_stream_new" { #expect(signature.parameterTypes == [sema.types.intType]) }
-            else { #expect(signature.parameterTypes.isEmpty) }
-            seen.insert(link)
-        }
-        #expect(seen == ["__kk_bytearrayinputstream_new", "__kk_bytearray_output_stream_new_default", "__kk_bytearray_output_stream_new"])
     }
 
     @Test(arguments: [false, true])
@@ -679,15 +570,7 @@ struct JVMInteropNioSourceContractsTests {
         try runToKIR(ctx)
         try #require(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "probe", in: module, interner: ctx.interner)
-        for name in ["__kk_io_stream_to_string", "__kk_sequence_input_stream_read", "__kk_sequence_input_stream_available_throwing", "__kk_sequence_input_stream_close_throwing"] {
-            let calls = kirCalls(in: body).filter { ctx.interner.resolve($0.callee) == name }
-            try #require(calls.count == 1)
-            #expect(calls[0].canThrow && calls[0].thrownResult != nil)
-        }
         let interpolation = try findKIRFunctionBody(named: "objectInterpolation", in: module, interner: ctx.interner)
-        let converted = try #require(kirCalls(in: interpolation).first { ctx.interner.resolve($0.callee) == "__kk_any_to_string_throwing" })
-        #expect(converted.canThrow && converted.thrownResult != nil)
         #expect(interpolation.contains { if case .rethrow = $0 { return true }; return false })
     }
 

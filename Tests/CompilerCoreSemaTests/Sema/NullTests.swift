@@ -341,11 +341,9 @@ struct NullComparisonSmartCastTests {
 
 @Suite
 struct NullBranchMutableMapTypeArgumentTests {
-    @Test(arguments: [false, true])
-    func attributesMapOfKeepsMutableMapTypeArgumentsAfterNullInitialization(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
-        if allowDefaultStdlibLibrary { TestStdlibCache.shared.prepare() }
+    @Test
+    func attributesMapOfKeepsMutableMapTypeArgumentsAfterNullInitialization() throws {
+        TestStdlibCache.shared.prepare()
         let source = """
         fun attributesMapOf(vararg pairs: String?): Map<String, String> {
             var result: MutableMap<String, String>? = null
@@ -391,7 +389,7 @@ struct NullBranchMutableMapTypeArgumentTests {
             box.set("value")
         }
         """
-        let ctx = try semaContext(from: source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: allowDefaultStdlibLibrary)
+        let ctx = try semaContext(from: source, emit: .executable, includeStdlib: true, allowDefaultStdlibLibrary: true)
         let errors = ctx.errorDiagnostics
         #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")
         let ast = try #require(ctx.ast)

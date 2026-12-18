@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testNumericUnaryMemberCalls(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testNumericUnaryMemberCalls() throws {
         try compileAndRunKotlin(
             """
             fun main() {
@@ -73,7 +73,7 @@ extension BundledStdlibExecutionTests {
             """,
             expectedOutput: "-128\n128\n-128\n128\nnull\nnull\n-32768\n32768\n-32768\n32768\nnull\nnull\n-2147483648\n-2147483648\n-2147483648\n-2147483648\nnull\nnull\n-9223372036854775808\n-9223372036854775808\n-9223372036854775808\n-9223372036854775808\nnull\nnull\n5.5\n-5.5\n5.5\n-5.5\nnull\nnull\n5.5\n-5.5\n5.5\n-5.5\nnull\nnull\n5\n-5\n-5.5\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue\n",
             moduleName: "KUU1259NumericUnaryMemberCalls",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

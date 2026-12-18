@@ -246,18 +246,20 @@ import Testing
         try runLowering(module: module, interner: interner, moduleName: "ABIBoxVirtual", sema: sema)
 
         let lowered = try findKIRFunction(named: "main", in: module, interner: interner)
-        let callees = lowered.body.compactMap { instruction -> String? in
-            switch instruction {
-            case let .call(_, callee, _, _, _, _, _, _):
-                return interner.resolve(callee)
-            case let .virtualCall(_, callee, _, _, _, _, _, _):
-                return "vc:" + interner.resolve(callee)
-            default:
-                return nil
+        let boxedArguments = try #require(lowered.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .virtualCall(_, callee, receiver, arguments, _, _, _, _) = instruction,
+                  callee == targetName, receiver == receiverExpr else { return nil }
+            return arguments
+        }.first)
+        #expect(boxedArguments.count == 1)
+        let boxed = try #require(boxedArguments.first)
+        #expect(boxed != argExpr)
+        #expect(lowered.body.contains {
+            if case let .call(_, _, arguments, output, _, _, _, _) = $0 {
+                return arguments.contains(argExpr) && output == boxed
             }
-        }
-        #expect(callees.contains(LoweringTestRuntime.name("box_int_static")), "Expected kk_box_int_static call for Int -> Any? boxing in virtualCall arg, got: \(callees)")
-        #expect(callees.contains("vc:virtualAcceptAny"), "Expected virtualCall to remain after lowering, got: \(callees)")
+            return false
+        })
     }
 }
 

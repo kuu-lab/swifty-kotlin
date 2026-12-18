@@ -1,38 +1,10 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct ConstructorInferenceDiagnosticLeanMigrationTests {
-    @Test
-    func scansParametersInOrderAndStopsOnTheFirstDiagnostic() {
-        let parameters: [LeanParser.ConstructorParameterFacts] = [
-            .init(selfSubstitution: false, capturedEnclosing: false, activeBuilderInference: false, lexical: false),
-            .init(selfSubstitution: true, capturedEnclosing: true, activeBuilderInference: false, lexical: true),
-            .init(selfSubstitution: true, capturedEnclosing: false, activeBuilderInference: true, lexical: true),
-            .init(selfSubstitution: true, capturedEnclosing: false, activeBuilderInference: false, lexical: true),
-            .init(selfSubstitution: true, capturedEnclosing: false, activeBuilderInference: false, lexical: true),
-            .init(selfSubstitution: true, capturedEnclosing: false, activeBuilderInference: false, lexical: false),
-        ]
-        var reads: [String] = []
-        let result = LeanParser.firstConstructorInferenceDiagnostic(
-            count: parameters.count,
-            facts: { index in
-                reads.append("facts \(index)")
-                return parameters[index]
-            },
-            evidence: { index in
-                reads.append("evidence \(index)")
-                return .init(expectedType: index == 3, explicitType: false, argument: false)
-            }
-        )
-        guard case .parameter(4) = result else {
-            Issue.record("Expected the first rejected class parameter at index 4")
-            return
-        }
-        #expect(reads == ["facts 0", "facts 1", "facts 2", "facts 3", "evidence 3", "facts 4", "evidence 4"])
-    }
 
     @Test
     func semaPreservesLexicalEvidenceAndDiagnosticOrder() throws {

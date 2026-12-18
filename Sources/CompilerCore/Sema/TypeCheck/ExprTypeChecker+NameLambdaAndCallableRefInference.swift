@@ -596,7 +596,6 @@ extension ExprTypeChecker {
         emitDiagnosticOnFailure: Bool = true,
         sawUnsafeMember: inout Bool
     ) -> TypeID? {
-        let knownNames = KnownCompilerNames(interner: interner)
         let resolvedName = interner.resolve(name)
         let receiverIsNullable = sema.types.nullability(of: receiverType) == .nullable
         let nonNullReceiver = sema.types.makeNonNullable(receiverType)
@@ -606,14 +605,6 @@ extension ExprTypeChecker {
         }
         if nonNullReceiver == sema.types.charType, resolvedName == "code" {
             implicitMemberType = sema.types.intType
-        }
-        if implicitMemberType == nil, name == knownNames.size || name == knownNames.isEmpty,
-           let (_, symbol) = resolveClassTypeSymbol(nonNullReceiver, sema: sema),
-           knownNames.collectionKind(of: symbol) != nil
-        {
-            implicitMemberType = name == knownNames.size
-                ? sema.types.intType
-                : sema.types.make(.primitive(.boolean, .nonNull))
         }
         if implicitMemberType == nil,
            var result = driver.helpers.lookupMemberProperty(named: name, receiverType: nonNullReceiver, sema: sema),

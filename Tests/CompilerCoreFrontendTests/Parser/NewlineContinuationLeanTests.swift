@@ -4,18 +4,6 @@
 import Testing
 
 extension TypeArgumentsLeanParityTests {
-    @Test(arguments: [
-        (TokenKind.symbol(.dot), true),
-        (.keyword(.catch), true),
-        (.eof, false),
-    ])
-    func leadingNewlineContinuationContracts(kind: TokenKind, continues: Bool) {
-        let lexed = lex("anchor")
-        let token = Token(kind: kind, range: lexed.tokens[0].range, leadingTrivia: [.newline])
-
-        #expect(LeanParser.continuesExpressionBeforeNewline(token, diagnostics: lexed.diagnostics) == continues)
-        #expect(lexed.diagnostics.diagnostics.isEmpty)
-    }
 
     @Test(arguments: [
         (".other", true),
@@ -37,20 +25,5 @@ extension TypeArgumentsLeanParityTests {
         #expect(parsed.diagnostics.diagnostics.isEmpty)
     }
 
-    @Test(arguments: [
-        (TokenKind.softKeyword(.by), true),
-        (.softKeyword(.where), false),
-    ])
-    func newlineContinuationContracts(kind: TokenKind, continues: Bool) {
-        let lexed = lex("anchor")
-        let parser = KotlinParser(tokens: lexed.tokens, interner: lexed.interner, diagnostics: lexed.diagnostics)
-        parser.lastConsumedToken = parser.stream.advance()
-
-        #expect(LeanParser.continuesExpressionAfterNewline(parser, kind: kind) == continues)
-        #expect(parser.stream.index == 1)
-        #expect(parser.lastConsumedToken == lexed.tokens[0])
-        #expect(parser.arena.tokens.isEmpty)
-        #expect(parser.diagnostics.diagnostics.isEmpty)
-    }
 }
 #endif

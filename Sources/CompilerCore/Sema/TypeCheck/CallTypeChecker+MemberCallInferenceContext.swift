@@ -499,17 +499,6 @@ extension CallTypeChecker {
         let (vis, _) = request.ctx.filterByVisibility(fqnCandidates, usageRange: request.range)
         guard !vis.isEmpty else { return nil }
 
-        if request.sema.requiresResolvedLibraryCalls,
-           receiverPath == KnownCompilerNames(interner: request.interner).kotlinSequencesPackage,
-           ["sequence", "iterator"].contains(request.interner.resolve(request.calleeName)),
-           vis.contains(where: { candidate in
-               request.ctx.cachedSymbol(candidate)?.declSite.map { driver.sourceManager?.origin(of: $0.start.file) == .residualStdlib } == true
-           }),
-           let builder = inferSequenceBuilderCall(request.id, args: request.args, range: request.range, ctx: request.ctx, locals: &locals, expectedType: request.expectedType, explicitTypeArgs: request.explicitTypeArgs, calleeName: request.calleeName, jvmBuilderName: request.calleeName)
-               ?? inferIteratorBuilderCall(request.id, args: request.args, range: request.range, ctx: request.ctx, locals: &locals, expectedType: request.expectedType, explicitTypeArgs: request.explicitTypeArgs, calleeName: request.calleeName, jvmBuilderName: request.calleeName) {
-            request.sema.bindings.markFQNTopLevelCallExpr(request.id)
-            return builder
-        }
         if let builderResult = inferReceiverBuilderCall(
             request.id, calleeName: request.calleeName, args: request.args, range: request.range,
             ctx: request.ctx, locals: &locals, expectedType: request.expectedType,

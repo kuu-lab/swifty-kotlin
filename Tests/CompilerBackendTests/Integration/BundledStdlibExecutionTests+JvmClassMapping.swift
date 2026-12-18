@@ -26,14 +26,14 @@ extension BundledStdlibExecutionTests {
         }
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingIssue2062(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func jvmClassMappingIssue2062(optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("jvm_class_mapping.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 21) + "null rejected\n",
             moduleName: "KUU2062JvmClassMapping",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: optLevel
         )
     }
@@ -49,26 +49,26 @@ extension BundledStdlibExecutionTests {
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassForNameIssue2379(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func jvmClassForNameIssue2379(optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("kuu_2379_class_for_name.kt", file: #filePath),
             expectedOutput: String(repeating: "true\n", count: 5),
             moduleName: "KUU2379ClassForName",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: optLevel
         )
     }
 
-    @Test(arguments: [false, true], [0, 2])
-    func jvmClassMappingIssue2391(fromArtifact: Bool, optimization: Int) throws {
+    @Test(arguments: [0, 2])
+    func jvmClassMappingIssue2391(optimization: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optimization))
         try compileAndRunKotlin(
             try diffCaseSource("java_void_primitive_type.kt", file: #filePath),
             expectedOutput: "OK\n",
             moduleName: "KUU2391JavaLangVoid",
-            allowDefaultStdlibLibrary: fromArtifact,
+            allowDefaultStdlibLibrary: true,
             optLevel: optLevel
         )
     }

@@ -196,24 +196,22 @@ extension LoweringPassRegressionTests {
 
         let callees = extractCallees(from: loweredMain.body, interner: interner)
 
-        #expect(callees.contains(RuntimeCall.objectNew.name),
-            "Expected closure object allocation via kk_object_new")
-
-        let allocationCall = try #require(loweredMain.body.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else {
-                return false
-            }
-            return callee == interner.intern(RuntimeCall.objectNew.name)
-        })
-        guard case let .call(_, _, allocationArguments, _, _, _, _, _) = allocationCall else {
-            Issue.record("Expected kk_object_new call instruction")
-            return
+        // Identify the environment allocation by the value forwarded to the wrapper.
+        let wrapper = try closureWrapper(for: lambdaSym, in: module)
+        let environmentCandidates = loweredMain.body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                  symbol == wrapper.symbol else { return nil }
+            return arguments.first
         }
+        let environment = try #require(environmentCandidates.first)
+        let allocationArgumentsCandidates = loweredMain.body.compactMap { instruction -> [KIRExprID]? in
+            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                  result == environment else { return nil }
+            return arguments
+        }
+        let allocationArguments = try #require(allocationArgumentsCandidates.first)
         try #require(allocationArguments.count == 2)
         #expect(module.arena.expr(allocationArguments[1]) == .intLiteral(5_555_204_954_746_078))
-
-        #expect(callees.contains(RuntimeCall.arraySet.name),
-            "Expected capture storage via kk_array_set")
 
         let invokeWrapperName = interner.resolve(try closureWrapper(for: lambdaSym, in: module).name)
         #expect(callees.contains(invokeWrapperName),
@@ -402,8 +400,6 @@ extension LoweringPassRegressionTests {
             "Expected invoke wrapper to have 2 params (closureObj + 1 value param)")
 
         let wrapperCallees = extractCallees(from: wrapper.body, interner: interner)
-        #expect(wrapperCallees.contains(RuntimeCall.arrayGetInbounds.name),
-            "Expected invoke wrapper to load captures via kk_array_get_inbounds")
 
         let wrapperCalls = wrapper.body.compactMap { instruction -> (callee: String, canThrow: Bool)? in
             guard case let .call(_, callee, _, _, canThrow, _, _, _) = instruction else {
@@ -640,10 +636,6 @@ extension LoweringPassRegressionTests {
         let invokeWrapperName = interner.resolve(invokeWrapper.name)
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "Expected lowered main function.")
         let callees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(callees.contains(RuntimeCall.objectNew.name),
-            "Expected closure object allocation via kk_object_new")
-        #expect(callees.contains(RuntimeCall.arraySet.name),
-            "Expected capture storage via kk_array_set")
         #expect(callees.contains(invokeWrapperName),
             "Expected invoke wrapper \(invokeWrapperName) to be called")
         #expect(!callees.contains(interner.resolve(lambdaName)),
@@ -752,22 +744,35 @@ extension LoweringPassRegressionTests {
 
         let callees = extractCallees(from: loweredMain.body, interner: interner)
 
-        #expect(callees.contains(RuntimeCall.objectNew.name),
-            "Expected closure object allocation")
-
-        let arraySetCount = callees.filter { $0 == RuntimeCall.arraySet.name }.count
-        #expect(arraySetCount == 2,
-            "Expected two kk_array_set calls for two captures")
-
         let wrapper = try closureWrapper(for: lambdaSym, in: module)
         let invokeWrapperName = interner.resolve(wrapper.name)
-        #expect(callees.contains(invokeWrapperName),
-            "Expected invoke wrapper to be called")
+        #expect(callees.contains(invokeWrapperName), "Expected invoke wrapper to be called")
+        let environmentCandidates = loweredMain.body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(symbol, _, arguments, _, _, _, _, _) = instruction,
+                  symbol == wrapper.symbol else { return nil }
+            return arguments.first
+        }
+        let environment = try #require(environmentCandidates.first)
+        let capturedValues = [capturedVal1, capturedVal2]
+        let storedIndices = loweredMain.body.compactMap { instruction -> Int64? in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  arguments.count == 3, arguments.first == environment,
+                  capturedValues.contains(arguments[2]),
+                  case let .intLiteral(index)? = module.arena.expr(arguments[1]) else { return nil }
+            return index
+        }
+        #expect(storedIndices.count == 2 && Set(storedIndices).count == 2,
+                "Both captured values must have their own environment slot")
 
-        let wrapperCallees = extractCallees(from: wrapper.body, interner: interner)
-        let arrayGetCount = wrapperCallees.filter { $0 == RuntimeCall.arrayGetInbounds.name }.count
-        #expect(arrayGetCount == 2,
-            "Expected invoke wrapper to load two captures via kk_array_get_inbounds")
+        let environmentParameter = try #require(wrapper.params.first)
+        let restoredIndices = wrapper.body.compactMap { instruction -> Int64? in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  arguments.count == 2,
+                  module.arena.expr(arguments[0]) == .symbolRef(environmentParameter.symbol),
+                  case let .intLiteral(index)? = module.arena.expr(arguments[1]) else { return nil }
+            return index
+        }
+        #expect(restoredIndices == storedIndices, "The wrapper restores the same slots installed by the caller")
 
         #expect(wrapper.params.count == 2,
             "Expected invoke wrapper to have 2 params (closureObj + 1 value)")

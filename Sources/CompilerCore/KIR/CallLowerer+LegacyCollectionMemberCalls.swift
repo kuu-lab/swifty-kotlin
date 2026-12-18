@@ -120,6 +120,7 @@ extension CallLowerer {
         receiverExpr: ExprID,
         calleeNameStr: String,
         args: [CallArgument],
+        chosenCallee: SymbolID?,
         sema: SemaModule,
         arena: KIRArena,
         interner: StringInterner,
@@ -149,7 +150,12 @@ extension CallLowerer {
             case "firstNotNullOf":
                 "__kk_iterable_firstNotNullOf"
             case "firstNotNullOfOrNull":
-                "__kk_iterable_firstNotNullOfOrNull"
+                if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                   !sema.symbols.isSyntheticStubSymbol(chosenCallee) {
+                    nil
+                } else {
+                    "__kk_iterable_firstNotNullOfOrNull"
+                }
             default:
                 nil
             }
@@ -374,6 +380,11 @@ extension CallLowerer {
                         canThrow: true
                     )
                 case "windowed" where !hasHOFLambdaArg && (1...3).contains(args.count):
+                    if let chosenCallee, sema.symbols.isSourceBackedSymbol(chosenCallee),
+                       !sema.symbols.isSyntheticStubSymbol(chosenCallee),
+                       sema.symbols.functionSignature(for: chosenCallee)?.parameterTypes.count == 3 {
+                        return nil
+                    }
                     guard let windowedArguments = windowedRuntimeValueArguments(valueArgumentCount: args.count) else {
                         break
                     }
