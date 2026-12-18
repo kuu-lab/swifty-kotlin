@@ -881,16 +881,13 @@ extension KotlinParser {
             let token = stream.peek(count)
             if token.kind == .eof { break }
             var word = doBodyScanClassBits(of: token.kind)
-            let labelStart = LeanParser.isLabelStart(self, atOffset: count)
-            let stops = !labelStart && LeanParser.shouldStopStatementBefore(
-                token,
-                inBlock: true,
-                hasLeadingNewline: hasLeadingNewline(token),
-                diagnostics: diagnostics
-            )
-            if stops { word |= 32 }
-            if hasLeadingNewline(token) { word |= 64 }
-            if LeanParser.shouldSplitStatementOnNewline(token, diagnostics: diagnostics) { word |= 128 }
+            let leadingNewline = hasLeadingNewline(token)
+            guard let facts = LeanParser.doBodyTokenFacts(
+                token, next: stream.peek(count + 1), hasLeadingNewline: leadingNewline
+            ) else { return nil }
+            if facts.stops { word |= 32 }
+            if leadingNewline { word |= 64 }
+            if facts.splits { word |= 128 }
             input.append(UInt64(word))
             count += 1
             if count == window {

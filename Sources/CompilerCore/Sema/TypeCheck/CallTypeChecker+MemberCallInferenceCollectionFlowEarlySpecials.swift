@@ -328,6 +328,17 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
             let iterableSymbol = sema.symbols.lookupNominal(
                 fqName: knownNames.kotlinCollectionsIterableFQName
             )
+            if driver.helpers.iterableSupertypeElementType(
+                for: nonNullOtherType,
+                sema: sema,
+                interner: interner
+            ) != nil {
+                // The source overloads distinguish Iterable<R> from Array<R>.
+                // Let ordinary resolution apply the lifted argument constraint
+                // instead of binding a same-arity declaration by name.
+                didReturnNil = true
+                return nil
+            }
             let otherMatchesBundledShape = nonNullOtherType == sema.types.anyType
                 || checker.typeContainsErrorType(nonNullOtherType, sema: sema)
                 || driver.helpers.allNominalSymbols(
@@ -369,17 +380,7 @@ extension CallTypeChecker.MemberCallCollectionFlowContext {
                     return nil
                 }
             }
-            let otherElementType: TypeID
-            if case let .classType(otherClassType) = sema.types.kind(of: sema.types.makeNonNullable(otherType)),
-               let firstArg = otherClassType.args.first
-            {
-                otherElementType = switch firstArg {
-                case let .invariant(t), let .out(t), let .in(t): t
-                case .star: sema.types.anyType
-                }
-            } else {
-                otherElementType = sema.types.anyType
-            }
+            let otherElementType = checker.collectionArgumentElementType(otherType, sema: sema, interner: interner)
 
             let resultElementType: TypeID
             let sourceTypeArguments: [TypeID]

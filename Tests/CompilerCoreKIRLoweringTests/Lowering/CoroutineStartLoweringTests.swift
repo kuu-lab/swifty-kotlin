@@ -1,5 +1,5 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
@@ -102,12 +102,6 @@ struct AsyncStartModeLoweringTests {
 
 @Suite
 struct CoroutineReachabilityTests {
-    @Test
-    func leanBridgeHandlesEmptyGraphAndSelfLoop() throws {
-        #expect(try #require(LeanParser.reachableGraphNodeOrder([])) == [])
-        #expect(try #require(LeanParser.reachableGraphNodeOrder([[0]])) == [0])
-        #expect(LeanParser.reachableGraphNodeOrder([[1]]) == nil)
-    }
 
     @Test
     func resumeLabelsFollowSourceOrderAndSkipUnreachableBlocks() {

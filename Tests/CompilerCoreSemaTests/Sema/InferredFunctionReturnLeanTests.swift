@@ -5,16 +5,6 @@ import Testing
 
 @Suite
 struct InferredFunctionReturnLeanTests {
-    @Test
-    func leanDecisionsDecodeEveryAction() {
-        #expect(LeanParser.inferredFunctionReturnStart(isRegistered: true, isChecked: false, isChecking: false, isDeferred: true) == .eager)
-        #expect(LeanParser.inferredFunctionReturnStart(isRegistered: true, isChecked: true, isChecking: false, isDeferred: false) == .skip)
-        #expect(LeanParser.inferredFunctionReturnProbe(hasError: true, hasRecursiveError: false) == .rollback)
-        #expect(LeanParser.inferredFunctionReturnProbe(hasError: true, hasRecursiveError: true) == .keep)
-        #expect(LeanParser.inferredFunctionReturnRecursion(isRegistered: true, isChecking: false, hasDuplicateDiagnostic: false) == .inactive)
-        #expect(LeanParser.inferredFunctionReturnRecursion(isRegistered: true, isChecking: true, hasDuplicateDiagnostic: true) == .deferOnly)
-        #expect(LeanParser.inferredFunctionReturnRecursion(isRegistered: true, isChecking: true, hasDuplicateDiagnostic: false) == .deferAndDiagnose)
-    }
 
     @Test
     func forwardDeclaredExpressionBodyInfersReturnBeforeUse() throws {

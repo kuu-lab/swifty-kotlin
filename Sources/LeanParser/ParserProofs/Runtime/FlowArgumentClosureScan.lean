@@ -5,7 +5,7 @@ producer-input count and ids, followed by per-node container-write counts and
 ids. Both edge families point backwards from a value to the values that may
 have produced it. Invalid encodings yield valid = 0.
 -/
-import ParserProofs.FlowArgumentClosure
+import ParserProofs.FlowArgumentToCollect
 
 namespace ParserProofs.Runtime.FlowArgumentClosureScan
 

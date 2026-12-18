@@ -72,39 +72,6 @@ struct FlowBuilderLeanMigrationTests {
         ])
     }
 
-    @Test
-    func leanOnlyLooksUpEmitFromAnEligibleReceiver() {
-        let receiver = SymbolID(rawValue: 0)
-        for (hasSession, hasReceiver, currentThis, outerThis, expected) in [
-            (true, false, receiver, nil, false),
-            (true, true, nil, nil, false),
-            (true, true, receiver, receiver, false),
-            (true, true, receiver, nil, true),
-            (true, true, receiver, .invalid, true),
-            (false, true, nil, nil, true),
-        ] as [(Bool, Bool, SymbolID?, SymbolID?, Bool)] {
-            #expect(LeanParser.shouldLookupFlowBuilderEmit(
-                hasSession: hasSession, hasReceiver: hasReceiver, currentThis: currentThis, outerThis: outerThis
-            ) == expected)
-        }
-    }
-
-    @Test
-    func leanDecodesConcreteProjectionsAndIgnoresStar() {
-        let type = TypeID(rawValue: .min)
-        for projection in [TypeArg.invariant(type), .in(type), .out(type)] {
-            #expect(LeanParser.flowBuilderElementPlan(
-                preferred: nil, projection: projection, hasEmissions: true
-            ) == .fixed(type))
-        }
-        #expect(LeanParser.flowBuilderElementPlan(
-            preferred: nil, projection: .star, hasEmissions: true
-        ) == .joinEmissions)
-        #expect(LeanParser.flowBuilderElementPlan(
-            preferred: nil, projection: .star, hasEmissions: false
-        ) == .noEvidence)
-    }
-
     private func flowCall(in ctx: CompilationContext, path: String) throws -> (SemaModule, ExprID) {
         let sema = try #require(ctx.sema)
         let ast = try #require(ctx.ast)

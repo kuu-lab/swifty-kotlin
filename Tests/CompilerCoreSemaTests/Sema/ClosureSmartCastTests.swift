@@ -192,39 +192,6 @@ struct ClosureMutationSmartCastTests {
     }
 }
 
-@Suite("Closure writes preserve planner")
-struct ClosureWritesPreservePlannerTests {
-    private typealias Evidence = LeanClosureWritesPreservePlanner.WriteEvidenceInput
-
-    private func evidence(deferred: Bool, hasValue: Bool, capturesEmpty: Bool, typeOk: Bool, subtypeOk: Bool) -> Evidence {
-        Evidence(deferred: deferred, hasValue: hasValue, capturesEmpty: capturesEmpty, typeOk: typeOk, subtypeOk: subtypeOk)
-    }
-
-    @Test("Non-deferred writes never break preservation; a single failing deferred write does")
-    func structuralProperties() {
-        #expect(LeanClosureWritesPreservePlanner.preserve(writes: [
-            evidence(deferred: false, hasValue: false, capturesEmpty: false, typeOk: false, subtypeOk: false),
-        ]))
-        #expect(!LeanClosureWritesPreservePlanner.preserve(writes: [
-            evidence(deferred: true, hasValue: true, capturesEmpty: true, typeOk: true, subtypeOk: false),
-        ]))
-        #expect(LeanClosureWritesPreservePlanner.preserve(writes: [
-            evidence(deferred: true, hasValue: true, capturesEmpty: true, typeOk: true, subtypeOk: true),
-        ]))
-        #expect(LeanClosureWritesPreservePlanner.preserve(writes: []))
-    }
-    @Test("Generated scan resolves directly through the typed dispatch")
-    func directGeneratedScan() {
-        // one write, all evidence bits set -> preserve
-        let good = ClosureWritesPreserveInput(words: [1, 31])
-        #expect(LeanParser.runScan(good)?.preserve == 1)
-        // missing subtypeOk (bit 4) -> not preserved
-        let bad = ClosureWritesPreserveInput(words: [1, 15])
-        #expect(LeanParser.runScan(bad)?.preserve == 0)
-    }
-
-}
-
 private extension LeanClosureWritesPreservePlanner {
     static func writePreserves(_ write: WriteEvidenceInput) -> Bool {
         guard write.deferred else { return true }

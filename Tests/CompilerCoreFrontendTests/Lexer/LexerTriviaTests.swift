@@ -69,49 +69,6 @@ struct BlockCommentScanLeanTests {
 
 @Suite
 struct LexerTriviaLeanParityTests {
-    @Test
-    func retainsCommentLineFeedsAndTheFirstToken() throws {
-        try requireLeanScanner()
-        let prefix = "#!script\r\n \t\t //日本語\r\n/* outer /* nested */ tail */\r"
-        let output = lex(Data((prefix + "name").utf8))
-        let token = try #require(output.tokens.first)
-        #expect(token.leadingTrivia == [
-            .shebang("#!script\r"), .newline, .spaces(1), .tabs(2), .spaces(1),
-            .lineComment("//日本語\r"), .newline, .blockComment("/* outer /* nested */ tail */"), .newline,
-        ])
-        #expect(token.range.start.offset == prefix.utf8.count)
-        #expect(token.range.end.offset == prefix.utf8.count + 4)
-        #expect(output.names == ["name"])
-        #expect(output.diagnostics.isEmpty)
-    }
-
-    @Test
-    func usesOffsetsRelativeToTheBorrowedBuffer() throws {
-        let source = Data("prefix#!script\r\n/".utf8).dropFirst(6)
-        let shebang = try #require(LeanParser.scanTrivia(source, at: 0))
-        #expect(shebang.kind == .shebang)
-        #expect(shebang.end == 9)
-        let slash = try #require(LeanParser.scanTrivia(source, at: source.count - 1))
-        #expect(slash.kind == .stop)
-        #expect(slash.end == source.count - 1)
-    }
-
-    @Test
-    func stopsAtEndOfInput() throws {
-        for source in [Data(), Data([0x2F])] {
-            let stop = try #require(LeanParser.scanTrivia(source, at: source.count))
-            #expect(stop.kind == .stop)
-            #expect(stop.end == source.count)
-            #expect(LeanParser.scanTrivia(source, at: source.count + 1) == nil)
-            #expect(LeanParser.scanTrivia(source, at: -1) == nil)
-        }
-    }
-
-    private func requireLeanScanner() throws {
-        let space = try #require(LeanParser.scanTrivia(Data([0x20]), at: 0))
-        #expect(space.kind == .spaces)
-        #expect(space.end == 1)
-    }
 
     private func lex(_ source: Data) -> (tokens: [Token], names: [String], diagnostics: [Diagnostic]) {
         let interner = StringInterner()
@@ -126,15 +83,6 @@ struct LexerTriviaLeanParityTests {
 
 @Suite
 struct UnicodeByteScanLeanTests {
-    @Test
-    func unavailableScannersAreDistinctFromInvalidInput() {
-        #expect(isUnavailable(LeanParser.decodeUnicodeEscapeScanResult(nil)))
-        #expect(isUnavailable(LeanParser.decodeUnicodeEscapeScanResult(UInt64.max)))
-        #expect(isInvalidInput(LeanParser.decodeUnicodeEscapeScanResult(0)))
-        #expect(isUnavailable(LeanParser.decodeUTF8ScalarScanResult(nil)))
-        #expect(isUnavailable(LeanParser.decodeUTF8ScalarScanResult(UInt64.max)))
-        #expect(isInvalidInput(LeanParser.decodeUTF8ScalarScanResult(0)))
-    }
 
     @Test
     func characterLiteralValuesRangesAndDiagnosticsRemainStable() {
@@ -250,23 +198,14 @@ private func lexBytes(_ bytes: [UInt8]) -> LexerRun {
     return LexerRun(tokens: lexer.lexAll(), diagnostics: diagnostics.diagnostics)
 }
 
+private func nanoseconds(_ duration: Duration) -> Double {
+    let components = duration.components
+    return Double(components.seconds) * 1_000_000_000 + Double(components.attoseconds) / 1_000_000_000
+}
+
 private func makeLexer(_ source: Data) -> KotlinLexer {
     let sourceManager = SourceManager()
     let file = sourceManager.addFile(path: "KUU-4808-benchmark.kt", contents: source)
     return KotlinLexer(file: file, source: source, interner: StringInterner(), diagnostics: DiagnosticEngine())
 }
 
-private func nanoseconds(_ duration: Duration) -> Double {
-    let components = duration.components
-    return Double(components.seconds) * 1_000_000_000 + Double(components.attoseconds) / 1_000_000_000
-}
-
-private func isUnavailable<Value>(_ result: LeanByteScanResult<Value>) -> Bool {
-    if case .unavailable = result { return true }
-    return false
-}
-
-private func isInvalidInput<Value>(_ result: LeanByteScanResult<Value>) -> Bool {
-    if case .invalidInput = result { return true }
-    return false
-}

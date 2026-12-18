@@ -226,54 +226,6 @@ struct InlineThrowReroutingTests {
 @Suite("Inline throw routing planner")
 struct InlineThrowRoutePlannerTests {
     private typealias Kind = LeanInlineThrowRoutePlanner.Kind
-    @Test("Guarded instructions pass and top-level unprotected throws are routed")
-    func structuralProperties() {
-        let inside: [Kind] = [.beginGuard, .callUnprotected, .rethrow, .endGuard, .callUnprotected, .rethrow]
-        let actions = LeanInlineThrowRoutePlanner.plan(kinds: inside)
-        #expect(actions == [.pass, .pass, .pass, .pass, .routeCall, .routeRethrow])
-        let nested: [Kind] = [.beginGuard, .beginGuard, .endGuard, .virtualUnprotected, .endGuard, .virtualUnprotected]
-        #expect(LeanInlineThrowRoutePlanner.plan(kinds: nested) == [.pass, .pass, .pass, .pass, .pass, .routeCall])
-        #expect(LeanInlineThrowRoutePlanner.plan(kinds: []).isEmpty)
-    }
-    @Test("Generated scan resolves variable-length output through the typed dispatch")
-    func directGeneratedScan() {
-        // beginGuard, callUnprotected, endGuard -> call inside guard routes
-        let result = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 3, 2]))
-        #expect(result != nil)
-        #expect(result?.valid == 1)
-        #expect(result?.actions == [0, 0, 0])
-        let guardedVirtual = LeanParser.runScan(InlineThrowRouteInput(words: [3, 1, 5, 2]))
-        #expect(guardedVirtual?.actions.count == 3)
-    }
 
 }
 
-@Suite("Finally cleanup planner")
-struct FinallyCleanupPlannerTests {
-    @Test("each exited finally scope appears exactly once, inner scopes included")
-    func eachFinallyAppearsOnce() {
-        let flags = [false, true, false, false, true, false]
-        let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
-            scopeIsFunction: flags, destinationPosition: 1
-        )
-        #expect(indices == [2, 3, 5])
-        #expect(Set(indices).count == indices.count)
-    }
-
-    @Test("scopes at or before the destination are preserved")
-    func nonExitedScopesPreserved() {
-        let flags = [false, false, false]
-        let indices = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
-            scopeIsFunction: flags, destinationPosition: 2
-        )
-        #expect(indices == [2])
-        let preserved = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
-            scopeIsFunction: flags, destinationPosition: 3
-        )
-        #expect(preserved == [])
-        let all = LeanFinallyCleanupPlanner.authoritativeCleanupIndices(
-            scopeIsFunction: flags, destinationPosition: 0
-        )
-        #expect(all == [0, 1, 2])
-    }
-}

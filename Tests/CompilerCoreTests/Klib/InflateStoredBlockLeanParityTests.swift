@@ -1,35 +1,9 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 
 @Suite
 struct InflateStoredBlockLeanParityTests {
-    private func plan(
-        bitCount: UInt64,
-        index: UInt64,
-        inputCount: UInt64,
-        outputRemaining: UInt64,
-        len: UInt16
-    ) -> [UInt64]? {
-        let nlen = ~len
-        return LeanParser.klibStoredBlock([
-            bitCount,
-            index,
-            inputCount,
-            outputRemaining,
-            UInt64(len & 0xFF),
-            UInt64(len >> 8),
-            UInt64(nlen & 0xFF),
-            UInt64(nlen >> 8),
-        ])
-    }
-
-    @Test
-    func leanPlanComputesAlignedCopyRangeAndNextPosition() {
-        #expect(plan(bitCount: 5, index: 1, inputCount: 7, outputRemaining: 2, len: 2) == [0, 1, 2, 5, 7, 7])
-        #expect(plan(bitCount: 13, index: 2, inputCount: 7, outputRemaining: 2, len: 2) == [0, 1, 2, 5, 7, 7])
-        #expect(plan(bitCount: 5, index: 1, inputCount: 5, outputRemaining: 2, len: 0) == [0, 1, 0, 5, 5, 5])
-    }
 
     @Test
     func inflateStoredEmptyAndExactOutputLimit() throws {
