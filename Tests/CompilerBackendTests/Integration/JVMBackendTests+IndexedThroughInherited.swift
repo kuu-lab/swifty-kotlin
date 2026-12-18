@@ -45,7 +45,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "inferredMutableCallableReferences", mode: .jvmClass)
+        try repositoryStdlibRuntimeRegression(name: "inferredMutableCallableReferences")
     }
 }
 

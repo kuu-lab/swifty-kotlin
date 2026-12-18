@@ -99,7 +99,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "nonReifiedCallableReferenceAdapters", mode: .jvmClass)
+        try repositoryStdlibRuntimeRegression(name: "nonReifiedCallableReferenceAdapters")
     }
 }
 #endif

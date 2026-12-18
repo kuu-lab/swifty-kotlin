@@ -13,7 +13,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "inheritedGenericDefaultReferenceAdapters", mode: .jvmClass)
+        try repositoryStdlibRuntimeRegression(name: "inheritedGenericDefaultReferenceAdapters")
     }
 
     @Test
@@ -24,7 +24,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmClass, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "inheritedOnlyGenericDefaultReferenceAdapters", mode: .jvmClass)
+        try repositoryStdlibRuntimeRegression(name: "inheritedOnlyGenericDefaultReferenceAdapters")
     }
 }
 
