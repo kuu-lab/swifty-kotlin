@@ -38,18 +38,18 @@ extension BundledStdlibExecutionTests {
         let executable = directory.appendingPathComponent("consumer")
         let inputs = [consumerInput.path]
         let searchPaths = library.map { [$0.directory.path] } ?? []
-        let options = CompilerOptions(
+        let consumerOptions = CompilerOptions(
             moduleName: "KUU1767SetterConsumer", inputs: inputs, outputPath: executable.path,
             emit: .executable, searchPaths: searchPaths, target: TargetTriple.hostDefault(), optLevel: optLevel,
             stdlibLibraryPath: stdlib?.directory.path, allowDefaultStdlibLibrary: false
         )
-        try #require(options.optLevel == optLevel)
-        try #require(options.inputs == inputs)
-        try #require(options.searchPaths == searchPaths)
-        try #require(options.stdlibLibraryPath == stdlib?.directory.path)
-        try #require(options.includeStdlib == false && !options.allowDefaultStdlibLibrary)
-        try #require(!options.inputs.contains(producerInput.path))
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options), context: "Separate consumer")
+        try #require(consumerOptions.optLevel == optLevel)
+        try #require(consumerOptions.inputs == inputs)
+        try #require(consumerOptions.searchPaths == searchPaths)
+        try #require(consumerOptions.stdlibLibraryPath == stdlib?.directory.path)
+        try #require(consumerOptions.includeStdlib == false && !consumerOptions.allowDefaultStdlibLibrary)
+        try #require(!consumerOptions.inputs.contains(producerInput.path))
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumerOptions), context: "Separate consumer")
         try #require(FileManager.default.isExecutableFile(atPath: executable.path))
         let executableHash = FileFingerprint.sha256Hex(try Data(contentsOf: executable))
         let execution = try CommandRunner.run(executable: executable.path, arguments: [], timeout: 10)

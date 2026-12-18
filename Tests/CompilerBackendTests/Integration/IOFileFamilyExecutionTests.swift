@@ -73,7 +73,7 @@ struct IOFileFamilyExecutionTests {
     @Test
     func systemFileSystemValueDispatch() throws {
         let stdlib = try artifact()
-        defer { stdlib?.expectUnchanged() }
+        defer { stdlib.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -111,7 +111,7 @@ struct IOFileFamilyExecutionTests {
     @Test
     func supplementalAPIAndLifecycleContracts() throws {
         let stdlib = try artifact()
-        defer { stdlib?.expectUnchanged() }
+        defer { stdlib.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
@@ -169,7 +169,7 @@ struct IOFileFamilyExecutionTests {
     @Test
     func closedRawFilesFollowTheCommonSafetyContract() throws {
         let stdlib = try artifact()
-        defer { stdlib?.expectUnchanged() }
+        defer { stdlib.expectUnchanged() }
         let sourceManifest = BundledStdlib.manifestHash()
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)

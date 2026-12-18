@@ -354,14 +354,11 @@ struct IOAppleAPIContractTests {
             mangler.encodeType(type, symbols: sema.symbols, types: sema.types,
                 nameResolver: { ctx.interner.resolve($0) }, unboxValueClasses: false)
         }
-        var records: [MetadataRecord] = []
-        if let artifact {
-            let directory = URL(fileURLWithPath: artifact, isDirectory: true)
-            let manifest = try #require(JSONSerialization.jsonObject(with:
-                Data(contentsOf: directory.appendingPathComponent("manifest.json"))) as? [String: Any])
-            try #require(manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash())
-            records = MetadataDecoder().decode(try Data(contentsOf: directory.appendingPathComponent("metadata.bin")))
-        }
+        let directory = URL(fileURLWithPath: artifact, isDirectory: true)
+        let manifest = try #require(JSONSerialization.jsonObject(with:
+            Data(contentsOf: directory.appendingPathComponent("manifest.json"))) as? [String: Any])
+        try #require(manifest["stdlibManifestHash"] as? String == BundledStdlib.manifestHash())
+        let records = MetadataDecoder().decode(try Data(contentsOf: directory.appendingPathComponent("metadata.bin")))
         for (fqName, receiver, result) in rows {
             let name = fqName.split(separator: ".").map { ctx.interner.intern(String($0)) }
             let matches = sema.symbols.lookupAll(fqName: name).compactMap { id -> SemanticSymbol? in

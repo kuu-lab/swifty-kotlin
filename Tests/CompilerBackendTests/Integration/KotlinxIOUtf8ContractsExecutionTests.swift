@@ -137,19 +137,17 @@ struct KotlinxIOUtf8ContractsExecutionTests {
         var dependencies: [String] = []
         do {
             let stdlib = try testStdlibArtifactPath()
-            if let stdlib { dependencies.append(stdlib) }
-            let before = try stdlib.map(artifactHashes)
-            if let before { try receipt(directory, "stdlib-before", ["file_sha256": before]) }
+            dependencies.append(stdlib)
+            let before = try artifactHashes(stdlib)
+            try receipt(directory, "stdlib-before", ["file_sha256": before])
             let pinned = try fixtureBytes()
             let source = try #require(String(data: pinned.source, encoding: .utf8))
             let executable = try compile(source, module: "KUU1733Utf8Contracts", emit: .executable,
                 directory: directory, level: level, stdlib: stdlib)
             try execute(executable, expectedFile: "kotlinx_io_utf8_contract_boundaries.expected", directory: directory)
-            if let stdlib {
-                let after = try artifactHashes(stdlib)
-                try receipt(directory, "stdlib-after", ["file_sha256": after])
-                try #require(after == before)
-            }
+            let after = try artifactHashes(stdlib)
+            try receipt(directory, "stdlib-after", ["file_sha256": after])
+            try #require(after == before)
             try receipt(directory, "success", ["status": "PASS", "owned_file_sha256": try fileHashes(directory)])
             try FileManager.default.removeItem(at: directory)
         } catch {

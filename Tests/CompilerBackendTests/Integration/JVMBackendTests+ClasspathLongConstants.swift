@@ -29,7 +29,7 @@ extension JVMBackendTests {
             }
             """
             let classes = root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n", mode: .jvmJar, classpath: [classes], useJarLauncher: .jvmJar == .jvmJar)
+            try assertJVMOutputInWorkspace(source, root: root, expected: "-9223372036854775808\n-9223372036854775808\n-9223372036854775807\n", mode: .jvmJar, classpath: [classes], useJarLauncher: true)
         }
     }
 }

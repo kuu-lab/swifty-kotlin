@@ -12,7 +12,7 @@ extension JVMBackendTests {
         try withWorkspace { root in
             try runM11(source, expected: expected, mode: .jvmJar, root: root)
         }
-        try repositoryStdlibRuntimeRegression(name: "defaultedVarargCallableReferenceAdapters", mode: .jvmJar)
+        try repositoryStdlibRuntimeRegression(name: "defaultedVarargCallableReferenceAdapters")
     }
 }
 #endif

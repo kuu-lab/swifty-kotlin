@@ -463,8 +463,7 @@ struct ContravariantContinuationConstraintTests {
             """
         }
         try withTemporaryFiles(contents: sources) { paths in
-            let library = nil
-            let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: library)
+            let context = makeCompilationContext(inputs: paths, includeStdlib: true, stdlibLibraryPath: nil)
             try runSema(context)
             let errors = context.errorDiagnostics
             #expect(errors.isEmpty, "\(errors.map { "\($0.code): \($0.message)" })")

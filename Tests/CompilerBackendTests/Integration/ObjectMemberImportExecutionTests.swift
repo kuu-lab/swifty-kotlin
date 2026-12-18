@@ -94,7 +94,7 @@ struct ObjectMemberImportExecutionTests {
             }
         }
         let executable = directory.appendingPathComponent("app")
-        let options = CompilerOptions(
+        let consumerOptions = CompilerOptions(
             moduleName: "ObjectMemberConsumer",
             inputs: [mainPath.path],
             outputPath: executable.path, emit: .executable,
@@ -102,7 +102,7 @@ struct ObjectMemberImportExecutionTests {
             target: TargetTriple.hostDefault(), optLevel: level,
             stdlibLibraryPath: stdlib, allowDefaultStdlibLibrary: false
         )
-        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: options))
+        try assertCompilationSucceeded(makeTestDriver().runForTesting(options: consumerOptions))
         let result = try CommandRunner.run(executable: executable.path, arguments: [], timeout: 10)
         #expect(result.exitCode == 0, "\(result.stderr)")
         #expect(result.stdout == "41\n42\n43\ntrue\nfalse\ntrue\ntrue\ntrue\n2\ndirect\n3\nalias\ntrue\n")

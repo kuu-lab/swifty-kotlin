@@ -6,7 +6,7 @@ import Testing
 extension JVMBackendTests {
     @Test
     func referenceArrayAsListUsesRepositoryStdlib() throws {
-        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList", mode: .jvmJar)
+        try repositoryStdlibRuntimeRegression(name: "referenceArrayAsList")
     }
 
     @Test

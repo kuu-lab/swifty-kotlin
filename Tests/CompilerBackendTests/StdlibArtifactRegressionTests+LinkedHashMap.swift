@@ -8,13 +8,11 @@ extension StdlibArtifactRegressionTests {
     @Test
     func testLinkedHashMapSubclassThroughSourceAndFreshArtifact() throws {
         let artifactPath = try Self.buildStdlibArtifact()
-        if let artifactPath {
-            let metadata = try Data(contentsOf: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
-            let linkedHashMap = try #require(MetadataDecoder().decode(metadata).first {
-                $0.kind == .class && $0.fqName == "kotlin.collections.LinkedHashMap"
-            })
-            #expect(linkedHashMap.isOpenClass)
-        }
+        let metadata = try Data(contentsOf: URL(fileURLWithPath: artifactPath + "/metadata.bin"))
+        let linkedHashMap = try #require(MetadataDecoder().decode(metadata).first {
+            $0.kind == .class && $0.fqName == "kotlin.collections.LinkedHashMap"
+        })
+        #expect(linkedHashMap.isOpenClass)
 
         let source = try diffCaseSource("linkedhashmap_subclass.kt", file: #filePath) + """
 

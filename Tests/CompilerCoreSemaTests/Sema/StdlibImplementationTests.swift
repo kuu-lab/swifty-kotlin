@@ -33,8 +33,7 @@ struct AbstractListOpenMemberTests {
         }
         """
         try withTemporaryFile(contents: source) { path in
-            let libraryPath = nil
-            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: libraryPath)
+            let ctx = makeCompilationContext(inputs: [path], includeStdlib: true, stdlibLibraryPath: nil)
             try runSema(ctx)
             #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
             let sema = try #require(ctx.sema)
