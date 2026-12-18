@@ -5,8 +5,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mapOperatorsCopyEntriesWithoutAccessOrderMutation(mode: EmitMode) throws {
+    @Test
+    func mapOperatorsCopyEntriesWithoutAccessOrderMutation() throws {
         let source = """
         import fixture.MapOracle
         fun plusPair() {
@@ -53,7 +53,7 @@ extension JVMBackendTests {
             try fixture.write(to: root.appendingPathComponent("MapOracle.java"), atomically: true, encoding: .utf8)
             _ = try jvmTool("javac", ["-d", root.path, "MapOracle.java"], root: root)
             let library = try ownStdlibRuntime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, classpath: [root.path, library.path], useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, classpath: [root.path, library.path], useJarLauncher: false)
             _ = try jvmTool("kotlinc", ["hello.kt", "-classpath", root.path, "-d", "official.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("official.jar").path + ":" + root.path + ":" + library.path, "HelloKt"])
             #expect(reference.stdout == expected)

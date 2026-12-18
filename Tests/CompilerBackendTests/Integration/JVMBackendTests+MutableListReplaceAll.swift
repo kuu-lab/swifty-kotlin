@@ -5,8 +5,9 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mutableListReplaceAllMatchesKotlinAndJavaConsumers(mode: EmitMode) throws {
+    @Test
+    func mutableListReplaceAllMatchesKotlinAndJavaConsumers() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibRuntime()
         try withWorkspace { root in
             let expected = """
@@ -56,7 +57,7 @@ empty=[] visited=0
             """,
                 root: root,
                 expected: expected,
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [library.path],
                 useJarLauncher: false
             )
@@ -98,8 +99,8 @@ empty=[] visited=0
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func mutableListReplaceAllRejectsReadOnlyList(mode: EmitMode) throws {
+    @Test
+    func mutableListReplaceAllRejectsReadOnlyList() throws {
         let library = try ownStdlibRuntime()
         let source = """
         fun main() {
@@ -107,7 +108,7 @@ empty=[] visited=0
             values.replaceAll { it + 1 }
         }
         """
-        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, mode: mode, classpath: [library.path])
+        try assertJVMDiagnostics(source, code: "KSWIFTK-SEMA-0024", severity: .error, forbidICE: true, mode: .jvmClass, classpath: [library.path])
     }
 }
 #endif

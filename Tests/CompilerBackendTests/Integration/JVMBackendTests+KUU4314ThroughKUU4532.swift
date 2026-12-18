@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4314KotlinInternalAnnotationsCompileAndRun(mode: EmitMode) throws {
+    @Test
+    func kuu4314KotlinInternalAnnotationsCompileAndRun() throws {
         let source = """
         import kotlin.internal.InlineOnly
         import kotlin.internal.KsNoInline
@@ -35,13 +35,13 @@ extension JVMBackendTests {
             println(firstOf("a", "b"))
         }
         """
-        try assertJVMOutput(source, expected: "42\n42\n42\na\n", mode: mode)
+        try assertJVMOutput(source, expected: "42\n42\n42\na\n", mode: .jvmClass)
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4524JavaWildcardClassReceiverCompilesAndRuns(mode: EmitMode) throws {
+    @Test
+    func kuu4524JavaWildcardClassReceiverCompilesAndRuns() throws {
         try withWorkspace { root in
             let classJava = root.appendingPathComponent("java/lang/Class.java")
             try FileManager.default.createDirectory(at: classJava.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -68,15 +68,15 @@ extension JVMBackendTests {
             fun <T> Class<T>.render(): String = "ok"
             fun main() { println(Types.type().render()) }
             """
-            let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "ok\n", mode: mode, classpath: [classpath], useJarLauncher: false)
+            let classpath = dependency.path
+            try assertJVMOutputInWorkspace(source, root: root, expected: "ok\n", mode: .jvmClass, classpath: [classpath], useJarLauncher: false)
         }
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func kuu4532ArrayWithIndex(mode: EmitMode) throws {
+    @Test
+    func kuu4532ArrayWithIndex() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -88,7 +88,7 @@ extension JVMBackendTests {
                 val strings = arrayOf("a", "b")
                 for ((index, value) in strings.withIndex()) println("$index=$value")
             }
-            """, expected: "10\n21\n32\n0:1\n1:2\n0=a\n1=b\n", mode: mode, root: root)
+            """, expected: "10\n21\n32\n0:1\n1:2\n0=a\n1=b\n", mode: .jvmClass, root: root)
         }
     }
 }

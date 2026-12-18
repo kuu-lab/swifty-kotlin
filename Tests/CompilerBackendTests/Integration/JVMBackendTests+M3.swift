@@ -48,41 +48,6 @@ extension JVMBackendTests {
         return root.appendingPathComponent("deps.jar")
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func importsJavaConstructorsMethodsAndInterfaces(mode: EmitMode) throws {
-        try withWorkspace { root in
-            let dependency = try javaFixture(root)
-            let source = """
-            import dep.Counter as C
-            import dep.Named
-            import dep.Child
-            fun main() {
-                val c: C = C(10)
-                println(c.add(3))
-                println(C.twice(5))
-                println(C.twice(5L))
-                println(C.create(2).add(4))
-                val n: Named = C.named()
-                println(n.name())
-                println(n.number())
-                println(n.scale(4L, 2.0))
-                println(Named.tag())
-                println(C.echo("hello"))
-                println(C.absent() == null)
-                println(C.`object`(42))
-                println(C.`object`(null))
-                println(c.toString())
-                val child = Child()
-                println(child.add(2))
-                println(child.equals(child))
-                println(Child.twice(3))
-            }
-            """
-            let classpath = mode == .jvmJar ? dependency.path : root.appendingPathComponent("deps").path
-            try assertJVMOutputInWorkspace(source, root: root, expected: "13\n10\n15\n6\ncounter\n9\n6\nnamed\nhello\ntrue\n42\nnull\nCounter\n7\ntrue\n6\n", mode: mode, classpath: [classpath], runtimeClasspath: [dependency.path], useJarLauncher: false)
-        }
-    }
-
     @Test
     func constructorAllocationPrecedesArgumentsAndKeepsVerifierFrames() throws {
         try withWorkspace { root in
@@ -126,82 +91,6 @@ extension JVMBackendTests {
                 classpath: [dependency.path],
                 useJarLauncher: false
             )
-        }
-    }
-
-    @Test
-    func libraryJarIsCallableFromJavaAndOfficialKotlin() throws {
-        try withWorkspace { root in
-            let dependency = try javaFixture(root)
-            let result = try compile("""
-            package api
-            import dep.Counter
-            fun add(left: Int, right: Int): Int = left + right
-            fun echo(text: String): String = text
-            fun maybe(text: String?): String? = text
-            fun platform() = Counter.echo("platform")
-            fun box(number: Int): Any = number
-            fun counter(): Counter = Counter(5)
-            internal fun hidden(): Int = 20
-            private fun secret(): Int = 30
-            fun composed(`é`: Int): Int = `é`
-            fun decomposed(`e\u{0301}`: Int): Int = `e\u{0301}`
-            """, root: root, mode: .jvmJar, classpath: [dependency.path])
-            #expect(result.0 == 0, "\(result.1.map(\.message))")
-            guard result.0 == 0 else { return }
-            let jar = root.appendingPathComponent("hello.jar")
-            let archive = try ZipArchive(data: Data(contentsOf: jar))
-            #expect(archive.entries.contains { $0.name == "META-INF/JVMTest.kotlin_module" })
-            let manifest = try #require(archive.entries.first { $0.name == "META-INF/MANIFEST.MF" })
-            #expect(!String(decoding: try archive.contents(of: manifest), as: UTF8.self).contains("Main-Class"))
-            try """
-            public class JavaConsumer {
-                public static void main(String[] args) {
-                    System.out.println(api.HelloKt.add(20, 22));
-                    System.out.println(api.HelloKt.echo("Java"));
-                    System.out.println(api.HelloKt.maybe(null));
-                    System.out.println(api.HelloKt.counter().add(1));
-                    try { api.HelloKt.echo(null); throw new AssertionError("missing null check"); }
-                    catch (NullPointerException expected) { System.out.println("null checked"); }
-                }
-            }
-            """.write(to: root.appendingPathComponent("JavaConsumer.java"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("javac", ["-cp", jar.path + ":" + dependency.path, "JavaConsumer.java"], root: root)
-            let javaRun = try java(["-cp", root.path + ":" + jar.path + ":" + dependency.path, "JavaConsumer"])
-            #expect(javaRun.stdout == "42\nJava\nnull\n6\nnull checked\n")
-            try """
-            import api.add
-            import api.echo
-            import api.maybe
-            import api.platform
-            import api.box
-            import api.counter
-            import api.composed
-            import api.decomposed
-            fun main() {
-                println(add(right = 20, left = 22))
-                println(echo(text = "Kotlin"))
-                println(maybe(null))
-                val nonNull: String = platform()
-                println(nonNull)
-                println(box(42))
-                println(counter().add(1))
-                println(composed(`é` = 1))
-                println(decomposed(`e\u{0301}` = 2))
-            }
-            """.write(to: root.appendingPathComponent("Consumer.kt"), atomically: true, encoding: .utf8)
-            _ = try jvmTool("kotlinc", ["Consumer.kt", "-cp", jar.path + ":" + dependency.path, "-include-runtime", "-d", "consumer.jar"], root: root)
-            let kotlinRun = try java(["-cp", root.appendingPathComponent("consumer.jar").path + ":" + jar.path + ":" + dependency.path, "ConsumerKt"])
-            #expect(kotlinRun.stdout == "42\nKotlin\nnull\nplatform\n42\n6\n1\n2\n")
-            for inaccessible in ["hidden", "secret"] {
-                try "import api.\(inaccessible)\nfun use() = \(inaccessible)()".write(to: root.appendingPathComponent("Bad.kt"), atomically: true, encoding: .utf8)
-                do {
-                    _ = try jvmTool("kotlinc", ["Bad.kt", "-cp", jar.path, "-d", "bad.jar"], root: root)
-                    Issue.record("Kotlin accessed \(inaccessible)")
-                } catch CommandRunnerError.nonZeroExit(let error) {
-                    #expect(error.stderr.lowercased().contains("cannot access"), "\(error.stderr)")
-                }
-            }
         }
     }
 

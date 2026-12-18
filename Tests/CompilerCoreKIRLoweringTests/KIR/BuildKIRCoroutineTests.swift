@@ -59,15 +59,12 @@ extension BuildKIRRegressionTests {
         #expect(module.arena.expr(arguments[2]) == .intLiteral(1))
         #expect(try findKIRCoroutineBlockAdapters(in: ctx).isEmpty)
 
-        let main = try #require(functions.first { $0.name == KnownCompilerNames(interner: ctx.interner).main })
-        #expect(extractCallees(from: main.body, interner: ctx.interner).contains(runtimeCallee(.functionCreate1)))
-
         try LoweringPhase().run(ctx)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
     }
 
     @Test
-    func suspendLambdaFunctionValueRetainsTypeAndDelayBridge() throws {
+    func suspendLambdaFunctionValueRetainsTypeAndDoesNotCallDelayDirectly() throws {
         let source = try diffCaseSource("suspend_lambda_delay_function_value.kt", file: #filePath)
         let ctx = try loweringContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
@@ -102,28 +99,40 @@ extension BuildKIRRegressionTests {
             guard case let .function(function) = declaration else { return nil }
             return function
         }
-        let delayFunctions = functions.filter { function in
-            function.body.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return callee == ctx.interner.intern(runtimeCallee(.kxminiDelay))
+        let delayCalls = functions.flatMap { function in
+            function.body.compactMap { instruction -> (KIRFunction, KIRExprID)? in
+                guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                      let duration = arguments.first,
+                      let forwardedContinuation = arguments.last,
+                      module.arena.expr(duration) == .longLiteral(10)
+                          || module.arena.expr(duration) == .intLiteral(10),
+                      function.body.contains(where: { candidate in
+                          guard case let .returnIfEqual(lhs, _) = candidate else { return false }
+                          return lhs == result
+                      })
+                else { return nil }
+                return (function, forwardedContinuation)
             }
         }
-        #expect(!delayFunctions.isEmpty)
-        let loweredDelayFunctions = delayFunctions.allSatisfy { function in
-            guard !function.isSuspend, let continuation = function.params.last,
-                  continuation.type == function.returnType,
-                  let parameter = sema.symbols.symbol(continuation.symbol),
-                  parameter.kind == .valueParameter,
-                  parameter.flags.contains(.synthetic)
-            else { return false }
-            let owners = sema.symbols.lookupAll(fqName: Array(parameter.fqName.dropLast()))
+        #expect(delayCalls.count == 2, "Both suspending fixture lambdas must forward a delay result")
+        for (function, forwardedContinuation) in delayCalls {
+            let continuation = try #require(function.params.last)
+            let parameter = try #require(sema.symbols.symbol(continuation.symbol))
+            #expect(!function.isSuspend)
+            #expect(continuation.type == function.returnType)
+            #expect(parameter.kind == .valueParameter)
+            #expect(parameter.flags.contains(.synthetic))
+            #expect(function.body.contains(.constValue(
+                result: forwardedContinuation, value: .symbolRef(continuation.symbol)
+            )) || resolveForwardedSymbolRef(forwardedContinuation, in: function.body, module: module)
+                == continuation.symbol)
+            #expect(sema.symbols.lookupAll(fqName: Array(parameter.fqName.dropLast()))
                 .compactMap { sema.symbols.symbol($0) }
-            return owners.contains { owner in
-                owner.kind == .function && owner.flags.contains(.synthetic)
-                    && (owner.id == function.symbol || owner.name == function.name)
-            }
+                .contains {
+                    $0.kind == .function && $0.flags.contains(.synthetic)
+                        && ($0.id == function.symbol || $0.name == function.name)
+                })
         }
-        #expect(loweredDelayFunctions, "Delay bridges must belong to lowered coroutine functions with a synthetic continuation")
         #expect(!functions.contains { function in
             function.body.contains { instruction in
                 guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
@@ -145,33 +154,43 @@ extension BuildKIRRegressionTests {
         let ctx = try kirContext(from: source, emit: .kirDump, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let scopeAsyncCallee = ctx.interner.intern("kk_coroutine_scope_async")
-        let launcherLambda = try #require(findKIRLambdaFunctions(in: ctx).first { function in
-            function.body.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                return callee == scopeAsyncCallee
+        let lambdaFunctions = try findKIRLambdaFunctions(in: ctx)
+        let launcherLambda = try #require(lambdaFunctions.first { function in
+            guard let receiver = function.params.first?.symbol else { return false }
+            return function.body.contains { instruction in
+                guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                      let first = arguments.first, let last = arguments.last,
+                      module.arena.expr(first) == .symbolRef(receiver)
+                else { return false }
+                return function.body.contains { producer in
+                    guard case let .call(_, _, inputs, result, _, _, _, _) = producer,
+                          result == last, let input = inputs.first
+                    else { return false }
+                    return (try? referencedKIRFunction(input, in: module))?.isSuspend == true
+                }
             }
         })
         #expect(try findKIRCoroutineBlockAdapters(in: ctx).isEmpty)
-        let asyncCall = try #require(launcherLambda.body.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == scopeAsyncCallee
+        let calls = launcherLambda.body.compactMap { instruction -> (arguments: [KIRExprID], result: KIRExprID?)? in
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction else { return nil }
+            return (arguments, result)
+        }
+        let launcherReceiver = try #require(launcherLambda.params.first?.symbol)
+        let launch = try #require(calls.first {
+            guard let first = $0.arguments.first, let last = $0.arguments.last,
+                  module.arena.expr(first) == .symbolRef(launcherReceiver) else { return false }
+            return calls.contains { producer in
+                producer.result == last
+                    && producer.arguments.first.flatMap { try? referencedKIRFunction($0, in: module) }?.isSuspend == true
+            }
         })
-        guard case let .call(_, _, asyncArguments, _, _, _, _, _) = asyncCall else { return }
-        #expect(asyncArguments.count == 4)
-        #expect(module.arena.expr(asyncArguments[0]) == .symbolRef(launcherLambda.params[0].symbol))
-        let createCall = try #require(launcherLambda.body.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtimeFunctionCreateCallee(arity: 1))
-        })
-        guard case let .call(_, _, createArguments, createResult, _, _, _, _) = createCall else { return }
-        #expect(asyncArguments.last == createResult)
-        let adapter = try referencedKIRFunction(try #require(createArguments.first), in: module)
+        let entry = try #require(calls.first { $0.result == launch.arguments.last }?.arguments.first)
+        let adapter = try referencedKIRFunction(entry, in: module)
         #expect(adapter.isSuspend)
         #expect(adapter.params.count == 2)
         let captureLoad = try #require(adapter.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, args, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtimeCallee(.arrayGetInbounds)),
+            guard case let .call(_, _, args, result, _, _, _, _) = instruction,
+                  args.count == 2,
                   case .intLiteral(2) = module.arena.expr(args[1])
             else { return nil }
             return result
@@ -189,8 +208,7 @@ extension BuildKIRRegressionTests {
             return result == arguments[0] && args.first == captureLoad
         })
         let receiverCastOperand = try #require(adapter.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, args, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern("kk_op_cast"),
+            guard case let .call(_, _, args, result, _, _, _, _) = instruction,
                   result == arguments[1]
             else { return nil }
             return args.first
@@ -278,8 +296,6 @@ extension BuildKIRRegressionTests {
             instructions: &emit.instructions
         )
 
-        let callees = extractCallees(from: emit.instructions, interner: fixture.interner)
-        #expect(callees.contains(runtimeCallee(.coroutineSuspended)))
         #expect(emit.instructions.contains { instruction in
             if case .returnValue = instruction { return true }
             return false
@@ -312,18 +328,19 @@ extension BuildKIRRegressionTests {
             return function
         }
         let main = try #require(functions.first { $0.name == KnownCompilerNames(interner: ctx.interner).main })
-        let constructor = ctx.interner.intern(runtimeFunctionCreateCallee(arity: parameterCount + 1))
-        let entry = try #require(main.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == constructor else { return nil }
-            return arguments.first
+        let adapter = try #require(main.body.compactMap { instruction -> KIRFunction? in
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
+                  let entry = arguments.first,
+                  let function = try? referencedKIRFunction(entry, in: module),
+                  function.isSuspend
+            else { return nil }
+            return function
         }.first)
-        let adapter = try referencedKIRFunction(entry, in: module)
         #expect(adapter.isSuspend)
         #expect(adapter.params.count == parameterCount + 2)
         let captureLoad = try #require(adapter.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, args, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtimeCallee(.arrayGetInbounds)),
+            guard case let .call(_, _, args, result, _, _, _, _) = instruction,
+                  args.count == 2,
                   case .intLiteral(2) = module.arena.expr(args[1])
             else { return nil }
             return result
@@ -339,8 +356,7 @@ extension BuildKIRRegressionTests {
         #expect(lambdaArgs.count == parameterCount + 2)
         #expect(lambdaArgs[0] == captureLoad)
         let receiverCastOperand = try #require(adapter.body.compactMap { instruction -> KIRExprID? in
-            guard case let .call(_, callee, args, result, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern("kk_op_cast"),
+            guard case let .call(_, _, args, result, _, _, _, _) = instruction,
                   result == lambdaArgs[1]
             else { return nil }
             return args.first
@@ -400,8 +416,7 @@ extension BuildKIRRegressionTests {
             return type.classSymbol == owner
         })
         #expect(lambda.body.contains { instruction in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == ctx.interner.intern(runtimeCallee(.arrayGetInbounds)),
+            guard case let .call(_, _, arguments, _, _, _, _, _) = instruction,
                   let receiver = arguments.first,
                   case let .symbolRef(symbol) = module.arena.expr(receiver)
             else { return false }

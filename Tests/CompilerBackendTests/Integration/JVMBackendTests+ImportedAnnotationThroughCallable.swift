@@ -22,7 +22,7 @@ extension JVMBackendTests {
                 }
             }
             """.write(to: root.appendingPathComponent("Counts.java"), atomically: true, encoding: .utf8)
-            let classes = root.appendingPathComponent("classes").path
+            let classes = root.appendingPathComponent("dependencies").path
             let javac = try jvmTool("javac", ["--release", "8", "-d", classes, "Category.java", "Counts.java"], root: root)
             try #require(javac.exitCode == 0, "\(javac.stderr)")
             try assertJVMOutputInWorkspace(

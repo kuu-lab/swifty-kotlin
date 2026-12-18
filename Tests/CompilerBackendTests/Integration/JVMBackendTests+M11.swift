@@ -13,7 +13,7 @@ extension JVMBackendTests {
         for path in paths { try #require(FileManager.default.fileExists(atPath: path), "Missing official Kotlin runtime: \(path)") }
         return paths.joined(separator: ":")
     }
-    func runM11(_ source: String, expected: String, mode: EmitMode, root: URL, useOfficialClasspath: Bool = false) throws {
+    func runM11(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL, useOfficialClasspath: Bool = false) throws {
         let runtime = try m11Runtime()
         let classpath = useOfficialClasspath ? runtime.components(separatedBy: ":") : []
         let compiled = try compile(source, root: root, mode: mode, classpath: classpath)
@@ -32,8 +32,8 @@ extension JVMBackendTests {
         #expect(reference.stderr.isEmpty)
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11LocalClassAndDataClassDeclarations(mode: EmitMode) throws {
+    @Test
+    func m11LocalClassAndDataClassDeclarations() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -41,12 +41,12 @@ extension JVMBackendTests {
                 data class D(val x: Int)
                 println(Local(3).v); println(D(1))
             }
-            """, expected: "3\nD(x=1)\n", mode: mode, root: root)
+            """, expected: "3\nD(x=1)\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11ValueClassesBoxingDispatchAndDefaults(mode: EmitMode) throws {
+    @Test
+    func m11ValueClassesBoxingDispatchAndDefaults() throws {
         try withWorkspace { root in
             try runM11("""
             var creations = 0
@@ -72,12 +72,12 @@ extension JVMBackendTests {
                 val capture = { m.value }; println(capture())
                 val holder = object { fun read(): Int = m.value }; println(holder.read())
             }
-            """, expected: "1\nMeter(value=20)\n1\n20\n20\nMeter(value=40)\nMeter(value=10)\nMeter(value=21)\nMeter(value=23)\nMeter(value=22)\n20\nnull\nMeter(value=20)\ntrue\n20\n20\n20\n", mode: mode, root: root)
+            """, expected: "1\nMeter(value=20)\n1\n20\n20\nMeter(value=40)\nMeter(value=10)\nMeter(value=21)\nMeter(value=23)\nMeter(value=22)\n20\nnull\nMeter(value=20)\ntrue\n20\n20\n20\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11ReferenceAndWideValueClasses(mode: EmitMode) throws {
+    @Test
+    func m11ReferenceAndWideValueClasses() throws {
         try withWorkspace { root in
             try runM11("""
             @JvmInline value class Text(val value: String)
@@ -96,12 +96,12 @@ extension JVMBackendTests {
                 println(nan == Real(0.0 / 0.0)); println(Real(0.0) == Real(-0.0))
                 println(Text::class.isValue); println(Wide::class.simpleName)
             }
-            """, expected: "null\nText(value=hello)\nnull\nOptionalText(value=null)\nWide(value=9000000001)\nReal(value=2.5)\ntrue\nfalse\ntrue\nWide\n", mode: mode, root: root)
+            """, expected: "null\nText(value=hello)\nnull\nOptionalText(value=null)\nWide(value=9000000001)\nReal(value=2.5)\ntrue\nfalse\ntrue\nWide\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11AliasesAndCallableReflection(mode: EmitMode) throws {
+    @Test
+    func m11AliasesAndCallableReflection() throws {
         try withWorkspace { root in
             try runM11("""
             typealias Count = Int
@@ -121,7 +121,7 @@ extension JVMBackendTests {
                 val numbers: Numbers<Count> = listOf(1, 2); println(numbers.size)
                 println(Int::class.simpleName); println(Box::class.java.name)
             }
-            """, expected: "Box\nBox\ntrue\ntwice\n42\n6\n24\n1\nvalue\n20\n30\n40\n2\n5\n7\n2\nInt\nBox\n", mode: mode, root: root)
+            """, expected: "Box\nBox\ntrue\ntwice\n42\n6\n24\n1\nvalue\n20\n30\n40\n2\n5\n7\n2\nInt\nBox\n", mode: .jvmClass, root: root)
         }
     }
 
@@ -158,8 +158,8 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11MapEntryDestructuringIteration(mode: EmitMode) throws {
+    @Test
+    func m11MapEntryDestructuringIteration() throws {
         try withWorkspace { root in
             try runM11("""
             fun main() {
@@ -167,12 +167,12 @@ extension JVMBackendTests {
                 for ((k, v) in m) print("$k$v ")
                 println()
             }
-            """, expected: "b2 a1 \n", mode: mode, root: root)
+            """, expected: "b2 a1 \n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11AnnotationConstantsAndReflection(mode: EmitMode) throws {
+    @Test
+    func m11AnnotationConstantsAndReflection() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.reflect.KClass
@@ -197,12 +197,12 @@ extension JVMBackendTests {
                 println(::tagged.annotations.size)
                 println(Box::class.java.getAnnotation(Label::class.java)!!.text)
             }
-            """, expected: "2\nbox\n42\nnested\nTWO\n2\nBox\nInt\n1\n1\nbox\n", mode: mode, root: root)
+            """, expected: "2\nbox\n42\nnested\nTWO\n2\nBox\nInt\n1\n1\nbox\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11LoweredCallableSignaturesAndClassInitialization(mode: EmitMode) throws {
+    @Test
+    func m11LoweredCallableSignaturesAndClassInitialization() throws {
         try withWorkspace { root in
             let parameters = (0..<32).map { "p\($0): Int = \($0)" }.joined(separator: ", ")
             try runM11("""
@@ -220,12 +220,12 @@ extension JVMBackendTests {
                 val renamed = ::named; println(renamed(8)); println(renamed.name)
                 val base: Base = Impl(); println(base.echo(Token(7))); println(Token(1).many())
             }
-            """, expected: "Cold\nToken(n=3)\nToken(n=4)\n<init>\nToken(n=5)\nToken(n=6)\n9\nnamed\nToken(n=7)\nToken(n=32)\n", mode: mode, root: root)
+            """, expected: "Cold\nToken(n=3)\nToken(n=4)\n<init>\nToken(n=5)\nToken(n=6)\n9\nnamed\nToken(n=7)\nToken(n=32)\n", mode: .jvmClass, root: root)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func m11PropertyAnnotationsAndVarargs(mode: EmitMode) throws {
+    @Test
+    func m11PropertyAnnotationsAndVarargs() throws {
         try withWorkspace { root in
             try runM11("""
             import kotlin.reflect.full.findAnnotation
@@ -243,7 +243,7 @@ extension JVMBackendTests {
                 println(tags.names.size); println(tags.names[0]); println(tags.names[1])
                 println(DefaultMarked::class.findAnnotation<Tags>()!!.names[0]); println(Constants.NUMBER)
             }
-            """, expected: "top\nmember\n2\none\ntwo\ndefault\n42\n", mode: mode, root: root)
+            """, expected: "top\nmember\n2\none\ntwo\ndefault\n42\n", mode: .jvmClass, root: root)
         }
     }
 

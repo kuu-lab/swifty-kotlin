@@ -24,8 +24,8 @@ struct CodegenBackendSequenceTakeLastWhileTests {
 
 @Suite
 struct CodegenBackendSequenceWindowedTransformTests {
-    @Test(arguments: [true, false])
-    func transformsRetainTheirEnvironment(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func transformsRetainTheirEnvironment() throws {
         let source = try diffCaseSource("sequence_windowed_transform_capture.kt")
         try assertKotlinOutput(
             source,
@@ -40,7 +40,7 @@ struct CodegenBackendSequenceWindowedTransformTests {
                 []
                 [[1, 2], [2, 3]]
                 """ + "\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

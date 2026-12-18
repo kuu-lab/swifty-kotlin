@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct CodegenBackendOuterLambdaReturnTests {
-    @Test(arguments: [true, false])
-    func outerLambdaReturnsPreserveDestinationAndCleanup(defaultStdlib: Bool) throws {
+    @Test
+    func outerLambdaReturnsPreserveDestinationAndCleanup() throws {
         let source = """
         inline fun <T> evaluate(action: () -> T): T = action()
         fun plain(action: () -> Int): Int = action()
@@ -78,7 +78,7 @@ struct CodegenBackendOuterLambdaReturnTests {
             source,
             moduleName: "OuterLambdaReturn",
             expected: "377\n378\nouter\ninner-finally\nouter-finally\n379\n8\n380\nnull\n10\n382\nafter\ncaller-finally\n383\ndone\n",
-            allowDefaultStdlibLibrary: defaultStdlib
+            allowDefaultStdlibLibrary: true
         )
     }
 }

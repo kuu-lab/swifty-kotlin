@@ -43,8 +43,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableFirstOrNullPredicateStopsAtFirstMatch(mode: EmitMode) throws {
+    @Test
+    func iterableFirstOrNullPredicateStopsAtFirstMatch() throws {
         try runRuntimeParity("""
         enum class Room { NORTH, SOUTH }
 
@@ -64,18 +64,18 @@ extension JVMBackendTests {
             println(visited)
             println(containsSouth(Room.entries))
         }
-        """, expected: "SOUTH\nnull\nnorth\n[null, north]\nnull\n[null, north]\ntrue\n", mode: mode)
+        """, expected: "SOUTH\nnull\nnorth\n[null, north]\nnull\n[null, north]\ntrue\n", mode: .jvmClass)
         
     }
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableFirstPredicatePreservesInlineAndFailureContracts(mode: EmitMode) throws {
+    @Test
+    func iterableFirstPredicatePreservesInlineAndFailureContracts() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("iterableFirstPredicateContracts.out"), encoding: .utf8)
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 

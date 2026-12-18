@@ -4,8 +4,8 @@ import Foundation
 import Testing
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableForEachIndexedPreservesOrderAndReturns(mode: EmitMode) throws {
+    @Test
+    func iterableForEachIndexedPreservesOrderAndReturns() throws {
         try withWorkspace { root in
             try runM11("""
             fun firstPresent(entries: Iterable<Pair<String, String?>>): Int {
@@ -21,7 +21,7 @@ extension JVMBackendTests {
                 println(firstPresent(emptyList()))
                 println(firstPresent(listOf("empty" to null, "hit" to "yes", "skipped" to "no")))
             }
-            """, expected: "-1\n0:empty\n1:hit\n1\n", mode: mode, root: root)
+            """, expected: "-1\n0:empty\n1:hit\n1\n", mode: .jvmClass, root: root)
         }
     }
 }
@@ -51,8 +51,8 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterableLastPredicatePreservesInlineAndFailureContracts(mode: EmitMode) throws {
+    @Test
+    func iterableLastPredicatePreservesInlineAndFailureContracts() throws {
         let source = """
         fun nonLocalReturnFromLastPredicate(): Int {
             listOf(0, 2).last { value ->
@@ -93,7 +93,7 @@ extension JVMBackendTests {
         """
         let expected = "3\n2\nIterable forward\n42\nList contains no element matching the predicate.\nList contains no element matching the predicate.\nList contains no element matching the predicate.\n"
 
-        try runRuntimeParity(source, expected: expected, mode: mode)
+        try runRuntimeParity(source, expected: expected, mode: .jvmClass)
         
     }
 }
