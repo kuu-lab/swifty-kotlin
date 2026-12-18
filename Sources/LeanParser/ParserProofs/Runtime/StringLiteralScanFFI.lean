@@ -1,4 +1,4 @@
-import ParserProofs.StringLiteralScan
+import ParserProofs.StringLiteralToTemplate
 
 set_option warningAsError true
 

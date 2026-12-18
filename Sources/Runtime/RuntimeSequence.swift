@@ -15,10 +15,21 @@ final class RuntimeSequenceIteratorBox {
     fileprivate var elements: [Int] = []
     fileprivate var index: Int = 0
     fileprivate var materialized: Bool = false
+    private var flatMapCursor: RuntimeSequenceFlatMapIteratorCursor?
     fileprivate var pullCursor: RuntimeSequencePullIteratorCursor?
 
     init(seq: RuntimeSequenceBox) {
         self.seq = seq
+        // A trailing transform or a different source still uses its existing evaluator.
+        if seq.steps.count == 2,
+           case let .source(elements) = seq.steps[0],
+           case let .flatMapStep(fnPtr, closureRaw) = seq.steps[1]
+        {
+            flatMapCursor = RuntimeSequenceFlatMapIteratorCursor(
+                seq: seq, elements: elements, fnPtr: fnPtr, closureRaw: closureRaw
+            )
+            return
+        }
         if let firstStep = seq.steps.first {
             switch firstStep {
             case let .generator(seed, fnPtr, closureRaw):
@@ -63,6 +74,9 @@ final class RuntimeSequenceIteratorBox {
         if let pullCursor {
             return pullCursor.hasNext(outThrown: outThrown)
         }
+        if let flatMapCursor {
+            return flatMapCursor.hasNext(outThrown: outThrown)
+        }
         materialize(outThrown: outThrown)
         return index < elements.count
     }
@@ -71,12 +85,73 @@ final class RuntimeSequenceIteratorBox {
         if let pullCursor {
             return pullCursor.next(outThrown: outThrown)
         }
+        if let flatMapCursor {
+            return flatMapCursor.next(outThrown: outThrown)
+        }
         materialize(outThrown: outThrown)
         if (outThrown?.pointee ?? 0) != 0 { return 0 }
         guard index < elements.count else { return runtimeThrowIteratorExhausted(outThrown) }
         let value = elements[index]
         index += 1
         return value
+    }
+}
+
+private final class RuntimeSequenceFlatMapIteratorCursor {
+    private let seq: RuntimeSequenceBox
+    private let elements: [Int]
+    private let transform: @convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int
+    private let closureRaw: Int
+    private var index = 0
+    private var inner: RuntimeSequenceSourceIterator?
+    private var started = false
+    private var exhausted = false
+
+    init(seq: RuntimeSequenceBox, elements: [Int], fnPtr: Int, closureRaw: Int) {
+        self.seq = seq
+        self.elements = elements
+        transform = unsafeBitCast(fnPtr, to: (@convention(c) (Int, Int, UnsafeMutablePointer<Int>?) -> Int).self)
+        self.closureRaw = closureRaw
+    }
+
+    func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
+        guard !exhausted else { return false }
+        if !started {
+            started = true
+            guard runtimeSequenceBeginTraversal(seq, outThrown: outThrown) else {
+                exhausted = true
+                return false
+            }
+        }
+
+        while true {
+            if let inner, inner.hasNext(outThrown: outThrown) {
+                return true
+            }
+            if (outThrown?.pointee ?? 0) != 0 { return false }
+            inner = nil
+            guard index < elements.count else {
+                exhausted = true
+                return false
+            }
+            let value = elements[index]
+            index += 1
+            var thrown = 0
+            let raw = transform(closureRaw, value, &thrown)
+            if thrown != 0 {
+                outThrown?.pointee = thrown
+                return false
+            }
+            inner = RuntimeSequenceSourceIterator.make(from: raw, outThrown: outThrown)
+            if (outThrown?.pointee ?? 0) != 0 { return false }
+        }
+    }
+
+    func next(outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        let hasElement = hasNext(outThrown: outThrown)
+        if (outThrown?.pointee ?? 0) != 0 { return 0 }
+        guard hasElement, let inner else { return runtimeThrowIteratorExhausted(outThrown) }
+        return inner.nextReady(outThrown: outThrown)
     }
 }
 
@@ -380,6 +455,31 @@ fileprivate final class RuntimeSequenceSourceIterator {
             return element
         }
     }
+
+    func hasNext(outThrown: UnsafeMutablePointer<Int>?) -> Bool {
+        switch source {
+        case let .sequence(iterator):
+            return iterator.hasNext(outThrown: outThrown)
+        case let .elements(elements):
+            return index < elements.count
+        case let .runtimeIterator(iteratorRaw):
+            return runtimeIteratorMethodCall(iteratorRaw, methodSlot: 0, outThrown: outThrown) != 0
+        }
+    }
+
+    func nextReady(outThrown: UnsafeMutablePointer<Int>?) -> Int {
+        switch source {
+        case let .sequence(iterator):
+            return iterator.next(outThrown: outThrown)
+        case let .elements(elements):
+            let value = elements[index]
+            index += 1
+            return value
+        case let .runtimeIterator(iteratorRaw):
+            return runtimeIteratorMethodCall(iteratorRaw, methodSlot: 1, outThrown: outThrown)
+        }
+    }
+
 }
 
 func runtimeSequenceIteratorBox(from rawValue: Int) -> RuntimeSequenceIteratorBox? {
