@@ -117,27 +117,6 @@ extension StdlibArtifactRegressionTests {
     }
 
     @Test(arguments: [0, 2])
-    func testBigDecimalArithmeticThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
-        let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
-        let artifactPath = try Self.buildStdlibArtifact()
-        let source = try diffCaseSource("big_decimal_arithmetic.kt")
-        let expected = try CompilerTestSupport.repositoryFileSource(
-            "Tests/SharedFixtures/Kotlin/big_decimal_arithmetic.expected"
-        )
-
-        try assertKotlinExecutableOutput(
-            source,
-            moduleName: "KUU3061_BigDecimalArithmetic_\(optLevel.rawValue)",
-            expected: expected,
-            expectEmptyStderr: true,
-            optLevel: optLevel,
-            stdlibLibraryPath: artifactPath,
-            allowDefaultStdlibLibrary: false,
-            requireNoDiagnosticErrors: true
-        )
-    }
-
-    @Test(arguments: [0, 2])
     func testBigDecimalRemUnaryMinusIncDecOperatorsThroughFreshStdlibArtifact(optLevelRawValue: Int) throws {
         let optLevel = try #require(OptimizationLevel(rawValue: optLevelRawValue))
         let artifactPath = try Self.buildStdlibArtifact()

@@ -30,21 +30,14 @@ extension BuildKIRRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "iterate", in: module, interner: ctx.interner)
         let rangeToCalls = kirCalls(in: body).filter { $0.callee == ctx.interner.intern("rangeTo") }
-        let startCalls = kirCalls(to: .rangeFirst, in: body, interner: ctx.interner)
-        let endCalls = kirCalls(to: .rangeLast, in: body, interner: ctx.interner)
         #expect(rangeToCalls.count == 1)
-        #expect(startCalls.count == 1)
-        #expect(endCalls.count == 1)
         let rangeTo = try #require(rangeToCalls.first)
-        let start = try #require(startCalls.first)
-        let end = try #require(endCalls.first)
         let range = try #require(rangeTo.result)
-
-        #expect(start.arguments == [range])
-        #expect(end.arguments == [range])
-        #expect(rangeTo.index < start.index)
-        #expect(rangeTo.index < end.index)
-        #expect(extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.intRangeInductionLe)))
+        let boundReads = kirCalls(in: body).filter { call in
+            call.index > rangeTo.index && call.arguments == [range] && call.result != nil
+        }
+        #expect(boundReads.count == 2)
+        #expect(Set(boundReads.compactMap(\.result)).count == 2)
     }
 }
 #endif

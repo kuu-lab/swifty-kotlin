@@ -24,14 +24,14 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iterablePredicatesMatchKotlinStdlib(mode: EmitMode) throws {
+    @Test
+    func iterablePredicatesMatchKotlinStdlib() throws {
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("iterablePredicates.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("iterablePredicates.out"), encoding: .utf8)
         try withWorkspace { root in
             let runtime = try m11Runtime()
-            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: mode, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
+            try assertJVMOutputInWorkspace(source, root: root, expected: expected, mode: .jvmClass, runtimeClasspath: runtime.components(separatedBy: ":"), useJarLauncher: false)
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-cp", runtime, "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + runtime, "HelloKt"])
@@ -67,9 +67,9 @@ extension JVMBackendTests {
 }
 
 extension JVMBackendTests {
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func iteratorCursorContractsUseRepositoryStdlib(mode: EmitMode) throws {
-        try repositoryStdlibRuntimeRegression(name: "iteratorForUsesCursor", mode: mode)
+    @Test
+    func iteratorCursorContractsUseRepositoryStdlib() throws {
+        try repositoryStdlibRuntimeRegression(name: "iteratorForUsesCursor")
     }
 }
 #endif

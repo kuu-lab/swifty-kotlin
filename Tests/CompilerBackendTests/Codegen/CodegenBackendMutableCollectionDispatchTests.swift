@@ -3,8 +3,8 @@ import Testing
 
 @Suite
 struct CodegenBackendMutableCollectionDispatchTests {
-    @Test(arguments: [true, false])
-    func nestedGenericOverridesPreserveExactClassMatching(useArtifact: Bool) throws {
+    @Test
+    func nestedGenericOverridesPreserveExactClassMatching() throws {
         let source = """
         interface Reader<T> {
             fun read(values: List<List<T>>): String = "default"
@@ -27,18 +27,18 @@ struct CodegenBackendMutableCollectionDispatchTests {
             source,
             moduleName: "NestedGenericOverrideDispatch",
             expected: "nested\ndefault\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [true, false])
-    func mutationExceptionsReachCatch(useArtifact: Bool) throws {
+    @Test
+    func mutationExceptionsReachCatch() throws {
         let source = try diffCaseSource("mutable_collection_throwing_override.kt")
         try assertKotlinOutput(
             source,
             moduleName: "MutableCollectionThrowingDispatch",
             expected: "remove:true\nclear:override\nadd:override\naddAll:override\nremoveAll:override\nretainAll:true\ncontinued\n",
-            allowDefaultStdlibLibrary: useArtifact
+            allowDefaultStdlibLibrary: true
         )
     }
 

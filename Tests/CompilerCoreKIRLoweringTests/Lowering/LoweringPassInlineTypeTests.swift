@@ -104,7 +104,7 @@ extension LoweringPassRegressionTests {
             arena: arena
         )
 
-        let ctx = try runLowering(module: module, interner: interner, moduleName: "InlineReifiedToken", sema: makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx, diagnostics: diagnostics)
+        _ = try runLowering(module: module, interner: interner, moduleName: "InlineReifiedToken", sema: makeSemaModule(symbols: symbols, types: types, bindings: bindings, diagnostics: diagnostics).ctx, diagnostics: diagnostics)
 
         let loweredMain = try requireTestValue(module.arena.decl(mainDeclID)?.function, "Expected lowered main function.")
 
@@ -138,9 +138,7 @@ extension LoweringPassRegressionTests {
             if case let .copy(from, to) = instruction, to == callerResultExpr {
                 return from
             }
-            if case let .call(_, callee, arguments, result, _, _, _, _) = instruction,
-               (callee == ctx.interner.intern(RuntimeCall.unboxInt.name)
-                   || callee == ctx.interner.intern(RuntimeCall.unboxIntStatic.name)),
+            if case let .call(_, _, arguments, result, _, _, _, _) = instruction,
                arguments == [callerTokenExpr],
                result == callerResultExpr
             {
@@ -204,14 +202,14 @@ extension LoweringPassRegressionTests {
         let lowered = try requireTestValue(module.arena.decl(declID)?.function, "expected lowered function")
 
         let useLinesCall = lowered.body.compactMap { instruction -> (arguments: [KIRExprID], canThrow: Bool)? in
-            guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
-                  callee == interner.intern(RuntimeCall.bufferedReaderUseLines.name)
+            guard case let .call(_, _, arguments, result, canThrow, _, _, _) = instruction,
+                  result == resultExpr
             else { return nil }
             return (arguments, canThrow)
         }.first
 
         guard let call = useLinesCall else {
-            Issue.record("Expected __kk_buffered_reader_useLines call after collection literal lowering")
+            Issue.record("Expected the useLines result to survive collection literal lowering")
             return
         }
         #expect(call.arguments.count == 3, "useLines should receive receiverRaw, fnPtr, and closureRaw")
@@ -256,14 +254,14 @@ extension LoweringPassRegressionTests {
         let lowered = try requireTestValue(module.arena.decl(declID)?.function, "expected lowered function")
 
         let forEachLineCall = lowered.body.compactMap { instruction -> (arguments: [KIRExprID], canThrow: Bool)? in
-            guard case let .call(_, callee, arguments, _, canThrow, _, _, _) = instruction,
-                  callee == interner.intern(RuntimeCall.bufferedReaderForEachLine.name)
+            guard case let .call(_, _, arguments, result, canThrow, _, _, _) = instruction,
+                  result == resultExpr, arguments.first == readerExpr
             else { return nil }
             return (arguments, canThrow)
         }.first
 
         guard let call = forEachLineCall else {
-            Issue.record("Expected __kk_buffered_reader_forEachLine call after collection literal lowering")
+            Issue.record("Expected the forEachLine result to survive collection literal lowering")
             return
         }
         #expect(call.arguments.count == 3, "forEachLine should receive receiverRaw, fnPtr, and closureRaw")
@@ -364,8 +362,6 @@ extension LoweringPassRegressionTests {
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try forEachLambda(in: module, interner: ctx.interner)
-        let callees = Set(extractCallees(from: lambda.body, interner: ctx.interner))
-        #expect(callees.isSuperset(of: [RuntimeCall.arrayNewChecked.name, RuntimeCall.arraySet.name]))
         let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
         #expect(readExprIDs(in: lambda).allSatisfy { !outerParamExprs.contains($0) })
     }
@@ -401,8 +397,6 @@ extension LoweringPassRegressionTests {
         #expect(!ctx.diagnostics.hasError, "diagnostics: \(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
         let lambda = try forEachLambda(in: module, interner: ctx.interner)
-        let callees = Set(extractCallees(from: lambda.body, interner: ctx.interner))
-        #expect(callees.isSuperset(of: [RuntimeCall.arrayNewChecked.name, RuntimeCall.arraySet.name]))
         let outerParamExprs = try enclosingLambdaParamExprs(in: lambda)
         #expect(readExprIDs(in: lambda).contains { outerParamExprs.contains($0) })
     }

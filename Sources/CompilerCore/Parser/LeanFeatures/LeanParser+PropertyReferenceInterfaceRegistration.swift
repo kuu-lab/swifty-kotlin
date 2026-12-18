@@ -7,10 +7,10 @@ extension LeanParser {
 
     static func propertyReferenceInterfaceRegistration(
         methodKind: UInt8,
-        setterAvailable: UInt8,
-        implementationReturnsString: UInt8,
-        interfaceSignatureAvailable: UInt8
-    ) -> UInt8? {
+        setterAvailable: Bool,
+        implementationReturnsString: Bool,
+        interfaceSignatureAvailable: Bool
+    ) -> LeanBindings.PropertyReferenceInterfaceRegistration.Route? {
         propertyReferenceInterfaceRegistrationScalar?.call(
             PropertyReferenceInterfaceRegistrationInput(
                 methodKind: methodKind,
@@ -18,6 +18,6 @@ extension LeanParser {
                 implementationReturnsString: implementationReturnsString,
                 interfaceSignatureAvailable: interfaceSignatureAvailable
             )
-        )?.tag
+        )?.route
     }
 }

@@ -1,11 +1,5 @@
 extension LeanParser {
-    enum EnumStringConversionTarget: UInt8 {
-        case unchanged = 0
-        case classDispatch = 1
-        case directOverride = 2
-        case baseDispatch = 3
-        case ordinalFallback = 4
-    }
+    typealias EnumStringConversionTarget = LeanBindings.Runtime.EnumStringConversion.Target
 
     static func enumStringConversionTarget(
         hasClassDispatch: Bool,
@@ -14,13 +8,11 @@ extension LeanParser {
         hasOrdinalFallback: Bool
     ) -> EnumStringConversionTarget {
         let input = EnumStringConversionInput(
-            hasClassDispatch: hasClassDispatch ? 1 : 0,
-            hasDirectOverride: hasDirectOverride ? 1 : 0,
-            hasBaseDispatch: hasBaseDispatch ? 1 : 0,
-            hasOrdinalFallback: hasOrdinalFallback ? 1 : 0
+            hasClassDispatch: hasClassDispatch,
+            hasDirectOverride: hasDirectOverride,
+            hasBaseDispatch: hasBaseDispatch,
+            hasOrdinalFallback: hasOrdinalFallback
         )
-        return requireLeanResult(bindings?.scalars.enumStringConversion.call(input).flatMap {
-            EnumStringConversionTarget(rawValue: $0.target)
-        })
+        return requireLeanResult(bindings?.scalars.enumStringConversion.call(input)?.target)
     }
 }

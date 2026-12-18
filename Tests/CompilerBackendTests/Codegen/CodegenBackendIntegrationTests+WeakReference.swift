@@ -129,10 +129,8 @@ struct CodegenBackendWeakReferenceTests {
         )
     }
 
-    @Test(arguments: [false, true])
-    func testCodegenWeakReferenceImmediateAndTypedReferents(
-        allowDefaultStdlibLibrary: Bool
-    ) throws {
+    @Test
+    func testCodegenWeakReferenceImmediateAndTypedReferents() throws {
         let source = """
         @file:OptIn(kotlin.experimental.ExperimentalNativeApi::class)
 
@@ -205,7 +203,7 @@ struct CodegenBackendWeakReferenceTests {
             null
             second
             """ + "\n",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

@@ -95,20 +95,19 @@ extension LoweringPassRegressionTests {
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "test", in: module, interner: ctx.interner)
 
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        #expect(callees.contains(RuntimeCall.enumBoxOrdinal.name))
-        #expect(callees.contains(RuntimeCall.objectRegisterItableInterface.name))
-
-        var boxedResults: Set<KIRExprID> = []
-        for instruction in body {
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  ctx.interner.resolve(callee) == RuntimeCall.enumBoxOrdinal.name,
-                  let result
-            else {
-                continue
-            }
-            boxedResults.insert(result)
-        }
+        let sema = try #require(ctx.sema)
+        let enumSymbol = try #require(ctx.symbol("E"))
+        let typeID = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: enumSymbol, sema: sema, interner: ctx.interner
+        )
+        let boxedResults = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                  arguments.count == 3,
+                  module.arena.expr(arguments[2]) == .intLiteral(typeID),
+                  module.arena.exprType(arguments[1]) == sema.types.stringType
+            else { return nil }
+            return result
+        })
         let itableReceivers = body.compactMap { instruction -> KIRExprID? in
             guard case let .virtualCall(_, _, receiver, _, _, _, _, dispatch) = instruction,
                   case .itableDynamic = dispatch
@@ -139,16 +138,19 @@ extension LoweringPassRegressionTests {
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        var boxedResults: Set<KIRExprID> = []
-        for instruction in body {
-            guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                  ctx.interner.resolve(callee) == RuntimeCall.enumBoxOrdinal.name,
-                  let result
-            else {
-                continue
-            }
-            boxedResults.insert(result)
-        }
+        let sema = try #require(ctx.sema)
+        let enumSymbol = try #require(ctx.symbol("E"))
+        let typeID = RuntimeTypeCheckToken.stableNominalTypeID(
+            symbol: enumSymbol, sema: sema, interner: ctx.interner
+        )
+        let boxedResults = Set(body.compactMap { instruction -> KIRExprID? in
+            guard case let .call(_, _, arguments, result?, _, _, _, _) = instruction,
+                  arguments.count == 3,
+                  module.arena.expr(arguments[2]) == .intLiteral(typeID),
+                  module.arena.exprType(arguments[1]) == sema.types.stringType
+            else { return nil }
+            return result
+        })
         let itableReceivers = body.compactMap { instruction -> KIRExprID? in
             guard case let .virtualCall(_, _, receiver, _, _, _, _, dispatch) = instruction,
                   case .itableDynamic = dispatch
