@@ -1298,7 +1298,6 @@ package struct KnownCompilerNames {
             "count",
             "iterator",
             "filter",
-            "filterNotNull",
             "filterIsInstanceTo",
             "filterNotNullTo",
             "fold",
@@ -1435,7 +1434,6 @@ package struct KnownCompilerNames {
         collectionReturningMembers = Set([
             "asSequence",
             "asIterable",
-            "filterNotNull",
             "requireNoNulls",
             "filter",
             "filterIsInstanceTo",
@@ -1639,7 +1637,6 @@ package struct KnownCompilerNames {
             "onEach",
             "onEachIndexed",
             "withIndex",
-            "filterNotNull",
             "requireNoNulls",
             "sumOf",
             "sumBy",
