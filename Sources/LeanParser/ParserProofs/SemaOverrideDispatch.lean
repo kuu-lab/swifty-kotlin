@@ -1,4 +1,4 @@
-import Std.Data.HashSet
+import Std.Data.HashSet.Lemmas
 import Init.Data.List.Lemmas
 import ParserProofs.GeneratedEnumCodes
 
@@ -469,6 +469,57 @@ def classify (superclassMembers : List Nat) (uncovered : List InterfaceProvider)
         1 < branches.length then
       some (.interfaces (branches.mergeSort (· ≤ ·)))
     else none
+
+private def dedupNatFastGo (items : List Nat) (seen : Std.HashSet Nat) (acc : List Nat) :
+    List Nat :=
+  match items with
+  | [] => acc.reverse
+  | item :: rest =>
+    if seen.contains item then dedupNatFastGo rest seen acc
+    else dedupNatFastGo rest (seen.insert item) (item :: acc)
+
+private theorem dedupNatFastGo_eq (items acc : List Nat) (seen : Std.HashSet Nat)
+    (hseen : ∀ k, seen.contains k = acc.any (fun x => x == k)) :
+    dedupNatFastGo items seen acc =
+      List.eraseDupsBy.loop (fun lhs rhs : Nat => lhs == rhs) items acc := by
+  induction items generalizing acc seen with
+  | nil => simp [dedupNatFastGo, List.eraseDupsBy.loop]
+  | cons item rest ih =>
+    rw [dedupNatFastGo, List.eraseDupsBy.loop, hseen item]
+    have hbeq : acc.any (fun rhs => item == rhs) = acc.any (fun x => x == item) := by
+      apply List.any_congr rfl
+      intro x
+      exact Bool.eq_iff_iff.mpr ⟨fun h => eq_of_beq h |>.symm |> beq_of_eq, fun h => eq_of_beq h |>.symm |> beq_of_eq⟩
+    rw [hbeq]
+    cases acc.any (fun x => x == item)
+    · simp only [Bool.false_eq_true, ↓reduceIte]
+      apply ih
+      intro k
+      simp [Std.HashSet.contains_insert, hseen k]
+    · simp only [↓reduceIte]
+      exact ih acc seen hseen
+
+private theorem dedupNatFast_eq_eraseDups (items : List Nat) :
+    dedupNatFastGo items {} [] = items.eraseDups := by
+  have h := dedupNatFastGo_eq items [] {} (by simp)
+  simpa [List.eraseDups, List.eraseDupsBy] using h
+
+private def classifyFast (superclassMembers : List Nat) (uncovered : List InterfaceProvider) :
+    Option Conflict :=
+  if !superclassMembers.isEmpty && uncovered.any (·.isConcrete) then
+    some (.superclass (superclassMembers ++ uncovered.map (·.implementation)))
+  else do
+    let depth ← (uncovered.map (·.depth)).min?
+    let nearest := uncovered.filter (·.depth == depth)
+    let branches := dedupNatFastGo (nearest.map (·.directInterface)) {} []
+    if nearest.any (·.isConcrete) && 1 < (dedupNatFastGo (nearest.map (·.implementation)) {} []).length &&
+        1 < branches.length then
+      some (.interfaces (branches.mergeSort (· ≤ ·)))
+    else none
+
+@[csimp] private theorem classify_eq_fast : @classify = @classifyFast := by
+  funext superclassMembers uncovered
+  simp only [classify, classifyFast, dedupNatFast_eq_eraseDups]
 
 def decide (inherits : Nat → Nat → Bool) (covered : Nat → Bool)
     (superclassMembers : List Nat) (providers : List InterfaceProvider) : Option Conflict :=
