@@ -8,7 +8,8 @@
 調査時点は master `cf9d0b7cf1`（2026-12-19）。行番号はこのコミット時点のもの。
 
 > 進め方のルール
-> - 全 PR が同じファイルを触る。そのため **1 本ずつ直列に進め、前の PR が master にマージされてから次の PR のセッションを master から起動する。**
+> - 全 PR が同じファイルを触る。そのため **1 本ずつ直列に進め、前の PR のブランチを base にした stacked PR として次の PR のセッションを起動する**（PR1a→PR1b→PR1c→PR2→…。各 PR の base は直前の PR のブランチ。PR1a だけは master が base）。
+> - §7 のバグ B1〜B5 は、refactor の stack の上に、修正用の別 PR として積む。
 > - リファクタの途中で見つけたバグは、同じ PR では直さない。§7 に書き足し、別の PR にする。直すときは、修正前に落ちて修正後に通るテストを付ける。
 > - `CallTypeChecker+CollectionMemberFallbackBinding.swift` と `Driver/JVMClasspathIndex.swift` は別の取り組みが扱っているので触らない。
 
@@ -262,18 +263,20 @@ Sema の Golden は Sema の出力しか見ないので、KIR を変えないリ
 | B4 | F で adapter を生成した後に `lowerCallableRefSamWrapperValue` が nil を返すと、H1 が同じ `syntheticLambdaSymbol(for: exprID)` でもう一度 adapter を作り、宣言が重複するおそれがある（`samInterfaceType` が欠けたとき） | 1025、1146 行 |
 | B5 | C6 は `!isUnbound` を確認していない（ほかの段はすべて確認している） | 841 行 |
 | P1 | `needsInlineWrapper` は callable reference が出てくるたびに `sema.bindings.declSymbols.first(where:)` を O(n) で走査している（性能の問題） | 1103 行 |
+| B6 | `CallableRefTypeIdentityTests` の 10 本（`testExplicitTypeReceiverIsUnboundAndRetainsArguments` の 4 引数、`testSemaBinds*RefKind*` の 4 本、`testSignatureAdaptedCallableReferenceHidesKCallable` など）が PR1a のブランチで落ちる。どれも Sema の bindings（`isUnboundCallableRef`、`callableRefKind`、`exprType`）を確かめるアサーションで、lowering より前の段階で落ちている。テストは `firstExprID(in: ast)` で arena 全体から最初の `.callableRef` を拾うため、`includeStdlib: true` で注入された stdlib 側の callable reference を拾っている可能性が高い（テスト側の問題の疑い。base では実行していない） | `CallableRefTypeIdentityTests` |
+| B7 | native の `--emit kir` で `Tests/CompilerBackendTests/Fixtures/JVMOwnStdlib/localFunctionEnvironmentContracts.kt` を通すと、BuildKIR が `missing local function capture` で落ちる（exit 133）。base でも new でも同じ。JVM 専用の fixture なので、native で扱えなくてよいのかは未確認（PR1a で見つけた） | BuildKIR |
 
 ## 8. PR 案と依存の順番
 
 | PR | 範囲 | 合格条件 | 依存 | 状態 |
 |---|---|---|---|---|
 | **PR1a** | Step 0 の計測。`CallableRefThunkBuilder`（パラメータ、プロローグ、戻り値、decl の登録。呼び出し部分はクロージャ）を導入し、**H2 と H4** を移す。§2.2 の統合はしない | KIR の raw 一致、§5.1 の KIR と Backend の callable 系テスト、diff_kotlinc の callable 系 2 ケース | なし（master から） | 起動済み |
-| PR1b | **H3、H5、H7**、anyToString、二項・単項演算子を移す | 同上 | PR1a が master に入った後 | 起動待ち |
-| PR1c | **H1 adapter と SAM thunk** を移す（`withContextReceiverValues` と `define` によるシンボルを扱う） | 同上 | PR1b が入った後 | 起動待ち |
-| PR2 | 2 段の Plan（§4）。`CaptureResolution` と `CallTargetResolution` を抽出し、`plan(for:)` と `switch` を導入する。§4.3 の統合 | KIR の raw 一致が理想。差があれば説明する | PR1c が入った後 | 起動待ち |
-| PR3（任意） | 再判定をなくす。`needsPrimitiveToStringAdapter` と `isAdaptedCallableReference`／`hidesKCallable` を Sema の記録にする。`needsInlineWrapper` の AST 走査を symbol flag か Sema の記録に置き換える（P1）。Plan を Sema が記録する形に寄せる | 挙動が変わるなら差を列挙する | PR2 が入った後 | 起動待ち |
-| PR4（任意） | Plan の判定を Lean に移す（`LeanStdlibComparisonPlanner` と同じ形） | Lean の oracle テスト | PR2 か PR3 の後 | 起動待ち |
-| 別 PR | §7 のバグ候補を 1 件ずつ。修正前に落ちるテストを必須とする | | どの段階でもよい（同じファイルを触るので、その時点で走っている PR とは直列にする） | 未着手 |
+| PR1b | **H3、H5、H7**、anyToString、二項・単項演算子を移す | 同上 | PR1a のブランチの上に stacked PR | 起動待ち |
+| PR1c | **H1 adapter と SAM thunk** を移す（`withContextReceiverValues` と `define` によるシンボルを扱う） | 同上 | PR1b のブランチの上に stacked PR | 起動待ち |
+| PR2 | 2 段の Plan（§4）。`CaptureResolution` と `CallTargetResolution` を抽出し、`plan(for:)` と `switch` を導入する。§4.3 の統合 | KIR の raw 一致が理想。差があれば説明する | PR1c のブランチの上に stacked PR | 起動待ち |
+| PR3（任意） | 再判定をなくす。`needsPrimitiveToStringAdapter` と `isAdaptedCallableReference`／`hidesKCallable` を Sema の記録にする。`needsInlineWrapper` の AST 走査を symbol flag か Sema の記録に置き換える（P1）。Plan を Sema が記録する形に寄せる | 挙動が変わるなら差を列挙する | PR2 のブランチの上に stacked PR | 起動待ち |
+| PR4（任意） | Plan の判定を Lean に移す（`LeanStdlibComparisonPlanner` と同じ形） | Lean の oracle テスト | PR2 か PR3 のブランチの上に stacked PR | 起動待ち |
+| 別 PR | §7 のバグ候補を 1 件ずつ。修正前に落ちるテストを必須とする | | refactor の stack の上に修正用の PR として積む | 未着手 |
 
 スコープ外（後で同じビルダーに寄せる候補）
 - `LambdaLowerer+PropertyReferenceLowering.swift` の KIRFunction 9 個
@@ -330,9 +333,16 @@ H4 に入った理由の内訳（C と S の合計、回数）：関数値の St
 
 読み取れること
 - **HOF の位置にある callable reference は少ない。** 既存の 116 本では H4 の 2 回（`kuu_1209_compareby_data_class.kt`）だけだった。`map`／`filter` などは Kotlin ソースの stdlib に移ったため、`isCollectionHOFLambdaExpr` が付くのは `compareBy`／`sortedBy` 系、`firstNotNullOf(OrNull)`、`takeLastWhile`、`Regex.replace`、`usePinned` などに限られる。HOF×キャプチャ非空（§7 B1 の経路）は、scratch の `compareBy<P>(keyer::key)` と `firstNotNullOfOrNull(k::pick)`、`firstNotNullOfOrNull(o::In)` で初めて通った。
-- **H3 は一度も通らなかった。** 暗黙 receiver の `::member` は、先に E の `virtualFunctionReferenceThunk` が呼び出し先を thunk に置き換えるので H6 に進む。H3 に入るには、thunk が作られず、かつ `resolveVirtualDispatch` が値を返す必要がある。PR1b で H3 を移すときは、通るケースを先に見つけるか、到達しないことを確かめる。
+- **H3 は一度も通らなかった。** 暗黙 receiver の `::member` は、先に E の `virtualFunctionReferenceThunk` が呼び出し先を thunk に置き換えるので H6 に進む。H3 に入るには、thunk が作られず、かつ `resolveVirtualDispatch` が値を返す必要がある。`BuildKIRRegressionTests.testImplicitInterfaceCallableRefUsesVirtualDispatch` のソース（`fun Writer.flushLater(): () -> Int = ::flush`）も試したが、これも H6（`caps=1`）に進んだ。PR1b で H3 を移すときは、通るケースを先に見つけるか、到達しないことを確かめる。
 - **H7 と A4 も一度も通らなかった。** `Any::toString` は A4 ではなく H4（関数値の String-return）に進んだ。
 - `reifiedThunk` があり、かつ HOF の位置にある組み合わせ（§7 B3）は見つからなかった（H6 の `reified=true` 34 回はすべて `collHOF=false`）。
+
+### PR1a の KIR 一致の確認（Step 1）
+
+- `--stdlib-library`（base で解決した `.kklib`）：§5.2 の 116 本と scratch の 6 本、計 122 ケース。base で `.kir` ができたのは 107 件で、new の 107 件と **raw の `cmp` で全件一致**した。終了コード（0 が 107、1 が 14、133 が 1）と stderr も全件一致した。scratch の `h3_extension_implicit_receiver.kt` も一致した。
+- `--stdlib-from-source`：H2／H4 の scratch 4 本、`callable_references.kt`、`callable_reflection_parameters.kt`、`kuu_1209_compareby_data_class.kt`、`callableReferenceToString.kt` の 8 本で、raw の `cmp` で全件一致した。
+- `--stdlib-library` も `--stdlib-from-source` も付けないと、ホストの stdlib キャッシュを作り直そうとしてロック待ちになる。source-injection を比べるときは `--stdlib-from-source` を付ける。
+- 非決定的として正規化が必要なケースは、今回のコーパスには出なかった（全件 raw で一致した）。
 
 ## 9. Sema 側（`ExprTypeChecker+CallableRefInference.swift`、3,083 行）の分解案（概略）
 
