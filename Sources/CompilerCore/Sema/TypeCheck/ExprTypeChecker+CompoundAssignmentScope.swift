@@ -17,12 +17,22 @@ extension ExprTypeChecker {
     ) -> CompoundAssignmentScopeResolution {
         let (implicitProperty, dslHiddenSymbols) = compoundAssignmentImplicitProperty(named: name, range: range, ctx: ctx)
         let hasReceiver = ctx.implicitReceiverType != nil
+        // Keep one classification for the usual first-hit case, not a
+        // dictionary for every symbol visited while walking scope tiers.
+        var firstAdmitted: (
+            id: SymbolID, kind: SymbolKind, owner: SymbolKind?, role: LeanParser.CompoundScopeRole
+        )?
         let scopeIDs = ctx.cachedScopeLookup(name, matching: { candidateID in
             guard let candidate = ctx.cachedSymbol(candidateID) else { return false }
-            return LeanParser.compoundScopeCandidate(
-                kind: candidate.kind, owner: compoundAssignmentOwner(of: candidate, ctx: ctx),
-                hasReceiver: hasReceiver, explicitlyImported: false
-            ).role != .excluded
+            let owner = compoundAssignmentOwner(of: candidate, ctx: ctx)
+            let classification = LeanParser.compoundScopeCandidate(
+                kind: candidate.kind, owner: owner, hasReceiver: hasReceiver, explicitlyImported: false
+            )
+            guard classification.role != .excluded else { return false }
+            if firstAdmitted == nil {
+                firstAdmitted = (candidateID, candidate.kind, owner, classification.role)
+            }
+            return true
         })
 
         var dslBlocked = !dslHiddenSymbols.isEmpty
@@ -37,9 +47,21 @@ extension ExprTypeChecker {
         let candidates = visibleIDs.compactMap { ctx.cachedSymbol($0) }
         let imports = explicitlyImportedCompoundAssignmentProperties(named: name, ctx: ctx)
         let lexicalProperty = candidates.first { candidate in
-            LeanParser.compoundScopeCandidate(
-                kind: candidate.kind, owner: compoundAssignmentOwner(of: candidate, ctx: ctx),
-                hasReceiver: hasReceiver, explicitlyImported: imports.contains(candidate.id)
+            let owner = compoundAssignmentOwner(of: candidate, ctx: ctx)
+            let explicitlyImported = imports.contains(candidate.id)
+            // Filtering can expose a different first candidate. Explicit
+            // imports can also turn a shadowing object property into a target.
+            // Reuse only when the complete classification input still matches.
+            if !explicitlyImported,
+               let firstAdmitted,
+               firstAdmitted.id == candidate.id,
+               firstAdmitted.kind == candidate.kind,
+               firstAdmitted.owner == owner
+            {
+                return firstAdmitted.role == .property
+            }
+            return LeanParser.compoundScopeCandidate(
+                kind: candidate.kind, owner: owner, hasReceiver: hasReceiver, explicitlyImported: explicitlyImported
             ).role == .property
         }
         let singleton = candidates.first { $0.kind == .object }

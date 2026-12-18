@@ -1,4 +1,4 @@
-import ParserProofs.FlowBuilderInference
+import ParserProofs.FlowArgumentToCollect
 
 namespace ParserProofs.Runtime.FlowBuilderElement
 open ParserProofs.FlowBuilderInference

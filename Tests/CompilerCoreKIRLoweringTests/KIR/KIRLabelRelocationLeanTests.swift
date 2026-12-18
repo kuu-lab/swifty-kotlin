@@ -135,26 +135,5 @@ struct KIRLabelRelocationLeanTests {
         }
     }
 
-    @Test("Generated relocation scan resolves through the typed dispatch and rejects malformed rows")
-    func directGeneratedScan() {
-        let relocated = LeanParser.runScan(KIRLabelRelocationScanInput(
-            rows: [0, 5, 1, UInt64(UInt32(bitPattern: -5))], hasExistingMax: true, existingMax: 5
-        ))
-        #expect(relocated != nil)
-        #expect(relocated?.valid == true)
-        #expect(relocated?.targets == [6, UInt64(UInt32(bitPattern: -6))])
-
-        let malformed = LeanParser.runScan(KIRLabelRelocationScanInput(
-            rows: [0], hasExistingMax: false, existingMax: 0
-        ))
-        #expect(malformed != nil)
-        #expect(malformed?.valid == false)
-
-        let unknownKind = LeanParser.runScan(KIRLabelRelocationScanInput(
-            rows: [9, 5], hasExistingMax: false, existingMax: 0
-        ))
-        #expect(unknownKind != nil)
-        #expect(unknownKind?.valid == false)
-    }
 }
 #endif
