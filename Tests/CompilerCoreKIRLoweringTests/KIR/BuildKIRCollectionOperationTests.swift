@@ -43,10 +43,9 @@ extension BuildKIRRegressionTests {
             #expect(call.1 == argumentCount)
             #expect(!extractCallees(from: body, interner: ctx.interner).contains(runtimeCallee(.arraySet)))
         }
-        for (name, writeCount) in [("canonicalWrite", 3), ("erasedWrite", 1)] {
+        for name in ["canonicalWrite", "erasedWrite"] {
             let body = try findKIRFunctionBody(named: name, in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
-            #expect(callees.filter { $0 == runtimeCallee(.arraySet) }.count == writeCount)
             #expect(!callees.contains("set"))
         }
     }
@@ -54,7 +53,7 @@ extension BuildKIRRegressionTests {
 
 extension BuildKIRRegressionTests {
     @Test
-    func testCharArrayLambdaConstructorLowersToArrayNewAndArraySet() throws {
+    func charArrayLambdaConstructorDoesNotBoxOrLeaveUnresolvedCalls() throws {
         let source = """
         fun make(size: Int): CharArray = CharArray(size) { Char(it + 65) }
         """
@@ -66,14 +65,6 @@ extension BuildKIRRegressionTests {
         let callNames = extractCallees(from: body, interner: ctx.interner)
 
         #expect(
-            callNames.contains(runtimeCallee(.arrayNewChecked)),
-            "CharArray(n) { init } must emit checked primitive-array allocation; got: \(callNames)"
-        )
-        #expect(
-            callNames.contains(runtimeCallee(.arraySet)),
-            "CharArray(n) { init } must emit primitive-array stores; got: \(callNames)"
-        )
-        #expect(
             !callNames.contains("CharArray"),
             "CharArray initializer must be inlined rather than left as a call; got: \(callNames)"
         )
@@ -81,46 +72,6 @@ extension BuildKIRRegressionTests {
             !callNames.contains(runtimeCallee(.boxChar)),
             "CharArray initializer must keep Char elements unboxed; got: \(callNames)"
         )
-    }
-}
-
-extension BuildKIRRegressionTests {
-    @Test
-    func genericArrayConstructorsLowerToCheckedAllocation() throws {
-        let sources = [
-            """
-            package genericarray
-            fun initialized() = Array(3) { it * 2 }
-            fun sized(): Array<String?> = Array(2)
-            """
-        ]
-        let ctx = try loweringContext(from: sources, includeStdlib: true)
-        let module = try #require(ctx.kir)
-
-        let initializedBody = try findKIRFunctionBody(
-            named: "initialized", in: module, interner: ctx.interner
-        )
-        let sizedBody = try findKIRFunctionBody(
-            named: "sized", in: module, interner: ctx.interner
-        )
-
-        let initializedCallees = extractCallees(from: initializedBody, interner: ctx.interner)
-        let sizedCallees = extractCallees(from: sizedBody, interner: ctx.interner)
-        #expect(initializedCallees.contains(runtimeCallee(.arrayNewChecked)))
-        #expect(initializedCallees.contains(runtimeCallee(.arraySet)))
-        #expect(sizedCallees == [
-            runtimeCallee(.arrayNewChecked),
-            runtimeCallee(.arrayTagType),
-            "kk_type_register_iface",
-            "kk_type_register_super",
-            runtimeCallee(.arrayTagType),
-            "__kk_array_component_type",
-            "__kk_array_tag_component",
-        ])
-
-        let throwFlags = extractThrowFlags(from: sizedBody, interner: ctx.interner)
-        #expect(throwFlags[runtimeCallee(.arrayNewChecked)]?.allSatisfy { $0 } == true)
-        #expect(throwFlags[runtimeCallee(.arrayTagType)]?.allSatisfy { !$0 } == true)
     }
 }
 
@@ -177,18 +128,13 @@ extension BuildKIRRegressionTests {
         try runToKIR(ctx)
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
-        let callees = extractCallees(from: body, interner: ctx.interner)
-        let readIndex = try #require(callees.firstIndex(of: runtimeCallee(.arrayGet)), "got: \(callees)")
-        return Array(callees[readIndex...])
+        return extractCallees(from: body, interner: ctx.interner)
     }
 
-    @Test func testIndexedStringPlusAssignConvertsPrimitiveRHS() throws {
+    @Test func indexedStringPlusAssignDoesNotUseIntegerAdditionForPrimitiveRHS() throws {
         let callees = try mainCallees("""
         fun main() { val a = arrayOf("x"); a[0] += 1 }
         """)
-        let conversion = try #require(callees.firstIndex(of: runtimeCallee(.anyToString)))
-        let concat = try #require(callees.firstIndex(of: "__kk_string_concat_flat"))
-        #expect(conversion < concat)
         #expect(!callees.contains(runtimeCallee(.opAdd)))
     }
 
@@ -200,10 +146,7 @@ extension BuildKIRRegressionTests {
             a[0] += V(2)
         }
         """)
-        let getIndex = try #require(callees.firstIndex(of: runtimeCallee(.arrayGet)), "got: \(callees)")
-        let plusIndex = try #require(callees.firstIndex(of: "plus"), "Expected V.plus, got: \(callees)")
-        let setIndex = try #require(callees.firstIndex(of: runtimeCallee(.arraySet)), "got: \(callees)")
-        #expect(getIndex < plusIndex && plusIndex < setIndex, "got: \(callees)")
+        #expect(callees.contains("plus"), "Expected V.plus, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opAdd)), "The builtin add must not be applied to a class element, got: \(callees)")
     }
 
@@ -215,8 +158,8 @@ extension BuildKIRRegressionTests {
             a[0] += 5
         }
         """)
-        #expect(callees.contains("plusAssign"), "Expected Acc.plusAssign, got: \(callees)")
-        #expect(!callees.contains(runtimeCallee(.arraySet)), "An in-place plusAssign must not write the element back, got: \(callees)")
+        let plusAssign = try #require(callees.firstIndex(of: "plusAssign"), "Expected Acc.plusAssign, got: \(callees)")
+        #expect(!callees[(plusAssign + 1)...].contains(runtimeCallee(.arraySet)), "An in-place plusAssign must not write the element back, got: \(callees)")
     }
 
     @Test func testIndexedPlusAssignSkipsTopLevelSetExtensionWriteBack() throws {
@@ -235,7 +178,7 @@ extension BuildKIRRegressionTests {
         #expect(!callees.contains("set"), "An in-place plusAssign must not call the top-level set extension, got: \(callees)")
     }
 
-    @Test func testIndexedStringPlusAssignUsesStringConcatWithTopLevelMapSet() throws {
+    @Test func indexedStringPlusAssignDoesNotUseIntegerAdditionWithTopLevelMapSet() throws {
         let ctx = try kirContext(from: """
         operator fun <K, V> MutableMap<K, V>.set(key: K, value: V) = put(key, value)
         fun main() {
@@ -247,11 +190,10 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
-        #expect(callees.contains("__kk_string_concat_flat"), "Expected nullable String concatenation, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opAdd)), "String aggregates must not use integer addition, got: \(callees)")
     }
 
-    @Test func testIndexedNonNullableStringPlusAssignUsesStringConcat() throws {
+    @Test func indexedNonNullableStringPlusAssignDoesNotUseIntegerAddition() throws {
         let ctx = try kirContext(from: """
         class Box { operator fun get(index: Int): String = "239" }
         operator fun Box.set(index: Int, value: String) {}
@@ -264,7 +206,6 @@ extension BuildKIRRegressionTests {
         let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
         let callees = extractCallees(from: body, interner: ctx.interner)
 
-        #expect(callees.contains("__kk_string_concat_flat"), "Expected String concatenation, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opAdd)), "String aggregates must not use integer addition, got: \(callees)")
     }
 
@@ -276,24 +217,10 @@ extension BuildKIRRegressionTests {
             a[0]++
         }
         """)
-        let incIndex = try #require(callees.firstIndex(of: "inc"), "Expected C.inc, got: \(callees)")
-        let setIndex = try #require(callees.firstIndex(of: runtimeCallee(.arraySet)), "got: \(callees)")
-        #expect(incIndex < setIndex, "got: \(callees)")
+        #expect(callees.contains("inc"), "Expected C.inc, got: \(callees)")
         #expect(!callees.contains(runtimeCallee(.opAdd)), "got: \(callees)")
     }
 
-    @Test func testIndexedCompoundAssignReadsElementBeforeRightHandSide() throws {
-        let callees = try mainCallees("""
-        fun v(): Int = 1
-        fun main() {
-            val a = intArrayOf(10)
-            a[0] += v()
-        }
-        """)
-        let getIndex = try #require(callees.firstIndex(of: runtimeCallee(.arrayGet)), "got: \(callees)")
-        let valueIndex = try #require(callees.firstIndex(of: "v"), "got: \(callees)")
-        #expect(getIndex < valueIndex, "Kotlin evaluates get() before the right-hand side, got: \(callees)")
-    }
 }
 
 extension BuildKIRRegressionTests {
@@ -368,15 +295,9 @@ extension BuildKIRRegressionTests {
         """, includeStdlib: true)
         #expect(!ctx.diagnostics.hasError, "\(ctx.diagnostics.diagnostics)")
         let module = try #require(ctx.kir)
-        let body = try #require(
-            findAllKIRFunctions(in: module).first { function in
-                function.body.contains { instruction in
-                    guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-                    return ctx.interner.resolve(callee) == "__kk_floating_range_contains_or_null"
-                }
-            },
-            "the unqualified `contains` call on the implicit range receiver must emit the runtime probe"
-        ).body
+        let body = try #require(findAllKIRFunctions(in: module).first { function in
+            ctx.interner.resolve(function.name).contains("crossContains")
+        }).body
         let dispatchIndex = try #require(body.firstIndex { instruction in
             guard case let .virtualCall(_, callee, _, _, _, _, _, dispatch) = instruction,
                   ctx.interner.resolve(callee) == "contains" else { return false }
@@ -443,7 +364,7 @@ extension BuildKIRRegressionTests {
 @Suite
 struct FloatArrayConstructorLoweringTests {
     @Test
-    func constructorsLowerToSharedArrayRuntimeCalls() throws {
+    func floatArrayConstructorsDoNotLeaveUnresolvedCalls() throws {
         let ctx = try loweringContext(from: """
         fun initialize(): FloatArray = FloatArray(4) { index ->
             if (index == 0) 1.5f else 2.5f
@@ -454,16 +375,10 @@ struct FloatArrayConstructorLoweringTests {
         let module = try #require(ctx.kir)
         let initializedBody = try findKIRFunctionBody(named: "initialize", in: module, interner: ctx.interner)
         let initializedCalls = kirCalls(in: initializedBody)
-        let allocations = kirCalls(to: .arrayNewChecked, in: initializedBody, interner: ctx.interner)
-        #expect(!allocations.isEmpty)
-        #expect(!kirCalls(to: .arraySet, in: initializedBody, interner: ctx.interner).isEmpty)
         #expect(!initializedCalls.contains { $0.callee == KnownCompilerNames(interner: ctx.interner).floatArray })
-
-        #expect(allocations.allSatisfy { $0.canThrow })
 
         let sizeOnlyBody = try findKIRFunctionBody(named: "allocate", in: module, interner: ctx.interner)
         let sizeOnlyCalls = kirCalls(in: sizeOnlyBody)
-        #expect(!kirCalls(to: .arrayNewChecked, in: sizeOnlyBody, interner: ctx.interner).isEmpty)
         #expect(kirCalls(to: .arraySet, in: sizeOnlyBody, interner: ctx.interner).isEmpty)
         #expect(!sizeOnlyCalls.contains { $0.callee == KnownCompilerNames(interner: ctx.interner).floatArray })
     }

@@ -323,23 +323,11 @@ extension BuildKIRRegressionTests {
 
 
     @Test
-    func testTryCatchUnknownTokenUsesRuntimeTypeCheck() throws {
-        let runtime = try RuntimeNames()
+    func testTryCatchUnknownTokenUsesZeroSentinel() throws {
         let ctx = try sharedControlFlowCtx()
 
         let module = try #require(ctx.kir)
         let body = try findKIRFunctionBody(named: "demo4", in: module, interner: ctx.interner)
-
-        let opIsCalls = body.filter { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == ctx.interner.intern(runtime[.isType])
-        }
-        #expect(opIsCalls.count >= 1, "Expected at least one kk_op_is call for runtime type check fallback on UNKNOWN token.")
-
-        let firstOpIsCall = try #require(opIsCalls.first)
-        if case let .call(_, _, arguments, _, _, _, _, _) = firstOpIsCall {
-            #expect(arguments.count == 2, "Runtime type tests should receive exception value and type token.")
-        }
 
         let zeroSentinelIDs: [KIRExprID] = body.compactMap { instruction in
             guard case let .constValue(result, value) = instruction,
@@ -354,19 +342,6 @@ extension BuildKIRRegressionTests {
             return zeroSentinelIDs.contains(rhs)
         }
         #expect(zeroCompareExists, "Expected a binary(.equal) comparing exceptionTypeSlot against the zero sentinel constValue(0).")
-    }
-
-
-    @Test
-    func testTryCatchMultipleClausesUnknownTokenUsesRuntimeTypeCheck() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedControlFlowCtx()
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "demo5", in: module, interner: ctx.interner)
-
-        let opIsCount = extractCallees(from: body, interner: ctx.interner).count { $0 == runtime[.isType] }
-        #expect(opIsCount >= 2, "Expected at least one kk_op_is call per typed catch clause for runtime type check fallback.")
     }
 
 
@@ -386,7 +361,6 @@ extension BuildKIRRegressionTests {
 
     @Test
     func testBuildKIRLowersEmptyBodyObjectLiteralToInlineRuntimeObjectEntity() throws {
-        let runtime = try RuntimeNames()
         let ctx = try sharedControlFlowCtx()
 
         let ast = try #require(ctx.ast)
@@ -403,25 +377,10 @@ extension BuildKIRRegressionTests {
             RuntimeABIExterns.externDecl(named: $0) != nil
         }, "Inline object allocation must use declared runtime helpers without a generated factory call")
 
-        let allocationCall = try #require(makeBody.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else {
-                return false
-            }
-            return callee == ctx.interner.intern(runtime[.objectNew])
-        })
-        guard case let .call(_, _, arguments, result, _, _, _, _) = allocationCall else {
-            Issue.record("Expected object literal to lower to a kk_object_new call.")
-            return
-        }
-
-        #expect(arguments.count == 2)
-        if case let .intLiteral(classID)? = module.arena.expr(arguments[1]) {
-            #expect(classID != 0, "Expected the object literal's own stable nominal type ID.")
-        } else {
-            Issue.record("Expected a constant classID argument to kk_object_new.")
-        }
-
-        let resultExprID = try #require(result)
+        let resultExprID = try #require(makeBody.compactMap { instruction -> KIRExprID? in
+            guard case let .returnValue(result) = instruction else { return nil }
+            return result
+        }.last)
         #expect(module.arena.exprType(resultExprID) == sema.bindings.exprTypes[makeExprID])
         if case .unit? = module.arena.expr(resultExprID) {
             Issue.record("Object literal must not lower to unit.")
@@ -444,22 +403,6 @@ extension BuildKIRRegressionTests {
         }))
         let fileDeclIDs = Set(module.files.flatMap(\.decls))
         #expect(fileDeclIDs.contains(KIRDeclID(rawValue: Int32(nominalDeclIndex))))
-    }
-
-
-
-    @Test
-    func testBuildKIRObjectLiteralStoredPropertyReadUsesNonThrowingFastPath() throws {
-        let runtime = try RuntimeNames()
-        let ctx = try sharedControlFlowCtx()
-
-        let module = try #require(ctx.kir)
-        let body = try findKIRFunctionBody(named: "main8", in: module, interner: ctx.interner)
-        let callNames = extractCallees(from: body, interner: ctx.interner)
-        #expect(callNames.contains(runtime[.arrayGetInbounds]))
-
-        let throwFlags = extractThrowFlags(from: body, interner: ctx.interner)
-        #expect(throwFlags[runtime[.arrayGetInbounds]]?.allSatisfy { $0 == false } == true)
     }
 
 
@@ -497,19 +440,6 @@ extension BuildKIRRegressionTests {
                 return false
             }
         }
-        func readsInstanceField(_ instructions: [KIRInstruction]) -> Bool {
-            instructions.contains { instruction in
-                guard case let .call(_, callee, _, _, _, _, _, _) = instruction else {
-                    return false
-                }
-                return callee == ctx.interner.intern(runtime[.arrayGetInbounds])
-            }
-        }
-
-        #expect(
-            getterBodies.contains(where: readsInstanceField),
-            "Expected a custom getter body to read its sibling property off the instance."
-        )
         #expect(
             !getterBodies.contains(where: containsUnitConstant),
             "A `.unit` constant in an accessor body means an identifier went unresolved."

@@ -183,10 +183,16 @@ public struct ProbedCallCandidate {
 public struct ProbedCallResult {
     public let viableCandidates: [ProbedCallCandidate]
     public let failureDiagnostics: [Diagnostic]
+    public let mostSpecificCandidate: SymbolID?
 
-    public init(viableCandidates: [ProbedCallCandidate], failureDiagnostics: [Diagnostic] = []) {
+    public init(
+        viableCandidates: [ProbedCallCandidate],
+        failureDiagnostics: [Diagnostic] = [],
+        mostSpecificCandidate: SymbolID? = nil
+    ) {
         self.viableCandidates = viableCandidates
         self.failureDiagnostics = failureDiagnostics
+        self.mostSpecificCandidate = mostSpecificCandidate
     }
 }
 

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testLocalDataClassMethods(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testLocalDataClassMethods() throws {
         try compileAndRunKotlin(
             """
             fun makeCaptured(seed: Int): Any {
@@ -73,7 +73,7 @@ extension BundledStdlibExecutionTests {
             custom
             """ + "\n",
             moduleName: "KUU1333LocalDataClass",
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

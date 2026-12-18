@@ -414,6 +414,21 @@ extension CallTypeChecker {
     }
 
 
+    func collectionArgumentElementType(_ type: TypeID, sema: SemaModule, interner: StringInterner) -> TypeID {
+        if let lifted = driver.helpers.iterableSupertypeElementType(for: type, sema: sema, interner: interner) {
+            return lifted
+        }
+        guard case let .classType(classType) = sema.types.kind(of: sema.types.makeNonNullable(type)),
+              let firstArg = classType.args.first
+        else {
+            return sema.types.anyType
+        }
+        return switch firstArg {
+        case let .invariant(element), let .out(element), let .in(element): element
+        case .star: sema.types.anyType
+        }
+    }
+
     func inferredLambdaReturnType(
         argExpr: ExprID,
         ast: ASTModule,

@@ -1,0 +1,662 @@
+import Foundation
+import CompilerCore
+
+extension WasmRuntimeHelpers {
+    static func emitTokenRecordGetBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let reg = ctx.module.addGlobal(initialValue: 0, name: "$__kk_meta_registry")
+        let regL = 1, nL = 2, iL = 3
+        code.globalGet(reg)
+        code.localTee(regL)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        emitLoadAt(&code, baseLocal: regL, byteOffset: 0)
+        code.localSet(nL)
+        code.i64Const(0)
+        code.localSet(iL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(iL)
+        code.localGet(nL)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        code.localGet(regL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(iL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load(offset: 0)
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(regL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(iL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load(offset: 8)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.localGet(iL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(iL)
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(0)
+    }
+
+    /// `object_new(11, metaRecordTypeID)` record `{token@16, s0..s3@24..48,
+    /// regHead@80}` on a miss.
+    static func emitTokenRecordBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let reg = ctx.module.addGlobal(initialValue: 0, name: "$__kk_meta_registry")
+        let recL = 1, regL = 2, nL = 3, newL = 4, capL = 5
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record_get", 1)
+        code.localTee(recL)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.globalGet(reg)
+        code.localTee(regL)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(16 + 8 * 16)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.localTee(regL)
+        code.globalSet(reg)
+        emitStoreAtConst(&code, baseLocal: regL, byteOffset: 0, value: 0)
+        emitStoreAtConst(&code, baseLocal: regL, byteOffset: 8, value: 8)
+        code.end()
+        emitLoadAt(&code, baseLocal: regL, byteOffset: 0)
+        code.localSet(nL)
+        emitLoadAt(&code, baseLocal: regL, byteOffset: 8)
+        code.localGet(nL)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: regL, byteOffset: 8)
+        code.i64Const(2)
+        code.op(WasmOpcode.i64Mul)
+        code.localSet(capL)
+        code.i64Const(16)
+        code.localGet(capL)
+        code.i64Const(16)
+        code.op(WasmOpcode.i64Mul)
+        code.op(WasmOpcode.i64Add)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.localSet(newL)
+        code.localGet(newL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(regL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(nL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.truncSatPrefix)
+        code.u(WasmOpcode.memoryCopySubopcode)
+        code.u(0)
+        code.u(0)
+        emitStoreAt(&code, baseLocal: newL, byteOffset: 8, valueLocal: capL)
+        code.localGet(newL)
+        code.localSet(regL)
+        code.localGet(newL)
+        code.globalSet(reg)
+        code.end()
+        code.i64Const(11)
+        code.i64Const(L.metaRecordTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(recL)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: 16, valueLocal: 0)
+        code.localGet(regL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(nL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(0)
+        code.i64Store(offset: 0)
+        code.localGet(regL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(nL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(16)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(recL)
+        code.i64Store(offset: 8)
+        code.localGet(nL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(nL)
+        emitStoreAt(&code, baseLocal: regL, byteOffset: 0, valueLocal: nL)
+        code.end()
+        code.localGet(recL)
+    }
+
+    /// `reglist_add(owner, kind, argc, a0..a7) -> node`: prepend a
+    /// `regEntryTypeID` node `{kind@16, argc@24, a0@32..a7@88, next@96}` to
+    /// the owner's regHead list (offset `L.regHeadOffset`).
+    static func emitReglistAddBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let nodeL = 11
+        code.i64Const(13)
+        code.i64Const(L.regEntryTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(nodeL)
+        emitStoreAt(&code, baseLocal: nodeL, byteOffset: 16, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: nodeL, byteOffset: 24, valueLocal: 2)
+        for i in 0..<8 {
+            emitStoreAt(
+                &code, baseLocal: nodeL,
+                byteOffset: Int64(32 + i * 8), valueLocal: 3 + i
+            )
+        }
+        code.localGet(nodeL)
+        code.op(WasmOpcode.i32WrapI64)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.regHeadOffset)
+        code.i64Store(offset: 96)
+        emitStoreAt(&code, baseLocal: 0, byteOffset: L.regHeadOffset, valueLocal: nodeL)
+        code.localGet(nodeL)
+    }
+
+    static func emitTokenRegisterBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        kind: Int64,
+        argumentCount: Int
+    ) {
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.i64Const(kind)
+        code.i64Const(Int64(min(8, argumentCount - 1)))
+        for i in 1..<min(argumentCount, 9) {
+            code.localGet(i)
+        }
+        for _ in min(argumentCount, 9)..<9 {
+            code.i64Const(0)
+        }
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
+        code.op(WasmOpcode.drop)
+        code.i64Const(0)
+    }
+
+    static func emitOwnerRegisterBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        kind: Int64
+    ) {
+        code.localGet(0)
+        code.i64Const(kind)
+        code.i64Const(1)
+        code.localGet(1)
+        for _ in 0..<7 { code.i64Const(0) }
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
+        code.op(WasmOpcode.drop)
+        code.i64Const(0)
+    }
+
+    static func emitKClassCreateBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        recordLocal recL: Int = 2,
+        kclassLocal kL: Int = 3
+    ) {
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(recL)
+        emitLoadAt(&code, baseLocal: recL, byteOffset: 24)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(11)
+        code.i64Const(L.kclassTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(kL)
+        emitStoreAt(&code, baseLocal: kL, byteOffset: 16, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: kL, byteOffset: 24, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: 24, valueLocal: kL)
+        code.end()
+        emitLoadAt(&code, baseLocal: recL, byteOffset: 24)
+    }
+
+    static func emitKTypeOfBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let kL = 4, ktL = 5
+        code.localGet(0)
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_kclass_create", 2)
+        code.localSet(kL)
+        code.i64Const(5)
+        code.i64Const(L.ktypeTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(ktL)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 16, valueLocal: kL)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 24, valueLocal: 2)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 32, valueLocal: 3)
+        code.localGet(ktL)
+    }
+
+    static func emitKTypeCreateBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let ktL = 3
+        code.i64Const(5)
+        code.i64Const(L.ktypeTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(ktL)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 16, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 24, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 32, valueLocal: 2)
+        code.localGet(ktL)
+    }
+
+    static func emitKTypeWithNullabilityBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let ktL = 2, tmpL = 3
+        code.i64Const(5)
+        code.i64Const(L.ktypeTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(ktL)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 16)
+        code.localSet(tmpL)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 16, valueLocal: tmpL)
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 24)
+        code.localSet(tmpL)
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 24, valueLocal: tmpL)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64LtS)
+        code.openIf()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: 32)
+        code.localSet(tmpL)
+        code.elseBranch()
+        code.localGet(1)
+        code.localSet(tmpL)
+        code.end()
+        emitStoreAt(&code, baseLocal: ktL, byteOffset: 32, valueLocal: tmpL)
+        code.localGet(ktL)
+    }
+
+    static func emitSmallBoxBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        typeID: Int64,
+        slots: Int64,
+        fields: [Int64: Int],
+        boxLocal bxL: Int
+    ) {
+        code.i64Const(slots)
+        code.i64Const(typeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(bxL)
+        for (offset, arg) in fields.sorted(by: { $0.key < $1.key }) {
+            emitStoreAt(&code, baseLocal: bxL, byteOffset: offset, valueLocal: arg)
+        }
+        code.localGet(bxL)
+    }
+
+    /// `() -> i64` at `boxLocal`: allocate the 7-word LazyImpl-layout box
+    /// `{header, initializer@16, mode@24, lock@32, cached@40, computed@48}`
+    static func emitLazyFactoryBoxBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        boxLocal: Int
+    ) {
+        let lazyImplTID = Self.stableNominalTypeID("kotlin.LazyImpl")
+        let lazyTID = Self.stableNominalTypeID("kotlin.Lazy")
+        let anyTID = Self.stableNominalTypeID("kotlin.Any")
+        code.i64Const(7)
+        code.i64Const(lazyImplTID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(boxLocal)
+        code.i64Const(lazyImplTID)
+        code.i64Const(lazyTID)
+        emitHelperCall(&code, ctx: ctx, "kk_type_register_iface", 2)
+        code.op(WasmOpcode.drop)
+        code.i64Const(lazyImplTID)
+        code.i64Const(anyTID)
+        emitHelperCall(&code, ctx: ctx, "kk_type_register_super", 2)
+        code.op(WasmOpcode.drop)
+        code.localGet(boxLocal)
+        code.i64Const(lazyTID)
+        code.i64Const(0)
+        emitHelperCall(&code, ctx: ctx, "kk_object_register_itable_iface", 3)
+        code.op(WasmOpcode.drop)
+        for (methodSlot, helper) in [(0, "kk_lazy_is_initialized"), (1, "kk_lazy_get_value")] {
+            code.localGet(boxLocal)
+            code.i64Const(0)
+            code.i64Const(Int64(methodSlot))
+            let fnIndex = ctx.emittedHelperIndex(for: helper, argumentCount: 1)
+            code.i64Const(Int64(ctx.module.tableSlot(forFunction: fnIndex)))
+            emitHelperCall(&code, ctx: ctx, "kk_object_register_itable_method", 4)
+            code.op(WasmOpcode.drop)
+        }
+    }
+
+    static func emitKTypeParameterCreateBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let recL = 4, tpL = 5
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(recL)
+        emitLoadAt(&code, baseLocal: recL, byteOffset: 24)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(7)
+        code.i64Const(L.ktypeParameterTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(tpL)
+        emitStoreAt(&code, baseLocal: tpL, byteOffset: 16, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: tpL, byteOffset: 24, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: tpL, byteOffset: 32, valueLocal: 2)
+        emitStoreAt(&code, baseLocal: tpL, byteOffset: 40, valueLocal: 3)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: 24, valueLocal: tpL)
+        code.end()
+        emitLoadAt(&code, baseLocal: recL, byteOffset: 24)
+    }
+
+    static func emitKConstructorCreateBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let cL = 7
+        code.i64Const(11)
+        code.i64Const(L.kconstructorTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(cL)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 16, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 24, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 32, valueLocal: 2)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 40, valueLocal: 3)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 48, valueLocal: 4)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 56, valueLocal: 5)
+        emitStoreAt(&code, baseLocal: cL, byteOffset: 64, valueLocal: 6)
+        code.localGet(6)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64Ne)
+        code.openIf()
+        code.localGet(6)
+        code.i64Const(17)
+        code.i64Const(1)
+        code.localGet(cL)
+        for _ in 0..<7 { code.i64Const(0) }
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
+        code.op(WasmOpcode.drop)
+        code.end()
+        code.localGet(cL)
+    }
+
+    static func emitKConstructorSetParameterTypeBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        code.localGet(0)
+        code.i64Const(18)
+        code.i64Const(2)
+        code.localGet(1)
+        code.localGet(2)
+        for _ in 0..<6 { code.i64Const(0) }
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_reglist_add", 11)
+        code.op(WasmOpcode.drop)
+        code.i64Const(0)
+    }
+
+    static func emitEnumBoxOrdinalBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let bL = 3
+        code.localGet(0)
+        code.i64Const(L.nullSentinel)
+        code.op(WasmOpcode.i64Eq)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.return)
+        code.end()
+        code.i64Const(5)
+        code.i64Const(L.enumEntryTypeID)
+        emitHelperCall(&code, ctx: ctx, "kk_object_new", 2)
+        code.localSet(bL)
+        emitStoreAt(&code, baseLocal: bL, byteOffset: 16, valueLocal: 0)
+        emitStoreAt(&code, baseLocal: bL, byteOffset: 24, valueLocal: 1)
+        emitStoreAt(&code, baseLocal: bL, byteOffset: 32, valueLocal: 2)
+        code.localGet(bL)
+    }
+
+    static func emitEnumRegisterValuesBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let recL = 3
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(recL)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: 40, valueLocal: 1)
+        code.i64Const(0)
+    }
+
+    static func emitEnumMakeValuesArrayBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext
+    ) {
+        let safeL = 3, arrL = 4, iL = 5
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(0)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.end()
+        code.localSet(safeL)
+        code.localGet(1)
+        code.localGet(safeL)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GeS)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.localGet(1)
+        code.localSet(safeL)
+        code.end()
+        code.localGet(safeL)
+        code.i64Const(8)
+        code.op(WasmOpcode.i64Mul)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_alloc", 1)
+        code.localSet(arrL)
+        emitStoreAtConst(&code, baseLocal: arrL, byteOffset: L.typeIDOffset, value: L.arrayTypeID)
+        emitStoreAt(&code, baseLocal: arrL, byteOffset: L.metaOffset, valueLocal: safeL)
+        code.i64Const(0)
+        code.localSet(iL)
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.i64Const(0)
+        code.localSet(safeL)
+        code.end()
+        code.openBlock()
+        code.openLoop()
+        code.localGet(iL)
+        code.localGet(safeL)
+        code.op(WasmOpcode.i64GeS)
+        code.brIf(1)
+        code.localGet(arrL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(iL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.localGet(0)
+        code.op(WasmOpcode.i32WrapI64)
+        code.localGet(iL)
+        code.op(WasmOpcode.i32WrapI64)
+        code.i32Const(8)
+        code.op(WasmOpcode.i32Mul)
+        code.op(WasmOpcode.i32Add)
+        code.i64Load(offset: 0)
+        code.i64Store(offset: 0)
+        code.localGet(iL)
+        code.i64Const(1)
+        code.op(WasmOpcode.i64Add)
+        code.localSet(iL)
+        code.br(0)
+        code.end()
+        code.end()
+        code.localGet(arrL)
+    }
+
+    static func emitEnumMakeEntriesListCachedBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let recL = argumentCount, boxL = argumentCount + 1
+        let safeL = argumentCount + 2, arrL = argumentCount + 3
+        code.localGet(2)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(recL)
+        emitLoadAt(&code, baseLocal: recL, byteOffset: 56)
+        code.localTee(boxL)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf()
+        code.localGet(0)
+        code.op(WasmOpcode.i64Eqz)
+        code.openIf(result: .i64)
+        code.i64Const(0)
+        code.elseBranch()
+        emitLoadAt(&code, baseLocal: 0, byteOffset: L.metaOffset)
+        code.end()
+        code.localSet(safeL)
+        code.localGet(1)
+        code.localGet(safeL)
+        code.op(WasmOpcode.i64LtS)
+        code.localGet(1)
+        code.i64Const(0)
+        code.op(WasmOpcode.i64GeS)
+        code.op(WasmOpcode.i32And)
+        code.openIf()
+        code.localGet(1)
+        code.localSet(safeL)
+        code.end()
+        code.localGet(0)
+        code.localSet(arrL)
+        emitListBoxBody(
+            &code, ctx: ctx, typeID: L.listTypeID, readOnly: true,
+            arrayLocal: arrL, countLocal: safeL, objectLocal: boxL
+        )
+        emitStoreAt(&code, baseLocal: recL, byteOffset: 56, valueLocal: boxL)
+        code.end()
+        code.localGet(boxL)
+    }
+
+    /// the fn table-slot into `record(key)` at `slotOffset` (s0=24,
+    /// s1=32, s2=40).
+    static func emitObjectOverrideRegisterBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        slotOffset: Int64
+    ) {
+        let recL = 2
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(recL)
+        emitStoreAt(&code, baseLocal: recL, byteOffset: slotOffset, valueLocal: 1)
+        code.i64Const(0)
+    }
+
+    static func emitMutableMapPutAllBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int
+    ) {
+        let itL = argumentCount, kL = argumentCount + 1, vL = argumentCount + 2
+        code.localGet(1)
+        emitHelperCall(&code, ctx: ctx, "__kk_map_iterator", 1)
+        code.localSet(itL)
+        code.openBlock()
+        code.openLoop()
+        code.localGet(itL)
+        emitHelperCall(&code, ctx: ctx, "__kk_map_iterator_hasNext", 1)
+        code.op(WasmOpcode.i64Eqz)
+        code.brIf(1)
+        code.localGet(itL)
+        emitHelperCall(&code, ctx: ctx, "__kk_map_iterator_next", 1)
+        code.localSet(kL)
+        code.localGet(1)
+        code.localGet(kL)
+        emitHelperCall(&code, ctx: ctx, "__kk_map_get", 2)
+        code.localSet(vL)
+        code.localGet(0)
+        code.localGet(kL)
+        code.localGet(vL)
+        emitHelperCall(&code, ctx: ctx, "__kk_mutable_map_put", 3)
+        code.op(WasmOpcode.drop)
+        code.br(0)
+        code.end()
+        code.end()
+        code.i64Const(0)
+    }
+
+    static func emitDataClassRegisterBody(
+        _ code: inout WasmCode,
+        ctx: WasmModuleContext,
+        argumentCount: Int,
+        withMask: Bool
+    ) {
+        let recL = argumentCount, tmpL = argumentCount + 1
+        code.localGet(0)
+        emitHelperCall(&code, ctx: ctx, "$__kk_wasm_token_record", 1)
+        code.localSet(recL)
+        if withMask {
+            emitLoadAt(&code, baseLocal: recL, byteOffset: 48)
+            code.i64Const(L.dataClassMarkerBit)
+            code.op(WasmOpcode.i64And)
+            code.localGet(1)
+            code.op(WasmOpcode.i64Or)
+            code.localSet(tmpL)
+            emitStoreAt(&code, baseLocal: recL, byteOffset: 48, valueLocal: tmpL)
+        } else {
+            emitLoadAt(&code, baseLocal: recL, byteOffset: 48)
+            code.i64Const(L.dataClassMarkerBit)
+            code.op(WasmOpcode.i64Or)
+            code.localSet(tmpL)
+            emitStoreAt(&code, baseLocal: recL, byteOffset: 48, valueLocal: tmpL)
+        }
+        code.i64Const(0)
+    }
+}

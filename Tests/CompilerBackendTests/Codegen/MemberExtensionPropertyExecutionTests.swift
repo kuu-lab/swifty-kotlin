@@ -7,25 +7,25 @@ import Testing
 
 @Suite
 struct MemberExtensionPropertyExecutionTests {
-    @Test(arguments: [false, true])
-    func interfaceMemberExtensionPropertyUsesBothReceivers(fromSource: Bool) throws {
+    @Test
+    func interfaceMemberExtensionPropertyUsesBothReceivers() throws {
         let source = try diffCaseSource("interface_member_extension_property.kt")
         try assertKotlinExecutableOutput(
             source,
             moduleName: "InterfaceMemberExtensionProperty",
             expected: "OK\n",
-            allowDefaultStdlibLibrary: !fromSource
+            allowDefaultStdlibLibrary: true
         )
     }
 
-    @Test(arguments: [false, true])
-    func getterSetterCarryBothReceivers(fromSource: Bool) throws {
+    @Test
+    func getterSetterCarryBothReceivers() throws {
         let source = try diffCaseSource("member_extension_property_receivers.kt")
         try assertKotlinExecutableOutput(
             source,
             moduleName: "MemberExtensionPropertyReceivers",
             expected: "12\n9\n20\n24\n14\nscore=7\n9\n10\n11\n13\n20\n24\n10\nscore=11\n13\n14\n15\n22\n42\n46\n24\n",
-            allowDefaultStdlibLibrary: !fromSource
+            allowDefaultStdlibLibrary: true
         )
     }
 

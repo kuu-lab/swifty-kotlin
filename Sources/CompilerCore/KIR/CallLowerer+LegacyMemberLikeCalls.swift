@@ -270,11 +270,18 @@ extension CallLowerer {
                 else {
                     return false
                 }
-                if isGenericKotlinArrayType(
-                    sema.types.makeNonNullable(firstArgumentType),
-                    sema: sema,
-                    interner: interner
-                ) {
+                let otherType = sema.types.makeNonNullable(firstArgumentType)
+                if isGenericKotlinArrayType(otherType, sema: sema, interner: interner) {
+                    return true
+                }
+                // The bridge reads materialized containers, not arbitrary
+                // Iterable objects. Keep the source iterator loop for a
+                // proven Iterable RHS without a known container representation.
+                if !isConcreteListLikeType(otherType, sema: sema, interner: interner),
+                   !isSetLikeType(otherType, sema: sema, interner: interner),
+                   !isConcreteArrayLikeType(otherType, sema: sema, interner: interner),
+                   ReceiverClassifier(sema: sema, interner: interner).isNominalIterableType(otherType)
+                {
                     return true
                 }
 

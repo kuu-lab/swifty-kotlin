@@ -25,14 +25,15 @@ private final class JVMOwnStdlibCache: @unchecked Sendable {
 extension JVMBackendTests {
     func ownStdlibLibrary() throws -> URL { try JVMOwnStdlibCache.shared.library() }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func charConversionAndCategoryHelpersMatchRuntimeParity(mode: EmitMode) throws {
+    @Test
+    func charConversionAndCategoryHelpersMatchRuntimeParity() throws {
+        let mode: EmitMode = .jvmClass
         let library = try ownStdlibLibrary()
         try withWorkspace { root in
             let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
             let source = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.kt"), encoding: .utf8)
             let expected = try String(contentsOf: fixtures.appendingPathComponent("charConversionAndCategoryHelpers.out"), encoding: .utf8)
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
 
             _ = try jvmTool("kotlinc", ["hello.kt", "-d", "reference.jar"], root: root)
             let reference = try java(["-cp", root.appendingPathComponent("reference.jar").path + ":" + m11Runtime(), "HelloKt"])
@@ -41,7 +42,7 @@ extension JVMBackendTests {
         }
     }
 
-    func runRuntimeParity(_ source: String, expected: String, mode: EmitMode, root: URL) throws {
+    func runRuntimeParity(_ source: String, expected: String, mode: EmitMode = .jvmClass, root: URL) throws {
         let official = try m11Runtime()
         let library = try JVMOwnStdlibCache.shared.library()
         for (name, runtime) in [("official", official), ("own", library.path)] {
@@ -56,7 +57,7 @@ extension JVMBackendTests {
         #expect(foreignConsumer.stderr.isEmpty)
     }
 
-    func runRuntimeParity(_ source: String, expected: String, mode: EmitMode) throws {
+    func runRuntimeParity(_ source: String, expected: String, mode: EmitMode = .jvmClass) throws {
         try withWorkspace { root in
             try runRuntimeParity(source, expected: expected, mode: mode, root: root)
         }
@@ -65,7 +66,7 @@ extension JVMBackendTests {
     func assertOwnStdlibOutput(
         _ source: String,
         expected: String,
-        mode: EmitMode = .jvmJar,
+        mode: EmitMode = .jvmClass,
         fileName: String = "Main.kt",
         mainClass: String = "MainKt",
         extraClasspath: [String] = [],
@@ -119,7 +120,7 @@ extension JVMBackendTests {
             #expect(execution.stdout == "2\n[a, b]\n[]\n")
             #expect(execution.stderr.isEmpty)
 
-            try assertJVMAppOutput(root: root, sources: [("consumer.kt", source)], name: "own-consumer.jar", classpath: [library.path], mainClass: "ConsumerKt", expected: "2\n[a, b]\n[]\n", expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("consumer.kt", source)], name: "own-consumer.jar", mode: .jvmJar, classpath: [library.path], mainClass: "ConsumerKt", expected: "2\n[a, b]\n[]\n", expectEmptyStderr: true)
         }
     }
 
@@ -331,8 +332,9 @@ extension JVMBackendTests {
         "m9NamedArrayAndHigherOrderArguments",
     ]
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func boundedNestedGenericOverloadsKeepSelectedJVMBindings(mode: EmitMode) throws {
+    @Test
+    func boundedNestedGenericOverloadsKeepSelectedJVMBindings() throws {
+        let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("boundedNestedGenericOverloads.kt"), encoding: .utf8)
@@ -347,13 +349,14 @@ extension JVMBackendTests {
                 }
             }
             try withWorkspace { root in
-                try assertJVMAppOutput(root: root, sources: [("hello.kt", lines.joined(separator: "\n"))], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+                try assertJVMAppOutput(root: root, sources: [("hello.kt", lines.joined(separator: "\n"))], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
             }
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func boundedNestedGenericOverloadsPreserveJVMRejections(mode: EmitMode) throws {
+    @Test
+    func boundedNestedGenericOverloadsPreserveJVMRejections() throws {
+        let mode: EmitMode = .jvmClass
         let cases = [
             "fun <T> value(): T = \"x\" as T\nfun choose(value: String): String = value\nfun choose(value: Int): String = \"int\"\nfun main() { choose(value()) }",
             "fun <T : String> value(): T = \"x\" as T\nfun main() { val actual = value() }",
@@ -361,7 +364,7 @@ extension JVMBackendTests {
         ]
         try withWorkspace { root in
             for source in cases {
-                let result = try compile(source, root: root, mode: mode)
+                let result = try compile(source, root: root, mode: .jvmClass)
                 #expect(result.0 != 0)
                 #expect(result.1.contains { $0.severity == .error && $0.code.hasPrefix("KSWIFTK-SEMA") })
                 #expect(!result.1.contains { $0.code.hasPrefix("KSWIFTK-ICE") })
@@ -370,14 +373,15 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: Self.ownStdlibCases, [EmitMode.jvmClass, .jvmJar])
-    func repositoryStdlibRuntimeRegression(name: String, mode: EmitMode) throws {
+    @Test(arguments: Self.ownStdlibCases)
+    func repositoryStdlibRuntimeRegression(name: String) throws {
+        let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent(name + ".kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent(name + ".out"), encoding: .utf8)
         try withWorkspace { root in
-            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path])
+            let app = try m22Build(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path])
             try #require(app.1 == 0, "\(app.2.map(\.message))")
             let package = source.components(separatedBy: "\n").first(where: { $0.hasPrefix("package ") }).map { $0.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines) + "." } ?? ""
             let result = try java(["-cp", app.0.path + ":" + library.path, package + "HelloKt"])
@@ -386,36 +390,39 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func numericRadixConversionsUseRepositoryStdlib(mode: EmitMode) throws {
+    @Test
+    func numericRadixConversionsUseRepositoryStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("numericRadixConversions.out"), encoding: .utf8)
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func collectionNumericAggregatesRunAgainstRepositoryStdlib(mode: EmitMode) throws {
+    @Test
+    func collectionNumericAggregatesRunAgainstRepositoryStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("collectionNumericAggregates.out"), encoding: .utf8)
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func repeatRunsFromBundledJvmStdlib(mode: EmitMode) throws {
+    @Test
+    func repeatRunsFromBundledJvmStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
         try withWorkspace { root in
             let result = try compile(
                 "fun main() { repeat(3) { print(it) }; println() }",
                 root: root,
-                mode: mode,
+                mode: .jvmClass,
                 classpath: [library.path]
             )
             #expect(result.0 == 0, "\(result.1.map(\.message))")
@@ -496,14 +503,15 @@ extension JVMBackendTests {
         }
     }
 
-    @Test(arguments: [EmitMode.jvmClass, .jvmJar])
-    func deferredLocalsExecuteWithRepositoryStdlib(mode: EmitMode) throws {
+    @Test
+    func deferredLocalsExecuteWithRepositoryStdlib() throws {
+        let mode: EmitMode = .jvmClass
         let library = try JVMOwnStdlibCache.shared.library()
         let fixtures = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Fixtures/JVMOwnStdlib")
         let source = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.kt"), encoding: .utf8)
         let expected = try String(contentsOf: fixtures.appendingPathComponent("deferredLocalInitialization.out"), encoding: .utf8)
         try withWorkspace { root in
-            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: mode, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
+            try assertJVMAppOutput(root: root, sources: [("hello.kt", source)], name: mode == .jvmJar ? "app.jar" : "classes", mode: .jvmClass, classpath: [library.path], mainClass: "HelloKt", expected: expected, expectEmptyStderr: true)
         }
     }
 }

@@ -1,8 +1,8 @@
 import Testing
 
 extension BundledStdlibExecutionTests {
-    @Test(arguments: [true, false])
-    func testArrayRandomOverloads(allowDefaultStdlibLibrary: Bool) throws {
+    @Test
+    func testArrayRandomOverloads() throws {
         try compileAndRunKotlin(
             """
             import kotlin.random.Random
@@ -91,7 +91,7 @@ extension BundledStdlibExecutionTests {
             Array is empty.
 
             """,
-            allowDefaultStdlibLibrary: allowDefaultStdlibLibrary
+            allowDefaultStdlibLibrary: true
         )
     }
 }

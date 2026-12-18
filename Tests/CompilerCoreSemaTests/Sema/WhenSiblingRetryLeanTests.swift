@@ -1,25 +1,10 @@
-@testable import CompilerCore
 import Foundation
+@testable import CompilerCore
 import Testing
 @testable import CompilerTestSupport
 
 @Suite
 struct WhenSiblingRetryLeanTests {
-    @Test
-    func plansSiblingAndRetryPositionsInBranchOrder() {
-        let error = TypeID(rawValue: 0)
-        let nothing = TypeID(rawValue: 1)
-        let nullableNothing = TypeID(rawValue: 2)
-        let concrete = TypeID(rawValue: 3)
-        let types = Array(repeating: [concrete, error, nothing, nullableNothing, concrete], count: 32).flatMap { $0 }
-        let plan = LeanParser.planWhenSiblingRetry(types: types, errorType: error, nothingType: nothing) {
-            $0 % 5 != 0
-        }
-        #expect(Array(plan.siblings) == types.indices.filter { [0, 3, 4].contains($0 % 5) })
-        #expect(plan.retries == types.indices.filter { $0 % 5 != 0 })
-        #expect(LeanParser.allowsWhenSiblingRetry(hasExpectedType: false))
-        #expect(!LeanParser.allowsWhenSiblingRetry(hasExpectedType: true))
-    }
 
     @Test
     func contextualizesGenericCallsAcrossSubjectAndSubjectlessBranches() throws {

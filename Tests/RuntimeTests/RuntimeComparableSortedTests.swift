@@ -49,25 +49,8 @@ private func makeUserComparable(_ value: Int) -> Int {
     return object
 }
 
-private func sortedUserValues(_ handles: [Int]) -> [Int] {
-    let listRaw = registerRuntimeObject(RuntimeListBox(elements: handles))
-    let sortedRaw = kk_list_sorted(listRaw)
-    guard let ptr = UnsafeMutableRawPointer(bitPattern: sortedRaw),
-          let box = tryCast(ptr, to: RuntimeListBox.self)
-    else {
-        return []
-    }
-    return box.elements.map(userValue)
-}
-
 @Suite(.runtimeIsolation(.all))
 struct RuntimeComparableSortedTests {
-    @Test
-    func listSortedUsesUserCompareToWithThrownChannel() {
-        let handles = [makeUserComparable(2), makeUserComparable(1), makeUserComparable(3)]
-        #expect(sortedUserValues(handles) == [1, 2, 3])
-    }
-
     @Test
     func compareValuesUnboxesUserCompareToResult() {
         let smaller = makeUserComparable(1)

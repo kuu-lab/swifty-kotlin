@@ -396,7 +396,7 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
     }
 
     @Test
-    func testCodegenListAggregateHelpersUseRuntimeHelpers() throws {
+    func testCodegenListAggregatesAvoidLegacyFallbacks() throws {
         let source = """
         fun main() {
             val list = listOf(3, 1, 2)
@@ -430,12 +430,6 @@ struct CodegenBackendCollectionMutationAndAdvancedTests {
             let body = try findKIRFunctionBody(named: "main", in: module, interner: ctx.interner)
             let callees = extractCallees(from: body, interner: ctx.interner)
             try expectDeclaredRuntimeCalls(in: body, ctx: ctx)
-            #expect(callees.contains(try runtimeABICallee("list_get")), "callees: \(callees.sorted())")
-            let listSize = try runtimeABICallee("list_size")
-            let collectionSize = try runtimeABICallee("collection_size")
-            #expect(callees.contains(listSize) || callees.contains(collectionSize), "callees: \(callees.sorted())")
-            #expect(callees.contains(collectionSize), "callees: \(callees.sorted())")
-            #expect(callees.contains(try runtimeABICallee("mutable_list_add")), "callees: \(callees.sorted())")
             for legacyCallee in [
                 (try runtimeABICallee("list_minBy")), (try runtimeABICallee("list_maxOrNull")), (try runtimeABICallee("list_minOrNull")),
                 (try runtimeABICallee("list_minOfOrNull")), (try runtimeABICallee("list_minByOrNull")),

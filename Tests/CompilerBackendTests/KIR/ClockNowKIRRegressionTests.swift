@@ -33,8 +33,8 @@ struct ClockNowKIRRegressionTests {
                 }
                 return (callee, dispatch)
             }
-            let clockCallee = ctx.interner.intern(try runtimeABICallee("clock_now"))
-            let clockCall = try #require(virtualCalls.first { $0.0 == clockCallee })
+            #expect(virtualCalls.count == 1, "Expected exactly one virtual call in readClock, got \(virtualCalls.map(\.1))")
+            let clockCall = try #require(virtualCalls.first)
             guard case let .itableDynamic(_, methodSlot) = clockCall.1 else {
                 Issue.record("Expected Clock.now to use dynamic itable dispatch, got \(clockCall.1)")
                 return

@@ -19,9 +19,11 @@ extension ReceiverBuilderInferenceTests {
         let sema = try #require(ctx.sema)
         let calls = allExprIDs(in: ast, path: ctx.inputPath(), ctx: ctx) { id, _ in
             guard let call = sema.bindings.callBinding(for: id),
-                  let link = sema.symbols.externalLinkName(for: call.chosenCallee)
+                  let symbol = sema.symbols.symbol(call.chosenCallee)
             else { return false }
-            return link == "__kk_sequence_builder_build" || link == "__kk_iterator_builder_build"
+            let name = symbol.fqName.map(ctx.interner.resolve)
+            return name == ["kotlin", "sequences", "sequence"]
+                || name == ["kotlin", "sequences", "iterator"]
         }
         let substitutions = calls.compactMap { sema.bindings.callBinding(for: $0)?.substitutedTypeArguments }
         #expect(substitutions.count == 6)

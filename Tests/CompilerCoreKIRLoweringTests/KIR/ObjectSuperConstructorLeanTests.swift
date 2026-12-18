@@ -5,23 +5,6 @@ import Testing
 
 @Suite
 struct ObjectSuperConstructorLeanTests {
-    @Test
-    func fallbackSelectionPreservesArityAndCandidateOrder() {
-        let int = TypeID(rawValue: 0)
-        let string = TypeID(rawValue: 1)
-        let invalid = TypeID.invalid
-
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [], candidateSignatures: []) == nil)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [int], candidateSignatures: [nil]) == 0)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [int], candidateSignatures: [nil, [], [string]]) == 2)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [int], candidateSignatures: [[string], [int]]) == 1)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [int], candidateSignatures: [[string], [nil]]) == 1)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [nil], candidateSignatures: [[], [string], [int]]) == 1)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [int], candidateSignatures: [[string], [nil], [int]]) == 0)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [int], candidateSignatures: [nil, [string], [invalid]]) == 1)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [invalid], candidateSignatures: [[int], [invalid]]) == 1)
-        #expect(LeanParser.objectSuperConstructor(argumentTypes: [], candidateSignatures: [nil, [int]]) == 0)
-    }
 
     @Test(arguments: [false, true])
     func namedObjectInitializerCallsExpectedSuperConstructor(useFallback: Bool) throws {

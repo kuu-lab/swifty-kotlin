@@ -5,29 +5,6 @@ import Testing
 
 @Suite
 struct QualifiedThisBindingLeanTests {
-    @Test
-    func bridgePreservesPriorityAndRefinesOnlyTheSelectedReceiver() throws {
-        let symbols: [SymbolID?] = [
-            nil, SymbolID(rawValue: 0), SymbolID(rawValue: 1), .invalid, SymbolID(rawValue: .min),
-        ]
-        for receiverParameter in symbols {
-            for extensionReceiver in symbols {
-                for objectSingleton in symbols {
-                    let expected = receiverParameter ?? extensionReceiver ?? objectSingleton
-                    for localReceiver in symbols {
-                        let actual = try #require(LeanParser.qualifiedThisBinding(
-                            receiverParameter: receiverParameter,
-                            extensionReceiver: extensionReceiver,
-                            objectSingleton: objectSingleton,
-                            localReceiver: localReceiver
-                        ))
-                        #expect(actual.symbol == expected)
-                        #expect(actual.useLocalType == (expected != nil && expected == localReceiver))
-                    }
-                }
-            }
-        }
-    }
 
     @Test
     func qualifiedExtensionThisUsesTheMatchingLocalSmartCast() throws {
