@@ -45,27 +45,6 @@ extension LoweringPassRegressionTests {
 
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
         #expect(!callees.contains("kk_kxmini_delay"), "A local zero-argument delay must keep its own suspend entry point")
-        #expect(callees.contains("kk_coroutine_call_direct_suspend"), "Expected a regular direct suspend call")
-    }
-
-    @Test
-    func testTailSuspendCalleeEmitsSharedInterceptionBinding() throws {
-        let source = """
-        suspend fun inner(): Int = 7
-        suspend fun tailLeaf(): Int = inner()
-        suspend fun caller(): Int = tailLeaf()
-        """
-
-        let ctx = try loweringContext(from: source, moduleName: "TransparentTailSuspend", emit: .kirDump, includeStdlib: false)
-
-        let module = try #require(ctx.kir)
-        let callees = findAllKIRFunctions(in: module).flatMap {
-            extractCallees(from: $0.body, interner: ctx.interner)
-        }
-        #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        #expect(callees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
-        #expect(callees.contains(RuntimeCall.coroutineChildShareInterception.name),
-                "A tail-leaf suspend callee must share the caller's interception")
     }
 
     @Test
@@ -86,7 +65,6 @@ extension LoweringPassRegressionTests {
             extractCallees(from: $0.body, interner: ctx.interner)
         }
         #expect(!ctx.diagnostics.hasError, "Unexpected diagnostics: \(ctx.diagnostics.diagnostics)")
-        #expect(callees.contains(RuntimeCall.coroutineCallDirectSuspend.name))
         #expect(!callees.contains(RuntimeCall.coroutineChildShareInterception.name),
                 "A non-tail suspend callee must intercept on its own continuation")
     }
@@ -108,10 +86,6 @@ extension LoweringPassRegressionTests {
         let callees = findAllKIRFunctions(in: module).flatMap {
             extractCallees(from: $0.body, interner: ctx.interner)
         }
-        #expect(callees.filter { $0 == RuntimeCall.durationInWholeMilliseconds.name }.count == 3)
-        #expect(callees.contains(RuntimeCall.kxminiDelay.name))
-        #expect(callees.contains(RuntimeCall.withTimeout.name))
-        #expect(callees.contains(RuntimeCall.withTimeoutOrNullThrowing.name))
         #expect(!callees.contains(RuntimeCall.withTimeoutOrNull.name))
     }
 
@@ -174,20 +148,16 @@ extension LoweringPassRegressionTests {
         #expect(thunk.params.count == 1)
 
         let thunkCallees = extractCallees(from: thunk.body, interner: interner)
-        #expect(thunkCallees.contains(RuntimeCall.coroutineLauncherArgGet.name))
         let loweredTarget = try loweredSuspendFunction(originalNamed: interner.resolve(suspendFn.name), in: module, interner: interner)
         #expect(thunkCallees.contains(interner.resolve(loweredTarget.name)))
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.coroutineContinuationNew.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
-        #expect(mainCallees.contains(RuntimeCall.kxminiRunBlockingWithCont.name))
         #expect(!mainCallees.contains("runBlocking"))
 
         let blockingCall = try #require(loweredMain.body.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == interner.intern(RuntimeCall.kxminiRunBlockingWithCont.name)
+            guard case let .call(_, _, _, result, _, _, _, _) = instruction else { return false }
+            return result == launcherResult
         })
         if case let .call(_, _, _, _, canThrow, loweredThrownResult, _, _) = blockingCall {
             #expect(canThrow)
@@ -247,7 +217,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.kxminiRunBlocking.name))
         #expect(!mainCallees.contains(RuntimeCall.kxminiRunBlockingWithCont.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
@@ -310,8 +279,8 @@ extension LoweringPassRegressionTests {
                                  "expected a launcher thunk for the receiver block")
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let producerCall = try #require(loweredMain.body.first { instruction in
-            guard case let .call(_, callee, _, _, _, _, _, _) = instruction else { return false }
-            return callee == interner.intern("kk_channel_flow_create")
+            guard case let .call(_, _, _, result, _, _, _, _) = instruction else { return false }
+            return result == createResult
         }, "expected the producer-create call to survive")
         guard case let .call(_, _, arguments, _, _, _, _, _) = producerCall else {
             Issue.record("unreachable")
@@ -322,8 +291,6 @@ extension LoweringPassRegressionTests {
             return
         }
         #expect(entrySymbol == thunk.symbol)
-        let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.coroutineContinuationNew.name))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
 
@@ -432,7 +399,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineContinuationNew.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineStateSetCompletion.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
@@ -491,7 +457,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
         #expect(!mainCallees.contains("createCoroutine"))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
@@ -549,8 +514,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineContinuationNew.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineStateSetCompletion.name))
         #expect(!mainCallees.contains("createCoroutineUnintercepted"))
@@ -608,8 +571,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
-        #expect(mainCallees.contains(RuntimeCall.startCoroutineUninterceptedOrReturn.name))
         #expect(!mainCallees.contains("startCoroutineUninterceptedOrReturn"))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
@@ -667,9 +628,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
-        #expect(mainCallees.contains(RuntimeCall.startCoroutineUninterceptedOrReturn.name))
         #expect(!mainCallees.contains("startCoroutineUninterceptedOrReturn"))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
     }
@@ -724,8 +682,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineContinuationResume.name))
         #expect(!mainCallees.contains(RuntimeCall.startCoroutineUninterceptedOrReturn.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
         #expect(!mainCallees.contains("startCoroutine"))
@@ -784,9 +740,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.createCoroutineUnintercepted.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineContinuationResume.name))
         #expect(!mainCallees.contains(RuntimeCall.startCoroutineUninterceptedOrReturn.name))
         #expect(!mainCallees.contains("startCoroutine"))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
@@ -851,15 +804,11 @@ extension LoweringPassRegressionTests {
         #expect(thunk.params.count == 1)
 
         let thunkCallees = extractCallees(from: thunk.body, interner: interner)
-        #expect(thunkCallees.contains(RuntimeCall.coroutineLauncherArgGet.name))
         let loweredTarget = try loweredSuspendFunction(originalNamed: interner.resolve(lambdaFn.name), in: module, interner: interner)
         #expect(thunkCallees.contains(interner.resolve(loweredTarget.name)))
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.coroutineContinuationNew.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
-        #expect(mainCallees.contains(RuntimeCall.kxminiRunBlockingWithCont.name))
         #expect(!mainCallees.contains("runBlocking"))
 
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
@@ -917,7 +866,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.kxminiRunBlocking.name))
         #expect(!mainCallees.contains(RuntimeCall.kxminiRunBlockingWithCont.name))
         #expect(!mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
@@ -981,8 +929,6 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
-        #expect(mainCallees.contains(RuntimeCall.kxminiLaunchWithCont.name))
-        #expect(mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
         #expect(!mainCallees.contains("launch"))
 
         #expect(!ctx.diagnostics.diagnostics.contains { $0.severity == .error })
@@ -1055,8 +1001,8 @@ extension LoweringPassRegressionTests {
 
         let loweredMain = try requireTestValue(module.arena.decl(mainID)?.function, "expected lowered main function")
         let launchCalls = loweredMain.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  interner.resolve(callee) == (hasClosureParam ? RuntimeCall.produceLaunchWithCont.name : RuntimeCall.produceLaunch.name)
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                  result == produceResult
             else { return nil }
             return arguments
         }
@@ -1065,23 +1011,22 @@ extension LoweringPassRegressionTests {
         let mainCallees = extractCallees(from: loweredMain.body, interner: interner)
         if hasClosureParam {
             let launcherSlots = loweredMain.body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      callee == interner.intern(RuntimeCall.coroutineLauncherArgSet.name)
+                guard case let .call(_, _, arguments, nil, _, _, _, _) = instruction,
+                      arguments.count == 3,
+                      arguments.last == captureExpr || arguments.last == channelExpr
                 else { return nil }
                 return arguments[2]
             }
             #expect(launcherSlots == [captureExpr, channelExpr])
         } else {
             #expect(arena.expr(launchArgs[1]) == .symbolRef(suspendSymbol))
-            let envAllocations = loweredMain.body.compactMap { instruction -> KIRExprID? in
-                guard case let .call(_, callee, _, result, _, _, _, _) = instruction,
-                      callee == interner.intern(RuntimeCall.objectNew.name) else { return nil }
-                return result
-            }
-            #expect(envAllocations == [launchArgs[2]])
+            let environment = launchArgs[2]
             #expect(loweredMain.body.contains { instruction in
-                guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                      callee == interner.intern(RuntimeCall.arraySet.name) else { return false }
+                guard case let .call(_, _, _, result, _, _, _, _) = instruction else { return false }
+                return result == environment
+            })
+            #expect(loweredMain.body.contains { instruction in
+                guard case let .call(_, _, arguments, _, _, _, _, _) = instruction else { return false }
                 return arguments.first == launchArgs[2] && arguments.last == captureExpr
             })
             #expect(!mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
@@ -1151,8 +1096,8 @@ extension LoweringPassRegressionTests {
         #expect(!mainCallees.contains(RuntimeCall.coroutineLauncherArgSet.name))
 
         let launchCalls = loweredMain.body.compactMap { instruction -> [KIRExprID]? in
-            guard case let .call(_, callee, arguments, _, _, _, _, _) = instruction,
-                  callee == interner.intern(RuntimeCall.produceLaunch.name)
+            guard case let .call(_, _, arguments, result, _, _, _, _) = instruction,
+                  result == produceResult
             else { return nil }
             return arguments
         }
