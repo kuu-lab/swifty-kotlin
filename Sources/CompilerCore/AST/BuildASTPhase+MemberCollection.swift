@@ -451,7 +451,7 @@ extension BuildASTPhase {
         astArena: ASTArena
     ) -> [CallArgument] {
         var args: [CallArgument] = []
-        let ranges = LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics)
+        let ranges = requireLeanResult(LeanParser.supertypeConstructorArgumentRanges(tokens, diagnostics: diagnostics))
         for range in ranges {
             if range.isEmpty {
                 let diagnosticRange = range.lowerBound < tokens.endIndex
